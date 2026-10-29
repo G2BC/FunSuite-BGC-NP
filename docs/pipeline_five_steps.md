@@ -506,6 +506,13 @@ line.
   structure without its stereochemistry for a stereo InChIKey (`matched_on` `stereo_free_inchikey`, `docs/chemical_classification.md` §2.4), the answer
   counts as answered, keeps its `RestResponse`, and the step says how many BGCs have such a class.
 
+- **Step 0, Gene Prediction (T547).** The opt-in step has the same status levels with a unit of one run of a tool
+  (`step_status.gene_prediction_status`, `docs/gene_prediction.md` §7, `docs/data_dictionary.md` §14): `failed` when a tool the strategy
+  marks `required` failed, when every predictor failed or when no predictor was asked to run; `degraded` when a strategy member failed and
+  the strategy still ran; `complete` otherwise. A member the user opted out of at setup (ANNEVO) is `not_requested`, never a failure, and
+  zero kept genes is a complete result flagged `no_gene_predicted`. The line reads `✓ Step 0/5 complete — Gene Prediction: ...`, and the
+  status reaches the dataset as `metadata.step_status.gene_prediction`.
+
 ## 6. Merge train
 
 T250 → T251 → T252 → T253 → T254 is one stacked chain. It is merged to `main` **together with T265 and T266** (the BGC

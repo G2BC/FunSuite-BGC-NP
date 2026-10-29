@@ -69,6 +69,7 @@ from ..consolidation.models import (
     BgcAnnotateReport,
     BgcAnnotateStates,
     ChemicalStructureReport,
+    GenePredictionReport,
     StepStatus,
 )
 from ..deeppk import DeepPKConfig
@@ -128,6 +129,7 @@ from ..paras import (
     model_tool,
 )
 from ..paras_driver import MODELS as PARAS_MODELS
+from ..gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY, gene_prediction_summary
 from ..step_status import status_line
 from ..pipeline_steps import (
     BGC_ANNOTATE,
@@ -135,6 +137,7 @@ from ..pipeline_steps import (
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
     STEP_IDS,
     step_heading,
     step_position,
@@ -168,6 +171,7 @@ from ..step_reports import (
     CHEMICAL_CLASSIFICATION_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    GENE_PREDICTION_REPORT,
     MERGED_DATASET_REPORT,
     pre_five_step_problem,
 )
@@ -190,6 +194,9 @@ CHEMICAL_STRUCTURE_JSON = CHEMICAL_STRUCTURE_REPORT
 #: which Chemical Structure reads while BGC Annotate runs (`docs/pipeline_five_steps.md` §5); the merged dataset a job (or
 #: `funsuite merge-reports`, or the Snakemake rule `merged_dataset`) writes at the end is `MERGED_DATASET_JSON` (T368).
 BGC_ANNOTATE_JSON = BGC_ANNOTATE_REPORT
+#: The Step 0 (Gene Prediction, opt-in) report (T547): `merge_step_reports` puts its summary into `metadata.gene_prediction` and its status
+#: level into `metadata.step_status.gene_prediction` when the sample has one. No web job writes it before T553.
+GENE_PREDICTION_JSON = GENE_PREDICTION_REPORT
 #: The merged dataset on disk (T368, board decision 51): `consolidated/` is never rewritten.
 MERGED_DATASET_JSON = MERGED_DATASET_REPORT
 CHEMICAL_STRUCTURE_STACHELHAUS_TSV = CHEMICAL_STRUCTURE_DIR / "stachelhaus_nn_predictions.tsv"
@@ -655,9 +662,10 @@ def merge_step_reports(
     bioactivity_properties_json_path: Path | None = None,
     svg_dir: Path | None = None,
     bgc_annotate_json_path: Path | None = None,
+    gene_prediction_json_path: Path | None = None,
 ) -> Enrichment:
     """Merge the BGC Annotate, Chemical Structure, Chemical Classification and Bioactivity & Properties reports of a
-    sample, the RAIChU SVGs and PIKAChU's drawings of antiSMASH's core structure hints (T245,
+    sample, the Step 0 (Gene Prediction) summary, the RAIChU SVGs and PIKAChU's drawings of antiSMASH's core structure hints (T245,
     ``hint_smiles[].svg_content``), into ``data``.
 
     The BGC Annotate report (``BGC_ANNOTATE_JSON``, T263) is merged too, by :func:`attach_bgc_annotation`: its gene
@@ -666,6 +674,11 @@ def merge_step_reports(
     nothing of how the run ended, so the merge also puts :class:`~funsuite_bgc_np.consolidation.models.BgcAnnotateStates` (the
     report's tool runs with their recorded reasons, and the summaries it could not place) in ``data["metadata"]["bgc_annotate"]``
     (T432, board decision 52); a sample with no BGC Annotate report has none.
+
+    The opt-in Step 0 report (``GENE_PREDICTION_JSON``, T547) is merged the same way, validated whole against
+    ``GenePredictionReport``: its summary (strategy, policy version, tools and their versions, gene count, flags) becomes
+    ``data["metadata"]["gene_prediction"]`` and its status level ``metadata.step_status.gene_prediction``. A sample with no Step 0 report
+    merges exactly as before (no key is added).
 
     ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
     returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
@@ -718,6 +731,11 @@ def merge_step_reports(
         if cand_annotate.is_file():
             bgc_annotate_json_path = cand_annotate
 
+    if not gene_prediction_json_path:
+        cand_gene_prediction = sample_dir / GENE_PREDICTION_JSON
+        if cand_gene_prediction.is_file():
+            gene_prediction_json_path = cand_gene_prediction
+
     if not svg_dir:
         cand_svg = sample_dir / CHEMICAL_STRUCTURE_SVG_DIR
         if cand_svg.is_dir():
@@ -727,6 +745,21 @@ def merge_step_reports(
     warnings: list[str] = []
     # The status level each step recorded in its own report (T452), by step id; a step whose report holds none has no entry ("not recorded").
     statuses: dict[str, dict[str, Any]] = {}
+
+    if gene_prediction_json_path and Path(gene_prediction_json_path).is_file():
+        label = step_title(GENE_PREDICTION)
+        try:
+            gene_prediction_report = GenePredictionReport.model_validate_json(Path(gene_prediction_json_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
+            failures.append(f"{label} report {gene_prediction_json_path} exists but cannot be merged into the dataset: {err}")
+        else:
+            metadata = data.get("metadata")
+            if not isinstance(metadata, dict):
+                metadata = data["metadata"] = {}
+            metadata[GENE_PREDICTION_SUMMARY_KEY] = gene_prediction_summary(gene_prediction_report).model_dump(mode="json")
+            if gene_prediction_report.step_status is not None:
+                statuses[GENE_PREDICTION] = gene_prediction_report.step_status.model_dump(mode="json")
+
     mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
     if mining_status is not None:
         statuses[BGC_MINING] = mining_status

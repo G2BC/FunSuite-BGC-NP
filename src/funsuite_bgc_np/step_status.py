@@ -29,12 +29,14 @@ from typing import Any
 
 from .consolidation.models import (
     CLASSYFIRE_STEREO_FREE_TEXT,
+    GENE_PREDICTION_NO_GENE_FLAG,
     STEP_STATUS_METHOD,
     BgcAnnotateReport,
     BioactivityPropertiesReport,
     ChemicalClassificationReport,
     ChemicalStructureReport,
     ConsolidatedSampleReport,
+    GenePredictionReport,
     RestServiceSummary,
     StepStatus,
     StepStatusLevel,
@@ -61,6 +63,7 @@ __all__ = [
     "classification_status",
     "describe",
     "failed_status",
+    "gene_prediction_status",
     "mining_status",
     "rest_response",
     "rest_summary",
@@ -86,6 +89,10 @@ REQUIRED_TOOLS: dict[str, tuple[str, ...]] = {
     CHEMICAL_STRUCTURE: ("structure_routing",),
     BGC_ANNOTATE: ("annotation_reconcile",),
 }
+
+#: Step 0 declares no required tool here: the strategy marks the tools it cannot do without (``GenePredictorRun.required``: the one predictor of
+#: a single-predictor strategy, the consensus of a combining one), so a combination that survives the loss of a predictor is ``degraded``,
+#: not ``failed`` (``gene_prediction_status``).
 
 #: The terminal marks of a level (the reporter's ``✓`` for done, ``⚠`` for a warning, ``✗`` for an error).
 STEP_STATUS_ICONS: dict[str, str] = {"complete": "✓", "degraded": "⚠", "failed": "✗"}
@@ -646,3 +653,73 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
         elif key == "corefinder" and "corefinder" in seen:
             tools.append(StepToolStatus(tool=key, label=label, state="answered", note="ran by its own rule; its gene roles are in the report"))
     return build_status(tools, unit="tool_run")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Step 0, Gene Prediction (the tools of the strategy, T547)
+# ---------------------------------------------------------------------------------------------------------------------
+
+#: What a member the user opted out of at setup says (ANNEVO, T543 D3): it is ``not_requested`` and never a failure.
+GENE_PREDICTION_OPTED_OUT_REASON = "opted out at setup; it is not part of this run"
+
+#: What the step says when not one tool was asked to predict genes (every member opted out or not asked, or none listed): it made nothing.
+GENE_PREDICTION_NO_PREDICTOR_REASON = "no gene predictor was asked to run: every predictor of the strategy is opted out or not requested"
+
+
+def gene_prediction_status(report: GenePredictionReport) -> StepStatus:
+    """Step 0: one entry per tool of the strategy that the report records a run for (the unit is one run: no per-item counts), and one
+    ``not_requested`` entry, with the opted-out reason, for each member the user opted out of at setup.
+
+    ``answered`` and ``failed`` are the run's own states; a tool the strategy did not ask for in this run is ``not_requested`` and never
+    degrades the step. The predictors make the models; every other role (protein evidence, consensus, host curation ...) works on their output
+    or beside it and is ``supporting``, so it never counts as the step having made something. ``required`` is the strategy's (a failed required
+    tool is ``failed``), and a step in which no predictor answered is ``failed`` ("no predictor answered", spec §7): when the report holds no
+    tool that was asked at all, the entry ``predictors`` says so as a required failed tool, so the level follows from the tools like every
+    other step's. **Zero kept genes is a result:** the level is the tools' and the sentence says so (the flag ``no_gene_predicted``).
+    """
+    tools: list[StepToolStatus] = []
+    for run in report.predictors:
+        proposed = f"{run.genes_called} gene model(s) proposed" if run.state == "answered" and run.genes_called is not None else None
+        tools.append(
+            StepToolStatus(
+                tool=run.tool,
+                label=run.label,
+                state=run.state,
+                required=run.required,
+                supporting=run.role != "predictor",
+                reasons=list(run.reasons),
+                note=_text(run.note) or proposed,
+            )
+        )
+    asked = {run.tool for run in report.predictors}
+    for member in report.strategy_members:
+        if member.opted_out and member.tool not in asked:
+            tools.append(
+                StepToolStatus(
+                    tool=member.tool,
+                    label=member.label,
+                    state="not_requested",
+                    supporting=member.role != "predictor",
+                    reasons=[StepStatusReason(reason=GENE_PREDICTION_OPTED_OUT_REASON, count=1)],
+                )
+            )
+    if not any(tool.state in ("answered", "failed") and not tool.supporting for tool in tools):
+        # no predictor was asked: nothing was made (a predictor that failed is counted by the rule itself)
+        tools.append(
+            StepToolStatus(
+                tool="predictors",
+                label="Gene predictors",
+                state="failed",
+                required=True,
+                reasons=[StepStatusReason(reason=GENE_PREDICTION_NO_PREDICTOR_REASON, count=1)],
+            )
+        )
+    level = level_for_tools(tools)
+    summary = describe(level, tools, "tool_run")
+    if level != "failed":
+        summary += (
+            f" No gene was predicted ({GENE_PREDICTION_NO_GENE_FLAG})."
+            if not report.genes
+            else f" {len(report.genes)} intact gene model(s) kept."
+        )
+    return StepStatus(level=level, method=STEP_STATUS_METHOD, unit="tool_run", summary=summary, tools=tools)

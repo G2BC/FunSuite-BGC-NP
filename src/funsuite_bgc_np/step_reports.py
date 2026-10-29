@@ -1,8 +1,9 @@
 """The results tree of a sample, which report each step reads, and the error a missing or unreadable one is (T136, T252).
 
 A sample's results tree names every directory and report by the step that writes it (decision 30,
-``docs/pipeline_five_steps.md`` §3.6): ``consolidated/`` (BGC Mining), ``bgc_annotate/``, ``chemical_structure/``,
-``chemical_classification/`` and ``bioactivity_properties/``, each step's report named after its step. This module is the
+``docs/pipeline_five_steps.md`` §3.6): ``gene_prediction/`` (the opt-in Step 0, T547), ``consolidated/`` (BGC Mining),
+``bgc_annotate/``, ``chemical_structure/``, ``chemical_classification/`` and ``bioactivity_properties/``, each step's report
+named after its step. This module is the
 one place those names live: the writers, the readers and the web server use them, and the Snakemake rules spell the
 same paths (``tests/test_report_names.py`` keeps them equal).
 
@@ -30,6 +31,9 @@ from typing import Any
 
 from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 
+#: The directory of the Step 0 (Gene Prediction, opt-in) outputs: its report, the annotated GenBank, GFF3 and protein FASTA BGC
+#: Mining reads when it is asked to, the rejection tables and each predictor's own files in ``raw/`` (T547, ``docs/gene_prediction.md`` §6).
+GENE_PREDICTION_DIR = Path("gene_prediction")
 #: The directory of the BGC Mining report (``funsuite bgc-mining`` / ``consolidate``), relative to the sample's directory.
 BGC_MINING_DIR = Path("consolidated")
 #: The directory of the BGC Annotate evidence and report (T262, T263 name its files).
@@ -41,6 +45,10 @@ CHEMICAL_STRUCTURE_DIR = Path("chemical_structure")
 CHEMICAL_CLASSIFICATION_DIR = Path("chemical_classification")
 #: The directory of the Bioactivity & Properties report, its table and the ADMET-AI run (``admet_ai/``).
 BIOACTIVITY_PROPERTIES_DIR = Path("bioactivity_properties")
+
+#: The Step 0 report (T547, the contract is ``GenePredictionReport``; ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14). The
+#: server's merge puts its summary into the dataset (``metadata.gene_prediction``) and its status level into ``metadata.step_status``.
+GENE_PREDICTION_REPORT = GENE_PREDICTION_DIR / "gene_prediction.json"
 
 #: The BGC Mining report of a sample, relative to its directory (``funsuite bgc-mining`` / ``consolidate``).
 BGC_MINING_REPORT = BGC_MINING_DIR / "fungi_bgc_consolidated.json"
@@ -98,7 +106,14 @@ BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR / "bioactivity_proper
 #: The directories a step report sits in: the sample's directory is their parent (:func:`sample_dir_of_report`).
 REPORT_DIRECTORIES: frozenset[str] = frozenset(
     directory.name
-    for directory in (BGC_MINING_DIR, BGC_ANNOTATE_DIR, CHEMICAL_STRUCTURE_DIR, CHEMICAL_CLASSIFICATION_DIR, BIOACTIVITY_PROPERTIES_DIR)
+    for directory in (
+        GENE_PREDICTION_DIR,
+        BGC_MINING_DIR,
+        BGC_ANNOTATE_DIR,
+        CHEMICAL_STRUCTURE_DIR,
+        CHEMICAL_CLASSIFICATION_DIR,
+        BIOACTIVITY_PROPERTIES_DIR,
+    )
 )
 
 #: Each step report of the layout before the five steps, by the step that writes it now, with the report that replaced

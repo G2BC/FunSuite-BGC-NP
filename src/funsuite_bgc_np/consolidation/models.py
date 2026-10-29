@@ -3884,3 +3884,553 @@ class BioactivityPropertiesReport(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     step_status: StepStatus | None = None  # Bioactivity & Properties' status level (T452); None = a report written before it
 
+
+
+# ---------------------------------------------------------------------------
+# Step 0, Gene Prediction (T547, board decision 65, ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14)
+#
+# The report of the opt-in step that predicts the protein-coding genes of ONE small genomic sequence before BGC Mining:
+# ``gene_prediction/gene_prediction.json`` (``step_reports.GENE_PREDICTION_REPORT``). It records what the step was given (the
+# input the guard accepted), how it was asked to work (the limit applied, the strategy, the policy version), what ran (the
+# tools of the strategy, each with the facts of its run) and what it made (the intact gene models, the candidates it
+# rejected, the lesion loci it set aside). Coordinates are 1-based inclusive, strand ``1`` / ``-1``. Nothing is inferred: a
+# value a tool did not give is ``None``. The server's merge puts a summary (``GenePredictionSummary``) into the dataset the
+# web loads (``metadata.gene_prediction``) and the step's status level into ``metadata.step_status.gene_prediction``.
+# ---------------------------------------------------------------------------
+
+#: What a tool of Step 0's strategy does (``GenePredictorRun.role``): the gene predictors make the models; the others work on
+#: their output or beside it (spec §4). Only a ``predictor`` counts as the step having made something (``step_status``).
+GENE_PREDICTION_ROLES: tuple[str, ...] = (
+    "predictor",
+    "protein_evidence",
+    "consensus",
+    "host_curation",
+    "projection",
+    "domain_scan",
+    "family_finder",
+)
+GenePredictionRole = Literal[
+    "predictor", "protein_evidence", "consensus", "host_curation", "projection", "domain_scan", "family_finder"
+]
+
+#: How one tool of the strategy fared in this report: ``answered``, ``failed``, or ``not_requested`` (the strategy did not ask for it
+#: in this run: no host to curate with, a tool the user opted out of at setup).
+GenePredictorState = Literal["answered", "failed", "not_requested"]
+
+#: The formats of the input the guard reads.
+GenePredictionInputFormat = Literal["genbank", "fasta"]
+
+#: The flags a kept gene model can carry (spec §5, the intact-model gate): ``ambiguous_residues`` (an IUPAC codon translates to
+#: ``X``), ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments).
+GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("ambiguous_residues", "possible_truncation_at_lesion")
+GenePredictionGeneFlag = Literal["ambiguous_residues", "possible_truncation_at_lesion"]
+
+#: The flag of a report with zero kept genes that is a result, not a failure (spec §7).
+GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"
+GenePredictionReportFlag = Literal["no_gene_predicted"]
+
+#: Where the host-genome models of a run came from (spec §1.6): fetched from NCBI at run time, read from a given file, or none.
+HostModelsSource = Literal["ncbi", "file", "none"]
+#: How the host-model step ended: ``used``; ``not_requested`` (the run did not ask for host models); ``no_host`` (no host found);
+#: ``unavailable`` (the fetch failed, with the reason); ``placement_failed`` (the sequence did not place on the host assembly).
+HostModelsStatus = Literal["used", "not_requested", "no_host", "unavailable", "placement_failed"]
+#: The annotation a host model comes from, in the order of precedence (spec §5a): RefSeq > GenBank > a file the user gave.
+HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
+#: What a curation record says happened to a locus (spec §5a): an intact host model adopted where the consensus had none
+#: (``host_recovered``) or in place of a differently structured prediction (``host_corrected``); a host model the prediction
+#: outweighed (``host_model_conflict``, the prediction stays); a host model that failed the gate (``host_model_defect``); a model
+#: kept from one predictor in an empty locus (``single_source``); an intact projection from a related species (``homology_projected``).
+CurationKind = Literal[
+    "host_recovered", "host_corrected", "host_model_conflict", "host_model_defect", "single_source", "homology_projected"
+]
+
+GENE_PREDICTION_INPUT_METHOD = heuristic_method("gene-prediction-input-guard")
+GENE_PREDICTION_SUPPORT_METHOD = heuristic_method("gene-prediction-support")
+
+_SEMVER_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
+_RULE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+
+#: A sha256 as 64 lower-case hexadecimal digits.
+Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class GenePredictionInput(BaseModel):
+    """The input the guard accepted (``GenePredictionReport.input``): one record of one file.
+
+    ``path`` is the sequence file (a pointer, absolute: data dictionary §0b), ``file_sha256`` the sha256 of its bytes (what BGC
+    Mining compares to refuse a Step 0 output made from another input) and ``sequence_sha256`` that of the uppercased sequence
+    the predictors received. ``organism``, ``strain``, ``taxonomy`` and ``tax_id`` are the fields
+    ``consolidation.genome_io.extract_taxonomic_metadata`` reads (a FASTA gives none: nothing is taken from a header).
+    ``non_acgt_bp`` counts the N and ambiguity-code bases. ``method`` is the guard's.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    file_format: GenePredictionInputFormat
+    record_id: str
+    length_bp: int = Field(ge=1)
+    file_sha256: Sha256Hex
+    sequence_sha256: Sha256Hex
+    non_acgt_bp: int | None = Field(default=None, ge=0)
+    organism: str | None = None
+    strain: str | None = None
+    taxonomy: list[str] = Field(default_factory=list)
+    tax_id: str | None = None
+    method: MethodLabel = GENE_PREDICTION_INPUT_METHOD
+
+    @model_validator(mode="after")
+    def _check_input(self) -> GenePredictionInput:
+        if not self.record_id.strip():
+            raise ValueError("the input names its record")
+        if self.non_acgt_bp is not None and self.non_acgt_bp > self.length_bp:
+            raise ValueError("non_acgt_bp cannot exceed length_bp")
+        return self
+
+
+class GenePredictionMember(BaseModel):
+    """One tool the strategy is made of (``GenePredictionReport.strategy_members``): whether setup installed it, whether it ran in
+    this report and whether the user opted out of it at setup (ANNEVO, decision T543 D3).
+
+    An opted-out member is not installed and does not run, and is never a failure. A member that ran is installed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    label: str
+    role: GenePredictionRole
+    installed: bool
+    run: bool
+    opted_out: bool = False
+
+    @model_validator(mode="after")
+    def _check_member(self) -> GenePredictionMember:
+        if self.run and not self.installed:
+            raise ValueError(f"{self.tool}: a member that ran is installed")
+        if self.opted_out and (self.installed or self.run):
+            raise ValueError(f"{self.tool}: a member the user opted out of is neither installed nor run")
+        return self
+
+
+class GenePredictorRun(BaseModel):
+    """One tool of the strategy as this report records it (``GenePredictionReport.predictors``): how it fared and the facts of its run.
+
+    ``state`` is ``answered`` (the tool ran and gave its output, possibly no gene), ``failed`` (with the ``reasons`` recorded) or
+    ``not_requested`` (the strategy did not ask for it in this run, with the reason). ``required`` marks a tool the strategy cannot
+    do without: when it fails the step is ``failed`` (``step_status.gene_prediction_status``). ``method`` is
+    ``upstream:<tool>@<version>`` for a tool's own output and ``funsuite-heuristic:<name>`` for a FunSuite rule. ``version``,
+    ``commit``, ``model_name`` and ``model_sha256`` identify the code and weights; ``argv`` is the command line the tool was
+    started with; ``parameters`` holds the facts of the run that decide its output (geneML's threshold mode and value, Tiberius'
+    chunk length) as the tool or FunSuite recorded them. ``genes_called`` is how many gene models the tool proposed, before the
+    gate; ``raw_dir`` its own files, kept unchanged (relative to the step's directory).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    label: str
+    role: GenePredictionRole
+    state: GenePredictorState
+    required: bool = False
+    reasons: list[StepStatusReason] = Field(default_factory=list)
+    note: str | None = None
+    method: MethodLabel | None = None
+    version: str | None = None
+    commit: str | None = None
+    model_name: str | None = None
+    model_sha256: Sha256Hex | None = None
+    argv: list[str] = Field(default_factory=list)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    genes_called: int | None = Field(default=None, ge=0)
+    wall_time_s: float | None = Field(default=None, ge=0)
+    raw_dir: str | None = None
+
+    @model_validator(mode="after")
+    def _check_run(self) -> GenePredictorRun:
+        if self.state == "answered" and self.reasons:
+            raise ValueError(f"{self.tool}: a tool that answered gives no failure reason")
+        if self.state != "answered" and self.genes_called:
+            raise ValueError(f"{self.tool}: only a tool that answered proposes gene models")
+        return self
+
+
+class GenePredictionSegment(BaseModel):
+    """One CDS segment of a gene model: 1-based inclusive coordinates on the input sequence, in ascending order whatever the
+    strand. ``phase`` is the GFF3 phase (0, 1 or 2) of the segment, ``None`` where the producer does not record it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    phase: Literal[0, 1, 2] | None = None
+
+    @model_validator(mode="after")
+    def _check_span(self) -> GenePredictionSegment:
+        if self.start > self.end:
+            raise ValueError(f"segment start {self.start} > end {self.end}")
+        return self
+
+
+class PredictedGeneSource(BaseModel):
+    """A tool that proposed the gene model as it stands (``PredictedGene.sources``): its id, the provenance of its proposal
+    (``upstream:<tool>@<version>``) and the id the tool's own output gave the candidate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    method: MethodLabel
+    candidate_id: str | None = None
+
+
+class PredictedGeneSupport(BaseModel):
+    """What backs a gene model (``PredictedGene.support``): how many predictors proposed this very CDS structure, and how many protein
+    alignments match it (``protein_alignments_intact``) or flag a lesion over it (``protein_alignments_lesion``). A count the step
+    did not make is ``None`` (not recorded), never ``0``. ``method`` is ``funsuite-heuristic:gene-prediction-support``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = GENE_PREDICTION_SUPPORT_METHOD
+    predictors_agreeing: int | None = Field(default=None, ge=0)
+    protein_alignments_intact: int | None = Field(default=None, ge=0)
+    protein_alignments_lesion: int | None = Field(default=None, ge=0)
+
+
+class PredictedGene(BaseModel):
+    """One intact protein-coding gene model Step 0 kept (``GenePredictionReport.genes``).
+
+    ``locus_tag`` is the gene's identity from here on (decision 34). ``start`` and ``end`` span the CDS (1-based inclusive) and
+    ``segments`` are its parts, ascending (one for a gene with no intron). ``codon_start`` is the GenBank ``/codon_start``: 2 or 3
+    only where the model is cut at the 5' end. ``partial_5`` and ``partial_3`` mark an ORF that runs off the sequence end (the 5' end
+    in transcript orientation: the low coordinate on the ``+`` strand, the high one on the ``-`` strand); a model that is partial
+    anywhere else is not intact and is not kept (spec §5). ``protein_key`` is FunSuite's sequence key of the translation (the
+    sha256 of the normalised protein, ``bgc_annotate.md`` §1.5), the key BGC Annotate searches by. ``sources`` are the tools that
+    proposed this model, ``support`` what backs it and ``flags`` what a reader should know.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    segments: list[GenePredictionSegment] = Field(min_length=1)
+    codon_start: Literal[1, 2, 3] = 1
+    partial_5: bool = False
+    partial_3: bool = False
+    protein_key: str
+    sources: list[PredictedGeneSource] = Field(default_factory=list)
+    support: PredictedGeneSupport | None = None
+    flags: list[GenePredictionGeneFlag] = Field(default_factory=list)
+
+    @field_validator("protein_key")
+    @classmethod
+    def _protein_key(cls, value: str) -> str:
+        if not SEQUENCE_KEY_PATTERN.match(value):
+            raise ValueError("protein_key is the sequence key: 64 lower-case hexadecimal digits")
+        return value
+
+    @model_validator(mode="after")
+    def _check_gene(self) -> PredictedGene:
+        if not self.locus_tag.strip() or any(ch.isspace() for ch in self.locus_tag):
+            raise ValueError("a locus tag is not empty and holds no whitespace")
+        if self.start > self.end:
+            raise ValueError(f"{self.locus_tag}: start {self.start} > end {self.end}")
+        parts = self.segments
+        if parts[0].start != self.start or parts[-1].end != self.end:
+            raise ValueError(f"{self.locus_tag}: the segments span {parts[0].start}-{parts[-1].end}, not {self.start}-{self.end}")
+        for before, after in zip(parts, parts[1:], strict=False):
+            if after.start <= before.end:
+                raise ValueError(f"{self.locus_tag}: segments are ascending and do not overlap")
+        if self.codon_start != 1 and not self.partial_5:
+            raise ValueError(f"{self.locus_tag}: codon_start {self.codon_start} is only for a model cut at its 5' end (partial_5)")
+        if len(set(self.flags)) != len(self.flags):
+            raise ValueError(f"{self.locus_tag}: a flag is listed once")
+        return self
+
+
+class RejectedModel(BaseModel):
+    """A candidate gene model the intact-model gate rejected (``GenePredictionReport.rejected``, ``rejected_models.tsv``): the tool
+    that proposed it, where it lies, the gate rule it broke (``rule``, an id of the gate), the value measured and the reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    rule: str
+    reason: str
+    value: str | None = None
+    candidate_id: str | None = None
+
+    @model_validator(mode="after")
+    def _check_rejection(self) -> RejectedModel:
+        if self.start > self.end:
+            raise ValueError(f"rejected candidate start {self.start} > end {self.end}")
+        if not _RULE_ID_PATTERN.match(self.rule):
+            raise ValueError("rule is a lower-case id of the gate (letters, digits, underscore)")
+        return self
+
+
+class LesionLocus(BaseModel):
+    """A locus where protein alignments signal a lesion (a frameshift or an internal stop in the reference's frame) and no intact
+    model exists (``GenePredictionReport.deferred_lesion_loci``, spec §5): it is listed here, never written as a feature. ``tool`` is
+    the aligner, ``alignments`` how many flagged alignments overlap the locus and ``signals`` what they flagged."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    alignments: int = Field(ge=1)
+    signals: list[str] = Field(default_factory=list)
+    tool: str | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _check_locus(self) -> LesionLocus:
+        if self.start > self.end:
+            raise ValueError(f"lesion locus start {self.start} > end {self.end}")
+        return self
+
+
+class UnsupportedCandidate(BaseModel):
+    """A candidate that passed the gate but was not kept (``GenePredictionReport.unsupported_candidates``,
+    ``unsupported_candidates.tsv``): a loser of the rescue rule (spec §5a). ``overlaps_locus_tag`` names the kept gene it lost to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    reason: str
+    overlaps_locus_tag: str | None = None
+    candidate_id: str | None = None
+
+    @model_validator(mode="after")
+    def _check_candidate(self) -> UnsupportedCandidate:
+        if self.start > self.end:
+            raise ValueError(f"candidate start {self.start} > end {self.end}")
+        return self
+
+
+class EvidenceFile(BaseModel):
+    """One file of an evidence set with the checksums its provenance rests on (``EvidenceSetRecord.files``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    md5: str | None = None
+    sha256: Sha256Hex | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+
+
+class EvidenceSetRecord(BaseModel):
+    """The provenance of one protein-evidence set the run used (``GenePredictionReport.evidence``, T562): the OrthoDB partition, the
+    light set, the MetaEuk database. ``release`` is the set's own version, ``filter`` the rule that cut it, ``files`` the files
+    with their checksums and ``record_count`` how many proteins it holds. ``details`` holds tool-specific build facts (a database's
+    bytes and build time), as recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    release: str | None = None
+    source: str | None = None
+    licence: str | None = None
+    filter: str | None = None
+    record_count: int | None = Field(default=None, ge=0)
+    files: list[EvidenceFile] = Field(default_factory=list)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class HostFetch(BaseModel):
+    """One fetch of host-genome data at run time (``HostModelsRecord.fetches``): the URL, when, the bytes received and their sha256.
+    ``cached`` is ``True`` when the answer came from the run's cache and no request was made."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    retrieved_at: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    sha256: Sha256Hex | None = None
+    cached: bool = False
+
+
+class HostPlacement(BaseModel):
+    """Where the input sequence lies on the host assembly (``HostModelsRecord.placement``, T564): the route that found it (how the host
+    was identified and aligned), the identity of the placement, the host sequence accession and the span on it (1-based inclusive)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    route: str
+    identity: float | None = Field(default=None, ge=0, le=1)
+    accession: str | None = None
+    start: int | None = Field(default=None, ge=1)
+    end: int | None = Field(default=None, ge=1)
+    strand: Literal[1, -1] | None = None
+
+
+class HostModelsRecord(BaseModel):
+    """The host-genome models of a run (``GenePredictionReport.host_models``, T564): where they came from, how the step ended and
+    what was fetched. ``reason`` says why when ``status`` is not ``used`` (an unavailable fetch is loud: step status ``degraded``).
+    ``annotation_source`` is the annotation the models come from; ``defects_by_reason`` counts the host models that failed the gate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: HostModelsSource
+    status: HostModelsStatus
+    reason: str | None = None
+    annotation_source: HostAnnotationSource | None = None
+    assembly_accession: str | None = None
+    annotation_release: str | None = None
+    accessions: list[str] = Field(default_factory=list)
+    placement: HostPlacement | None = None
+    fetches: list[HostFetch] = Field(default_factory=list)
+    models_lifted: int | None = Field(default=None, ge=0)
+    models_intact: int | None = Field(default=None, ge=0)
+    defects_by_reason: dict[str, int] = Field(default_factory=dict)
+
+
+class CurationRecord(BaseModel):
+    """What happened to a locus when the consensus was curated (``GenePredictionReport.curation``, T565, spec §5a): the kind of event,
+    where it lies, the annotation source of the host model involved and the reason. ``locus_tag`` is the kept gene it concerns (``None``
+    for a host model that was not kept)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: CurationKind
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    locus_tag: str | None = None
+    host_source: HostAnnotationSource | None = None
+    reason: str | None = None
+    intact_alignments: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _check_record(self) -> CurationRecord:
+        if self.start > self.end:
+            raise ValueError(f"curation record start {self.start} > end {self.end}")
+        return self
+
+
+class GenePredictionReport(BaseModel):
+    """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
+
+    ``input`` is the sequence the guard accepted and ``max_sequence_bp_used`` the size limit it was held to (the input is within it);
+    ``strategy`` names the strategy, ``strategy_members`` the tools it is made of (installed, run, opted out) and ``predictors`` how
+    each tool that was asked fared, with the facts of its run; ``policy_version`` is ``TOOL_DEFAULTS["gene_prediction"]
+    ["policy_version"]`` when the step ran. ``genes`` are the intact models it kept; ``rejected``, ``deferred_lesion_loci`` and
+    ``unsupported_candidates`` what it did not keep and why; ``evidence``, ``host_models`` and ``curation`` the provenance of the
+    protein evidence and of the host-model curation (``None`` / ``[]``: not recorded, or the run did not use them).
+
+    Zero kept genes is a result, not a failure: the report is then flagged ``no_gene_predicted`` (and only then, and not when the
+    step ``failed``). ``step_status`` is the step's status level (``step_status.gene_prediction_status``); ``None`` = not recorded.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str
+    created_at: str
+    input: GenePredictionInput
+    max_sequence_bp_used: int = Field(ge=1)
+    strategy: str
+    strategy_members: list[GenePredictionMember] = Field(default_factory=list)
+    policy_version: str
+    predictors: list[GenePredictorRun] = Field(default_factory=list)
+    genes: list[PredictedGene] = Field(default_factory=list)
+    rejected: list[RejectedModel] = Field(default_factory=list)
+    deferred_lesion_loci: list[LesionLocus] = Field(default_factory=list)
+    unsupported_candidates: list[UnsupportedCandidate] = Field(default_factory=list)
+    evidence: list[EvidenceSetRecord] = Field(default_factory=list)
+    host_models: HostModelsRecord | None = None
+    curation: list[CurationRecord] = Field(default_factory=list)
+    flags: list[GenePredictionReportFlag] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    # Step 0's status level; ``None`` = not recorded (never inferred).
+    step_status: StepStatus | None = None
+
+    @model_validator(mode="after")
+    def _check_report(self) -> GenePredictionReport:
+        if not self.strategy.strip():
+            raise ValueError("a Step 0 report names its strategy")
+        if not _SEMVER_PATTERN.match(self.policy_version):
+            raise ValueError("policy_version is <major>.<minor>.<patch>")
+        if self.input.length_bp > self.max_sequence_bp_used:
+            raise ValueError(
+                f"the input is {self.input.length_bp:,} bp, over the limit {self.max_sequence_bp_used:,} bp the report says was applied"
+            )
+        members = [member.tool for member in self.strategy_members]
+        if len(members) != len(set(members)):
+            raise ValueError("one strategy member per tool")
+        runs = [run.tool for run in self.predictors]
+        if len(runs) != len(set(runs)):
+            raise ValueError("one run record per tool")
+        by_member = {member.tool: member for member in self.strategy_members}
+        for run in self.predictors:
+            member = by_member.get(run.tool)
+            if member is None:
+                raise ValueError(f"{run.tool} has a run record but is not a member of the strategy")
+            if member.opted_out:
+                raise ValueError(f"{run.tool}: a member the user opted out of has no run record")
+            if member.role != run.role:
+                raise ValueError(f"{run.tool}: the member's role {member.role!r} and the run's {run.role!r} differ")
+            if (run.state != "not_requested") != member.run:
+                raise ValueError(f"{run.tool}: the member says run={member.run} but the run record's state is {run.state!r}")
+        for member in self.strategy_members:
+            if member.run and member.tool not in runs:
+                raise ValueError(f"{member.tool}: a member that ran has a run record")
+        tags = [gene.locus_tag for gene in self.genes]
+        if len(tags) != len(set(tags)):
+            raise ValueError("one gene per locus tag")
+        for gene in self.genes:
+            if gene.end > self.input.length_bp:
+                raise ValueError(f"{gene.locus_tag}: ends at {gene.end}, past the input's {self.input.length_bp:,} bp")
+        failed = self.step_status is not None and self.step_status.level == "failed"
+        has_flag = GENE_PREDICTION_NO_GENE_FLAG in self.flags
+        if len(set(self.flags)) != len(self.flags):
+            raise ValueError("a report flag is listed once")
+        if self.genes and has_flag:
+            raise ValueError(f"{GENE_PREDICTION_NO_GENE_FLAG} is for a report with no kept gene")
+        if has_flag and failed:
+            raise ValueError(f"{GENE_PREDICTION_NO_GENE_FLAG} is a result: a failed step has none")
+        if not self.genes and not has_flag and self.step_status is not None and not failed:
+            raise ValueError(f"a report with no kept gene that did not fail is flagged {GENE_PREDICTION_NO_GENE_FLAG}")
+        return self
+
+
+class GenePredictorSummary(BaseModel):
+    """One tool of the strategy as the dataset the web loads summarises it (``GenePredictionSummary.predictors``): the run record cut
+    down to what a view says (the tool, its role, how it fared and the version it ran)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    label: str
+    role: GenePredictionRole
+    state: GenePredictorState
+    version: str | None = None
+
+
+class GenePredictionSummary(BaseModel):
+    """Step 0 as the dataset the web loads records it (``metadata.gene_prediction`` of the consolidated dataset, T547): put there by the
+    server's merge when the sample has a Step 0 report, derived from that report and nothing else.
+
+    It carries the strategy and policy version, the limit applied, the input's record and length, the number of kept genes, the
+    tools with their versions and the report's flags. ``status_level`` is the level the report records (``None``: not recorded); the
+    level with its tools and reasons is ``metadata.step_status.gene_prediction``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: str
+    policy_version: str
+    max_sequence_bp_used: int = Field(ge=1)
+    input_record_id: str
+    input_length_bp: int = Field(ge=1)
+    gene_count: int = Field(ge=0)
+    predictors: list[GenePredictorSummary] = Field(default_factory=list)
+    flags: list[GenePredictionReportFlag] = Field(default_factory=list)
+    status_level: StepStatusLevel | None = None

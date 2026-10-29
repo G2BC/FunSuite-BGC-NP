@@ -5,11 +5,13 @@
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
 > - **§1–§3 describe what exists** (T546): the registry entry, the `funsuite gene-prediction` command and the input guard.
-> - **§4–§8 are the design of the cards that follow.** Each opens with the cards that build it. Until a card lands, the
->   section states a decision, not a feature.
+> - **§7 describes what exists since T547:** the report model, the step status and the data contract.
+> - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
+>   lands, the section states a decision, not a feature.
 >
 > What a run does today: `funsuite gene-prediction` checks the input with the guard and then stops, saying that no strategy
-> is installed yet. It predicts nothing and writes nothing but its run log.
+> is installed yet. It predicts nothing and writes nothing but its run log. No command writes the report yet (T551 does):
+> the models, the status rule and the merge into the dataset are built and tested on reports made by hand.
 
 ## 1. Scope
 
@@ -201,7 +203,8 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 
 ## 6. Outputs (`results/<sample>/gene_prediction/`)
 
-> **Not built yet.** T551 (GenBank, GFF3, proteins, rejections), T547 (report), T564–T570 (host-model, domain and family tables).
+> **Not built yet.** T551 (GenBank, GFF3, proteins, rejections), T564–T570 (host-model, domain and family tables). The report
+> (`gene_prediction.json`) has its model since T547 (§7).
 
 | File | Content |
 | --- | --- |
@@ -218,22 +221,50 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 
 ## 7. Report, status and provenance
 
-> **Not built yet.** T547 (the report model, the step status and the data contract).
+> **As built (T547).** The models, the status rule, the end-of-step line and the merge into the dataset. No command writes the
+> report yet: T551 (outputs) is the first producer, and every later card adds its part (T562 `evidence`, T564 `host_models`,
+> T565 `curation`). The test reports are built by hand (`tests/gene_prediction_testkit.py`).
 
-- **Report** (`GenePredictionReport`, `consolidation/models.py` → `web/src/types/bgc.ts` → `docs/data_dictionary.md`):
-  - the input (path, sha256, format, record id, length, organism fields as read);
-  - `max_sequence_bp` used, strategy, policy version;
-  - per predictor: version, commit, model sha256, argv, threshold or chunk facts, `StepToolStatus`;
-  - the genes (locus tag, coordinates, strand, segments, partial ends, protein key, sources and support, flags);
-  - the rejections and the deferred lesion loci;
-  - `step_status`.
-- **Status** (§5.1 of `pipeline_five_steps.md`):
-  - `failed` when the strategy's required predictor failed or no predictor answered;
-  - `degraded` when a strategy member failed and the strategy still produced models. A member opted out at setup is
-    `opted_out`, not a failure;
+- **Report** (`GenePredictionReport`, `consolidation/models.py` → `web/src/types/bgc.ts` → `docs/data_dictionary.md` §14), written
+  to `gene_prediction/gene_prediction.json` (`step_reports.GENE_PREDICTION_REPORT`):
+  - `input`: the path, sha256 of the file and of the sequence, format, record id, length and the organism fields as read
+    (`gene_prediction.input_block(guard)` builds it from an accepted guard result);
+  - `max_sequence_bp_used`, `strategy`, `policy_version`;
+  - `strategy_members`: each tool of the strategy with whether setup installed it, whether it ran and whether the user opted out
+    of it at setup;
+  - `predictors`: for each tool asked, a `GenePredictorRun`: its role, state (`answered`, `failed`, `not_requested`) with the
+    recorded reasons, `required`, `method`, version, commit, model name and sha256, argv, the parameters that decide its output
+    (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
+  - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments, `codon_start`, `partial_5`,
+    `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags);
+  - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
+  - `flags` and `step_status`.
+
+  Step 0 writes no functional note: every model has `extra="forbid"`. The model checks what it can without a tool: the input is
+  within the limit, locus tags are unique, every gene lies within the input and its segments span it, the members and their run
+  records agree, and the flag and the level agree with the genes.
+- **Status** (§5.1 of `pipeline_five_steps.md`; `step_status.gene_prediction_status`, the one rule `level_for_tools`; the unit is
+  one run of a tool):
+  - `failed` when a tool the strategy marks `required` failed (the one predictor of a single-predictor strategy; the consensus
+    of a combining one), when every predictor failed, or when no predictor was asked to run (every one opted out: the
+    entry `predictors` says so);
+  - `degraded` when a strategy member failed and the strategy still ran. A member opted out at setup is `not_requested` with
+    the reason "opted out at setup; it is not part of this run", not a failure;
   - `complete` otherwise.
 
-  Zero kept genes is a result, flagged `no_gene_predicted`.
+  Only a `predictor` counts as the step having made something; the other roles (protein evidence, consensus, host curation,
+  projection, domain scan, family finder) are supporting. Zero kept genes is a result, flagged `no_gene_predicted` and
+  said in the sentence (`gene_prediction.finalize_report` closes a report: it sets the level and the flag). The end-of-step
+  line is `✓ Step 0/5 complete — Gene Prediction: Every asked tool answered every eligible item (geneML, Tiberius). 4 intact gene
+  model(s) kept.`; a degraded step prints `⚠ Step 0/5 degraded — Gene Prediction: Tiberius failed (...)`. Exit codes follow the
+  other steps: a degraded step exits 0.
+- **In the dataset.** The server's merge (`merge_step_reports`) reads `gene_prediction/gene_prediction.json` when the sample has
+  one, validates it whole and puts a summary (`GenePredictionSummary`: strategy, policy version, limit, input record, gene count,
+  the tools with their versions, flags, level) in `metadata.gene_prediction` and the level in `metadata.step_status.gene_prediction`.
+  A tree with no Step 0 report merges unchanged. The web reads neither until its Step 0 box and stage exist (T553).
+- **Directories.** `gene_prediction/` is in `step_reports.REPORT_DIRECTORIES` and in `base.NON_MINING_RESULT_DIRS`: BGC Mining's
+  scan for the mining tools' outputs skips it, so the predictors' own files (geneML's GFF3 among them) are never read as a mining
+  tool's.
 - **Determinism.** Two runs give identical outputs, and so do 1 and N threads (decision 17). Metal GPU runs are allowed only
   after an identity test against CPU runs **[T543 D4]**.
 

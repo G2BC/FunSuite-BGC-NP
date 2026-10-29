@@ -2072,7 +2072,254 @@ export interface StepStatus {
 }
 
 // `metadata.step_status` of the dataset: the status each step recorded, by snake_case step id; a step without an entry recorded none.
-export type StepStatusRecord = Partial<Record<'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;
+export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Gene Prediction (T547, board decision 65, `docs/gene_prediction.md` §7, data dictionary §14): the report of the opt-in step that
+// predicts the protein-coding genes of ONE small genomic sequence before BGC Mining (`gene_prediction/gene_prediction.json`,
+// `GenePredictionReport` of `models.py`). The server's merge puts a summary of it into the dataset (`metadata.gene_prediction`,
+// `GenePredictionSummary`) and its status level into `metadata.step_status.gene_prediction`. Coordinates are 1-based inclusive, strand 1 or -1.
+// Nothing in the web reads these before the Gene Prediction launcher box and stage (T553), which adds `gene_prediction` to `ReportMetadata` and the reader.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
+export type GenePredictorState = 'answered' | 'failed' | 'not_requested';
+export type GenePredictionInputFormat = 'genbank' | 'fasta';
+export type GenePredictionGeneFlag = 'ambiguous_residues' | 'possible_truncation_at_lesion';
+export type GenePredictionReportFlag = 'no_gene_predicted';
+export type HostModelsSource = 'ncbi' | 'file' | 'none';
+export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'unavailable' | 'placement_failed';
+export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
+export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'homology_projected';
+
+// The input the guard accepted. `path` is provenance (absolute by design); the sha256 of the file's bytes is what BGC Mining compares.
+export interface GenePredictionInput {
+  path: string;
+  file_format: GenePredictionInputFormat;
+  record_id: string;
+  length_bp: number;
+  file_sha256: string;
+  sequence_sha256: string;
+  non_acgt_bp: number | null;
+  organism: string | null;
+  strain: string | null;
+  taxonomy: string[];
+  tax_id: string | null;
+  method: MethodLabel;
+}
+
+// One tool the strategy is made of: installed by setup, run in this report, or opted out of at setup (never a failure).
+export interface GenePredictionMember {
+  tool: string;
+  label: string;
+  role: GenePredictionRole;
+  installed: boolean;
+  run: boolean;
+  opted_out: boolean;
+}
+
+// One tool of the strategy as the report records it: its state, the reasons when it failed or was not asked, and the facts of its run.
+export interface GenePredictorRun {
+  tool: string;
+  label: string;
+  role: GenePredictionRole;
+  state: GenePredictorState;
+  required: boolean;
+  reasons: StepStatusReason[];
+  note: string | null;
+  method: MethodLabel | null;
+  version: string | null;
+  commit: string | null;
+  model_name: string | null;
+  model_sha256: string | null;
+  argv: string[];
+  parameters: JsonObject;
+  genes_called: number | null;
+  wall_time_s: number | null;
+  raw_dir: string | null;
+}
+
+// One CDS segment of a gene model, ascending whatever the strand (1-based inclusive); `phase` is the GFF3 phase.
+export interface GenePredictionSegment {
+  start: number;
+  end: number;
+  phase: 0 | 1 | 2 | null;
+}
+
+// A tool that proposed the gene model as it stands.
+export interface PredictedGeneSource {
+  tool: string;
+  method: MethodLabel;
+  candidate_id: string | null;
+}
+
+// What backs a gene model; a count the step did not make is null (not recorded), never 0.
+export interface PredictedGeneSupport {
+  method: MethodLabel;
+  predictors_agreeing: number | null;
+  protein_alignments_intact: number | null;
+  protein_alignments_lesion: number | null;
+}
+
+// One intact protein-coding gene model Gene Prediction kept. `partial_5` / `partial_3` mark an ORF cut by the sequence end (transcript orientation).
+export interface PredictedGene {
+  locus_tag: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  segments: GenePredictionSegment[];
+  codon_start: 1 | 2 | 3;
+  partial_5: boolean;
+  partial_3: boolean;
+  protein_key: string;
+  sources: PredictedGeneSource[];
+  support: PredictedGeneSupport | null;
+  flags: GenePredictionGeneFlag[];
+}
+
+// A candidate the intact-model gate rejected, with the rule it broke.
+export interface RejectedModel {
+  tool: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  rule: string;
+  reason: string;
+  value: string | null;
+  candidate_id: string | null;
+}
+
+// A locus with flagged protein alignments and no intact model: listed, never written as a feature.
+export interface LesionLocus {
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  alignments: number;
+  signals: string[];
+  tool: string | null;
+  reason: string | null;
+}
+
+// A candidate that passed the gate and was not kept (a loser of the rescue rule).
+export interface UnsupportedCandidate {
+  tool: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  reason: string;
+  overlaps_locus_tag: string | null;
+  candidate_id: string | null;
+}
+
+export interface EvidenceFile {
+  name: string;
+  md5: string | null;
+  sha256: string | null;
+  size_bytes: number | null;
+}
+
+// The provenance of one protein-evidence set the run used (the OrthoDB partition, the light set, the MetaEuk database).
+export interface EvidenceSetRecord {
+  name: string;
+  release: string | null;
+  source: string | null;
+  licence: string | null;
+  filter: string | null;
+  record_count: number | null;
+  files: EvidenceFile[];
+  details: JsonObject;
+}
+
+// One fetch of host-genome data at run time.
+export interface HostFetch {
+  url: string;
+  retrieved_at: string | null;
+  size_bytes: number | null;
+  sha256: string | null;
+  cached: boolean;
+}
+
+// Where the input sequence lies on the host assembly.
+export interface HostPlacement {
+  route: string;
+  identity: number | null;
+  accession: string | null;
+  start: number | null;
+  end: number | null;
+  strand: 1 | -1 | null;
+}
+
+// The host-genome models of a run: where they came from, how the step ended and what was fetched.
+export interface HostModelsRecord {
+  source: HostModelsSource;
+  status: HostModelsStatus;
+  reason: string | null;
+  annotation_source: HostAnnotationSource | null;
+  assembly_accession: string | null;
+  annotation_release: string | null;
+  accessions: string[];
+  placement: HostPlacement | null;
+  fetches: HostFetch[];
+  models_lifted: number | null;
+  models_intact: number | null;
+  defects_by_reason: Record<string, number>;
+}
+
+// What happened to a locus when the consensus was curated.
+export interface CurationRecord {
+  kind: CurationKind;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  locus_tag: string | null;
+  host_source: HostAnnotationSource | null;
+  reason: string | null;
+  intact_alignments: number | null;
+}
+
+// The report of Gene Prediction. `flags` holds `no_gene_predicted` for zero kept genes that are a result; `step_status` null = not recorded.
+export interface GenePredictionReport {
+  sample_id: string;
+  created_at: string;
+  input: GenePredictionInput;
+  max_sequence_bp_used: number;
+  strategy: string;
+  strategy_members: GenePredictionMember[];
+  policy_version: string;
+  predictors: GenePredictorRun[];
+  genes: PredictedGene[];
+  rejected: RejectedModel[];
+  deferred_lesion_loci: LesionLocus[];
+  unsupported_candidates: UnsupportedCandidate[];
+  evidence: EvidenceSetRecord[];
+  host_models: HostModelsRecord | null;
+  curation: CurationRecord[];
+  flags: GenePredictionReportFlag[];
+  metadata: JsonObject;
+  step_status: StepStatus | null;
+}
+
+// One tool of the strategy as the dataset summarises it.
+export interface GenePredictorSummary {
+  tool: string;
+  label: string;
+  role: GenePredictionRole;
+  state: GenePredictorState;
+  version: string | null;
+}
+
+// `metadata.gene_prediction` of the dataset the web loads: Gene Prediction summarised by the server's merge when the sample has a report.
+export interface GenePredictionSummary {
+  strategy: string;
+  policy_version: string;
+  max_sequence_bp_used: number;
+  input_record_id: string;
+  input_length_bp: number;
+  gene_count: number;
+  predictors: GenePredictorSummary[];
+  flags: GenePredictionReportFlag[];
+  status_level: StepStatusLevel | null;
+}
 
 export interface ConsolidatedSampleReport {
   sample_id: string;

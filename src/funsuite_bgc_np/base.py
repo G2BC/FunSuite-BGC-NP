@@ -122,7 +122,9 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
 
 #: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
 #: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
-#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``), the log directory, the MIBiG
+#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``) and of opt-in Step 0 before it
+#: (``gene_prediction/``, T547: its annotated GenBank is BGC Mining's input when asked, never one of the mining tools' outputs, and
+#: its predictors' own files, geneML's GFF3 among them, are never read as a mining tool's), the log directory, the MIBiG
 #: search, the BiG-SCAPE and CoreFinder rule outputs, the InterProScan and SMIPS runs of the standalone ``funsuite
 #: interproscan`` / ``funsuite smips`` commands (protein annotations and anchor genes: since decision 41 neither is a
 #: BGC Mining tool, so SMIPS adds no BGC to the consolidation, T316), and what consolidation writes (``consolidated/`` with its own
@@ -144,6 +146,7 @@ NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
         "interproscan",
         "smips",
         "logs",
+        "gene_prediction",
         "bgc_annotate",
         "chemical_structure",
         "chemical_classification",

@@ -4360,6 +4360,7 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "interproscan",  # a standalone `funsuite interproscan` run (T256): protein annotations, no BGC
             "smips",  # a standalone `funsuite smips` run: SMIPS is no BGC Mining tool since decision 41 (T316)
             "logs",
+            "gene_prediction",  # opt-in Step 0 (T547): its GenBank is BGC Mining's input when asked, never a mining tool's output
             "bgc_annotate",
             "chemical_structure",
             "chemical_classification",
