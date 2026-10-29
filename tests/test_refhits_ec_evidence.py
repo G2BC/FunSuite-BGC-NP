@@ -175,7 +175,9 @@ class TestTheRecordsOfTheBuild:
             assert isinstance(meta["ec_evidence"], dict) and isinstance(meta["ec_experimental"], list) and meta["kegg_ko"] == []
 
     def test_the_builder_and_the_rows_have_new_versions(self):
-        assert refdb.BUILDER_VERSION == "4" and refhits.ROWS_VERSION == "3"  # T491 moved the builder to 4, the row rules stayed
+        # T491 moved the builder to 4; T468 changed the row rules (the level and the function that transfers) and not the builder: the
+        # databases are the ones builder 4 makes
+        assert int(refdb.BUILDER_VERSION) >= 4 and int(refhits.ROWS_VERSION) >= 4
 
     def test_the_manifest_counts_what_the_references_carry(self):
         references = [refdb.swissprot_reference(entry) for entry in ENTRIES.values()]

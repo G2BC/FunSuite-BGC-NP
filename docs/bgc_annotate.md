@@ -117,7 +117,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
    `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
-     reference, P1), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
+     reference that shows an activity, P1) and, for an E1 gene without one, `function_withheld` (why, T468), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1), and the names of the gene
      (T475, §29): the input's `gene_name`, the final `product` with its `product_source` (`input_annotation`, `funsuite:<rule>` or
@@ -462,7 +462,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 
 | Level | Definition |
 |---|---|
-| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein (since T445, §17 item 10: a Swiss-Prot entry counts only when an experimentally evidenced claim of an *activity*, not of cluster membership or a phenotype, says so) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
+| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to a protein with experimental evidence of its function (since T468, board decision 61, §17 item 14: **the level** is any experimental evidence, a Swiss-Prot claim of any category read per claim, T445, an activity, membership of a pathway, a phenotype, a localisation or another statement, a MIBiG gene function with any evidence method; a function that rests on similarity never gives E1) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`, which **transfers only from a shown activity** (the function, P1): a gene whose E1 references show none keeps the level and says why (`function_withheld`). |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a MEROPS family from a best hit that is a non-peptidase homologue (identifier `X.9nn`: a protein of a peptidase family that lacks catalytic residues; the row itself is hinted E4, card T477, §20.9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
@@ -539,11 +539,26 @@ ingested at all since T370).
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
   confirmed or not); a weaker hit gives a family, never its reference's role in its own cluster. A vote that differs from
   the gene's class role is a P1 conflict. The `reaction_class` is the confirmed reference's EC numbers (Swiss-Prot,
-  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none. *Since T445 (decision 56, policies 1.6.0):* a
-  Swiss-Prot entry is `experimental` only when an experimentally evidenced claim of an activity says so (§17 item 10); a hit at
-  the E1 identity and coverages whose entry has experimental evidence of cluster membership, a phenotype or a localisation
-  counts E3, carries the reason in its `e1_withheld` qualifier, and the gene's summary says it (once, for a gene no other
-  reference confirms).
+  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
+  Swiss-Prot entry `experimental` only through an experimentally evidenced claim of an activity, and a hit whose entry has
+  experimental evidence of cluster membership, a phenotype or a localisation counted E3 (`e1_withheld`).* **Since T468 (board
+  decision 61, the user's answer of 2026-10-29, policies 1.26.0) E1 is split into the level and the function that transfers
+  (§17 item 14).** *The level:* a hit at the E1 identity and coverages to a reference with **any** experimental evidence of its
+  function is an E1 candidate again, as before T445: a Swiss-Prot entry with an experimentally evidenced claim of any category
+  (`activity`, `activity_hedged`, `pathway_membership`, `phenotype`, `localisation`, `other`) or an EC number with experimental
+  evidence of its own, a MIBiG gene function recorded with any evidence method (`Activity assay`, `Heterologous expression`,
+  `Knock-out`, `Other in vivo study`), a MITE reaction with an evidence code other than inference; a function that rests on
+  similarity (`ECO:0000250`, `ECO:0000305`) never gives E1. *The function:* **a reaction class, an EC number (P17's REF family) and a
+  reference product name (P18, rung N3) transfer only from a shown activity**: a Swiss-Prot entry with an experimentally
+  evidenced `activity` claim (all its EC numbers), else only the EC numbers whose own evidence is experimental; a MIBiG gene
+  function with an activity assay or a heterologous expression (a knock-out or another in vivo study shows that the gene is
+  needed for a product, not what it does); a MITE reaction as before. The class check above still reads **every** EC number
+  the reference states: it vetoes and transfers nothing. A gene whose E1 references show no activity keeps the level E1, has no
+  `reaction_class`, and says why in `function_withheld` and in its summary ("Characterized reference X gives the level E1 and
+  transfers no function: its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity, so no reaction class,
+  EC number or reference name is transferred from it (P1)."). The role votes of P1 are unchanged: a MIBiG category still gives its
+  role vote from an E1 candidate, whatever its evidence method. The sentence the web shows beside such a gene is: The level is E1
+  because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).
 - **P2 Structural hits** (T287, opt-in) set a class only when no sequence class exists and the probability is ≥ 0.9; the level
   stays ≤ E4; never a reaction. (T287 is not built; the class map maps no structure hit, so until it does one sets no
   class: only its E4 cap is applied.)
@@ -851,7 +866,7 @@ ingested at all since T370).
   | Family | Members | What it proposes |
   |---|---|---|
   | `ORTH` orthology | eggNOG-mapper `ec_number`; KofamScan `kegg_ko` (`ec_from_definition`) | their ECs, less an eggNOG EC that rests only on a withheld KEGG ortholog (below) |
-  | `REF` characterised reference | the best Swiss-Prot Fungi `ref_hit` with both coverages >= `ec_ref_min_coverage` (0.80) | its ECs, each cut to the fields `ec_depth_by_relation` gives |
+  | `REF` characterised reference | the best Swiss-Prot Fungi `ref_hit` with both coverages >= `ec_ref_min_coverage` (0.80) | its ECs **that transfer** (T468: the hit's `ec_transferable`, all the ECs of a reference with a shown activity, else those with experimental evidence of their own; `ec_ref_require_shown_activity`), each cut to the fields `ec_depth_by_relation` gives |
   | `ML` learned | HIT-EC `ec_prediction` with probability >= `ec_ml_min_probability` (0.4) | complete ECs and the partial ECs the annotator writes |
   | `FAM` specialised family | CUPP `cupp_group` (`ec_best`, `ec_full`); dbCAN-sub `cazy_subfamily` (`ec`) | their ECs (CAZymes only) |
 
@@ -901,7 +916,7 @@ ingested at all since T370).
   |---|---|---|
   | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (until T437 builds the taxon relation no hit reaches it: the R4 row gives three) | the vote of P17 |
   | `N2_core_architecture_name` | a scaffold class and the antiSMASH domains the harvest called (`antismash_nrps_pks_domain` feature ids) give a reviewed name: highly reducing PKS, non-reducing PKS, PKS-NRPS hybrid, NRPS, NRPS-like protein, terpene cyclase, UbiA family prenyltransferase, DMAT-family prenyltransferase, isocyanide synthase, type III PKS (`core_architecture_names.yaml`, first matching rule). No new detection | the classes reached at `class_level` (E3) and the domain rows |
-  | `N3_reference_name` | the cleaned name of a **confirmed E1** Swiss-Prot Fungi reference whose identity reaches `product_ref_min_identity_by_relation` for its taxon relation (R0 and R1 0.80, R2 and R3 0.70; `not_assessed` 0.80; R4 and R5 no row: no name) and both coverages `product_ref_min_coverage` (0.80). The gene symbols of the entry (`GN` names, the entry-name mnemonic), its locus tags and ORF names, its organism, its location suffix and its hedge words are removed (§29). **A name specific to one pathway** (a biosynthesis protein, a cluster protein, a compound's name) transfers only from the gene's own record: identity at least `product_own_record_min_identity` (0.98) and both coverages `product_own_record_min_coverage` (0.95). MIBiG and FunBGCs names are never transferred | `ref_hit` rows of `swissprot_fungi`, `ProteinCall.e1_rows` |
+  | `N3_reference_name` | the cleaned name of a **confirmed E1** Swiss-Prot Fungi reference **that shows an activity** (T468: `experimental_activity`; the level E1 on a phenotype or a pathway claim names nothing) whose identity reaches `product_ref_min_identity_by_relation` for its taxon relation (R0 and R1 0.80, R2 and R3 0.70; `not_assessed` 0.80; R4 and R5 no row: no name) and both coverages `product_ref_min_coverage` (0.80). The gene symbols of the entry (`GN` names, the entry-name mnemonic), its locus tags and ORF names, its organism, its location suffix and its hedge words are removed (§29). **A name specific to one pathway** (a biosynthesis protein, a cluster protein, a compound's name) transfers only from the gene's own record: identity at least `product_own_record_min_identity` (0.98) and both coverages `product_own_record_min_coverage` (0.95). MIBiG and FunBGCs names are never transferred | `ref_hit` rows of `swissprot_fungi`, `ProteinCall.e1_rows` |
   | `N4_family_name` | the family that gave the gene's class at E3 or stronger names it: a TCDB family (`family_name_templates.yaml` `tcdb`, only families of TC classes 1-3; class 8 and 9 give none), a transcription factor's DNA-binding domain (`tf`), a CAZy family (`cazy`: one catalytic family names the gene, two do not) or a MEROPS family (`merops`: `<family> family peptidase`, an inhibitor `<family> family peptidase inhibitor`; unit coverage at `reconcile_merops_min_unit_coverage`, never a non-peptidase homologue); else the class's `product_name` (`annotation_class_map.yaml`; P450: `cytochrome P450`, no CYP family is named, comparison row B19). A gene with an accepted **partial** EC takes its class name here | the class match rows |
   | `N5_ko_definition` | the protein-name part (before `[EC:...]`) of the definition of a KEGG ortholog that **KofamScan assigns and eggNOG-mapper gives too**, cleaned, never a pathway-specific name. With `ko_flagged: refuse` a KO the KO specificity table flags is never read, supported or not (Af293: 60 of the 321 KOs both annotators give are flagged and every one of their definitions names a compound or a cluster: "chanoclavine-I aldehyde reductase", "helvolic acid biosynthesis cytochrome P450 monooxygenase"). A Swiss-Prot reference corroborates nothing: it carries no KO (decision 59) | `kegg_ko` rows of `kofamscan` and `eggnog_mapper` |
   | `N6_interpro_name` | an InterPro **Family** entry whose member signatures cover at least `product_family_min_coverage` (0.60) of the protein gives `<name> family protein`, else the **Domain** entry of the longest coverage `<name> domain-containing protein`; a family named after a toxin, a cluster, a virulence factor or an organism group, or after one founding member (`Hri1`, `AsaB`, `At2g23090`), is replaced by the domain name; a homologous superfamily, a repeat and a site are not used. The entry's name is cleaned like the others; a DUF identifier is kept (`DUF3328 family protein`) | `domain` rows of `interproscan_ingest` |
@@ -2434,7 +2449,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `ec_evidence` (T490: Swiss-Prot's
    EC number, each with the `ECO` codes written on it; `null` for the other sources), `ec_experimental` (the ECs with
    `ECO:0000269` on their own `CATALYTIC ACTIVITY` line or description tag), `kegg_ko` (the `DR   KO;` ids), `organism`,
-   `taxon_id`, `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
+   `taxon_id`, `taxon_is_fungal`, `experimental` (since T468 the E1 *level* flag of the row, made when the rows are read: any experimental
+   evidence of the function, item 14), `experimental_activity` (T468, the *function* flag: a shown activity), `ec_transferable` (T468: the EC
+   numbers that may transfer), `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
    experimental evidence, `null` for the sources that are not read per claim), `activity_claims` (the experimentally evidenced
    activity claims that make the entry experimental: section, category, sentence, evidence codes and PubMed ids, the
    pattern that decided, how its evidence was found), `mibig_accession`, `mibig_category`, `mite_accession`,
@@ -2442,15 +2459,15 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    function was recorded without evidence; MITE's UniProt and GenPept ids, references and evidence codes; Swiss-Prot's
    entry name, secondary accessions, versions, gene names and the PubMed ids of its experimental evidence; FunBGCs' entry,
    metadata and why it is not experimental), plus `rank` (in its database), `s_start`, `s_end`, `q_length`, `s_length`,
-   `alignment_length`, `e1_candidate`, `level_rule` and `level_note`, and, on a hit at the E1 thresholds whose Swiss-Prot entry
-   has experimental evidence of other claims than an activity, `e1_withheld` (the reason, T445). **Level hint**
+   `alignment_length`, `e1_candidate`, `level_rule` and `level_note`, and, on an E1 hit whose reference shows no activity,
+   `function_withheld` (the reason, T468; it replaces T445's `e1_withheld`). **Level hint**
    (`TOOL_DEFAULTS["bgc_annotate"]`, a `FIXED_SECTIONS` constant until T282 calibrates it; the web job records it):
-   `E1` for an experimental reference at identity >= `ref_hit_e1_min_identity` (0.50) with both coverages >=
+   `E1` for a reference with experimental evidence of its function (`experimental`) at identity >= `ref_hit_e1_min_identity` (0.50) with both coverages >=
    `ref_hit_e1_min_coverage` (0.80), the pack's A03 thresholds; `E3` at identity >= `ref_hit_e3_min_identity` (0.30);
    `E4` below. P1's P450 identity (0.70) is reconciliation's: the annotator does not class the protein.
 6. **Coverage.** `metadata.annotator_summaries.reference_homology`: per database its title, release, entries, gene rows,
    genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
-   experimental hit and with an E1 candidate (and which), and the genes whose only E1 hits were withheld (T445); gene rows per level hint; the thresholds; the rows; DIAMOND's
+   experimental hit (the level), with a hit to a reference that shows an activity (`genes_with_experimental_activity_hit`), with an E1 candidate (and which) and the E1 candidates none of whose references shows an activity (`genes_with_e1_function_withheld`, `e1_function_withheld_genes`, T468); gene rows per level hint; the evidence rules (`evidence_rules`); the thresholds; the rows; DIAMOND's
    version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`; the taxonomic scope of
    each database (`taxon_scope`, T490), and the MIBiG release of this search apart from KnownClusterBlast's data version (T491:
    `refhits_mibig_release` `5.0rc1`, `refhits_mibig_release_status` `pre-release` and a note; the KnownClusterBlast rows record antiSMASH's
@@ -2458,8 +2475,13 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    `db_version` `5.0rc1 (pre-release)` for MIBiG, and the sha256 of the FASTA searched); the scope is also in the run's parameters, so a
    change of scope or of release runs every protein again.
 7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
-   metadata sha256, the builder version, the thresholds, `benchmark` and this module's rows version; a re-run with nothing
-   changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
+   metadata sha256, the builder version, the taxonomic scope and `benchmark`; **what decides only how DIAMOND's tables are
+   read** (the level-hint thresholds, the evidence rules that say what counts as experimental and as a shown activity, this
+   module's rows version and the vocabulary version) is the **reading key** since T468 (as T333 gave `interproscan_ingest`,
+   `dbcan`, `kofamscan` and `eggnog_mapper`): a change of it makes the runner read each cached chunk's kept tables
+   `raw/reference_homology/<chunk>/diamond_<db>.tsv` again (`ReferenceHomology.reread`) and run DIAMOND on nothing, and a cache
+   written before T468 is read again the same way when its tool run is this run's (a chunk whose tables are gone is searched again);
+   a re-run with nothing changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
    no run of another annotator is read, so every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`);
    `refhits` is pre-flighted before BGC Mining in a web job. The standalone `funsuite refhits` (Snakemake adapter
    `refhits`, `timeouts.refhits`) searches a sample's BGC proteins, writing `<sample>/refhits/` (`refhits.tsv`: one line
@@ -2515,13 +2537,13 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       the evidence is not (kept as `source_details.ec_with_experimental_evidence`); a Rhea id counts only from a segment of
       such a line (`source_details.rhea_experimental`). `PATHWAY`, `DISRUPTION PHENOTYPE` and `SUBCELLULAR LOCATION` give
       their own category to `experimental_claims`.
-    - **What a reference carries** (builder version 2, 3 since T490: item 11): `experimental` (an experimentally evidenced activity: what E1 needs,
-      what `genes_with_experimental_hit` counts), `experimental_claims` (the categories with experimental evidence: the E3
-      qualifiers) and `activity_claims`; the manifest records the patterns file's version, sha256 and curation status.
-      `reference_homology` writes `e1_withheld` on a hit that would have been an E1 candidate by T270's reading, and
-      reconciliation (policies 1.6.0) says it in the gene's summary. **Users re-run `funsuite setup --tools refhits`** (the
-      pre-flight refuses databases of an earlier builder version and names the command); `ROWS_VERSION` 2 and the changed metadata
-      make every cached `reference_homology` chunk run again (DIAMOND only: seconds to minutes).
+    - **What a reference carries** (builder version 2, 3 since T490: item 11): `experimental` (as the parser stores it: an experimentally
+      evidenced activity, the E1 path of T445; **since T468 the rows no longer copy it for Swiss-Prot**: their `experimental` is the E1
+      level flag and `experimental_activity` the function flag, item 14), `experimental_claims` (the categories with experimental
+      evidence) and `activity_claims`; the manifest records the patterns file's version, sha256 and curation status. T445 had
+      `reference_homology` write `e1_withheld` on a hit that T270's reading would have made an E1 candidate (E3 with the reason);
+      T468 removed it (that hit is E1 again, with `function_withheld`). **Users re-run `funsuite setup --tools refhits`** (the
+      pre-flight refuses databases of an earlier builder version and names the command).
     - **The patterns are data and the PI's** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
       `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
       the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. Decision 56 leaves
@@ -2690,6 +2712,60 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       MIBiG 5 entry and six reached only from MIBiG 5 (nidulanin A in BGC_002, scytalone in BGC_010, gliotoxin, fumiquinazoline A in
       BGC_045, neosartoricin B in BGC_047, sartorypyrone A in BGC_052): three of the four references the envelope floor drops from
       KnownClusterBlast (card T503) are reached from the MIBiG 5 side.
+
+14. **The level and the function that transfer (T468, board decision 61, the user's answer of 2026-10-29: "swiss-prot high similarity,
+    restricted to fungi taxonomy, should give E1", and "Split: level vs function"; policies 1.26.0, `ROWS_VERSION` 4, vocabulary 1.16.0).**
+    T445 (item 10) made E1 depend on an experimentally evidenced *activity*; card T468 found the same reading wanting for MIBiG
+    (632 of its 908 experimental references rest on a knock-out or another in vivo study) and the user decided that a hit at the E1
+    thresholds to any reference with experimental evidence of its function gives E1 again, while what the protein is *said to do*
+    transfers only from a shown activity.
+    - **The level** (`experimental` of the row): a Swiss-Prot Fungi entry read per claim (item 10) with an experimentally evidenced claim
+      of any category in `ref_hit_e1_claim_categories` (all six: `activity`, `activity_hedged`, `pathway_membership`, `phenotype`,
+      `localisation`, `other`, from the `FUNCTION` sentences and the `CATALYTIC ACTIVITY`, `PATHWAY`, `DISRUPTION PHENOTYPE` and
+      `SUBCELLULAR LOCATION` comments) or an EC number with experimental evidence of its own (`ec_experimental`, T490); a MIBiG gene
+      function recorded with any evidence method; a MITE reaction with an evidence code other than inference; never FunBGCs. A
+      reference whose function rests on similarity (`ECO:0000250`, `ECO:0000305`) never gives E1. On the pinned release 15,656 of the
+      38,451 Swiss-Prot entries have it (T270: 12,724; T445: 4,363; the three differ because T270 read the entry's whole text and the
+      sections above are claims T445 reads on their own).
+    - **The function** (`experimental_activity` and `ec_transferable` of the row): a reaction class (P1), an EC number (P17's REF
+      family) and a reference product name (P18, rung N3) transfer only from a shown activity. Swiss-Prot: an experimentally
+      evidenced claim of a category in `ref_hit_activity_claim_categories` (`activity`), whose EC numbers all transfer; else only the
+      EC numbers with experimental evidence of their own (T490). MIBiG: a gene function whose methods include one of
+      `ref_hit_activity_methods` (`Activity assay`, `Heterologous expression`); the reference records the union of the methods of
+      a gene's functions, so a gene with an assay on one function and a knock-out on another counts as showing an activity. MITE:
+      as before (every experimental reaction code shows a reaction). An E1 hit whose reference shows no activity carries
+      `function_withheld`, the reason ("its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity"; "its MIBiG
+      gene function is recorded with Knock-out, not with Activity assay or Heterologous expression"), reconciliation gives the gene
+      the level E1, no `reaction_class`, `GeneAnnotation.function_withheld` and a sentence in its summary, P17's REF family proposes
+      none of that reference's ECs (`ec_ref_require_shown_activity`; the summary names them) and P18 names nothing from it.
+    - **Where the rules are and what a user re-runs.** The categories, the methods and the switch are
+      `TOOL_DEFAULTS["bgc_annotate"]` (the principal investigator's to narrow), applied when the rows are read from the reference
+      metadata the databases already hold (`experimental_claims`, `ec_experimental`, `experimental_basis`): **no database is rebuilt
+      (builder version 4, `funsuite setup` is not run again) and no DIAMOND search is repeated**. The thresholds, the evidence
+      rules, the rows version and the vocabulary version are the annotator's reading key (item 7), so the first `funsuite
+      bgc-annotate` after the update re-reads each cached chunk's kept DIAMOND tables (seconds; on the Af293 tree 3 chunks, 1,065
+      proteins, 42 s for the whole step); a cache whose tables were removed searches those proteins again. The yaml header of
+      `function_sentence_patterns.yaml` still says that only an activity makes a reference `experimental`; it is left as it is
+      because its sha256 is recorded in every installed manifest and a changed byte would force a rebuild (the next change of the
+      patterns corrects it).
+    - **What does not change.** The categories and the patterns (the PI's approval is still pending); the E1 thresholds; the class
+      check of P1, which reads every EC number a reference states (it vetoes, it transfers nothing); P1's role votes (a MIBiG category
+      gives its role vote from an E1 candidate, whatever its method); P450's housekeeping classes (a curated list of references,
+      read with the level flag, as before T445); every role, class, flag and name.
+    - **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes; base main `294ba217` and branch both on a
+      copy of the same tree, every other annotator from its cache; DIAMOND run again on the branch because the copy kept no raw
+      tables, and a copy with the branch's tables put back re-read them, 42 s, the evidence table byte for byte the search's). Gene
+      levels, base to branch: E1 31 to 77, E2 15 to 9, E3 983 to 943, E5 37 (46 genes enter E1, 40 from E3 and 6 from E2; none
+      leaves). **No role, class, flag or predicted product changes.** 47 genes carry `function_withheld` (44 of the 46 that enter, and
+      3 that stay: the MIBiG knock-out references of the *hasA/hasC/hasH* genes). Of the 46, 37 rest on a claim of membership of a pathway
+      or cluster (alone or with a phenotype, a localisation or other statements), 5 on a phenotype without it and 4 on a localisation
+      alone (`AFUA_1G13210`, `AFUA_4G11240`, `AFUA_5G14610`, `AFUA_6G03580`: the lever for them is `ref_hit_e1_claim_categories`); by
+      role 19 transport, 12 regulation, 8 tailoring, 3 unknown_conserved, 2 scaffold_biosynthesis, 2
+      other_enzymatic. `reaction_class`: 25 to 27 genes, two gained (`AFUA_3G03440` `EC 7.-.-.-` and `AFUA_5G00120` `EC 1.-.-.-`,
+      both from an EC number whose description tag has `ECO:0000269` on an entry with a pathway claim only). ECs: 19 genes lose an
+      accepted EC because the REF family no longer proposes the EC of a reference that shows no activity (with
+      `ec_ref_require_shown_activity` false the ECs are exactly the base's); none gains one. P1 conflicts 3 to 6 (three
+      class-inconsistent E1 candidates, all counted as E3).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 

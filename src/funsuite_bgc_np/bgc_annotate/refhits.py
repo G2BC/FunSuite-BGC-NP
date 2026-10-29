@@ -7,21 +7,36 @@ proteins of every BGC Mining tool) against the four reference databases ``funsui
 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50`` (the card's options, verified on DIAMOND
 2.2.8). Every hit is one ``ref_hit`` row (``upstream:diamond@<version>``: identity, coverages, E-value and bit score are
 DIAMOND's own), whose qualifiers carry the reference's metadata as its source records it: database, name, function, EC
-numbers, MIBiG accession and gene-function category, MITE reactions, ``taxon_is_fungal`` and ``experimental`` (MIBiG:
-a gene function recorded with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot, read per claim
-since T445: a FUNCTION sentence of the category ``activity`` or a CATALYTIC ACTIVITY line with ``ECO:0000269``, where an
-entry whose experiments only show cluster membership, a phenotype or a localisation, or whose EC number alone has the
-evidence, is not experimental and carries ``experimental_claims`` and an ``e1_withheld`` reason instead; FunBGCs: never,
-it records no per-protein evidence). Since T490 a Swiss-Prot reference also carries its EC numbers' own evidence
-(``ec_evidence``, ``ec_experimental``) and its KEGG Orthology cross-references (``kegg_ko``), which no level reads: they are
-for reconciliation's EC consensus and KO support (``null`` for the other sources).
+numbers, MIBiG accession and gene-function category, MITE reactions, ``taxon_is_fungal``, the claim categories with
+experimental evidence (``experimental_claims``) and the evidence of each EC number (``ec_experimental``). Since T490 a Swiss-Prot
+reference also carries its EC numbers' own evidence (``ec_evidence``) and its KEGG Orthology cross-references (``kegg_ko``),
+which no level reads: they are for reconciliation's EC consensus and KO support (``null`` for the other sources).
+
+**The level and the function that transfers (T468, board decision 61).** E1 is split in two, both made from the reference's
+metadata when the rows are read (:func:`reference_evidence`; the rules are ``TOOL_DEFAULTS["bgc_annotate"]``, so changing what
+counts needs no database rebuild and no new search):
+
+* **the level**, ``experimental`` of the row: the reference has experimental evidence of its function (Swiss-Prot: an
+  experimentally evidenced claim of any category, an activity, a hedged activity, membership of a pathway, a phenotype, a
+  localisation or another statement, or an EC number with evidence of its own; MIBiG: a gene function recorded with any evidence
+  method; MITE: a reaction evidence code other than inference; FunBGCs: never). A hit to such a reference at the E1 thresholds is
+  an E1 candidate (``level_hint`` ``E1``); a reference whose function rests on similarity (``ECO:0000250``, ``305``) never gives E1.
+* **the function**, ``experimental_activity`` of the row and ``ec_transferable``: a reaction class, an EC number (the REF family of
+  the EC consensus, P17) and a reference product name (P18, rung N3) transfer only from a *shown activity* (Swiss-Prot: an
+  experimentally evidenced ``activity`` claim, whose EC numbers all transfer, else the EC numbers whose own evidence is
+  experimental; MIBiG: a gene function with an activity assay or a heterologous expression; MITE: any experimental reaction code,
+  as before). An E1 candidate whose reference shows no activity carries ``function_withheld``, the reason, and the gene's summary
+  says it.
 
 Level hints (spec §5, thresholds in ``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282): ``E1`` for a hit to an
 experimental reference at identity >= 0.50 with query and target coverage >= 0.80 (an **E1 candidate**: it becomes a
 gene's E1 only after reconciliation, T279, which checks class consistency and P1's P450 identity, and integrity, T277);
 ``E3`` at identity >= 0.30; ``E4`` below. The chunks run through the runner's per-key cache like DeepLoc's in
 ``localization`` (500 proteins a chunk, each with every CPU), and DIAMOND's own tables are kept in
-``raw/reference_homology/<chunk>/``.
+``raw/reference_homology/<chunk>/``. What decides only how those tables are read into rows (the thresholds, the evidence rules, the
+rows version, the vocabulary) is the **reading key** (T468, as T333 and T478 for ``interproscan_ingest``, ``dbcan``, ``kofamscan`` and
+``eggnog_mapper``): a change of it makes the runner read every cached chunk's kept DIAMOND tables again
+(:meth:`ReferenceHomology.reread`) and run DIAMOND on nothing.
 """
 
 from __future__ import annotations
@@ -32,7 +47,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +55,7 @@ from ..annotation_contract import NoUsableTranslation, normalize_translation, se
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from ..defaults import TOOL_DEFAULTS
 from .. import ec_nomenclature as ecn
+from .. import refhits_claims as claims_mod
 from .. import refhits_db as refdb
 from .annotator import (
     Annotator,
@@ -58,7 +74,7 @@ TOOL = "DIAMOND"
 REF_HIT = "ref_hit"
 #: The version of the row rules below (level hints, qualifiers): in the cache key, so a change annotates every protein
 #: again.
-ROWS_VERSION = "3"  # 3 (T490): the per-EC qualifiers; 2 (T445): the ``e1_withheld`` qualifier and the claim-level ``experimental``
+ROWS_VERSION = "4"  # 4 (T468): the level and the function that transfers (``experimental``, ``experimental_activity``, ``ec_transferable``, ``function_withheld``; no ``e1_withheld``); 3 (T490): the per-EC qualifiers; 2 (T445): the claim-level ``experimental``
 LEVEL_NOTE = (
     "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) "
     "confirm it (spec §5)"
@@ -93,6 +109,102 @@ def ref_hit_thresholds() -> dict[str, float]:
     }
 
 
+#: How a claim category reads in the reason a reference's function does not transfer (T445, T468).
+CLAIM_WORDS: Mapping[str, str] = {
+    "activity_hedged": "a hedged statement of an activity",
+    "pathway_membership": "membership of a pathway or gene cluster",
+    "phenotype": "a phenotype",
+    "localisation": "its localisation",
+    "other": "other statements",
+}
+
+
+def _and(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+@dataclass(frozen=True)
+class EvidenceRules:
+    """What counts as experimental evidence of a reference's function (the level) and as a shown activity (the function that
+    transfers), T468, board decision 61: ``TOOL_DEFAULTS["bgc_annotate"]`` ``ref_hit_e1_claim_categories``,
+    ``ref_hit_activity_claim_categories`` and ``ref_hit_activity_methods``, checked."""
+
+    e1_claim_categories: frozenset[str]
+    activity_claim_categories: frozenset[str]
+    activity_methods: Mapping[str, frozenset[str]]
+
+    @classmethod
+    def from_defaults(cls) -> EvidenceRules:
+        section = TOOL_DEFAULTS["bgc_annotate"]
+        level = tuple(section["ref_hit_e1_claim_categories"])
+        activity = tuple(section["ref_hit_activity_claim_categories"])
+        for name, categories in (("ref_hit_e1_claim_categories", level), ("ref_hit_activity_claim_categories", activity)):
+            unknown = sorted(set(categories) - set(claims_mod.CATEGORIES))
+            if unknown:
+                raise ValueError(f"{name} names {unknown}, which are no claim category of refhits_claims ({list(claims_mod.CATEGORIES)})")
+        if not set(activity) <= set(level):
+            raise ValueError("ref_hit_activity_claim_categories lists a category that ref_hit_e1_claim_categories does not: a shown activity is experimental evidence")
+        methods = {str(db): frozenset(str(m) for m in found) for db, found in section["ref_hit_activity_methods"].items()}
+        return cls(frozenset(level), frozenset(activity), methods)
+
+    def record(self) -> dict[str, Any]:
+        """The rules as a run records them (and as the reading key holds them): sorted lists."""
+        return {
+            "e1_claim_categories": sorted(self.e1_claim_categories),
+            "activity_claim_categories": sorted(self.activity_claim_categories),
+            "activity_methods": {db: sorted(found) for db, found in sorted(self.activity_methods.items())},
+        }
+
+
+@dataclass(frozen=True)
+class ReferenceEvidence:
+    """What one reference's metadata gives the rows of its hits (:func:`reference_evidence`)."""
+
+    #: The level: experimental evidence of the function of any kind (what an E1 candidate needs).
+    experimental: bool
+    #: The function: a shown activity (what a reaction class, an EC number and a product name need).
+    experimental_activity: bool
+    #: The EC numbers of the reference that may transfer: all of them where an activity is shown, else those whose own evidence is experimental.
+    ec_transferable: tuple[str, ...]
+    #: Why the function does not transfer although the reference is experimental (``None``: it transfers, or nothing is experimental).
+    function_withheld: str | None
+
+
+def reference_evidence(meta: Mapping[str, Any], rules: EvidenceRules) -> ReferenceEvidence:
+    """The level flag, the function flag, the transferable EC numbers and the reason a function is withheld, from the metadata of
+    a reference as ``<db>.refs.tsv`` records it and the rules. Swiss-Prot Fungi is read from the claim categories with
+    experimental evidence (``experimental_claims``) and the ECs with experimental evidence of their own (``ec_experimental``),
+    MIBiG from the evidence methods of its gene function, MITE from its stored flag (every experimental reaction code shows a
+    reaction, as before), any other source (FunBGCs) has none."""
+    database = meta.get("database")
+    ecs = tuple(str(ec) for ec in meta.get("ec") or ())
+    if database == refdb.SWISSPROT_FUNGI.title:
+        claims = set(meta.get("experimental_claims") or ())
+        experimental_ecs = {str(ec) for ec in meta.get("ec_experimental") or ()}
+        activity = bool(claims & rules.activity_claim_categories)
+        transferable = ecs if activity else tuple(ec for ec in ecs if ec in experimental_ecs)
+        level = activity or bool(claims & rules.e1_claim_categories) or bool(experimental_ecs)
+        withheld = None
+        if level and not activity and not transferable:
+            named = [c for c in claims_mod.CATEGORIES if c in claims and c in rules.e1_claim_categories]
+            named = [c for c in named if c != "other"] or named
+            withheld = "its Swiss-Prot entry has experimental evidence of " + _and([CLAIM_WORDS.get(c, c) for c in named]) + ", not of an activity"
+        return ReferenceEvidence(level, activity, transferable, withheld)
+    if database == refdb.MIBIG.title:
+        methods = refdb.mibig_methods(meta)
+        level = bool(meta.get("experimental"))
+        shown = rules.activity_methods.get(refdb.MIBIG.title, frozenset())
+        activity = bool(set(methods) & shown)
+        withheld = None
+        if level and not activity:
+            withheld = f"its MIBiG gene function is recorded with {_and(methods)}, not with {' or '.join(sorted(shown)) or 'an activity assay'}"
+        return ReferenceEvidence(level, activity, (), withheld)
+    if database == refdb.MITE.title:
+        level = bool(meta.get("experimental"))
+        return ReferenceEvidence(level, level, (), None)
+    return ReferenceEvidence(False, False, (), None)
+
+
 def level_hint(identity: float, q_coverage: float, t_coverage: float, experimental: bool, thresholds: Mapping[str, float]) -> str:
     """Spec §5: ``E1`` (a candidate) for an experimental reference at the E1 identity and both coverages, ``E3`` at the
     E3 identity, ``E4`` below it."""
@@ -103,40 +215,11 @@ def level_hint(identity: float, q_coverage: float, t_coverage: float, experiment
     return "E4"
 
 
-#: How a claim category reads in the reason a reference is not an E1 reference (T445).
-CLAIM_WORDS: Mapping[str, str] = {
-    "activity_hedged": "a hedged statement of an activity",
-    "pathway_membership": "membership of a pathway or gene cluster",
-    "phenotype": "a phenotype",
-    "localisation": "its localisation",
-    "other": "other statements",
-}
-
-
-def e1_withheld(
-    meta: Mapping[str, Any], identity: float, q_coverage: float, t_coverage: float, thresholds: Mapping[str, float]
-) -> str | None:
-    """T445: why a hit at the E1 identity and coverages is not an E1 candidate although its reference has experimental
-    evidence: the evidence is of other claims than an activity (``None`` when there is nothing to say: the reference is
-    experimental, has no experimental evidence of any claim, or the hit is under the thresholds)."""
-    categories = [c for c in (meta.get("experimental_claims") or ()) if c != "activity"]
-    if meta.get("experimental") or not categories:
-        return None
-    if identity < thresholds["e1_min_identity"] or min(q_coverage, t_coverage) < thresholds["e1_min_coverage"]:
-        return None
-    named = [c for c in categories if c != "other"] or categories  # "other statements" says nothing where a category is named
-    words = [CLAIM_WORDS.get(c, c) for c in named]
-    return (
-        "its Swiss-Prot entry has experimental evidence of "
-        + (words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}")
-        + ", not of an activity: E3 (T445)"
-    )
-
-
 def level_rule(thresholds: Mapping[str, float]) -> str:
     return (
-        f"E1 candidate: an experimental reference at identity >= {thresholds['e1_min_identity']:g} and query and target "
-        f"coverage >= {thresholds['e1_min_coverage']:g}; E3: identity >= {thresholds['e3_min_identity']:g}; E4: below it"
+        f"E1 candidate: a reference with experimental evidence of its function at identity >= {thresholds['e1_min_identity']:g} and query "
+        f"and target coverage >= {thresholds['e1_min_coverage']:g} (a reaction class, an EC number and a name transfer only from a shown "
+        f"activity); E3: identity >= {thresholds['e3_min_identity']:g}; E4: below it"
     )
 
 
@@ -156,13 +239,16 @@ def hit_rows(
     databases: Sequence[refdb.InstalledDatabase],
     version: str,
     thresholds: Mapping[str, float],
+    rules: EvidenceRules | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """``ref_hit`` rows by query (sequence key or FASTA id): every DIAMOND hit, database by database in
     :data:`~funsuite_bgc_np.refhits_db.SOURCES` order, best first (bit score, then E-value, then reference id), each
-    with its rank in its database and the reference's metadata."""
+    with its rank in its database and the reference's metadata. ``experimental`` of a row is the E1 level flag and
+    ``experimental_activity`` the function flag (:func:`reference_evidence`, T468)."""
     method = upstream_method("diamond", version)
     evidence_class = _evidence_class()
     rule = level_rule(thresholds)
+    rules = rules or EvidenceRules.from_defaults()
     out: dict[str, list[dict[str, Any]]] = {}
     for database in databases:
         by_query: dict[str, list[Mapping[str, Any]]] = {}
@@ -179,9 +265,14 @@ def hit_rows(
                 identity = round(float(hit["pident"]) / 100.0, 6)
                 q_coverage = round(float(hit["qcovhsp"]) / 100.0, 6)
                 t_coverage = round(float(hit["scovhsp"]) / 100.0, 6)
-                level = level_hint(identity, q_coverage, t_coverage, bool(meta.get("experimental")), thresholds)
+                evidence = reference_evidence(meta, rules)
+                level = level_hint(identity, q_coverage, t_coverage, evidence.experimental, thresholds)
                 qualifiers = {
                     **{key: meta.get(key) for key in refdb.METADATA_KEYS},
+                    # T468: the level and the function that transfers, made from the metadata above and the rules
+                    "experimental": evidence.experimental,
+                    "experimental_activity": evidence.experimental_activity,
+                    "ec_transferable": list(evidence.ec_transferable),
                     "rank": rank,
                     "s_start": int(hit["sstart"]),
                     "s_end": int(hit["send"]),
@@ -192,9 +283,8 @@ def hit_rows(
                     "level_rule": rule,
                     "level_note": LEVEL_NOTE,
                 }
-                withheld = e1_withheld(meta, identity, q_coverage, t_coverage, thresholds)
-                if withheld:
-                    qualifiers["e1_withheld"] = withheld
+                if level == "E1" and evidence.function_withheld:
+                    qualifiers["function_withheld"] = evidence.function_withheld
                 out.setdefault(query, []).append(
                     {
                         "tool": TOOL,
@@ -242,8 +332,23 @@ def search_rows(
             raise ValueError(f"DIAMOND named the query {stray[0]!r} in {key}, which this search did not ask about")
     databases = search.databases()
     references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits.get(db.key) or []}) for db in databases}
-    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds())
+    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults())
     return rows, sum(len(found) for found in hits.values()), commands
+
+
+def reading_parameters() -> dict[str, Any]:
+    """What this annotator's rows depend on besides DIAMOND's own tables (the runner's reading key, T333, applied to this
+    annotator by T468): the level-hint thresholds, the rules that say what counts as experimental evidence and as a shown
+    activity, this module's rows version and the vocabulary that gives each row its evidence class. A change of any of them makes the
+    runner read every cached chunk's kept tables again (:meth:`ReferenceHomology.reread`) instead of running DIAMOND again; none of
+    them decides how DIAMOND runs, which is the cache key's (``describe``'s ``parameters``: its options, the databases, their
+    builder)."""
+    return {
+        "thresholds": ref_hit_thresholds(),
+        "evidence_rules": EvidenceRules.from_defaults().record(),
+        "rows_version": ROWS_VERSION,
+        "vocabulary_version": vocabulary().version,
+    }
 
 
 @register_annotator
@@ -281,7 +386,6 @@ class ReferenceHomology(Annotator):
         with self._lock:
             self._search, self._version = search, version
             self._seconds, self._searched, self._hits = 0.0, 0, 0
-        thresholds = ref_hit_thresholds()
         records = tuple(
             AnnotationDatabase(
                 name=f"{db.key}{refdb.BENCHMARK_SUFFIX}" if self.benchmark else db.key,
@@ -310,9 +414,9 @@ class ReferenceHomology(Annotator):
                 "builder_version": manifest.get("builder_version"),
                 "taxon_scope": {db.key: manifest["databases"][db.key].get("taxon_scope") for db in databases},
                 **mibig_release_record(),
-                "thresholds": thresholds,
-                "rows_version": ROWS_VERSION,
             },
+            # What decides only how DIAMOND's kept tables are read into rows (T468): a change re-reads the cached chunks.
+            reading_parameters=reading_parameters(),
             command=tuple(
                 refdb.blastp_command(
                     "diamond",
@@ -340,6 +444,25 @@ class ReferenceHomology(Annotator):
             self._seconds += elapsed
             self._searched += len(proteins)
             self._hits += hits
+        return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The rows of ``proteins`` made again from a cached chunk's own DIAMOND tables (``raw_dir``: ``diamond_<db>.tsv`` of
+        every database, read and left as they are), by the same reading as :meth:`annotate` (T468): the runner calls it when only
+        :func:`reading_parameters` changed, so DIAMOND does not run. A table that is not there is an error, and the chunk stays as it was."""
+        with self._lock:
+            search, version = self._search, self._version
+        assert search is not None, "reread() before describe()"
+        wanted = {p.seq_key for p in proteins}
+        databases = search.databases()
+        hits: dict[str, list[dict[str, Any]]] = {}
+        for database in databases:
+            table = raw_dir / f"diamond_{database.key}.tsv"
+            if not table.is_file():
+                raise FileNotFoundError(f"{table.name} is not in {raw_dir}")
+            hits[database.key] = [hit for hit in refdb.parse_hits(table.read_text(encoding="utf-8")) if str(hit["qseqid"]) in wanted]
+        references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits[db.key]}) for db in databases}
+        rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults())
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
     def derive_bgc_rows(
@@ -371,6 +494,7 @@ class ReferenceHomology(Annotator):
         # T490: the taxonomic scope each database was built for (the manifest's record), as the run read it.
         summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
         summary.update(mibig_release_record())
+        summary["evidence_rules"] = EvidenceRules.from_defaults().record()
         if self._entry_summary is not None:
             summary["mibig_entry_similarity"] = self._entry_summary
         summary["diamond"] = {
@@ -384,7 +508,8 @@ class ReferenceHomology(Annotator):
         context.log(
             f"{ANNOTATOR}: {summary['rows']['gene_rows']} ref_hit row(s) on {summary['genes_with_hit']} gene(s); "
             f"{summary['genes_with_experimental_hit']} with an experimental reference, {summary['genes_with_e1_candidate']} "
-            f"with an E1 candidate ({summary['genes_with_e1_withheld']} more with an E1 hit withheld: experiments that are not of an activity)"
+            f"with an E1 candidate ({summary['genes_with_e1_function_withheld']} of them with no shown activity: the level is E1 and no "
+            f"reaction class, EC number or name transfers)"
         )
         return replace(description, summary=summary)
 
@@ -396,16 +521,18 @@ def summarize(
     benchmark: bool,
 ) -> dict[str, Any]:
     """``metadata.annotator_summaries.reference_homology``: per database the rows and the genes with a hit, the genes
-    with a hit to an experimental reference and with an E1 candidate, the genes whose only E1 candidates were withheld
-    because the reference's experiments are not of an activity (T445), the level hints and the rows."""
+    with a hit to a reference with experimental evidence (the level) and to one that shows an activity (the function), the
+    genes with an E1 candidate and those among them none of whose E1 candidates shows an activity (T468: the level is E1 and no
+    reaction class, EC number or name transfers), the level hints and the rows."""
     per_db: dict[str, dict[str, Any]] = {
         db.key: {"title": db.title, "release": db.release, "entries": db.entries, "gene_rows": 0, "genes": set(), "experimental_genes": set()}
         for db in databases
     }
     genes: set[str] = set()
     experimental: set[str] = set()
+    activity: set[str] = set()
     e1: set[str] = set()
-    withheld: set[str] = set()
+    e1_activity: set[str] = set()
     fungal: set[str] = set()
     levels: dict[str, int] = {}
     gene_rows = 0
@@ -422,12 +549,14 @@ def summarize(
             if qualifiers.get("experimental"):
                 experimental.update(tags)
                 entry["experimental_genes"].update(tags)
+            if qualifiers.get("experimental_activity"):
+                activity.update(tags)
             if qualifiers.get("taxon_is_fungal") is True:
                 fungal.update(tags)
             if row["level_hint"] == "E1":
                 e1.update(tags)
-            if qualifiers.get("e1_withheld"):
-                withheld.update(tags)
+                if qualifiers.get("experimental_activity") or qualifiers.get("ec_transferable"):
+                    e1_activity.update(tags)
     return {
         "benchmark": benchmark,
         "databases": {
@@ -445,10 +574,11 @@ def summarize(
         "genes_with_hit": len(genes),
         "genes_with_fungal_hit": len(fungal),
         "genes_with_experimental_hit": len(experimental),
+        "genes_with_experimental_activity_hit": len(activity),
         "genes_with_e1_candidate": len(e1),
         "e1_candidate_genes": sorted(e1),
-        "genes_with_e1_withheld": len(withheld - e1),
-        "e1_withheld_genes": sorted(withheld - e1),
+        "genes_with_e1_function_withheld": len(e1 - e1_activity),
+        "e1_function_withheld_genes": sorted(e1 - e1_activity),
         "level_hints": dict(sorted(levels.items())),
         "thresholds": ref_hit_thresholds(),
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
@@ -479,12 +609,14 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "level_hint",
     "e1_candidate",
     "experimental",
+    "experimental_activity",
     "experimental_claims",
-    "e1_withheld",
+    "function_withheld",
     "taxon_is_fungal",
     "name",
     "function",
     "ec",
+    "ec_transferable",
     "ec_experimental",
     "organism",
     "mibig_accession",
@@ -581,7 +713,9 @@ def run_refhits(
                 "q_end": row["q_end"],
                 "level_hint": row["level_hint"],
                 "e1_candidate": qualifiers["e1_candidate"],
-                "e1_withheld": qualifiers.get("e1_withheld"),
+                "function_withheld": qualifiers.get("function_withheld"),
+                "experimental_activity": qualifiers.get("experimental_activity"),
+                "ec_transferable": qualifiers.get("ec_transferable"),
                 **{key: qualifiers.get(key) for key in STANDALONE_COLUMNS if key in refdb.METADATA_KEYS},
             }
             lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))

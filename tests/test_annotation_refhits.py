@@ -548,7 +548,7 @@ class TestTheRows:
         assert level_hint(0.299, 1.0, 1.0, True, t) == "E4"
         assert "bgc_annotate" in FIXED_SECTIONS and TOOL_DEFAULTS["bgc_annotate"]["ref_hit_e1_min_identity"] == 0.50
 
-    def test_gliz_finds_itself_in_swiss_prot_but_a_regulator_s_knockout_is_no_e1(self, annotated):
+    def test_gliz_finds_itself_in_swiss_prot_and_is_e1_but_a_regulator_s_phenotype_transfers_no_function(self, annotated):
         sample, _report = annotated
         rows = [r for r in _rows(sample, "AFUA_6G09630") if r["db_name"] == "swissprot_fungi"]
         top = rows[0]
@@ -556,10 +556,12 @@ class TestTheRows:
         assert top["tool"] == "DIAMOND" and top["method"] == "upstream:diamond@2.2.8" and top["db_version"] == "2026_03"
         assert float(top["identity"]) == 1.0 and top["evidence_class"] == "sequence_similarity"
         q = top["qualifiers"]
-        # T445: its FUNCTION says it regulates gliotoxin production and contributes to virulence: experiments of a phenotype, no
-        # activity, so the hit at identity 1.0 is E3 and says why
-        assert top["level_hint"] == "E3" and q["e1_candidate"] is False and q["experimental"] is False
-        assert q["experimental_claims"] == ["phenotype"] and "not of an activity" in q["e1_withheld"]
+        # T468 (board decision 61): its FUNCTION says it regulates gliotoxin production and contributes to virulence, experiments of a
+        # phenotype and no activity (T445). The hit at identity 1.0 is an E1 candidate again, as before T445: the LEVEL is any
+        # experimental evidence. The FUNCTION does not transfer: no activity is shown and the entry states no EC, and the row says why.
+        assert top["level_hint"] == "E1" and q["e1_candidate"] is True and q["experimental"] is True and q["experimental_activity"] is False
+        assert q["experimental_claims"] == ["phenotype"] and q["ec_transferable"] == []
+        assert q["function_withheld"] == "its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity" and "e1_withheld" not in q
         assert q["rank"] == 1 and q["taxon_is_fungal"] is True
         assert q["name"] == "C6 finger domain transcription factor gliZ" and q["database"] == "Swiss-Prot Fungi"
         assert set(refdb.METADATA_KEYS) <= set(q) and q["level_note"] == refhits.LEVEL_NOTE
@@ -571,10 +573,13 @@ class TestTheRows:
         (top,) = [r for r in _rows(sample, "AFUA_6G13950") if r["feature_id"] == "swissprot_fungi:Q4WLD2"]
         q = top["qualifiers"]
         assert float(top["identity"]) == 1.0 and top["level_hint"] == "E1" and q["e1_candidate"] is True and q["experimental"] is True
-        assert q["experimental_claims"][0] == "activity" and q["activity_claims"] and "e1_withheld" not in q
-        # a weaker neighbour (Terpene cyclase penB, identity 0.53) has only membership claims: E1 thresholds met, no E1
+        assert q["experimental_activity"] is True and q["ec_transferable"] == q["ec"] and q["ec"]
+        assert q["experimental_claims"][0] == "activity" and q["activity_claims"] and "function_withheld" not in q
+        # a weaker neighbour (Terpene cyclase penB, identity 0.53) has only membership claims: the E1 thresholds are met and the level is E1,
+        # and no function transfers from it
         (weak,) = [r for r in _rows(sample, "AFUA_6G13950") if r["feature_id"] == "swissprot_fungi:A0A0E3D8M2"]
-        assert weak["level_hint"] == "E3" and weak["qualifiers"]["experimental"] is False and "e1_withheld" in weak["qualifiers"]
+        assert weak["level_hint"] == "E1" and weak["qualifiers"]["experimental"] is True and weak["qualifiers"]["experimental_activity"] is False
+        assert weak["qualifiers"]["ec_transferable"] == [] and "not of an activity" in weak["qualifiers"]["function_withheld"]
 
     def test_the_fumiquinazoline_nrps_finds_its_mibig_entry_with_its_category(self, annotated):
         sample, _report = annotated
@@ -641,8 +646,12 @@ class TestTheAnnotator:
         assert summary["genes"] == 9 and summary["genes_with_hit"] == 8 and summary["benchmark"] is False
         assert summary["databases"]["funbgcs"]["genes_with_experimental_hit"] == 0
         assert "AFUA_6G13950" in summary["e1_candidate_genes"] and "AFUA_6G12080" in summary["e1_candidate_genes"]
-        assert "AFUA_6G09630" not in summary["e1_candidate_genes"]  # gliZ: a knockout phenotype (T445)
-        assert "AFUA_6G09630" in summary["e1_withheld_genes"] and summary["genes_with_e1_withheld"] == len(summary["e1_withheld_genes"])
+        assert "AFUA_6G09630" in summary["e1_candidate_genes"]  # gliZ: an experiment of a phenotype is the level E1 again (T468)
+        # ... and transfers no function: none of its E1 candidates shows an activity; Pyr4's does
+        assert "AFUA_6G09630" in summary["e1_function_withheld_genes"] and "AFUA_6G13950" not in summary["e1_function_withheld_genes"]
+        assert summary["genes_with_e1_function_withheld"] == len(summary["e1_function_withheld_genes"])
+        assert "e1_withheld_genes" not in summary and summary["genes_with_experimental_activity_hit"] <= summary["genes_with_experimental_hit"]
+        assert summary["evidence_rules"]["activity_claim_categories"] == ["activity"]
         assert summary["rows"]["gene_rows"] == _fixture_rows() and sum(summary["level_hints"].values()) == _fixture_rows()
         assert summary["diamond"]["proteins_searched_now"] == 9 and summary["diamond"]["hits_now"] == _fixture_rows()
         # T491: the MIBiG release of this search is recorded apart from KnownClusterBlast's data version, flagged as a pre-release
@@ -658,6 +667,48 @@ class TestTheAnnotator:
         report = _run(sample)
         assert FixtureSearch.calls == [9] and table.read_bytes() == first
         assert report.metadata["annotator_summaries"][ANNOTATOR]["diamond"]["proteins_from_cache"] == 9
+
+    def test_a_change_of_what_counts_as_experimental_re_reads_the_kept_tables_and_runs_no_search(self, tmp_path, fixture_search, monkeypatch):
+        """T468: the thresholds, the evidence rules, the rows version and the vocabulary are the READING key: a change makes the runner read
+        each cached chunk's DIAMOND tables again (``ReferenceHomology.reread``), DIAMOND runs on nothing, and the cache key (the tool run)
+        is the same."""
+        sample = _tree(tmp_path)
+        _run(sample)
+        manifest = lambda: json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text())  # noqa: E731
+        first = manifest()
+        gliz = lambda: next(r for r in _rows(sample, "AFUA_6G09630") if r["feature_id"] == "swissprot_fungi:Q4WMK0")  # noqa: E731
+        assert gliz()["level_hint"] == "E1" and "reading_key" in first and "thresholds" not in first["parameters"] and "rows_version" not in first["parameters"]
+        assert set(first["reading_parameters"]) == {"thresholds", "evidence_rules", "rows_version", "vocabulary_version"}
+        table = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        # the PI narrows the level: a phenotype no longer makes a reference an E1 reference
+        section = dict(TOOL_DEFAULTS["bgc_annotate"])
+        monkeypatch.setitem(
+            TOOL_DEFAULTS, "bgc_annotate", {**section, "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "localisation", "other"]}
+        )
+        report = _run(sample)
+        again = manifest()
+        assert FixtureSearch.calls == [9], "DIAMOND ran again"
+        assert again["cache_key"] == first["cache_key"] and again["reading_key"] != first["reading_key"]
+        assert gliz()["level_hint"] == "E3" and gliz()["qualifiers"]["experimental"] is False and "function_withheld" not in gliz()["qualifiers"]
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert (cache["chunks_reread"], cache["chunks_run"], cache["proteins_reread"]) == (1, 0, 9)
+        assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() != table
+        # and back: the same rules give the same bytes again
+        monkeypatch.setitem(TOOL_DEFAULTS, "bgc_annotate", section)
+        _run(sample)
+        assert FixtureSearch.calls == [9] and (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
+
+    def test_a_chunk_whose_tables_are_gone_runs_again_and_a_missing_table_fails_the_re_read(self, tmp_path, fixture_search, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        raw = sample / "bgc_annotate" / "raw" / ANNOTATOR
+        (chunk,) = list(raw.iterdir())
+        monkeypatch.setattr(refhits, "ROWS_VERSION", "test-next")
+        (chunk / "diamond_mite.tsv").unlink()
+        report = _run(sample)  # the re-read fails on the missing table: recorded, the chunk and its other tables stay
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status != "done" and "diamond_mite.tsv" in json.dumps(run.model_dump(mode="json")) and FixtureSearch.calls == [9]
+        assert (chunk / "diamond_mibig.tsv").is_file()
 
     def test_chunks_give_the_rows_one_search_gives(self, tmp_path, fixture_search, monkeypatch):
         whole = _tree(tmp_path / "one")
@@ -697,10 +748,11 @@ def test_funsuite_refhits_writes_its_table_and_record(tmp_path):
     rows = list(csv.DictReader((tmp_path / "out" / refhits.STANDALONE_TABLE).open(), delimiter="\t"))
     assert len(rows) == _fixture_rows() and list(rows[0]) == list(refhits.STANDALONE_COLUMNS)
     gliz = next(r for r in rows if r["query"] == _key("AFUA_6G09630") and r["reference_id"] == "Q4WMK0")
-    assert gliz["level_hint"] == "E3" and gliz["experimental"] == "false" and gliz["database"] == "Swiss-Prot Fungi"
-    assert gliz["experimental_claims"] == "phenotype" and "not of an activity" in gliz["e1_withheld"]
+    assert gliz["level_hint"] == "E1" and gliz["experimental"] == "true" and gliz["database"] == "Swiss-Prot Fungi"
+    assert gliz["experimental_claims"] == "phenotype" and "not of an activity" in gliz["function_withheld"] and gliz["experimental_activity"] == "false"
     pyr4 = next(r for r in rows if r["query"] == _key("AFUA_6G13950") and r["reference_id"] == "Q4WLD2")
-    assert pyr4["level_hint"] == "E1" and pyr4["experimental"] == "true" and pyr4["e1_withheld"] == ""
+    assert pyr4["level_hint"] == "E1" and pyr4["experimental"] == "true" and pyr4["function_withheld"] == ""
+    assert pyr4["experimental_activity"] == "true" and pyr4["ec_transferable"] == pyr4["ec"] != ""
     assert sorted(p.name for p in (tmp_path / "out" / "raw").iterdir()) == [f"diamond_{s.key}.tsv" for s in sorted(refdb.SOURCES, key=lambda s: s.key)]
     assert json.loads((tmp_path / "out" / refhits.STANDALONE_RECORD).read_text()) == record
 

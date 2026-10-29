@@ -1,5 +1,5 @@
-"""T445 (board decision 56, plan section 7 "Q3"): Swiss-Prot experimental evidence is read per claim, and only an
-experimentally evidenced activity gives E1.
+"""T445 (board decision 56, plan section 7 "Q3"): Swiss-Prot experimental evidence is read per claim; T468 (board decision 61) then
+splits E1 into the level (any experimentally evidenced claim) and the function that transfers (only a shown activity).
 
 Real data throughout: the sentences are UniProt's own (release 2026_03, CC BY 4.0), the entries of ``tests/fixtures/annotation/
 claims/entries.dat.gz`` are whole, and the validation sample was drawn from the pinned fungal division file by
@@ -273,24 +273,92 @@ class TestTheReferenceTable:
 
 
 class TestTheE1Candidate:
+    """T468 (board decision 61): the level is any experimental evidence of the function, the function that transfers only a shown
+    activity. The rules are ``TOOL_DEFAULTS["bgc_annotate"]``, applied to the metadata of the reference when its rows are read."""
+
     THRESHOLDS = {"e1_min_identity": 0.5, "e1_min_coverage": 0.8, "e3_min_identity": 0.3}
+    RULES = refhits.EvidenceRules.from_defaults()
 
-    def test_a_hit_to_a_reference_with_a_membership_claim_only_is_e3_with_the_reason(self):
-        meta = refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta
-        assert refhits.level_hint(1.0, 1.0, 1.0, bool(meta["experimental"]), self.THRESHOLDS) == "E3"
-        reason = refhits.e1_withheld(meta, 1.0, 1.0, 1.0, self.THRESHOLDS)
-        assert reason == "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity: E3 (T445)"
-        meta = refdb.swissprot_reference(ENTRIES["MIRD_ASPFU"]).meta
-        assert "membership of a pathway or gene cluster and a phenotype, not of an activity" in refhits.e1_withheld(meta, 0.9, 0.9, 0.9, self.THRESHOLDS)
+    def evidence(self, mnemonic):
+        return refhits.reference_evidence(refdb.swissprot_reference(ENTRIES[mnemonic]).meta, self.RULES)
 
-    def test_nothing_is_said_where_nothing_is_withheld(self):
-        activity = refdb.swissprot_reference(ENTRIES["PEPS_ASPPH"]).meta
-        membership = refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta
-        assert refhits.e1_withheld(activity, 1.0, 1.0, 1.0, self.THRESHOLDS) is None  # it is experimental
-        assert refhits.e1_withheld(membership, 0.45, 1.0, 1.0, self.THRESHOLDS) is None  # under the E1 identity
-        assert refhits.e1_withheld(membership, 1.0, 1.0, 0.7, self.THRESHOLDS) is None  # under the E1 coverage
-        assert refhits.e1_withheld(refdb._meta(refdb.MIBIG, "x", experimental=False), 1.0, 1.0, 1.0, self.THRESHOLDS) is None
-        assert refhits.e1_withheld({"experimental": False, "experimental_claims": []}, 1.0, 1.0, 1.0, self.THRESHOLDS) is None
+    def test_a_reference_with_a_membership_claim_only_is_an_e1_candidate_and_transfers_no_function(self):
+        evidence = self.evidence("GLIM_ASPFU")
+        assert evidence.experimental and not evidence.experimental_activity and evidence.ec_transferable == ()
+        assert refhits.level_hint(1.0, 1.0, 1.0, evidence.experimental, self.THRESHOLDS) == "E1"
+        assert evidence.function_withheld == "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity"
+        assert "membership of a pathway or gene cluster and a phenotype, not of an activity" in self.evidence("CUFA_ASPFU").function_withheld
+        # MirD's EC (7.-.-.-) has experimental evidence of its own: it transfers although no activity is claimed
+        mird = self.evidence("MIRD_ASPFU")
+        assert mird.experimental and not mird.experimental_activity and mird.ec_transferable == ("7.-.-.-",) and mird.function_withheld is None
+
+    def test_every_category_of_claim_gives_the_level_and_only_an_activity_gives_the_function(self):
+        for mnemonic in ("GLIZ_ASPFU", "GLIA_ASPFU", "CUFA_ASPFU", "ATO1_OMPOL", "GLIM_ASPFU"):  # a phenotype, a hedged activity, a pathway
+            evidence = self.evidence(mnemonic)
+            assert evidence.experimental and not evidence.experimental_activity and evidence.function_withheld, mnemonic
+        for mnemonic in ("PEPS_ASPPH", "3SHD_NEUCR", "GLIT_ASPFU"):
+            evidence = self.evidence(mnemonic)
+            assert evidence.experimental and evidence.experimental_activity and evidence.function_withheld is None, mnemonic
+        assert "a hedged statement of an activity" in self.evidence("ATO1_OMPOL").function_withheld
+
+    def test_the_ec_numbers_transfer_with_a_shown_activity_or_with_evidence_of_their_own(self):
+        shown = refdb.swissprot_reference(ENTRIES["3SHD_NEUCR"]).meta
+        assert shown["ec"] and refhits.reference_evidence(shown, self.RULES).ec_transferable == tuple(shown["ec"])
+        # an entry whose only evidence is its EC number: the level is E1, the EC (experimental) transfers, no activity is claimed
+        alone = refdb.swissprot_reference(ENTRIES["SCPY_MOLSC"]).meta
+        evidence = refhits.reference_evidence(alone, self.RULES)
+        assert alone["ec_experimental"] and evidence.experimental and not evidence.experimental_activity
+        assert evidence.ec_transferable == tuple(alone["ec_experimental"]) and evidence.function_withheld is None
+        # an EC that rests on similarity does not transfer from a reference whose experiments show no activity
+        meta = {**refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta, "ec": ["1.1.1.1"], "ec_experimental": []}
+        evidence = refhits.reference_evidence(meta, self.RULES)
+        assert evidence.experimental and evidence.ec_transferable == () and evidence.function_withheld
+
+    def test_a_reference_with_no_experimental_evidence_is_no_e1_candidate_whatever_it_says(self):
+        meta = {**refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta, "experimental": False, "experimental_claims": [], "ec_experimental": []}
+        evidence = refhits.reference_evidence(meta, self.RULES)
+        assert (evidence.experimental, evidence.experimental_activity, evidence.function_withheld) == (False, False, None)
+        assert refhits.level_hint(1.0, 1.0, 1.0, evidence.experimental, self.THRESHOLDS) == "E3"
+        assert refhits.reference_evidence({"database": "Swiss-Prot Fungi", "ec": []}, self.RULES).experimental is False
+
+    def test_mibig_a_knockout_alone_is_the_level_and_an_assay_or_an_expression_is_the_function(self):
+        def mibig(*methods):
+            return refdb._meta(
+                refdb.MIBIG, "x", experimental=bool(methods), experimental_basis=[f"{refdb.MIBIG_EVIDENCE_PREFIX}{m}" for m in methods]
+            )
+
+        knock_out = refhits.reference_evidence(mibig("Knock-out"), self.RULES)
+        assert knock_out.experimental and not knock_out.experimental_activity and knock_out.ec_transferable == ()
+        assert knock_out.function_withheld == "its MIBiG gene function is recorded with Knock-out, not with Activity assay or Heterologous expression"
+        both = refhits.reference_evidence(mibig("Knock-out", "Other in vivo study"), self.RULES)
+        assert both.experimental and "Knock-out and Other in vivo study" in both.function_withheld
+        for methods in (("Activity assay",), ("Heterologous expression", "Knock-out"), ("Other in vivo study", "Activity assay")):
+            shown = refhits.reference_evidence(mibig(*methods), self.RULES)
+            assert shown.experimental and shown.experimental_activity and shown.function_withheld is None
+        none = refhits.reference_evidence(mibig(), self.RULES)
+        assert (none.experimental, none.experimental_activity, none.function_withheld) == (False, False, None)
+
+    def test_mite_is_read_as_before_and_funbgcs_never(self):
+        mite = lambda flag: refhits.reference_evidence(refdb._meta(refdb.MITE, "m", experimental=flag), self.RULES)  # noqa: E731
+        assert (mite(True).experimental, mite(True).experimental_activity) == (True, True) and mite(False).experimental is False
+        funbgcs = refhits.reference_evidence(refdb._meta(refdb.FUNBGCS, "f", experimental=False), self.RULES)
+        assert (funbgcs.experimental, funbgcs.experimental_activity, funbgcs.function_withheld) == (False, False, None)
+
+    def test_the_rules_are_the_defaults_and_are_checked(self, monkeypatch):
+        assert self.RULES.e1_claim_categories == set(rc.CATEGORIES) and self.RULES.activity_claim_categories == {"activity"}
+        assert self.RULES.activity_methods == {"MIBiG": {"Activity assay", "Heterologous expression"}}
+        # narrowing the level (the PI's lever) takes the category out of the E1 candidates, and needs no rebuild
+        original = dict(refhits.TOOL_DEFAULTS["bgc_annotate"])
+        monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "other"]})
+        narrow = refhits.EvidenceRules.from_defaults()
+        assert refhits.reference_evidence(refdb.swissprot_reference(ENTRIES["GLIZ_ASPFU"]).meta, narrow).experimental is False
+        for changed, message in (
+            ({"ref_hit_e1_claim_categories": ["activity", "weather"]}, "no claim category"),
+            ({"ref_hit_e1_claim_categories": ["activity"], "ref_hit_activity_claim_categories": ["activity", "phenotype"]}, "does not"),
+        ):
+            monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, **changed})
+            with pytest.raises(ValueError, match=message):
+                refhits.EvidenceRules.from_defaults()
 
     def test_the_manifest_says_which_patterns_read_the_claims_and_another_file_is_refused(self, tmp_path, monkeypatch):
         manifest = {"builder_version": refdb.BUILDER_VERSION, "databases": {refdb.SWISSPROT_FUNGI.key: {"claim_patterns": refdb.claim_patterns_record()}}}

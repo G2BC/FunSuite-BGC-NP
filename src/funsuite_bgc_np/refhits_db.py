@@ -22,9 +22,11 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   experimental) and the organism's kingdom.
 * **Swiss-Prot Fungi**, UniProtKB/Swiss-Prot release 2026_03 (CC BY 4.0), the fungal taxonomic division: every
   reviewed fungal entry with its function (``FUNCTION``), its EC numbers and its experimental evidence **read per claim**
-  (T445, :mod:`funsuite_bgc_np.refhits_claims`): an entry is ``experimental`` only when a FUNCTION sentence of the category
-  ``activity`` or a CATALYTIC ACTIVITY line carries ``ECO:0000269``; cluster membership, phenotype and localisation
-  claims with experimental evidence are kept as ``experimental_claims`` and give E3 at most. Since T490 each EC number
+  (T445, :mod:`funsuite_bgc_np.refhits_claims`): the entry's stored ``experimental`` is True only when a FUNCTION sentence of the
+  category ``activity`` or a CATALYTIC ACTIVITY line carries ``ECO:0000269``; cluster membership, phenotype and localisation
+  claims with experimental evidence are kept as ``experimental_claims``. Since T468 (board decision 61) the annotator reads these
+  keys to tell the E1 *level* (any experimentally evidenced claim) from the *function that transfers* (an activity), when the rows
+  are made, so this file stays what it was. Since T490 each EC number
   also carries its own evidence codes (``ec_evidence``, ``ec_experimental``: the experimental ECs are those with
   ``ECO:0000269`` on their CATALYTIC ACTIVITY line or their description tag) and the entry's KEGG Orthology cross-references
   (``kegg_ko``: UniProt wrote ``DR   KO;`` lines through release 2020_05 and none from 2020_06 on, so the pinned 2026_03
@@ -310,9 +312,13 @@ class Reference:
 
 
 #: The metadata every reference carries (``None`` / ``[]`` where its source records nothing), the keys a ``ref_hit``
-#: row's qualifiers copy (spec §17). ``experimental`` is what E1 needs: an experimental record of the reference's own
-#: activity (MIBiG: a gene function with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot since
-#: T445: an experimentally evidenced ``activity`` claim or CATALYTIC ACTIVITY line). ``experimental_claims`` (Swiss-Prot
+#: row's qualifiers copy (spec §17). ``experimental`` is what the SOURCE'S PARSER found: an experimental record of the
+#: reference's own activity (MIBiG: a gene function with evidence; MITE: a reaction evidence code other than inference;
+#: Swiss-Prot since T445: an experimentally evidenced ``activity`` claim or CATALYTIC ACTIVITY line). The ROWS of
+#: ``reference_homology`` do not copy it for Swiss-Prot: since T468 (board decision 61) they carry the E1 level flag
+#: (``experimental``: any experimental evidence of the function) and the function flag (``experimental_activity``: a shown
+#: activity), both made from the keys below and ``TOOL_DEFAULTS["bgc_annotate"]`` when the rows are read, so a change of what
+#: counts needs no rebuild (``bgc_annotate/refhits.py``, :func:`reference_evidence`). ``experimental_claims`` (Swiss-Prot
 #: only, ``None`` for the sources that are not read per claim) lists the claim categories with experimental evidence, and
 #: ``activity_claims`` the evidencing activity claims. ``ec_evidence`` (T490; Swiss-Prot only, ``None`` for the other
 #: sources, which record no evidence per EC number) maps each EC number of the entry to the ``ECO`` codes written on it,
@@ -447,6 +453,16 @@ def _read_fasta(text: Iterable[str]) -> Iterator[tuple[str, str]]:
             chunks.append(line.strip())
     if header is not None:
         yield header, "".join(chunks)
+
+
+#: How a MIBiG reference's ``experimental_basis`` words one evidence method of its gene function (T468: the annotator reads the
+#: methods back from it, so the builder and the reader share this one string).
+MIBIG_EVIDENCE_PREFIX = "MIBiG gene function evidence: "
+
+
+def mibig_methods(meta: Mapping[str, Any]) -> list[str]:
+    """The evidence methods of a MIBiG reference's gene function, read back from its ``experimental_basis`` (T468)."""
+    return [str(item).removeprefix(MIBIG_EVIDENCE_PREFIX) for item in meta.get("experimental_basis") or () if str(item).startswith(MIBIG_EVIDENCE_PREFIX)]
 
 
 def _mibig_function(annotation: Mapping[str, Any]) -> tuple[list[str], list[str], list[str]]:
@@ -618,7 +634,7 @@ def _mibig_reference(
             taxon_id=str(taxonomy.get("ncbiTaxId")) if taxonomy.get("ncbiTaxId") is not None else None,
             taxon_is_fungal=True,
             experimental=bool(methods),
-            experimental_basis=[f"MIBiG gene function evidence: {method}" for method in methods],
+            experimental_basis=[f"{MIBIG_EVIDENCE_PREFIX}{method}" for method in methods],
             mibig_accession=accession,
             mibig_category=categories,
             source_details={

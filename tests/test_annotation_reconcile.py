@@ -136,15 +136,22 @@ def ref(
     coverage: float = 0.95,
     e1: bool = True,
     experimental: bool = True,
+    activity: bool | None = None,
     ec: list[str] | None = None,
+    ec_transferable: list[str] | None = None,
     category: list[str] | None = None,
     mite_reaction: list[dict[str, Any]] | None = None,
     withheld: str | None = None,
 ) -> AnnotationEvidence:
-    """A ``ref_hit`` row as T270 writes it: hint E1 for an E1 candidate, E3 at identity >= 0.30, else E4. ``withheld`` is the
-    ``e1_withheld`` reason the annotator writes since T445 on a hit at the E1 thresholds whose reference's experiments are
-    not of an activity."""
+    """A ``ref_hit`` row as T270 writes it, with T468's level and function flags: hint E1 for an E1 candidate, E3 at identity >= 0.30,
+    else E4. ``experimental`` is the level (any experimental evidence of the function), ``activity`` the function that transfers
+    (a shown activity; default: the same as ``experimental``), ``ec_transferable`` the ECs that may transfer (default: all of ``ec``
+    where an activity is shown, else none). ``withheld`` is the ``function_withheld`` reason the annotator writes on an E1 hit whose
+    reference shows no activity."""
     hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
+    activity = experimental if activity is None else activity
+    if ec_transferable is None:
+        ec_transferable = list(ec or []) if activity else []
     return ev(
         "reference_homology",
         "ref_hit",
@@ -161,10 +168,12 @@ def ref(
             "name": f"reference {accession}",
             "e1_candidate": e1,
             "experimental": experimental,
+            "experimental_activity": activity,
             "ec": ec or [],
+            "ec_transferable": ec_transferable,
             "mibig_category": category or [],
             "mite_reaction": mite_reaction or [],
-            **({"e1_withheld": withheld} if withheld else {}),
+            **({"function_withheld": withheld} if withheld else {}),
         },
     )
 
@@ -597,17 +606,41 @@ class TestP1References:
         (conflict,) = gene.conflicts
         assert conflict.policy == "P1" and "EC 3.1.1.1" in conflict.note
 
-    def test_a_reference_whose_experiments_are_not_of_an_activity_is_e3_and_the_summary_says_why(self):
-        # T445 (decision 56): the annotator hands such a hit over as E3 with the reason on the row; reconciliation keeps it E3
-        # and names the reason, once, for a gene that no other reference confirms
-        why = "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity: E3 (T445)"
+    def test_a_reference_whose_experiments_are_not_of_an_activity_is_e1_and_transfers_no_function(self):
+        # T468 (decision 61): the annotator hands over an E1 candidate whose reference shows no activity with the reason on the row;
+        # reconciliation gives the level E1, no reaction class, and says why in the gene's summary and in function_withheld
+        why = "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity"
         rows = [pfam("PF00891"), integrity("PF00891", "competent")]
-        result = run([*rows, ref(e1=False, experimental=False, withheld=why)])
+        result = run([*rows, ref(ec=["2.1.1.-"], activity=False, withheld=why)])
         gene = gene_of(result)
-        assert gene.level == "E3" and gene.reaction_class is None and not gene.conflicts
-        assert "not E1: " + why in gene.summary
-        confirmed = gene_of(run([*rows, ref(e1=False, experimental=False, withheld=why), ref(accession="P00002")]))
-        assert confirmed.level == "E1" and why not in confirmed.summary
+        assert gene.level == "E1" and gene.reaction_class is None and not gene.conflicts and gene.function_withheld == why
+        assert "Level E1 from the characterized reference Swiss-Prot Fungi:P00001" in gene.summary
+        assert f"gives the level E1 and transfers no function: {why}, so no reaction class, EC number or reference name is transferred from it (P1)." in gene.summary
+        # a second E1 reference that shows an activity transfers its reaction class and the gene says nothing of the first
+        confirmed = gene_of(run([*rows, ref(ec=["2.1.1.-"], activity=False, withheld=why), ref(accession="P00002", ec=["2.1.1.-"], identity=0.8)]))
+        assert confirmed.level == "E1" and confirmed.reaction_class == "EC 2.1.1.-" and confirmed.function_withheld is None
+        assert why not in confirmed.summary and "Swiss-Prot Fungi:P00002" in confirmed.summary
+        # an EC with experimental evidence of its own transfers from a reference that shows no activity
+        own = gene_of(run([*rows, ref(ec=["2.1.1.-", "2.1.1.4"], activity=False, ec_transferable=["2.1.1.4"], withheld=None)]))
+        assert own.reaction_class == "EC 2.1.1.4" and own.function_withheld is None
+        # no E1 at all (a weak hit): nothing to say
+        weak = gene_of(run([*rows, ref(e1=False, identity=0.4, activity=False)]))
+        assert weak.level == "E3" and weak.function_withheld is None and "transfer no function" not in weak.summary
+
+    def test_the_best_reference_that_shows_an_activity_gives_the_reaction_class_not_the_closest_one(self):
+        rows = [pfam("PF00891"), integrity("PF00891", "competent")]
+        closer = ref(accession="P00001", identity=0.99, ec=["2.1.1.-"], activity=False, withheld="its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity")
+        farther = ref(accession="P00002", identity=0.7, ec=["2.1.1.7"])
+        gene = gene_of(run([*rows, closer, farther]))
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.7" and "Swiss-Prot Fungi:P00002" in gene.summary and gene.function_withheld is None
+
+    def test_a_knocked_out_mibig_gene_is_e1_keeps_its_role_vote_and_transfers_no_function(self):
+        # decision 61 keeps P1's role votes from MIBiG categories for E1 candidates; MIBiG has no reaction class to give either way
+        why = "its MIBiG gene function is recorded with Knock-out, not with Activity assay or Heterologous expression"
+        rows = [pfam("PF00891"), integrity("PF00891", "competent")]
+        gene = gene_of(run([*rows, ref(database="MIBiG", accession="BGC1:KO", category=["Tailoring"], activity=False, withheld=why)]))
+        assert (gene.role, gene.level, gene.reaction_class) == ("tailoring", "E1", None) and gene.function_withheld == why
+        assert "Characterized reference MIBiG:BGC1:KO" in gene.summary and why in gene.summary
 
     def test_a_p450_reference_needs_the_p450_identity(self):
         rows = [pfam("PF00067"), integrity("PF00067", "competent")]

@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import {
   DEGRADED_NOTE,
+  FUNCTION_WITHHELD_NOTE,
   GENE_EVIDENCE_NOT_FOUND,
   GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
@@ -213,6 +214,10 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <Value>
             {gene.reactionClass ? (
               <span className="block">Reaction class: {gene.reactionClass}</span>
+            ) : gene.functionWithheld ? (
+              <span data-testid="annotation-function-withheld" className="block text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                No reaction class: {gene.functionWithheld}. {FUNCTION_WITHHELD_NOTE}
+              </span>
             ) : (
               <span className="block text-slate-700 dark:text-slate-300">No reaction class recorded (only an E1 reference gives one, P1).</span>
             )}

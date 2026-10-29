@@ -606,6 +606,11 @@ class GeneAnnotation(BaseModel):
     protein_class: str | None = None
     subclass: str | None = None
     reaction_class: str | None = None
+    #: T468 (policies 1.26.0, board decision 61): why a gene at the level E1 has no ``reaction_class`` (and its references no EC number or
+    #: name to give): every E1 reference it rests on has experimental evidence of its function and none shows an activity (the
+    #: evidence is of a phenotype, membership of a pathway, a localisation, a knock-out ...). ``null``: the function transfers from
+    #: an E1 reference, the gene is not E1, or the report was written before T468 ("not recorded", never inferred).
+    function_withheld: str | None = None
     #: The ACCEPTED EC numbers only (policy P17, T474, decision 58 U2): an EC at least two independent method families support.
     #: A report written before T474 holds the union of eggNOG-mapper's ECs instead (``ec_rule_version`` ``null``).
     ec: list[str] = Field(default_factory=list)
@@ -741,6 +746,8 @@ class GeneAnnotation(BaseModel):
             raise ValueError("a gene with no evidence row is at E5 (spec §5)")
         if self.reaction_class is not None and self.level != "E1":
             raise ValueError("a reaction_class is set only from an E1 reference (P1)")
+        if self.function_withheld is not None and (self.level != "E1" or self.reaction_class is not None):
+            raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
         if self.level == "E1" and self.integrity not in ("competent", "not_applicable"):

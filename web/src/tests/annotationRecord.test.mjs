@@ -166,6 +166,27 @@ const MIRRORS = [
     assert.deepStrictEqual(reconcilers, [m.RECONCILE_ANNOTATOR]);
     assert.deepStrictEqual([...m.ANNOTATORS], [...annotators.keys()].filter((name) => name !== m.RECONCILE_ANNOTATOR));
   }],
+  ['the level E1 and the function that transfers are two things, and a gene that has the first and not the second says why (T468)', (m) => {
+    // the vocabulary's E1 definition is the one the web shows, and spec P1 holds the sentence the drawer prints beside such a gene
+    assert.strictEqual(m.LEVEL_DEFINITIONS.E1, vocabSection('levels').get('E1').definition);
+    const p1 = specBetween('### 6.2 The policies', '## 7. Declared overlaps').replace(/`/g, '').replace(/\s+/g, ' ');
+    assert.ok(p1.includes(m.FUNCTION_WITHHELD_NOTE), 'spec P1 holds the sentence of FUNCTION_WITHHELD_NOTE');
+    // a real E1 gene with a reaction class carries no reason; the same gene as a version-4 report writes it for a reference that shows no activity
+    const b1 = bgcOf('BGC_001_NC_007199.1');
+    const gene = geneOf(b1, 'AFUA_6G00300');
+    const withClass = m.geneAnnotation(gene, b1).gene;
+    assert.deepStrictEqual([withClass.level, withClass.reactionClass, withClass.functionWithheld], ['E1', 'EC 2.3.1.50', null]);
+    const why = 'its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity';
+    gene.annotation.reaction_class = null;
+    gene.annotation.function_withheld = why;
+    const withheld = m.geneAnnotation(gene, b1).gene;
+    assert.deepStrictEqual([withheld.level, withheld.reactionClass, withheld.functionWithheld], ['E1', null, why]);
+    // a report written before T468 has no such field: nothing is inferred from a missing reaction class
+    delete gene.annotation.function_withheld;
+    assert.strictEqual(m.geneAnnotation(gene, b1).gene.functionWithheld, null);
+    gene.annotation.function_withheld = '';
+    assert.strictEqual(m.geneAnnotation(gene, b1).gene.functionWithheld, null, 'an empty reason is no reason');
+  }],
   ['the EC consensus families are the policies\' P17 families, in their order, with the labels the policies give (T474)', (m) => {
     const block = policiesText.slice(policiesText.indexOf('\n  P17:\n'), policiesText.indexOf('\n# What fills GeneAnnotation.integrity'));
     assert.ok(block.length > 100, 'the policies have a P17 block');
@@ -1027,6 +1048,8 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the sample drops the methods', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: overview.counts,\n    methods: [],'],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
+    ['the reason an E1 gene has no reaction class is lost (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: null,'],
+    ['the reason an E1 gene has no reaction class is read from the reaction class (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: text(raw.reaction_class) === null ? "no reaction class" : null,'],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {

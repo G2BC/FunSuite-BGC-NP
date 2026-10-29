@@ -131,9 +131,11 @@ def swissprot(
     entry_name: str = "TEST_ASPFU",
     database: str = "swissprot_fungi",
     e1: bool = True,
+    activity: bool | None = None,
     gene: str = "G1",
 ) -> AnnotationEvidence:
-    """A Swiss-Prot Fungi ``ref_hit`` as T270/T445 write it: an E1 candidate (experimental activity) by default."""
+    """A Swiss-Prot Fungi ``ref_hit`` as T270/T445/T468 write it: an E1 candidate (experimental evidence of the function) by default, and a
+    shown activity (``experimental_activity``) unless ``activity`` is false: a name transfers only from a shown activity."""
     return ev(
         "reference_homology",
         "ref_hit",
@@ -152,7 +154,9 @@ def swissprot(
             "organism": organism,
             "e1_candidate": e1,
             "experimental": e1,
+            "experimental_activity": e1 if activity is None else activity,
             "ec": [],
+            "ec_transferable": [],
             "mibig_category": [],
             "mite_reaction": [],
             "source_details": {"gene_names": list(gene_names), "entry_name": entry_name},
@@ -518,6 +522,14 @@ class TestN3TheCharacterisedReferenceName:
             "N3_reference_name",
         )  # the own record may carry a pathway-specific name; another reference may not
         assert named(confirmed(swissprot("Gliotoxin biosynthesis protein GliK", identity=0.9, gene_names=("gliK",)))) == (None, None)
+
+    def test_an_e1_reference_that_shows_no_activity_gives_the_level_and_no_name(self):
+        """T468 (decision 61): a phenotype, a pathway or a localisation experiment makes the reference an E1 reference; it names nothing."""
+        rows = confirmed(swissprot("Cytochrome P450 monooxygenase easK", identity=0.9, gene_names=("easK",), activity=False))
+        gene = gene_of(run(rows))
+        assert gene.level == "E1" and gene.predicted_product_source != "funsuite:N3_reference_name"
+        shown = confirmed(swissprot("Cytochrome P450 monooxygenase easK", identity=0.9, gene_names=("easK",)))
+        assert named(shown) == ("cytochrome P450 monooxygenase", "N3_reference_name")
 
     def test_other_databases_and_unconfirmed_hits_are_never_transferred(self):
         assert named(confirmed(swissprot("Acetyltransferase pyr8", database="mibig", gene_names=("pyr8",)))) == (None, None)

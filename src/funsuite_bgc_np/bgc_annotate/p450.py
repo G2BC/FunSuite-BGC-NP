@@ -31,7 +31,8 @@ P450 reductase. It writes evidence, never a role or a level (spec §3.3), names 
   14alpha-demethylase; CYP61, sterol 22-desaturase; both of ergosterol biosynthesis), from the rows of this step run's
   ``eggnog_mapper`` (a ``kegg_ko`` row with the class's KEGG ortholog, looked up by name in KEGG) and
   ``reference_homology`` (a ``ref_hit`` to one of the class's characterized Swiss-Prot references at the P450 identity
-  of spec P1, both coverages at the E1 coverage, the reference experimental). The status is ``housekeeping`` unless a
+  of spec P1, both coverages at the E1 coverage, the reference experimental: since T468 that is the E1 level flag of the row, any
+  experimental evidence of the reference's function, as before T445; the reference is on a curated list, so the class is the list's). The status is ``housekeeping`` unless a
   reference whose role is ``bgc_self_resistance`` passes too (a CYP51 copy that a cluster carries as its product's
   resistance target: restricticin, lanomycin; PubMed 33857369, 39105744): ``bgc_self_resistance`` when it is closer
   than every primary enzyme, ``undetermined`` at the same identity (:func:`class_status`). And the other side of the

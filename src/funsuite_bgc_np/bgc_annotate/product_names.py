@@ -15,7 +15,8 @@ The rungs (``source`` is ``funsuite:<rung id>``):
   when the characterised-reference family supports the complete EC at four fields (those classes have serial ECs named after one
   product: 2.3.1.161 lovastatin nonaketide synthase).
 * ``N2_core_architecture_name``: a scaffold class and the antiSMASH domains the harvest already called give a reviewed name.
-* ``N3_reference_name``: a confirmed E1 Swiss-Prot Fungi reference at the identity its taxon relation allows, its name cleaned. A name
+* ``N3_reference_name``: a confirmed E1 Swiss-Prot Fungi reference that shows an activity (T468: ``experimental_activity``; the level E1
+  alone does not name a protein) at the identity its taxon relation allows, its name cleaned. A name
   specific to one pathway transfers only from the gene's own record.
 * ``N4_family_name``: the family that gave the gene's class names it (a TCDB family, a transcription factor's DNA-binding domain, a
   CAZy family, a MEROPS family), else the class's ``product_name``.
@@ -902,8 +903,10 @@ def _reference_name(ctx: _Context) -> PredictedProduct | None:
     own_identity = float(policy.setting("own_record_identity", values))
     own_coverage = float(policy.setting("own_record_coverage", values))
     stems = ctx.rules.compounds.stems
+    # T468 (board decision 61): a name transfers only from a reference that shows an activity; an E1 reference whose experiments
+    # are of a phenotype, a pathway or a localisation gives the level and no name.
     candidates = sorted(
-        (r for r in call.e1_rows if r.db_name == SWISSPROT_DATABASE),
+        (r for r in call.e1_rows if r.db_name == SWISSPROT_DATABASE and r.qualifiers.get("experimental_activity") is True),
         key=lambda r: (-(r.identity or 0.0), -(r.score or 0.0), r.evidence_id),
     )
     for ref in candidates:

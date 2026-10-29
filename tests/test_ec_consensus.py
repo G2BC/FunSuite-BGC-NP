@@ -113,8 +113,27 @@ def hitec_ec(ec: str, probability: float = 0.9, gene: str = "G1") -> AnnotationE
     )
 
 
-def ref_ec(ecs: list[str], identity: float, gene: str = "G1", *, coverage: float = 0.9, accession: str = "P00001", database: str = "swissprot_fungi", experimental_ecs: list[str] | None = None) -> AnnotationEvidence:
-    """REF: a Swiss-Prot Fungi ``ref_hit`` with ECs (the E3 identity and coverages, not an E1 candidate)."""
+def ref_ec(
+    ecs: list[str],
+    identity: float,
+    gene: str = "G1",
+    *,
+    coverage: float = 0.9,
+    accession: str = "P00001",
+    database: str = "swissprot_fungi",
+    experimental_ecs: list[str] | None = None,
+    activity: bool = True,
+    transferable: list[str] | None = None,
+    experimental: bool | None = None,
+    withheld: str | None = None,
+) -> AnnotationEvidence:
+    """REF: a Swiss-Prot Fungi ``ref_hit`` with ECs (the E3 identity and coverages, not an E1 candidate). ``activity`` is T468's function
+    flag (a shown activity: every EC transfers); without one, ``transferable`` lists the ECs that transfer (default: the experimental
+    ones, ``experimental_ecs``); ``experimental`` is the level flag (default: an activity or an experimental EC)."""
+    if transferable is None:
+        transferable = list(ecs) if activity else list(experimental_ecs or [])
+    if experimental is None:
+        experimental = activity or bool(experimental_ecs)
     return ev(
         "reference_homology",
         "ref_hit",
@@ -132,7 +151,10 @@ def ref_ec(ecs: list[str], identity: float, gene: str = "G1", *, coverage: float
                 "database": "Swiss-Prot Fungi",
                 "name": f"reference {accession}",
                 "e1_candidate": False,
-                "experimental": bool(experimental_ecs),
+                "experimental": experimental,
+                "experimental_activity": activity,
+                "ec_transferable": transferable,
+                **({"function_withheld": withheld} if withheld else {}),
                 "ec": ecs,
                 "ec_evidence": {ec: ["ECO:0000269"] for ec in experimental_ecs or []},
                 "ec_experimental": experimental_ecs or [],
@@ -255,6 +277,7 @@ def _defaults(monkeypatch):
         ("ec_consensus_block_on_degraded", True),
         ("ec_ml_min_probability", 0.4),
         ("ec_ref_min_coverage", 0.80),
+        ("ec_ref_require_shown_activity", True),
         ("ec_depth_default_relation", "R4"),
     ):
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], name, value)
@@ -267,7 +290,7 @@ class TestTheRuleIsData:
     def test_p17_is_in_the_policies_with_its_four_families_in_order(self):
         res = rc.load_resources()
         assert res.ec_rule is not None
-        assert res.ec_rule.method == EC_CONSENSUS_METHOD == "funsuite-heuristic:ec-consensus" and res.ec_rule.rule_version == "1"
+        assert res.ec_rule.method == EC_CONSENSUS_METHOD == "funsuite-heuristic:ec-consensus" and res.ec_rule.rule_version == "2"
         assert [f.id for f in res.ec_rule.families] == ["ORTH", "REF", "ML", "FAM"]
         assert [f.kind for f in res.ec_rule.families] == ["orthology", "reference", "prediction", "family"]
         version = yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"]
@@ -286,7 +309,7 @@ class TestTheRuleIsData:
     def test_the_numbers_are_the_settings_and_they_enter_the_version(self, monkeypatch):
         res = rc.load_resources()
         before = rc.reconciliation_version(res, rc.thresholds())
-        keys = ("ec_consensus_min_families", "ec_consensus_min_depth", "ec_consensus_block_on_degraded", "ec_ml_min_probability", "ec_ref_min_coverage", "ec_depth_default_relation", "ec_depth_by_relation")
+        keys = ("ec_consensus_min_families", "ec_consensus_min_depth", "ec_consensus_block_on_degraded", "ec_ml_min_probability", "ec_ref_min_coverage", "ec_ref_require_shown_activity", "ec_depth_default_relation", "ec_depth_by_relation")
         assert set(keys) <= set(rc.THRESHOLD_KEYS)
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_ml_min_probability", 0.5)
         assert rc.reconciliation_version(res, rc.thresholds()) != before
@@ -348,7 +371,7 @@ class TestTheConsensus:
         """ORTH proposes 2.3.1.161, ML 2.3.1.86 and REF (identity 0.65, R4) 2.3.1.85 cut to 2.3.1.-: the accepted EC is 2.3.1.-."""
         rows = [pfam("PF00109"), egg_ec("2.3.1.161"), hitec_ec("2.3.1.86"), ref_ec(["2.3.1.85"], 0.65)]
         gene = gene_of(run(rows))
-        assert gene.ec == ["EC:2.3.1.-"] and gene.ec_rule_version == "1"
+        assert gene.ec == ["EC:2.3.1.-"] and gene.ec_rule_version == "2"
         assert triple(gene) == [("EC:2.3.1.-", "accepted", "ORTH+REF+ML"), ("EC:2.3.1.86", "single_family", "ML"), ("EC:2.3.1.161", "single_family", "ORTH")]
         accepted = votes_of(gene)["EC:2.3.1.-"]
         assert accepted.depth == 3 and accepted.enzyme_name == "Transferring groups other than amino-acyl groups"
@@ -480,6 +503,40 @@ class TestTheReferenceFamily:
         gene = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.7, experimental_ecs=["1.14.14.1"])]))
         note = next(s.note for s in votes_of(gene)["EC:1.14.14.-"].sources if s.family == "REF")
         assert "experimental in Swiss-Prot" in note and "ECO:0000269" in note
+
+    def test_a_reference_that_shows_no_activity_proposes_no_ec_and_the_summary_says_why(self):
+        """T468 (decision 61): the REF family proposes only the ECs that transfer. A reference that gives the level E1 on a phenotype
+        proposes none, so an EC that only ORTH proposes is no consensus."""
+        why = "its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity"
+        reference = ref_ec(["1.14.14.1"], 0.7, activity=False, experimental=True, withheld=why)
+        result = run([pfam("PF00067"), egg_ec("1.14.14.1"), reference])
+        gene = gene_of(result)
+        assert gene.ec == [] and triple(gene) == [("EC:1.14.14.1", "single_family", "ORTH")]
+        assert "states EC 1.14.14.1, which the characterised-reference family does not propose: " + why in gene.summary
+        assert "policy P17, decision 61" in gene.summary
+        # a reference with no experimental evidence at all (similarity only) is not remarked on: nothing was expected of it
+        quiet = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.7, activity=False, experimental=False)]))
+        assert quiet.ec == [] and "does not propose" not in quiet.summary
+
+    def test_an_ec_with_experimental_evidence_of_its_own_transfers_from_a_reference_that_shows_no_activity(self):
+        reference = ref_ec(["1.14.14.1", "1.14.13.-"], 0.7, activity=False, experimental_ecs=["1.14.14.1"])
+        gene = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), reference]))
+        assert gene.ec == ["EC:1.14.14.-"]
+        assert {s.ec for v in gene.ec_votes if v.status == "accepted" for s in v.sources if s.family == "REF"} == {"EC:1.14.14.-"}
+
+    def test_the_switch_gives_back_every_ec_of_the_best_hit(self, monkeypatch):
+        reference = ref_ec(["1.14.14.1"], 0.7, activity=False, experimental=True, withheld="its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity")
+        rows = [pfam("PF00067"), egg_ec("1.14.14.1"), reference]
+        assert gene_of(run(rows)).ec == []
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_ref_require_shown_activity", False)
+        assert gene_of(run(rows)).ec == ["EC:1.14.14.-"]  # T474's reading: the REF family does not ask whether the EC transfers
+
+    def test_a_row_that_records_no_transferable_list_proposes_all_its_ecs(self):
+        """A row written before T468 has no ``ec_transferable``: nothing is inferred, its ECs are read as before."""
+        row = ref_ec(["1.14.14.1"], 0.7)
+        qualifiers = {k: v for k, v in row.qualifiers.items() if k != "ec_transferable"}
+        gene = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), row.model_copy(update={"qualifiers": qualifiers})]))
+        assert gene.ec == ["EC:1.14.14.-"]
 
     def test_the_default_relation_row_is_a_setting(self, monkeypatch):
         rows = [pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.65)]
@@ -744,7 +801,7 @@ class TestTheRunSummary:
             egg_ec("3.2.1.4", "G3"),
         ]
         summary = run(rows, ["G1", "G2", "G3"]).summary["ec_consensus"]
-        assert summary["method"] == EC_CONSENSUS_METHOD and summary["rule_version"] == "1" and summary["min_families"] == 2
+        assert summary["method"] == EC_CONSENSUS_METHOD and summary["rule_version"] == "2" and summary["min_families"] == 2
         assert summary["genes_with_votes"] == 3 and summary["genes_with_ec"] == 2 and summary["genes_with_single_family_votes_only"] == 1
         assert summary["accepted_by_families"] == {"ORTH+ML": 1, "ORTH+REF+ML": 1}
         assert summary["single_family_by_family"] == {"ML": 1, "ORTH": 2}

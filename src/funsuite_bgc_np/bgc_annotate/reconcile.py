@@ -123,6 +123,7 @@ THRESHOLD_KEYS = (
     "ec_consensus_block_on_degraded",
     "ec_ml_min_probability",
     "ec_ref_min_coverage",
+    "ec_ref_require_shown_activity",
     "ec_depth_default_relation",
     "ec_depth_by_relation",
     "product_ref_min_identity_by_relation",
@@ -147,6 +148,7 @@ SWITCH_CARDS = {
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
     "ko_support_min_score_ratio": "T493",
+    "ec_ref_require_shown_activity": "T468",
 }
 #: P7's two ABC domain orders: the protein's first NBD before its first TMD, or after it (``abc_domain_order``, T347).
 ABC_DOMAIN_ORDERS = ("NBD-TMD", "TMD-NBD")
@@ -1102,6 +1104,10 @@ class ProteinCall:
     #: P16 confirmed: what the predicted product name (policy P18, card T476) reads besides the call.
     rows: list[Row] = field(default_factory=list)
     e1_rows: list[Row] = field(default_factory=list)
+    #: T468 (board decision 61): why the gene's E1 transfers no reaction class, EC number or reference name: none of the E1 references
+    #: shows an activity (their experimental evidence is of a phenotype, a pathway, a localisation, a knock-out ...). ``None``: the
+    #: function transfers from at least one E1 reference, or the gene is not E1.
+    function_withheld: str | None = None
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1254,6 +1260,20 @@ def _reaction_class(row: Row, res: Resources) -> str | None:
         return ", ".join(kinds) or None
     ecs = sorted(str(value) for value in values if value)
     return f"{rule.get('prefix', '')}{', '.join(ecs)}" if ecs else None
+
+
+def _transfers(row: Row, res: Resources) -> bool:
+    """P1 (T468): whether the function of an E1 reference transfers: it shows an activity, or some of its EC numbers have experimental
+    evidence of their own (the annotator's ``experimental_activity`` and ``ec_transferable`` qualifiers)."""
+    p1 = res.policy("P1")
+    return bool(row.qualifiers.get(p1["activity_qualifier"])) or bool(row.qualifiers.get(p1["transferable_ec_qualifier"]))
+
+
+def _function_withheld(rows: Sequence[Row], res: Resources) -> str:
+    """The reasons the references of ``rows`` give for transferring no function (the annotator wrote each on its row), distinct, joined."""
+    key = res.policy("P1")["function_withheld_qualifier"]
+    reasons = sorted({str(row.qualifiers[key]) for row in rows if row.qualifiers.get(key)})
+    return "; ".join(reasons) if reasons else "the reference shows no activity"
 
 
 def _overlap(a: Row, b: Row) -> bool:
@@ -1562,18 +1582,19 @@ def call_protein(
         shown = ", ".join(sorted(names)[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
         notes.append(f"Characterized reference{'s' if len(names) > 1 else ''} {shown} not E1: {reason}.")
 
-    # T445: a reference at the E1 identity and coverages whose experiments are not of an activity is E3; the summary says why
-    # (the annotator wrote the reason on the row: its Swiss-Prot entry has experimental evidence of cluster membership, a
-    # phenotype or a localisation). Said only for a gene that has no E1 reference, so a confirmed gene carries no noise.
-    withheld_key = p1.get("e1_withheld_qualifier")
-    if withheld_key and not e1_rows:
-        withheld: dict[str, list[str]] = {}
-        for row in rows:
-            if row.feature_type == p1["feature_type"] and row.qualifiers.get(withheld_key):
-                withheld.setdefault(str(row.qualifiers[withheld_key]), []).append(_row_name(row))
-        for reason, names in sorted(withheld.items()):
-            shown = ", ".join(sorted(names)[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
-            notes.append(f"Characterized reference{'s' if len(names) > 1 else ''} {shown} not E1: {reason}.")
+    # T468 (board decision 61): the level and the function that transfers. A reference with experimental evidence of any kind gave the
+    # level E1 above; a reaction class, an EC number and a reference name transfer only from a shown activity, so a gene whose E1
+    # references show none says why in its summary.
+    function_rows = [row for row in e1_rows if _transfers(row, res)]
+    function_withheld = _function_withheld(e1_rows, res) if e1_rows and not function_rows else None
+    if function_withheld:
+        shown = ", ".join(sorted(_row_name(row) for row in e1_rows)[:3]) + (f" and {len(e1_rows) - 3} more" if len(e1_rows) > 3 else "")
+        several = len(e1_rows) > 1
+        notes.append(
+            f"Characterized reference{'s' if several else ''} {shown} {'give' if several else 'gives'} the level E1 and "
+            f"{'transfer' if several else 'transfers'} no function: {function_withheld}, so no reaction class, EC number or reference "
+            f"name is transferred from {'them' if several else 'it'} (P1)."
+        )
 
     # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
     e2_rows: list[Row] = []
@@ -1782,8 +1803,8 @@ def call_protein(
     reaction_class = None
     e1_reference = None
     if level == "E1" and e1_rows:
-        e1_reference = max(e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
-        reaction_class = _reaction_class(e1_reference, res)
+        e1_reference = max(function_rows or e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
+        reaction_class = _reaction_class(e1_reference, res) if function_rows else None
         evidence.add(e1_reference.evidence_id)
     # P17 (card T474): the EC consensus, on the classes and integrity decided above.
     assert res.ec_rule is not None
@@ -1883,6 +1904,7 @@ def call_protein(
         ec_rejection_kinds=ec_decision.rejection_kinds,
         rows=rows,
         e1_rows=e1_rows,
+        function_withheld=function_withheld if level == "E1" else None,
     )
 
 
@@ -2644,6 +2666,7 @@ def reconcile(
             protein_class=call.klass.id if call.klass else None,
             subclass=call.subclass if call.klass else None,
             reaction_class=call.reaction_class,
+            function_withheld=call.function_withheld,
             ec=call.ec,
             ec_votes=call.ec_votes,
             ec_rule_version=res.ec_rule.rule_version if res.ec_rule is not None else None,
@@ -3107,6 +3130,7 @@ def _run_summary(
         "flags": flags,
         "conflicts": dict(sorted(conflicts.items(), key=lambda item: int(item[0][1:]))),
         "with_reaction_class": sum(1 for gene in genes if gene.reaction_class),
+        "with_function_withheld": sum(1 for gene in genes if gene.function_withheld),
         "p4": {
             "kos": len(res.kos),
             "maps": len(ko_maps),
