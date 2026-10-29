@@ -320,12 +320,12 @@ class TestThePins:
         assert required_tools_for_step("bgc_annotate", annotators=[ANNOTATOR]) == ["contp"]
         assert annotator_tools([ANNOTATOR]) == ["contp"]
         assert [a.name for a in resolve_annotators(["context_ingest", ANNOTATOR])] == ["context_ingest", ANNOTATOR]
-        assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 19, 0)
+        assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 18, 0)
 
     def test_a_transporter_row_never_informs_a_level(self):
         policies = yaml.safe_load((REPO_ROOT / "src/funsuite_bgc_np/resources/annotation_policies.yaml").read_text(encoding="utf-8"))
         assert "transporter_contp" in policies["never_informs_level"]["feature_types"]
-        assert tuple(int(part) for part in policies["version"].split(".")) >= (1, 29, 0)
+        assert tuple(int(part) for part in policies["version"].split(".")) >= (1, 28, 0)
 
 
 # --------------------------------------------------------------------------------------------------------------------

@@ -34,20 +34,23 @@
 # TCDB call or the transmembrane segment the rule needs is missing; the class stays the protein's and its reason names the missing half).
 # 1.16.0 (T526, the user's answers of 2026-10-29): E1's definition no longer lists a localisation experiment among the
 # evidence that gives the level (a localisation or an "other" statement of a Swiss-Prot entry alone is no level).
-# 1.19.0 (T540, the user's answers of 2026-10-29): the annotator `contp` (ConTP 1.0.0, default) and its feature type `transporter_contp`, a protein's nearest TC
+# 1.17.0 (T438, board decision 56, Q2): E1 no longer needs a positive integrity verdict, only that no catalytic domain is degraded (a truncated one blocks it only when
+# the truncation covers the catalytic position), so its name and definition say that; the flags `e1_without_integrity_check` (P16: an E1 gene no residue rule read)
+# and `e1_truncated_integrity` (P16: a truncated_model domain that still reaches every essential site); the new GeneAnnotation field `integrity_checked`.
+# 1.18.0 (T540, the user's answers of 2026-10-29): the annotator `contp` (ConTP 1.0.0, default) and its feature type `transporter_contp`, a protein's nearest TC
 # prototype when it lies within the cut-off (status called) or a protein ConTP did not assess (status not_assessed; E5): an ML prediction (E4) that never informs
 # a level and votes only in P7's rule for the role transport. ConTP has no non-transporter output, so the call is a FunSuite rule on the distance.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.19.0"
+version: "1.18.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
   E1:
-    name: Characterized reference, integrity competent
-    definition: A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).
+    name: Characterized reference, no catalytic site lost
+    definition: A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, and no catalytic domain of the gene degraded (since T438 an integrity that is not assessed or not applicable does not block it). The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).
   E2:
     name: Specialized classifier or curated model, catalytic site verified
     definition: A family or subfamily from a specialized classifier or curated model and integrity competent for that family.
@@ -626,3 +629,7 @@ flags:
     set_by: P7
   transport_role_withheld:
     set_by: P7
+  e1_without_integrity_check:
+    set_by: P16
+  e1_truncated_integrity:
+    set_by: P16

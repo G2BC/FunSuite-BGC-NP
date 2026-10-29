@@ -514,6 +514,24 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(text(zeroOpen), /Not assessed|TM segments: not assessed/);
   });
 
+  it('says the lower level a gene has without the hits to references of its own strain or species, and nothing where it is not assessed (T437)', async () => {
+    // DERIVED: `normal`'s first gene of BGC_004 with the two values reconciliation records since T437 (the real tree is from before them)
+    const lowered = structuredClone(bgcOf('normal', 'BGC_004'));
+    lowered.genes[0].annotation.level = 'E1';
+    lowered.genes[0].annotation.level_independent = 'E3';
+    const table = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: lowered, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.ok(table.includes('Without hits to references of the same strain or species: E3'), 'the gene table says the lower level');
+    const drawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: lowered, selectedGene: lowered.genes[0], onSelectGene: () => {} }, contextOf('normal')));
+    assert.ok(drawer.includes('Without hits to references of the same strain or species: E3'), 'the drawer says it too');
+    // a gene whose level does not move says so in the drawer only; a report that records none (the real tree) says nothing
+    const same = structuredClone(lowered);
+    same.genes[0].annotation.level_independent = 'E1';
+    const sameTable = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: same, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.doesNotMatch(sameTable, /without hits to references/i);
+    const none = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: bgcOf('normal', 'BGC_004'), states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.doesNotMatch(none, /without hits to references/i);
+  });
+
   it('says why a cluster\'s BGC-level rows are none, with the two annotators that write them', async () => {
     const mod = 'components/annotation/BgcEvidenceRows.tsx';
     const html = await render(mod, 'BgcEvidenceRows', { rows: { state: 'none', note: 'BGC Annotate recorded no BGC-level evidence row for this cluster.' }, states: states('failed'), onRetry: () => {} }, null);

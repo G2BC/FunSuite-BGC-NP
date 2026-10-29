@@ -86,6 +86,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # The KnownClusterBlast data built from MIBiG 5.0rc1 (T536, `kcb_mibig5`; a constant of the code, see FIXED_SECTIONS, read only
+    # by `funsuite setup --tools kcb_mibig5`). `max_entry_genes`: an entry whose GenBank file comes from NCBI and holds more proteins
+    # than this is not a biosynthetic gene cluster but a record that is a genome (MIBiG 5.0rc1's BGC0003249, `AP025668` with no
+    # coordinates, is a Streptomyces chromosome of 7,536 proteins; a reference of that size collects hits from every query and
+    # outranks the real references, measured on Af293); it is left out and said so in the manifest. The largest entry of
+    # antiSMASH's released 4.0 data has 115 proteins and the largest other NCBI-route entry of 5.0rc1 has 84.
+    "kcb_mibig5": {"max_entry_genes": 250},
     # Step 2 substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
     # Constants of the code, not options (see FIXED_SECTIONS), PROVISIONAL until T441's precision-against-vote-fraction curve
     # replaces `paras_vote_fraction_floor` (the lowest bin whose precision is 0.80 or more); `version` changes whenever a number
@@ -161,12 +168,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
         "ref_hit_ec_own_evidence_transfers": False,
         "ec_ref_require_shown_activity": False,
-        "tcdb_family_min_identity": 0.25,
-        "tcdb_family_min_q_coverage": 0.60,
-        # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC
-        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, which the user decided on 2026-10-29
-        # (board decision 61, card T523, option A) to keep as PROVISIONAL until T282 calibrates it. It is a threshold of the rows, so a
-        # cached tcdb tree searches again (the cache key holds the thresholds).
+        # The three floors of a TC family, calibrated by T538 (the transporter part of T282; resources/tcdb/floor_calibration.json, which
+        # tests/test_tcdb_floor_calibration.py keeps equal to these numbers, tests/benchmark/tcdb_floor_calibration.py makes): on
+        # held-out reviewed fungal proteins (the pinned Swiss-Prot Fungi 2026_03, each searched against TCDB without itself and its >= 95 %
+        # neighbours), the floors with the highest precision of the end-to-end call (a TC family and a transmembrane helix) among those that
+        # call a TC family for at least 99 % of the known Pezizomycotina transporters with a helix. The identity floor was 0.25 and the
+        # query-coverage floor 0.60 (the annotation pack's, never measured); both are lowered, so a divergent real transporter (the Af293
+        # cation diffusion facilitator AFUA_6G00440, best hit 2.A.4.5.5 at identity 0.388 over 54.7 % of the protein) keeps its TC family
+        # and, with a transmembrane segment, its transport role (T522). The target-coverage floor, T485's 0.40 (the R. edulis report's,
+        # kept as provisional by the user, board decision 61), is confirmed: a higher one raises the precision over the pooled gold set
+        # (0.60: 0.857 against 0.727) but loses real transporters of the target clade (0.50 loses Af293's 12-helix MFS AFUA_6G06730, 0.60
+        # also its ABC AFUA_3G03430 and its MFS AFUA_8G02460 and AFUA_8G06410) and the recall of the known Pezizomycotina transporters falls
+        # to 0.95. The cost of the lower floors, stated in the record: over the gold set the false calls on proteins with a helix rise from
+        # 133 to 199 (a precision of the end-to-end call of 0.79 to 0.73), mostly TCDB families that hold enzymes (card T539). These are
+        # thresholds of the rows, so a cached tcdb tree searches again (the cache key holds them: seconds, no other annotator is touched).
+        "tcdb_family_min_identity": 0.20,
+        "tcdb_family_min_q_coverage": 0.40,
         "tcdb_family_min_t_coverage": 0.40,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
@@ -218,9 +235,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Decision 56 (development plan §7 Q2, T438): EC digits by the reference's taxon relation (T437) and the hit's identity, as
         # [minimum identity, digits] rows from the strictest down (the first row the identity reaches decides; an identity under
         # every row gives no EC, decision 56's "any | below 0.40 | none"). R2 and R3 share their rows. The family-specific rows
-        # stay empty until T441 and T282 calibrate them. T437 (the taxon relation of a reference hit) is not built: a hit's
-        # relation is `not_assessed` and `ec_depth_default_relation` says which row it takes, R4, the most conservative; so
-        # does a relation this table does not list (decision 56 gives R5 no row).
+        # stay empty until T441 and T282 calibrate them. The relation is the `taxon_relation` qualifier of a `ref_hit` row (T437,
+        # `taxon_relation`); a hit whose relation is `not_assessed` (the genome records no taxon, or the reference's taxon does not
+        # resolve) takes the row `ec_depth_default_relation` says, R4, the most conservative; so does a relation this table does
+        # not list (decision 56 gives R5 no row).
         "ec_depth_default_relation": "R4",
         "ec_depth_by_relation": {
             "R0": [[0.98, 4]],
@@ -232,8 +250,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Predicted product names (policy P18, T476, board decision 58 U3, spec section 29; PROVISIONAL, T441 and T282 calibrate every
         # number here). Rung N3 names a gene from its confirmed E1 Swiss-Prot Fungi reference only when the hit's identity reaches the
         # floor of the hit's taxon relation (decision 56's four-digit identities, `product_ref_min_identity_by_relation`: R0 and R1
-        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; T437, the taxon relation of a reference hit, is
-        # not built, so a hit is `not_assessed` and takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
+        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; a hit whose relation is `not_assessed` (T437:
+        # the genome's taxon is not recorded, or the reference's does not resolve) takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
         # specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the gene's own record: identity
         # at least `product_own_record_min_identity` and both coverages at least `product_own_record_min_coverage`. Rung N6 names a
         # gene after an InterPro Family entry when the member signatures of the entry cover at least `product_family_min_coverage`
@@ -246,6 +264,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "product_family_min_coverage": 0.60,
         "product_enzyme_max_ecs": 2,
         "product_max_inferences": 4,
+        # The taxon relation of a reference hit to the genome (T437, board decisions 56 and 57, audit C03; `taxon_relation`,
+        # PROVISIONAL, the principal investigator may revise a number without a code change). R0 (the genome's own record) is the
+        # same strain-level taxid with the hit's identity at least `taxon_own_record_min_identity` and BOTH coverages at least
+        # `taxon_own_record_min_coverage` (plan §7 Q4). `reference_non_independent_relations`: the relations whose hits count by
+        # default but are flagged `non_independent` (decision 56: same strain and same species), and that reconciliation leaves out of
+        # the second reading it makes for `level_independent` ("E1: 72 (29 with non-self donors)").
+        "taxon_own_record_min_identity": 0.98,
+        "taxon_own_record_min_coverage": 0.95,
+        "reference_non_independent_relations": ["R0", "R1", "R2"],
         # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
         # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
         # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the
@@ -474,6 +501,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 FIXED_SECTIONS: frozenset[str] = frozenset(
     {
         "structure_routing",
+        "kcb_mibig5",
         "substrate_selection",
         "core_extent",
         "split_rule",

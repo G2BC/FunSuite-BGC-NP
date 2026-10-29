@@ -182,6 +182,10 @@ class AnnotationScope:
     #: Each BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed; decision 36), for
     #: the BGC summaries of reconciliation (spec §2.2).
     nearest_captains: Mapping[str, CaptainProximity | None] = field(default_factory=dict)
+    #: What the consolidated report records of the genome's taxon (``tax_id``, ``organism``, ``strain``; ``None`` for one it does not
+    #: record): ``reference_homology`` resolves it against the pinned NCBI taxonomy to give every reference hit its taxon relation
+    #: (T437). Read, never guessed.
+    sample_taxon: Mapping[str, str | None] = field(default_factory=dict)
 
     def description(self) -> dict[str, Any]:
         """The scope as the report's ``metadata.scope`` records it."""
@@ -343,6 +347,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         bgcs=tuple(bgcs),
         proteins=proteins,
         nearest_captains={bgc.consolidated_id: bgc.mobilome.nearest_captain for bgc in report.bgcs},
+        sample_taxon={"tax_id": report.tax_id, "organism": report.organism, "strain": report.strain},
     )
 
 
@@ -1204,6 +1209,7 @@ def run_bgc_annotate(
         proteins=scope.proteins,
         bgcs=scope.bgcs,
         step_dir=output_dir,
+        sample_taxon=scope.sample_taxon,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
     # The runs the annotators of this step run made for the ones after them (T316), by name, and the rows of the ones a
@@ -1460,6 +1466,16 @@ def _reconcile(
         + ", ".join(f"{level} {count}" for level, count in by_level.items())
         + f"; {result.summary['p4']['note']}"
     )
+    donors = result.summary["donor_independence"]  # T437, decision 56: both numbers are shown
+    if donors["assessed"]:
+        e1 = donors["e1"]
+        say(
+            f"{RECONCILE_ANNOTATOR}: E1 {e1['all_genes']} gene(s); of the {e1['assessed_genes']} assessed, {e1['without_same_strain_or_species_donors']} stay E1 "
+            f"without hits to same-strain or same-species references ({e1['not_assessed_genes']} E1 gene(s) not assessed); {donors['genes_with_lower_level_without_donors']} "
+            f"gene(s) have a lower level without them"
+        )
+    else:
+        say(f"{RECONCILE_ANNOTATOR}: donor independence not assessed: {donors['reason']}")
     run = AnnotationToolRun(
         annotator=RECONCILE_ANNOTATOR,
         tool="funsuite",

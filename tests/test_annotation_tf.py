@@ -354,8 +354,8 @@ class TestTheList:
             "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
             "ref_hit_ec_own_evidence_transfers": False,  # T526
             "ec_ref_require_shown_activity": False,  # T526 (decision 61)
-            "tcdb_family_min_identity": 0.25,  # T274
-            "tcdb_family_min_q_coverage": 0.60,
+            "tcdb_family_min_identity": 0.20,  # T274, calibrated by T538
+            "tcdb_family_min_q_coverage": 0.40,  # T538
             "tcdb_family_min_t_coverage": 0.40,  # T485
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
@@ -390,6 +390,9 @@ class TestTheList:
             "product_family_min_coverage": 0.60,
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
+            "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
+            "taxon_own_record_min_coverage": 0.95,
+            "reference_non_independent_relations": ["R0", "R1", "R2"],
             # T479 (decisions 56 and 58): the rule that lets a MIBiG KnownClusterBlast hit name its BGC (consolidation.mibig_label)
             "mibig_label_min_ref_genes": 3,
             "mibig_label_require_core_match": True,

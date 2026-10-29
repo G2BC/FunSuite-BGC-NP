@@ -117,7 +117,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
    `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
-     reference that shows an activity, P1) and, for an E1 gene without one, `function_withheld` (why, T468), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
+     reference that shows an activity, P1) and, for an E1 gene without one, `function_withheld` (why, T468), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5) and `level_independent` (T437, §17 item 15: the level without the hits to references of the same strain or species), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1), and the names of the gene
      (T475, §29): the input's `gene_name`, the final `product` with its `product_source` (`input_annotation`, `funsuite:<rule>` or
@@ -348,7 +348,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25; a vote of the ORTH family of the EC consensus, P17) |
 | `ec_prediction` | T471 | ml_prediction | an EC number HIT-EC 2.0.0 predicts from the sequence alone, complete or partial (supporting evidence only, §5; it votes only in the EC consensus, the ML family of P17, §26) |
-| `transporter_contp` | T540 | ml_prediction | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026; vocabulary 1.19.0): the nearest TCDB prototype of a protein, a row only for a protein called (the distance to the prototype is at most the cut-off, 0.55, a FunSuite rule: ConTP has no "not a transporter" output) or not assessed (over 2,000 residues, no row means beyond the cut-off); hint **E4** (**E5** not assessed), listed in `never_informs_level`: it informs no level and no class, and is one vote of P7's rule for the role `transport` (§30) |
+| `transporter_contp` | T540 | ml_prediction | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026; vocabulary 1.18.0): the nearest TCDB prototype of a protein, a row only for a protein called (the distance to the prototype is at most the cut-off, 0.55, a FunSuite rule: ConTP has no "not a transporter" output) or not assessed (over 2,000 residues, no row means beyond the cut-off); hint **E4** (**E5** not assessed), listed in `never_informs_level`: it informs no level and no class, and is one vote of P7's rule for the role `transport` (§30) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
@@ -455,8 +455,9 @@ Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usa
 `possible_fused_gene_model` (§6.1 rule 3, T484), `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
 full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
 `transport_role_withheld` (P7, T522, T540: a class or a reference would give the transport role and the vote (a TCDB call, a ConTP call or a Pfam transporter family) or the transmembrane segment
-it needs is missing; the class stays, the reason names the missing half); the four of T484 are review
-flags that change no role, level or class. A
+it needs is missing; the class stays, the reason names the missing half), `e1_without_integrity_check`
+and `e1_truncated_integrity` (P16, T438: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites); the
+four of T484 and the two of T438 are review flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -467,7 +468,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 
 | Level | Definition |
 |---|---|
-| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to a protein with experimental evidence of its function (since T468, board decision 61, §17 item 14: **the level** is any experimental evidence, a Swiss-Prot claim read per claim, T445, of an activity, a hedged activity, membership of a pathway or a phenotype (T526: a localisation or another statement alone gives no level), a MIBiG gene function with any evidence method; a function that rests on similarity never gives E1) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`, which **transfers only from a shown activity** (the function, P1): a gene whose E1 references show none keeps the level and says why (`function_withheld`). |
+| `E1` | **Characterized reference, no catalytic site lost.** A `ref_hit` (T270) to a protein with experimental evidence of its function (since T468, board decision 61, §17 item 14: **the level** is any experimental evidence, a Swiss-Prot claim read per claim, T445, of an activity, a hedged activity, membership of a pathway or a phenotype (T526: a localisation or another statement alone gives no level), a MIBiG gene function with any evidence method; a function that rests on similarity never gives E1) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and with **no catalytic domain of the gene degraded** (since T438, board decision 56, §23 item 18: an integrity that is `not_assessed`, `not_applicable` or not recorded does not block E1, and the gene carries the flag `e1_without_integrity_check` when no residue rule read it; a `truncated_model` domain blocks it only when the truncation covers an essential site). The only path to a `reaction_class`, which **transfers only from a shown activity** (the function, P1): a gene whose E1 references show none keeps the level and says why (`function_withheld`). |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a MEROPS family from a best hit that is a non-peptidase homologue (identifier `X.9nn`: a protein of a peptidase family that lacks catalytic residues; the row itself is hinted E4, card T477, §20.9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
@@ -544,7 +545,7 @@ ingested at all since T370).
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
   confirmed or not); a weaker hit gives a family, never its reference's role in its own cluster. A vote that differs from
   the gene's class role is a P1 conflict. The `reaction_class` is the confirmed reference's EC numbers (Swiss-Prot,
-  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
+  `EC 2.6.1.-`), **each cut to the EC fields decision 56's table gives for the hit's identity** (T438, row C09: `ec_depth_by_relation`, the table and function P17's REF family reads; the relation is the hit's `taxon_relation` since T437, and a hit whose relation is `not_assessed` takes the R4 row: three fields from 0.60, two from 0.40), or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
   Swiss-Prot entry `experimental` only through an experimentally evidenced claim of an activity, and a hit whose entry has
   experimental evidence of cluster membership, a phenotype or a localisation counted E3 (`e1_withheld`).* **Since T468 (board
   decision 61, the user's answer of 2026-10-29, policies 1.23.0) E1 is split into the level and the function that transfers
@@ -712,7 +713,7 @@ ingested at all since T370).
   genes that lose it keep their class and level and carry the flag, all with 5 to 13 helices and no TCDB row: `AFUA_3G02610`,
   `AFUA_3G15300`, `AFUA_4G00260`, `AFUA_4G01480`, `AFUA_5G10140`, `AFUA_7G00220`, `AFUA_8G00140` (MFS_1) and the cation diffusion facilitator
   `AFUA_6G00440` (its best TCDB hit, `2.A.4`, misses T485's coverage floors); no other gene, level, class, conflict or flag changes.
-  **T540 (the user's answers of 2026-10-29, policies 1.29.0, vocabulary 1.19.0) widened the first half of that rule:** the role `transport` needs a
+  **T540 (the user's answers of 2026-10-29, policies 1.28.0, vocabulary 1.18.0) widened the first half of that rule:** the role `transport` needs a
   transmembrane segment (as above) **and one of three votes**, which are data (`transport_role.votes` of P7 in `annotation_policies.yaml`: a
   curated family is one more entry, no code): (1) **a TCDB call** (a TC family or subfamily row of a membrane transport class, as T522 had it); (2) **a
   ConTP call** (`contp`, §30: a `transporter_contp` row of status `called`, whose nearest TC prototype is within the distance cut-off and of TCDB
@@ -873,7 +874,7 @@ ingested at all since T370).
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
   bacterial regulator's; §11), so no row of them reaches reconciliation.
-- **P16 Levels exactly as §5**; `E1` additionally needs integrity `competent` or `not_applicable`. *Decided (decision 42,
+- **P16 Levels exactly as §5**; `E1` additionally needs **no destroyed catalytic site** (T438, board decision 56, Q2 D-A1 and D-A2: transfer reliability and catalytic integrity are two axes). `degraded` blocks it; `truncated_model` blocks it only when the `integrity_status` row lists an essential site the alignment does not reach or that is lost (`uncovered_essential_sites`, `lost_essential_sites`) and otherwise warns (the flag `e1_truncated_integrity`); `not_assessed`, `not_applicable` and an integrity not recorded (`catalytic_integrity` did not run) do not block it, and an E1 gene no residue check read carries the flag `e1_without_integrity_check` and `GeneAnnotation.integrity_checked` `false`. `E2` still needs `competent`. *Decided (decision 42,
   the user's choice of 2026-10-21, card T340, option B):* a MEROPS family (`peptidase_family`, T273) from a best hit that
   covers less than `TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]` (0.5) of its MEROPS unit
   (`t_coverage`) counts at most E4, so it gives no role and is never an E2 source; the row keeps the E3 hint the annotator
@@ -941,9 +942,11 @@ ingested at all since T370).
   *REF's depth* is decision 56's table (development plan §7 Q2; `TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, rows
   `[minimum identity, fields]`, family rows empty until T441 and T282 calibrate them): R0 >= 0.98 gives 4 fields; R1 >= 0.80 gives 4 and
   0.60 to 0.80 gives 3; R2 and R3 >= 0.70 give 4, 0.50 to 0.70 give 3 and 0.40 to 0.50 give 2; R4 >= 0.60 gives 3 and 0.40 to 0.60 gives 2;
-  below 0.40 no EC. **T437 (the taxon relation of a reference hit) is not built**: a hit's relation is `not_assessed` and takes the R4 row
-  (`ec_depth_default_relation`, the most conservative; so does a relation the table does not list, R5), so a self-hit at identity 1.0
-  proposes three fields, not four, until T437 lands; `reference_relation()` is the one function it replaces. *Support:* after ENZYME's
+  below 0.40 no EC. **The relation is the hit's `taxon_relation` qualifier (T437, §17 item 15)**: a hit whose relation is `not_assessed` (the
+  genome records no taxon, the reference's taxon does not resolve, or the row was written before T437) takes the R4 row
+  (`ec_depth_default_relation`, the most conservative; so does a relation the table does not list, R5), so a hit to the genome's own record
+  (R0) at identity 0.98 or more proposes four fields and a hit to a reference of another genus at 0.65 three; `reference_relation()` is the one
+  function that reads it, and the note of a proposal names the row and the relation ("R2 row (same species)"). *Support:* after ENZYME's
   normalisation (T489: a transfer is followed to its single target) a family supports the EC node X, of 3 or 4 fields
   (`ec_consensus_min_depth`; a node of fewer fields is never reported), when it proposes X or a **descendant** of X (a proposal of an
   ancestor does not support X). A node is **accepted** when `ec_consensus_min_families` families support it. `ec` receives the accepted
@@ -982,7 +985,7 @@ ingested at all since T370).
 
   | Rung (`funsuite:<id>`) | The name | Reads |
   |---|---|---|
-  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (until T437 builds the taxon relation no hit reaches it: the R4 row gives three) | the vote of P17 |
+  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (since T437 a hit to the genome's own record, R0, at identity 0.98 or more; a hit whose relation is not assessed takes the R4 row, which gives three) | the vote of P17 |
   | `N2_core_architecture_name` | a scaffold class and the antiSMASH domains the harvest called (`antismash_nrps_pks_domain` feature ids) give a reviewed name: highly reducing PKS, non-reducing PKS, PKS-NRPS hybrid, NRPS, NRPS-like protein, terpene cyclase, UbiA family prenyltransferase, DMAT-family prenyltransferase, isocyanide synthase, type III PKS (`core_architecture_names.yaml`, first matching rule). No new detection | the classes reached at `class_level` (E3) and the domain rows |
   | `N3_reference_name` | the cleaned name of a **confirmed E1** Swiss-Prot Fungi reference **that shows an activity** (T468: `experimental_activity`; the level E1 on a phenotype or a pathway claim names nothing) whose identity reaches `product_ref_min_identity_by_relation` for its taxon relation (R0 and R1 0.80, R2 and R3 0.70; `not_assessed` 0.80; R4 and R5 no row: no name) and both coverages `product_ref_min_coverage` (0.80). The gene symbols of the entry (`GN` names, the entry-name mnemonic), its locus tags and ORF names, its organism, its location suffix and its hedge words are removed (§29). **A name specific to one pathway** (a biosynthesis protein, a cluster protein, a compound's name) transfers only from the gene's own record: identity at least `product_own_record_min_identity` (0.98) and both coverages `product_own_record_min_coverage` (0.95). MIBiG and FunBGCs names are never transferred | `ref_hit` rows of `swissprot_fungi`, `ProteinCall.e1_rows` |
   | `N4_family_name` | the family that gave the gene's class at E3 or stronger names it: a TCDB family (`family_name_templates.yaml` `tcdb`, only families of TC classes 1-3; class 8 and 9 give none), a transcription factor's DNA-binding domain (`tf`), a CAZy family (`cazy`: one catalytic family names the gene, two do not) or a MEROPS family (`merops`: `<family> family peptidase`, an inhibitor `<family> family peptidase inhibitor`; unit coverage at `reconcile_merops_min_unit_coverage`, never a non-peptidase homologue); else the class's `product_name` (`annotation_class_map.yaml`; P450: `cytochrome P450`, no CYP family is named, comparison row B19). A gene with an accepted **partial** EC takes its class name here | the class match rows |
@@ -1056,7 +1059,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `kofamscan` | T492 | KEGG orthologs under KO-specific adaptive thresholds with KofamScan 1.3.0 and the KOfam profile HMMs of release 2026-09-01 (28,000 profiles) on the BGC proteins: a `kegg_ko` row (E3) for each KO whose hit reaches the KO's own score threshold, and a `kegg_ko_candidate` row (E4, informs no level) for every other hit, the support the KO corroboration of T493 reads (decision 58, §27; setup tool `kofamscan`; the KOfam files are KEGG data, §9) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
-| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-10-22 (TCDB has no numbered release; T428 renewed the substrate table of the 2026-10-21 pins) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.25, query coverage >= 0.60, target coverage >= 0.40 since T485), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
+| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-10-22 (TCDB has no numbered release; T428 renewed the substrate table of the 2026-10-21 pins) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
@@ -1120,7 +1123,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review; the user decided (decision 61, card T500, option A) that it stays a default download with the notice, §27.6 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA4/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
-| TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25, query coverage ≥ 0.60 and, since T485, target coverage ≥ 0.40; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
+| TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (family identity ≥ 0.20, query coverage ≥ 0.40 and target coverage ≥ 0.40, calibrated by T538 on held-out fungal proteins, §21 item 11; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80: the pack's, T282's to calibrate). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 79 InterPro entries and IPR012340, the PI's own addition; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not: it is the PI's own addition, kept with source `PI` by decision 42, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
@@ -2766,8 +2769,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     - **Selection.** Status `active` and the entry's `taxonomy.ncbiTaxId` with Fungi in its lineage in the pinned NCBI
       Taxonomy (`taxdump`, merged taxids resolved). Of 3,173 entries: 2,598 active, 452 active and fungal (427 Ascomycota, 25 other
       fungi), 60 pending and 125 retired fungal (left out and counted; **T439 will index the retired ones with their status as
-      `weak_similarity` only**, decision 56) and 2,536 of other taxa. The KnownClusterBlast route (antiSMASH's bundled MIBiG 4.0, all
-      taxa) is unchanged.
+      `weak_similarity` only**, decision 56) and 2,536 of other taxa. The KnownClusterBlast route (all taxa) was unchanged by this card and
+      reads MIBiG 5.0rc1 too since T536 (`docs/bgc_mining.md` §5.2).
     - **Proteins, route 1: the 4.0 FASTA.** An entry whose loci (accession.version and coordinates, in order) equal the ones
       MIBiG 4.0 recorded takes its proteins from `mibig_prot_seqs_4.0.fasta` (423 entries, 3,999 proteins; BGC0002224 has none in that
       FASTA). **Route 2: NCBI nuccore** (29 entries, 274 proteins): the 26 entries new in 5.0rc1 and the 3 whose locus changed
@@ -2831,8 +2834,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
       `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
       eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
-      method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
-      Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
+      method, and, since T437, the relation of the entry's organism to the genome (`taxon_relation`, `entry_taxid`) and `non_independent` (the entry
+      is of the same strain or species: BGC0003307 is Af293's own gliotoxin; `null` when not assessed; the row counts either way, and the BGC's
+      `mibig_analogue` carries both on its hit). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
     - **The floor on matched genes (T523, board decision 61, the user's answer of 2026-10-29 on T480, option B).** T480 wrote a row for
       every entry with a pair: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of them one matched gene, and the report grew by
       6.4 MB for them (13.3 to 19.7 MB). A row is now kept only when the maximum one-to-one matching pairs at least
@@ -2952,6 +2956,67 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `P9WET1`, rests on it, and its gene is E3 for another reason). (4) *MIBiG's union of methods*: left as it is, nothing built.
       Gene levels, T468 to T526: E1 77 to 73, E2 9 to 10, E3 943 to 946 (before T468: E1 31, E2 15, E3 983); no role, class, flag,
       conflict or predicted product changes; 45 genes carry `function_withheld` (47 under T468).
+
+15. **The taxon relation of every reference hit, and E-levels with and without the same-species donors (T437, board decisions 56 and 57, development
+    plan 2026-10-27 §7 "Q4", audit C03).** On Af293 most E1 genes cite a reference of the genome's own species (51 of the 72 E1 genes of the audit's run cite an
+    *Aspergillus fumigatus* reference, 41 of them Af293 itself, and 43 would not be E1 without it): a hit to a protein of the same strain or species is not
+    independent evidence. **Decision 56: such hits count by default, flagged `non_independent`, and the report shows both numbers.** Every `ref_hit`
+    row now says how the organism of its reference is related to the genome (`bgc_annotate/` `taxon_relation.py`, `funsuite-heuristic:taxon-relation`,
+    data dictionary §8.J3):
+
+    | Code | Name | Rule |
+    | --- | --- | --- |
+    | `R0` | `own_record` | the same strain-level taxid, identity >= `taxon_own_record_min_identity` (0.98) and both coverages >= `taxon_own_record_min_coverage` (0.95) |
+    | `R1` | `same_strain` | the same taxid, below the species (a paralogue of the genome's own protein is possible: AFUA_1G10370 at 0.546) |
+    | `R2` | `same_species` | the same species (two records at the species rank with the same taxid are `R2`: the strain is not known) |
+    | `R3` | `same_genus` | the same genus |
+    | `R4` | `same_family_order` | the same family, or the same order |
+    | `R5` | `other` | anything else |
+
+    R0, R1 and R2 are `non_independent` (`TOOL_DEFAULTS["bgc_annotate"]["reference_non_independent_relations"]`). **Where the taxa come from, never guessed:**
+    lineages are the pinned NCBI taxdump's (T458, `funsuite setup --tools taxdump`; a run reads only the installed index, and the pre-flight now verifies
+    it: `required_tools` of `reference_homology` is `refhits`, `enzyme`, `taxdump`). The reference's taxid is the one its source records (Swiss-Prot's
+    `OX NCBI_TaxID`, MIBiG's `taxonomy.ncbiTaxId`: `ref_taxid_source` `reference_record`); MITE and FunBGCs record an organism name only, which is resolved against
+    `names.dmp` (the scientific name or a synonym; a name with a strain label is cut back to its species or genus and is then never a strain) and the
+    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: proposed`: a name the taxdump does not
+    resolve, and species taxids that are one species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011 among them). A name that
+    resolves to nothing or to several taxa leaves the relation `not_assessed`. The genome's own taxon is the consolidated report's `tax_id`, else its
+    `organism` with its `strain` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`); a genome that records neither gives every row
+    `not_assessed` and the summary and the CLI say so. No same-assembly or BioSample test: the references record none.
+
+    **A reading change, not a rebuild.** The relation is made when the rows are read from DIAMOND's kept tables (`ROWS_VERSION` 5); the genome's taxon, the
+    taxonomy's archive, the synonym table's sha256 and the relation rules are in the annotator's reading key (`reading_parameters()["taxon_relation"]`), so the first
+    run after the update re-reads each cached chunk's tables (seconds), `funsuite setup --tools refhits` is not run again and no DIAMOND search is repeated; a
+    run on another genome taxon re-reads again. **What reads it.** P17's REF family and P18's rung N3 read `taxon_relation` where they read `not_assessed` before
+    (decision 56's EC depth table and four-digit identity floors: a hit to the genome's own record proposes four EC fields at 0.98, a hit of another family
+    three only from 0.60, and R4 and R5 transfer no name); a FunSuite-named CDS cites a non-independent donor with INSDC's own qualifier, `similar to AA
+    sequence (same species):UniProtKB:...`; the BGC-level MIBiG 5.0rc1 rows (item 13) record the relation of the entry's organism, and the analogue's hit carries it.
+
+    **Both numbers.** Reconciliation reads each gene's rows a second time without the `non_independent` hits and records the level that gives
+    (`GeneAnnotation.level_independent`, `BgcAnnotationSummary.level_counts_independent`, `metadata.reconciliation.donor_independence`: the genes' levels with
+    every hit and without the same-strain and same-species ones, the genes whose level is lower without them, and "E1: 77 (33 without them)"). It is `null`
+    ("not assessed", never read as equal to `level`) for a gene with a hit that can inform a level whose relation is not assessed, for a run without a reference search
+    and for a report written before T437; the run's summary says why none could be assessed. The first number is unchanged: **no level, role, class or flag moves**. The
+    annotator's summary counts the E1 candidates the same way (`taxon_relation.e1_candidate_genes_with_independent_donor` and `..._only_non_independent_donors`).
+    The standalone `funsuite refhits` on a FASTA has no genome and writes no relation.
+
+    **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, genome taxid 330879 from its report; base main `6d5bba36` and branch on copies of
+    the same tree, every other annotator from its cache and DIAMOND not run: the three cached chunks were re-read from their kept tables, 71 s for the whole step).
+    Rows by relation (gene rows): R0 357, R1 590, R2 261, R3 6,279, R4 3,316, R5 12,310, not assessed 10 (the MITE organism "Not found"). How the 23,123
+    rows' references were resolved: by their source's own taxid 15,283 (Swiss-Prot 9,314, MIBiG 5,969), by a scientific name or a synonym of the taxdump 3,763 (MITE and FunBGCs),
+    by a name cut to its species or genus 4,010, by the reviewed synonym table 57, unresolved 10. **E1 genes: 77 with every hit; of the 76 assessed, 33 stay E1 without hits to same-strain or same-species references (13 become E2, 30 E3); 44
+    genes have a lower level without them** (1 E1 gene is not assessed). By level, assessed genes with and without: E1 76 and 33, E2 9 and 22, E3 943 and 972, E5 37 and 38.
+    Of the 272 E1 candidates (rows at the E1 thresholds), 154 have a donor of another species and 118 only same-strain or same-species donors. With the relation on the
+    rows: **13 genes gain a four-field EC** (their reference is the genome's own record at identity >= 0.98 or the same species at >= 0.70: AFUA_4G14770
+    5.4.99.32, protostadienol synthase, among them) and **9 predicted names become the ENZYME name of that EC** (rung N1: three *terpene cyclase* names, e.g.
+    AFUA_4G14770 "protostadienol synthase", and three *dimethylallyl tryptophan synthase family prenyltransferase* names, e.g. AFUA_3G12930 "7-dimethylallyltryptophan
+    synthase"); 29 genes cite a same-species donor in their `/inference`; no other gene changes (levels, roles,
+    classes, flags, conflicts byte for byte). The 392 BGC-level MIBiG 5.0rc1 rows: 23 non-independent (BGC0003307, Af293's gliotoxin cluster, is R0 on BGC_044; BGC0003354
+    of *A. fumigatus* A1163 is R2), 369 of another species; the analogues are unchanged.
+
+    **Not done** (card T535): the per-hit `self_match` / `conspecific_match` of KnownClusterBlast's MIBiG 4.0 hits (T444), `--exclude-reference-taxon <taxid>` for
+    benchmarks, `fs_level_independent` in the GFF3 and GenBank exports, and the web's dashboard counts of both numbers (the gene table and the evidence drawer show
+    the lower level in words).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -3609,12 +3674,13 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    the search: each TC level has its own.
 4. **Rows** (`method` `upstream:diamond@<version>`, `tool` `DIAMOND`, `db_name` `TCDB`, `db_version` the snapshot date,
    evidence class `sequence_similarity`). A protein's **best hit** (highest bit score, then lowest E-value, then TCDB id)
-   transfers what its identity and coverages reach (`TOOL_DEFAULTS["bgc_annotate"]`, the annotation pack's card A06,
-   calibrated by T282), each level needing the ones before it: the **family** (`transporter_tc`, `feature_id` `2.A.1`,
-   `feature_label` the family and its name) at identity >= 0.25 with query coverage >= 0.60 and, since T485 (decision 58,
-   comparison row B13), target coverage >= 0.40 (`tcdb_family_min_t_coverage`: a hit to a piece of a long TCDB entry is no
-   family; `ROWS_VERSION` 2, so a cached tree searches TCDB again; 0.40 is the user's answer of 2026-10-29, decision 61, option A: kept as
-   **provisional until T282 calibrates it**); the **subfamily**
+   transfers what its identity and coverages reach (`TOOL_DEFAULTS["bgc_annotate"]`, the annotation pack's card A06),
+   each level needing the ones before it: the **family** (`transporter_tc`, `feature_id` `2.A.1`,
+   `feature_label` the family and its name) at identity >= 0.20 with query coverage >= 0.40 and target coverage >= 0.40 (the three floors
+   `tcdb_family_min_identity`, `tcdb_family_min_q_coverage` and `tcdb_family_min_t_coverage`, **calibrated by T538 on held-out fungal proteins,
+   item 11**: they were 0.25, 0.60 and, since T485, decision 58, comparison row B13, 0.40 for a hit to a piece of a long TCDB entry, the
+   last the user's answer of 2026-10-29, decision 61, option A, kept as provisional until a calibration; `ROWS_VERSION` 2, and the floors
+   are in the cache key, so a cached tree searches TCDB again after a change: seconds); the **subfamily**
    (`transporter_tc`, `feature_id` `2.A.1.2`, labelled "2.A.1.2, a subfamily of 2.A.1 <name>") at identity >= 0.40 with
    query and target coverage >= 0.70, both level hint **E3** (§5: a TCDB family or subfamily without a verified site; E2
    is reconciliation's, with T277 `competent`); and the **substrates** of the hit's system, one `transporter_substrate` row
@@ -3709,7 +3775,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     board decision 58, comparison rows B13, B15, B16, B17; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0). (1) The family
     needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject; kept by the user as provisional until T282
     calibrates it, board decision 61, card T523) beside identity
-    0.25 and query coverage 0.60 (item 4); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
+    0.25 and query coverage 0.60 (item 4; card T538, item 11, then calibrated the three floors: 0.20, 0.40 and 0.40); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
     again (seconds: DIAMOND against 24,279 proteins; no other annotator is touched). (2) and (3) are reconciliation's, §6.2 P7 and
     §23: the family rows of a membrane class count at most E4 where no TM source ran (flag `tm_unchecked`) and the family rows of
     class 9 always (`tcdb_putative_transport_system`); a TC subfamily is not capped. The `transporter_tc` rows are unchanged by the two caps.
@@ -3738,10 +3804,80 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     is above 0.568, and the Af293 distribution says what each floor costs: a floor of 0.50 would drop 6 more family rows
     and 0.60 20 more (the 6 included), among them the 2.A.57 hits of the 11 P450s (0.465 to 0.578) but also real transporters (the 12-helix
     MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); **the user chose (2026-10-29, decision 61, option A) to keep 0.40,
-    provisional until T282 calibrates it**, so `AFUA_6G09760` keeps its row and the card's first acceptance line stays unmet by his decision
+    provisional until a calibration** (T538, item 11, confirmed 0.40 and lowered the other two floors), so `AFUA_6G09760` keeps its row and the card's first acceptance line stays unmet by his decision
     (his new transporter rule is card T522's, not this one's). B15's SDRs
     (1.A.115) keep `short_chain_dehydrogenase`/`tailoring` with a TM source that saw no helix (a P7 conflict) and with none (the family
     is capped and flagged), pinned by `tests/test_annotation_reconcile.py::TestP7TransporterCaps`.
+
+11. **The three family floors, calibrated on held-out fungal proteins** (card T538, the transporter part of T282; user's priority of
+    2026-10-29, "don't miss this transporter": `AFUA_6G00440`; `bgc_annotate/tcdb_calibration.py`, `resources/tcdb/floor_calibration.json`,
+    `tests/benchmark/tcdb_floor_calibration.py`, `tests/test_tcdb_floor_calibration.py`; no policies, class-map or vocabulary change, the rows'
+    rules are those of `ROWS_VERSION` 2). **Why.** Since T522 a gene gets the role `transport` only with a TCDB call and a transmembrane
+    segment, so a real transporter whose best TCDB hit misses a floor loses its role: the cation diffusion facilitator `AFUA_6G00440` (521
+    residues, best hit `2.A.4.5.5` at identity 0.388 over 54.7 % of the protein and 72.8 % of the TCDB entry) missed the query-coverage
+    floor of 0.60. The floors (0.25, 0.60, and T485's 0.40, kept as provisional by the user) had never been measured.
+    **Gold set** (`tests/benchmark/tcdb_floor_calibration.py`, which reads the pinned Swiss-Prot Fungi 2026_03 and Gene Ontology 2026-08-05
+    files, size and sha256 checked, and downloads nothing at run time; the record keeps the accession lists and their sha256): reviewed fungal
+    entries, no fragment, of at least 50 residues. *Positives* (622): 444 with a `DR TCDB` cross-reference to a TC number of subclass 1.A,
+    1.B, 2.A or 3.A in a family that is not protein or RNA machinery (TCDB's family name says Sec, Tim/Tom, peroxisomal importer, ESCRT,
+    TREX, ER insertion and the like: 143 more proteins, a stratum of their own), and 178 with no TCDB cross-reference and a GO term below
+    *transporter activity* or *transmembrane transport* with an experimental evidence code (so not in TCDB, like a protein of a new
+    genome); 62 are Pezizomycotina. *Negatives* (5,290; 2,146 Pezizomycotina, 689 with a transmembrane helix, 1,190 "part of the gene
+    cluster" enzymes): an experimentally evidenced non-transport function (an EC number or catalytic-activity comment with ECO:0000269, or a
+    GO function below catalytic activity, transcription regulator activity or structural molecule activity) and no sign of transport
+    anywhere (no TCDB cross-reference, no GO term below transport, no transport keyword, no EC class 7, no transport word in the name).
+    *The target clade's recall* adds 484 reviewed Pezizomycotina entries Swiss-Prot curated as transporters by similarity (a transport
+    keyword, a GO transport term of any evidence and a transmembrane helix; labels that are homology-based, so a stratum in no count of the
+    gate), because the BGC genes come from this clade and it has only 62 experimentally evidenced or TCDB-listed positives: 543 known
+    transporters with a helix in all (59 + 484). **Hold-out.** Each protein is searched against the whole pinned TCDB with the annotator's own
+    DIAMOND options (`--more-sensitive --evalue 1e-5 --max-hsps 1`, DIAMOND 2.2.8) but 50 targets; every target that is one of its own
+    accessions or aligns to it at >= 95 % identity (T282's neighbour rule, `refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`) is dropped, the first
+    ten left are the hits and the best of them (item 4's rule) decides; the "own accession only" and ">= 80 %" hold-outs choose the same floors.
+    **Measurement.** A protein is *called* when its best hit reaches the three floors and is of a TC class the class map counts as transport (1 to
+    5 and 9). The grid is identity 0.15-0.40 x query coverage 0.20-0.70 x target coverage 0, 0.2-0.8 (288 points; the record keeps every
+    point's counts); intervals are Wilson's, and for the shortlist a bootstrap over clusters of the proteins (single linkage at >= 40 %
+    identity and 60 % coverage of both, so a family of 100 yeast paralogues is one unit; 2,000 resamples). **The rule** (the user's priority
+    as a computation, `tcdb_calibration.choose`): among the points that call a TC family for at least 99 % of the known transporters of the
+    target clade, the one with the highest precision of the end-to-end call (a TC family is called AND the protein has a transmembrane helix:
+    P7's check and T522's rule; helices are Swiss-Prot's `FT TRANSMEM`, a stand-in for DeepTMHMM2's call) over the experimentally evidenced
+    gold set; within 0.005 of that precision, the highest recall, then the highest floors. **Result: identity 0.20, query coverage 0.40,
+    target coverage 0.40** (the first two lowered, the third confirmed). Over the gold set, provisional floors -> chosen (bootstrap 95 %
+    intervals): recall of the known Pezizomycotina transporters 0.949 [0.907, 0.974] -> **0.993** [0.984, 0.999] (+0.044 [+0.020, +0.083];
+    the experimentally evidenced ones 58 of 59 at both points, the curated ones 94.4 % -> 99.4 %); sensitivity of the end-to-end call 0.897 ->
+    0.943 (+0.046 [+0.029, +0.067]); sensitivity of the TC call 0.850 -> 0.905; specificity 0.931 -> 0.898 (-0.033 [-0.041, -0.025]); precision
+    of the end-to-end call 0.790 -> 0.726 (-0.064 [-0.090, -0.040]); false calls among the 5,290 negatives 365 -> 540, among those with a
+    helix 133 -> 199. The TC family a called TCDB-listed protein gets is right for 99.0 % (414 of 418; an upper bound, TCDB classifies its
+    entries by their similarity to one another). **The cost is real and is stated**: 18.7 % of the false calls are TCDB's `2.A.57`
+    (its ENT entries include a P450 fusion), 14.8 % the nuclear pore `1.I.1`, 10.7 % the Ayr1 reductase `1.A.115`, then `4.C.1`, `5.B.14`,
+    `4.D.1`, `2.A.108`, `3.A.16`: families that hold enzymes or components of machinery, which no floor removes (card T539) and which the class
+    map's domain classes mostly keep from becoming a transport role (item 10). **What the data do not settle**: the target-coverage floor
+    (0, 0.4 and 0.5 win in 36 %, 32 % and 24 % of the resamples; the exact point in 25 %, identity 0.20 in 87 %, query coverage 0.40 in
+    74 %); the rule's choice for other recall targets is in the record's `frontier` (0.95: 0.20/0.40/0.60; 0.97: 0.25/0.40/0.50; 0.98:
+    0.20/0.50/0.50; 0.995: 0.20/0.40/0), so a reader who wants more precision reads it there. **The first draft of the rule**, the highest
+    end-to-end sensitivity over the pooled gold set with the precision within 0.02 of the provisional floors', chooses 0.20/0.40/**0.60**
+    (precision 0.857): a target-coverage floor of 0.60 removes the P450 fusion hits (their coverage is 0.55 to 0.58) but gives the known
+    Pezizomycotina transporters no gain (recall 0.950) and, on Af293, loses four real transporters (below); the yeast-heavy positives do not
+    show it, which is why the target clade's recall is the rule. **Not calibrated**: the subfamily floors (identity 0.40, both coverages 0.70:
+    the subfamily is right for about 99 % of the TCDB-listed proteins that reach it at every setting from identity 0.30 to 0.60, so only the
+    false calls vary: 51 negatives reach it at the current floors, 247 at identity 0.30 and coverage 0.50) and the substrate floors (no gold
+    set of the substrates of fungal transporters independent of TCDB); both stay T282's. **Af293** (`GCF_000002655.1`, the tree of T468 re-reconciled
+    on its caches by this branch, TCDB searched again, nothing else run; the base is `main` with T522): genes with a TC family row 165 -> 193,
+    rows 230 -> 258 (the TC rows 214 -> 242), 28 genes gain one and none loses one (two floors are lowered and the third is unchanged, so the
+    new rows are a superset); `transport` genes **89 -> 98**, none lost, no level changes, `transport_role_withheld` 8 -> 4, P7 conflicts 51 -> 66
+    (the new TC rows on proteins with no helix). Of the 8 genes T522 left without the role, 4 are back: `AFUA_6G00440` (CDF `2.A.4`),
+    `AFUA_3G02610` and `AFUA_4G01480` (MFS, `2.A.1`, identity 0.22 to 0.23 over 87 % and 99 % of the protein) and `AFUA_7G00220` (MFS); the
+    other four stay out (`AFUA_3G15300` has no TCDB hit, `AFUA_4G00260` and `AFUA_8G00140` cover 30 % of the protein, `AFUA_5G10140` is
+    71 % identical over 80 % of the protein but covers 34.6 % of a long TCDB entry). Five more genes gain `transport`: the threonine/serine
+    exporter `AFUA_3G01440` (`2.A.79`, 10 helices; real), the Mpv17/PMP22 protein `AFUA_1G10340` (`1.A.126`; unclear), and three that are no solute
+    transporters, two TCDB class 5 "transmembrane electron carriers" (`AFUA_2G01270`, an NADPH oxidase / ferric reductase, and
+    `AFUA_5G10060`, a cytochrome b5 reductase, both `5.B.1`) and a sulfatase (`AFUA_2G17610`, `2.A.127`): the class map counts TCDB classes
+    1 to 5 as transport, and class 5 and the enzyme-holding families are card T539's. A floor of 0.60 on the target coverage would lose
+    `AFUA_3G03430` (ABC, 12 helices), `AFUA_6G06730`, `AFUA_8G02460` and `AFUA_8G06410` (MFS, 12 helices) and 0.50 `AFUA_6G06730`.
+    **Not verified**: DeepTMHMM2 and the domain classes stand in the gold set for Swiss-Prot's `FT TRANSMEM` and the class map's
+    precedence (the pooled precision is a lower bound of the pipeline's); the gene-level effect is that of one genome; no web render
+    (a threshold of the rows). Re-run: `python tests/benchmark/tcdb_floor_calibration.py --swissprot uniprot_sprot_fungi.dat.gz --go-obo
+    go-basic.obo --work <dir> --af293-tree <results tree> --write-record` with `FUNSUITE_MIBIG_BLAST_ENV` and `FUNSUITE_TCDB_DIR` set; after
+    a TCDB snapshot change or another rule the record and `TOOL_DEFAULTS` are changed together (the test fails until they agree).
 
 ## 22. The P450 annotator (`p450`, T278)
 
@@ -4047,7 +4183,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,
    transcription factors) and `not_assessed` otherwise; `null` when `catalytic_integrity` did not run.
 4. **The level** (§5, P16): the strongest level an informing row reaches, once P1 confirms an E1 candidate (class-consistent,
-   P1's P450 identity on a P450, integrity `competent` or `not_applicable`) and P16 an E2 source (`cyp_clade` with PF00067,
+   P1's P450 identity on a P450, no `degraded` domain and no `truncated_model` domain that misses an essential site, T438) and P16 an E2 source (`cyp_clade` with PF00067,
    a MEROPS S08 or S09 family with PF00082 or PF00326, a TC subfamily of `3.A.1` with PF00005, each `competent`, the gene
    too). The candidates P1 does not confirm are named in the summary with the reason.
 5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene; P4 changes no
@@ -4531,6 +4667,52 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     (`tests/test_annotation_reconcile.py::TestP9Dirigent`): a `degraded` PF00135 protein beside PF00394 is flagged, a `competent`,
     `truncated_model` or unlabelled one and one with a P450 or a multicopper oxidase of another BGC is not, and the state before the card
     (PF00135 in no list) does not flag.
+
+18. **Transfer reliability is separated from catalytic integrity: E1 needs no destroyed site, and the reaction class is cut by identity (T438, board
+    decision 56, Q2 D-A1 and D-A2, comparison rows C06 and C09; policies 1.26.0, vocabulary 1.17.0).** Until this card E1 needed a *positive*
+    integrity verdict (`competent` or `not_applicable`), so a characterized reference at 100 % identity gave nothing for a gene no residue rule
+    covers (gliP, the gliotoxin NRPS, with Swiss-Prot Q4WMJ7; gliT; 177 genes of Af293, whose domains no §16 rule covers) and a four-digit,
+    compound-specific EC transferred at identity 0.50 (below the 60 % Tian & Skolnick, J. Mol. Biol. 2003, give for the fourth digit; Addou et al.,
+    J. Mol. Biol. 2009). The user's decision of 2026-10-28 (decision 56): `not_assessed` no longer blocks E1 for any relation; only `degraded`
+    blocks it, and `truncated_model` warns unless the truncation covers the catalytic position.
+    - **The gate** (P16 in `annotation_policies.yaml`: `e1_blocking_integrity`, `e1_truncated_blocks_when`, `e1_unchecked_flag`,
+      `e1_truncated_flag`; `reconcile._e1_integrity_gate`). A characterized reference is E1 (P1's other conditions unchanged) unless a catalytic
+      domain of the gene is `degraded` (an essential residue of a T277 rule is lost), or is `truncated_model` **and** its `integrity_status` row lists
+      an essential site in `uncovered_essential_sites` (the alignment does not reach it) or `lost_essential_sites` (a substituted or deleted one):
+      the truncation then covers the catalytic position. A `truncated_model` domain whose essential sites are all reached (the alignment is only
+      shorter than `integrity_min_model_coverage` of the model's extent) keeps the E1 and the gene carries `e1_truncated_integrity`. An integrity that
+      is `not_assessed` (no rule covers the gene's domains), `not_applicable` (a class that is no enzyme family) or not recorded
+      (`catalytic_integrity` did not run) does not block; an E1 gene **no residue check read** carries `e1_without_integrity_check` and
+      `GeneAnnotation.integrity_checked` is `false` (`true` when at least one domain was assessed; `null` for a gene that is not E1, one whose class
+      is no enzyme family, and a report written before the card). The flags change no role, class or other level; E2 still needs `competent`. The
+      blocked references are named in the summary as before (`not E1: integrity degraded (PF00891: an essential residue is lost) (P16)`).
+    - **The depth** (P1, `reconcile._reaction_class`, `ec_consensus.reference_ec_depth` / `cut_ec`). The reaction class of an E1 reference that
+      shows an activity (T468) is its transferable EC numbers, **each cut to the number of fields decision 56's table gives** for the hit's taxon
+      relation and identity: the table and the function P17's REF family reads (`TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, the family
+      rows empty until T441 and T282 calibrate them). When T438 was built the taxon relation (T437) was not, so every hit took the R4 row: three fields from
+      identity 0.60, two from 0.40, none below; since T437 only a hit whose relation is `not_assessed` does. `EC 2.1.1.293` is `EC 2.1.1.-`; an EC the reference states with fewer fields is left as written
+      (`EC 1.-.-.-` stays); the summary says each cut (`The reaction class of ... is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not
+      assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438).`). T437 gave the relation through `reference_relation()`, the one function that
+      changed, and an own-species record (R0, identity 0.98 or more) transfers four fields again (`reference_ec_depth` words the relation's row). A MITE reaction is not an EC and is not cut.
+    - **Not done, split off (card T534):** the antiSMASH active-site finder as integrity evidence for PKS-type domains (spec Q2.5; `antismash_harvest`
+      reads `antismash.modules.active_site_finder` from the JSON), and a class for an E1 Swiss-Prot activity reference the class map has none for
+      (first through its EC, then a PI-signed `reference_name_to_class.tsv`): 79 of the 181 genes that enter E1 have no protein class and keep
+      the role their other evidence gives (68 of the 181 are `unknown_conserved`).
+    - **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes; base main `6d5bba36` against this branch, both on a copy of
+      the same tree with every other annotator read from its cache, no tool run). Gene levels, base to branch: **E1 77 to 258**, E2 9, E3 943 to
+      762, E5 37 (181 genes enter E1 from E3; none leaves). Of the 200 genes whose summary says a characterized reference was "not E1", 177 were
+      blocked by `not_assessed`, 4 by a `truncated_model` domain that still reaches its essential sites, 6 by `degraded` (they stay), 3 by a
+      `truncated_model` domain that misses an essential site (they stay), 8 by P450's identity (they stay) and 3 by a class-inconsistent EC
+      (they stay): the 177 and the 4 are the 181. Flags: `e1_without_integrity_check` 177, `e1_truncated_integrity` 4. **No role, class, subclass,
+      integrity, EC (`ec`, `ec_votes`) or other flag changes**; 3 genes' P1 conflict notes now say "the reference decides at E1" where they said E3. Reaction class: 27 to 138
+      genes (111 of the new E1 genes have one; 68 carry `function_withheld` instead of, or beside, one); 10 genes that were E1 have their
+      reaction class cut (`AFUA_8G00510` `EC 1.14.14.184` to `EC 1.14.14.-`, `AFUA_8G00200` `EC 2.1.1.293` to `EC 2.1.1.-`, `AFUA_8G00190`
+      `EC 1.14.14.118` to `EC 1.14.14.-`, `AFUA_6G00300` `EC 2.3.1.50` to `EC 2.3.-.-` at identity under 0.60), 17 keep it; no E1 gene carries a
+      four-field class. gliP `AFUA_6G09660` E3 to E1 (`nonribosomal_peptide_synthetase`, `EC 6.3.2.-`, `e1_without_integrity_check`), gliT
+      `AFUA_6G09740` E3 to E1 (`EC 1.8.1.-`; its role stays `unknown_conserved`, no class), gliJ `AFUA_6G09650` E3 to E1. Predicted product
+      names (P18, rung N3 reads the confirmed E1 Swiss-Prot hit): 35 genes change, all of them among the 181 (22 `N4_family_name`, 9 none, 5
+      `N6_interpro_name` and 2 `N5_ko_definition` give way to `N3_reference_name`, e.g. `AFUA_2G17580` "scytalone dehydratase",
+      `AFUA_2G17960` "chanoclavine-I aldehyde reductase").
 
 ## 24. The CUPP annotator (`cupp`, T339)
 
@@ -5255,8 +5437,8 @@ uninformative input that no rung names stays `hypothetical protein`.
     pathway-specific without a MIBiG stem ("5-dehydro-6-demethoxyfumagillol dioxygenase", "versiconal hemiacetal acetate reductase") were refused by
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
-11. **Not done.** T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
-    `not_assessed` and takes the 0.80 row; card T512 re-measures with them. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
+11. **Not done.** T441 (leave-own-species-out calibration) is not built; T437 (the taxon relation of a reference hit) is (§17 item 15): a hit takes the
+    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 re-measures with it. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
@@ -5291,7 +5473,7 @@ The annotator `contp` (`src/funsuite_bgc_np/bgc_annotate/contp.py`; the release,
 (§1; decision 41's scope) a **second, independent vote that a protein is a transporter**, so that a real transporter is not missed when
 TCDB has no hit for it ("prioritize transporters cards ... another consensus tool maybe. ConTP can give another vote to avoid miss real
 transporters", the user, 2026-10-29). It writes evidence, never a role or a level (§3.3); its feature type `transporter_contp` is in the
-policies' `never_informs_level` (policy version 1.29.0, vocabulary 1.19.0): it is one vote of P7's rule for the role `transport`, which
+policies' `never_informs_level` (policy version 1.28.0, vocabulary 1.18.0): it is one vote of P7's rule for the role `transport`, which
 can only *unlock* a role that a class of the class map or a characterized reference already casts (§6.2 P7).
 
 1. **The tool** (read from the repository and the files on 2026-10-29, `docs/remediation/tasks/T540-contp-transporter-vote.md`). ConTP 1.0.0

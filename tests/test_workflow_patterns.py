@@ -522,6 +522,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "eggnog.yaml": set(),  # helper env of eggNOG-mapper v3, whose emapper.py runs as its own process (T271)
     "kofamscan.yaml": set(),  # helper env of KofamScan 1.3.0, whose exec_annotation runs as its own process (T492)
     "dbcan.yaml": set(),  # helper env of run_dbcan 5.2.9, which runs as its own process (T272)
+    "kcb.yaml": set(),  # helper env of antiSMASH's KnownClusterBlast builder, run by `funsuite setup --tools kcb_mibig5` (T536)
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
     "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
@@ -595,6 +596,7 @@ HELPER_ENVS = {
     "eggnog.yaml",
     "kofamscan.yaml",
     "dbcan.yaml",
+    "kcb.yaml",
     "mmseqs2.yaml",
     "hitec.yaml",
     "hitec_macos.yaml",

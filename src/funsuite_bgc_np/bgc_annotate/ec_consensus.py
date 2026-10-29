@@ -21,8 +21,10 @@ reads no file and writes nothing; the policies (``resources/annotation_policies.
   definition that is known. A KO whose definition is not known neither ties nor excludes an EC.
 * ``REF`` (characterised reference): the best Swiss-Prot Fungi ``ref_hit`` with both coverages at least ``ec_ref_min_coverage``; its
   ECs, each cut to the number of fields decision 56's table (``ec_depth_by_relation``) gives for the hit's taxon relation and
-  identity. The taxon relation (T437) is not built: it is ``not_assessed`` and takes the row ``ec_depth_default_relation`` (R4, the most
-  conservative), so a self-hit at identity 1.0 gives three fields, not four. **Since T468 (board decision 61) only the ECs that
+  identity. The taxon relation is the hit's ``taxon_relation`` qualifier (T437: the pinned NCBI taxonomy, ``taxon_relation.py``); a hit whose
+  relation is ``not_assessed`` (the genome records no taxon, or the reference's does not resolve, or a row written before T437) takes the row
+  ``ec_depth_default_relation`` (R4, the most conservative), so a hit to a reference of an unassessed taxon at identity 1.0 gives three
+  fields, not four, and a hit to the genome's own record (R0) gives four. **Since T468 (board decision 61) only the ECs that
   transfer**: the hit's ``ec_transferable`` qualifier lists them (all the ECs of a reference with a shown activity), so a reference
   that gives the level E1 on a phenotype or a pathway claim, or whose ECs rest on similarity, proposes none
   (``ec_ref_require_shown_activity``; **false since T526**, the user's answer of 2026-10-29 "Any experimental entry": every EC of the best
@@ -54,6 +56,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from .. import ec_nomenclature as ecn
+from .. import taxon_relation as taxrel
 from ..consolidation.models import EC_CONSENSUS_METHOD, AnnotationConflict, EcVote, EcVoteSource
 from . import ko_evidence as ko_ev
 
@@ -63,7 +66,7 @@ KIND_REFERENCE = "reference"
 KIND_PREDICTION = "prediction"
 KIND_FAMILY = "family"
 KINDS = (KIND_ORTHOLOGY, KIND_REFERENCE, KIND_PREDICTION, KIND_FAMILY)
-#: A reference hit's taxon relation while T437 is not built.
+#: The taxon relation of a reference hit that has none (T437's relation not recorded or not resolved): the default row decides.
 RELATION_NOT_ASSESSED = "not_assessed"
 #: The order the levels are compared in (a class is read at E3 or stronger).
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
@@ -410,10 +413,38 @@ def reference_digits(identity: float | None, relation: str, table: Mapping[str, 
     return 0
 
 
+def reference_ec_depth(row: RowLike, rule: EcRule, values: Mapping[str, Any]) -> tuple[int, str]:
+    """The EC fields a reference hit supports and the words for the row of decision 56's table that decided it (card T438): the one place
+    P17's REF family and P1's reaction class (``reconcile._reaction_class``) read the depth from, so the two never disagree."""
+    table = values[rule.depth_table_key]
+    default_relation = str(values[rule.default_relation_key])
+    relation = reference_relation(row)
+    digits = reference_digits(row.identity, relation, table, default_relation)
+    applied = relation if relation in table else default_relation
+    if relation == RELATION_NOT_ASSESSED:
+        return digits, f"{applied} row (taxon relation not assessed)"
+    if relation in table:
+        return digits, f"{applied} row ({taxrel.RELATION_NAMES[relation].replace('_', ' ')})"
+    return digits, f"{applied} row (relation {relation}, {taxrel.RELATION_NAMES[relation].replace('_', ' ')}, has no row of its own)"
+
+
+def cut_ec(ec: str, digits: int) -> str | None:
+    """``ec`` cut to its first ``digits`` fields (``2.1.1.293`` to ``2.1.1.-``); ``ec`` as written when it has no more fields; ``None`` when
+    ``digits`` is zero. An EC that does not parse is returned as written: it cannot be cut, and the caller says what it transfers."""
+    canonical = ecn.canonical(ec)
+    if digits <= 0:
+        return None
+    if canonical is None or ecn.depth(canonical) <= digits:
+        return ec
+    return ecn.parent(canonical, digits)
+
+
 def reference_relation(row: RowLike) -> str:
-    """A reference hit's taxon relation (R0 to R5). T437 builds it; until then it is ``not_assessed`` and the policies' default
-    relation row decides (the most conservative)."""
-    return RELATION_NOT_ASSESSED
+    """A reference hit's taxon relation (R0 to R5, T437: the row's ``taxon_relation`` qualifier). A row with none (written before T437, or the
+    standalone search of a FASTA) or with a value no relation is called is ``not_assessed`` and the policies' default relation row decides
+    (the most conservative)."""
+    relation = row.qualifiers.get("taxon_relation")
+    return relation if relation in taxrel.RELATIONS else RELATION_NOT_ASSESSED
 
 
 def prefix_consistent(ec: str, prefix: str) -> bool:
@@ -655,8 +686,6 @@ def _reference_proposals(
     """The REF family: for each member database, the best hit with both coverages at the floor votes with its ECs, each cut to
     the fields the depth table gives for its relation and identity (zero fields: the hit proposes nothing)."""
     floor = float(values[rule.ref_min_coverage_key])
-    table = values[rule.depth_table_key]
-    default_relation = str(values[rule.default_relation_key])
     require_activity = bool(values[rule.ref_require_activity_key])
     for database in sorted({m.database for _, m in family_rows if m.database}):
         eligible = [
@@ -670,8 +699,7 @@ def _reference_proposals(
         if not eligible:
             continue
         best, member = max(eligible, key=lambda item: (item[0].identity or 0.0, item[0].score or 0.0, item[0].evidence_id))
-        relation = reference_relation(best)
-        digits = reference_digits(best.identity, relation, table, default_relation)
+        digits, basis = reference_ec_depth(best, rule, values)
         name = best.qualifiers.get("name") or best.feature_id
         listed = best.qualifiers.get(rule.transferable_qualifier)
         transfers = {str(item) for item in listed} if isinstance(listed, (list, tuple)) else None  # None: a row that records no such list
@@ -689,8 +717,6 @@ def _reference_proposals(
             assert ec is not None
             codes = best.qualifiers.get("ec_evidence")
             evidence_codes = codes.get(check.written) if isinstance(codes, Mapping) else None
-            applied = relation if relation in table else default_relation
-            basis = f"{applied} row" + (" (taxon relation not assessed)" if relation == RELATION_NOT_ASSESSED else "")
             note = (
                 f"{name} at identity {best.identity:.2f}: {digits} EC field(s) by decision 56's {basis}"
                 + (f"; {check.normalised} cut to {ec}" if ec != check.normalised else "")
@@ -808,11 +834,13 @@ __all__ = [
     "Family",
     "Member",
     "Proposal",
+    "cut_ec",
     "decide",
     "family_pattern",
     "ko_definition_ecs",
     "parse_rule",
     "prefix_consistent",
     "reference_digits",
+    "reference_ec_depth",
     "reference_relation",
 ]
