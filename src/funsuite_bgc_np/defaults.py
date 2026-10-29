@@ -514,7 +514,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and the Snakemake config key
     # (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default strategy's
     # name is `gene_prediction.DEFAULT_STRATEGY`.
-    "gene_prediction": {"policy_version": "1.0.0", "max_sequence_bp": 1192580},
+    #
+    # T562 (policy 1.1.0): the protein evidence sets. `orthodb_stream_attempts` is how often the 39.2 GB OrthoDB archive is streamed again
+    # when the connection breaks (a stream cannot resume; `--keep-source` stores the archive and resumes). `orthodb_min_free_bytes` is the
+    # free space under which a build stops and deletes its part; `orthodb_free_space_margin_bytes` is the margin the check before a
+    # download adds to the partition (8.27 GB) and the MetaEuk database (`metaeuk_database_bytes_estimate`, measured in T562 on the
+    # built database). `metaeuk_createdb_options` are the options of `metaeuk createdb` over the light set and the partition.
+    "gene_prediction": {
+        "policy_version": "1.1.0",
+        "max_sequence_bp": 1192580,
+        "orthodb_stream_attempts": 3,
+        "orthodb_min_free_bytes": 2 * 1024**3,
+        "orthodb_free_space_margin_bytes": 5 * 1024**3,
+        "metaeuk_database_bytes_estimate": 10_000_000_000,  # measured 9,483,113,338 bytes (T562, 2026-10-29)
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``

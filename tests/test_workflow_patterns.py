@@ -529,6 +529,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
+    "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Step 0 (T562)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -605,6 +606,7 @@ HELPER_ENVS = {
     "contp.yaml",
     "geneml.yaml",
     "tiberius.yaml",
+    "metaeuk.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

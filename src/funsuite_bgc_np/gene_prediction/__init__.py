@@ -4,7 +4,9 @@ Predicts the protein-coding genes of one small genomic sequence per input file b
 Built so far: the input guard (:mod:`.input_guard`, one sequence per file, a configurable size limit), the command's
 skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the input block, the closing of a report with its status
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``) and, since T548, the installation and pre-flight of the first two predictors
-(:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`; the runners come with T549 and T550). The
+(:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`; the runners come with T549 and T550) and, since T562, the protein
+evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
+database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563). The
 intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T555-T559, T562-T570).
 """
 

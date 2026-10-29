@@ -100,6 +100,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-hitec": ([], lambda tmp: None),
     "bootstrap-contp": ([], lambda tmp: None),
     "bootstrap-tiberius": ([], lambda tmp: None),
+    "bootstrap-orthodb-pezizomycotina": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
     "bootstrap-bgc-mac-map": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),

@@ -1,0 +1,20 @@
+# Helper environment of Step 0's protein evidence (T562, board decision 65, U28: the latest MetaEuk): MetaEuk release 7-bba0d80
+# (https://github.com/soedinglab/metaeuk, release of 2024-05-30, the newest on 2026-10-29; GPL-3.0 per its LICENCE.md and the
+# bioconda recipe), bioconda's `metaeuk` 7.bba0d80 (build 2; the builds of the earlier recipes are 0 and 1).
+# Not a rule environment and a spec WITHOUT the funsuite package: `funsuite setup --tools gene_evidence` runs this environment's
+# `metaeuk createdb` over the light set and the OrthoDB Pezizomycotina partition, and Step 0's MetaEuk runner (T563) starts its
+# `metaeuk easy-predict` / `predictexons` from any funsuite environment, `bin/` first on PATH. `funsuite setup --tools metaeuk`
+# creates it and stores FUNSUITE_METAEUK_ENV (its prefix) in the funsuite environments. It holds no database: nothing is downloaded
+# at setup or run time by the environment. By hand:
+#   conda env create -f workflow/envs/metaeuk.yaml
+#   export FUNSUITE_METAEUK_ENV="$(conda env list | awk '$1=="funsuite-metaeuk"{print $NF}')"
+#
+# Why this pin (2026-10-29): 7.bba0d80 is the newest MetaEuk release (7-bba0d80 follows 6-a5d39d9 of 2022-07-11); the starfish toolkit
+# keeps its own MetaEuk (6.a5d39d9 in `starfish_toolkit.yaml`, T568 S6: moved to the latest only if starfish's chain still runs).
+# bioconda builds 7.bba0d80 for linux-64, linux-aarch64, osx-64 and osx-arm64, so no Rosetta.
+name: funsuite-metaeuk
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - metaeuk=7.bba0d80
