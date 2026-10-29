@@ -1,0 +1,39 @@
+# Helper environment of the geneML wrapper (T548, Step 0 · Gene Prediction, board decision 65): the runtime of the upstream fungal gene
+# predictor geneML 1.3.2 (Vader et al., bioRxiv 2026, doi:10.64898/2026.05.18.725946; https://github.com/hexagonbio/geneML, tag v1.3.2 =
+# commit 3026e27, released 2026-10-27; GPL-3.0-only, so it runs only as its own process, never imported by funsuite). Step 0's geneML
+# runner (T549) starts this environment's `geneml` command on the single guarded sequence. geneML is on PyPI but on no conda
+# channel: eggnog-style, geneml.post-deploy.sh installs its wheel hash-checked, WITHOUT dependency resolution (--no-deps: every
+# requirement of the wheel comes from this file, at the versions it pins) and `pip check` then fails on any requirement left unsatisfied.
+# The wheel carries the trained model (geneml/models/geneML_default.keras, 3,146,286 bytes, sha256 a9d45118...; byte-identical in 1.3.1
+# and 1.3.2), so there is no separate asset to download; `funsuite setup` and the pre-flight verify its sha256 in the installed package.
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools geneml` creates it and stores
+# FUNSUITE_GENEML_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/geneml.yaml
+#   sh workflow/envs/geneml.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_GENEML_ENV="$(conda env list | awk '$1=="funsuite-geneml"{print $NF}')"
+#
+# Why these pins (2026-10-29):
+# - tensorflow 2.21.0 `cpu_py313*`: the build the geneML wheel was installed with on the maintainers' Mac (PyPI wheel, Python 3.13,
+#   2026-10-25/26); conda-forge builds the same release for osx-arm64 and linux-64. The `cpu_` build string keeps a CUDA build out
+#   (Step 0 is CPU only, decision T543 D4; geneML itself sets CUDA_VISIBLE_DEVICES=-1). requirements: tensorflow >= 2.17.
+# - python 3.13.18, numpy 2.5.4, numba 0.68.0, biopython 1.88, enlighten 1.14.1, helperlibs 0.2.2 (bioconda, noarch), psutil 7.2.2,
+#   keras 3.15.1: the exact versions the solver chose for those specs on 2026-10-29 (the geneML wheel's requirements are all lower
+#   bounds), so a rebuilt environment is the same one.
+# - No Intel macOS (osx-64): conda-forge builds no TensorFlow for it, and PyPI none since 2.17; the environment is created for
+#   osx-arm64 and linux-64 only.
+# Platforms: osx-arm64 (built and run), linux-64 (solved only), 2026-10-29.
+name: funsuite-geneml
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.13.18
+  - tensorflow=2.21.0=cpu_py313*
+  - keras=3.15.1
+  - numpy=2.5.4
+  - numba=0.68.0
+  - biopython=1.88
+  - enlighten=1.14.1
+  - helperlibs=0.2.2
+  - psutil=7.2.2
+  - pip

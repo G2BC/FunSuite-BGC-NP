@@ -1,0 +1,48 @@
+# Helper environment of the Tiberius wrapper (T548, Step 0 · Gene Prediction, board decision 65): the runtime of the upstream fungal
+# gene finder Tiberius v2.0.9 (Gabriel et al., Bioinformatics 2024, doi:10.1093/bioinformatics/btae685; https://github.com/Gaius-Augustus/Tiberius,
+# tag v2.0.9 = commit 2562bad, MIT). Step 0's Tiberius runner (T550) starts this environment's interpreter on the single guarded sequence.
+# Tiberius is not on PyPI or any conda channel, and neither are two of its dependencies: tiberius.post-deploy.sh installs the tag's
+# source archive, bricks2marble 0.1.3 and hidten 1.0.0 hash-checked, WITHOUT dependency resolution (--no-deps: every other requirement
+# comes from this file, at the versions it pins) and without build isolation (hatchling comes from this file too, so nothing else
+# is fetched); `pip check` then fails on any requirement left unsatisfied (the eggnog.post-deploy.sh pattern).
+# The model weights (`fungi`, 29.8 MB) are NOT in this environment: `funsuite setup --tools tiberius` downloads them, pinned by size and
+# sha256, into third_party/tiberius (FUNSUITE_TIBERIUS_DIR), and every run names them with `--model` so Tiberius never downloads
+# (its `--model_cfg` path downloads on a miss, into the installed package's neighbour directory).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools tiberius` creates it and stores
+# FUNSUITE_TIBERIUS_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/tiberius.yaml
+#   sh workflow/envs/tiberius.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_TIBERIUS_ENV="$(conda env list | awk '$1=="funsuite-tiberius"{print $NF}')"
+#
+# Why these pins (2026-10-29):
+# - python 3.12.16: Tiberius needs >= 3.12 (pyproject.toml); bricks2marble and hidten need >= 3.10.
+# - tensorflow 2.19.1 `cpu_py312*` (conda-forge): Tiberius declares tensorflow >= 2.17, < 2.21. The maintainers' Mac ran PyPI's 2.20.0, which
+#   conda-forge does not build; 2.19.1 is the newest conda-forge release inside the range for osx-arm64 and for linux-64 (2.20 is built for
+#   neither). Measured on 2026-10-29 (macOS arm64, `fungi` model, a 60 kb fragment of NC_007194.1, 14 genes): PyPI 2.20.0 and conda-forge 2.19.1,
+#   both with keras 3.15.1, wrote byte-identical GFF3, GTF, protein and coding-sequence files. The `cpu_` build string keeps a CUDA build out
+#   (Step 0 is CPU only, decision T543 D4). The documented `pip install .[from_source]` cannot be used: `tensorflow[and-cuda]` and
+#   `hidten[tensorflow]` pull Linux-only nvidia-*-cu12 wheels, so it fails on macOS.
+# - keras 3.15.1, numpy 2.5.4, biopython 1.88, requests 2.34.2, pandas 3.1.0, rich 15.0.0, pyyaml 6.0.3, pydantic 2.14.1, packaging 26.3:
+#   the exact versions the solver chose for these specs on 2026-10-29 (Tiberius' requirements are rich, pyyaml, and, from the `from_source`
+#   extra, bricks2marble, hidten, tensorflow, numpy, biopython, requests, packaging >= 23 and pandas; bricks2marble and hidten need numpy
+#   and pydantic), so a rebuilt environment is the same one. hatchling 1.33.0 builds the tag's archive without build isolation.
+# - No Intel macOS (osx-64): conda-forge builds no TensorFlow for it, and PyPI none since 2.17; the environment is created for osx-arm64 and
+#   linux-64 only.
+# Platforms: osx-arm64 (built and run), linux-64 (solved only), 2026-10-29.
+name: funsuite-tiberius
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - tensorflow=2.19.1=cpu_py312*
+  - keras=3.15.1
+  - numpy=2.5.4
+  - biopython=1.88
+  - requests=2.34.2
+  - pandas=3.1.0
+  - rich=15.0.0
+  - pyyaml=6.0.3
+  - pydantic=2.14.1
+  - packaging=26.3
+  - hatchling=1.33.0
+  - pip

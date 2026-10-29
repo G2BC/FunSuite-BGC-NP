@@ -527,6 +527,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
     "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
+    "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
+    "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -601,6 +603,8 @@ HELPER_ENVS = {
     "hitec.yaml",
     "hitec_macos.yaml",
     "contp.yaml",
+    "geneml.yaml",
+    "tiberius.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

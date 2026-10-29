@@ -99,6 +99,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-paras": ([], lambda tmp: None),
     "bootstrap-hitec": ([], lambda tmp: None),
     "bootstrap-contp": ([], lambda tmp: None),
+    "bootstrap-tiberius": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
     "bootstrap-bgc-mac-map": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),

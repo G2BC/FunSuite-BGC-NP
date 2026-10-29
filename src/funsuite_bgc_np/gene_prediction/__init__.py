@@ -2,9 +2,10 @@
 
 Predicts the protein-coding genes of one small genomic sequence per input file before BGC Mining, when a run asks for it.
 Built so far: the input guard (:mod:`.input_guard`, one sequence per file, a configurable size limit), the command's
-skeleton (``funsuite gene-prediction``) and the report (:mod:`.report`, T547: the input block, the closing of a report with its status
-level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``). The predictors, the intact-model gate and the outputs come with the cards the
-specification names (T548-T551, T555-T559, T562-T570).
+skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the input block, the closing of a report with its status
+level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``) and, since T548, the installation and pre-flight of the first two predictors
+(:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`; the runners come with T549 and T550). The
+intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T555-T559, T562-T570).
 """
 
 from __future__ import annotations
@@ -19,10 +20,38 @@ DEFAULT_STRATEGY = "combined"
 #: The cards that build the first strategies, named by ``funsuite gene-prediction`` while none is installed.
 STRATEGY_CARDS = "T549 (geneML runner), T550 (Tiberius runner) and T559 (default strategy 'combined')"
 
+#: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
+#: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
+#: (geneML, Tiberius); each card that wraps another member (T555 Vipsania, T556 Helixer, T557 ANNEVO, T562 and T563 MetaEuk and the
+#: OrthoDB partition, T558 miniprot) adds its tool here, with the strategy cards T549, T550 and T559.
+STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
+    "geneml": ("geneml",),
+    "tiberius": ("tiberius",),
+    "combined": ("geneml", "tiberius"),
+}
+
+
+def strategy_tools(strategy: str | None) -> list[str]:
+    """The setup tools a run of ``strategy`` verifies before it starts; ``[]`` for ``None`` (no strategy named: nothing to verify).
+
+    An unknown strategy is a ``ValueError`` naming the known ones, so a misspelt ``--strategy`` fails upfront.
+    """
+    if strategy is None:
+        return []
+    try:
+        return list(STRATEGY_TOOLS[strategy])
+    except KeyError:
+        raise ValueError(
+            f"Unknown gene-prediction strategy {strategy!r}. Known strategies: {', '.join(sorted(STRATEGY_TOOLS))}"
+        ) from None
+
+
 __all__ = [
     "DEFAULT_STRATEGY",
     "GENE_PREDICTION_SUMMARY_KEY",
     "STRATEGY_CARDS",
+    "STRATEGY_TOOLS",
+    "strategy_tools",
     "GuardRefusal",
     "GuardResult",
     "check_single_sequence_input",

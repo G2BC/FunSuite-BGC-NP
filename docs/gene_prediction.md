@@ -5,6 +5,7 @@
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
 > - **§1–§3 describe what exists** (T546): the registry entry, the `funsuite gene-prediction` command and the input guard.
+> - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
@@ -121,8 +122,9 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
-> **Not built yet.** T548 (geneML and Tiberius environments and assets), T549 (geneML runner), T550 (Tiberius runner), T555 (Vipsania),
-> T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
+> **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1). **Not built yet:** T549 (geneML runner), T550
+> (Tiberius runner), T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559
+> (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -153,6 +155,35 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
     rescue → related-species projection → family-domain choice → gate → locus tags → uncurated starfish-family domains.
   - The single-predictor strategies exist for tests and comparison.
   - The tools run one after the other, and Step 0 needs 16 GB of RAM or more.
+
+### 4.1 Installation and pre-flight of geneML and Tiberius (T548)
+
+`funsuite setup` installs both (opt-in governs running, never installing); nothing downloads at run time.
+
+| | geneML 1.3.2 | Tiberius v2.0.9 |
+| --- | --- | --- |
+| Helper environment | `funsuite-geneml` (`workflow/envs/geneml.yaml`), variable `FUNSUITE_GENEML_ENV` | `funsuite-tiberius` (`workflow/envs/tiberius.yaml`), variable `FUNSUITE_TIBERIUS_ENV` |
+| Python / TensorFlow | 3.13.18 / 2.21.0 (conda-forge `cpu_py313*`), keras 3.15.1 | 3.12.16 / 2.19.1 (conda-forge `cpu_py312*`), keras 3.15.1 |
+| Installed by the post-deploy script (hash-checked, `--no-deps`) | the wheel `geneml-1.3.2-py3-none-any.whl` (2,684,228 bytes) | the tag's source archive (86,013,179 bytes), bricks2marble 0.1.3, hidten 1.0.0 |
+| Weights | `geneml/models/geneML_default.keras`, a file of the wheel (3,146,286 bytes, sha256 `a9d45118…`; identical in 1.3.1 and 1.3.2) | `third_party/tiberius/fungi/` (`FUNSUITE_TIBERIUS_DIR`): `weights.h5` 32,204,736 bytes, sha256 `b8be8c45…`, from `fungi.tar.gz` (29,803,826 bytes, sha256 `4a309a63…`) |
+| Platforms | osx-arm64 (built and run), linux-64 (solved); no Intel macOS (no TensorFlow build) | the same |
+| Licence | GPL-3.0-only, run only as its own process | code MIT; **the weight file's licence is not stated** (`docs/third_party_licenses.md` §7.5, not sent) |
+
+- **Why TensorFlow 2.19.1 for Tiberius.** The tag declares `tensorflow >= 2.17, < 2.21`; conda-forge builds no 2.20 and 2.19.1 is its newest in
+  range. On a 60 kb fragment of NC_007194.1 (14 genes) PyPI's 2.20.0 and conda-forge's 2.19.1 wrote byte-identical GFF3, GTF, protein and coding
+  files (macOS arm64, `fungi` model). The documented `pip install .[from_source]` cannot be used on macOS: it pulls Linux-only `nvidia-*-cu12` wheels.
+- **No download at run time.** Read at the tag (`tiberius/main.py`): with `--model_cfg`, `resolve_weight_download` looks for
+  `<package>/../model_weights/<name>` and, on a miss, downloads `weights_url`. With `--model <directory>` the configuration stays empty, that call is
+  skipped, and the directory's `model_config.json` and `weights.h5` are loaded. A run therefore always takes its arguments from
+  `gene_prediction.tiberius.tiberius_model_arguments()`: `--model <root>/fungi --seq_len 100080 --no_softmasking` (the configuration's
+  `default_seq_len` and `softmasking`, read from the pinned `model_cfg/fungi.yaml`), and never `--model_cfg`. The run is
+  `python -m tiberius.main --genome <sample>.fa.gz <those arguments> --out ...` (T550). Tested with the network closed (unit) and denied by the
+  operating system (integration: `sandbox-exec` on macOS).
+- **Pre-flight** (`check_tool_health("geneml")`, `("tiberius")`; `required_tools_for_step("gene_prediction", strategy=…)` lists the predictors of
+  a strategy): the helper environment's interpreter and packages at their pinned versions (Tiberius' own version string, 2.0.9, among them), and the
+  model files by **size** at run time. `funsuite setup` and `--check-only` also compare the **sha256** (`setup_tools.DEEP_SHA256_CHECKS`). A deleted
+  `weights.h5` fails the pre-flight naming `funsuite setup --tools tiberius`. `funsuite bootstrap-tiberius` downloads the weights alone; geneML has
+  nothing to download.
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 

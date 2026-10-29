@@ -12,7 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's and Tiberius'
+  (Step 0, T548), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -70,6 +71,8 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
+from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -263,6 +266,28 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         CONTP_ENV_NAME,
         carries_funsuite=False,
         variable=CONTP_ENV_VAR,
+    ),
+    # The runtime of the geneML wrapper (T548, Step 0 · Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
+    # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Step 0's
+    # geneML runner (T549) starts its `geneml` command from any funsuite environment. Every package has a native osx-arm64 and linux-64
+    # build, so no Rosetta; there is no Intel-macOS TensorFlow (osx-64), so the environment is not created there.
+    CondaEnvSpec(
+        "geneml",
+        GENEML_ENV_FILE,
+        GENEML_ENV_NAME,
+        carries_funsuite=False,
+        variable=GENEML_ENV_VAR,
+    ),
+    # The runtime of the Tiberius wrapper (T548, Step 0 · Gene Prediction): Tiberius v2.0.9 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build,
+    # python 3.12; the tag's archive, bricks2marble and hidten are installed hash-checked by tiberius.post-deploy.sh, the `fungi` weights by
+    # `funsuite setup --tools tiberius` into third_party/tiberius. Step 0's Tiberius runner (T550) starts it from any funsuite environment.
+    # Native osx-arm64 and linux-64 builds, so no Rosetta; no Intel-macOS TensorFlow (osx-64).
+    CondaEnvSpec(
+        "tiberius",
+        TIBERIUS_ENV_FILE,
+        TIBERIUS_ENV_NAME,
+        carries_funsuite=False,
+        variable=TIBERIUS_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.
