@@ -7,7 +7,7 @@ import { geneRole, roleLegend } from '../../utils/geneColour';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
-import { KNOWN_CLUSTER_NOTE, knownCluster, knownClusterHit } from '../../utils/knownCluster';
+import { KNOWN_CLUSTER_NOTE, bgcKnownCluster, knownCluster, knownClusterHit } from '../../utils/knownCluster';
 import {
   arrowPoints,
   identityLabel,
@@ -20,7 +20,7 @@ import {
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
 import { NO_REASON_RECORDED, mibigSearchContext, miningToolState } from '../../utils/toolStates';
-import { KnownClusterChip, KnownClusterNote } from '../common/KnownClusterCell';
+import { KnownClusterChip, KnownClusterNote, MibigAnalogueNote } from '../common/KnownClusterCell';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
 const REFERENCE_FILL = '#8b5cf6';
@@ -60,6 +60,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const hit = knownClusterHit(bgc);
   // What the rule says of that hit (T503): a hit that may not name the BGC is shown as evidence, by its accession, never by its compound
   const known = knownCluster(bgc, mibigSearchContext(report));
+  // BGC Annotate's analogue (T524): the figure below is this hit's, so the BGC's own answer is said beside it
+  const bgcKnown = bgcKnownCluster(bgc, mibigSearchContext(report));
   const funbgcs = funbgcsEntryOf(bgc);
   const hitScore = mibigHitScore(hit);
   const hitScoreLabel = mibigHitScoreLabel(hit);
@@ -95,6 +97,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`}
           </p>
         </div>
+        <MibigAnalogueNote known={bgcKnown} />
         {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
       </div>
     );
@@ -188,6 +191,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           {known.mayName && <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>}
           <div className="mt-1.5">
             <KnownClusterNote view={known} />
+            <MibigAnalogueNote known={bgcKnown} />
           </div>
         </div>
 

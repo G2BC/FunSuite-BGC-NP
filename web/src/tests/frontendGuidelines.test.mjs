@@ -12850,6 +12850,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T509: the product the summary records (the input file's `product` and `gene_name` are the T310 / T353 scan's); a view shows them through `geneProduct`
     'product_source', 'predicted_product', 'predicted_product_source', 'predicted_product_evidence_ids', 'predicted_product_rule_version',
     'predicted_product_inferences',
+    // T524: BGC Annotate's MIBiG analogue (T480) is read by `mibigAnalogue()`, and the T503 scan above keeps the consolidation's top hit out of that file
+    'mibig_analogue',
   ];
   const files = () =>
     Object.fromEntries(
@@ -12889,6 +12891,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const one = (found, text) => assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
     const withFile = (name, code) => readFindings({ ...base, [name]: code });
     one(withFile('components/Other.tsx', 'export const f = (g) => g.annotation?.role;'), 'reads .annotation');
+    one(withFile('components/Other.tsx', "export const f = (s) => s['mibig_analogue'];"), "reads ['mibig_analogue']");
     one(withFile('components/Other.tsx', "export const f = (b) => b['context_rows'];"), "reads ['context_rows']");
     one(withFile('components/Other.tsx', 'export const f = ({ tools_run }) => tools_run;'), 'destructures tools_run');
     one(withFile('components/annotation/GeneRoleTable.tsx', `${base['components/annotation/GeneRoleTable.tsx']}\nexport const g = (a) => a.evidence_ids;`), 'reads .evidence_ids');
@@ -16058,6 +16061,7 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const READER = 'utils/knownCluster.ts';
+  const ANALOGUE_READER = 'utils/annotationRecord.ts';
   const FIELDS =
     /\.(?:label_eligible|label_reason|label_failed|label_flags|label_detail|known_cluster|query_genes_in_bgc|query_genes_hit|query_genes_in_core|query_genes_hit_in_core|query_gene_coverage_core|query_coverage_basis|similarity_one_to_one|ref_genes_total|ref_genes_matched|core_gene_hit)\b/;
 
@@ -16071,16 +16075,39 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     for (const [file, code] of Object.entries(sources)) {
       if (file === READER || file === 'types/bgc.ts') continue;
       const body = stripComments(code);
-      if (FIELDS.test(body)) found.push(`${file}: reads a field of a MIBiG hit's verdict: only ${READER} does`);
-      if (/\bmibig_analogue\b/.test(body) && !file.startsWith('utils/annotationRecord')) found.push(`${file}: reads BGC Annotate's mibig_analogue: not before a view needs it, through utils/annotationRecord.ts`);
+      // T524: utils/annotationRecord.ts reads the fields of BGC Annotate's analogue hit (`label_eligible`, `similarity_one_to_one`, `ref_genes_total` ...: the same names, another record);
+      // it never reads the consolidation's top hit, whose verdict only the reader above reads
+      if (file === ANALOGUE_READER) {
+        if (/\bmibig_top_hit\b/.test(body)) found.push(`${file}: reads the consolidation's MIBiG top hit: only ${READER} does`);
+      } else if (FIELDS.test(body)) found.push(`${file}: reads a field of a MIBiG hit's verdict: only ${READER} does`);
+      if (/\bmibig_analogue\b/.test(body) && file !== ANALOGUE_READER) found.push(`${file}: reads BGC Annotate's mibig_analogue: only ${ANALOGUE_READER} does`);
     }
     const cell = stripComments(sources['components/common/KnownClusterCell.tsx'] ?? '');
-    if (!/\{hit !== null &&\s*\(view\.mayName \? \(/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the hit is drawn as a name (compound, similarity bar) only when view.mayName');
-    const weak = cell.slice(cell.indexOf(') : ('), cell.indexOf('{showFunbgcs && funbgcs'));
+    // T524: the cell draws the BGC's level; a bar and a name only for the reference that names the BGC, the hit alone as evidence
+    if (!/\{named !== null \? \(/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the reference is drawn as a name (compound, similarity bar) only when the BGC has one that names it (named)');
+    const weak = cell.slice(cell.indexOf(') : ('), cell.indexOf('{known.otherHit !== null'));
     if (/h-2 rounded-full|style=\{\{ width/.test(weak) || /view\.compound/.test(weak)) found.push('components/common/KnownClusterCell.tsx: a hit that may not name the BGC shows no similarity bar and no compound');
-    if (!/Evidence only: /.test(cell) || !/\{view\.cause && /.test(cell)) found.push('components/common/KnownClusterCell.tsx: a weak hit is said to be evidence only, and a BGC with no assessed hit says why');
-    if (!/data-status=\{view\.status\}/.test(cell) || !/\{view\.word\}/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the status is written as a word, with its status as data');
-    if (/\bhit\??\.(?:compound|description)\b/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the compound is the view\'s, given only to a hit that may name the BGC');
+    if (!/Evidence only: /.test(cell) || !/\{named === null && view\.cause && /.test(cell)) found.push('components/common/KnownClusterCell.tsx: a weak hit is said to be evidence only, and a BGC with no assessed hit says why');
+    if (!/data-status=\{known\.status\}/.test(cell) || !/\{view\.word\}/.test(cell) || !/<KnownClusterChip view=\{known\} /.test(cell)) found.push('components/common/KnownClusterCell.tsx: the status is written as a word, with its status as data');
+    if (/\bhit\??\.(?:compound|description)\b/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the compound is the view\'s, given only to a reference that names the BGC');
+    if (!/bgcKnownCluster\(bgc, mibigSearchContext\(report\)\)/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the cell draws the BGC\'s level (bgcKnownCluster), so BGC Annotate\'s analogue is said');
+    if (!/\{named\.accession\} · \{named\.sourceShort\} · \{named\.releaseWords\}/.test(cell)) found.push('components/common/KnownClusterCell.tsx: a curated match says which reference names it, which source said so and the MIBiG release it records');
+    if (!/Top KnownClusterBlast hit: \{known\.otherHit\.accession\} · \{known\.otherHit\.word\}/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the consolidation\'s top hit is evidence beside another reference that BGC Annotate names');
+    // T524: the release and the source of a naming are the record's words, from the one reader; none is written in a view, in the BGC level or in the reader of the analogue
+    for (const file of ['components/common/KnownClusterCell.tsx', READER, ANALOGUE_READER]) {
+      if (/MIBiG [45]\.|5\.0rc1|['"`]4\.0['"`]/.test(stripComments(sources[file] ?? ''))) found.push(`${file}: the MIBiG release is the record's, never written in code (a mirror of the wording lives in a test)`);
+    }
+    const analogueCode = stripComments(sources[ANALOGUE_READER] ?? '');
+    const analogueFrom = analogueCode.indexOf('export const MIBIG_ANALOGUE_SOURCES');
+    const analogueTo = analogueCode.indexOf('export function bgcAnnotation(');
+    if (analogueFrom < 0 || analogueTo < analogueFrom) found.push(`${ANALOGUE_READER}: the analogue's reader moved; update this scan`);
+    else if (/\bnovel/i.test(analogueCode.slice(analogueFrom, analogueTo).replace(/novelty claim/g, ''))) found.push(`${ANALOGUE_READER}: the analogue's words call a BGC novel`);
+    const readerCode = stripComments(sources[READER] ?? '');
+    if (!/analogue\?\.state === 'chosen'/.test(readerCode) || !/status: 'curated_match',\s*word: KNOWN_CLUSTER_WORDS\.curated_match,/.test(readerCode)) found.push(`${READER}: a chosen analogue makes the BGC a curated match, named by it`);
+    if (!/const bgcAside = analogue !== null && \(analogue\.state === 'none_eligible' \|\| analogue\.state === 'not_assessed'\)/.test(readerCode)) found.push(`${READER}: an analogue that is none_eligible or not_assessed is said in the wording and changes no status`);
+    const card = stripComments(sources['components/annotation/BgcAnnotationCard.tsx'] ?? '');
+    if (!/<MibigAnalogueBlock view=\{summary\.mibigAnalogue\} \/>/.test(card) || !/data-testid="bgc-annotation-mibig-analogue"/.test(card)) found.push('components/annotation/BgcAnnotationCard.tsx: the BGC Annotate tab says the analogue of the cluster');
+    if ((stripComments(sources['components/inspector/SyntenyTab.tsx'] ?? '').match(/<MibigAnalogueNote known=\{bgcKnown\} \/>/g) ?? []).length !== 2) found.push('components/inspector/SyntenyTab.tsx: the figure is the top hit\'s (or there is none), so BGC Annotate\'s analogue is said beside it');
     const synteny = stripComments(sources['components/inspector/SyntenyTab.tsx'] ?? '');
     if (!/MIBiG Synteny: \{known\.compound \?\? hit\.accession\}/.test(synteny) || !/\{known\.mayName && <p [^>]*>\{hit\.description\}<\/p>\}/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the heading and the description name the compound only when the hit may name the BGC');
     if (!/\{hitScore !== null && known\.mayName && \(/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the similarity pill is drawn only for a hit that may name the BGC');
@@ -16106,9 +16133,9 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     };
     const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     catches(mutated('components/common/KnownClusterCell.tsx', '{view.status === \'weak_similarity\' ? \'Evidence only: \' : \'Hit: \'}', '{\'Hit: \'}'), 'evidence only');
-    catches(mutated('components/common/KnownClusterCell.tsx', '{hit !== null &&\n        (view.mayName ? (', '{hit !== null &&\n        (true ? ('), 'only when view.mayName');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{named !== null ? (', '{true ? ('), 'only when the BGC has one that names it');
     catches(mutated('components/common/KnownClusterCell.tsx', '{view.accession}\n            {view.score !== null', '{view.compound}{view.accession}\n            {view.score !== null'), 'no similarity bar and no compound');
-    catches(mutated('components/common/KnownClusterCell.tsx', '{view.cause && ', '{false && '), 'says why');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{named === null && view.cause && ', '{false && '), 'says why');
     catches(mutated('components/common/KnownClusterCell.tsx', '{view.word}', '{view.status}'), 'written as a word');
     catches(mutated('components/common/KnownClusterCell.tsx', 'const hit = view.hit;', 'const hit = view.hit; const name = hit?.compound;'), 'the compound is the view');
     catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.mibig_top_hit?.label_eligible ? \'known\' : \'novel\'}</span>'), 'reads a field of a MIBiG hit');
@@ -16118,6 +16145,21 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'MIBiG Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'not evidence of novelty');
     catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');
     catches(mutated('utils/knownCluster.ts', 'const mayName = status === \'curated_match\';', 'const mayName = status !== \'not_recorded\';'), 'only a curated match gives a compound');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads a field of a MIBiG hit');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads BGC Annotate\'s mibig_analogue');
+    // T524: BGC Annotate's analogue is said where the BGC's MIBiG answer is, from the one reader, with its source and release
+    catches(mutated('components/common/KnownClusterCell.tsx', 'const known = bgcKnownCluster(bgc, mibigSearchContext(report));', 'const known = knownClusterOfTheHit(bgc, mibigSearchContext(report));'), "draws the BGC's level");
+    catches(mutated('components/common/KnownClusterCell.tsx', '{named.accession} · {named.sourceShort} · {named.releaseWords}', '{named.accession}'), 'which reference names it, which source said so');
+    catches(mutated('components/common/KnownClusterCell.tsx', 'Top KnownClusterBlast hit: {known.otherHit.accession} · {known.otherHit.word}', ''), "top hit is evidence beside another reference");
+    catches(mutated('components/common/KnownClusterCell.tsx', '{known.otherHit.word}', '{known.otherHit.word} (MIBiG 4.0)'), 'never written in code');
+    catches(mutated('components/common/KnownClusterCell.tsx', 'Evidence only: ', 'Hit: '), 'evidence only');
+    catches(mutated('utils/knownCluster.ts', "analogue?.state === 'chosen'", "analogue?.state === 'chosen_x'"), 'a chosen analogue makes the BGC a curated match');
+    catches(mutated('utils/knownCluster.ts', "analogue !== null && (analogue.state === 'none_eligible' || analogue.state === 'not_assessed')", "analogue !== null && analogue.state === 'none_eligible'"), 'none_eligible or not_assessed is said in the wording');
+    catches(mutated('utils/knownCluster.ts', "sourceShort: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,", "sourceShort: 'KnownClusterBlast, MIBiG 4.0',"), 'never written in code');
+    catches(mutated('utils/annotationRecord.ts', 'export function mibigAnalogue(', 'export const asideTopHit = (b) => b.mibig_top_hit;\nexport function mibigAnalogue('), "reads the consolidation's MIBiG top hit");
+    catches(mutated('utils/annotationRecord.ts', 'This is similarity of gene content, not an identification of the cluster.', 'This BGC is novel.'), 'call a BGC novel');
+    catches(mutated('components/annotation/BgcAnnotationCard.tsx', '<MibigAnalogueBlock view={summary.mibigAnalogue} />', ''), 'says the analogue of the cluster');
+    catches(mutated('components/annotation/BgcAnnotationCard.tsx', 'export const MibigAnalogueBlock', 'export const analogueOf = (s) => s.mibig_analogue;\nexport const MibigAnalogueBlock'), "reads BGC Annotate's mibig_analogue");
+    catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />\n            <MibigAnalogueNote known={bgcKnown} />', '<KnownClusterNote view={known} />'), 'is said beside it');
+    catches(mutated('components/inspector/SyntenyTab.tsx', '<MibigAnalogueNote known={bgcKnown} />\n        {funbgcs', '{funbgcs'), 'is said beside it');
   });
 });
