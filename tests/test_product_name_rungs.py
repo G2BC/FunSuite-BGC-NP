@@ -102,8 +102,7 @@ def resources_with(*, policies: str | None = None, class_map: str | None = None,
 
 
 def confirmed(*rows: AnnotationEvidence) -> list[AnnotationEvidence]:
-    """The rows plus a competent catalytic-integrity label: P16 confirms an E1 candidate only when integrity is competent or not
-    applicable (and not merely not assessed)."""
+    """The rows plus a competent catalytic-integrity label: the gene is checked, so no flag of T438 (an E1 no residue rule read) is set on it."""
     return [*rows, integrity("PF99999", "competent")]
 
 

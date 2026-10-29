@@ -98,7 +98,9 @@ export type AnnotationFlagName =
   | 'possible_split_tf'
   | 'dbd_motif_noncanonical'
   | 'possible_fused_gene_model'
-  | 'tm_topology_not_assessed';
+  | 'tm_topology_not_assessed'
+  | 'e1_without_integrity_check'
+  | 'e1_truncated_integrity';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
@@ -224,6 +226,8 @@ export interface GeneAnnotation {
   ec_rule_version?: string | null;
   level: EvidenceLevel;
   integrity: IntegrityStatus | null;
+  /** Whether a catalytic-integrity residue check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family or a report written before T438. */
+  integrity_checked?: boolean | null;
   localization: string | null;
   /**
    * T481: the called label of the highest probability, and the called labels sorted alphabetically (`; `-joined); the share of the
