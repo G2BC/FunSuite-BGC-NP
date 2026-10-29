@@ -1,0 +1,640 @@
+{
+ "before_t479": {
+  "consolidated_id": "BGC_045_NC_007199.1",
+  "funbgcs_similar_bgc": null,
+  "mibig_top_hit": {
+   "accession": "BGC0000355.5",
+   "blast_score": 13042.0,
+   "cluster_label": "c1",
+   "cluster_type": "NRPS:Type I",
+   "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "core_bonus": 3,
+   "core_gene_hits": 2,
+   "data_version": "4.0",
+   "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "hits": 5,
+   "method": "upstream:antiSMASH@8.0.4",
+   "score": 17,
+   "similarity": 100,
+   "synteny_genes": [
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12040",
+     "target_end": 1848,
+     "target_locus": "AFUA_6G12040",
+     "target_start": 1,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12050",
+     "target_end": 7014,
+     "target_locus": "AFUA_6G12050",
+     "target_start": 3100,
+     "target_strand": 1
+    },
+    {
+     "identity": 96,
+     "source_locus": "AFUA_6G12060",
+     "target_end": 8781,
+     "target_locus": "AFUA_6G12060",
+     "target_start": 7415,
+     "target_strand": -1
+    },
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12070",
+     "target_end": 11433,
+     "target_locus": "AFUA_6G12070",
+     "target_start": 9610,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12080",
+     "target_end": 24812,
+     "target_locus": "AFUA_6G12080",
+     "target_start": 12823,
+     "target_strand": -1
+    }
+   ],
+   "synteny_score": 7
+  }
+ },
+ "borderline": {
+  "consolidated_id": "BGC_053_NC_007201.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00494",
+   "description": "asperipin-2a",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 30.1
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0001306.3",
+   "blast_score": 630.0,
+   "cluster_label": "c1",
+   "cluster_type": "ribosomal:RiPP",
+   "compound": "asperipin 2a",
+   "core_bonus": 0,
+   "core_gene_hit": false,
+   "core_gene_hits": 0,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "asperipin 2a",
+   "hits": 2,
+   "known_cluster": "curated_match",
+   "label_eligible": "borderline",
+   "label_failed": [],
+   "label_flags": [
+    "ripp_core_rule_exempt"
+   ],
+   "label_reason": "eligible_at_the_one_to_one_floor",
+   "method": "upstream:antismash-kcb-algorithm@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.4,
+   "query_gene_coverage_core": 0.4,
+   "query_genes_hit": 2,
+   "query_genes_hit_in_core": 2,
+   "query_genes_in_bgc": 5,
+   "query_genes_in_core": 5,
+   "ref_genes_hit": 2,
+   "ref_genes_matched": 2,
+   "ref_genes_total": 4,
+   "score": 2,
+   "similarity": 50,
+   "similarity_one_to_one": 50,
+   "synteny_genes": [
+    {
+     "identity": 59,
+     "source_locus": "AFUA_8G06405",
+     "target_end": 946,
+     "target_locus": "AFLA_041370",
+     "target_start": 1,
+     "target_strand": 1
+    },
+    {
+     "identity": 61,
+     "source_locus": "AFUA_8G06420",
+     "target_end": 4417,
+     "target_locus": "AFLA_041390",
+     "target_start": 3270,
+     "target_strand": -1
+    }
+   ],
+   "synteny_score": 0
+  }
+ },
+ "curated": {
+  "consolidated_id": "BGC_045_NC_007199.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00343",
+   "description": "fumiquinazoline C",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 99.3
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0000355.5",
+   "blast_score": 13042.0,
+   "cluster_label": "c1",
+   "cluster_type": "NRPS:Type I",
+   "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "core_bonus": 3,
+   "core_gene_hit": true,
+   "core_gene_hits": 2,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "hits": 5,
+   "known_cluster": "curated_match",
+   "label_eligible": true,
+   "label_failed": [],
+   "label_flags": [],
+   "label_reason": "eligible",
+   "method": "upstream:antiSMASH@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.1852,
+   "query_gene_coverage_core": 1.0,
+   "query_genes_hit": 5,
+   "query_genes_hit_in_core": 5,
+   "query_genes_in_bgc": 27,
+   "query_genes_in_core": 5,
+   "ref_genes_hit": 5,
+   "ref_genes_matched": 5,
+   "ref_genes_total": 5,
+   "score": 17,
+   "similarity": 100,
+   "similarity_one_to_one": 100,
+   "synteny_genes": [
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12040",
+     "target_end": 1848,
+     "target_locus": "AFUA_6G12040",
+     "target_start": 1,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12050",
+     "target_end": 7014,
+     "target_locus": "AFUA_6G12050",
+     "target_start": 3100,
+     "target_strand": 1
+    },
+    {
+     "identity": 96,
+     "source_locus": "AFUA_6G12060",
+     "target_end": 8781,
+     "target_locus": "AFUA_6G12060",
+     "target_start": 7415,
+     "target_strand": -1
+    },
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12070",
+     "target_end": 11433,
+     "target_locus": "AFUA_6G12070",
+     "target_start": 9610,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12080",
+     "target_end": 24812,
+     "target_locus": "AFUA_6G12080",
+     "target_start": 12823,
+     "target_strand": -1
+    }
+   ],
+   "synteny_score": 7
+  }
+ },
+ "curated_core_only": {
+  "consolidated_id": "BGC_002b_NC_007194.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00348",
+   "description": "nidulanin A",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 52.7
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0001699.4",
+   "blast_score": 8543.0,
+   "cluster_label": "c1",
+   "cluster_type": "NRPS:Type I",
+   "compound": "nidulanin A",
+   "core_bonus": 3,
+   "core_gene_hit": true,
+   "core_gene_hits": 1,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "nidulanin A",
+   "hits": 3,
+   "known_cluster": "curated_match",
+   "label_eligible": true,
+   "label_failed": [],
+   "label_flags": [],
+   "label_reason": "eligible",
+   "method": "upstream:antiSMASH@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.1667,
+   "query_gene_coverage_core": 1.0,
+   "query_genes_hit": 3,
+   "query_genes_hit_in_core": 3,
+   "query_genes_in_bgc": 18,
+   "query_genes_in_core": 3,
+   "ref_genes_hit": 3,
+   "ref_genes_matched": 3,
+   "ref_genes_total": 4,
+   "score": 9,
+   "similarity": 75,
+   "similarity_one_to_one": 75,
+   "synteny_genes": [
+    {
+     "identity": 83,
+     "source_locus": "AFUA_1G10370",
+     "target_end": 1933,
+     "target_locus": "ANIA_01243",
+     "target_start": 1,
+     "target_strand": 1
+    },
+    {
+     "identity": 52,
+     "source_locus": "AFUA_1G10380",
+     "target_end": 21357,
+     "target_locus": "ANIA_01242",
+     "target_start": 2192,
+     "target_strand": -1
+    },
+    {
+     "identity": 63,
+     "source_locus": "AFUA_1G10390",
+     "target_end": 30427,
+     "target_locus": "ANIA_01240",
+     "target_start": 26394,
+     "target_strand": 1
+    }
+   ],
+   "synteny_score": 2
+  }
+ },
+ "funbgcs_only": {
+  "composed": "the no_hit BGC with the FunBGCs entry of another BGC of the genome",
+  "consolidated_id": "BGC_002a_NC_007194.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00253",
+   "description": "tenuazonic acid",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 12.8
+  },
+  "mibig_top_hit": null
+ },
+ "mibig_blast": {
+  "bgcs_no_query_proteins": 0,
+  "bgcs_ranked": 42,
+  "bgcs_searched": 97,
+  "bgcs_seen": 123,
+  "bgcs_skipped_parser_hit": 26,
+  "method": "upstream:antismash-kcb-algorithm@8.0.4",
+  "outcome": "ranked",
+  "query_proteins": 927,
+  "status": "completed",
+  "summary": "MIBiG search: 42 BGC(s) ranked, 97 searched (927 protein(s)), 26 skipped because a parser had already set a MIBiG hit; DIAMOND returned 94634 row(s), 1007 left after the identity/coverage filter, 605 reference(s) with a row, 179 ranked"
+ },
+ "no_hit": {
+  "consolidated_id": "BGC_002a_NC_007194.1",
+  "funbgcs_similar_bgc": null,
+  "mibig_top_hit": null
+ },
+ "not_assessable": {
+  "consolidated_id": "BGC_045_NC_007199.1",
+  "funbgcs_similar_bgc": null,
+  "mibig_top_hit": {
+   "accession": "BGC0000355.5",
+   "blast_score": 13042.0,
+   "cluster_label": "c1",
+   "cluster_type": "NRPS:Type I",
+   "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "core_bonus": 3,
+   "core_gene_hit": false,
+   "core_gene_hits": 2,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "hits": 5,
+   "known_cluster": null,
+   "label_detail": "not recorded: the BGC's core extent (query_genes_in_core; a BGC that records no core, or an empty one, cannot be judged on it)",
+   "label_eligible": null,
+   "label_failed": [],
+   "label_flags": [],
+   "label_reason": "not_assessable",
+   "method": "upstream:antiSMASH@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.1852,
+   "query_gene_coverage_core": null,
+   "query_genes_hit": 5,
+   "query_genes_hit_in_core": null,
+   "query_genes_in_bgc": 27,
+   "query_genes_in_core": null,
+   "ref_genes_hit": 5,
+   "ref_genes_matched": 5,
+   "ref_genes_total": 5,
+   "score": 17,
+   "similarity": 100,
+   "similarity_one_to_one": 100,
+   "synteny_genes": [
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12040",
+     "target_end": 1848,
+     "target_locus": "AFUA_6G12040",
+     "target_start": 1,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12050",
+     "target_end": 7014,
+     "target_locus": "AFUA_6G12050",
+     "target_start": 3100,
+     "target_strand": 1
+    },
+    {
+     "identity": 96,
+     "source_locus": "AFUA_6G12060",
+     "target_end": 8781,
+     "target_locus": "AFUA_6G12060",
+     "target_start": 7415,
+     "target_strand": -1
+    },
+    {
+     "identity": 99,
+     "source_locus": "AFUA_6G12070",
+     "target_end": 11433,
+     "target_locus": "AFUA_6G12070",
+     "target_start": 9610,
+     "target_strand": 1
+    },
+    {
+     "identity": 100,
+     "source_locus": "AFUA_6G12080",
+     "target_end": 24812,
+     "target_locus": "AFUA_6G12080",
+     "target_start": 12823,
+     "target_strand": -1
+    }
+   ],
+   "synteny_score": 7
+  }
+ },
+ "source": "Af293 (GCF_000002655.1) consolidated by this branch with the T443 part (c) split on: funsuite consolidate --only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder",
+ "weak_below_floor": {
+  "consolidated_id": "BGC_050a_NC_007201.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00043",
+   "description": "fumitremorgin A",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 99.7
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0000818.5",
+   "blast_score": 3381.0,
+   "cluster_label": "c1",
+   "cluster_type": "NRPS:Type I",
+   "compound": "notoamide A",
+   "core_bonus": 3,
+   "core_gene_hit": true,
+   "core_gene_hits": 2,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "notoamide A",
+   "hits": 4,
+   "known_cluster": "weak_similarity",
+   "label_eligible": false,
+   "label_failed": [
+    "one_to_one_similarity_below_floor"
+   ],
+   "label_flags": [],
+   "label_reason": "below_one_to_one_floor",
+   "method": "upstream:antismash-kcb-algorithm@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.2,
+   "query_gene_coverage_core": 0.2222,
+   "query_genes_hit": 4,
+   "query_genes_hit_in_core": 4,
+   "query_genes_in_bgc": 20,
+   "query_genes_in_core": 18,
+   "ref_genes_hit": 4,
+   "ref_genes_matched": 4,
+   "ref_genes_total": 18,
+   "score": 9,
+   "similarity": 22,
+   "similarity_one_to_one": 22,
+   "synteny_genes": [
+    {
+     "identity": 48,
+     "source_locus": "AFUA_8G00170",
+     "target_end": 15780,
+     "target_locus": "AGC83576.1",
+     "target_start": 9103,
+     "target_strand": 1
+    },
+    {
+     "identity": 61,
+     "source_locus": "AFUA_8G00190",
+     "target_end": 19786,
+     "target_locus": "AGC83578.1",
+     "target_start": 17901,
+     "target_strand": -1
+    },
+    {
+     "identity": 47,
+     "source_locus": "AFUA_8G00240",
+     "target_end": 22242,
+     "target_locus": "AGC83579.1",
+     "target_start": 20439,
+     "target_strand": 1
+    },
+    {
+     "identity": 50,
+     "source_locus": "AFUA_8G00250",
+     "target_end": 5583,
+     "target_locus": "AGC83574.1",
+     "target_start": 4233,
+     "target_strand": 1
+    }
+   ],
+   "synteny_score": 0
+  }
+ },
+ "weak_small_reference": {
+  "consolidated_id": "BGC_044b_NC_007199.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00058",
+   "description": "gliotoxin",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 98.8
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0002162.3",
+   "blast_score": 2059.0,
+   "cluster_label": "c1",
+   "cluster_type": "terpene",
+   "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+   "core_bonus": 3,
+   "core_gene_hit": true,
+   "core_gene_hits": 1,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+   "hits": 2,
+   "known_cluster": "weak_similarity",
+   "label_eligible": false,
+   "label_failed": [
+    "reference_below_min_genes"
+   ],
+   "label_flags": [],
+   "label_reason": "weak_small_reference",
+   "method": "upstream:antiSMASH@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.3333,
+   "query_gene_coverage_core": 1.0,
+   "query_genes_hit": 2,
+   "query_genes_hit_in_core": 2,
+   "query_genes_in_bgc": 6,
+   "query_genes_in_core": 2,
+   "ref_genes_hit": 2,
+   "ref_genes_matched": 2,
+   "ref_genes_total": 2,
+   "score": 8,
+   "similarity": 100,
+   "similarity_one_to_one": 100,
+   "synteny_genes": [
+    {
+     "identity": 76,
+     "source_locus": "AFUA_6G09760",
+     "target_end": 1829,
+     "target_locus": "NFIA_055490",
+     "target_start": 1,
+     "target_strand": -1
+    },
+    {
+     "identity": 87,
+     "source_locus": "AFUA_6G09770",
+     "target_end": 5465,
+     "target_locus": "NFIA_055500",
+     "target_start": 2989,
+     "target_strand": 1
+    }
+   ],
+   "synteny_score": 2
+  }
+ },
+ "weak_three_checks": {
+  "consolidated_id": "BGC_030_NC_007198.1",
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00799",
+   "description": "(-)-vinigrol or its analogue",
+   "method": "upstream:funbgcex@1.0.1",
+   "similarity": 15.8
+  },
+  "mibig_top_hit": {
+   "accession": "BGC0001882.3",
+   "blast_score": 1355.0,
+   "cluster_label": "c1",
+   "cluster_type": "PKS",
+   "compound": "chrysoxanthone A/chrysoxanthone B/chrysoxanthone C",
+   "core_bonus": 0,
+   "core_gene_hit": false,
+   "core_gene_hits": 0,
+   "data_version": "4.0",
+   "derived_by": {
+    "coverage": "funsuite-heuristic:kcb-coverage",
+    "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+    "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+   },
+   "description": "chrysoxanthone A/chrysoxanthone B/chrysoxanthone C",
+   "hits": 2,
+   "known_cluster": "weak_similarity",
+   "label_eligible": false,
+   "label_failed": [
+    "core_gene_not_hit",
+    "query_coverage_below_min",
+    "one_to_one_similarity_below_floor"
+   ],
+   "label_flags": [],
+   "label_reason": "weak_small_reference",
+   "method": "upstream:antiSMASH@8.0.4",
+   "overcount": 0,
+   "pairs_outside_bgc": 0,
+   "query_coverage_basis": "core",
+   "query_gene_coverage": 0.1176,
+   "query_gene_coverage_core": 0.1176,
+   "query_genes_hit": 2,
+   "query_genes_hit_in_core": 2,
+   "query_genes_in_bgc": 17,
+   "query_genes_in_core": 17,
+   "ref_genes_hit": 2,
+   "ref_genes_matched": 2,
+   "ref_genes_total": 23,
+   "score": 3,
+   "similarity": 8,
+   "similarity_one_to_one": 8,
+   "synteny_genes": [
+    {
+     "identity": 66,
+     "source_locus": "AFUA_5G01540",
+     "target_end": 40520,
+     "target_locus": "PCH_Pc16g10850",
+     "target_start": 38659,
+     "target_strand": -1
+    },
+    {
+     "identity": 50,
+     "source_locus": "AFUA_5G01550",
+     "target_end": 43357,
+     "target_locus": "PCH_Pc16g10860",
+     "target_start": 40981,
+     "target_strand": 1
+    }
+   ],
+   "synteny_score": 1
+  }
+ }
+}

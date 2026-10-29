@@ -13,6 +13,7 @@ the cache included. The Af293 regression (BGC_044 and BGC0003307) is an integrat
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -84,8 +85,17 @@ def _merge(*tables: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str,
     return out
 
 
-def _bgc(genes: int = 10, *, core: tuple[str, ...] = ("g1",), extent: tuple[str, ...] | None = None, bgc_id: str = "BGC_001") -> BgcInput:
-    return BgcInput(bgc_id, "chr1", 1, 1000, tuple(f"g{i}" for i in range(1, genes + 1)), core_locus_tags=core, core_extent_locus_tags=extent)
+_WHOLE_BGC = "whole"
+
+
+def _bgc(
+    genes: int = 10, *, core: tuple[str, ...] = ("g1",), extent: tuple[str, ...] | None | str = _WHOLE_BGC, bgc_id: str = "BGC_001"
+) -> BgcInput:
+    """A BGC of ``genes`` genes. Its core extent (T443 part b) is, unless a test says otherwise, all of them: the default basis is
+    ``core`` (T503, board decision 61), so a test of another rule's number reads the same ratios as on the envelope; ``extent=None`` is
+    a report that records no core."""
+    tags = tuple(f"g{i}" for i in range(1, genes + 1))
+    return BgcInput(bgc_id, "chr1", 1, 1000, tags, core_locus_tags=core, core_extent_locus_tags=tags if extent == _WHOLE_BGC else extent)
 
 
 def _tag_to_key(genes: int = 10) -> dict[str, str]:
@@ -98,11 +108,14 @@ def _one(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 RULE = mes.EntryRule.from_defaults()
+ENVELOPE_RULE = dataclasses.replace(RULE, coverage_basis="envelope")
 
 
 class TestTheRule:
     def test_the_numbers_are_the_cards_and_t479s(self):
-        assert (RULE.min_identity, RULE.min_query_coverage, RULE.coverage_basis) == (0.30, 0.25, "envelope")
+        assert (RULE.min_identity, RULE.min_query_coverage, RULE.coverage_basis) == (0.30, 0.25, "core")
+        # T503, board decision 61: the MIBiG 4.0 and the MIBiG 5.0rc1 sides read one denominator, the BGC's core extent
+        assert RULE.coverage_basis == RULE.label.query_coverage_basis == TOOL_DEFAULTS["bgc_annotate"]["mibig_label_query_coverage_basis"]
         record = RULE.as_record()
         assert record["label_rule"]["mibig_label_min_ref_genes"] == 3 and record["label_rule"]["mibig_label_min_similarity_one_to_one"] == 0.50
         assert record["method"] == "funsuite-heuristic:mibig-entry-coverage"
@@ -151,7 +164,7 @@ class TestTheSimilarity:
         assert q["mibig_release"] == RELEASE and q["mibig_release_status"] == "pre-release"
         assert q["pairs_method"] == "upstream:diamond@2.2.8" and q["derived_by"]["pairs"] == "upstream:diamond@2.2.8"
         assert q["non_independent"] is None and q["entry_class"] is None  # not assessed (T437) / not recorded (T510): the summary says why
-        assert q["query_coverage_basis"] == "envelope" and q["core_genes_paired"] == ["g1"]
+        assert q["query_coverage_basis"] == "core" and q["core_genes_paired"] == ["g1"]
         # a row of the contract, as the runner makes it
         evidence = AnnotationEvidence.create(**{k: v for k, v in row.items()}, bgc_id="BGC_001", bgc_ids=["BGC_001"], annotator="reference_homology")
         assert evidence.scope == "bgc" and evidence.annotator == "reference_homology"
@@ -194,14 +207,17 @@ class TestTheEligibility:
         below = self._judge([("g1", "r1")], 4, genes=4)  # 1 of 4 genes of the BGC is paired: the coverage floor is met, the similarity is 25 %
         assert (below["similarity_one_to_one"], below["label_eligible"], below["label_reason"]) == (25, False, "below_one_to_one_floor")
 
-    def test_the_query_coverage_floor_reads_the_envelope_by_default(self):
-        """3 of 40 genes of the BGC are paired (7.5 %) against a floor of 20 %: weak, as T479 judges a KnownClusterBlast hit."""
-        q = self._judge([("g1", "r1"), ("g2", "r2"), ("g3", "r3")], 4, genes=40)
-        assert (q["query_genes_in_bgc"], q["label_failed"]) == (40, ["query_coverage_below_min"])
+    def test_the_query_coverage_floor_reads_the_envelope_when_the_basis_says_so(self):
+        """3 of 40 genes of the BGC are paired (7.5 %) against a floor of 20 %: weak, as T479 judged a KnownClusterBlast hit before T503."""
+        rows = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")])
+        q = _one(mes.entry_rows(_bgc(40, extent=("g1", "g2", "g3", "g4")), _tag_to_key(40), rows, {ENTRY: 4}, ENVELOPE_RULE))
+        assert (q["query_coverage_basis"], q["query_genes_in_bgc"], q["label_failed"]) == ("envelope", 40, ["query_coverage_below_min"])
+        # on the default basis, the core extent of 4 genes, the same pairs cover 3 of 4
+        q = _one(mes.entry_rows(_bgc(40, extent=("g1", "g2", "g3", "g4")), _tag_to_key(40), rows, {ENTRY: 4}, RULE))
+        assert (q["query_coverage_basis"], q["query_genes_in_bgc"], q["label_eligible"]) == ("core", 4, True)
 
-    def test_the_core_basis_reads_the_genes_of_the_core_extent_and_leaves_the_one_to_one_similarity(self, monkeypatch):
-        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_query_coverage_basis", "core")
-        rule = mes.EntryRule.from_defaults()
+    def test_the_core_basis_reads_the_genes_of_the_core_extent_and_leaves_the_one_to_one_similarity(self):
+        rule = RULE
         extent = tuple(f"g{i}" for i in range(1, 9))  # the core extent holds 8 of the 40 genes
         rows = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")])
         q = _one(mes.entry_rows(_bgc(40, extent=extent), _tag_to_key(40), rows, {ENTRY: 4}, rule))
@@ -213,9 +229,8 @@ class TestTheEligibility:
         q = _one(mes.entry_rows(_bgc(40, extent=extent), _tag_to_key(40), rows, {ENTRY: 4}, rule))
         assert (q["query_genes_hit"], q["ref_genes_matched"]) == (2, 3)
 
-    def test_the_core_basis_says_so_when_the_report_records_no_core_or_an_empty_one(self, monkeypatch):
-        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_query_coverage_basis", "core")
-        rule = mes.EntryRule.from_defaults()
+    def test_the_core_basis_says_so_when_the_report_records_no_core_or_an_empty_one(self):
+        rule = RULE
         rows = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")])
         for extent, words in ((None, "records no core extent"), ((), "empty")):
             q = _one(mes.entry_rows(_bgc(extent=extent), _tag_to_key(), rows, {ENTRY: 4}, rule))
@@ -340,6 +355,22 @@ def _mark_core(sample: Path, *tags: str) -> None:
     path.write_text(json.dumps(report), encoding="utf-8")
 
 
+def _mark_extent(sample: Path) -> None:
+    """Record a core extent for every BGC of the tree's report: all its genes (the ratios are then the envelope's)."""
+    path = sample / step_reports.BGC_MINING_REPORT
+    report = json.loads(path.read_text(encoding="utf-8"))
+    for bgc in report["bgcs"]:
+        genes = bgc["genes"]
+        if not genes:
+            continue
+        bgc["core"] = {
+            "method": "funsuite-heuristic:core-extent", "rule_version": "1:k2g2b1", "status": "defined",
+            "start": min(g["start"] for g in genes), "end": max(g["end"] for g in genes), "gene_count": len(genes),
+            "runs": [{"start": min(g["start"] for g in genes), "end": max(g["end"] for g in genes), "genes": [g["locus_tag"] for g in genes]}],
+        }
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+
 def _run(sample: Path):
     scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
     return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [ReferenceHomology()], cpus=2)
@@ -357,6 +388,7 @@ class TestTheRunner:
     def test_rows_are_made_from_the_ref_hit_rows_of_the_run_with_no_new_search(self, tmp_path, fixture_search):
         sample = _tree(tmp_path)
         _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
+        _mark_extent(sample)  # the default basis is the core extent (T503): the tree's report must record one
         report = _run(sample)
         searched = list(fixture_search.calls)
         rows = _bgc_table(sample)
@@ -371,7 +403,7 @@ class TestTheRunner:
         # the annotator's summary says what it made and how
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
-        assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "envelope"
+        assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "core"
         assert "T510" in summary["entry_class"] and "T437" in summary["non_independent"]
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
         again = _run(sample)

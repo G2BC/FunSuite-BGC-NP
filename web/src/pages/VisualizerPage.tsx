@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { ADomainFeature, GeneFeature } from '../types/bgc';
-import { knownClusterHit } from '../utils/novelty';
+import { knownClusterHit } from '../utils/knownCluster';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';

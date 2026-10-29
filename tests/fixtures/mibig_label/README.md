@@ -11,3 +11,7 @@ read by `tests/test_mibig_label.py`. Rebuilt with `build_fixture.py` (its docstr
 Provenance: the consolidation of `results/GCF_000002655.1` (the web job of 2026-10-23) re-run on 2026-10-28 with the T479 code
 (`funsuite consolidate --only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder`), the split switched off
 for the measurement only.
+
+T503 additions: `af293_top_hits.json` also holds each BGC's `core_extent_genes` (the genes of its core extent, T443 part b; the denominator of the
+query-coverage floor since board decision 61), written by `build_fixture.py` from a tree consolidated with the T503 code. `build_web_records.py`
+builds `web/src/tests/knownCluster.records.json` (the records the web reader of the verdict is tested on) from a consolidation with the split on.

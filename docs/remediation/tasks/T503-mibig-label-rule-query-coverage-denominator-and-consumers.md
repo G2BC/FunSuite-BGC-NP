@@ -1,6 +1,6 @@
 # T503 · MIBiG label rule: the query-coverage denominator (decision for the user) and the readers of `label_eligible` beyond Step 3
 
-**Status:** todo (decision needed: what "the genes of the BGC" is in decision 56's query-coverage floor; the readers wait for it only in part)
+**Status:** in progress (wip, this commit: all four tasks built and the Outcome written; ruff 0, `pytest -m "not integration"` 7,590 passed, `npm --prefix web test` 1,902 passed / 0 failed, `npm --prefix web run build` green, headless Chrome checked; left: re-read the diff, set this line to done, a Conventional Commits commit message, worktree removal)
 
 **Feature:** BGC Mining consolidation · `consolidation/mibig_label.py`; Chemical Classification; web · split from T479
 
@@ -66,6 +66,14 @@ else reads them:
 - **Exports**: the TSV, GFF3 and GenBank of the consolidation write `mibig_hit=<accession>` of the top hit; whether they should say `weak_similarity`
   is part of the same decision.
 
+## Decided
+
+**Board decision 61 (the principal investigator, 2026-10-29): option B.** The 0.20 query-coverage floor of decision 56 is judged on the **core
+extent** of the BGC (`ConsolidatedBGC.core`, T443 part b), not on the envelope; both counts are recorded (`query_genes_in_bgc` and
+`query_genes_in_core`); the number stays 0.20 (`TOOL_DEFAULTS["bgc_annotate"]["mibig_label_query_coverage_basis"]` is `core`, rule version 2).
+The exports' `mibig_hit=` wording is part of the same decision (the user left the choice): the export keeps naming the best hit **as
+evidence** and says its status beside it, in `mibig_known_cluster`.
+
 ## Task
 
 1. Record the decision of section 1 and apply it (B changes `merger._build_bgc`: the core extent before the top hit).
@@ -85,3 +93,36 @@ npm --prefix web test && npm --prefix web run build
 
 - The decision of section 1 is recorded with the Af293 numbers re-measured.
 - No ineligible hit gives a class in Chemical Classification, and no view of the web counts a BGC without a hit as novel.
+
+## Outcome
+
+**Built.**
+
+- **The denominator (task 1).** `merger._build_bgc` computes the core extent **before** the MIBiG analogue (`judge_mibig_hits(..., core_extent_genes)`; `core_extent_genes_of`). `mibig_label.kcb_metrics` writes both pairs of counts on every hit (`query_genes_hit` / `query_genes_in_bgc` / `query_gene_coverage` for the envelope, `query_genes_hit_in_core` / `query_genes_in_core` / `query_gene_coverage_core` for the core) and `query_coverage_basis`, the pair the floor was read on; `label_decision` reads that pair. `LabelRule.query_coverage_basis` (`core` | `envelope`, `mibig_label_query_coverage_basis`) is recorded in `metadata.mibig_label_rule` and `MIBIG_LABEL_RULE_VERSION` is `2`. A BGC whose report records no core extent, or an empty one, is **not assessable** (`label_eligible` `null`, `label_detail` says so): an empty core is never the envelope (none on Af293). BGC Annotate's `antismash_harvest` reads the same core extent from the consolidated report for the KnownClusterBlast rows it judges (`HARVEST_VERSION` 4; the extent is in the scope fingerprint). **T480's constant** `mibig_entry_query_coverage_basis` is `core` too (`defaults.py` only; `mibig_entry_similarity.py` is untouched, so the card T523 that adds its min-matched-genes constant merges cleanly there; `test_mibig_entry_similarity.py` and three defaults-pinning tests were edited for the new default, and a test keeps the two constants equal).
+- **Chemical Classification (task 2).** `mibig_class_of_hit` gives no class for a hit whose `label_allows` is `False`; `mibig_chemical_class_reason` is `the MIBiG top hit <accession> (<description>) may not name this BGC (<label_reason>: <failed check in words> (<check>); ...); it is kept as evidence and gives no class (board decision 56)` (`mibig_label.label_refusal`). A hit that records no eligibility, or that the rule could not assess, keeps the class it always gave (nothing is inferred). The T439 / T440 class precedence is not touched.
+- **The web (task 3).** One reader, `web/src/utils/knownCluster.ts` (`knownCluster()`, `knownClusterCounts()`, `knownClusterHit()`; `toolStates.mibigSearchContext` gives it what the report records of the MIBiG search): statuses `curated_match`, `weak_similarity`, `no_reference_match` (only when `metadata.mibig_blast.status` is `completed`), `funbgcs_entry_only`, `not_assessed`, `not_recorded`, with `known_cluster_wording`'s sentences mirrored and pinned against `mibig_label.py`. `utils/novelty.ts`, `isNovelCandidate`, `NoMibigHitCell`, `noMibigHitWords`, `noveltyIsComputable` and the "% Novel" tile are gone: the tile is "MIBiG Matches & GCFs" ("15 of 61 curated", the other statuses, the sentence that denies novelty); `components/common/KnownClusterCell.tsx` is the cell of the top-hits table, the BGC Explorer ("MIBiG reference match") and the network's drawer; the Synteny tab shows the status chip, the sentence, the coverage counts and the checks the rule found, names the compound and draws the similarity pill only for a hit that may name the BGC. `types/bgc.ts`, `dataIngestion.test.mjs`, `frontendGuidelines.test.mjs` (a one-reader scan, the T431 scans re-pointed, 14 mutants), `knownCluster.test.mjs` (real Af293 records, 35 tests, 20 mutants), `miningStates.test.mjs` and `resultStates.test.mjs` follow.
+- **The exports.** `mibig_hit=` / `top_mibig_hit` keep naming the best hit as evidence; `mibig_known_cluster` (`curated_match` | `weak_similarity`) is one more TSV column (after the core extent's, written only when some hit records a status), a GFF3 attribute and a GenBank qualifier; empty or absent for a BGC with no hit and for a hit that records none. The annotated TSV is still the consolidated one plus its columns.
+- **Docs.** `docs/data_dictionary.md` (§1.L, §5, the JobParameters row, §8 analogue and `mibig_entry_*` rows, `analog_hit`), `docs/bgc_annotate.md` §13.9 and §17 item 13, `docs/bgc_mining.md`, `docs/chemical_classification.md` §2.2, `README.md`, `CLAUDE.md`. Policies (1.21.0) and vocabulary (1.12.0) are **not** bumped: reconciliation reads no new field, and `context_ingest` copies the hit's keys (its cache key holds the report's sha256).
+
+**Measured on *A. fumigatus* Af293** (`results/GCF_000002655.1` cloned to a scratch tree, `funsuite consolidate --only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder` with this branch, the T443 split on and off; `funsuite chemical-structure --skip-raichu --skip-bgc-map --skip-ripp --no-paras`; `funsuite bgc-annotate --annotators context_ingest,antismash_harvest`; `funsuite chemical-classification --skip-classyfire --skip-npclassifier`, BGC-MAC off; nothing heavy ran, no BGC-MAC/MAP, no search):
+
+- **The 27 BGC top hits of the unsplit consolidation (53 BGCs): 14 `true` and the borderline asperipin 2a on the core extent, against 10 `true` and the borderline one on the envelope** (the 14 are exactly the *R. edulis* rule's 14: no hit is lost to the coverage alone). The four the envelope vetoed pass: nidulanin A (3 of 8 core genes, 3 of 38 envelope genes), fumiquinazoline A (5 of 5, 5 of 27), hancockinone A (5 of 19, 5 of 31) and sartorypyrone A (6 of 17, 6 of 31). No BGC has an empty core or no core.
+- **The split consolidation (61 BGCs): 29 hits, 14 `true`, 1 `borderline`, 14 `false`** (T479: 11, 1, 17). `analog_hit`: 15 BGCs carry a MIBiG analog hit (12 with the envelope floor): BGC_002b nidulanin A, BGC_045 fumiquinazoline A and BGC_052 sartorypyrone A regain theirs; no route changed (0 of 61).
+- **Chemical Classification:** 15 of 61 BGCs get `mibig_chemical_class`, 0 of the 14 ineligible hits gives one; BGC_044b (the sesterfisherol hit, 2 reference genes) has none and says why, as do BGC_010 (YWA1), BGC_030 and BGC_044a.
+- **Exports:** the consolidated TSV has `mibig_known_cluster` for 29 of 61 BGCs (15 `curated_match`, 14 `weak_similarity`), the GFF3 and GenBank 29 each; BGC Annotate's `context_ingest` summary groups the BGCs as 15 `curated_match`, 14 `weak_similarity`, 15 `no_reference_match`, 17 `funbgcs_entry_only`; its 165 KnownClusterBlast rows (`antismash_harvest`) all say `query_coverage_basis` `core`.
+- **Web (headless Chrome 155 against `funsuite view` on that tree, port 8503, light and dark, 1280 and 390 px):** the dashboard tile reads "15 of 61 curated", the top-hits table and the Explorer ("MIBiG reference match") draw 15 cells with the four statuses, the Synteny tab of BGC_045 names fumiquinazoline A with a "Curated match" chip and that of BGC_044b shows "BGC0002162.3" with a "Weak similarity" chip, the sentence, the counts and "Checks not met: the reference cluster has too few genes", no page text says "novel" outside the denying sentence, no sideways page scroll (`scrollWidth` 1274 / 384 in a 1274 / 384 px window), 0 console errors. The GCF network drawer was checked on a **verification-only variant** of the scratch tree (a two-genome BiG-SCAPE record and four `gcf_id` written into its scratch copy, because the real run skipped BiG-SCAPE): the drawer says "Curated match" for BGC_045 and "Weak similarity, evidence only: BGC0002162.3" for BGC_044b.
+
+**Left, with reasons.** The G3 nominators of Chemical Structure still read the top hit's accession (T479's note: routes are unchanged, 0 of 61); BGC Annotate's `mibig_analogue` (MIBiG 4.0 and 5.0rc1) is not read by any web view; both are card **T524**. A web job end to end and the Snakemake path were not run (the contract is additive and no workflow file changed).
+
+**Commands:**
+
+```bash
+conda activate funsuite-bgc-np
+python -m pytest tests/test_mibig_label.py tests/test_chemical_classification.py tests/test_annotation_context.py tests/test_mibig_entry_similarity.py tests/test_annotation_antismash_harvest.py tests/test_consolidation.py -q
+npm --prefix web test && npm --prefix web run build
+funsuite consolidate results/GCF_000002655.1 --assembly data/genomes/GCF_000002655.1/GCF_000002655.1.gbff --only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder
+funsuite chemical-structure results/GCF_000002655.1 --skip-raichu --skip-bgc-map --skip-ripp --no-paras
+funsuite bgc-annotate results/GCF_000002655.1 --annotators context_ingest,antismash_harvest
+funsuite chemical-classification results/GCF_000002655.1 --skip-classyfire --skip-npclassifier
+funsuite view results --host 127.0.0.1 --port 8080 --no-browser   # Dashboard "MIBiG Matches & GCFs", BGC Explorer "MIBiG reference match", BGC page > MIBiG Synteny
+```

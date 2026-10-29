@@ -21,7 +21,7 @@ import {
   isFunbgcsAccession,
   mibigHitOf,
 } from '../utils/funbgcs.ts';
-import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
+import { knownCluster, knownClusterHit } from '../utils/knownCluster.ts';
 import { referencePosition, referenceView, syntenyLadder } from '../utils/syntenyPairs.ts';
 import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.ts';
 import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
@@ -37,6 +37,9 @@ const repoRoot = path.resolve(webDir, '..');
 // Provenance vocabulary of the optional `method` field. Must stay identical to
 // METHOD_LABEL_PATTERN in src/funsuite_bgc_np/consolidation/models.py, the
 // MethodLabel type in web/src/types/bgc.ts and docs/data_dictionary.md §0.
+// What a report records of the MIBiG search (`toolStates.mibigSearchContext`), as the known-cluster reader takes it (T503)
+const SEARCH_RAN = { search: 'completed', reason: null, release: '4.0' };
+const SEARCH_NOT_RECORDED = { search: 'unrecorded', reason: null, release: null };
 const METHOD_LABEL_PATTERN = /^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$/;
 
 // The five Starship element keys that `MobilomeContext` carried until T127. A single-genome run delimits
@@ -897,8 +900,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document the reader's column ${name}`);
     }
     // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
-    // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then the annotation's)
-    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then T503's one `mibig_known_cluster`, then the annotation's)
+    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\n\s+if with_known:\n\s+headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
     for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
       assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
     }
@@ -2434,28 +2437,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.strictEqual(readBigscapeMetadata({ metadata: { bigscape: { status: 'failed' } } }), null);
   });
 
-  it('should define novelty once: no MIBiG hit, whatever its score', () => {
+  it('should read a BGC\'s MIBiG hit once, and make no novelty claim from its absence (T503)', () => {
     // Synthetic hits: verification-only, never rendered by the app.
-    assert.strictEqual(isNovelCandidate({ mibig_top_hit: null }), true);
-    assert.strictEqual(isNovelCandidate({}), true);
-    assert.strictEqual(isNovelCandidate({ mibig_top_hit: { accession: 'BGC0000001.5', description: 'x', similarity: 3 } }), false);
     assert.strictEqual(knownClusterHit({ mibig_top_hit: undefined }), null);
+    assert.strictEqual(knownClusterHit({ mibig_top_hit: null }), null);
+    const hit = { accession: 'BGC0000001.5', description: 'x', similarity: 3 };
+    assert.strictEqual(knownClusterHit({ mibig_top_hit: hit }), hit);
+    // a BGC without a hit is "no reference match" only when the report records that the search ran, and never "novel"
+    assert.strictEqual(knownCluster({ mibig_top_hit: null }, SEARCH_RAN).status, 'no_reference_match');
+    assert.strictEqual(knownCluster({}, SEARCH_NOT_RECORDED).status, 'not_assessed');
+    // a hit that records no verdict (a report written before T479) is not a curated match, and is not called weak either
+    assert.strictEqual(knownCluster({ mibig_top_hit: hit }, SEARCH_RAN).status, 'not_recorded');
   });
 
   // T134: FunBGCeX's "Similar BGC" is an entry of the FunBGCs database, not a MIBiG hit. A BGC with
-  // only that entry has no MIBiG hit, so it is a novel candidate (before T134 it counted as known
-  // and the MIBiG search skipped it); its entry is shown beside the label, never as a MIBiG hit.
+  // only that entry has no MIBiG hit (before T134 it counted as known and the MIBiG search skipped it); its entry is shown
+  // beside the status, never as a MIBiG hit (T503: "FunBGCs entry only", a status the rule does not judge).
   it('should not count a FunBGCs entry as a MIBiG hit, in a new report or an old one', () => {
     const entry = { accession: 'FBGC00058', description: 'gliotoxin', similarity: 80, method: 'upstream:funbgcex@1.0.1' };
     const mibig = { accession: 'BGC0002162.3', description: 'sesterfisherol', similarity: 100, method: 'upstream:antiSMASH@8.0.4' };
 
     // New report: the entry has its own field.
     const onlyEntry = { mibig_top_hit: null, funbgcs_similar_bgc: entry };
-    assert.strictEqual(isNovelCandidate(onlyEntry), true);
+    assert.strictEqual(knownCluster(onlyEntry, SEARCH_RAN).status, 'funbgcs_entry_only'); // not a MIBiG hit, and not "no reference match" either
     assert.strictEqual(knownClusterHit(onlyEntry), null);
     assert.deepStrictEqual(funbgcsEntryOf(onlyEntry), { entry, fromMibigField: false });
     const both = { mibig_top_hit: mibig, funbgcs_similar_bgc: entry };
-    assert.strictEqual(isNovelCandidate(both), false);
+    assert.strictEqual(knownCluster(both, SEARCH_RAN).hit, mibig);
     assert.strictEqual(knownClusterHit(both), mibig);
     assert.strictEqual(funbgcsEntryOf(both).entry, entry);
 
@@ -2464,7 +2472,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const accession of ['FBGC00253', 'FPROT00001']) {
       const old = { mibig_top_hit: { accession, description: 'x', similarity: 80, method: 'upstream:funbgcex@1.0.1' } };
       assert.strictEqual(mibigHitOf(old), null, `${accession} in mibig_top_hit is not a MIBiG hit`);
-      assert.strictEqual(isNovelCandidate(old), true);
+      assert.strictEqual(knownCluster(old, SEARCH_RAN).status, 'funbgcs_entry_only');
       assert.strictEqual(knownClusterHit(old), null);
       assert.deepStrictEqual(funbgcsEntryOf(old), {
         entry: { accession, description: 'x', similarity: 80, method: 'upstream:funbgcex@1.0.1' },
@@ -2574,13 +2582,13 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // the rule record: the keys of LabelRule.as_record() are the type's fields and the dictionary's rows
     const record = [...rule.slice(rule.indexOf('def as_record')).split('def mibig_label_rule_metadata')[0].matchAll(/^ {12}"(\w+)":/gm)].map((m) => m[1]);
-    assert.ok(record.length === 8, `as_record() writes 8 keys, found ${record.length}`);
+    assert.ok(record.length === 9, `as_record() writes 9 keys, found ${record.length}`);
     assert.deepStrictEqual([...tsInterfaceFields(types, 'MibigLabelRuleMetadata')].sort(), [...record].sort());
     const section = dictionarySection(dictionary, 'MibigLabelRuleMetadata');
     for (const key of record) assert.ok(section.includes(`\`${key}\``), `the dictionary must document metadata.mibig_label_rule.${key}`);
     // the four numbers are the ones TOOL_DEFAULTS holds, and a label is never typed as a novelty claim
     const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
-    for (const [name, value] of [['mibig_label_min_ref_genes', '3'], ['mibig_label_require_core_match', 'True'], ['mibig_label_min_query_coverage', '0.20'], ['mibig_label_min_similarity_one_to_one', '0.50']]) {
+    for (const [name, value] of [['mibig_label_min_ref_genes', '3'], ['mibig_label_require_core_match', 'True'], ['mibig_label_min_query_coverage', '0.20'], ['mibig_label_query_coverage_basis', '"core"'], ['mibig_label_min_similarity_one_to_one', '0.50']]) {
       assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
       assert.ok(section.includes(`\`${name}\``), `the dictionary must name ${name}`);
     }
@@ -2606,7 +2614,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(types, /\n {2}mibig_analogue\?: MibigAnalogue \| null;/);
     assert.match(dictionarySection(dictionary, 'BgcAnnotationSummary'), /\| `mibig_analogue` \|[^\n]*`null` in a summary written before the card/);
     // the three numbers and the feature type
-    for (const [name, value] of [['mibig_entry_min_identity', '0.30'], ['mibig_entry_min_query_coverage', '0.25'], ['mibig_entry_query_coverage_basis', '"envelope"']]) {
+    for (const [name, value] of [['mibig_entry_min_identity', '0.30'], ['mibig_entry_min_query_coverage', '0.25'], ['mibig_entry_query_coverage_basis', '"core"']]) {
       assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
       assert.ok(dictionary.includes(`\`${name}\``), `the dictionary must name ${name}`);
     }
@@ -3032,7 +3040,7 @@ describe('the core extent is the same in models.py, bgc.ts and the data dictiona
     const section = dictionary.slice(heading, dictionary.indexOf('\n---', heading));
     for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §2.F must name ${field}`);
     const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
-    assert.match(etl, /with_core = any\(b\.core is not None for b in report\.bgcs\)\s*if with_core:\s*headers\.extend\(CORE_EXPORT_FIELDS\)\s*if annotated:\s*headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    assert.match(etl, /with_core = any\(b\.core is not None for b in report\.bgcs\)\s*if with_core:\s*headers\.extend\(CORE_EXPORT_FIELDS\)\s*with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\s*if with_known:\s*headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\s*if annotated:\s*headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
   });
 
   it('types the steps\' gene scope as the package\'s two words and the web job runs the default', () => {

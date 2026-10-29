@@ -43,7 +43,7 @@ from .genome_io import (
     resolve_sample_genome_sources,
 )
 from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
-from .mibig_label import mibig_label_rule_metadata
+from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster, mibig_label_rule_metadata
 from .split import split_rule_metadata
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -325,6 +325,11 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     when it has those too, so the annotated TSV is still the consolidated one with the summary's columns appended; a report
     without a core (written before part (b)) writes the same bytes as before.
 
+    A report whose MIBiG top hits record a ``known_cluster`` status (T479 judged them; T503, board decision 61) has one more column,
+    ``mibig_known_cluster``, after the core's: ``curated_match`` when the hit in ``top_mibig_hit`` may name the BGC, ``weak_similarity``
+    when it is kept as evidence only (it names nothing), empty for a BGC with no hit. ``top_mibig_hit`` itself still names the best hit
+    as evidence; a report written before T479 has no such column and writes the same bytes as before.
+
     A report that carries BGC Annotate's summaries (T280: the merged report BGC Annotate exports, never the one the
     consolidation writes) has ``BGC_ANNOTATION_EXPORT_FIELDS`` after those, the cells of each BGC's summary
     (``bgc_annotation_export_facts``; empty for a BGC with none). A report without them writes the same bytes as before.
@@ -353,6 +358,9 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     with_core = any(b.core is not None for b in report.bgcs)
     if with_core:
         headers.extend(CORE_EXPORT_FIELDS)
+    with_known = any(hit_known_cluster(b.mibig_top_hit) for b in report.bgcs)
+    if with_known:
+        headers.append(KNOWN_CLUSTER_EXPORT_FIELD)
     if annotated:
         headers.extend(BGC_ANNOTATION_EXPORT_FIELDS)
     with open(output_file, "w", newline="", encoding="utf-8") as fh:
@@ -397,6 +405,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
                     funbgcs_desc,
                     *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
                     *((core_facts.get(name, "") for name in CORE_EXPORT_FIELDS) if with_core else ()),
+                    *((hit_known_cluster(b.mibig_top_hit) or "",) if with_known else ()),
                     *((annotation.get(name, "") for name in BGC_ANNOTATION_EXPORT_FIELDS) if annotated else ()),
                 ]
             )
@@ -436,6 +445,9 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 attrs.append(f"gcf_id={b.gcf_id}")
             if b.mibig_top_hit:
                 attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
+                # whether that hit may name the BGC (T503): `weak_similarity` is evidence only, never a name
+                if hit_known_cluster(b.mibig_top_hit):
+                    attrs.append(f"{KNOWN_CLUSTER_EXPORT_FIELD}={hit_known_cluster(b.mibig_top_hit)}")
             if b.funbgcs_similar_bgc:
                 attrs.append(f"funbgcs_similar_bgc={b.funbgcs_similar_bgc.accession}")
             # the nearest candidate captain's recorded facts, only when there is one (T195)

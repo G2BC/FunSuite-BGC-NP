@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
-import { knownClusterHit } from '../utils/novelty';
+import { knownClusterHit } from '../utils/knownCluster';
 import { responseErrorMessage } from '../services/api';
 import { withServedSample } from '../utils/sampleKey';
 

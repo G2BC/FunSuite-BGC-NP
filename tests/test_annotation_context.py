@@ -239,8 +239,10 @@ class TestTheRows:
 REFERENCE_SIZES = {"BGC0002162.3": 2, "BGC0002272.2": 6, "BGC0001609.4": 8, "BGC0000355.5": 5}
 
 
-#: The fixture's BGCs hold 27 and 37 genes; a floor of 0.10 lets the 5-of-5 fumiquinazoline hit name its BGC (5 of 27 = 0.19).
-TEST_RULE = LabelRule(3, True, 0.10, 0.50)
+#: The fixture's BGCs hold 27 and 37 genes (the fixture records no core extent, so the floor is read over all of them, the
+#: ``envelope`` basis: BGC Annotate copies whatever the consolidation recorded); a floor of 0.10 lets the 5-of-5 fumiquinazoline hit
+#: name its BGC (5 of 27 = 0.19).
+TEST_RULE = LabelRule(3, True, 0.10, 0.50, "envelope")
 
 
 def _as_judged_by_the_consolidation(report: dict[str, Any], rule: LabelRule = TEST_RULE) -> dict[str, Any]:

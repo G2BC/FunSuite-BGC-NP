@@ -2976,6 +2976,80 @@ class TestCaptainFactsInTheExports:
         assert region.qualifiers["nearest_captain"] == [odd]
 
 
+class TestMibigKnownClusterInTheExports:
+    """T503 (board decision 61): the exports say whether the MIBiG hit named beside a BGC may name it.
+
+    ``mibig_hit`` / ``top_mibig_hit`` keep naming the best hit **as evidence**; ``mibig_known_cluster`` (a TSV column, a GFF3 attribute,
+    a GenBank qualifier) says ``curated_match`` (it may name the BGC) or ``weak_similarity`` (it names nothing). A hit that records no
+    status (a report written before T479, or one the rule could not assess) and a BGC with no hit write nothing, never a guess.
+    """
+
+    SCAFFOLD = "scaffold_01"
+
+    def _report(self, hits: list[dict | None]) -> ConsolidatedSampleReport:
+        bgcs = []
+        for number, hit in enumerate(hits, 1):
+            start = number * 1000 + 101
+            bgcs.append(
+                ConsolidatedBGC(
+                    consolidated_id=f"BGC_{number:03d}_{self.SCAFFOLD}",
+                    scaffold=self.SCAFFOLD,
+                    consensus_class="PKS",
+                    consensus_tier="Low",
+                    max_start=start,
+                    max_end=start + 799,
+                    genes=[GeneFeature(locus_tag=f"G{number}", start=start, end=start + 99, strand=1)],
+                    tool_predictions=[ToolEvidence(tool_name="antismash", original_id=f"r{number}", raw_class="t1pks", start=start, end=start + 799)],
+                    mobilome=MobilomeContext(),
+                    mibig_top_hit=hit,
+                )
+            )
+        return ConsolidatedSampleReport(sample_id="S", assembly_id=self.SCAFFOLD, created_at="2026-10-29T00:00:00Z", bgcs=bgcs)
+
+    def _four(self) -> ConsolidatedSampleReport:
+        return self._report(
+            [
+                {"accession": "BGC0000355.5", "description": "fumiquinazoline A", "label_eligible": True, "known_cluster": "curated_match"},
+                {"accession": "BGC0002162.3", "description": "sesterfisherol", "label_eligible": False, "known_cluster": "weak_similarity"},
+                {"accession": "BGC0001067.5", "description": "fumagillin"},  # a report written before T479
+                None,
+            ]
+        )
+
+    def test_the_tsv_has_one_more_column_only_when_a_hit_records_a_status(self, tmp_path):
+        path = tmp_path / "x.tsv"
+        ConsolidationEngine()._export_tsv(self._four(), path)
+        with open(path, encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh, delimiter="\t"))
+        assert list(rows[0])[-1] == "mibig_known_cluster"
+        assert [row["mibig_known_cluster"] for row in rows] == ["curated_match", "weak_similarity", "", ""]
+        # the hit is still named, as evidence, in the column it always was in
+        assert [row["top_mibig_hit"] for row in rows] == ["BGC0000355.5: fumiquinazoline A", "BGC0002162.3: sesterfisherol", "BGC0001067.5: fumagillin", "None"]
+        # a report whose hits record no status writes the same columns as before
+        old = self._report([{"accession": "BGC0001067.5", "description": "fumagillin"}, None])
+        ConsolidationEngine()._export_tsv(old, path)
+        header = path.read_text(encoding="utf-8").splitlines()[0].split("\t")
+        assert header == [*TestOneLocusOneScaffoldSpelling.TSV_ORIGINAL_COLUMNS, *TestOneLocusOneScaffoldSpelling.TSV_CAPTAIN_COLUMNS]
+
+    def test_the_gff3_attribute_follows_mibig_hit_on_the_cluster_line(self, tmp_path):
+        path = tmp_path / "x.gff3"
+        ConsolidationEngine()._export_gff3(self._four(), path)
+        lines = [line.split("\t")[8] for line in path.read_text(encoding="utf-8").splitlines() if "\tgene_cluster\t" in line]
+        attrs = [dict(pair.split("=", 1) for pair in line.split(";")) for line in lines]
+        assert [(a.get("mibig_hit"), a.get("mibig_known_cluster")) for a in attrs] == [
+            ("BGC0000355.5", "curated_match"), ("BGC0002162.3", "weak_similarity"), ("BGC0001067.5", None), (None, None),
+        ]
+
+    def test_the_genbank_region_carries_the_status_as_a_qualifier(self, tmp_path):
+        rec = SeqRecord(Seq("a" * 6000), id=self.SCAFFOLD, name=self.SCAFFOLD, description=".")
+        rec.annotations["molecule_type"] = "DNA"
+        path = export_consolidated_genbank({self.SCAFFOLD: rec}, self._four(), tmp_path / "x.gbk")
+        [loaded] = list(SeqIO.parse(str(path), "genbank"))
+        regions = [f for f in loaded.features if f.type == "region"]
+        assert [r.qualifiers.get("mibig_known_cluster") for r in regions] == [["curated_match"], ["weak_similarity"], None, None]
+        assert regions[1].qualifiers["mibig_hit"] == ["BGC0002162.3: sesterfisherol"]
+
+
 class TestGenomeSourcesResolution:
     """Test resolution of genome input sources."""
 

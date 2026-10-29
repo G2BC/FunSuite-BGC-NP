@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from funsuite_bgc_np.consolidation.merger import judge_mibig_hits
+from funsuite_bgc_np.consolidation.merger import core_extent_genes_of, judge_mibig_hits
 from funsuite_bgc_np.consolidation.mibig_label import (
     BORDERLINE,
     KNOWN_CLUSTER_CURATED,
@@ -23,6 +23,7 @@ from funsuite_bgc_np.consolidation.mibig_label import (
     LabelRule,
     annotate_hit,
     choose_analogue,
+    hit_known_cluster,
     hit_pairs,
     is_ripp_reference,
     kcb_metrics,
@@ -30,17 +31,21 @@ from funsuite_bgc_np.consolidation.mibig_label import (
     known_cluster_wording,
     label_allows,
     label_decision,
+    label_refusal,
     mibig_label_rule_metadata,
     one_to_one_size,
     pairs_no_gene_of_bgc,
 )
-from funsuite_bgc_np.consolidation.models import GeneFeature
+from funsuite_bgc_np.consolidation.models import CoreExtent, CoreRun, GeneFeature
 from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit
 from funsuite_bgc_np.consolidation.parsers.base import RawBGC
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mibig_label"
-RULE = LabelRule(min_ref_genes=3, require_core_match=True, min_query_coverage=0.20, min_similarity_one_to_one=0.50)
+#: The rule of T479 as it was before T503: the query-coverage floor over all the genes of the BGC (the envelope).
+RULE = LabelRule(min_ref_genes=3, require_core_match=True, min_query_coverage=0.20, min_similarity_one_to_one=0.50, query_coverage_basis="envelope")
+#: The rule as built (T503, board decision 61): the same floor over the genes of the BGC's core extent.
+CORE_RULE = LabelRule(min_ref_genes=3, require_core_match=True, min_query_coverage=0.20, min_similarity_one_to_one=0.50, query_coverage_basis="core")
 
 
 def _hit(
@@ -78,22 +83,30 @@ def _genes(n: int, prefix: str = "G") -> list[str]:
 
 
 class TestTheRule:
-    def test_the_four_numbers_are_the_cards_and_live_in_tool_defaults(self):
+    def test_the_numbers_are_the_cards_and_live_in_tool_defaults(self):
         section = TOOL_DEFAULTS["bgc_annotate"]
         assert (
             section["mibig_label_min_ref_genes"],
             section["mibig_label_require_core_match"],
             section["mibig_label_min_query_coverage"],
+            section["mibig_label_query_coverage_basis"],
             section["mibig_label_min_similarity_one_to_one"],
-        ) == (3, True, 0.20, 0.50)
+        ) == (3, True, 0.20, "core", 0.50)
         assert "bgc_annotate" in FIXED_SECTIONS  # constants of the code: no flag and no config key
-        assert LabelRule.from_defaults() == RULE
+        assert LabelRule.from_defaults() == CORE_RULE
+        # the MIBiG 4.0 and the MIBiG 5.0rc1 sides read one denominator (T503, board decision 61)
+        assert section["mibig_entry_query_coverage_basis"] == section["mibig_label_query_coverage_basis"]
+
+    def test_an_unknown_basis_is_refused(self):
+        with pytest.raises(ValueError, match="one of envelope, core"):
+            LabelRule(3, True, 0.20, 0.50, "everything")
 
     def test_a_changed_number_is_read_at_the_call_and_recorded(self, monkeypatch):
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_label_min_ref_genes", 5)
         assert LabelRule.from_defaults().min_ref_genes == 5
         record = mibig_label_rule_metadata()
-        assert record["mibig_label_min_ref_genes"] == 5 and record["rule_version"] == "1"
+        assert record["mibig_label_min_ref_genes"] == 5 and record["rule_version"] == "2"
+        assert record["mibig_label_query_coverage_basis"] == "core"  # the basis the floor is judged on is part of the record
         assert record["method"] == "funsuite-heuristic:mibig-label-eligibility"
         assert record["metrics_method"] == "funsuite-heuristic:kcb-coverage"
         assert record["one_to_one_method"] == "funsuite-heuristic:mibig-one-to-one"
@@ -228,7 +241,7 @@ class TestEligibility:
         genes = _genes(10)
         hit = _hit([(genes[0], "r0"), (genes[1], "r1"), (genes[2], "r2")], 4)
         before = copy.deepcopy(hit)
-        out = annotate_hit(hit, bgc_genes=genes, core_genes=[genes[0]])
+        out = annotate_hit(hit, bgc_genes=genes, core_genes=[genes[0]], core_extent_genes=genes[:5])
         assert hit == before  # the input is not changed
         assert {k: out[k] for k in before} == before  # antiSMASH's similarity, score and method stand
         assert out["label_eligible"] is True and out["known_cluster"] == KNOWN_CLUSTER_CURATED
@@ -252,6 +265,121 @@ class TestEligibility:
             assert "Absence of a match is not evidence of novelty" in text and "MIBiG 4.0" in text
             assert "novel" not in text.lower().replace("not evidence of novelty", "")
         assert known_cluster_wording(KNOWN_CLUSTER_NONE).startswith("No qualifying match in MIBiG (release not recorded) or FunBGCs.")
+
+
+class TestTheQueryCoverageDenominator:
+    """T503 (board decision 61): the floor of decision 56 is judged on the BGC's core extent, both counts are recorded."""
+
+    genes = _genes(40)  # the envelope
+    core = genes[:8]  # the core extent
+
+    def _decide(self, pairs, total, *, core_extent=core, rule=CORE_RULE, core_genes=None):
+        hit = _hit(pairs, total)
+        metrics = kcb_metrics(
+            hit, bgc_genes=self.genes, core_genes=core_genes if core_genes is not None else [pairs[0][0]],
+            core_extent_genes=core_extent, coverage_basis=rule.query_coverage_basis,
+        )
+        return metrics, label_decision(metrics, "PKS", rule)
+
+    def test_5_of_8_core_genes_pass_where_5_of_40_envelope_genes_fail(self):
+        """Fumiquinazoline A in miniature: a strong analogue (5 of 5 reference genes) hit on 5 of the 8 genes of the core and on 5 of the
+        40 genes of the envelope (0.625 against 0.125; the floor is 0.20)."""
+        pairs = [(self.genes[i], f"r{i}") for i in range(5)]
+        metrics, core = self._decide(pairs, 5)
+        assert core["label_eligible"] is True and metrics["query_coverage_basis"] == "core"
+        assert (metrics["query_genes_in_bgc"], metrics["query_genes_in_core"]) == (40, 8)  # both counts are recorded
+        assert (metrics["query_genes_hit"], metrics["query_genes_hit_in_core"]) == (5, 5)
+        assert (metrics["query_gene_coverage"], metrics["query_gene_coverage_core"]) == (0.125, 0.625)
+        metrics, envelope = self._decide(pairs, 5, rule=RULE)
+        assert envelope["label_eligible"] is False and envelope["label_failed"] == ["query_coverage_below_min"]
+        assert metrics["query_coverage_basis"] == "envelope"
+        # the core counts are written on either basis: a reader sees what the other basis would have said
+        assert (metrics["query_genes_in_core"], metrics["query_gene_coverage_core"]) == (8, 0.625)
+
+    def test_a_pair_on_a_flanking_gene_outside_the_core_does_not_count_on_the_core(self):
+        pairs = [(self.genes[0], "r0"), (self.genes[1], "r1"), (self.genes[2], "r2"), (self.genes[20], "r3")]
+        metrics, out = self._decide(pairs, 4)
+        assert (metrics["query_genes_hit"], metrics["query_genes_hit_in_core"]) == (4, 3)
+        assert out["label_eligible"] is True  # 3 of 8 = 0.375
+        # the same pairs, hit on flanking genes alone, are no core coverage: 0 of 8 fails the floor (and the core gene check)
+        flank = [(self.genes[i], f"r{i}") for i in range(20, 24)]
+        metrics, out = self._decide(flank, 4, core_genes=[self.genes[0]])
+        assert metrics["query_genes_hit_in_core"] == 0 and out["label_eligible"] is False
+        assert out["label_failed"] == ["core_gene_not_hit", "query_coverage_below_min"]
+
+    def test_the_number_is_the_same_0_20_exactly_at_it_passes_and_under_it_fails(self):
+        three = [(self.genes[0], "r0"), (self.genes[1], "r1"), (self.genes[2], "r2")]
+        out = self._decide(three, 3, core_extent=self.genes[:5], core_genes=[self.genes[0]])[1]
+        assert out["label_eligible"] is True  # 3 of 5 = 0.6
+        # 1 of 5 core genes (the other two pairs are on flanking genes) is exactly 0.20: it passes the coverage check
+        one = [(self.genes[0], "r0"), (self.genes[10], "r1"), (self.genes[11], "r2")]
+        metrics, out = self._decide(one, 3, core_extent=self.genes[:5])
+        assert metrics["query_gene_coverage_core"] == 0.2 and out["label_eligible"] is True
+        # 1 of 6 core genes is 0.167: under it
+        metrics, out = self._decide(one, 3, core_extent=self.genes[:6])
+        assert metrics["query_gene_coverage_core"] == 0.1667 and out["label_failed"] == ["query_coverage_below_min"]
+
+    def test_a_bgc_that_records_no_core_or_an_empty_one_cannot_be_judged_on_it_and_is_never_judged_on_the_envelope(self):
+        pairs = [(self.genes[i], f"r{i}") for i in range(5)]
+        for extent in (None, ()):
+            metrics, out = self._decide(pairs, 5, core_extent=extent)
+            assert metrics["query_genes_in_core"] is None and metrics["query_gene_coverage_core"] is None
+            assert out["label_eligible"] is None and out["label_reason"] == "not_assessable" and out["label_failed"] == []
+            assert "query_genes_in_core" in out["label_detail"] and "core extent" in out["label_detail"]
+            assert known_cluster_status(out["label_eligible"]) is None  # nothing is inferred
+        # the hit's own record still says what it paired
+        assert metrics["query_genes_hit"] == 5 and metrics["query_genes_hit_in_core"] == 0
+
+    def test_annotate_hit_reads_the_basis_of_the_rule_and_records_it(self):
+        pairs = [(self.genes[i], f"r{i}") for i in range(5)]
+        hit = _hit(pairs, 5)
+        core = annotate_hit(hit, bgc_genes=self.genes, core_genes=[self.genes[0]], core_extent_genes=self.core, rule=CORE_RULE)
+        assert core["label_eligible"] is True and core["query_coverage_basis"] == "core" and core["known_cluster"] == KNOWN_CLUSTER_CURATED
+        envelope = annotate_hit(hit, bgc_genes=self.genes, core_genes=[self.genes[0]], core_extent_genes=self.core, rule=RULE)
+        assert envelope["label_eligible"] is False and envelope["query_coverage_basis"] == "envelope"
+        # a rule on the core basis with no core given is not assessable: the call can never judge on the envelope by accident
+        missing = annotate_hit(hit, bgc_genes=self.genes, core_genes=[self.genes[0]], rule=CORE_RULE)
+        assert missing["label_eligible"] is None and missing["label_reason"] == "not_assessable"
+        # a report's default is the rule as built
+        assert annotate_hit(hit, bgc_genes=self.genes, core_genes=[self.genes[0]], core_extent_genes=self.core)["query_coverage_basis"] == "core"
+
+    def test_the_hit_keys_the_producer_writes_include_both_counts(self):
+        from funsuite_bgc_np.consolidation import mibig_label
+
+        for key in ("query_genes_in_bgc", "query_genes_in_core", "query_genes_hit_in_core", "query_gene_coverage_core", "query_coverage_basis"):
+            assert key in mibig_label.METRIC_KEYS
+
+    def test_the_core_extent_of_a_bgc_is_the_genes_of_all_its_runs(self):
+        assert core_extent_genes_of(None) is None  # a report written before T443 part b
+        extent = CoreExtent(
+            rule_version="1:k2g2b1", status="defined", start=1, end=100, gene_count=3,
+            runs=[CoreRun(start=1, end=30, genes=["a", "b"]), CoreRun(start=50, end=100, genes=["c"])],
+        )
+        assert core_extent_genes_of(extent) == frozenset({"a", "b", "c"})
+        empty = CoreExtent(rule_version="1:k2g2b1", status="empty", reason="no gene qualifies")
+        assert core_extent_genes_of(empty) == frozenset()  # an empty core is empty, never the envelope
+
+
+class TestWhyAHitMayNotNameItsBgc:
+    def test_the_refusal_is_in_the_rules_words_for_a_hit_that_may_not(self):
+        hit = {"label_eligible": False, "label_reason": "weak_small_reference", "label_failed": ["reference_below_min_genes", "query_coverage_below_min"]}
+        words = label_refusal(hit)
+        assert words.startswith("weak_small_reference: ")
+        assert "the reference cluster has too few genes (reference_below_min_genes)" in words
+        assert "(query_coverage_below_min)" in words
+
+    def test_a_hit_that_may_or_records_nothing_has_no_refusal(self):
+        for hit in (None, {}, {"label_eligible": True}, {"label_eligible": BORDERLINE}, {"label_eligible": None}, {"accession": "x"}):
+            assert label_refusal(hit) is None, hit
+
+    def test_a_refused_hit_without_a_recorded_reason_still_says_weak_small_reference(self):
+        assert label_refusal({"label_eligible": False}) == "weak_small_reference"
+
+    def test_the_exports_name_a_status_only_when_the_hit_records_one(self):
+        assert hit_known_cluster({"known_cluster": "curated_match"}) == "curated_match"
+        assert hit_known_cluster({"known_cluster": "weak_similarity"}) == "weak_similarity"
+        for hit in (None, {}, {"known_cluster": None}, {"known_cluster": "no_reference_match"}, {"known_cluster": "novel"}):
+            assert hit_known_cluster(hit) is None, hit
 
 
 # ---------------------------------------------------------------------------- the choice of the analogue
@@ -298,9 +426,11 @@ def _gene(tag: str) -> GeneFeature:
 class TestTheMergerJudgesEachPredictionsFirstHit:
     genes = _genes(30)
 
-    def _run(self, predictions):
+    core = genes[:12]  # the core extent of the BGC: its first twelve genes
+
+    def _run(self, predictions, core=core):
         evidences = [p.to_evidence() for p in predictions]
-        top = judge_mibig_hits(predictions, evidences, [_gene(t) for t in self.genes])
+        top = judge_mibig_hits(predictions, evidences, [_gene(t) for t in self.genes], core)
         return top, evidences
 
     def test_the_analogue_is_the_eligible_hit_not_the_one_with_the_highest_similarity(self):
@@ -344,6 +474,22 @@ class TestTheMergerJudgesEachPredictionsFirstHit:
         kept = evidences[0].metadata["mibig_hits"][0]
         assert pairs_no_gene_of_bgc(kept) and kept["query_genes_hit"] == 0 and kept["pairs_outside_bgc"] == 2
 
+    def test_the_query_coverage_floor_is_read_over_the_core_extent_of_the_bgc(self):
+        """T503: 5 of the BGC's 30 genes are paired (0.17, under the floor of 0.20 on the envelope) and 5 of the 12 genes of its core
+        extent (0.42); the hit's evidence records both counts."""
+        hit = _hit([(self.genes[i], f"r{i}") for i in range(5)], 5, accession="BGC0000355.5")
+        top, evidences = self._run([_prediction("antiSMASH_8", "region004", hit, [self.genes[0]])])
+        assert top["label_eligible"] is True and top["known_cluster"] == "curated_match"
+        assert (top["query_genes_in_bgc"], top["query_genes_in_core"], top["query_genes_hit_in_core"]) == (30, 12, 5)
+        assert top["query_coverage_basis"] == "core" and evidences[0].metadata["mibig_hits"][0]["query_genes_in_core"] == 12
+
+    def test_a_bgc_whose_core_extent_is_not_recorded_or_is_empty_is_not_judged_on_its_envelope(self):
+        hit = _hit([(self.genes[i], f"r{i}") for i in range(5)], 5)
+        for core in (None, frozenset()):
+            top, _ = self._run([_prediction("antiSMASH_8", "region004", hit, [self.genes[0]])], core=core)
+            assert top["label_eligible"] is None and top["known_cluster"] is None and top["label_reason"] == "not_assessable"
+            assert "core extent" in top["label_detail"]
+
     def test_a_bgc_with_no_gene_record_keeps_its_hit_which_cannot_be_assessed(self):
         hit = _hit([("x1", "r0"), ("x2", "r1"), ("x3", "r2")], 3, accession="A")
         prediction = _prediction("antiSMASH_8", "region004", hit, ["x1"])
@@ -372,7 +518,10 @@ def af293_rankings() -> list[dict[str, Any]]:
 
 def _verdicts(tops: list[dict[str, Any]], rule: LabelRule) -> dict[str, Any]:
     return {
-        top["bgc_id"]: annotate_hit(top["hit"], bgc_genes=top["genes"], core_genes=top["core_genes"], rule=rule) for top in tops
+        top["bgc_id"]: annotate_hit(
+            top["hit"], bgc_genes=top["genes"], core_genes=top["core_genes"], core_extent_genes=top["core_extent_genes"], rule=rule
+        )
+        for top in tops
     }
 
 
@@ -380,11 +529,13 @@ class TestAf293:
     def test_the_fixture_is_the_27_top_hits_of_the_unsplit_consolidation(self, af293_top_hits):
         assert len(af293_top_hits) == 27
         assert all("label_eligible" not in top["hit"] and top["hit"]["ref_genes_total"] for top in af293_top_hits)
+        # each BGC records its core extent (T443 part b); it is a subset of the BGC's genes
+        assert all(top["core_extent_genes"] and set(top["core_extent_genes"]) <= set(top["genes"]) for top in af293_top_hits)
 
     def test_14_of_27_top_hits_pass_the_r_edulis_rule(self, af293_top_hits):
         """The card's measurement: at least 3 reference genes, at least 50 % one-to-one and a matched core gene (no query
         coverage floor): 14 of the 27 are eligible, one more (asperipin 2a, 2 of 4 genes, a RiPP) sits on the floor."""
-        verdicts = _verdicts(af293_top_hits, LabelRule(3, True, 0.0, 0.50))
+        verdicts = _verdicts(af293_top_hits, LabelRule(3, True, 0.0, 0.50, "envelope"))
         eligible = [k for k, v in verdicts.items() if v["label_eligible"] is True]
         borderline = [k for k, v in verdicts.items() if v["label_eligible"] == BORDERLINE]
         assert len(eligible) == 14 and borderline == ["BGC_053_NC_007201.1"]
@@ -397,19 +548,41 @@ class TestAf293:
         assert all(verdicts[k]["similarity"] == 100 for k in small)
         assert sum(1 for v in verdicts.values() if v["label_eligible"] is False) == 12
 
-    def test_with_decision_56s_query_coverage_floor_four_clear_hits_are_lost(self, af293_top_hits):
-        """The provisional 0.20 floor of decision 56 on the whole BGC: 10 eligible and the borderline one; nidulanin A,
+    def test_on_the_envelope_decision_56s_query_coverage_floor_loses_four_clear_hits(self, af293_top_hits):
+        """T479 as built (the floor over all the genes of the BGC): 10 eligible and the borderline one; nidulanin A,
         fumiquinazoline A, hancockinone A and sartorypyrone A (3 to 6 reference genes matched, a core gene hit) cover 8 to
-        19 % of the 27 to 38 genes of their BGC and fail on the coverage alone."""
-        card = _verdicts(af293_top_hits, LabelRule(3, True, 0.0, 0.50))
+        19 % of the 27 to 38 genes of their BGC and fail on the coverage alone. Option A of card T503, not chosen."""
+        card = _verdicts(af293_top_hits, LabelRule(3, True, 0.0, 0.50, "envelope"))
         verdicts = _verdicts(af293_top_hits, RULE)
         assert sum(1 for v in verdicts.values() if v["label_eligible"] is True) == 10
         lost = sorted(k for k in verdicts if card[k]["label_eligible"] is True and verdicts[k]["label_eligible"] is False)
         assert lost == ["BGC_002_NC_007194.1", "BGC_045_NC_007199.1", "BGC_047_NC_007200.1", "BGC_052_NC_007201.1"]
         assert all(verdicts[k]["label_failed"] == ["query_coverage_below_min"] for k in lost)
 
+    def test_on_the_core_extent_the_four_clear_hits_pass_and_all_14_are_eligible(self, af293_top_hits):
+        """T503, board decision 61 (option B): the same floor of 0.20 over the genes of the core extent keeps all the 14 the
+        R. edulis rule passes (and the borderline asperipin 2a) and loses none; the four the envelope dropped cover 3 of 8,
+        5 of 5, 5 of 19 and 6 of 17 genes of their core."""
+        card = _verdicts(af293_top_hits, LabelRule(3, True, 0.0, 0.50, "core"))
+        verdicts = _verdicts(af293_top_hits, CORE_RULE)
+        assert sum(1 for v in verdicts.values() if v["label_eligible"] is True) == 14
+        assert [k for k, v in verdicts.items() if v["label_eligible"] == BORDERLINE] == ["BGC_053_NC_007201.1"]
+        assert {k: v["label_eligible"] for k, v in verdicts.items()} == {k: v["label_eligible"] for k, v in card.items()}
+        recovered = {
+            "BGC_002_NC_007194.1": (3, 8, 3, 4), "BGC_045_NC_007199.1": (5, 5, 5, 5),
+            "BGC_047_NC_007200.1": (5, 19, 5, 6), "BGC_052_NC_007201.1": (6, 17, 6, 6),
+        }
+        for bgc_id, (hit_in_core, in_core, matched, total) in recovered.items():
+            v = verdicts[bgc_id]
+            assert (v["query_genes_hit_in_core"], v["query_genes_in_core"], v["ref_genes_matched"], v["ref_genes_total"]) == (hit_in_core, in_core, matched, total)
+            assert v["label_eligible"] is True and v["query_genes_in_bgc"] > in_core  # the envelope is the bigger denominator
+        # the 12 that fail do so for the reasons they failed for before: none of them on the query coverage alone
+        failed = [v for v in verdicts.values() if v["label_eligible"] is False]
+        assert len(failed) == 12 and not any(v["label_failed"] == ["query_coverage_below_min"] for v in failed)
+        assert all(v["query_coverage_basis"] == "core" for v in verdicts.values())
+
     def test_the_gliotoxin_bgcs_sesterfisherol_hit_is_not_eligible(self, af293_top_hits):
-        verdict = _verdicts(af293_top_hits, RULE)["BGC_044_NC_007199.1"]
+        verdict = _verdicts(af293_top_hits, CORE_RULE)["BGC_044_NC_007199.1"]
         assert verdict["accession"] == "BGC0002162.3" and verdict["similarity"] == 100  # KnownClusterBlast's "100 %"
         assert verdict["ref_genes_total"] == 2 and verdict["label_eligible"] is False
         assert "reference_below_min_genes" in verdict["label_failed"]

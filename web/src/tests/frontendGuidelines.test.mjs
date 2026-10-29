@@ -756,7 +756,7 @@ describe('The Chemical Classification and Bioactivity & Properties artifacts car
   });
 });
 
-describe('GCF network draws real BiG-SCAPE distances; one novelty definition (T64)', () => {
+describe('GCF network draws real BiG-SCAPE distances; a MIBiG hit is worded once, with no novelty claim (T64, T503)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const network = read('components/network/GcfNetworkGraph.tsx');
   const sources = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter(
@@ -781,27 +781,32 @@ describe('GCF network draws real BiG-SCAPE distances; one novelty definition (T6
     assert.deepStrictEqual(hits.map((f) => path.relative(webSrcDir, f)), []);
   });
 
-  it('counts and labels novelty only through utils/novelty', () => {
+  it('words a BGC\'s MIBiG hit only through utils/knownCluster and claims no novelty (T503, board decisions 56 and 61)', () => {
     for (const consumer of [
-      'components/dashboard/KpiBanner.tsx',
       'components/dashboard/TopHitsTable.tsx',
       'components/explorer/BgcDataGrid.tsx',
       'components/network/GcfNetworkGraph.tsx',
     ]) {
       const code = read(consumer);
-      assert.match(code, /from '\.\.\/\.\.\/utils\/novelty'/, `${consumer} must import utils/novelty`);
-      assert.doesNotMatch(code, /<=\s*15\b|similarity_to_mibig|\{bgc\.mibig_top_hit \?|!b\.mibig_top_hit/, `${consumer} has its own novelty rule`);
+      assert.match(code, /<KnownClusterCell /, `${consumer} must draw the hit through KnownClusterCell`);
+      assert.doesNotMatch(code, /<=\s*15\b|similarity_to_mibig|\{bgc\.mibig_top_hit \?|!b\.mibig_top_hit/, `${consumer} has its own rule for the hit`);
     }
-    const labelled = sources.filter((file) => fs.readFileSync(file, 'utf-8').includes("'Novel candidate'"));
-    assert.deepStrictEqual(labelled.map((f) => path.relative(webSrcDir, f)), ['utils/novelty.ts']);
+    assert.match(read('components/dashboard/KpiBanner.tsx'), /knownClusterCounts\(bgcs, mibigSearchContext\(report\)\)/);
+    // no source keeps the old novelty definition or its words: the rate, the label, the rule, the helper
+    const banned = /Novel candidate|% Novel|isNovelCandidate|NOVEL_CANDIDATE_LABEL|NOVELTY_RULE|noveltyIsComputable|noMibigHitWords|NoMibigHitCell|confirmed novel|novel pathway|from '[./]*utils\/novelty'/;
+    const found = sources.map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')]).filter(([, code]) => banned.test(code));
+    assert.deepStrictEqual(found.map(([name]) => name), [], 'a view still words a BGC with no hit as novel');
+    // "novel" appears only in the sentence that denies the claim, and in the words that say there is no such claim
+    for (const [name, code] of sources.map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')])) {
+      const cleaned = code.replace(/evidence of novelty|never an identification or a novelty claim|no novelty (?:claim|rate)|novelty claim|novelty rate|novelty/g, '');
+      assert.doesNotMatch(cleaned.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*(?:\/\/|\*).*$/gm, ''), /\bnovel\b/i, `${name} uses "novel" outside the sentence that denies it`);
+    }
   });
 
   it('shows a missing hit score as missing, never as 0%', () => {
-    for (const consumer of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
-      const code = read(consumer);
-      assert.doesNotMatch(code, /mibigHitScore\([^)]*\)\s*\?\?\s*0/, `${consumer} turns a missing score into 0`);
-      assert.match(code, /score not reported/);
-    }
+    const cell = read('components/common/KnownClusterCell.tsx');
+    assert.doesNotMatch(cell, /mibigHitScore\([^)]*\)\s*\?\?\s*0/, 'the cell turns a missing score into 0');
+    assert.match(cell, /score not reported/);
     assert.doesNotMatch(network, /mibigHitScore\([^)]*\)\s*\?\?\s*0/);
   });
 });
@@ -2165,7 +2170,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
 
   it('reads mibig_top_hit only through utils/funbgcs (mibigHitOf), never as a raw field of a view', () => {
     const offenders = sources
-      .filter((file) => !['utils/funbgcs.ts', 'utils/novelty.ts', 'types/bgc.ts'].includes(rel(file)))
+      .filter((file) => !['utils/funbgcs.ts', 'utils/knownCluster.ts', 'types/bgc.ts'].includes(rel(file)))
       // The card's own sentence about old reports names the field in a string, not a read of it.
       .filter((file) => /\.mibig_top_hit\b/.test(fs.readFileSync(file, 'utf-8')))
       .map(rel);
@@ -2222,24 +2227,24 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
     }
   });
 
-  it('shows the entry beside "Novel candidate" in the tables and the network panel', () => {
-    for (const consumer of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
-      const code = read(consumer);
-      assert.match(code, /funbgcsEntryOf\(bgc\)/, `${consumer} reads the entry through funbgcsEntryOf`);
-      assert.match(code, /\{funbgcs && <FunbgcsEntryChip view=\{funbgcs\} \/>\}/, `${consumer} shows the entry`);
-    }
+  it('shows the entry beside the status of the MIBiG hit in the tables and the network panel', () => {
+    const cell = read('components/common/KnownClusterCell.tsx');
+    assert.match(cell, /const funbgcs = funbgcsEntryOf\(bgc\);/, 'the cell reads the entry through funbgcsEntryOf');
+    assert.match(cell, /\{showFunbgcs && funbgcs && <FunbgcsEntryChip view=\{funbgcs\} \/>\}/, 'the cell shows the entry');
     const network = read('components/network/GcfNetworkGraph.tsx');
     assert.match(network, /funbgcs: funbgcsEntryOf\(b\)/);
     assert.match(network, /FunBGCs entry:/);
-    assert.match(network, />MIBiG hit:</, 'the network row is labelled a MIBiG hit');
+    assert.match(network, />MIBiG reference match:</, 'the network row is labelled the MIBiG reference match');
+    assert.match(network, /<KnownClusterCell bgc=\{drawerBgc\} report=\{report\} pointToPage=\{false\} showFunbgcs=\{false\} \/>/, 'the drawer has its own FunBGCs row');
     assert.match(read('context/BgcDataContext.tsx'), /mibigHitScore\(knownClusterHit\(b\)\)/, 'the score filter reads MIBiG hits only');
     assert.match(read('pages/VisualizerPage.tsx'), /highlight: knownClusterHit\(currentBgc\) !== null/);
   });
 
-  it('states the novelty rule without the FunBGCs entry, once', () => {
-    const novelty = read('utils/novelty.ts');
-    assert.match(novelty, /export const NOVELTY_RULE =\s*'No MIBiG reference-cluster hit \(mibig_top_hit is empty\); a FunBGCs entry does not count/);
-    assert.match(read('components/dashboard/KpiBanner.tsx'), /with no MIBiG hit/);
+  it('says a FunBGCs entry is not judged by the rule, and not "no reference match" (T503)', () => {
+    const reader = read('utils/knownCluster.ts');
+    assert.match(reader, /funbgcs_entry_only: 'FunBGCs entry only'/);
+    assert.match(reader, /which this rule does not judge: no known_cluster status is given/);
+    assert.match(read('components/dashboard/KpiBanner.tsx'), /knownCounts\.curated_match \+ knownCounts\.weak_similarity \+ knownCounts\.no_reference_match > 0/);
   });
 });
 
@@ -14218,7 +14223,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     assert.deepStrictEqual(heads, [
       'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
-      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Top MIBiG Hit', 'GCF ID', 'MIBiG reference family', 'Actions',
+      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'MIBiG reference match', 'GCF ID', 'MIBiG reference family', 'Actions',
     ]);
     for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
   });
@@ -14669,17 +14674,17 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     if (!/<MiningStatesPanel\s+report=\{report\}/.test(stripComments(sources['components/common/NoBgcNotice.tsx'] ?? ''))) found.push('components/common/NoBgcNotice.tsx: the notice of a dataset with no BGC names the tools that did not run');
     const kpi = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
     if (!/\.\.\.\(starfishRan\(captainRunState\)\s*\?\s*\[/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the candidate-captain tile is drawn only when starfish ran');
-    if (!/noveltyIsComputable\(report\)/.test(kpi) || !/value: noveltyComputable \? `\$\{noveltyRate\}% Novel` : '—'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: no novelty rate is computed from a MIBiG search that was skipped');
+    if (!/knownClusterCounts\(bgcs, mibigSearchContext\(report\)\)/.test(kpi) || !/value: statusRecorded \? `\$\{knownCounts\.curated_match\} of \$\{totalBgcs\} curated` : '—'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the MIBiG tile counts the recorded statuses and draws no count for a report that records none (no novelty rate)');
     if (!/cards\.length === 4 \? 'lg:grid-cols-4' : 'lg:grid-cols-3'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the grid follows the tiles drawn');
     const top = stripComments(sources['components/dashboard/TopHitsTable.tsx'] ?? '');
     if (!/const showCaptain = starfishRan\(starfishRunState\(report\)\);/.test(top) || (top.match(/\{showCaptain && /g) ?? []).length !== 2) found.push('components/dashboard/TopHitsTable.tsx: the captain column is drawn (head and cells) only when starfish ran');
-    if (!/<NoMibigHitCell report=\{report\} \/>/.test(top)) found.push('components/dashboard/TopHitsTable.tsx: a cluster with no hit says "Novel candidate" or that the search was skipped (<NoMibigHitCell/>)');
+    if (!/<KnownClusterCell bgc=\{bgc\} report=\{report\} \/>/.test(top)) found.push('components/dashboard/TopHitsTable.tsx: the MIBiG cell says the status of the hit, or what the search did for a cluster with no hit (<KnownClusterCell/>)');
     const grid = stripComments(sources['components/explorer/BgcDataGrid.tsx'] ?? '');
     for (const col of ['captain', 'qed', 'topBioactivity', 'gcf']) {
       if ((grid.match(new RegExp(`\\{columns\\.${col} && `, 'g')) ?? []).length !== 2) found.push(`components/explorer/BgcDataGrid.tsx: the ${col} column is drawn (head and cells) only when its tool gave a value`);
     }
     if (!/<ExplorerStatesNote report=\{report\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: the columns it does not draw are said above the table (<ExplorerStatesNote/>)');
-    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<NoMibigHitCell report=\{report\} \/>/.test(grid) || !/<NoQedCell bgc=\{bgc\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
+    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<KnownClusterCell bgc=\{bgc\} report=\{report\} \/>/.test(grid) || !/<NoQedCell bgc=\{bgc\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
     if (/>—<|>-<\/span>/.test(grid.slice(grid.indexOf('{columns.qed && ('), grid.indexOf('{/* Coordinates & Length */}')))) found.push('components/explorer/BgcDataGrid.tsx: no bare dash stands for ADMET-AI or the scores');
     const filters = stripComments(sources['components/explorer/FacetedFilters.tsx'] ?? '');
     if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores \? \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
@@ -14698,7 +14703,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     if (!/\{captainRunState === 'captains' && \(\s*<div className="mt-3">\s*<ElementNotComputed/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: the note about Track 2 is drawn only with Track 2');
     const network = stripComments(sources['components/network/GcfNetworkGraph.tsx'] ?? '');
     if (/allNodes\.length === 0 \?/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the canvas has no second, empty branch');
-    if (!/<NoMibigHitCell report=\{report\} pointToPage=\{false\} \/>/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the drawer says what the MIBiG search did');
+    if (!/<KnownClusterCell bgc=\{drawerBgc\} report=\{report\} pointToPage=\{false\} showFunbgcs=\{false\} \/>/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the drawer says what the MIBiG search did');
     if (!/data-testid="gcf-no-match"/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: a filter that excludes every node says so on the canvas');
     const states = stripComments(sources['utils/toolStates.ts'] ?? '');
     if (!/export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it\.';/.test(states)) found.push('utils/toolStates.ts: a tool the report cannot be known to have been asked for is "not in this report", never "not run"');
@@ -14760,9 +14765,9 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('pages/DashboardPage.tsx', '{showMobilome && (', '{(true) && ('), 'only when starfish gave captains');
     catches(mutated('components/common/NoBgcNotice.tsx', '<MiningStatesPanel\n        report={report}', '<span\n        data-report={report}'), 'names the tools that did not run');
     catches(mutated('components/dashboard/KpiBanner.tsx', '...(starfishRan(captainRunState)', '...(true'), 'only when starfish ran');
-    catches(mutated('components/dashboard/KpiBanner.tsx', "value: noveltyComputable ? `${noveltyRate}% Novel` : '—'", 'value: `${noveltyRate}% Novel`'), 'novelty rate');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—'", 'value: `${knownCounts.curated_match} of ${totalBgcs} curated`'), 'draws no count for a report that records none');
     catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}', '<th scope="col" className="pb-3">Nearest candidate captain</th>'), 'only when starfish ran');
-    catches(mutated('components/dashboard/TopHitsTable.tsx', '<NoMibigHitCell report={report} />', '<span className="italic">Novel candidate</span>'), 'Novel candidate');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span className="italic">Novel candidate</span>'), 'what the search did');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}', '<th scope="col" className="py-3.5">GCF ID</th>'), 'the gcf column');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}', '<th scope="col" className="py-3.5">Top Bioactivity</th>'), 'the topBioactivity column');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<ExplorerStatesNote report={report} />', ''), 'said above the table');
@@ -14775,10 +14780,10 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('components/inspector/SyntenyTab.tsx', 'No MIBiG Homolog Recorded', 'No MIBiG reference cluster passed the DIAMOND search for this locus'), 'empty state of its own');
     catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', "const captainTrack = captainRunState === 'captains';", 'const captainTrack = true;'), 'Track 2 is drawn only when starfish gave captains');
     catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', '{bgc.genes.length > 0 && (', '{(true) && ('), 'no mini-map');
-    catches(mutated('components/network/GcfNetworkGraph.tsx', '<NoMibigHitCell report={report} pointToPage={false} />', '<span>Novel candidate</span>'), 'what the MIBiG search did');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', '<KnownClusterCell bgc={drawerBgc} report={report} pointToPage={false} showFunbgcs={false} />', '<span>Novel candidate</span>'), 'what the MIBiG search did');
     catches(mutated('components/network/GcfNetworkGraph.tsx', 'data-testid="gcf-no-match"', 'data-testid="x"'), 'excludes every node');
     // a view that reads a run record, or infers "not run" from the tools detected
-    catches(mutated('components/dashboard/KpiBanner.tsx', 'const noveltyComputable = noveltyIsComputable(report);', 'const noveltyComputable = report.metadata?.mibig_blast?.status !== \'skipped\';'), 'reads a run record');
+    catches(mutated('components/dashboard/KpiBanner.tsx', 'const knownCounts = knownClusterCounts(bgcs, mibigSearchContext(report));', 'const knownCounts = knownClusterCounts(bgcs, { search: report.metadata?.mibig_blast?.status === \'skipped\' ? \'skipped\' : \'completed\', reason: null, release: null });'), 'reads a run record');
     catches(mutated('components/dashboard/MobilomeRadar.tsx', 'const runState = starfishRunState(report);', "const runState = (report.tools_detected ?? []).includes('starfish') ? starfishRunState(report) : 'not_in_report';"), 'reads tools_detected');
     catches(mutated('utils/toolStates.ts', "export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it.';", "export const MINING_NOT_IN_REPORT_TEXT = 'The tool was not run.';"), 'never "not run"');
   });
@@ -15555,5 +15560,78 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
     caught(drop(NOTE, 'font-sans text-xs font-normal text-slate-700 dark:text-slate-300', 'font-sans text-xs font-normal text-slate-500 dark:text-slate-300'), 'under 4.5:1 on white');
     caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
     caught(drop(GRID, '<SplitFromTag bgc={bgc} />', '<SplitFromTag bgc={bgc} /><SplitFromTag bgc={bgc} />'), 'exactly one tag per row');
+  });
+});
+
+describe('A MIBiG hit is read and worded in one place, shows what it names only when the rule lets it, and no view claims novelty (T503, board decisions 56 and 61)', () => {
+  // The consolidation judges each MIBiG hit against the genes of its BGC's core extent (`consolidation/mibig_label.py`) and records `label_eligible` and
+  // `known_cluster` on it. `utils/knownCluster.ts` is the ONE reader of that verdict (`knownCluster.test.mjs` runs it over real Af293 records, with
+  // mutants); `components/common/KnownClusterCell.tsx` draws its view for the dashboard's table, the BGC Explorer and the network's drawer, and the
+  // synteny tab draws it beside its figure. A hit that may not name the BGC is shown by its accession as evidence, never by its compound, with no
+  // similarity bar; a BGC with no hit is "no reference match" only when the report records that the search ran; there is no novelty rate.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const READER = 'utils/knownCluster.ts';
+  const FIELDS =
+    /\.(?:label_eligible|label_reason|label_failed|label_flags|label_detail|known_cluster|query_genes_in_bgc|query_genes_hit|query_genes_in_core|query_genes_hit_in_core|query_gene_coverage_core|query_coverage_basis|similarity_one_to_one|ref_genes_total|ref_genes_matched|core_gene_hit)\b/;
+
+  const sourcesNow = () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !path.relative(webSrcDir, file).startsWith('tests'));
+    return Object.fromEntries(files.map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')]));
+  };
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, code] of Object.entries(sources)) {
+      if (file === READER || file === 'types/bgc.ts') continue;
+      const body = stripComments(code);
+      if (FIELDS.test(body)) found.push(`${file}: reads a field of a MIBiG hit's verdict: only ${READER} does`);
+      if (/\bmibig_analogue\b/.test(body) && !file.startsWith('utils/annotationRecord')) found.push(`${file}: reads BGC Annotate's mibig_analogue: not before a view needs it, through utils/annotationRecord.ts`);
+    }
+    const cell = stripComments(sources['components/common/KnownClusterCell.tsx'] ?? '');
+    if (!/\{hit !== null &&\s*\(view\.mayName \? \(/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the hit is drawn as a name (compound, similarity bar) only when view.mayName');
+    const weak = cell.slice(cell.indexOf(') : ('), cell.indexOf('{showFunbgcs && funbgcs'));
+    if (/h-2 rounded-full|style=\{\{ width/.test(weak) || /view\.compound/.test(weak)) found.push('components/common/KnownClusterCell.tsx: a hit that may not name the BGC shows no similarity bar and no compound');
+    if (!/Evidence only: /.test(cell) || !/\{view\.cause && /.test(cell)) found.push('components/common/KnownClusterCell.tsx: a weak hit is said to be evidence only, and a BGC with no assessed hit says why');
+    if (!/data-status=\{view\.status\}/.test(cell) || !/\{view\.word\}/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the status is written as a word, with its status as data');
+    if (/\bhit\??\.(?:compound|description)\b/.test(cell)) found.push('components/common/KnownClusterCell.tsx: the compound is the view\'s, given only to a hit that may name the BGC');
+    const synteny = stripComments(sources['components/inspector/SyntenyTab.tsx'] ?? '');
+    if (!/MIBiG Synteny: \{known\.compound \?\? hit\.accession\}/.test(synteny) || !/\{known\.mayName && <p [^>]*>\{hit\.description\}<\/p>\}/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the heading and the description name the compound only when the hit may name the BGC');
+    if (!/\{hitScore !== null && known\.mayName && \(/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the similarity pill is drawn only for a hit that may name the BGC');
+    if (!/<KnownClusterChip view=\{known\} \/>/.test(synteny) || !/<KnownClusterNote view=\{known\} \/>/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the status of the hit and the checks it met are drawn beside the figure');
+    const tile = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
+    if (!/label: 'MIBiG Matches & GCFs'/.test(tile) || !/KNOWN_CLUSTER_NOTE/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile counts the statuses and says absence of a match is not evidence of novelty');
+    const reader = stripComments(sources[READER] ?? '');
+    if (/\bNovel\b|novel candidate/i.test(reader.replace(/not evidence of novelty|novelty claim|novelty/g, ''))) found.push(`${READER}: calls a BGC novel`);
+    if (!/const mayName = status === 'curated_match';/.test(reader) || !/compound: mayName \?/.test(reader)) found.push(`${READER}: only a curated match gives a compound`);
+    if (!/if \(context\.search === 'skipped'\)/.test(reader) || !/if \(context\.search === 'unrecorded'\)/.test(reader)) found.push(`${READER}: a BGC with no hit is "no reference match" only when the report records a search that ran`);
+    return found;
+  }
+
+  it('is clean on the sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('components/common/KnownClusterCell.tsx', '{view.status === \'weak_similarity\' ? \'Evidence only: \' : \'Hit: \'}', '{\'Hit: \'}'), 'evidence only');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{hit !== null &&\n        (view.mayName ? (', '{hit !== null &&\n        (true ? ('), 'only when view.mayName');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{view.accession}\n            {view.score !== null', '{view.compound}{view.accession}\n            {view.score !== null'), 'no similarity bar and no compound');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{view.cause && ', '{false && '), 'says why');
+    catches(mutated('components/common/KnownClusterCell.tsx', '{view.word}', '{view.status}'), 'written as a word');
+    catches(mutated('components/common/KnownClusterCell.tsx', 'const hit = view.hit;', 'const hit = view.hit; const name = hit?.compound;'), 'the compound is the view');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.mibig_top_hit?.label_eligible ? \'known\' : \'novel\'}</span>'), 'reads a field of a MIBiG hit');
+    catches(mutated('components/inspector/SyntenyTab.tsx', 'MIBiG Synteny: {known.compound ?? hit.accession}', 'MIBiG Synteny: {hit.compound || hit.accession}'), 'only when the hit may name the BGC');
+    catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />', ''), 'beside the figure');
+    catches(mutated('components/inspector/SyntenyTab.tsx', '{hitScore !== null && known.mayName && (', '{hitScore !== null && ('), 'similarity pill');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'MIBiG Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'not evidence of novelty');
+    catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');
+    catches(mutated('utils/knownCluster.ts', 'const mayName = status === \'curated_match\';', 'const mayName = status !== \'not_recorded\';'), 'only a curated match gives a compound');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads a field of a MIBiG hit');
   });
 });
