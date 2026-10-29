@@ -1,6 +1,6 @@
 # T475 · Gene product in Step 2: an informative input product is kept, FunSuite names only the rest, in every export
 
-**Status:** done (t475-gene-product-input-preserved, this commit; unit tier 7,254 passed in three groups (126 deselected: integration and T483's pin that the base already fails), ruff 0, web 1,863 passed / 18 skipped, web build ok; Af293 base-vs-branch A/B on the real cached tree: 795 of 1,066 genes keep their input product byte for byte, 271 `uncharacterized protein` become `hypothetical protein`, nothing else in any gene or BGC summary moves; the web display is card T509, T476 fills the predicted names; the six proposed equivalent names await the user)
+**Status:** done (t475-gene-product-input-preserved, this commit; unit tier 7,254 passed in three groups (126 deselected: integration and T483's pin that the base already fails), ruff 0, web 1,863 passed / 18 skipped, web build ok; Af293 base-vs-branch A/B on the real cached tree: 795 of 1,066 genes keep their input product byte for byte, 271 `uncharacterized protein` become `hypothetical protein`, nothing else in any gene or BGC summary moves; the web display is card T509, T476 fills the predicted names; the six proposed equivalent names were decided by the user on 2026-10-29, board decision 61, card T523: `curation_status: decided`, file version 1.1.0)
 
 **Feature:** BGC Annotate · data model and exports · annotation pack 2026-10-28, lane Naming, position 1
 
@@ -134,3 +134,10 @@ evidence_ids, rule_version, inferences)`; nothing else is needed for the five pr
 extends that check; the policies version it bumps is the next free one after this card's 1.17.0. The new spec section is §29, not §25 (T476's file says §25).
 
 **Not done, and why.** The web does not show the new fields (the card puts it outside the pack): card T509. The list's six proposed equivalents await the user. The per-gene `/inference` strings are validated for form only (T476 builds them from evidence).
+
+**Decided (the user, 2026-10-29; board decision 61; applied by card T523).** The user confirmed the six equivalent names the card proposed
+(option A): `conserved hypothetical protein`, `putative uncharacterized protein`, `uncharacterised protein`, `predicted protein`, `unnamed
+protein product` and `protein of unknown function` are decided with the two of decision 58 U3. `resources/naming/uninformative_products.yaml`
+is version 1.1.0 with `curation_status: decided`, the eight names under `names.decided` and `names.proposed: []`; the loader
+(`naming.parse_uninformative_products`) accepts `decided` or `proposed` and requires `decided` exactly when no name is proposed. No product
+moves on Af293 (the six match none of its 271 uninformative products); `reconciliation_version` moves because the list's sha256 is part of it.

@@ -1053,6 +1053,15 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary GeneAnnotation ${field} must name ${word}`);
     }
 
+    // T501: `tm_count` is an integer or null in the three places, null is "not assessed" (never zero helices) where the dictionary documents it, and the
+    // flag that says why a protein has none is in the models' Literal, the TypeScript union and the dictionary's row of the field
+    assert.match(models, /tm_count: int \| None = Field\(default=None, ge=0\)/, 'models.py tm_count is an integer or None');
+    assert.match(types, /tm_count: number \| null;/, 'bgc.ts tm_count is a number or null');
+    const tmRow = geneSection.split('\n').find((line) => line.startsWith('| `tm_count` |'));
+    assert.ok(tmRow, 'data dictionary GeneAnnotation must document tm_count');
+    assert.ok(/NOT ASSESSED, never zero/.test(tmRow) && tmRow.includes('`tm_topology_not_assessed`'), 'the dictionary says a null tm_count is not assessed and names its flag');
+    assert.ok(pyLiteral('AnnotationFlagName').includes('tm_topology_not_assessed') && tsUnion('AnnotationFlagName').includes('tm_topology_not_assessed'));
+
     // The dictionary's §8 lists every term of the file: the feature types (each in a row of its own), the annotators,
     // the roles, the flags, the integrity values and each evidence class with its ECO id.
     const vocabulary = dictionary.slice(dictionary.indexOf('### J. Vocabulary: `annotation_vocab.yaml`'));
@@ -2610,6 +2619,10 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
       assert.ok(dictionary.includes(`\`${name}\``), `the dictionary must name ${name}`);
     }
+    // T523 (decision 61): the floor on matched genes is a TOOL_DEFAULTS number, named in the dictionary with the card that decided it
+    assert.match(defaults, /"mibig_entry_min_matched_genes": 2,/, 'TOOL_DEFAULTS must hold mibig_entry_min_matched_genes 2');
+    assert.ok(dictionary.includes('`mibig_entry_min_matched_genes`'), 'the dictionary must name mibig_entry_min_matched_genes');
+    assert.match(dictionarySection(dictionary, 'mibig_entry_similarity'), /mibig_entry_min_matched_genes/, 'section 8.J1 must say the floor');
     assert.match(vocab, /\n {2}mibig_entry_similarity:\n {4}scope: \[bgc\]\n[^\n]*\n {4}emitters:\n {6}- \{card: T270, annotator: reference_homology, evidence_class: sequence_similarity\}/);
     // the export columns of the annotated BGC table are the ones the dictionary names
     const fields = models.slice(models.indexOf('BGC_ANNOTATION_EXPORT_FIELDS = ('), models.indexOf('def ec_support_words'));

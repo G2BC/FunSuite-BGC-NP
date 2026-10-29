@@ -6,6 +6,8 @@ import {
   geneAbsenceNote,
   geneAnnotation,
   geneColumns,
+  geneProduct,
+  TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
   type GeneColumnState,
   type GeneSummaryView,
@@ -260,6 +262,9 @@ export const GeneRoleTable: React.FC<{
                               {view.gene.tmCount.value} TM {view.gene.tmCount.value === 1 ? 'segment' : 'segments'}
                             </div>
                           )}
+                          {view.gene.tmCount.state === 'not_assessed' && view.gene.tmCount.flagged && (
+                            <div className="text-caption text-slate-600 dark:text-slate-400">{TM_NOT_ASSESSED_CAPTION}</div>
+                          )}
                         </td>
                       )}
                       {columns.secretion.shown && (
@@ -302,6 +307,7 @@ export const GeneRoleTable: React.FC<{
           id={drawerId}
           gene={openView.gene}
           name={openGene.gene_name ?? null}
+          productView={geneProduct(openGene)}
           evidence={evidence}
           states={states}
           secretion={secretion}

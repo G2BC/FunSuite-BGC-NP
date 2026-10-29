@@ -360,6 +360,7 @@ class TestTheList:
             "p450_reference_min_coverage": 0.80,
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
+            "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],  # T487
             "hitec_min_probability": 0.4,  # T471, decision 58
             "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
             "ec_consensus_min_families": 2,
@@ -388,6 +389,7 @@ class TestTheList:
             "mibig_label_min_query_coverage": 0.20,
             "mibig_label_min_similarity_one_to_one": 0.50,
             "mibig_entry_min_identity": 0.30,  # T480 (annotation pack, decision 58)
+            "mibig_entry_min_matched_genes": 2,  # T523 (decision 61)
             "mibig_entry_min_query_coverage": 0.25,
             "mibig_entry_query_coverage_basis": "envelope",
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
@@ -958,6 +960,7 @@ def _install(root: Path, monkeypatch: pytest.MonkeyPatch, *, sequences: dict[str
     """A synthetic installation of the database: the manifest, a FASTA of ``sequences`` (default: made-up sequences
     whose keys are written into a patched list) and a stand-in .dmnd file."""
     monkeypatch.setenv("FUNSUITE_TF_KNOWN_REGULATORS_DIR", str(root))
+    monkeypatch.setattr(known, "diamond_version", lambda limit: "2.2.8")  # T487: the pre-flight probes the runtime's version
     root.mkdir(parents=True, exist_ok=True)
     regulators = known.load_known_regulators()
     sequences = sequences or {r.accession: f"M{'A' * (10 + i)}K" for i, r in enumerate(regulators)}
@@ -991,6 +994,20 @@ class TestTheDatabase:
         _install(tmp_path / "db", monkeypatch)
         health = known.check_tf_known_regulators_health()
         assert health["ready"] is True and health["errors"] == [] and health["entries"] == 60
+
+    def test_a_runtime_diamond_other_than_the_one_that_built_the_database_is_refused(self, tmp_path, monkeypatch):
+        """T487 (row A17): the manifest's ``diamond_version`` must be the version the runtime prints."""
+        monkeypatch.setattr(known, "diamond_problem", lambda: None)
+        _install(tmp_path / "db", monkeypatch)
+        monkeypatch.setattr(known, "diamond_version", lambda limit: "2.2.9")
+        health = known.check_tf_known_regulators_health()
+        error = next(e for e in health["errors"] if "DIAMOND" in e)
+        assert not health["ready"] and "built with DIAMOND 2.2.8" in error and "is 2.2.9" in error
+        assert "funsuite setup --tools tf_known_regulators" in error
+        monkeypatch.setattr(known, "diamond_version", lambda limit: "2.2.8")
+        path = tmp_path / "db" / known.MANIFEST_FILE
+        path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "diamond_version"}))
+        assert "record no DIAMOND version" in " ".join(known.check_tf_known_regulators_health()["errors"])
 
     def test_a_changed_file_or_another_list_is_refused(self, tmp_path, monkeypatch):
         monkeypatch.setattr(known, "diamond_problem", lambda: None)

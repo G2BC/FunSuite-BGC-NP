@@ -2204,6 +2204,18 @@ def test_a_missing_or_truncated_topology_is_named_and_the_longest_protein_is_jud
     assert interproscan.check_deeptmhmm2_topologies({}, {})["longest"] is None
 
 
+def test_the_check_lists_every_failing_protein_when_asked_and_a_run_record_lists_200_at_most() -> None:
+    """T501: the record of one run lists at most 200 proteins, the run of the scope asks for all of them (``listed=None``)."""
+    expected = {f"{index:032X}": (100 + index, [f"G{index}"]) for index in range(250)}
+    gone = interproscan.check_deeptmhmm2_topologies(expected, {})
+    assert gone["not_full_length_total"] == 250 and len(gone["not_full_length"]) == 200
+    assert gone["not_full_length"][0]["length"] == 349  # longest first
+    everything = interproscan.check_deeptmhmm2_topologies(expected, {}, listed=None)
+    assert everything["not_full_length_total"] == 250 and len(everything["not_full_length"]) == 250
+    assert everything["not_full_length"][:200] == gone["not_full_length"]
+    assert len(interproscan.check_deeptmhmm2_topologies(expected, {}, listed=3)["not_full_length"]) == 3
+
+
 def test_the_raw_predictions_are_read_from_the_work_directory(tmp_path: Path) -> None:
     work = tmp_path / "work"
     for task, content in (

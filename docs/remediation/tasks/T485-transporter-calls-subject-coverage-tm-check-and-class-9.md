@@ -1,6 +1,6 @@
 # T485 · Transporter calls: a subject-coverage floor, a capped call when no TM source ran, and TC class 9 as putative
 
-**Status:** done (t485-transporter-calls-coverage-tm-class9, this commit; unit tier, ruff, web tests and build green; Af293 A/B run on the cached tree; acceptance 1 NOT met by the card's floor of 0.40, see Outcome; no web render)
+**Status:** done (t485-transporter-calls-coverage-tm-class9, this commit; unit tier, ruff, web tests and build green; Af293 A/B run on the cached tree; acceptance 1 NOT met by the card's floor of 0.40, see Outcome, which the user accepted on 2026-10-29: 0.40 stays, provisional until T282 calibrates it, board decision 61, card T523; no web render)
 
 **Feature:** BGC Annotate · `tcdb` (T274), reconciliation P7 · annotation pack 2026-10-28, lane Families, position 2
 
@@ -80,3 +80,6 @@ Built on `round14-tip`; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0 (the
 - Acceptance 2: the 12 Af293 class 9 genes called `transport` are now `tcdb_putative_transport_system`: 3 reach a TC subfamily and stay E3 `transport`, 9 are `unknown_conserved` (the gene level stays E3 on their other rows; the class and role are what the cap lowers). Af293 A/B (1,066 genes): `transport` 106 to 97, six genes lose their only TC row to the floor, four P7 conflicts and one P17 conflict go; with no TM source 150 genes are flagged `tm_unchecked` and 35 change. Details in `docs/bgc_annotate.md` §21 item 10.
 - Not done: no web render of the new flag (a name in a list and a class label; `npm test` 1863 passed, build green).
 
+**Decided (the user, 2026-10-29; board decision 61; applied by card T523).** `tcdb_family_min_t_coverage` stays **0.40** (option A), decided by
+the user as **provisional until T282 calibrates it**. `AFUA_6G09760` therefore keeps its `2.A.57` row and acceptance 1 stays unmet by his
+decision. The user also gave a new transporter rule; it is card T522's, and P7 was not touched by this record.

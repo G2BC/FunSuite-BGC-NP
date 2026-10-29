@@ -31,6 +31,9 @@ const policiesText = read('src', 'funsuite_bgc_np', 'resources', 'annotation_pol
 const spec = read('docs', 'bgc_annotate.md');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'annotationRecord.records.json'), 'utf-8'));
 const GENE_FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'annotationGeneEvidence.records.json'), 'utf-8'));
+const PRODUCT_FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'geneProduct.records.json'), 'utf-8'));
+const modelsText = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
+const dictionaryText = read('docs', 'data_dictionary.md');
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const bgcOf = (id) => {
   const bgc = FIXTURE.bgcs.find((b) => b.consolidated_id === id);
@@ -496,7 +499,11 @@ const EDGES = [
     gene.annotation.localization = null;
     gene.annotation.tm_count = null;
     let g = m.geneAnnotation(gene, bgc).gene;
-    assert.deepStrictEqual([g.integrity, g.localization, g.tmCount], [{ state: 'none' }, { state: 'none' }, { state: 'none' }]);
+    // T501: a null transmembrane count is "not assessed" (never 0 helices); nothing flags it here, so the words are the fixed sentence
+    assert.deepStrictEqual(
+      [g.integrity, g.localization, g.tmCount],
+      [{ state: 'none' }, { state: 'none' }, { state: 'not_assessed', flagged: false, words: m.TM_NOT_ASSESSED_WORDS }],
+    );
     gene.annotation.tools_run = gene.annotation.tools_run.filter((name) => !['catalytic_integrity', 'localization'].includes(name));
     g = m.geneAnnotation(gene, bgc).gene;
     assert.deepStrictEqual(g.integrity, { state: 'not_run', annotator: 'catalytic_integrity' });
@@ -504,6 +511,30 @@ const EDGES = [
     assert.deepStrictEqual(g.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.notSearched, ['catalytic_integrity', 'localization']);
     assert.deepStrictEqual(g.notRun, ['kofamscan', 'cupp', 'ec_predictor_hitec']);
+  }],
+  ['a transmembrane count is a number (zero included), "not assessed" when null, and the flag\'s recorded reason says why (T501)', (m) => {
+    // BGC_002's first gene, DERIVED: the real records hold no gene DeepTMHMM2 gave no full-length topology (Af293 has none), so the count and flag are set on it
+    const bgc = bgcOf('BGC_002_NC_007199.1');
+    const gene = bgc.genes[0];
+    gene.annotation.tm_count = 0;
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'value', value: 0 }, 'zero helices is a count');
+    gene.annotation.tm_count = null;
+    const plain = m.geneAnnotation(gene, bgc).gene.tmCount;
+    assert.deepStrictEqual(plain, { state: 'not_assessed', flagged: false, words: m.TM_NOT_ASSESSED_WORDS });
+    assert.strictEqual(m.TM_NOT_ASSESSED_WORDS, 'Not assessed: no transmembrane count is recorded for this protein.');
+    const reason = 'DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it) and no other transmembrane source answered, so its transmembrane segments are not assessed (P7)';
+    gene.annotation.flags = [{ flag: 'tm_topology_not_assessed', reason, evidence_ids: [] }];
+    const flagged = m.geneAnnotation(gene, bgc).gene;
+    assert.deepStrictEqual(flagged.tmCount, { state: 'not_assessed', flagged: true, words: `${m.TM_NOT_ASSESSED_LEAD} ${reason}` });
+    assert.strictEqual(m.TM_NOT_ASSESSED_LEAD, 'Not assessed:');
+    assert.deepStrictEqual([flagged.flags[0].flag, flagged.flags[0].setBy, flagged.flags[0].reason], ['tm_topology_not_assessed', 'P7', reason]);
+    // the flag without a reason keeps the fixed words; a gene localization did not search is "not run", flag or no flag
+    gene.annotation.flags = [{ flag: 'tm_topology_not_assessed', reason: null, evidence_ids: [] }];
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_assessed', flagged: true, words: m.TM_NOT_ASSESSED_WORDS });
+    gene.annotation.tools_run = gene.annotation.tools_run.filter((name) => name !== 'localization');
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_run', annotator: 'localization' });
+    assert.strictEqual(m.TM_NOT_ASSESSED_CAPTION, 'TM segments: not assessed');
+    assert.ok(m.TM_NOT_ASSESSED_UNRECORDED_WORDS.startsWith('Not assessed: '));
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
@@ -1136,7 +1167,231 @@ const LOCALIZATION = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION];
+// ---------------------------------------------------------------------------------------------------------------------
+// A gene's product, where it comes from and the name FunSuite predicts beside it (T509; T475, T476, decision 58 U3)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The real gene of the product fixture (Af293, `geneProduct.records.json`), a fresh copy. */
+const productGene = (tag) => {
+  const record = PRODUCT_FIXTURE.genes.find((r) => r.gene.locus_tag === tag);
+  assert.ok(record, `the product fixture holds ${tag}`);
+  return clone(record.gene);
+};
+/** A gene as a dataset written by main holds it, with the summary's product fields given (the summary's other fields are not read). */
+const productOf = (m, fields, input = 'uncharacterized protein') => m.geneProduct({ product: input, annotation: { locus_tag: 'G1', ...fields } });
+const NO_PRODUCT_WORDS = 'No product recorded';
+
+const PRODUCT_MIRRORS = [
+  ['the product sources are models.py\'s: the input\'s product, FunSuite\'s prefix and the placeholder\'s source', (m) => {
+    const constant = (name) => modelsText.match(new RegExp(`^${name} = "([^"]+)"$`, 'm'))?.[1];
+    assert.strictEqual(m.PRODUCT_SOURCE_INPUT, constant('PRODUCT_SOURCE_INPUT'));
+    assert.strictEqual(m.PRODUCT_SOURCE_NONE, constant('PRODUCT_SOURCE_NONE'));
+    assert.strictEqual(m.PRODUCT_SOURCE_FUNSUITE_PREFIX, constant('PRODUCT_SOURCE_FUNSUITE_PREFIX'));
+    // and the dictionary says the three the same way (§8.B)
+    const row = dictionaryText.split('\n').find((line) => line.startsWith('| `product_source` | `string \\| null` | No | T475:'));
+    assert.ok(row, 'the dictionary describes product_source');
+    for (const value of [m.PRODUCT_SOURCE_INPUT, `${m.PRODUCT_SOURCE_FUNSUITE_PREFIX}<rule>`, m.PRODUCT_SOURCE_NONE]) assert.ok(row.includes(`\`${value}\``), `${value} is in the dictionary's row`);
+    // the placeholder of a gene with source none is FunSuite's word; the real records of the fixture hold exactly models.py's
+    const placeholder = constant('NO_NAME_PRODUCT');
+    assert.ok(placeholder, 'models.py defines NO_NAME_PRODUCT');
+    const none = PRODUCT_FIXTURE.genes.filter((r) => r.gene.annotation.product_source === m.PRODUCT_SOURCE_NONE);
+    assert.ok(none.length >= 2, 'the fixture holds genes no rung names');
+    for (const r of none) assert.strictEqual(r.gene.annotation.product, placeholder, `${r.gene.locus_tag}: the product of a gene no rung names`);
+  }],
+  ['the rungs of the naming ladder and their labels are policy P18\'s, in its order', (m) => {
+    const p18 = policiesText.slice(policiesText.indexOf('\n  P18:'));
+    const rungs = [...p18.slice(p18.indexOf('    rungs:\n'), p18.indexOf('    # The INSDC /inference')).matchAll(/^ {6}- \{id: (\w+), label: ([^}]+)\}$/gm)].map((x) => [x[1], x[2].trim()]);
+    assert.strictEqual(rungs.length, 6, 'P18 lists six rungs (N7 is no name)');
+    assert.deepStrictEqual(Object.entries(m.PRODUCT_RUNG_LABELS), rungs);
+    // the spec names the same rungs in §29
+    for (const [id] of rungs) assert.ok(spec.includes(id), `the spec names ${id}`);
+  }],
+  ['the product sentences say what the spec and the dictionary say', (m) => {
+    assert.ok(m.PRODUCT_INPUT_WORDS.startsWith('Kept from the input annotation, unchanged'));
+    assert.ok(m.PRODUCT_INPUT_WORDS.includes('identity label, never evidence (decisions 34 and 38)'));
+    assert.ok(m.PRODUCT_NONE_WORDS.includes("FunSuite's word, not the input file's"));
+    assert.ok(m.PRODUCT_NONE_WORDS.includes('policy P18'));
+    assert.ok(spec.includes('## 29. Product names') && spec.includes('keeps its original product and gene name'));
+    assert.strictEqual(m.productNotKeptWords('uncharacterized protein'), 'The input file\'s label, “uncharacterized protein”, was not kept: the naming rule keeps only an informative input product (spec section 29).');
+    assert.strictEqual(m.PRODUCT_INPUT_NO_LABEL, 'The input file gave no product label for this gene.');
+    assert.strictEqual(m.PREDICTED_NONE_WORDS, 'FunSuite predicts no name for this gene: no rung of the naming rule (policy P18) names it.');
+    assert.ok(m.PREDICTED_BESIDE_WORDS.includes('a prediction'));
+    assert.deepStrictEqual({ ...m.PRODUCT_SOURCE_SHORT }, { input_annotation: 'Input annotation', funsuite: 'Named by FunSuite', none: 'No name found' });
+  }],
+];
+
+// What each real gene's product says, written by hand from the records: [locus tag, kind, name, source short, relation of the predicted name, input words]
+const PRODUCT_TABLE = [
+  ['AFUA_1G00920', 'input_annotation', 'HNH endonuclease signature motif containing protein', 'Input annotation', 'beside_input', null],
+  ['AFUA_1G00970', 'input_annotation', 'putative MFS monocarboxylate transporter', 'Input annotation', 'beside_input', null],
+  ['AFUA_1G00990', 'input_annotation', 'SDR family oxidoreductase', 'Input annotation', 'same_as_input', null],
+  ['AFUA_1G01010', 'input_annotation', 'polyketide synthase fgnA', 'Input annotation', 'beside_input', null],
+  ['AFUA_1G01100', 'input_annotation', 'putative transcription factor', 'Input annotation', null, null],
+  ['AFUA_1G00960', 'funsuite', 'reverse transcriptase domain-containing protein', 'Named by FunSuite: InterPro entry name', 'is_product', 'uncharacterized protein'],
+  ['AFUA_1G10380', 'funsuite', 'nonribosomal peptide synthetase', 'Named by FunSuite: core-enzyme architecture name', 'is_product', 'uncharacterized protein'],
+  ['AFUA_1G10170', 'funsuite', '2OG-Fe(II) oxygenase family protein', 'Named by FunSuite: curated family name', 'is_product', 'uncharacterized protein'],
+  ['AFUA_1G10440', 'funsuite', 'pumilio homology domain family member 6', 'Named by FunSuite: corroborated KEGG ortholog definition', 'is_product', 'uncharacterized protein'],
+  ['AFUA_6G00310', 'funsuite', 'carboxypeptidase D', 'Named by FunSuite: ENZYME accepted name of the consensus EC', 'is_product', 'uncharacterized protein'],
+  ['AFUA_1G00890', 'none', 'hypothetical protein', 'No name found', null, 'uncharacterized protein'],
+  ['AFUA_6G03420', 'none', 'hypothetical protein', 'No name found', null, 'uncharacterized protein'],
+];
+
+const PRODUCT_REAL = [
+  ['every real gene\'s product is the summary\'s, its source in words, and the prediction beside an input-kept one', (m) => {
+    assert.strictEqual(PRODUCT_TABLE.length, PRODUCT_FIXTURE.genes.length, 'the table covers the fixture');
+    for (const [tag, kind, name, short, relation, inputWords] of PRODUCT_TABLE) {
+      const gene = productGene(tag);
+      const a = gene.annotation;
+      const view = m.geneProduct(gene);
+      assert.strictEqual(view.state, 'recorded', tag);
+      assert.strictEqual(view.kind, kind, `${tag} kind`);
+      assert.strictEqual(view.name, name, `${tag} name`);
+      assert.strictEqual(view.name, a.product, `${tag}: the name is the summary's product, verbatim`);
+      assert.strictEqual(view.source, a.product_source, `${tag}: the source as recorded`);
+      assert.strictEqual(view.sourceShort, short, `${tag} short source`);
+      assert.strictEqual(view.labelText, `${name} (${short})`, `${tag} accessible name`);
+      assert.strictEqual(view.geneName, a.gene_name, `${tag} gene name`);
+      assert.strictEqual(view.predicted?.relation ?? null, relation, `${tag} relation`);
+      assert.strictEqual(view.inputWords, inputWords === null ? null : m.productNotKeptWords(inputWords), `${tag} the input's label that was not kept`);
+      if (a.predicted_product === null) {
+        assert.strictEqual(view.predicted, null, `${tag}: no predicted name is recorded, none is shown`);
+        assert.strictEqual(view.predictedNone, kind === 'input_annotation' ? m.PREDICTED_NONE_WORDS : null, `${tag} predictedNone`);
+      } else {
+        const p = view.predicted;
+        assert.strictEqual(p.name, a.predicted_product, `${tag}: the predicted name, verbatim`);
+        assert.strictEqual(p.source, a.predicted_product_source);
+        assert.strictEqual(p.rung, a.predicted_product_source.replace('funsuite:', ''));
+        assert.strictEqual(p.rungWords, m.PRODUCT_RUNG_LABELS[p.rung]);
+        assert.strictEqual(p.ruleVersion, a.predicted_product_rule_version);
+        assert.deepStrictEqual(p.evidenceIds, a.predicted_product_evidence_ids);
+        assert.deepStrictEqual(p.inferences, a.predicted_product_inferences);
+        assert.strictEqual(p.words, `${p.rungWords} (${p.rung}), naming rule version ${p.ruleVersion}`);
+        assert.strictEqual(view.predictedNone, null);
+      }
+    }
+  }],
+  ['a gene the input annotated keeps its product unchanged, whatever the ladder predicts', (m) => {
+    for (const r of PRODUCT_FIXTURE.genes.filter((x) => x.gene.annotation.product_source === 'input_annotation')) {
+      const view = m.geneProduct(r.gene);
+      assert.strictEqual(view.name, r.gene.product, `${r.gene.locus_tag}: the input file's own label`);
+      assert.strictEqual(view.kind, 'input_annotation');
+      assert.strictEqual(view.inputWords, null, 'no "not kept" sentence for a label that was kept');
+    }
+    const a = m.geneProduct(productGene('AFUA_1G00920'));
+    assert.strictEqual(a.name, 'HNH endonuclease signature motif containing protein');
+    assert.strictEqual(a.predicted.name, 'HNH nuclease domain-containing protein');
+    assert.strictEqual(a.predicted.relation, 'beside_input', 'a prediction, never the gene\'s product');
+  }],
+  ['the rows a predicted name rests on are not always among the gene\'s evidence ids, which is why the server cites them too', (m) => {
+    const gene = productGene('AFUA_1G00920');
+    const view = m.geneProduct(gene);
+    assert.deepStrictEqual(view.predicted.evidenceIds, gene.annotation.predicted_product_evidence_ids);
+    assert.ok(view.predicted.evidenceIds.length > 0 && view.predicted.evidenceIds.some((id) => !gene.annotation.evidence_ids.includes(id)));
+  }],
+  ['the search finds the final product, the predicted name and the input\'s label, in any case', (m) => {
+    const named = productGene('AFUA_1G00960');
+    assert.ok(m.geneProductMatches(named, 'REVERSE transcriptase'), 'FunSuite\'s name');
+    assert.ok(m.geneProductMatches(named, 'uncharacterized'), 'the input\'s label');
+    const kept = productGene('AFUA_1G00970');
+    assert.ok(m.geneProductMatches(kept, 'monocarboxylate'), 'the input\'s product');
+    assert.ok(m.geneProductMatches(kept, 'mfs transporter'), 'the predicted name');
+    assert.ok(!m.geneProductMatches(kept, 'reverse transcriptase'), 'another gene\'s name');
+    assert.ok(m.geneProductMatches(kept, ''), 'an empty search matches');
+    // the words that say the input gave no label are no product: a search for "product" finds no gene for them
+    assert.ok(!m.geneProductMatches({ product: null, annotation: null }, 'product'), 'a gene with no label and no summary');
+    assert.ok(!m.geneProductMatches({ product: null, annotation: { product: 'kinase' } }, 'recorded'), 'a summary with no source is not recorded');
+  }],
+];
+
+const PRODUCT_EDGES = [
+  ['a gene with no summary, or a summary written before T475, shows the input file\'s label as the views always did', (m) => {
+    const bare = m.geneProduct({ product: 'putative MFS transporter', annotation: null });
+    assert.deepStrictEqual(bare, { state: 'not_recorded', name: 'putative MFS transporter', labelText: 'putative MFS transporter' });
+    assert.deepStrictEqual(m.geneProduct({ product: 'putative MFS transporter' }), bare);
+    // a summary with its other fields but no product: BGC Annotate before T475
+    const old = m.geneProduct({ product: 'putative MFS transporter', annotation: { locus_tag: 'G1', role: 'transport', level: 'E3', summary: 'x' } });
+    assert.deepStrictEqual(old, bare);
+    // the real genes of the NC_007199.1 fixture (written before T475) are all not_recorded and show their label
+    let n = 0;
+    for (const bgc of FIXTURE.bgcs) {
+      for (const gene of bgc.genes) {
+        const view = m.geneProduct(gene);
+        assert.strictEqual(view.state, 'not_recorded', gene.locus_tag);
+        assert.strictEqual(view.name, gene.product ?? NO_PRODUCT_WORDS);
+        n += 1;
+      }
+    }
+    assert.ok(n >= 10, `${n} real genes of a dataset written before T475`);
+  }],
+  ['a missing input label is the helper\'s words, not a placeholder product', (m) => {
+    for (const input of [null, undefined, '', '   ']) {
+      assert.strictEqual(m.geneProduct({ product: input, annotation: null }).name, NO_PRODUCT_WORDS, JSON.stringify(input));
+    }
+    const named = m.geneProduct({ product: null, annotation: { product: 'kinase', product_source: 'funsuite:N6_interpro_name', predicted_product: 'kinase', predicted_product_source: 'funsuite:N6_interpro_name', predicted_product_rule_version: '1' } });
+    assert.strictEqual(named.name, 'kinase');
+    assert.strictEqual(named.inputWords, m.PRODUCT_INPUT_NO_LABEL, 'the input gave no label: said, not a "not kept" label');
+  }],
+  ['a product with no source, or a source with no product, is not recorded: nothing is inferred', (m) => {
+    assert.strictEqual(productOf(m, { product: 'kinase' }).state, 'not_recorded');
+    assert.strictEqual(productOf(m, { product_source: 'input_annotation' }).state, 'not_recorded');
+    assert.strictEqual(productOf(m, { product: '  ', product_source: 'none' }).state, 'not_recorded');
+    assert.strictEqual(productOf(m, { product: 'kinase', product_source: '' }).state, 'not_recorded');
+  }],
+  ['a source the vocabulary does not know is shown as recorded and claims nothing', (m) => {
+    const view = productOf(m, { product: 'kinase', product_source: 'curated:expert' });
+    assert.strictEqual(view.state, 'recorded');
+    assert.strictEqual(view.kind, 'other');
+    assert.strictEqual(view.sourceShort, 'curated:expert');
+    assert.strictEqual(view.sourceWords, 'Source as recorded: curated:expert.');
+    assert.strictEqual(view.inputWords, null, 'no claim about the input file\'s label');
+    assert.strictEqual(view.namedBy, null);
+  }],
+  ['a rung the mirror does not know is shown as recorded, never mapped to another', (m) => {
+    const view = productOf(m, { product: 'kinase', product_source: 'funsuite:N9_new_rung', predicted_product: 'kinase', predicted_product_source: 'funsuite:N9_new_rung', predicted_product_rule_version: '2' });
+    assert.strictEqual(view.kind, 'funsuite');
+    assert.strictEqual(view.sourceShort, 'Named by FunSuite: N9_new_rung');
+    assert.strictEqual(view.predicted.rungWords, 'N9_new_rung');
+    assert.strictEqual(view.predicted.words, 'N9_new_rung, naming rule version 2');
+    const bare = productOf(m, { product: 'kinase', product_source: 'funsuite:' });
+    assert.strictEqual(bare.kind, 'funsuite');
+    assert.strictEqual(bare.sourceShort, 'Named by FunSuite');
+  }],
+  ['a name beside the input\'s needs both its name and its source; a name with no rule version is shown without one', (m) => {
+    assert.strictEqual(productOf(m, { product: 'kinase', product_source: 'input_annotation', predicted_product: 'protein kinase' }).predicted, null);
+    assert.strictEqual(productOf(m, { product: 'kinase', product_source: 'input_annotation', predicted_product_source: 'funsuite:N6_interpro_name' }).predicted, null);
+    const view = productOf(m, { product: 'kinase', product_source: 'input_annotation', predicted_product: 'protein kinase', predicted_product_source: 'funsuite:N6_interpro_name' });
+    assert.strictEqual(view.predicted.ruleVersion, null);
+    assert.strictEqual(view.predicted.words, 'InterPro entry name (N6_interpro_name)');
+    assert.deepStrictEqual(view.predicted.evidenceIds, []);
+    assert.strictEqual(view.predictedNone, null);
+  }],
+  ['the input\'s product is not trimmed, cased or cleaned', (m) => {
+    const odd = '  Putative  ABC transporter, ATP-binding (EC 3.6.3.-) ';
+    assert.strictEqual(productOf(m, { product: odd, product_source: 'input_annotation' }).name, odd);
+    assert.strictEqual(productOf(m, { product: 'Cytochrome P450', product_source: 'input_annotation' }, 'x').name, 'Cytochrome P450');
+  }],
+  ['no label, product or predicted name moves a role, a class, a level, a flag or a summary (decisions 34 and 38)', (m) => {
+    const bgc = bgcOf('BGC_005_NC_007199.1');
+    let genes = 0;
+    for (const gene of bgc.genes) {
+      const before = m.geneAnnotation(gene, bgc);
+      const labelled = clone(gene);
+      labelled.product = 'cytochrome P450 monooxygenase';
+      labelled.gene_name = 'tf1';
+      labelled.annotation = {
+        ...labelled.annotation,
+        gene_name: 'tf1', product: 'transcription factor', product_source: 'funsuite:N6_interpro_name', predicted_product: 'transcription factor',
+        predicted_product_source: 'funsuite:N6_interpro_name', predicted_product_rule_version: '1', predicted_product_evidence_ids: [], predicted_product_inferences: [],
+      };
+      assert.deepStrictEqual(m.geneAnnotation(labelled, bgc), before, `${gene.locus_tag}: the gene summary view`);
+      assert.deepStrictEqual(geneColour.geneRole(labelled, bgc), geneColour.geneRole(gene, bgc), `${gene.locus_tag}: the role shown`);
+      genes += 1;
+    }
+    assert.ok(genes >= 3);
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -1154,6 +1409,12 @@ function battery(m) {
 describe('BGC Annotate\'s words are the producer\'s (T281)', () => {
   for (const [name, check] of MIRRORS) it(name, () => check(record));
   for (const [name, check] of SENTENCES) it(name, () => check(record));
+});
+
+describe('A gene\'s product, where it comes from and the name FunSuite predicts beside it (T509)', () => {
+  for (const [name, check] of PRODUCT_MIRRORS) it(name, () => check(record));
+  for (const [name, check] of PRODUCT_REAL) it(name, () => check(record));
+  for (const [name, check] of PRODUCT_EDGES) it(name, () => check(record));
 });
 
 describe('Real BGC Annotate records read as the tab shows them (T281)', () => {
@@ -1225,13 +1486,14 @@ describe('The track colours a gene by the role shown, BGC Annotate\'s where it h
 describe('The battery can fail: mutated copies of utils/annotationRecord.ts disagree with it (T281)', () => {
   const source = fs.readFileSync(path.join(here, '..', 'utils', 'annotationRecord.ts'), 'utf-8');
   const steps = pathToFileURL(path.join(here, '..', 'utils', 'steps.ts')).href;
+  const geneProductWords = pathToFileURL(path.join(here, '..', 'utils', 'geneProduct.ts')).href;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotation-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/annotationRecord.ts no longer has this shape)`);
     const file = path.join(dir, `mutant-${n++}.ts`);
-    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`));
+    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`).replace("from './geneProduct.ts'", `from '${geneProductWords}'`));
     return import(pathToFileURL(file).href);
   };
 
@@ -1324,6 +1586,12 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the integrity says 100 % of nothing', '!partsComplete || parts.length === 0 || assessed === 0\n          ? null', 'false\n          ? null'],
     ['the sample\'s counts are its own', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: { clusters: summaries.length, annotated: summaries.length, noAnnotator: 0, notInDataset: 0 },\n    methods: overview.methods,'],
     ['the sample drops the methods', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: overview.counts,\n    methods: [],'],
+    ['a null transmembrane count reads as zero helices', "state: 'not_assessed',\n            flagged: notAssessedFlag !== undefined,", "state: 'value',\n            value: 0,\n            flagged: notAssessedFlag !== undefined,"],
+    ['a null transmembrane count of a gene localization did not search reads as not assessed', "        : { state: 'not_run', annotator: 'localization' };\n  const fraction", "        : { state: 'not_assessed', flagged: false, words: TM_NOT_ASSESSED_WORDS };\n  const fraction"],
+    ['the not-assessed flag is not noticed', 'flagged: notAssessedFlag !== undefined,', 'flagged: false,'],
+    ['the not-assessed flag\'s reason is replaced by the fixed words', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: TM_NOT_ASSESSED_WORDS'],
+    ['the not-assessed flag\'s reason is reworded', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason.toLowerCase()}` : TM_NOT_ASSESSED_WORDS'],
+    ['the not-assessed flag is not set by P7', "  tm_topology_not_assessed: 'P7',", "  tm_topology_not_assessed: 'P12',"],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
     // T505: the localization call, the partial-sequence flag and the secretion class
@@ -1363,6 +1631,36 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the run\'s sentence keeps its prefix', 'notUsed[0].sentence.slice(NOT_USED_PREFIX.length)', 'notUsed[0].sentence'],
     ['the partial rule is quoted as 50 whatever the record says', '`A call is partial when it rests on under ${percentOfSequence(record.partialMinFraction)}% of the sequence.`', "'A call is partial when it rests on under 50% of the sequence.'"],
     ['a record with no secretion section reads as recorded', 'if (!isObject(secretion)) return NO_SECRETION_RECORD;', ''],
+    // T509: a gene's product, where it comes from and the name FunSuite predicts beside it
+    ['a gene with no recorded product reads as recorded', 'if (!isObject(raw) || product === null || source === null) {', 'if (!isObject(raw)) {'],
+    ['a product with no source takes the input\'s as its source', 'if (!isObject(raw) || product === null || source === null) {', "if (!isObject(raw) || product === null) {"],
+    ['the placeholder is called the input\'s', "source === PRODUCT_SOURCE_INPUT ? 'input_annotation' : source === PRODUCT_SOURCE_NONE ? 'none' :", "source === PRODUCT_SOURCE_INPUT || source === PRODUCT_SOURCE_NONE ? 'input_annotation' :"],
+    ['a FunSuite name is called the input\'s', ": source.startsWith(PRODUCT_SOURCE_FUNSUITE_PREFIX) ? 'funsuite' : 'other';", ": source.startsWith(PRODUCT_SOURCE_FUNSUITE_PREFIX) ? 'input_annotation' : 'other';"],
+    ['an unknown source is called FunSuite\'s', ": source.startsWith(PRODUCT_SOURCE_FUNSUITE_PREFIX) ? 'funsuite' : 'other';", ": 'funsuite';"],
+    ['the prediction replaces the input\'s product', '    name: product,\n    labelText: `${product} (${sourceShort})`,', '    name: predicted?.name ?? product,\n    labelText: `${product} (${sourceShort})`,'],
+    ['the accessible name drops the source', 'labelText: `${product} (${sourceShort})`,', 'labelText: product,'],
+    ['a prediction beside the input\'s product reads as the gene\'s own', "productSource === source && name === product ? 'is_product' : name === product ? 'same_as_input' : 'beside_input';", "'is_product';"],
+    ['an identical prediction reads as a different one', "productSource === source && name === product ? 'is_product' : name === product ? 'same_as_input' : 'beside_input';", "productSource === source && name === product ? 'is_product' : 'beside_input';"],
+    ['a prediction is invented where none was recorded', 'if (name === null || source === null) return null;', 'if (name === null || source === null) return { name: product, source: \'funsuite:N4_family_name\', rung: \'N4_family_name\', rungWords: null, ruleVersion: null, evidenceIds: [], inferences: [], relation: \'beside_input\', words: \'\' };'],
+    ['a gene the ladder named nothing for reads as not predicted', "predictedNone: kind === 'input_annotation' && predicted === null ? PREDICTED_NONE_WORDS : null,", 'predictedNone: null,'],
+    ['a gene the ladder was not run for says it found nothing', "predictedNone: kind === 'input_annotation' && predicted === null ? PREDICTED_NONE_WORDS : null,", 'predictedNone: predicted === null ? PREDICTED_NONE_WORDS : null,'],
+    ['an unknown rung is mapped to another label', 'PRODUCT_RUNG_LABELS[rung] : rung;', 'PRODUCT_RUNG_LABELS[rung] : PRODUCT_RUNG_LABELS.N4_family_name;'],
+    ['a rung is worded otherwise than policy P18', "N4_family_name: 'curated family name',", "N4_family_name: 'family name',"],
+    ['a source constant differs from models.py', "export const PRODUCT_SOURCE_NONE = 'none';", "export const PRODUCT_SOURCE_NONE = 'unnamed';"],
+    ['a missing input label is a placeholder product', 'const name = input ?? NO_PRODUCT_RECORDED;', "const name = input ?? 'Uncharacterized protein';"],
+    ['the input\'s label of a FunSuite-named gene is hidden', "inputWords: kind !== 'funsuite' && kind !== 'none' ? null : input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),", 'inputWords: null,'],
+    ['the input\'s label of a kept product is said not kept', "inputWords: kind !== 'funsuite' && kind !== 'none' ? null : input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),", 'inputWords: input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),'],
+    ['a missing input label is said not kept', 'input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),\n    predicted,', 'productNotKeptWords(input ?? \'\'),\n    predicted,'],
+    ['the evidence ids behind the name are dropped', 'evidenceIds: strings(raw.predicted_product_evidence_ids),', 'evidenceIds: [],'],
+    ['the INSDC inferences behind the name are dropped', 'inferences: strings(raw.predicted_product_inferences),', 'inferences: [],'],
+    ['the rule version is dropped', 'const ruleVersion = text(raw.predicted_product_rule_version);', 'const ruleVersion = null;'],
+    ['the rung loses its label in the source caption', '`${PRODUCT_SOURCE_SHORT.funsuite}${rungWords ? `: ${rungWords}` : \'\'}`', 'PRODUCT_SOURCE_SHORT.funsuite'],
+    ['the gene name is taken from the locus tag', 'geneName: text(raw.gene_name),', "geneName: text(raw.gene_name) ?? text(raw.locus_tag),"],
+    ['the input\'s product is cleaned', '    name: product,\n    labelText', '    name: product.trim().toLowerCase(),\n    labelText'],
+    ['the search ignores the predicted name', 'const texts = view.state === \'recorded\' ? [view.name, view.predicted?.name ?? null, input] : [input];', 'const texts = view.state === \'recorded\' ? [view.name, input] : [input];'],
+    ['the search finds the helper\'s words of a gene with no label', 'const texts = view.state === \'recorded\' ? [view.name, view.predicted?.name ?? null, input] : [input];', 'const texts = view.state === \'recorded\' ? [view.name, view.predicted?.name ?? null, input] : [view.name];'],
+    ['the search is case sensitive', 'const needle = term.toLowerCase();', 'const needle = term;'],
+    ['a product label moves a gene summary', 'summary: text(raw.summary) ?? \'\',', "summary: (text(raw.summary) ?? '') + (text(raw.product) ?? ''),"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {

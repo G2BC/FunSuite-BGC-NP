@@ -209,7 +209,7 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotatestates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['annotationRecord.ts', 'steps.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   const source = fs.readFileSync(path.join(utils, 'annotationRecord.ts'), 'utf-8');
   let n = 0;
   const load = async (from, to) => {
@@ -474,12 +474,44 @@ export const BgcDataProvider = ({ children }) => children;`;
     const open = await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: normal, selectedGene: normal.genes[0], onSelectGene: () => {} }, contextOf('normal'));
     const o = text(open);
     assert.match(o, /No localization recorded\./);
-    assert.match(o, /No transmembrane count recorded\./);
+    assert.match(o, /Not assessed: no transmembrane count is recorded for this protein\./);
+    assert.doesNotMatch(o, /No transmembrane count recorded\.|0 transmembrane segments/);
     assert.match(open, /data-testid="annotator-tool-states"/);
     assert.match(o, /Phobius Not requested: Phobius was not part of the InterProScan run/);
     assert.match(o, /DeepLoc Ran: 177 of 177 proteins with a row\./);
     assert.doesNotMatch(o, /neither DeepTMHMM2 nor Phobius ran on this gene/);
     assert.deepStrictEqual(emptyComponents(open), []);
+  });
+
+  it('words a transmembrane count that was never made as not assessed, in the flag\'s reason, and never as zero segments (T501)', async () => {
+    // DERIVED: `normal`'s first gene of BGC_004 with its count set to null and the flag reconciliation sets, as no real run of the tree
+    // has a protein DeepTMHMM2 gave no full-length topology (Af293's cached tree has none)
+    const reason = 'DeepTMHMM2 gave the protein no full-length topology (its segments cover 12 of 400 residues) and no other transmembrane source answered, so its transmembrane segments are not assessed (P7)';
+    const flagged = structuredClone(bgcOf('normal', 'BGC_004'));
+    const annotation = flagged.genes[0].annotation;
+    annotation.tm_count = null;
+    annotation.flags = [{ flag: 'tm_topology_not_assessed', reason, evidence_ids: [] }];
+    const open = await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: flagged, selectedGene: flagged.genes[0], onSelectGene: () => {} }, contextOf('normal'));
+    const drawer = text(open);
+    assert.match(open, /data-testid="annotation-tm-count"/);
+    assert.ok(drawer.includes(reason), 'the drawer prints the flag\'s recorded reason');
+    assert.doesNotMatch(drawer, /0 transmembrane segments|No transmembrane count recorded/);
+    assert.doesNotMatch(open, /data-testid="annotator-tool-states"/, 'the tool ran: the protein is named by the flag, not by an unrun tool');
+    // the gene table says it under the localization, as a caption
+    const table = await tab('normal', 'BGC_004', null);
+    assert.doesNotMatch(text(table), /TM segments: not assessed/, 'a gene with a count says no such thing');
+    const row = await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: flagged, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal'));
+    const caption = text(row).match(/TM segments: not assessed/g) ?? [];
+    assert.strictEqual(caption.length, 1, 'one gene, one caption');
+    assert.deepStrictEqual(emptyComponents(open), []);
+    assert.deepStrictEqual(emptyComponents(row), []);
+    // a gene with a count of zero says so
+    const zero = structuredClone(flagged);
+    zero.genes[0].annotation.tm_count = 0;
+    zero.genes[0].annotation.flags = [];
+    const zeroOpen = await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: zero, selectedGene: zero.genes[0], onSelectGene: () => {} }, contextOf('normal'));
+    assert.match(text(zeroOpen), /0 transmembrane segments/);
+    assert.doesNotMatch(text(zeroOpen), /Not assessed|TM segments: not assessed/);
   });
 
   it('says why a cluster\'s BGC-level rows are none, with the two annotators that write them', async () => {

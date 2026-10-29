@@ -27,9 +27,9 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   ``dbd_detected`` (a DNA-binding family of the list counts and is not one of the fungal-specific TF domains the list flags
   ``tf_specific_non_dbd``, which are TF-specific and not DNA-binding) and ``zn2cys6_only_dbd``. They are evidence for
   reconciliation's review flags (policy P12) and change no call: a protein is ``tf`` as it was, and a switch,
-  ``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (True, today's behaviour; the PI decides), is the only
-  thing that can: with False a family whose list entries are all homologous superfamilies counts only beside another
-  DNA-binding family.
+  ``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (True, today's behaviour; decided by the user, board decision
+  61, T523), is the only thing that can: with False a family whose list entries are all homologous superfamilies counts only
+  beside another DNA-binding family.
 
 * **DIAMOND** against the known regulators ``funsuite setup --tools tf_known_regulators`` installed
   (:mod:`funsuite_bgc_np.tf_known_regulators`): ``tf_known_ortholog`` rows, the best match of each known regulator at
@@ -552,7 +552,7 @@ class _Family:
 
 
 def superfamily_counts_as_dbd() -> bool:
-    """``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (T484, row B24; the PI decides, True is today's)."""
+    """``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (T484, row B24; True is today's behaviour, decided by the user in decision 61)."""
     return bool(TOOL_DEFAULTS["bgc_annotate"][SUPERFAMILY_SWITCH])
 
 

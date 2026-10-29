@@ -211,6 +211,9 @@ CANDIDATE_COLUMNS: tuple[str, ...] = (
     "first_tm_helix",
 )
 
+#: What the candidate table's ``tm_helices`` says of a protein DeepTMHMM2 gave no full-length topology (T501): never ``0``.
+TM_NOT_ASSESSED = "not assessed (no full-length DeepTMHMM2 topology)"
+
 
 def _evidence_class(feature_type: str) -> str:
     return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
@@ -1326,6 +1329,10 @@ def candidate_table(rows: Mapping[str, Sequence[Mapping[str, Any]]], reading: _R
             )
             tm_count: Any = len(helices)
             first: Any = f"{helices[0][0]}-{helices[0][1]}" if helices else ""
+            # T501: DeepTMHMM2 writes a record only for the proteins it calls membrane proteins, so a protein it gave no
+            # full-length topology (a tm_topology_check row of localization) has no helix recorded and is not a protein with none
+            if any(r.get("feature_type") == "tm_topology_check" for r in localization_rows.get(key, ())):
+                tm_count, first = TM_NOT_ASSESSED, ""
         else:
             tm_count, first = "localization not run", ""
         for tag in _tags(context, key):
