@@ -317,7 +317,22 @@ class TestWhatIsNotAssessed:
     def test_a_protein_deeptmhmm2_gave_no_full_length_topology_is_not_assessed_for_helices(self):
         gene = secretion([sp(), topology_check(), deeploc("G1", "Extracellular")])
         assert (gene.secretion_class, gene.secretion_reasons) == ("topology_not_assessed", ["deeptmhmm2_no_full_length_topology"])
-        assert gene.tm_count == 0  # tm_count still counts it as none: card T501 makes that not assessed
+        assert gene.tm_count is None and gene.flag_names == {"tm_topology_not_assessed"}  # T501: not assessed, never zero helices
+
+    def test_a_protein_deeptmhmm2_did_not_assess_is_read_from_phobius_when_phobius_ran(self):
+        """T501: the TM source is the protein's own, as for ``tm_count``: DeepTMHMM2 is skipped for a protein it gave no
+        full-length topology, and the next source, Phobius, answers when its tool run is done."""
+        runs = [*SECRETION_RUNS, done("localization", "Phobius")]
+        classical = secretion([sp(), topology_check(), deeploc("G1", "Extracellular")], tool_runs=runs)
+        assert (classical.secretion_class, classical.secretion_reasons, classical.tm_count) == ("classical", [], 0)
+        assert not classical.flags
+        retained = secretion([sp(end=20), topology_check(), helix(source="Phobius"), deeploc("G1", "Cell membrane")], tool_runs=runs)
+        assert (retained.secretion_class, retained.secretion_reasons, retained.tm_count) == ("sp_retained", ["tm_helix_after_signal_peptide"], 1)
+
+    def test_a_helix_of_a_partial_prediction_after_the_signal_peptide_is_still_a_reason(self):
+        gene = secretion([sp(end=20), topology_check(), helix(start=60, end=80), deeploc("G1", "Cell membrane")])
+        assert (gene.secretion_class, gene.secretion_reasons) == ("sp_retained", ["tm_helix_after_signal_peptide"])
+        assert gene.tm_count is None and gene.flag_names == {"tm_topology_not_assessed"}  # a lower bound is not the count
 
     def test_a_reason_against_secretion_wins_over_what_is_not_assessed(self):
         gene = secretion([sp(), topology_check(), er(), deeploc("G1", "Endoplasmic reticulum")])
@@ -452,7 +467,7 @@ class TestMutants:
         assert secretion(rows, res=resources(0.3)).secretion_class == "gpi_not_assessed"
 
     def test_a_topology_that_was_not_assessed_read_as_none_would_be_caught(self, monkeypatch):
-        mutant = mutant_reconcile(monkeypatch, "    elif topology_checks:\n", "    elif False:\n")
+        mutant = mutant_reconcile(monkeypatch, "if rows is not None and _not_assessed_rows(source, rows):", "if False:")
         rows = [sp(), topology_check(), deeploc("G1", "Extracellular")]
         assert gene_of(run(rows, tool_runs=SECRETION_RUNS, res=resources(), module=mutant)).secretion_class == "classical"
         assert secretion(rows).secretion_class == "topology_not_assessed"

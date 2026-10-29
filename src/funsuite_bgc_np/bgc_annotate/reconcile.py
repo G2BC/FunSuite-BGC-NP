@@ -530,6 +530,7 @@ def parse_resources(
     _require(isinstance(caps, Mapping), "P7 family_caps is a mapping (T485)")
     _require(caps.get("unchecked_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 family_caps names no unchecked_switch")
     _require(caps.get("unchecked_flag") in vocab.flags, "P7 family_caps unchecked_flag is no flag of the vocabulary")
+    _require(p7.get("not_assessed_flag") in vocab.flags, "P7 not_assessed_flag is no flag of the vocabulary (T501)")
     _require(caps.get("max_level") in _LEVELS and bool(caps.get("levels")), "P7 family_caps has a max_level and the TC levels it caps")
     _require(
         bool(caps.get("putative_tc_classes")) and set(caps["putative_tc_classes"]) <= set(p7.get("membrane_tc_classes") or ()),
@@ -723,10 +724,20 @@ def parse_resources(
     )
     for feature_type in (
         secretion["signal_peptide"]["feature_type"],
-        secretion["topology_check"]["feature_type"],
         secretion["er_retention"]["feature_type"],
     ):
         _require(feature_type in vocab.feature_types, f"{POLICIES_FILE}: secretion names {feature_type}, which is no feature type")
+    # T501: a TM source may name the feature type of the rows that say it did not assess a protein; the P7 flag for it exists
+    for source in policies["tm_count_sources"]:
+        not_assessed = source.get("not_assessed_feature_type")
+        _require(
+            not_assessed is None or not_assessed in vocab.feature_types,
+            f"{POLICIES_FILE}: tm_count_sources names {not_assessed}, which is no feature type",
+        )
+    _require(
+        any(source.get("not_assessed_feature_type") for source in policies["tm_count_sources"]),
+        f"{POLICIES_FILE}: no TM source names a not_assessed_feature_type (T501)",
+    )
     _require(
         list(secretion.get("classes") or ()) == list(get_args(SecretionClass)),
         f"{POLICIES_FILE}: secretion classes must be the model's SecretionClass ({list(get_args(SecretionClass))})",
@@ -1412,8 +1423,9 @@ def call_protein(
             reasons = {
                 "putative": f"TCDB class {row.qualifiers.get('tc_class')} holds incompletely characterized transport systems and "
                 + (f"only the TC subfamily {_and(subfamilies)} is not capped" if subfamilies else "no TC subfamily is reached"),
-                "unchecked": "no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked",
             }
+            if "unchecked" in tc_capped[row.evidence_id]:
+                reasons["unchecked"] = f"{_tm_unchecked_cause(rows, res, tool_runs_done)}, so the membrane transport could not be checked"
             notes.append(
                 f"TC family {row.feature_id} counts at most {p7_caps['max_level']}: {'; '.join(reasons[w] for w in tc_capped[row.evidence_id])} (P7, card T485)."
             )
@@ -1502,10 +1514,31 @@ def call_protein(
         flags[p7_caps["unchecked_flag"]] = _flag(
             p7_caps["unchecked_flag"],
             unchecked_rows,
-            "no transmembrane source (DeepTMHMM2, Phobius) ran, so "
+            f"{_tm_unchecked_cause(rows, res, tool_runs_done)}, so "
             + _and(sorted({f"TC {row.qualifiers.get('tc_level')} {row.feature_id}" for row in unchecked_rows}))
             + " could not be checked against a membrane segment (P7)",
         )
+    # T501: the protein's transmembrane segments are not assessed (DeepTMHMM2 gave no full-length topology and no other source
+    # answered): the flag, never a count of zero. When the next source answered, the summary says whose count it is.
+    tm_skipped = _tm_skipped_rows(rows, res, tool_runs_done)
+    if tm_skipped:
+        problems = _and(sorted({str(row.qualifiers.get("problem") or "no reason recorded") for row in tm_skipped}))
+        partial = _tm_partial_rows(rows, res, tool_runs_done)
+        if tm_count is None:
+            flags[p7["not_assessed_flag"]] = _flag(
+                p7["not_assessed_flag"],
+                [*tm_skipped, *partial],
+                f"{_and(_tm_skipped_tools(rows, res, tool_runs_done))} gave the protein no full-length topology ({problems}) and no "
+                "other transmembrane source answered, so its transmembrane segments are not assessed"
+                + (f" (the {len(partial)} segment(s) of its partial prediction are a lower bound)" if partial else "")
+                + " (P7)",
+            )
+        else:
+            notes.append(
+                f"{_and(_tm_skipped_tools(rows, res, tool_runs_done))} gave the protein no full-length topology ({problems}); its "
+                "transmembrane count is the next source's (P7, card T501)."
+            )
+        evidence.update(row.evidence_id for row in [*tm_skipped, *partial])
     # The summary says which TC rows give no transport role, at this place among the notes, once the role is known: a
     # protein another class makes a transporter (an MFS_1 domain) keeps the role, and then only the conflict says it.
     p7_note = (len(notes), sorted(mismatched, key=lambda r: r.feature_id)) if family_switch and mismatched else None
@@ -2084,28 +2117,92 @@ def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row
     return [row for row in level_rows if row.feature_type == first]
 
 
-def _tm_source(res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> Mapping[str, Any] | None:
-    """The first TM source of ``tm_count_sources`` whose tool run is done (T275), or ``None`` when none is."""
+def _not_assessed_rows(source: Mapping[str, Any], rows: Sequence[Row]) -> list[Row]:
+    """The rows that say a TM source did not assess the protein (T501): the rows of the source's ``not_assessed_feature_type``
+    (DeepTMHMM2: ``tm_topology_check``, T482's full-length check). DeepTMHMM2 writes a record only for the proteins it calls
+    membrane proteins, so without such a row a protein it never predicted reads as one with no helix."""
+    feature_type = source.get("not_assessed_feature_type")
+    return [row for row in rows if feature_type and row.feature_type == feature_type]
+
+
+def _tm_source(
+    res: Resources, tool_runs_done: frozenset[tuple[str, str]], rows: Sequence[Row] | None = None
+) -> Mapping[str, Any] | None:
+    """The first TM source of ``tm_count_sources`` whose tool run is done (T275), or ``None`` when none is. With the protein's
+    ``rows`` (T501) a source that did not assess the protein (:func:`_not_assessed_rows`) is skipped for it: the next source
+    counts, and when none does the protein's transmembrane segments are not assessed."""
     for source in res.policies.get("tm_count_sources") or ():
-        if (LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done:
-            return source
+        if (LOCALIZATION_ANNOTATOR, source["tool"]) not in tool_runs_done:
+            continue
+        if rows is not None and _not_assessed_rows(source, rows):
+            continue
+        return source
     return None
 
 
+def _tm_skipped_rows(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:
+    """The rows of the TM sources whose tool run is done and that did not assess the protein (T501), in the sources' order."""
+    return [
+        row
+        for source in res.policies.get("tm_count_sources") or ()
+        if (LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done
+        for row in _not_assessed_rows(source, rows)
+    ]
+
+
+def _tm_skipped_tools(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> list[str]:
+    """The TM sources (by tool) whose tool run is done and that did not assess the protein (T501), sorted."""
+    return sorted(
+        {
+            source["tool"]
+            for source in res.policies.get("tm_count_sources") or ()
+            if (LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done and _not_assessed_rows(source, rows)
+        }
+    )
+
+
+def _tm_partial_rows(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:
+    """The transmembrane segments a TM source gave a protein it did not assess (T501): a prediction that is not full-length can
+    still hold segments. They are evidence that the protein has a membrane segment, never its count (the segments after the
+    prediction ends are unknown), so P7 and the classical-secretion class read them and ``tm_count`` does not."""
+    return [
+        row
+        for source in res.policies.get("tm_count_sources") or ()
+        if (LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done and _not_assessed_rows(source, rows)
+        for row in rows
+        if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])
+    ]
+
+
 def _tm_count(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> tuple[int | None, list[Row]]:
-    """The transmembrane segments of the first TM source whose tool run is done (T275), ``None`` when none is."""
-    source = _tm_source(res, tool_runs_done)
+    """The transmembrane segments of the first TM source that assessed the protein (T275, T501): ``None`` is not assessed (no TM
+    source ran, or the ones that ran did not assess this protein), never ``0``."""
+    source = _tm_source(res, tool_runs_done, rows)
     if source is None:
         return None, []
     found = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])]
     return len(found), found
 
 
+def _tm_unchecked_cause(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> str:
+    """Why a TC family row of a membrane class could not be checked against a membrane segment (T485, T501): no TM source ran,
+    or the TM source that ran gave this protein no full-length topology and no other answered."""
+    if _tm_source(res, tool_runs_done) is None:
+        return "no transmembrane source (DeepTMHMM2, Phobius) ran"
+    return f"{_and(_tm_skipped_tools(rows, res, tool_runs_done))} gave the protein no full-length topology and no other transmembrane source answered"
+
+
 def _p7_unchecked_rows(rows: Sequence[Row], res: Resources, values: Mapping[str, Any], tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:
     """The TC rows of a membrane class that P7 would check against a membrane segment and could not (T485, comparison row B16):
-    none unless ``reconcile_p7_require_tm_source`` asks for a TM source and no TM source ran (:func:`_tm_source`)."""
+    none unless ``reconcile_p7_require_tm_source`` asks for a TM source and no TM source assessed the protein (:func:`_tm_source`:
+    none ran, or, since T501, the one that ran gave this protein no full-length topology). A segment of such a partial
+    prediction (:func:`_tm_partial_rows`) is a membrane segment, so the row is checked and consistent."""
     p7 = res.policy("P7")
-    if not values.get(p7["family_caps"]["unchecked_switch"]) or _tm_source(res, tool_runs_done) is not None:
+    if (
+        not values.get(p7["family_caps"]["unchecked_switch"])
+        or _tm_source(res, tool_runs_done, rows) is not None
+        or _tm_partial_rows(rows, res, tool_runs_done)
+    ):
         return []
     levels = set(p7.get("levels_checked") or ()) | ({"family"} if values.get(p7["family_level_switch"]) else set())
     membrane = set(p7.get("membrane_tc_classes") or ())
@@ -2213,8 +2310,9 @@ def _secretion(
     ``[HKR]DEL`` and no GPI anchor. The GPI anchor is read by a proxy, SignalP's signal peptide with DeepLoc's membrane type
     "Lipid anchor", which decides only while its measured PPV reaches ``gpi_proxy_min_ppv`` under the DeepLoc model and release
     that wrote the rows; a proxy that fails is recorded on the gene and not used, and a protein that would be classical is then
-    ``gpi_not_assessed``. A protein whose transmembrane topology was not assessed (DeepTMHMM2 gave it no full-length topology, or no
-    TM source ran) and has no reason against is ``topology_not_assessed``. A protein with no SignalP signal peptide is
+    ``gpi_not_assessed``. A protein whose transmembrane topology was not assessed (DeepTMHMM2 gave it no full-length topology and
+    no other TM source answered, or no TM source ran; the source is the protein's own, as for ``tm_count``, T501) and has no reason
+    against is ``topology_not_assessed``. A protein with no SignalP signal peptide is
     ``deeploc_extracellular_only`` when DeepLoc called Extracellular (definition B, reported and never merged), else
     ``not_secreted``; with SignalP not run, the class is ``None``."""
     policy = res.policies["secretion"]
@@ -2242,14 +2340,17 @@ def _secretion(
     signal_end = max(row.q_end or 0 for row in signal_peptides)
     evidence: list[Row] = list(signal_peptides)
 
-    tm_source = _tm_source(res, tool_runs_done)
-    helices: list[Row] = []
-    topology_checks: list[Row] = []
-    if tm_source is not None:
-        wanted = set(policy["tm_helix_feature_ids"][tm_source["tool"]])
-        helices = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in wanted and (row.q_start or 0) > signal_end]
-        if tm_source["tool"] == policy["topology_check"]["tool"]:
-            topology_checks = [row for row in rows if row.feature_type == policy["topology_check"]["feature_type"]]
+    # T501: the same per-protein source as tm_count, so a protein DeepTMHMM2 gave no full-length topology is read from the next
+    # source (Phobius) when it ran, and is not assessed when none did
+    tm_source = _tm_source(res, tool_runs_done, rows)
+    topology_checks = _tm_skipped_rows(rows, res, tool_runs_done) if tm_source is None else []
+    helix_sources = [
+        source
+        for source in res.policies.get("tm_count_sources") or ()
+        if source is tm_source or ((LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done and _not_assessed_rows(source, rows))
+    ]  # a partial prediction still shows its helices (a helix after the signal peptide is a reason, whatever the rest says)
+    wanted = {feature_id for source in helix_sources for feature_id in policy["tm_helix_feature_ids"][source["tool"]]}
+    helices = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in wanted and (row.q_start or 0) > signal_end]
     er_cfg = policy["er_retention"]
     er_rows = [
         row
@@ -2285,11 +2386,11 @@ def _secretion(
         return SecretionCall("sp_retained", reasons, reading, usability, evidence)
 
     unassessed: list[str] = []
-    if tm_source is None:
-        unassessed.append("no_tm_source_run")
-    elif topology_checks:
+    if topology_checks:
         unassessed.append("deeptmhmm2_no_full_length_topology")
         evidence.extend(topology_checks)
+    elif tm_source is None:
+        unassessed.append("no_tm_source_run")
     if reading is None:
         unassessed.append("deeploc_not_run")
     elif usability is not None and not usability[0]:

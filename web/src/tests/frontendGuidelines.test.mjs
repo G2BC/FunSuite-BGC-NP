@@ -12821,7 +12821,12 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/if \(tag\) buttons\.current\.get\(tag\)\?\.focus\(\);/.test(table)) found.push('closing the drawer gives the focus back to the gene\'s Evidence button');
     if (!/const how = opened\.current;\s*if \(!how \|\| !openTag\) return;\s*opened\.current = null;\s*if \(how === 'key'\) drawerRef\.current\?\.focus\(\);\s*else drawerRef\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\);/.test(table)) found.push('the drawer is revealed after an opening here, never at mount, and takes the focus when a key opened it');
     if (!/opened\.current = openTag === gene\.locus_tag \? null : event\.detail === 0 \? 'key' : 'pointer';/.test(table)) found.push('a key (a click with detail 0) and a pointer open the drawer apart');
+    // T501: a transmembrane count that was never made is "not assessed" in the helper's words (the flag's recorded reason where the gene
+    // carries it), captioned in the gene table only for the flagged gene, and never printed as a count of zero
+    if (!/view\.gene\.tmCount\.state === 'not_assessed' && view\.gene\.tmCount\.flagged && \(\s*<div className="text-caption text-slate-600 dark:text-slate-400">\{TM_NOT_ASSESSED_CAPTION\}<\/div>/.test(table)) found.push('a gene whose transmembrane count is not assessed (the flag) says so under its localization (T501)');
+    if (/tmCount\.value/.test(table.replace(/view\.gene\.tmCount\.state === 'value' && \([\s\S]*?\)\}/, ''))) found.push('the gene table prints a transmembrane count only where the count exists (T501)');
     const drawer = sources[`${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`] ?? '';
+    if (!/view\.state === 'not_assessed'[\s\S]*?\{view\.flagged \|\| states\.state === 'recorded' \? view\.words : TM_NOT_ASSESSED_UNRECORDED_WORDS\}/.test(drawer) || !/oneAnnotator\(gene\.tmCount, \(value\) => `\$\{value\} transmembrane/.test(drawer)) found.push('the drawer words a transmembrane count that was never made as not assessed, and a count as a count (T501)');
     if (!/tabIndex=\{-1\}\s+data-testid="annotation-evidence-drawer"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400[^"]*focus-visible:outline-none"/.test(drawer)) found.push('the drawer can take the focus and draws its own ring');
     if (!/aria-labelledby=\{headingId\}/.test(drawer) || !/aria-label=\{`Close the evidence of \$\{gene\.locusTag\}`\}/.test(drawer)) found.push('the drawer is a labelled section with a named Close button');
     // (the not-found sentence is said under the gene's rows and, since T509, under the rows behind a predicted name)
@@ -12882,6 +12887,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the focus not given back', mutate('GeneRoleTable.tsx', 'if (tag) buttons.current.get(tag)?.focus();', '')],
       ['the drawer revealed at mount', mutate('GeneRoleTable.tsx', 'if (!how || !openTag) return;', 'if (!openTag) return;')],
       ['the drawer left unfocused after a key', mutate('GeneRoleTable.tsx', "if (how === 'key') drawerRef.current?.focus();", '')],
+      ['the not-assessed caption gone', mutate('GeneRoleTable.tsx', '{TM_NOT_ASSESSED_CAPTION}', '')],
+      ['the caption shown for a count', mutate('GeneRoleTable.tsx', "view.gene.tmCount.state === 'not_assessed' && view.gene.tmCount.flagged", "view.gene.tmCount.state === 'value'")],
+      ['a not-assessed count printed as zero', mutate('AnnotationEvidenceDrawer.tsx', "{view.flagged || states.state === 'recorded' ? view.words : TM_NOT_ASSESSED_UNRECORDED_WORDS}", '0 transmembrane segments')],
       ['the accepted EC list unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'aria-label="Accepted EC numbers"', 'aria-label="EC numbers"')],
       ['the rejected EC list unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'aria-label="Rejected EC numbers"', 'aria-label="Other"')],
       ['the old report not said to hold unfiltered ECs', mutate('AnnotationEvidenceDrawer.tsx', 'Written before the EC consensus (P17)', 'ECs')],

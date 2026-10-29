@@ -32,6 +32,7 @@ from funsuite_bgc_np.consolidation.models import (
     AnnotationToolRun,
     BgcAnnotateReport,
     CaptainProximity,
+    GeneAnnotation,
 )
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
@@ -1720,6 +1721,178 @@ class TestP7TransporterCaps:
             'row.qualifiers.get("tc_level") not in set(caps["levels"])',
             'False',
             lambda module: gene_of(run([tc("9.A.48", tc_class="9"), tc("9.A.48.1", level="subfamily", tc_class="9", family="9.A.48"), *tm(n=6)], module=module)).level,
+            "E3",
+        ),
+    }
+
+    @pytest.mark.parametrize("mutant", sorted(MUTANTS))
+    def test_each_mutant_is_caught(self, mutant, monkeypatch):
+        old, new, read, expected = self.MUTANTS[mutant]
+        assert read(None) == expected  # the package passes it
+        assert read(mutant_reconcile(monkeypatch, old, new)) != expected, f"the mutant {mutant!r} changed no decision"
+
+
+def tm_check(gene: str = "G1", problem: str = "DeepTMHMM2 wrote no prediction for it") -> AnnotationEvidence:
+    """The ``tm_topology_check`` row ``localization`` makes for a protein T482's check found no full-length DeepTMHMM2 topology for."""
+    return ev(
+        "localization",
+        "tm_topology_check",
+        "funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY",
+        gene,
+        heuristic=True,
+        level_hint="E5",
+        qualifiers={"member": "DeepTMHMM2", "problem": problem},
+    )
+
+
+def phobius(gene: str = "G1", n: int = 1) -> list[AnnotationEvidence]:
+    return [
+        ev("localization", "tm_topology", "Phobius:TRANSMEMBRANE", gene, tool="Phobius", q_start=10 + 30 * i, q_end=30 + 30 * i)
+        for i in range(n)
+    ]
+
+
+class TestTransmembraneCountNotAssessed:
+    """T501 (decision 58): a protein DeepTMHMM2 gave no full-length topology (a ``tm_topology_check`` row) has its transmembrane count
+    NOT ASSESSED: ``tm_count`` is Phobius's where Phobius ran and ``None`` otherwise, never ``0``, with the flag
+    ``tm_topology_not_assessed`` and no P7 mismatch."""
+
+    WITH_PHOBIUS = [*ALL_DONE, done("localization", "Phobius")]
+    FLAG = "tm_topology_not_assessed"
+
+    def test_the_count_is_none_the_gene_is_flagged_with_the_row_as_evidence_and_nothing_else_changes(self):
+        check = tm_check()
+        gene = gene_of(run([check]))
+        assert gene.tm_count is None and gene.flag_names == {self.FLAG} and not gene.conflicts
+        (flag,) = gene.flags
+        assert flag.evidence_ids == [check.evidence_id] and check.evidence_id in gene.evidence_ids
+        assert flag.reason == (
+            "DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it) and no other transmembrane "
+            "source answered, so its transmembrane segments are not assessed (P7)"
+        )
+        assert "1 flag(s): tm_topology_not_assessed." in gene.summary
+        # the check is no evidence of what the protein is: the level and the role are what they were without it
+        bare = gene_of(run([pfam("PF07690")]))
+        with_check = gene_of(run([pfam("PF07690"), check]))
+        assert (with_check.level, with_check.role, with_check.protein_class) == (bare.level, bare.role, bare.protein_class)
+        # a protein DeepTMHMM2 did predict is unchanged: its helices are its count, and none is a count of zero
+        assert (gene_of(run([*tm(n=3)])).tm_count, gene_of(run([*tm(n=3)])).flag_names) == (3, frozenset())
+        assert (gene_of(run([pfam("PF07690")])).tm_count, gene_of(run([pfam("PF07690")])).flag_names) == (0, frozenset())
+
+    def test_the_next_source_counts_when_it_ran_and_the_summary_says_whose_count_it_is(self):
+        check = tm_check()
+        gene = gene_of(run([check, *phobius(n=2)], tool_runs=self.WITH_PHOBIUS))
+        assert gene.tm_count == 2 and not gene.flags
+        assert "DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7, card T501)." in gene.summary
+        assert check.evidence_id in gene.evidence_ids
+        none = gene_of(run([check], tool_runs=self.WITH_PHOBIUS))  # Phobius ran and saw no segment: that is a count
+        assert none.tm_count == 0 and not none.flags
+        # a DeepTMHMM2 tool run that is not done is no source: its check row says nothing, and the count is Phobius's or absent
+        runs = [r for r in self.WITH_PHOBIUS if r.tool != "DeepTMHMM2"]
+        assert (gene_of(run([check], tool_runs=runs)).tm_count, gene_of(run([check], tool_runs=runs)).flag_names) == (0, frozenset())
+        no_source = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
+        assert (gene_of(run([check], tool_runs=no_source)).tm_count, gene_of(run([check], tool_runs=no_source)).flag_names) == (None, frozenset())
+
+    def test_p7_makes_no_mismatch_of_a_protein_it_cannot_check_and_caps_its_family_like_a_run_with_no_tm_source(self):
+        family = tc("1.A.115", tc_class="1")
+        check = tm_check()
+        # a protein DeepTMHMM2 predicted no helix for is a mismatch (P7); one it gave no topology for is not assessed
+        assert [c.policy for c in gene_of(run([family])).conflicts] == ["P7"]
+        gene = gene_of(run([family, check]))
+        assert not gene.conflicts and gene.tm_count is None
+        assert (gene.level, gene.role, gene.protein_class) == ("E4", "unknown_conserved", "tcdb_transport_system")
+        assert gene.flag_names == {"tm_unchecked", self.FLAG}
+        unchecked = next(flag for flag in gene.flags if flag.flag == "tm_unchecked")
+        assert unchecked.reason == (
+            "DeepTMHMM2 gave the protein no full-length topology and no other transmembrane source answered, so TC family 1.A.115 "
+            "could not be checked against a membrane segment (P7)"
+        )
+        assert unchecked.evidence_ids == [family.evidence_id]
+        assert (
+            "TC family 1.A.115 counts at most E4: DeepTMHMM2 gave the protein no full-length topology and no other transmembrane source "
+            "answered, so the membrane transport could not be checked (P7, card T485)."
+        ) in gene.summary
+        assert family.level_hint == "E3"  # the row is unchanged
+        # a run with no TM source at all keeps its own words
+        words = gene_of(run([family], tool_runs=[r for r in ALL_DONE if r.tool != "DeepTMHMM2"]))
+        assert words.flag_names == {"tm_unchecked"} and "no transmembrane source (DeepTMHMM2, Phobius) ran, so" in next(iter(words.flags)).reason
+        # Phobius answering for the protein: it is checked again, and its count of zero is a mismatch
+        checked = gene_of(run([family, check], tool_runs=self.WITH_PHOBIUS))
+        assert [c.policy for c in checked.conflicts] == ["P7"] and checked.tm_count == 0 and not checked.flag_names
+        assert gene_of(run([family, check, *phobius(n=1)], tool_runs=self.WITH_PHOBIUS)).role == "transport"
+
+    def test_a_segment_of_the_partial_prediction_is_a_membrane_segment_and_a_lower_bound_never_the_count(self):
+        family = tc("2.A.57", tc_class="2")
+        gene = gene_of(run([family, tm_check(problem="its segments cover 12 of 400 residues"), *tm(n=2)]))
+        assert gene.tm_count is None and gene.flag_names == {self.FLAG} and not gene.conflicts
+        assert (gene.level, gene.role) == ("E3", "transport")  # the family is consistent with a membrane segment: not capped
+        (flag,) = gene.flags
+        assert "(the 2 segment(s) of its partial prediction are a lower bound)" in flag.reason
+        assert len(flag.evidence_ids) == 3
+
+    def test_the_policies_name_the_source_feature_and_the_flag(self):
+        res = rc.load_resources()
+        first, second = res.policies["tm_count_sources"]
+        assert first["tool"] == "DeepTMHMM2" and first["not_assessed_feature_type"] == "tm_topology_check"
+        assert "not_assessed_feature_type" not in second and "topology_check" not in res.policies["secretion"]
+        assert res.policy("P7")["not_assessed_flag"] == self.FLAG == next(f for f in vocabulary().flags if f == self.FLAG)
+        assert vocabulary().flags[self.FLAG] == "P7" and self.FLAG in res.policies["flags"]
+
+    def test_the_policies_are_checked_at_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        for old, new, says in (
+            ("    not_assessed_flag: tm_topology_not_assessed\n", "    not_assessed_flag: no_such_flag\n", "not_assessed_flag is no flag"),
+            ("not_assessed_feature_type: tm_topology_check}", "not_assessed_feature_type: no_such_feature}", "which is no feature type"),
+            (", not_assessed_feature_type: tm_topology_check}", "}", "no TM source names a not_assessed_feature_type"),
+        ):
+            assert text.count(old) == 1
+            with pytest.raises(rc.ReconciliationResourceError, match=says):
+                resources_with(policies=text.replace(old, new))
+
+    def test_a_report_written_before_the_card_loads_unchanged(self):
+        old = {
+            "locus_tag": "G1",
+            "bgc_ids": [BGC],
+            "role": "unknown",
+            "level": "E5",
+            "summary": "Unknown (E5).",
+            "method": "funsuite-heuristic:annotation-reconcile",
+            "tools_run": ["localization"],
+            "tm_count": 0,
+        }
+        assert GeneAnnotation.model_validate(old).tm_count == 0  # an integer is a count, as it was
+        flagged = GeneAnnotation.model_validate({**old, "tm_count": None, "flags": [{"flag": self.FLAG, "evidence_ids": []}]})
+        assert flagged.tm_count is None and flagged.flag_names == {self.FLAG}
+
+    MUTANTS = {
+        "the flag is not set": (
+            "        if tm_count is None:\n            flags[p7[\"not_assessed_flag\"]]",
+            "        if False:\n            flags[p7[\"not_assessed_flag\"]]",
+            lambda module: sorted(gene_of(run([tm_check()], module=module)).flag_names),
+            ["tm_topology_not_assessed"],
+        ),
+        "DeepTMHMM2 is still the source of a protein it did not assess": (
+            "if rows is not None and _not_assessed_rows(source, rows):",
+            "if False:",
+            lambda module: gene_of(run([tm_check()], module=module)).tm_count,
+            None,
+        ),
+        "the next source is not consulted": (
+            "if rows is not None and _not_assessed_rows(source, rows):\n            continue",
+            "if rows is not None and _not_assessed_rows(source, rows):\n            return None",
+            lambda module: gene_of(run([tm_check(), *phobius(n=2)], tool_runs=TestTransmembraneCountNotAssessed.WITH_PHOBIUS, module=module)).tm_count,
+            2,
+        ),
+        "the unassessed protein is not capped": (
+            "        or _tm_source(res, tool_runs_done, rows) is not None\n",
+            "        or True\n",
+            lambda module: gene_of(run([tc("1.A.115", tc_class="1"), tm_check()], module=module)).level,
+            "E4",
+        ),
+        "a partial prediction's segment does not lift the cap": (
+            "        or _tm_partial_rows(rows, res, tool_runs_done)\n",
+            "",
+            lambda module: gene_of(run([tc("2.A.57", tc_class="2"), tm_check(), *tm(n=2)], module=module)).level,
             "E3",
         ),
     }

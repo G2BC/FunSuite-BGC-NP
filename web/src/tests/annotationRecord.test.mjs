@@ -499,7 +499,11 @@ const EDGES = [
     gene.annotation.localization = null;
     gene.annotation.tm_count = null;
     let g = m.geneAnnotation(gene, bgc).gene;
-    assert.deepStrictEqual([g.integrity, g.localization, g.tmCount], [{ state: 'none' }, { state: 'none' }, { state: 'none' }]);
+    // T501: a null transmembrane count is "not assessed" (never 0 helices); nothing flags it here, so the words are the fixed sentence
+    assert.deepStrictEqual(
+      [g.integrity, g.localization, g.tmCount],
+      [{ state: 'none' }, { state: 'none' }, { state: 'not_assessed', flagged: false, words: m.TM_NOT_ASSESSED_WORDS }],
+    );
     gene.annotation.tools_run = gene.annotation.tools_run.filter((name) => !['catalytic_integrity', 'localization'].includes(name));
     g = m.geneAnnotation(gene, bgc).gene;
     assert.deepStrictEqual(g.integrity, { state: 'not_run', annotator: 'catalytic_integrity' });
@@ -507,6 +511,30 @@ const EDGES = [
     assert.deepStrictEqual(g.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.notSearched, ['catalytic_integrity', 'localization']);
     assert.deepStrictEqual(g.notRun, ['kofamscan', 'cupp', 'ec_predictor_hitec']);
+  }],
+  ['a transmembrane count is a number (zero included), "not assessed" when null, and the flag\'s recorded reason says why (T501)', (m) => {
+    // BGC_002's first gene, DERIVED: the real records hold no gene DeepTMHMM2 gave no full-length topology (Af293 has none), so the count and flag are set on it
+    const bgc = bgcOf('BGC_002_NC_007199.1');
+    const gene = bgc.genes[0];
+    gene.annotation.tm_count = 0;
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'value', value: 0 }, 'zero helices is a count');
+    gene.annotation.tm_count = null;
+    const plain = m.geneAnnotation(gene, bgc).gene.tmCount;
+    assert.deepStrictEqual(plain, { state: 'not_assessed', flagged: false, words: m.TM_NOT_ASSESSED_WORDS });
+    assert.strictEqual(m.TM_NOT_ASSESSED_WORDS, 'Not assessed: no transmembrane count is recorded for this protein.');
+    const reason = 'DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it) and no other transmembrane source answered, so its transmembrane segments are not assessed (P7)';
+    gene.annotation.flags = [{ flag: 'tm_topology_not_assessed', reason, evidence_ids: [] }];
+    const flagged = m.geneAnnotation(gene, bgc).gene;
+    assert.deepStrictEqual(flagged.tmCount, { state: 'not_assessed', flagged: true, words: `${m.TM_NOT_ASSESSED_LEAD} ${reason}` });
+    assert.strictEqual(m.TM_NOT_ASSESSED_LEAD, 'Not assessed:');
+    assert.deepStrictEqual([flagged.flags[0].flag, flagged.flags[0].setBy, flagged.flags[0].reason], ['tm_topology_not_assessed', 'P7', reason]);
+    // the flag without a reason keeps the fixed words; a gene localization did not search is "not run", flag or no flag
+    gene.annotation.flags = [{ flag: 'tm_topology_not_assessed', reason: null, evidence_ids: [] }];
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_assessed', flagged: true, words: m.TM_NOT_ASSESSED_WORDS });
+    gene.annotation.tools_run = gene.annotation.tools_run.filter((name) => name !== 'localization');
+    assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_run', annotator: 'localization' });
+    assert.strictEqual(m.TM_NOT_ASSESSED_CAPTION, 'TM segments: not assessed');
+    assert.ok(m.TM_NOT_ASSESSED_UNRECORDED_WORDS.startsWith('Not assessed: '));
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
@@ -1558,6 +1586,12 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the integrity says 100 % of nothing', '!partsComplete || parts.length === 0 || assessed === 0\n          ? null', 'false\n          ? null'],
     ['the sample\'s counts are its own', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: { clusters: summaries.length, annotated: summaries.length, noAnnotator: 0, notInDataset: 0 },\n    methods: overview.methods,'],
     ['the sample drops the methods', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: overview.counts,\n    methods: [],'],
+    ['a null transmembrane count reads as zero helices', "state: 'not_assessed',\n            flagged: notAssessedFlag !== undefined,", "state: 'value',\n            value: 0,\n            flagged: notAssessedFlag !== undefined,"],
+    ['a null transmembrane count of a gene localization did not search reads as not assessed', "        : { state: 'not_run', annotator: 'localization' };\n  const fraction", "        : { state: 'not_assessed', flagged: false, words: TM_NOT_ASSESSED_WORDS };\n  const fraction"],
+    ['the not-assessed flag is not noticed', 'flagged: notAssessedFlag !== undefined,', 'flagged: false,'],
+    ['the not-assessed flag\'s reason is replaced by the fixed words', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: TM_NOT_ASSESSED_WORDS'],
+    ['the not-assessed flag\'s reason is reworded', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason.toLowerCase()}` : TM_NOT_ASSESSED_WORDS'],
+    ['the not-assessed flag is not set by P7', "  tm_topology_not_assessed: 'P7',", "  tm_topology_not_assessed: 'P12',"],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
     // T505: the localization call, the partial-sequence flag and the secretion class

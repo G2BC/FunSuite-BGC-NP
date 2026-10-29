@@ -177,6 +177,7 @@ AnnotationFlagName = Literal[
     "possible_split_tf",
     "dbd_motif_noncanonical",
     "possible_fused_gene_model",
+    "tm_topology_not_assessed",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
 #: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no
@@ -617,6 +618,10 @@ class GeneAnnotation(BaseModel):
     level: EvidenceLevel
     integrity: IntegrityStatus | None = None
     localization: str | None = None
+    #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:
+    #: the gene was not searched by ``localization``, no TM source ran (an older report: ``null`` as well), or (T501, policies
+    #: 1.22.0, flag ``tm_topology_not_assessed``) DeepTMHMM2 gave the protein no full-length topology and no other TM source did.
+    #: An integer is a count, ``0`` included; a report written before T501 loads unchanged.
     tm_count: int | None = Field(default=None, ge=0)
     #: T481 (policies 1.13.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called
     #: labels sorted alphabetically, ``; ``-joined (the same labels give the same string, which ``localization`` does not: it
