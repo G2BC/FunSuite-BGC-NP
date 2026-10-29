@@ -625,6 +625,33 @@ def parse_resources(
         [entry.id for entry in classes if entry.role == "regulation"] == [p12["class"]],
         "P12: only the transcription-factor class gives regulation",
     )
+    # T484 (comparison rows B23, B27): P12's review flags are data; each names a flag of the vocabulary and a feature type of it.
+    review = p12.get("review")
+    _require(isinstance(review, Mapping), "P12 review is a mapping (T484)")
+    for key in ("without_dbd_flag", "split_flag", "zn2cys6_flag"):
+        _require(review.get(key) in vocab.flags, f"P12 review {key} is no flag of the vocabulary")
+    for key in ("candidate_feature_type", "family_feature_type", "subtype_feature_type"):
+        _require(review.get(key) in vocab.feature_types, f"P12 review {key} is no feature type")
+    for key in ("candidate_id", "basis_qualifier", "non_dbd_basis", "zn2cys6_only_qualifier", "spacing_qualifier", "canonical_key", "fungal_specific_qualifier", "zn2cys6_integrity_pfam"):
+        _require(isinstance(review.get(key), str) and bool(review[key]), f"P12 review {key} is a non-empty string")
+    # T484 (comparison row B21): the fused-gene-model flag, its classes' roles and the domains of the cited natural fusions.
+    fused = policies.get("fused_gene_models")
+    _require(isinstance(fused, Mapping), "fused_gene_models is a mapping (T484)")
+    _require(fused.get("flag") in vocab.flags, "fused_gene_models flag is no flag of the vocabulary")
+    _require(fused.get("span_feature_type") in vocab.feature_types, "fused_gene_models span_feature_type is no feature type")
+    _require(bool(fused.get("roles")) and set(fused["roles"]) <= set(vocab.roles), "fused_gene_models roles are roles of the vocabulary")
+    _require(
+        bool(fused.get("exempt_roles"))
+        and set(fused["exempt_roles"]) <= set(vocab.roles)
+        and {"scaffold_biosynthesis"} <= set(fused["exempt_roles"])
+        and not set(fused["roles"]) & set(fused["exempt_roles"]),
+        "fused_gene_models: exempt_roles are roles of the vocabulary, hold scaffold_biosynthesis (PKS/NRPS modules are cited natural "
+        "fusions) and share none with roles",
+    )
+    _require(
+        bool(fused.get("cited_partner_pfams")) and all(_is_pfam(acc) for acc in fused["cited_partner_pfams"]),
+        "fused_gene_models cited_partner_pfams lists Pfam accessions",
+    )
     _require([entry.id for entry in classes if entry.role == "starship_machinery"] == ["starship_captain"], "P5: one captain class")
     _require(policies["policies"]["P1"].get("p450_class") in ids, "P1 names the P450 class")
     for key in ("hydrolase_class", "partner_class"):
@@ -1497,6 +1524,13 @@ def call_protein(
         integrity = "not_applicable" if klass is not None and not klass.enzyme else "not_assessed"
     evidence.update(row.evidence_id for row in integrity_rows)
 
+    # P12 (T484, comparison rows B23 and B27): review flags on a transcription-factor call. They change no role, level or class.
+    flags.update(_tf_review_flags(rows, by_pfam, integrity_rows, INTEGRITY_ANNOTATOR in tools_done, res))
+    # §6.1 rule 3 (T484, row B21): two enzyme or transport classes on domains that do not overlap may be a merged gene model.
+    fused = _fused_gene_model_flag(matches, res)
+    if fused is not None:
+        flags[fused.flag] = fused
+
     # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, integrity allowing it.
     p1 = res.policy("P1")
     is_p450 = any(match.klass.id == p1["p450_class"] for match in matches)
@@ -1852,6 +1886,158 @@ def call_protein(
     )
 
 
+def _tf_review_flags(
+    rows: Sequence[Row], by_pfam: Mapping[str, str], integrity_rows: Sequence[Row], integrity_ran: bool, res: Resources
+) -> dict[str, AnnotationFlag]:
+    """P12's review flags of a protein whose ``transcription_factors`` rows hold a ``tf`` call (T484, comparison rows B23 and B27;
+    decision 58 U7: they flag and change no role, level or class).
+
+    * ``tf_without_dbd_check_gene_model`` (B23): the call rests on the fungal-specific TF domains alone (PF04082, PF11951: the
+      list flags them TF-specific and not DNA-binding) and no DNA-binding domain was found. In the *R. edulis* verification of 15
+      such models 6 had a gene-model or assembly problem, so the gene model is the first thing to check.
+    * ``dbd_motif_noncanonical`` (B27): the only DNA-binding domain is the Zn(2)Cys(6) one, the annotator found its six cysteines
+      with a spacing other than C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C, and the integrity of its Pfam domain (``catalytic_integrity``'s
+      rule ``zn2cys6_zinc_cluster``) is not ``competent``. A missing verdict counts as not competent, as P16 reads it: the rule is
+      one of the Pfam domain PF00172, so a protein whose Zn(2)Cys(6) domain only a non-Pfam signature (CDD, PROSITE) matches has none.
+    """
+    review = res.policy("P12")["review"]
+    candidate = next(
+        (r for r in rows if r.feature_type == review["candidate_feature_type"] and r.feature_id == review["candidate_id"]), None
+    )
+    if candidate is None:
+        return {}
+    families = {r.feature_id: r for r in rows if r.feature_type == review["family_feature_type"]}
+    own = [candidate, *(families[key] for key in candidate.qualifiers.get("dbd_families") or () if key in families)]
+    flags: dict[str, AnnotationFlag] = {}
+    if candidate.qualifiers.get(review["basis_qualifier"]) == review["non_dbd_basis"]:
+        named = _and([str(key) for key in candidate.qualifiers.get("dbd_families") or ()])
+        flags[review["without_dbd_flag"]] = _flag(
+            review["without_dbd_flag"],
+            own,
+            f"the transcription-factor call rests on the fungal-specific TF domain {named} alone, which is TF-specific and not "
+            "DNA-binding, and no DNA-binding domain of the list was found: check the gene model for a truncated 5' end, a split "
+            "gene, a frame error or an assembly break (P12, card T484)",
+        )
+    if candidate.qualifiers.get(review["zn2cys6_only_qualifier"]) is True:
+        subtype = next((r for r in rows if r.feature_type == review["subtype_feature_type"]), None)
+        spacing = subtype.qualifiers.get(review["spacing_qualifier"]) if subtype is not None else None
+        pfam = review["zn2cys6_integrity_pfam"]
+        status = by_pfam.get(pfam)
+        if isinstance(spacing, Mapping) and spacing.get(review["canonical_key"]) is False and status != "competent":
+            flags[review["zn2cys6_flag"]] = _flag(
+                review["zn2cys6_flag"],
+                [candidate, subtype, *(r for r in integrity_rows if r.feature_id.split(":", 1)[0] == pfam)],
+                "the Zn(2)Cys(6) domain is the only DNA-binding domain, its six cysteines do not have the spacing "
+                f"{spacing.get('pattern')} and the integrity of the domain ({pfam}) is "
+                + (
+                    status
+                    if status
+                    else "not recorded: "
+                    + (f"catalytic_integrity assessed no {pfam} domain of this protein" if integrity_ran else "catalytic_integrity did not run")
+                )
+                + "; check the DNA-binding domain (P12, card T484)",
+            )
+    return flags
+
+
+def _split_tf_flag(
+    gene: GeneInput,
+    bgcs: Sequence[BgcContext],
+    by_tag: Mapping[str, GeneInput],
+    gene_rows: Mapping[str, Sequence[AnnotationEvidence]],
+    tools_done: frozenset[str],
+    own_rows: Sequence[Row],
+    res: Resources,
+) -> AnnotationFlag | None:
+    """``possible_split_tf`` (P12, T484, comparison row B23): the gene's call rests on a fungal-specific TF domain alone and the
+    adjacent gene of one of its BGCs, on the same strand, holds a Zn(2)Cys(6) domain and no fungal-specific TF domain, so the two
+    may be one gene split by the gene model (the *R. edulis* pair REDUTMP_056730/056740). Adjacent is the next or previous gene of
+    the BGC's gene list; a strand that is not recorded is never the same strand. Returns ``None`` when no neighbour qualifies."""
+    review = res.policy("P12")["review"]
+    if gene.strand not in (1, -1):
+        return None
+    candidate = next(
+        (r for r in own_rows if r.feature_type == review["candidate_feature_type"] and r.feature_id == review["candidate_id"]), None
+    )
+    for bgc in bgcs:
+        order = list(dict.fromkeys(bgc.locus_tags))
+        if gene.locus_tag not in order:
+            continue
+        index = order.index(gene.locus_tag)
+        for step, side in ((-1, "preceding"), (1, "following")):
+            neighbour = by_tag.get(order[index + step]) if 0 <= index + step < len(order) else None
+            if neighbour is None or neighbour.seq_key is None or neighbour.strand != gene.strand:
+                continue
+            subtype = next(
+                (
+                    row
+                    for row in (Row.of(e) for e in gene_rows.get(neighbour.seq_key, ()) if e.annotator in tools_done)
+                    if row.feature_type == review["subtype_feature_type"]
+                ),
+                None,
+            )
+            if subtype is None or subtype.qualifiers.get(review["fungal_specific_qualifier"]):
+                continue
+            return _flag(
+                review["split_flag"],
+                [*([candidate] if candidate is not None else []), subtype],
+                f"the {side} gene {neighbour.locus_tag} of {bgc.bgc_id} is on the same strand and holds a Zn(2)Cys(6) DNA-binding "
+                "domain and no fungal-specific TF domain: the two genes may be one gene split by the gene model (P12, card T484)",
+            )
+    return None
+
+
+def _overlaps(a: Row, b: Row) -> bool:
+    """Whether two rows with a position share a residue (``min(ends) - max(starts) + 1 > 0``, the project's overlap)."""
+    return min(a.q_end or 0, b.q_end or 0) - max(a.q_start or 0, b.q_start or 0) + 1 > 0
+
+
+def _class_span(klass: ProteinClass, domains: Sequence[Row]) -> str:
+    """``cytochrome P450 (PF00067 38-504)``: a class with the domains that give its span."""
+    return f"{klass.label} ({', '.join(sorted({f'{d.feature_id} {d.q_start}-{d.q_end}' for d in domains}))})"
+
+
+def _fused_gene_model_flag(matches: Sequence[ClassMatch], res: Resources) -> AnnotationFlag | None:
+    """``possible_fused_gene_model`` (T484, comparison row B21; policies ``fused_gene_models``): two classes of enzymes or transporters
+    whose InterProScan ``domain`` rows do not overlap, none of them a domain of a cited natural fusion. The class order keeps only
+    the first class of a merged gene model (a P450 merged with an MFS transporter stays a P450); the flag says there may be two."""
+    section = res.policies["fused_gene_models"]
+    roles, partners = set(section["roles"]), set(section["cited_partner_pfams"])
+    if any(match.klass.role in set(section["exempt_roles"]) for match in matches):
+        return None
+    spans: list[tuple[ProteinClass, list[Row]]] = []
+    for match in sorted(matches, key=lambda m: m.klass.precedence):
+        if match.klass.role not in roles:
+            continue
+        domains = [
+            row
+            for row in match.rows
+            if row.feature_type == section["span_feature_type"]
+            and row.q_start is not None
+            and row.q_end is not None
+            and not (row.qualifiers.get("member") == "Pfam" and row.feature_id in partners)
+        ]
+        if domains:
+            spans.append((match.klass, domains))
+    words: list[str] = []
+    rows: list[Row] = []
+    for i, (first, first_rows) in enumerate(spans):
+        for second, second_rows in spans[i + 1 :]:
+            if any(_overlaps(a, b) for a in first_rows for b in second_rows):
+                continue
+            words.append(f"{_class_span(first, first_rows)} and {_class_span(second, second_rows)}")
+            rows.extend([*first_rows, *second_rows])
+    if not words:
+        return None
+    return _flag(
+        section["flag"],
+        rows,
+        "two enzyme or transport classes on domains that do not overlap, " + "; ".join(words) + ": the gene model may merge two genes "
+        "(the class order keeps the first as the gene's class; P450-reductase and P450-peroxidase fusions are cited natural fusions "
+        "and are not flagged) (§6.1, card T484)",
+    )
+
+
 def _go_notes(rows: Sequence[Row], res: Resources) -> list[str]:
     """The note a gene's summary carries about its GO terms (T483): how many distinct terms (by ``go_primary_id``) are excluded
     from the level (obsolete or do-not-annotate) and how many of the others carry each over-propagation tag. Empty when the
@@ -2171,6 +2357,9 @@ class GeneInput:
     #: The residues of the gene's translation (``None``: not known): rung N6 of the predicted names asks what share of the protein an
     #: InterPro entry covers (policy P18, card T476). A fact of the sequence, not of the input's annotation.
     protein_length: int | None = None
+    #: The gene's strand as the consolidation recorded it: ``1``, ``-1`` or ``None`` / ``0`` for a strand that is not recorded. Read by
+    #: P12's ``possible_split_tf`` (card T484) alone, which never takes an unrecorded strand for the same strand.
+    strand: int | None = None
 
 
 @dataclass(frozen=True)
@@ -2361,6 +2550,20 @@ def reconcile(
         flags = dict(call.flags)
         role = call.role
         gene_bgcs = [bgc_of[b] for b in gene.bgc_ids if b in bgc_of]
+        # P12 (T484, row B23): a call that rests on a fungal-specific TF domain alone, beside a Zn2Cys6 gene on the same strand
+        p12_review = res.policy("P12")["review"]
+        if p12_review["without_dbd_flag"] in flags:
+            split = _split_tf_flag(
+                gene,
+                gene_bgcs,
+                by_tag,
+                gene_rows,
+                tools_done,
+                [Row.of(evidence) for evidence in gene_rows.get(gene.seq_key or "", ()) if evidence.annotator in tools_done],
+                res,
+            )
+            if split is not None:
+                flags[split.flag] = split
         # P4's edge, in every BGC that lists the gene; a gene a miner calls a core gene anchors its BGC and is no edge gene
         is_edge = (
             bool(gene_bgcs)

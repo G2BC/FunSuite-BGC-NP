@@ -3027,6 +3027,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
+            "tf_superfamily_only_counts_as_dbd": True,  # T484
             "integrity_min_model_coverage": 0.70,
             "ref_hit_e1_min_identity": 0.50,
             "ref_hit_e1_min_coverage": 0.80,
@@ -3534,6 +3535,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
+            "tf_superfamily_only_counts_as_dbd": True,  # T484
             "integrity_min_model_coverage": 0.70,
             "ref_hit_e1_min_identity": 0.50,
             "ref_hit_e1_min_coverage": 0.80,

@@ -163,7 +163,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
 
-/** The seven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The eleven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -172,6 +172,10 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'core_disagreement',
   'membership_support_weak',
   'tm_unchecked',
+  'tf_without_dbd_check_gene_model',
+  'possible_split_tf',
+  'dbd_motif_noncanonical',
+  'possible_fused_gene_model',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -183,6 +187,10 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   core_disagreement: 'P10',
   membership_support_weak: 'P13',
   tm_unchecked: 'P7',
+  tf_without_dbd_check_gene_model: 'P12',
+  possible_split_tf: 'P12',
+  dbd_motif_noncanonical: 'P12',
+  possible_fused_gene_model: '§6.1',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */

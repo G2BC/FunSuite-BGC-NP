@@ -11,15 +11,19 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.19.0"  # 1.19.0 (T476, decision 58 U3): P18, the predicted product names (a ranked ladder, ENZYME names first: GeneAnnotation.predicted_product, and
-# product for a gene whose input product is uninformative; the three naming tables and the MIBiG compound stems are part of the reconciliation version; no role,
-# class, level, flag or conflict reads a name); 1.18.0 (T485, decision 58): P7 caps a TC family row at E4 when no transmembrane source ran (flag tm_unchecked)
-# and a TCDB class 9 family row always (the putative transport system class, a TC subfamily lifts the cap); 1.17.0 (T475, decision 58 U3):
-# GeneAnnotation.product and product_source: an input product that is not, as a whole, on resources/naming/uninformative_products.yaml is kept verbatim and
-# FunSuite names only the rest ("hypothetical protein" until policy P18 predicts names, T476); the input product and gene name are identity labels (decisions 34
-# and 38) and no policy reads them, and the list is part of the reconciliation version; 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol
-# oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase, PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and
-# P11 states which tools' signal_peptide rows make its exception
+version: "1.20.0"  # 1.20.0 (T484, decision 58 U7): four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
+# TF domain alone (tf_without_dbd_check_gene_model) and, when the adjacent same-strand gene holds a Zn2Cys6 domain without one, possible_split_tf, and a
+# Zn2Cys6-only call whose cysteine spacing is not canonical and whose PF00172 integrity is not competent (dbd_motif_noncanonical); the section fused_gene_models
+# flags two enzyme or transport classes on non-overlapping InterProScan domain spans (possible_fused_gene_model); 1.19.0 (T476, decision 58 U3): P18, the
+# predicted product names (a ranked ladder, ENZYME names first: GeneAnnotation.predicted_product, and product for a gene whose input product is uninformative;
+# the three naming tables and the MIBiG compound stems are part of the reconciliation version; no role, class, level, flag or conflict reads a name); 1.18.0
+# (T485, decision 58): P7 caps a TC family row at E4 when no transmembrane source ran (flag tm_unchecked) and a TCDB class 9 family row always (the putative
+# transport system class, a TC subfamily lifts the cap); 1.17.0 (T475, decision 58 U3): GeneAnnotation.product and product_source: an input product that is not,
+# as a whole, on resources/naming/uninformative_products.yaml is kept verbatim and FunSuite names only the rest ("hypothetical protein" until policy P18
+# predicts names, T476); the input product and gene name are identity labels (decisions 34 and 38) and no policy reads them, and the list is part of the
+# reconciliation version; 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's
+# vao_bbe_flavin_oxidase, PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows
+# make its exception
 # (exception_gene_sources: SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.15.0 (T474, decision 58
 # U2): P17, the EC consensus: GeneAnnotation.ec holds only the ECs at least two independent method families (orthology, characterised reference, learned
 # predictor, specialised family classifier) support, and every other EC stays a vote (ec_votes); 1.14.0 (T483, decision 58): go_term rows are checked against
@@ -375,9 +379,28 @@ policies:
       - {tool: DeepTMHMM2, only_when_not_run: [SignalP]}
       - {tool: Phobius, only_when_not_run: [SignalP]}
   P12:
-    rule: regulation needs a tf_candidate tf or a tf_known_ortholog (the transcription_factor class); a known-ortholog match is E3, never E2; no other vote gives regulation.
+    rule: regulation needs a tf_candidate tf or a tf_known_ortholog (the transcription_factor class); a known-ortholog match is E3, never E2; no other vote gives regulation. Review flags (T484, change no role or level) say where a TF call needs a second look - a call that rests on a fungal-specific TF domain alone, with no DNA-binding domain found (tf_without_dbd_check_gene_model; possible_split_tf when the adjacent same-strand gene of the BGC holds a Zn2Cys6 domain and no such domain), and a Zn2Cys6-only call with non-canonical cysteine spacing whose PF00172 integrity is not competent (dbd_motif_noncanonical).
     role: regulation
     class: transcription_factor
+    # T484 (annotation pack of 2026-10-28, comparison rows B23 and B27; decision 58 U7: MHR-only calls keep E3, so these only flag).
+    # The transcription_factors annotator says what its `tf` call rests on (`tf_basis`, `zn2cys6_only_dbd` on the tf_candidate row) and
+    # its tf_subtype row (a Zn2Cys6 protein) holds the cysteine spacing and the fungal-specific domain; reconciliation reads them, and
+    # the PF00172 integrity (the catalytic_integrity rule zn2cys6_zinc_cluster), and names no accession of its own.
+    review:
+      candidate_feature_type: tf_candidate
+      candidate_id: tf
+      family_feature_type: tf_dbd_family
+      basis_qualifier: tf_basis
+      non_dbd_basis: tf_specific_non_dbd
+      without_dbd_flag: tf_without_dbd_check_gene_model
+      split_flag: possible_split_tf
+      zn2cys6_flag: dbd_motif_noncanonical
+      zn2cys6_only_qualifier: zn2cys6_only_dbd
+      subtype_feature_type: tf_subtype
+      spacing_qualifier: cysteine_spacing
+      canonical_key: canonical
+      fungal_specific_qualifier: fungal_specific_domain
+      zn2cys6_integrity_pfam: PF00172
   P13:
     rule: An edge gene (P4's definition) that P4 flags (whether P4 made it housekeeping_likely or kept its role, card T392), or that CoreFinder calls other, with no co-evolution support (T290, when built) is flagged membership_support_weak.
     corefinder_label: other
@@ -605,5 +628,25 @@ secretion:
   # Its classes, strongest claim first, and what each means.
   classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, deeploc_extracellular_only, not_secreted]
 
+# Fused gene models (T484, annotation pack of 2026-10-28, comparison row B21; spec §6.1 rule 3 and §23.13): a protein that holds two
+# enzyme or transport classes on domains that do not overlap may be two genes merged into one gene model, and the class order
+# keeps only the first (a P450 merged with an MFS transporter is a P450). The flag `possible_fused_gene_model` says so and changes
+# no role, level or class. A protein that matches a class whose default role is one of `exempt_roles` is not assessed at all: a PKS
+# or NRPS carries methyltransferase, reductase and other tailoring-like domains in its modules, and a PKS-NRPS hybrid is two scaffold
+# classes (cited natural fusions); the captain and a transposable element are multi-domain by nature. A class counts when its default
+# role is one of `roles`, and its span is read from its InterProScan `domain` rows with a position, less the rows of
+# `cited_partner_pfams` (the domains of a
+# cited natural fusion: the P450 reductase partner of a self-sufficient P450, PF00258/PF00667/PF00175, which p450 flags as
+# `cyp_fusion` - the fungal P450foxy of Fusarium oxysporum, PMID:8830036 - and the animal heme peroxidase domain, PF03098, of the
+# fatty acid dioxygenase-cytochrome P450 fusions (psi-producing oxygenases) of filamentous fungi - PpoA of Aspergillus nidulans,
+# PMID:19286665; Pfam names read from the InterPro API on 2026-10-29: PF03098 "Animal haem peroxidase").
+# Two spans overlap when they share a residue (the project's overlap, consolidation/ontology.py: min(ends) - max(starts) + 1 > 0).
+fused_gene_models:
+  flag: possible_fused_gene_model
+  roles: [tailoring, precursor_biosynthesis, activation_processing, other_enzymatic, transport]
+  exempt_roles: [scaffold_biosynthesis, starship_machinery, te_derived]
+  span_feature_type: domain
+  cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]
+
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
-flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked]
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model]
