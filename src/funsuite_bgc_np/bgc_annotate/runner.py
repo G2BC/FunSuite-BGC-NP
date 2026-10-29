@@ -1409,7 +1409,14 @@ def _reconcile(
         result = reconcile(
             [
                 ReconcileGene(
-                    gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason, gene.gene_name, gene.product
+                    gene.locus_tag,
+                    gene.protein_id,
+                    gene.bgc_ids,
+                    gene.seq_key,
+                    gene.no_key_reason,
+                    gene.gene_name,
+                    gene.product,
+                    len(scope.proteins[gene.seq_key].translation) if gene.seq_key in scope.proteins else None,
                 )
                 for gene in scope.genes.values()
             ],

@@ -11,13 +11,15 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.18.0"  # 1.18.0 (T485, decision 58): P7 caps a TC family row at E4 when no transmembrane source ran (flag tm_unchecked) and a TCDB class 9 family
-# row always (the putative transport system class, a TC subfamily lifts the cap); 1.17.0 (T475, decision 58 U3): GeneAnnotation.product and product_source: an
-# input product that is not, as a whole, on resources/naming/uninformative_products.yaml is kept verbatim and FunSuite names only the rest ("hypothetical
-# protein" until policy P18 predicts names, T476); the input product and gene name are identity labels (decisions 34 and 38) and no policy reads them, and the
-# list is part of the reconciliation version; 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's
-# vao_bbe_flavin_oxidase, PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows
-# make its exception
+version: "1.19.0"  # 1.19.0 (T476, decision 58 U3): P18, the predicted product names (a ranked ladder, ENZYME names first: GeneAnnotation.predicted_product, and
+# product for a gene whose input product is uninformative; the three naming tables and the MIBiG compound stems are part of the reconciliation version; no role,
+# class, level, flag or conflict reads a name); 1.18.0 (T485, decision 58): P7 caps a TC family row at E4 when no transmembrane source ran (flag tm_unchecked)
+# and a TCDB class 9 family row always (the putative transport system class, a TC subfamily lifts the cap); 1.17.0 (T475, decision 58 U3):
+# GeneAnnotation.product and product_source: an input product that is not, as a whole, on resources/naming/uninformative_products.yaml is kept verbatim and
+# FunSuite names only the rest ("hypothetical protein" until policy P18 predicts names, T476); the input product and gene name are identity labels (decisions 34
+# and 38) and no policy reads them, and the list is part of the reconciliation version; 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol
+# oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase, PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and
+# P11 states which tools' signal_peptide rows make its exception
 # (exception_gene_sources: SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.15.0 (T474, decision 58
 # U2): P17, the EC consensus: GeneAnnotation.ec holds only the ECs at least two independent method families (orthology, characterised reference, learned
 # predictor, specialised family classifier) support, and every other EC stays a vote (ec_votes); 1.14.0 (T483, decision 58): go_term rows are checked against
@@ -469,6 +471,83 @@ policies:
         members:
           - {annotator: cupp, feature_type: cupp_group, ec_places: ["qualifiers.ec_best", "qualifiers.ec_full"]}
           - {annotator: dbcan, feature_type: cazy_subfamily, ec_places: ["qualifiers.ec"]}
+
+  P18:
+    rule: >-
+      Every gene gets a predicted product name (GeneAnnotation.predicted_product, with predicted_product_source funsuite:<rung>, its
+      evidence ids and /inference values); it becomes the gene's product only where the input product is uninformative (T475), and no
+      role, class, level, flag or conflict reads a name. The first rung that yields a name that passes the cleaning rules wins.
+      N1_enzyme_name: one accepted complete EC (P17) gives ENZYME's accepted name as written, two give "bifunctional <name 1>/<name
+      2>", more give no N1 name (the ECs stay in ec); an ENZYME name that carries a compound's name (MIBiG's trivial names), or whose EC the definition of a flagged KEGG ortholog lists (n1_specific_ecs), is refused,
+      and a gene of a scaffold-forming class (scaffold_classes: serial ECs named after one product, 2.3.1.161 lovastatin nonaketide
+      synthase) takes an N1 name only when the characterised-reference family supports the complete EC at four fields, which decision
+      56's table gives a close reference only. N2_core_architecture_name: a scaffold class and the antiSMASH domains the harvest already
+      called give a reviewed name (core_architecture_names.yaml). N3_reference_name: a confirmed E1 Swiss-Prot Fungi reference whose
+      identity reaches product_ref_min_identity_by_relation for its taxon relation and both coverages reach product_ref_min_coverage, its
+      name cleaned (name_rules.yaml: gene symbols of the entry, locus tags, organism, location suffixes, hedge words and homolog removed,
+      American spelling, a hard QC); a name specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the
+      gene's own record (identity and coverages at the own-record floors); MIBiG and FunBGCs names are never transferred.
+      N4_family_name: the family that gave the gene's class at class_level or stronger names it: a TCDB family, the DNA-binding domain
+      of a transcription factor, a CAZy family or a MEROPS family from family_name_templates.yaml, else the class's product_name (the
+      class map). N5_ko_definition: the protein-name part of the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper
+      gives too (an ortholog withheld by T493 is never read, and with ko_flagged refuse neither is one the KO specificity table flags), cleaned, never a pathway-specific name. N6_interpro_name: an InterPro Family
+      entry whose member signatures cover at least product_family_min_coverage of the protein gives "<name> family protein", else the
+      Domain entry of the longest coverage gives "<name> domain-containing protein"; a family named after a toxin, a cluster or an
+      organism is replaced by the domain name; a homologous superfamily is not used. N7 is no name: the product is "hypothetical protein".
+    method: funsuite-heuristic:product-name
+    rule_version: 1
+    class_level: E3
+    # N5 and a KEGG ortholog the KO specificity table flags (R1-R4, T493): refuse (never read its definition) or allow (the card's wording
+    # reads only the unsupported flagged KOs, which N5's two-annotator agreement already excludes).
+    ko_flagged: refuse
+    # N1 and an EC the definition of a KEGG ortholog the KO specificity table flags lists (970 ECs of 1,770 flagged orthologs): such an
+    # EC is specific to a secondary-metabolite pathway or compound (chanoclavine-I aldehyde reductase 1.3.1.100), so its ENZYME name
+    # is refused (refuse) or kept (allow) unless a close characterised reference supports the complete EC (the scaffold rule).
+    n1_specific_ecs: refuse
+    scaffold_classes:
+      - polyketide_synthase
+      - type_iii_polyketide_synthase
+      - nonribosomal_peptide_synthetase
+      - nrps_like
+      - terpene_cyclase
+      - dmats_prenyltransferase
+      - isocyanide_synthase
+    # The settings of TOOL_DEFAULTS["bgc_annotate"] this policy reads, by the name it gives them.
+    settings:
+      ref_identity_by_relation: product_ref_min_identity_by_relation
+      ref_coverage: product_ref_min_coverage
+      own_record_identity: product_own_record_min_identity
+      own_record_coverage: product_own_record_min_coverage
+      family_coverage: product_family_min_coverage
+      enzyme_max_ecs: product_enzyme_max_ecs
+      max_inferences: product_max_inferences
+    # The rungs in order; the id is the suffix of predicted_product_source (funsuite:<id>).
+    rungs:
+      - {id: N1_enzyme_name, label: ENZYME accepted name of the consensus EC}
+      - {id: N2_core_architecture_name, label: core-enzyme architecture name}
+      - {id: N3_reference_name, label: characterised reference name}
+      - {id: N4_family_name, label: curated family name}
+      - {id: N5_ko_definition, label: corroborated KEGG ortholog definition}
+      - {id: N6_interpro_name, label: InterPro entry name}
+    # The INSDC /inference value of a row that names a gene: the first entry that matches the row's annotator, feature type (and
+    # member or database) gives the template ({feature_id}, {accession}, {q.<qualifier>}); a row no entry matches, or one whose
+    # placeholder is empty, is cited by no /inference (INSDC has no category for a learned predictor's output).
+    inferences:
+      - {annotator: reference_homology, feature_type: ref_hit, db_name: swissprot_fungi, template: "similar to AA sequence:UniProtKB:{q.accession}"}
+      - {annotator: kofamscan, feature_type: kegg_ko, template: "profile:KOfam:{feature_id}"}
+      - {annotator: eggnog_mapper, feature_type: kegg_ko, template: "similar to AA sequence:eggNOG:{q.seed_ortholog}"}
+      - {annotator: eggnog_mapper, feature_type: ec_number, template: "similar to AA sequence:eggNOG:{q.seed_ortholog}"}
+      - {annotator: interproscan_ingest, feature_type: domain, member: Pfam, template: "protein motif:Pfam:{feature_id}"}
+      - {annotator: interproscan_ingest, feature_type: domain, template: "protein motif:InterPro:{q.interpro}"}
+      - {annotator: antismash_harvest, feature_type: antismash_nrps_pks_domain, template: "profile:antiSMASH:{feature_id}"}
+      - {annotator: antismash_harvest, feature_type: antismash_domain, template: "profile:antiSMASH:{feature_id}"}
+      - {annotator: antismash_harvest, feature_type: antismash_terpene_domain, template: "profile:antiSMASH:{feature_id}"}
+      - {annotator: tcdb, feature_type: transporter_tc, template: "similar to AA sequence:TCDB:{q.tc_id}"}
+      - {annotator: merops, feature_type: peptidase_family, template: "similar to AA sequence:MEROPS:{feature_id}"}
+      - {annotator: dbcan, feature_type: cazy_family, template: "protein motif:dbCAN:{feature_id}"}
+      - {annotator: cupp, feature_type: cupp_group, template: "profile:CUPP:{feature_id}"}
+      - {annotator: transcription_factors, feature_type: tf_dbd_family, feature_id_prefix: PF, template: "protein motif:Pfam:{feature_id}"}
+      - {annotator: transcription_factors, feature_type: tf_dbd_family, template: "protein motif:InterPro:{feature_id}"}
 
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
 # not_applicable for a class that is no enzyme family, not_assessed otherwise.

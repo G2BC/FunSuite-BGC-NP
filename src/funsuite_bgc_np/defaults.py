@@ -185,6 +185,23 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
             "R4": [[0.60, 3], [0.40, 2]],
         },
+        # Predicted product names (policy P18, T476, board decision 58 U3, spec section 29; PROVISIONAL, T441 and T282 calibrate every
+        # number here). Rung N3 names a gene from its confirmed E1 Swiss-Prot Fungi reference only when the hit's identity reaches the
+        # floor of the hit's taxon relation (decision 56's four-digit identities, `product_ref_min_identity_by_relation`: R0 and R1
+        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; T437, the taxon relation of a reference hit, is
+        # not built, so a hit is `not_assessed` and takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
+        # specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the gene's own record: identity
+        # at least `product_own_record_min_identity` and both coverages at least `product_own_record_min_coverage`. Rung N6 names a
+        # gene after an InterPro Family entry when the member signatures of the entry cover at least `product_family_min_coverage`
+        # of the protein. Rung N1 names a gene after at most `product_enzyme_max_ecs` accepted complete ECs (one: the ENZYME name;
+        # two: "bifunctional a/b"; more: no N1 name). A FunSuite-named CDS cites at most `product_max_inferences` /inference values.
+        "product_ref_min_identity_by_relation": {"R0": 0.80, "R1": 0.80, "R2": 0.70, "R3": 0.70, "not_assessed": 0.80},
+        "product_ref_min_coverage": 0.80,
+        "product_own_record_min_identity": 0.98,
+        "product_own_record_min_coverage": 0.95,
+        "product_family_min_coverage": 0.60,
+        "product_enzyme_max_ecs": 2,
+        "product_max_inferences": 4,
         # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
         # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
         # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the

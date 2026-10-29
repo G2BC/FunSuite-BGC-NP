@@ -642,7 +642,7 @@ class GeneAnnotation(BaseModel):
     product: str | None = None
     product_source: str | None = None
     #: The name FunSuite predicts for the gene (policy P18, T476), computed for every gene and shown beside the input product;
-    #: it never replaces an informative input product. ``null`` until T476 fills it. ``predicted_product_source`` is
+    #: it never replaces an informative input product. ``null`` for a gene no rung of P18 (T476) names. ``predicted_product_source`` is
     #: ``funsuite:<rung>``; ``predicted_product_rule_version`` the version of the naming rule; ``predicted_product_inferences`` the
     #: INSDC ``/inference`` strings that cite its evidence in the GenBank export.
     predicted_product: str | None = None

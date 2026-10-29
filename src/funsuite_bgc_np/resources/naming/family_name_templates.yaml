@@ -1,0 +1,83 @@
+# Rung N4 of policy P18: the name of a gene from the curated family that gave it its class (T476, board decision 58 U3;
+# docs/bgc_annotate.md section 29). Read by src/funsuite_bgc_np/bgc_annotate/product_names.py.
+#
+# Rung N4 asks one question: which family gave the gene its class at E3 or stronger (a TCDB family, a transcription-factor DNA-
+# binding domain, a CAZy family, a MEROPS family) and does this file hold a reviewed name for it? The name of a class that has no
+# family-level name is the `product_name` of that class in annotation_class_map.yaml. Nothing is parsed out of a database's
+# title: the TCDB family titles ("The Amino Acid-Polyamine-Organocation (APC) Family") are not names of proteins, so every family
+# below is written out, once, by a person. A family this file does not list gives no name here and the gene goes on to N5.
+#
+# The names follow the International Protein Nomenclature Guidelines (section 2.B lets a structural transporter class stand as an
+# abbreviation: ABC, MFS, ...; 3.B "XXXX family protein" for a family whose function is not asserted). They are checked by the
+# same QC as the cleaning rules (tests/test_product_names.py).
+#
+# The principal investigator reviews every name (curation_status: auto until then). The tables are deliberately short: they cover
+# the families that occur in fungal biosynthetic gene clusters, and a missing family costs a name, never a wrong one.
+
+version: "1.0.0"
+method: funsuite-heuristic:family-name-template
+curation_status: auto
+
+# TCDB (T274): the TC family of the best hit (a family or subfamily row, E3). Keys are TC family identifiers. A family of TC class 8
+# (accessory factors) or 9 (incompletely characterised) has no entry on purpose: the card gives a class 9 family no name without a
+# subfamily, and no class 9 subfamily is listed. A family that is no transport system (the nuclear pore complex 1.I.1, the Bcs1
+# AAA-ATPase 3.A.28, the FAT family's acyl-CoA synthetases 4.C.1, the electron carriers of class 5) is left out.
+tcdb:
+  families:
+    "1.A.8": aquaporin                                  # the Major Intrinsic Protein (MIP) family
+    "1.A.56": copper transporter                        # Ctr family
+    "2.A.1": MFS transporter                            # the Major Facilitator Superfamily
+    "2.A.3": APC family transporter                     # Amino Acid-Polyamine-Organocation
+    "2.A.5": ZIP family metal transporter               # Zinc (Zn2+)-Iron (Fe2+) Permease
+    "2.A.7": DMT family transporter                     # Drug/Metabolite Transporter superfamily
+    "2.A.16": TDT family transporter                    # Telurite-resistance/Dicarboxylate Transporter
+    "2.A.18": AAAP family transporter                   # Amino Acid/Auxin Permease
+    "2.A.39": NCS1 family transporter                   # Nucleobase:Cation Symporter-1
+    "2.A.53": SulP family inorganic anion transporter   # Sulfate Permease
+    "2.A.57": equilibrative nucleoside transporter      # ENT family
+    "2.A.59": ACR3 family arsenite transporter          # Arsenical Resistance-3
+    "2.A.108": iron/lead transporter                    # ILT family
+    "3.A.1": ABC transporter                            # the ATP-binding Cassette superfamily
+    "3.A.3": P-type ATPase                              # the P-type ATPase superfamily
+
+# Transcription factors (T276): the DNA-binding domain family of the gene's tf_dbd_family rows (role dbd, E3). Keys are InterPro
+# entries (or the Pfam family a list entry is) of resources/tf/tf_domains.tsv, checked by a test. A gene whose DBD rows name two
+# different entries is not named here (a person decides which domain the factor is named after). A coregulator-only or conditional-
+# only gene has no DBD row of role dbd and gets no name here either.
+tf:
+  dbd:
+    IPR001138: Zn(II)2Cys6 transcription factor        # Zn(2)-C6 fungal-type DNA-binding domain
+    IPR007087: C2H2-type zinc finger transcription factor
+    IPR004827: bZIP transcription factor
+    IPR011598: bHLH transcription factor
+    IPR001356: homeobox transcription factor
+    IPR000679: GATA-type zinc finger transcription factor
+    IPR001766: forkhead transcription factor
+    IPR002100: MADS-box transcription factor
+    IPR000232: heat shock transcription factor
+    IPR003163: APSES-type transcription factor
+    IPR001083: copper fist transcription factor
+    PF13921: Myb-like transcription factor
+
+# CAZy (T272, P8's consensus): the CAZy family or families the class's own rows name (dbCAN's family row, or a family at least two of
+# dbCAN, CUPP and eggNOG-mapper name). `classes` are the class-map ids this table names; `prefixes` give the words. One catalytic
+# family names the gene; two different catalytic families give no name here (a person decides); a carbohydrate-binding module is
+# named only when the gene has no catalytic family.
+cazy:
+  classes: [carbohydrate_active_enzyme, cazy_auxiliary_activity, glycosyltransferase]
+  prefixes:
+    GH: glycoside hydrolase family {n} protein
+    GT: glycosyltransferase family {n} protein
+    CE: carbohydrate esterase family {n} protein
+    PL: polysaccharide lyase family {n} protein
+    AA: auxiliary activity family {n} protein
+  binding_module:
+    CBM: carbohydrate-binding module family {n} protein
+
+# MEROPS (T273): the family of the peptidase unit the best hit names, when its unit coverage reaches
+# reconcile_merops_min_unit_coverage and it is neither a non-peptidase homologue (T477) nor, for a peptidase name, an inhibitor.
+# `{family}` is the MEROPS family written without its zero padding (S08 is S8).
+merops:
+  class: peptidase
+  peptidase: "{family} family peptidase"
+  inhibitor: "{family} family peptidase inhibitor"

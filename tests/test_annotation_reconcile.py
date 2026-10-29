@@ -327,7 +327,7 @@ def _defaults(monkeypatch):
 class TestTheResources:
     def test_every_policy_is_data_and_every_class_names_a_role_of_the_spec(self):
         res = rc.load_resources()
-        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 18)}
+        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 19)}
         assert all(entry["rule"] for entry in res.policies["policies"].values())
         roles = set(vocabulary().roles)
         assert set(rc.ROLE_WORDS) == roles  # every role has its words in a summary
@@ -434,7 +434,7 @@ class TestTheResources:
     @pytest.mark.parametrize(
         "edit, says",
         [
-            (("  P17:\n", "  P18:\n"), "every policy P1-P17"),
+            (("  P18:\n", "  P19:\n"), "every policy P1-P18"),
             (("role_giving_max_level: E3", "role_giving_max_level: E9"), "role_giving_max_level"),
             (("family_level_switch: reconcile_p7_family_level", "family_level_switch: nothing"), "P7 names no switch"),
             (('"3.A.1.205": NBD-TMD', '"3.A.1.205": NBD_TMD'), "P7 abc_domain_order '3.A.1.205'"),
@@ -1189,7 +1189,9 @@ class TestKoWithheldFromTheLevel:
         databases = rc.resource_databases(res)
         # T481: the GPI proxy's measurement is the last database (the package ships one)
         assert [database.name for database in databases] == [
-            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, rc.GPI_CALIBRATION_NAME
+            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE,
+            "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml",
+            "naming/mibig_compound_stems.yaml", rc.GPI_CALIBRATION_NAME,
         ]
         assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 
