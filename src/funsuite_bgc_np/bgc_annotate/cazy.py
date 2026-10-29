@@ -25,11 +25,11 @@ hint ``E3`` (spec §5: a dbCAN family without a verified catalytic site is E3), 
   ``min_methods_agree``). It is dbCAN's vote in reconciliation's CAZy consensus (P8) and gives no class alone: its hint is
   below E3 and no class of the class map names it. A family has a ``cazy_family`` row or a candidate, never both.
 * ``cazy_subfamily``: one row per dbCAN-sub domain (``feature_id`` the dbCAN-sub model, ``GH5_e12``: an eCAMI group of a
-  CAZy family) whose family has a ``cazy_family`` row, with the substrates, EC numbers and CAZy-subfamily composition
-  run_dbcan derives from the model and its substrate table.
+  CAZy family; ``feature_label`` ``eCAMI group GH5_e12 of GH5``, T488) whose family has a ``cazy_family`` row, with the
+  substrates, EC numbers and CAZy-subfamily composition run_dbcan derives from the model and its substrate table.
 
-A family of AA1, AA3 or AA7 carries ``sm_overlap`` (P8: CAZy labels never override the SM oxidoreductase classes, spec
-§6.2). A family only DIAMOND names, and a dbCAN-sub domain whose family has no ``cazy_family`` row, give no row: they stay
+A family of AA1, AA3, AA4 or AA7 (P8's list in ``annotation_policies.yaml``, read by :mod:`.cazy_families`) carries
+``sm_overlap`` (P8: CAZy labels never override the SM oxidoreductase classes, spec §6.2). A family only DIAMOND names, and a dbCAN-sub domain whose family has no ``cazy_family`` row, give no row: they stay
 in run_dbcan's own tables under ``raw/dbcan/<chunk>/`` and are counted in the summary. The chunks run through the runner's
 per-key cache (2,000 proteins a chunk, each with every CPU: run_dbcan loads 5.1 GB of dbCAN-sub models per run); the rows
 are made from the chunk's kept tables alone, so a change of this module's reading (:func:`reading_parameters`, T399) makes
@@ -71,7 +71,8 @@ SUBFAMILY = "cazy_subfamily"
 FEATURE_TYPES: tuple[str, ...] = (FAMILY, CANDIDATE, SUBFAMILY)
 #: The version of the row rules below: in the reading key (:func:`reading_parameters`, T399), not the cache key, so a
 #: change makes the runner read every cached chunk's kept tables again and run run_dbcan on nothing.
-ROWS_VERSION = "2"
+#: (2: the candidate rows, T399; 3: AA4 is an ``sm_overlap`` family and a ``cazy_subfamily`` row has a label, T488.)
+ROWS_VERSION = "3"
 LEVEL_HINT = "E3"
 #: A candidate counts below E3 (spec §5 E4, "support"): one profile method is less than dbCAN's own recommendation, and E4
 #: evidence never sets a role alone (the class map names no candidate either).
@@ -99,6 +100,12 @@ CANDIDATE_VOTE_ONLY = (
 )
 FAMILY_RULE = "the part of a model or CAZy name before its first '_', run_dbcan's own reading (process_dbcan_sub.get_substrates)"
 SUBFAMILY_KIND = "dbCAN-sub model: an eCAMI group of a CAZy family"
+
+
+def subfamily_label(model: str, family: str) -> str:
+    """The ``feature_label`` of a ``cazy_subfamily`` row (T488, comparison row B07): ``eCAMI group GH3_e265 of GH3``. The
+    feature type is a dbCAN-sub group (an eCAMI group of a CAZy family), not a CAZy subfamily; the label says so."""
+    return f"eCAMI group {model} of {family}"
 
 
 def min_methods_agree() -> int:
@@ -289,6 +296,9 @@ def protein_rows(
         rows.append(
             {
                 **base(SUBFAMILY, hit.model),
+                # T488 (comparison row B07): a label only. A dbCAN-sub model is an eCAMI group of a CAZy family, never a CAZy
+                # subfamily (SUBFAMILY_KIND), and no class or subclass takes it (the class map's subclass_from is cazy_family).
+                "feature_label": subfamily_label(hit.model, family),
                 "q_start": hit.q_start,
                 "q_end": hit.q_end,
                 "evalue": hit.evalue,

@@ -1,6 +1,6 @@
 # T475 · Gene product in Step 2: an informative input product is kept, FunSuite names only the rest, in every export
 
-**Status:** todo
+**Status:** done (t475-gene-product-input-preserved, this commit; unit tier 7,254 passed in three groups (126 deselected: integration and T483's pin that the base already fails), ruff 0, web 1,863 passed / 18 skipped, web build ok; Af293 base-vs-branch A/B on the real cached tree: 795 of 1,066 genes keep their input product byte for byte, 271 `uncharacterized protein` become `hypothetical protein`, nothing else in any gene or BGC summary moves; the web display is card T509, T476 fills the predicted names; the six proposed equivalent names await the user)
 
 **Feature:** BGC Annotate · data model and exports · annotation pack 2026-10-28, lane Naming, position 1
 
@@ -92,3 +92,45 @@ funsuite bgc-annotate <Af293 run dir>   # check exports: product, product_source
 - A web display of the new columns is a follow-up web card (not in this pack).
 
 Commit: `feat(bgc-annotate): gene product with the input annotation preserved (T475)`
+
+## Outcome
+
+**Built (policies 1.17.0).** An informative input product is the gene's `product` verbatim and FunSuite names only the rest; the input `gene` and
+`product` stay identity labels (decisions 34 and 38), so nothing in the card contradicts them and no policy reads the product. Spec: `docs/bgc_annotate.md` §29
+(the card says "a new §25"; §25 is the ENZYME section since T489, so this is the next free number, §29), `docs/data_dictionary.md` §8.B, §8.I, §8.K.
+
+- **Rule and data.** `bgc_annotate/naming.py` (`UninformativeProducts.judge`, `decide_product`) and `resources/naming/uninformative_products.yaml` (version 1.0.0, `curation_status:
+  proposed`): the user's two names, the card's six proposed equivalents (for the user to confirm or trim) and three tight trailing-identifier patterns (a locus-tag-like
+  word with an underscore and a digit, a RefSeq protein accession, a GenBank protein accession with its version) besides the gene's own locus tag and protein id. Matching is
+  whole-name, case-insensitive, after whitespace normalisation and the removal of trailing identifiers (alone or in parentheses / brackets, repeatedly, never to nothing);
+  a missing or blank product, or one that is only the gene's locus tag or protein id, is uninformative; every other product is informative (DUF names and "...domain-containing
+  protein" names included, and a bare number after "uncharacterized protein" is not an identifier, so that stays informative: the patterns err toward keeping the input).
+- **Contract.** `GeneAnnotation` gets `gene_name`, `product`, `product_source` (`input_annotation | funsuite:<rule> | none`), `predicted_product`, `predicted_product_source`,
+  `predicted_product_evidence_ids` and, beyond the card's list, `predicted_product_rule_version` and `predicted_product_inferences` (the GenBank `/note` needs the rule's version and the
+  `/inference` values need somewhere to come from: the evidence ids are opaque hashes and the exports read the report alone). All default, so a report written before T475 loads and exports as it
+  did (`product` `null` = "not recorded"); the model refuses a product without a source, `none` with another name, a FunSuite-named product that is not the predicted one and an
+  `/inference` that is not an INSDC type with a basis. `models.py` -> `web/src/types/bgc.ts` -> data dictionary -> `dataIngestion.test.mjs` (which compares the fields) agree.
+- **Reconciliation.** `GeneInput` / `GeneInScope` carry the input `gene_name` / `product` (from the BGC Mining report's `GeneFeature`); `reconcile` calls `naming.decide_product` once per
+  gene (also for a gene with no usable translation) and `naming.predict_product`, the one seam, which returns `None` until T476. The list's sha256 is part of `reconciliation_version`, the
+  list is a database of the reconciliation tool run, `metadata.reconciliation.product_names` records the split, and `annotation_policies.yaml` is 1.17.0.
+- **Exports.** Gene table: `gene_name`, `product`, `product_source`, `predicted_product`, `predicted_product_source` after `protein_id`. GFF3 `CDS`: `product=`, `product_source=`. Cluster GenBank:
+  `/product` = the product; `/gene` only from the input (an existing `/gene` is never touched; one is added only where the CDS had none and the input gave a name: 0 times on Af293); for a FunSuite-named CDS
+  `/note="product name: FunSuite <rule> (<rule version>)"` and the INSDC `/inference` values; an input-kept CDS gets nothing of the kind. FunSuite writes no `/EC_number` (the accepted ECs are `/fs_ec`,
+  T474), so "the EC goes to `/note`" is applied to a `hypothetical protein` with accepted ECs: a `/note` names them and says why. `server/annotation_exports.py` needed no change (it serves the listed files).
+
+**The split under the policy file, Af293** (`GCF_000002655.1`, 1,066 BGC genes of 53 BGCs): **795 informative, 271 uninformative** (Claude Science's regex count was the same); all 271 are exactly `uncharacterized protein`
+(the six proposed equivalents match none on Af293, so the user's answer on them changes nothing there); 218 genes have an input gene name. The commonest kept products are "Zn(II)2Cys6 transcription factor" x14,
+"putative MFS transporter" x11, "cytochrome P450" x9.
+
+**Acceptance, measured** (the T474 Af293 tree cloned with `cp -c -R`, BGC Annotate run on its caches by the branch and by the base `c56422fa`, `$SCRATCH/T475/scripts/`): all 795 informative genes export the input's product
+byte for byte in the gene table, the GFF3 and the cluster GenBank (identical to the consolidation GenBank's own `/product`), with no naming note and no `/inference`; all 271 others export `hypothetical protein`. Base against branch: no field of
+any of the 1,066 gene summaries outside the new ones and none of the 53 BGC summaries differs; `reconciliation_version` is the only other change; the BGC table is byte for byte the base's, the GFF3 and the gene table equal it once the new
+attributes and columns are removed, and of the 1,066 cluster-GenBank CDS 271 differ, 265 in `/product` only and 6 (AFUA_3G01460, AFUA_4G12010, AFUA_5G12690, AFUA_5G15020, AFUA_6G00310, AFUA_6G09790: `hypothetical protein` with an accepted EC) in `/product`
+and one EC `/note`.
+
+**What T476 must fill.** Replace the body of `naming.predict_product(call, gene, res)` (it receives reconciliation's `ProteinCall`, the `GeneInput` and the `Resources`) to return a `naming.PredictedProduct(name, source="funsuite:<rung>",
+evidence_ids, rule_version, inferences)`; nothing else is needed for the five predicted fields, `product` / `product_source` (a FunSuite-named gene takes them), the gene table, the GFF3, the GenBank `/note` and `/inference`, and the run summary
+(`genes_with_predicted_product`, whose note then drops its "no names yet" clause). P18 itself (rungs, thresholds in `TOOL_DEFAULTS`, `resources/naming/name_rules.yaml` ...) is T476's: `reconcile.parse_resources` requires policies P1-P17 exactly, so T476
+extends that check; the policies version it bumps is the next free one after this card's 1.17.0. The new spec section is §29, not §25 (T476's file says §25).
+
+**Not done, and why.** The web does not show the new fields (the card puts it outside the pack): card T509. The list's six proposed equivalents await the user. The per-gene `/inference` strings are validated for form only (T476 builds them from evidence).

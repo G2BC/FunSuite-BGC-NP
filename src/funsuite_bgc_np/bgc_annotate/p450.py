@@ -8,7 +8,9 @@ P450 reductase. It writes evidence, never a role or a level (spec §3.3), names 
 
 * **Candidates.** A protein of the scope whose result in the InterProScan run of the BGC proteins (``interproscan_ingest``,
   decision 41, ``reads_runs`` ``interproscan``; read, never run again) holds a Pfam ``PF00067`` (p450) match or a match
-  of a signature InterPro integrates in ``IPR001128`` (Cytochrome P450).
+  of a signature InterPro integrates in ``IPR001128`` (Cytochrome P450). A candidate with no Pfam match (PRINTS' fingerprint
+  ``PR00385`` alone) says so: its rows carry ``candidate_by`` and ``candidate_basis`` (``PRINTS fingerprint only, no PF00067
+  match``) and the summary lists it (``candidates.without_pf00067``, T488).
 * ``cyp_clade`` (method ``panther``): each PANTHER match of a candidate, as InterProScan wrote it: its family
   (``PTHR46206``) and, **only when InterProScan's TreeGrafter step assigned one**, its subfamily (``PTHR46206:SF10``,
   InterProScan's ``model-ac``), the feature id being the subfamily when there is one, else the family. A subfamily is
@@ -96,7 +98,8 @@ ANNOTATOR = "p450"
 TOOL = "funsuite"
 INTERPROSCAN_TOOL = "InterProScan"
 #: The version of this module's reading, rules and rows: in the cache key, so a change annotates every protein again.
-P450_VERSION = "1"
+#: (2: a candidate with no Pfam PF00067 match carries ``candidate_by`` and ``candidate_basis`` on its rows, T488.)
+P450_VERSION = "2"
 
 CYP_CLADE = "cyp_clade"
 CYP_PROJECT_GROUP = "cyp_project_group"
@@ -115,6 +118,22 @@ GROUP_LEVEL = "E5"
 #: A P450 candidate: a Pfam p450 match, or a match of a signature InterPro integrates in the Cytochrome P450 entry.
 P450_PFAM = "PF00067"
 P450_INTERPRO = "IPR001128"
+#: A candidate with no Pfam p450 match (T488, comparison row B18): the entry integrates PRINTS' fingerprint PR00385 too, and a
+#: protein only that fingerprint matches is a candidate the Pfam model does not support. The R. edulis InterProScan 6.0.3.0 run
+#: has none (59 proteins with IPR001128, 59 with PF00067, 44 with PR00385, 0 PRINTS-only), so the rule is unchanged: the
+#: rows and the summary say it.
+PRINTS_LIBRARY = "PRINTS"
+PRINTS_ONLY_BASIS = "PRINTS fingerprint only, no PF00067 match"
+
+
+def candidate_basis(candidate_by: Sequence[str]) -> str | None:
+    """Why a candidate is one when its Pfam p450 match does not say so (``None``: it has the match). ``candidate_by`` holds
+    ``<library>:<accession>`` for each signature InterProScan matched (``Pfam:PF00067``, ``PRINTS:PR00385``)."""
+    if f"Pfam:{P450_PFAM}" in candidate_by:
+        return None
+    if candidate_by and all(signature.split(":", 1)[0] == PRINTS_LIBRARY for signature in candidate_by):
+        return PRINTS_ONLY_BASIS
+    return f"{', '.join(candidate_by) or 'no signature'} only, no {P450_PFAM} match"
 #: The P450-reductase partner domains of a self-sufficient P450 (the card), with their Pfam 38.2 identifiers
 #: (``pfam_a.dat`` of the InterProScan 6.0.3.0 install, read 2026-10-21).
 REDUCTASE_PARTNERS: dict[str, str] = {"PF00258": "Flavodoxin_1", "PF00667": "FAD_binding_1", "PF00175": "NAD_binding_1"}
@@ -1044,12 +1063,18 @@ class P450(Annotator):
             if candidate is None:
                 rows[protein.seq_key] = []
                 continue
-            rows[protein.seq_key] = [
+            made = [
                 *clade_rows(candidate, reading),
                 *group_rows(protein.seq_key, table),
                 *housekeeping_rows(facts.get(protein.seq_key) or {"classes": {}, "secondary_metabolism": []}, sources, limits),
                 *fusion_rows(candidate),
             ]
+            basis = candidate_basis(candidate.candidate_by)
+            if basis is not None:  # T488: a candidate no Pfam p450 match supports says so on every row
+                made = [
+                    {**row, "qualifiers": {**row["qualifiers"], "candidate_by": candidate.candidate_by, "candidate_basis": basis}} for row in made
+                ]
+            rows[protein.seq_key] = made
         with self._lock:
             self._commands.extend(commands)
             self._assigned_now += assigned
@@ -1151,6 +1176,7 @@ def summarize(
                 for tag in tags:
                     fusions.append({"locus_tag": tag, "architecture": row["feature_id"], "complete_reductase_module": qualifiers.get("complete_reductase_module")})
     candidate_tags = sorted({tag for key in reading.candidates for tag in _tags(context, key)})
+    without_pf00067 = sorted(key for key, candidate in reading.candidates.items() if candidate_basis(candidate.candidate_by) is not None)
     housekeeping_or_sm = set().union(*status_genes.values()) if status_genes else set()
     levels = {}
     for level, state in sorted(table.levels.items(), key=lambda item: float(item[1]["identity"])):
@@ -1188,6 +1214,20 @@ def summarize(
             "genes": len(candidate_tags),
             "locus_tags": candidate_tags,
             "by_signature": _count_by(reading.candidates, lambda c: c.candidate_by, context),
+            # T488 (comparison row B18): a candidate no Pfam p450 match supports (a PRINTS fingerprint of IPR001128 only)
+            "without_pf00067": {
+                "statement": "; ".join(sorted({candidate_basis(reading.candidates[key].candidate_by) or "" for key in without_pf00067}))
+                or f"every candidate has a Pfam {P450_PFAM} match",
+                "proteins": len(without_pf00067),
+                "genes": sorted(
+                    (
+                        {"locus_tag": tag, "candidate_by": reading.candidates[key].candidate_by, "basis": candidate_basis(reading.candidates[key].candidate_by)}
+                        for key in without_pf00067
+                        for tag in _tags(context, key)
+                    ),
+                    key=lambda entry: entry["locus_tag"],
+                ),
+            },
         },
         "panther": {
             "subfamilies": {

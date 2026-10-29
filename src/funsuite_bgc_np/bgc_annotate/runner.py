@@ -157,6 +157,10 @@ class GeneInScope:
     bgc_ids: tuple[str, ...]
     seq_key: str | None
     no_key_reason: str | None
+    #: The input file's gene name and product as the consolidation recorded them: identity labels (decisions 34 and 38), read
+    #: by reconciliation only to decide the gene's ``product`` (card T475), never as evidence.
+    gene_name: str | None = None
+    product: str | None = None
 
 
 @dataclass(frozen=True)
@@ -264,11 +268,15 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 
     where: dict[str, tuple[str, int, int]] = {}
     bgc_ids: dict[str, set[str]] = {}
+    labels: dict[str, tuple[str | None, str | None]] = {}
     bgcs: list[BgcInput] = []
     for bgc in report.bgcs:
         tags: list[str] = []
         for gene in bgc.genes:
             where.setdefault(gene.locus_tag, (bgc.scaffold, gene.start, gene.end))
+            # the input's labels (T475): the same gene of two BGCs has the same ones; the first that has a value is kept
+            first_name, first_product = labels.get(gene.locus_tag, (None, None))
+            labels[gene.locus_tag] = (first_name or gene.gene_name, first_product or gene.product)
             bgc_ids.setdefault(gene.locus_tag, set()).add(bgc.consolidated_id)
             if gene.locus_tag not in tags:
                 tags.append(gene.locus_tag)
@@ -313,7 +321,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             reason = None
         except NoUsableTranslation as exc:
             key, reason = None, why or str(exc)
-        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason)
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason, *labels[tag])
         if key is not None:
             tags_by_key.setdefault(key, []).append(tag)
             translation_by_key[key] = normalize_translation(translation or "")
@@ -1400,7 +1408,9 @@ def _reconcile(
         resources_ = load_reconcile_resources()
         result = reconcile(
             [
-                ReconcileGene(gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason)
+                ReconcileGene(
+                    gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason, gene.gene_name, gene.product
+                )
                 for gene in scope.genes.values()
             ],
             [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id)) for bgc in scope.bgcs],

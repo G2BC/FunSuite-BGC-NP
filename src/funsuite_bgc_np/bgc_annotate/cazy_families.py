@@ -2,18 +2,35 @@
 
 ``dbcan`` (T272), ``cupp`` (T339) and ``eggnog_mapper`` (T271, its ``CAZy`` column since T395) each write the CAZy family
 of a protein in a row of their own feature type; reconciliation's CAZy consensus (P8, decision 45, card T395) compares
-the families at the family level. This module holds the reading of a family name and the P8 label every row of AA1, AA3
-or AA7 carries, once, and imports no annotator, so importing it registers none (an annotator registers itself on import
+the families at the family level. This module holds the reading of a family name and the P8 label every row of AA1, AA3,
+AA4 or AA7 carries, once, and imports no annotator, so importing it registers none (an annotator registers itself on import
 and the registry keeps the order of the imports).
 """
 
 from __future__ import annotations
 
+from importlib import resources
 from typing import Any
 
-#: P8 (spec §6.2): the AA families that overlap SM oxidoreductase classes.
-SM_OVERLAP_FAMILIES: frozenset[str] = frozenset({"AA1", "AA3", "AA7"})
-SM_OVERLAP_POLICY = "P8: CAZy labels never override SM oxidoreductase classes (AA1, AA3, AA7)"
+#: The policies file (``src/funsuite_bgc_np/resources/``); ``reconcile.POLICIES_FILE`` is the same name.
+POLICIES_FILE = "annotation_policies.yaml"
+
+
+def policy_sm_overlap_families() -> frozenset[str]:
+    """The AA families of P8 as ``annotation_policies.yaml`` states them (``policies.P8.cazy_families``). The file is the one
+    place the list is written (T488, comparison row B04): reconciliation reads it as policy data and :data:`SM_OVERLAP_FAMILIES`
+    below reads it from here, so the ``sm_overlap`` qualifier of a row and the P8 check cannot drift apart."""
+    import yaml  # PyYAML is a base dependency
+
+    # Chained: Traversable.joinpath takes several arguments only from Python 3.11 (T449a).
+    text = resources.files("funsuite_bgc_np").joinpath("resources").joinpath(POLICIES_FILE).read_text(encoding="utf-8")
+    families = yaml.safe_load(text)["policies"]["P8"]["cazy_families"]
+    return frozenset(str(family) for family in families)
+
+
+#: P8 (spec §6.2): the AA families that overlap SM oxidoreductase classes (AA1, AA3, AA4 and AA7; AA4 since T488).
+SM_OVERLAP_FAMILIES: frozenset[str] = policy_sm_overlap_families()
+SM_OVERLAP_POLICY = f"P8: CAZy labels never override SM oxidoreductase classes ({', '.join(sorted(SM_OVERLAP_FAMILIES))})"
 
 
 def family_of(name: str) -> str:
@@ -23,7 +40,7 @@ def family_of(name: str) -> str:
 
 
 def sm_overlap_qualifiers(family: str) -> dict[str, Any]:
-    """``sm_overlap`` and its policy for a row of AA1, AA3 or AA7 (P8: a CAZy label never overrides an SM oxidoreductase
+    """``sm_overlap`` and its policy for a row of AA1, AA3, AA4 or AA7 (P8: a CAZy label never overrides an SM oxidoreductase
     class; reconciliation applies the policy, the qualifier says the row is one it concerns); empty for any other family."""
     if family_of(family) in SM_OVERLAP_FAMILIES:
         return {"sm_overlap": True, "sm_overlap_policy": SM_OVERLAP_POLICY}

@@ -235,6 +235,21 @@ export interface GeneAnnotation {
   conflicts: AnnotationConflict[];
   evidence_ids: string[];
   tools_run: string[];
+  /**
+   * T475 (decision 58 U3): the input file's gene name (FunSuite assigns none); the gene's final `product` and where it comes from
+   * (`input_annotation`: the input's own product, kept verbatim; `funsuite:<rule>`: the name FunSuite predicted; `none`:
+   * "hypothetical protein"); the name FunSuite predicts for every gene beside it (policy P18, T476: null until then), its source,
+   * its evidence rows, the version of the naming rule and the INSDC `/inference` values that cite the evidence. Absent (not
+   * recorded) in a dataset written before the card, never inferred.
+   */
+  gene_name?: string | null;
+  product?: string | null;
+  product_source?: string | null;
+  predicted_product?: string | null;
+  predicted_product_source?: string | null;
+  predicted_product_evidence_ids?: string[];
+  predicted_product_rule_version?: string | null;
+  predicted_product_inferences?: string[];
   summary: string;
   method: MethodLabel;
 }

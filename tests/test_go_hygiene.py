@@ -340,7 +340,7 @@ def stamped_go(term: str, status: str = "current", *, primary: str | None = None
 class TestReconciliation:
     def test_the_policies_carry_the_go_block_and_the_version(self):
         policies = yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())
-        assert policies["version"] == "1.14.0"
+        assert tuple(map(int, policies["version"].split("."))) >= (1, 14, 0)  # T483 took 1.14.0; a later card moves it on (T474: 1.15.0, T488: 1.16.0)
         assert policies["go_hygiene"]["never_informs_level_statuses"] == ["obsolete", "obsolete_replaced_by", "do_not_annotate"]
         assert set(policies["go_hygiene"]["not_product_evidence_tags"]) == set(go.TAGS)
         assert policies["policies"]["P14"]["term_identity_qualifier"] == {"go_term": "go_primary_id"}
@@ -499,7 +499,7 @@ class TestTheAnnotators:
 
         assert "go_status" not in json.dumps(eggnog.FEATURE_TYPES)
         # reading eggNOG's files makes no GO stamp: it needs no ontology, and a new release re-stamps without re-reading
-        assert "go_release" not in json.dumps(eggnog.reading_parameters()) and eggnog.ROWS_VERSION == "3"
+        assert "go_release" not in json.dumps(eggnog.reading_parameters()) and int(eggnog.ROWS_VERSION) >= 3  # T483 left it at 3; a later card moves it (T488: 4)
 
 
 # --------------------------------------------------------------------------------------------------------------------
