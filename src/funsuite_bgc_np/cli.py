@@ -7,7 +7,7 @@ import json
 import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,7 +67,7 @@ from .classyfire import (
 )
 from .consolidation import consolidate_sample
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE
-from .consolidation.models import GENE_SCOPES
+from .consolidation.models import GENE_SCOPES, GenePredictionMember
 from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
     annotate_with_corefinder,
@@ -91,8 +91,11 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
+from .gene_prediction.runner import safe_file_name
+from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -865,8 +868,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"{step_title(GENE_PREDICTION)}: predict the protein-coding genes of ONE small genomic sequence (a GenBank or FASTA file "
         "with exactly one record, typically one Starship) before BGC Mining. Opt-in; never a whole genome or a multi-sequence file. "
         "Built so far: the input guard (--check-input runs it alone) and the single-predictor strategies "
-        f"({', '.join(runnable_strategies())}), which write the predictor's candidates; the default strategy and the gate that keeps intact "
-        f"models arrive with cards {STRATEGY_CARDS}.",
+        f"({', '.join(runnable_strategies())}): the predictor's candidates go through the intact-model gate (one representative transcript "
+        "per gene; start and stop codon, no internal stop or frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice "
+        "class; a model cut by the sequence's end is kept as partial), the kept genes get locus tags (<record id>_g<NNNNN>) and the step writes "
+        "<sample>.gbk, <sample>.gff3, <sample>.faa, rejected_models.tsv and gene_prediction.json. The default strategy arrives with cards "
+        f"{STRATEGY_CARDS}.",
     )
     _add_gene_prediction_input_options(gene_prediction_parser)
     gene_prediction_parser.add_argument(
@@ -893,7 +899,7 @@ def build_parser() -> argparse.ArgumentParser:
         "protein-coding genes of ONE small genomic sequence (the same single-sequence guard as `funsuite gene-prediction`; geneML's score "
         "threshold depends on its input, so one sequence is one process). Keeps geneML's own files under <output-dir>/raw/geneml/ and "
         "writes every transcript it proposed as a candidate (candidates/geneml.tsv, a normalised candidates/geneml.gff3 and "
-        "candidates/geneml.run.json); the intact-model gate that keeps genes is not built yet.",
+        "candidates/geneml.run.json). It stops there: `funsuite gene-prediction --strategy geneml` gates the candidates and writes the genes.",
     )
     _add_gene_prediction_input_options(geneml_parser, check_input=False)
     _add_cpus_option(geneml_parser, "geneML may use (-c; one sequence is one contig, so it is one process)")
@@ -908,7 +914,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sequence (the same single-sequence guard as `funsuite gene-prediction`). The sequence is given to Tiberius gzip-compressed, because Tiberius "
         "clamps its chunk length to the longest contig of a plain file shorter than the model's 100,080 bp (issue #115) and the run fails if it clamped "
         "anyway. Keeps Tiberius' own files under <output-dir>/raw/tiberius/ and writes every transcript it proposed as a candidate (candidates/tiberius.tsv, a "
-        "normalised candidates/tiberius.gff3 and candidates/tiberius.run.json); the intact-model gate that keeps genes is not built yet.",
+        "normalised candidates/tiberius.gff3 and candidates/tiberius.run.json). It stops there: `funsuite gene-prediction --strategy tiberius` gates the candidates and writes the genes.",
     )
     _add_gene_prediction_input_options(tiberius_parser, check_input=False)
     _add_cpus_option(tiberius_parser, "Tiberius may use (OMP and TensorFlow thread pools; the output does not depend on it)")
@@ -3438,14 +3444,23 @@ def _apply_interproscan(value: str | None) -> None:
         os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(Path(value).expanduser().resolve())
 
 
-def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """``funsuite gene-prediction`` and ``funsuite geneml`` (T546, T549): the input guard, then the single-predictor strategy.
+def _gene_prediction_sample_id(args: argparse.Namespace) -> str:
+    """The sample a Step 0 run belongs to: the name of the sample folder, else the stem of the ``--assembly`` file (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
+    source = Path(args.sample_dir) if args.sample_dir else Path(args.assembly)
+    name = source.expanduser().resolve().name if args.sample_dir else source.expanduser().resolve().stem
+    return safe_file_name(name)
 
-    ``funsuite geneml`` is the strategy ``geneml`` (the predictor on the guarded sequence, its own files kept and every transcript written
-    as a candidate). The intact-model gate, the locus tags, the annotated GenBank and ``gene_prediction.json`` are T551's: until it exists
-    a strategy that ran ends with its candidates and says so, and a strategy with no runner yet (the default ``combined``, T559) fails
-    after the guard with the cards that build it. Exit 1: the input was refused, the strategy cannot run or the predictor failed;
-    exit 2 (a usage error): the arguments are inconsistent or the strategy is unknown.
+
+def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """``funsuite gene-prediction`` and the standalone ``funsuite geneml`` / ``funsuite tiberius`` (T546, T549, T550, T551): the input guard, the strategy's
+    predictor and, for ``gene-prediction``, the intact-model gate that keeps genes.
+
+    ``funsuite geneml`` and ``funsuite tiberius`` are the predictor alone: it runs on the guarded sequence, its own files stay unchanged and every
+    transcript it proposed is written as a candidate, and nothing is gated or kept. ``funsuite gene-prediction --strategy geneml|tiberius`` then
+    gates the candidates (:mod:`~funsuite_bgc_np.gene_prediction.gate`), gives the kept models their locus tags and writes the GenBank, the GFF3, the
+    proteins, the rejections and ``gene_prediction.json`` (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`). A strategy with no runner yet
+    (the default ``combined``, T559) fails after the guard with the cards that build it. Exit 1: the input was refused, the strategy cannot run or the
+    step failed (the predictor failed: the report is written and says so); exit 2 (a usage error): the arguments are inconsistent or the strategy is unknown.
     """
     standalone = args.command != "gene-prediction"  # `funsuite geneml`: the strategy is the predictor's own
     strategy = args.command if standalone else args.strategy
@@ -3465,7 +3480,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
     reporter.complete_initialization()
     guard_name = "Input guard (one small sequence per file)"
-    tool_count = 2 if runnable and not check_input else 1
+    tool_count = 1 if check_input or not runnable else (2 if standalone else 3)
     log = reporter.start_tool(GENE_PREDICTION, 1, tool_count, guard_name)
     guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
     if not guard.accepted:
@@ -3516,11 +3531,29 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     limit = TimeLimit.start(strategy if standalone else "gene_prediction", args.timeout_min, tool=f"{label} (funsuite {args.command})")
     result = run_single_predictor_strategy(strategy, guard, output_dir, cpus=args.cpus, limit=limit)
     run = result.run
+    sample_id = _gene_prediction_sample_id(args)
+
+    def finish(candidates: Sequence[GeneCandidate]) -> StepOutcome:
+        return finish_step(
+            guard,
+            output_dir,
+            sample_id=sample_id,
+            strategy=strategy,
+            members=[GenePredictionMember(tool=strategy, label=label, role="predictor", installed=True, run=True)],
+            runs=[run],
+            candidates=candidates,
+            labels=PREDICTOR_LABELS,
+            metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
+        )
+
     if not result.answered:
         reason = f"{run.label} failed: {result.reason}"
         print(f"error: {reason}", file=sys.stderr)
         reporter.record(plog, f"FAILED: {reason}")
-        reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
+        if standalone:
+            reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
+        else:  # the report says it (no gene file is written) and ends the step with its status
+            reporter.complete_step(GENE_PREDICTION, finish(()).report.step_status)
         reporter.close(ok=False)
         return 1
     reporter.progress(
@@ -3530,13 +3563,38 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     )
     reporter.progress(f"Candidates: {result.files['candidates_tsv']}; run record: {result.files['run_json']}", log_file=plog)
     reporter.complete_tool(GENE_PREDICTION, 2, tool_count, name, details=f"{result.transcripts} candidate transcript(s) in {result.genes} gene(s)")
-    print(
-        "Step 0 stops at the candidates for now: the intact-model gate, the locus tags, the annotated GenBank and gene_prediction.json "
-        "come with T551, so no gene is kept or annotated yet.",
-        file=sys.stderr,
+    if standalone:
+        print(
+            f"{run.label} alone stops at its candidates: nothing is gated or kept. `funsuite gene-prediction --strategy {strategy}` gates them "
+            "(the intact-model gate), gives the kept models their locus tags and writes the GenBank, the GFF3, the proteins and gene_prediction.json.",
+            file=sys.stderr,
+        )
+        reporter.close()
+        return 0
+
+    # funsuite gene-prediction: the gate, the locus tags, the files and the report (T551)
+    gate_name = "Intact-model gate, locus tags and outputs"
+    glog = reporter.start_tool(GENE_PREDICTION, 3, tool_count, gate_name)
+    reporter.progress(
+        f"Gating {len(result.candidates)} candidate transcript(s): one intact representative per gene (start and stop codon, no internal stop or "
+        "frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice class, no same-strand overlap); a model cut by the end of the "
+        "sequence is kept as partial.",
+        log_file=glog,
     )
-    reporter.close()
-    return 0
+    outcome = finish(result.candidates)
+    gate = outcome.gate
+    reasons = ", ".join(f"{count} {rule}" for rule, count in gate.rejected_by_rule().items()) or "none"
+    reporter.progress(
+        f"Kept {len(gate.kept)} intact gene model(s) of {gate.candidates} candidate transcript(s) in {gate.genes} gene(s); rejected "
+        f"{len(gate.rejected)} ({reasons}); locus tags {outcome.report.metadata['locus_tags']['scheme']}.",
+        log_file=glog,
+    )
+    for role, path in outcome.files.items():
+        reporter.progress(f"{role}: {path}", log_file=glog)
+    reporter.complete_tool(GENE_PREDICTION, 3, tool_count, gate_name, details=f"{len(gate.kept)} gene(s) kept, {len(gate.rejected)} rejected")
+    reporter.complete_step(GENE_PREDICTION, outcome.report.step_status)
+    reporter.close(ok=not outcome.failed)
+    return 1 if outcome.failed else 0
 
 
 def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:

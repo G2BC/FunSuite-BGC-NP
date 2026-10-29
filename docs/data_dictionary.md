@@ -2368,7 +2368,7 @@ Conventions as everywhere: coordinates are **1-based inclusive** and strand is `
 | `host_models` | `HostModelsRecord \| null` | No | The host-genome models of the run (T564; §14.O). `null`: not recorded, or the run did not ask. |
 | `curation` | `list[CurationRecord]` | No | What happened to a locus when the consensus was curated (T565; §14.Q). |
 | `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
-| `metadata` | `object` | No | Free-form facts of the run (CPUs, timings). Nothing reads it for a decision. |
+| `metadata` | `object` | No | Free-form facts of the run; nothing reads it for a decision. Since T551: `gate` (`method` `funsuite-heuristic:gene-prediction-intact-gate`, `parameters` (the `TOOL_DEFAULTS["gene_prediction"]["gate"]` values used), `candidates`, `genes_proposed`, `kept`, `rejected`, `rejected_by_rule`, `representative_not_first_rank`, `boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `deferred_lesion_loci`), `locus_tags` (`scheme` such as `SSB000001.1_g<NNNNN>`, `prefix`, `separator`, `digits`, `step`, `keep_dots`, `ordered_by`), `outputs` (each file written, `file` and `sha256`: the GenBank, the GFF3, the proteins and the rejections; the report cannot hold its own), `cpus` and `command`. |
 | `step_status` | `StepStatus \| null` | No | Step 0's status level (§13). `null` = not recorded, never `complete`. |
 
 The model checks what it can: the input is within `max_sequence_bp_used`; the locus tags are unique and every gene lies within the input; every member has at most one run record and every run record a member of the same role; a member that ran has a run record and an opted-out member has none; the flag and the status agree with the genes; the recorded level follows from its tools (§13).
@@ -2448,7 +2448,7 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `protein_key` | `string` | Yes | FunSuite's sequence key of the translation (the sha256 of the normalised protein, `docs/bgc_annotate.md` §1.5): the key BGC Annotate searches by. The protein itself is in the `.faa` and the GenBank. |
 | `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
 | `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
-| `flags` | `list[string]` | No | `ambiguous_residues` (an IUPAC codon translates to `X`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments). Each listed once. |
+| `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments, the lesion outside the model's CDS: T544 D6, set by T558's evidence). Each listed once. |
 
 ### F. Sub-Entity: `GenePredictionSegment`
 
@@ -2483,7 +2483,7 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `start` | `integer` | Yes | First base (1-based inclusive). |
 | `end` | `integer` | Yes | Last base. |
 | `strand` | `integer` | Yes | `1` or `-1`. |
-| `rule` | `string` | Yes | The id of the gate rule it broke (lower case, letters, digits and underscore: `internal_stop`). |
+| `rule` | `string` | Yes | The id of the gate rule it broke (lower case, letters, digits and underscore). The gate's rules (T551, `gene_prediction.gate.GATE_RULES`, §5 of `docs/gene_prediction.md`), in the order they are judged: `phase_mismatch`, `no_start_codon`, `internal_stop`, `no_stop_codon`, `frame_not_multiple_of_3`, `boundary_partial`, `intron_too_short`, `splice_site_class`, `translation_failed`, then among the intact ones `non_representative_transcript` and `same_strand_overlap`. A candidate that breaks several has the first here and the others named in `reason`. |
 | `reason` | `string` | Yes | The reason in words. |
 | `value` | `string \| null` | No | The value measured. |
 | `candidate_id` | `string \| null` | No | The id the tool's output gave the candidate. |

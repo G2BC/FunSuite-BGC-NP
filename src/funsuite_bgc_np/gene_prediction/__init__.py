@@ -6,12 +6,14 @@ skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the i
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
-(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``) and, since T562, the protein
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); since T562, the protein
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
-database; :mod:`.metaeuk`: the helper environment's pre-flight) and, since T563, MetaEuk's search of that evidence
-(:func:`.metaeuk.run_metaeuk_search`, ``funsuite metaeuk``; :mod:`.evidence`: the pre-selection of OrthoDB proteins for miniprot and the EVM
-protein-alignment track; evidence only, never a gene). The intact-model gate, the other predictors and the outputs come with the cards the
-specification names (T551, T555-T559, T562-T570).
+database; :mod:`.metaeuk`: the helper environment's pre-flight); since T563 MetaEuk's search of that evidence (:func:`.metaeuk.run_metaeuk_search`,
+``funsuite metaeuk``; :mod:`.evidence`: the pre-selection of OrthoDB proteins for miniprot and the EVM protein-alignment track; evidence only,
+never a gene); and, since T551, the intact-model gate
+(:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
+and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report). The other predictors and the combination come with the cards the
+specification names (T555-T559, T564-T570).
 """
 
 from __future__ import annotations
@@ -23,9 +25,10 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 #: ``funsuite gene-prediction --strategy`` and, with T552, by the config key ``gene_prediction.strategy``.
 DEFAULT_STRATEGY = "combined"
 
-#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the other
-#: single-predictor strategy, the gate and the outputs, and the default strategy. (The runners of geneML, T549, and Tiberius, T550, are built.)
-STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
+#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the default strategy
+#: ``combined`` (T559) and, with it, the other predictors (T555-T557). (The runners of geneML, T549, and Tiberius, T550, and the gate and the
+#: outputs, T551, are built.)
+STRATEGY_CARDS = "T559 (default strategy 'combined'; the other predictors are T555-T557)"
 
 #: The setup tools Step 0's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
 #: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.

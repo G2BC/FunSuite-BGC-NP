@@ -109,7 +109,7 @@ def complete_report() -> GenePredictionReport:
     genes = [
         gene(
             "SYN000001.1_g00010", 1, 420, 1, "MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVTCDQRF", (1, 420, 1),
-            codon_start=2, partial_5=True, sources=sources[:1],
+            codon_start=2, partial_5=True, flags=["boundary_partial"], sources=sources[:1],
             support=PredictedGeneSupport(predictors_agreeing=1, protein_alignments_intact=0, protein_alignments_lesion=0),
         ),
         gene(
@@ -122,7 +122,7 @@ def complete_report() -> GenePredictionReport:
             support=PredictedGeneSupport(predictors_agreeing=2, protein_alignments_intact=1, protein_alignments_lesion=1),
         ),
         gene(
-            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, sources=sources[1:],
+            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, flags=["boundary_partial"], sources=sources[1:],
             support=PredictedGeneSupport(predictors_agreeing=1),
         ),
     ]

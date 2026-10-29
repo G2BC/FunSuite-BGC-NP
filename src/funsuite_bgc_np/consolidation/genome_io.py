@@ -40,7 +40,7 @@ from typing import Any
 from Bio import SeqIO
 from Bio.Data.CodonTable import TranslationError
 from Bio.Seq import Seq, UndefinedSequenceError
-from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
+from Bio.SeqFeature import AfterPosition, BeforePosition, CompoundLocation, ExactPosition, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
@@ -675,6 +675,52 @@ def gff3_cds_location(parts: Sequence[Gff3CdsPart]) -> tuple[FeatureLocation | C
     ordered = sorted(parts, key=lambda part: part.start, reverse=(parts[0].strand == -1))
     locs = [FeatureLocation(part.start - 1, part.end, strand=part.strand) for part in ordered]
     return (locs[0] if len(locs) == 1 else CompoundLocation(locs)), ordered[0].phase
+
+
+def segments_location(
+    segments: Sequence[tuple[int, int]],
+    strand: int,
+    *,
+    partial_low: bool = False,
+    partial_high: bool = False,
+) -> FeatureLocation | CompoundLocation:
+    """The Biopython location of a feature made of ``segments`` (1-based inclusive ``(start, end)`` pairs, ascending) on ``strand`` (``1`` or ``-1``).
+
+    The one conversion of a Step 0 gene model's coordinates to Biopython's 0-based half-open ones (``FeatureLocation(start - 1, end)``, like
+    :func:`gff3_cds_location` for a GFF3's). The parts of a compound location are in transcript order (ascending on the plus strand, descending
+    on the minus strand), so ``extract`` and the GenBank writer read ``complement(join(...))`` right. ``partial_low`` and ``partial_high`` mark
+    the end at the lowest or at the highest coordinate as cut by the sequence's end (GenBank ``<start`` and ``end>``); they are genomic sides, not
+    the 5' and 3' ends of the transcript, which the caller maps. An empty ``segments`` or a ``strand`` other than ``1`` / ``-1`` is a ``ValueError``.
+    """
+    if not segments:
+        raise ValueError("a location needs at least one segment")
+    if strand not in (1, -1):
+        raise ValueError(f"a location needs a strand of 1 or -1, not {strand!r}")
+    last = len(segments) - 1
+    parts = []
+    for index, (start, end) in enumerate(segments):
+        if start < 1 or end < start:
+            raise ValueError(f"segment {start}-{end} is not a 1-based inclusive interval")
+        first_position = BeforePosition(start - 1) if partial_low and index == 0 else ExactPosition(start - 1)
+        last_position = AfterPosition(end) if partial_high and index == last else ExactPosition(end)
+        parts.append(FeatureLocation(first_position, last_position, strand=strand))
+    if strand == -1:
+        parts.reverse()
+    return parts[0] if len(parts) == 1 else CompoundLocation(parts)
+
+
+def interval_sequence(sequence: str | Seq, start: int, end: int, strand: int = 1) -> str:
+    """The upper-case nucleotides of the 1-based inclusive interval ``start..end`` of ``sequence``, read on ``strand`` (the reverse complement for
+    ``-1``). The one place a Step 0 check slices a sequence by 1-based coordinates."""
+    text = str(sequence[start - 1 : end]).upper()
+    return str(Seq(text).reverse_complement()) if strand == -1 else text
+
+
+def segments_sequence(sequence: str | Seq, segments: Sequence[tuple[int, int]], strand: int) -> str:
+    """The upper-case transcript-order nucleotides of the CDS parts ``segments`` (1-based inclusive, ascending) of ``sequence`` on ``strand``:
+    the parts joined, then reverse-complemented on the minus strand, as ``SeqFeature.extract`` reads :func:`segments_location`'s location."""
+    joined = "".join(interval_sequence(sequence, start, end) for start, end in segments)
+    return str(Seq(joined).reverse_complement()) if strand == -1 else joined
 
 
 def create_records_from_fasta_gff(
