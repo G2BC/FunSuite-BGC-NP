@@ -1,0 +1,466 @@
+{
+ "source": "Real records for T509 (annotationRecord.test.mjs, geneProduct): genes of Af293 (GCF_000002655.1), consolidated by BGC Mining (identity labels gene_name and product) with BGC Annotate's product fields as the server merges them, from the T484 tree re-reconciled on its cached rows by main at 12812f3c (policies 1.19.0, P18 rule version 1; reconciliation re-run only, no annotator searched). evidence_ids is kept to show that a predicted name's evidence rows are not always among the gene's evidence ids.",
+ "genes": [
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "informative input kept; the ladder predicts another name (N6)",
+   "gene": {
+    "locus_tag": "AFUA_1G00920",
+    "gene_name": null,
+    "product": "HNH endonuclease signature motif containing protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G00920",
+     "product_source": "input_annotation",
+     "product": "HNH endonuclease signature motif containing protein",
+     "gene_name": null,
+     "predicted_product": "HNH nuclease domain-containing protein",
+     "predicted_product_source": "funsuite:N6_interpro_name",
+     "predicted_product_evidence_ids": [
+      "512681076070a0f77c0e"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "protein motif:Pfam:PF13391"
+     ],
+     "evidence_ids": [
+      "042d9ae7fcb79cdf4035",
+      "5518d3aaacdbb43ff7b0",
+      "69333916788e76d5f8d0",
+      "783f065c04ddb3a65a83"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "informative input kept; predicted MFS transporter (N4)",
+   "gene": {
+    "locus_tag": "AFUA_1G00970",
+    "gene_name": null,
+    "product": "putative MFS monocarboxylate transporter",
+    "annotation": {
+     "locus_tag": "AFUA_1G00970",
+     "product_source": "input_annotation",
+     "product": "putative MFS monocarboxylate transporter",
+     "gene_name": null,
+     "predicted_product": "MFS transporter",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "predicted_product_evidence_ids": [
+      "77ee3f4f294b52a413e0",
+      "a6ebb020a110f3013909",
+      "c43e7d889e17999bb538"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "similar to AA sequence:TCDB:2.A.1.13.27"
+     ],
+     "evidence_ids": [
+      "1fe0eb507bde5e877a25",
+      "21098866307f1de0293a",
+      "2b9f0272acc6384abd12",
+      "2ea5d479a2eb9b6cca73",
+      "65a191d2bfaf006e521a",
+      "716735e63192b3034028",
+      "77ee3f4f294b52a413e0",
+      "a6ebb020a110f3013909",
+      "a799684ff93ef63db567",
+      "aa08461cae48652affc7",
+      "c43e7d889e17999bb538",
+      "d23cce48bac2ce3a6861",
+      "d52001eda296f6c01c80",
+      "df0d41831b5b5adea6cf",
+      "f20cd77634eb0b028b08",
+      "f8f677261d82dbb5e2c5"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "informative input kept, an input gene name, the prediction is the same words",
+   "gene": {
+    "locus_tag": "AFUA_1G00990",
+    "gene_name": "atsC",
+    "product": "SDR family oxidoreductase",
+    "annotation": {
+     "locus_tag": "AFUA_1G00990",
+     "product_source": "input_annotation",
+     "product": "SDR family oxidoreductase",
+     "gene_name": "atsC",
+     "predicted_product": "SDR family oxidoreductase",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "predicted_product_evidence_ids": [
+      "8b0f7c1740e4dcfc4a41",
+      "cb364b0bba200e82b79c"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "protein motif:Pfam:PF00106"
+     ],
+     "evidence_ids": [
+      "008854366a464e80ef29",
+      "6abce736b85ab7cd13a0",
+      "8b0f7c1740e4dcfc4a41",
+      "a13180d2095fdc3b81b7",
+      "cb364b0bba200e82b79c",
+      "ce1c4bd9dd2a0785490c"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "informative input kept, an input gene name, a different prediction",
+   "gene": {
+    "locus_tag": "AFUA_1G01010",
+    "gene_name": "fgnA",
+    "product": "polyketide synthase fgnA",
+    "annotation": {
+     "locus_tag": "AFUA_1G01010",
+     "product_source": "input_annotation",
+     "product": "polyketide synthase fgnA",
+     "gene_name": "fgnA",
+     "predicted_product": "highly reducing polyketide synthase",
+     "predicted_product_source": "funsuite:N2_core_architecture_name",
+     "predicted_product_evidence_ids": [
+      "0873245525e53feccdde",
+      "1e34f49926465c69fe46",
+      "41b3623c723d2f65284b",
+      "645cafa857f187e3582c",
+      "7c3fc48d9ce1c27040dd",
+      "802d1aaf2cb9f919cf1c",
+      "ac14205cce71120b1d17",
+      "b8f94a586b3be255f045",
+      "bfde95b44991298374d5",
+      "ca2c046ffd31a981933b",
+      "d29f46458c16bf1a8e34"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "profile:antiSMASH:PKS_AT",
+      "profile:antiSMASH:PKS_DH",
+      "profile:antiSMASH:PKS_KR",
+      "profile:antiSMASH:PKS_KS"
+     ],
+     "evidence_ids": [
+      "00c50e44c6bf11d01809",
+      "0a5f966873c904a790dd",
+      "16ad53d6b40c008e1749",
+      "1e34f49926465c69fe46",
+      "23dc6186eef9c6be3e1a",
+      "645cafa857f187e3582c",
+      "66c01aa9a28dafacfb14",
+      "6fc040f418e57eb54f75",
+      "71df918b6b8906cf9393",
+      "7c3fc48d9ce1c27040dd",
+      "88fb08bce096b4cd7262",
+      "898e8e080d6b7e05f0a7",
+      "985ee327573e2e26a212",
+      "a731259a2d433f056596",
+      "ac14205cce71120b1d17",
+      "b8f94a586b3be255f045",
+      "bf9500f598483f5b455a",
+      "bfde95b44991298374d5",
+      "c2d40d58b0b97c78f2d9",
+      "ca2c046ffd31a981933b",
+      "d657db20fc8d9cf68318",
+      "db66a70ccf911874adf8",
+      "e9c3ec48ddbf41000f39"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "informative input kept, no rung names it",
+   "gene": {
+    "locus_tag": "AFUA_1G01100",
+    "gene_name": null,
+    "product": "putative transcription factor",
+    "annotation": {
+     "locus_tag": "AFUA_1G01100",
+     "product_source": "input_annotation",
+     "product": "putative transcription factor",
+     "gene_name": null,
+     "predicted_product": null,
+     "predicted_product_source": null,
+     "predicted_product_evidence_ids": [],
+     "predicted_product_rule_version": null,
+     "predicted_product_inferences": [],
+     "evidence_ids": [
+      "3deb858bf57cb77db53d",
+      "5c18131cbffc468c0747",
+      "9e3d54467a459dd8687b"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "uncharacterized input, named by FunSuite (N6)",
+   "gene": {
+    "locus_tag": "AFUA_1G00960",
+    "gene_name": null,
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G00960",
+     "product_source": "funsuite:N6_interpro_name",
+     "product": "reverse transcriptase domain-containing protein",
+     "gene_name": null,
+     "predicted_product": "reverse transcriptase domain-containing protein",
+     "predicted_product_source": "funsuite:N6_interpro_name",
+     "predicted_product_evidence_ids": [
+      "eb8125dbdbee0b864bda",
+      "f27ccf0e457479883d7e"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR000477",
+      "protein motif:Pfam:PF00078"
+     ],
+     "evidence_ids": [
+      "03e196cf6e662eda9917",
+      "091d1bb67839bbb8d19b",
+      "1d7ef4f5873e0be509a1",
+      "30cc72316d3f7c95b5af",
+      "4054d3f861a6dad948d1",
+      "5c2654db541a17ce9d2c",
+      "9a5a3b1364be93e57e7f",
+      "a5713f6e62e3c2962b61",
+      "ea09265e90abd61d7ac0",
+      "f27ccf0e457479883d7e",
+      "fb55977f0b25e47d2d59",
+      "fffd63de038aac2e56a0"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_002_NC_007194.1",
+   "why": "uncharacterized input with an input gene name, named by FunSuite",
+   "gene": {
+    "locus_tag": "AFUA_1G10380",
+    "gene_name": "nrps1",
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G10380",
+     "product_source": "funsuite:N2_core_architecture_name",
+     "product": "nonribosomal peptide synthetase",
+     "gene_name": "nrps1",
+     "predicted_product": "nonribosomal peptide synthetase",
+     "predicted_product_source": "funsuite:N2_core_architecture_name",
+     "predicted_product_evidence_ids": [
+      "18246190ab1168d84172",
+      "1b1ecbabbc4f18bfc474",
+      "1cc570224e7776f0af08",
+      "20ebb553739efd316cf1",
+      "2e4ea7461a61e719d95a",
+      "3c9ad6360cb0e94a080f",
+      "6181cd8821b1ddf058f1",
+      "6c874a56fc6c7b2c363b",
+      "8d7c4f85eaf9816f420c",
+      "94a974566d5b53a90228",
+      "9a736f7dc0e81764b1fa",
+      "ad5e787127ceb8545b91",
+      "afc73c4330de735c8136",
+      "b2519005be3bfe837b80",
+      "bd164d172737f0da21e8",
+      "c061a0a4da83e5243adf",
+      "d0467997bba6047529fa",
+      "d28f0559efea2bf4b873",
+      "f4fe49303cda784e7520"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "profile:antiSMASH:Condensation",
+      "protein motif:Pfam:PF00668"
+     ],
+     "evidence_ids": [
+      "18246190ab1168d84172",
+      "1b1ecbabbc4f18bfc474",
+      "1cc570224e7776f0af08",
+      "20ebb553739efd316cf1",
+      "2e4ea7461a61e719d95a",
+      "3c9ad6360cb0e94a080f",
+      "4f42f188995b8e639d98",
+      "6181cd8821b1ddf058f1",
+      "6c874a56fc6c7b2c363b",
+      "8d7c4f85eaf9816f420c",
+      "94a974566d5b53a90228",
+      "992dae3bc6628d0485a9",
+      "9a736f7dc0e81764b1fa",
+      "a9d7a4c639b5bb57eede",
+      "ad5e787127ceb8545b91",
+      "afc73c4330de735c8136",
+      "b2519005be3bfe837b80",
+      "bd164d172737f0da21e8",
+      "c061a0a4da83e5243adf",
+      "d0467997bba6047529fa",
+      "d28f0559efea2bf4b873",
+      "dc85ee1d4d1753421feb",
+      "f4fe49303cda784e7520"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_001_NC_007194.1",
+   "why": "uncharacterized input, nothing names it",
+   "gene": {
+    "locus_tag": "AFUA_1G00890",
+    "gene_name": null,
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G00890",
+     "product_source": "none",
+     "product": "hypothetical protein",
+     "gene_name": null,
+     "predicted_product": null,
+     "predicted_product_source": null,
+     "predicted_product_evidence_ids": [],
+     "predicted_product_rule_version": null,
+     "predicted_product_inferences": [],
+     "evidence_ids": [
+      "1cd523f729ad016b85b8",
+      "50853aa6c3cb90685a86",
+      "6f736d6ec6c8495ee20c",
+      "abc55840f39cf23329f4",
+      "f5daa6f51890aa5fa1a4"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_040_NC_007199.1",
+   "why": "uncharacterized input with an input gene name, nothing names it",
+   "gene": {
+    "locus_tag": "AFUA_6G03420",
+    "gene_name": "cc9",
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_6G03420",
+     "product_source": "none",
+     "product": "hypothetical protein",
+     "gene_name": "cc9",
+     "predicted_product": null,
+     "predicted_product_source": null,
+     "predicted_product_evidence_ids": [],
+     "predicted_product_rule_version": null,
+     "predicted_product_inferences": [],
+     "evidence_ids": [
+      "76ec11e6e4636d7500a6",
+      "a90c32f4530a57839370",
+      "ad832e3d2e21ce9da22a",
+      "f203a036f7eefd2fdb87"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_002_NC_007194.1",
+   "why": "named by FunSuite, rung funsuite:N4_family_name",
+   "gene": {
+    "locus_tag": "AFUA_1G10170",
+    "gene_name": null,
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G10170",
+     "product_source": "funsuite:N4_family_name",
+     "product": "2OG-Fe(II) oxygenase family protein",
+     "gene_name": null,
+     "predicted_product": "2OG-Fe(II) oxygenase family protein",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "predicted_product_evidence_ids": [
+      "46b04dd77d042f99dccd",
+      "da294e1e45faa704c33a"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "protein motif:Pfam:PF05721"
+     ],
+     "evidence_ids": [
+      "20578d1294e89d7afa1d",
+      "46b04dd77d042f99dccd",
+      "5555d3b1c341c70c049d",
+      "5c4e2433a9ba5d700637",
+      "7dfb9e96477bad7681a7",
+      "da294e1e45faa704c33a"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_002_NC_007194.1",
+   "why": "named by FunSuite, rung funsuite:N5_ko_definition",
+   "gene": {
+    "locus_tag": "AFUA_1G10440",
+    "gene_name": null,
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_1G10440",
+     "product_source": "funsuite:N5_ko_definition",
+     "product": "pumilio homology domain family member 6",
+     "gene_name": null,
+     "predicted_product": "pumilio homology domain family member 6",
+     "predicted_product_source": "funsuite:N5_ko_definition",
+     "predicted_product_evidence_ids": [
+      "0830ec44b22ba40810de",
+      "e6a1513681a778f2bf59"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "profile:KOfam:K14844",
+      "similar to AA sequence:eggNOG:330879.Q4WT60"
+     ],
+     "evidence_ids": [
+      "34a64640dc21387248c8",
+      "45ac3d24de46a52181e5",
+      "57943e3ac7616492e6c9",
+      "a1d06c9c46efb2a23e84"
+     ]
+    }
+   }
+  },
+  {
+   "bgc": "BGC_038_NC_007199.1",
+   "why": "named by FunSuite, rung funsuite:N1_enzyme_name",
+   "gene": {
+    "locus_tag": "AFUA_6G00310",
+    "gene_name": "cpdS",
+    "product": "uncharacterized protein",
+    "annotation": {
+     "locus_tag": "AFUA_6G00310",
+     "product_source": "funsuite:N1_enzyme_name",
+     "product": "carboxypeptidase D",
+     "gene_name": "cpdS",
+     "predicted_product": "carboxypeptidase D",
+     "predicted_product_source": "funsuite:N1_enzyme_name",
+     "predicted_product_evidence_ids": [
+      "38c882aa3bfce0134953",
+      "95b690f4a43bc6dc1cdb",
+      "f0c53b542e38b7f81ed0"
+     ],
+     "predicted_product_rule_version": "1",
+     "predicted_product_inferences": [
+      "profile:KOfam:K01288",
+      "similar to AA sequence:eggNOG:331117.A1DKU1"
+     ],
+     "evidence_ids": [
+      "012e86f56b0673fde6ac",
+      "170226aaf85c46ea9f2f",
+      "2c7a012d3d48be8973d5",
+      "38c882aa3bfce0134953",
+      "5d0c675f85bbbc458202",
+      "95b690f4a43bc6dc1cdb",
+      "cbbbff510015e06ae097",
+      "e17522c8f04471fad595",
+      "e7ca8a5e646a8b231a3c",
+      "f0c53b542e38b7f81ed0",
+      "fe59701f0e43c46a7686",
+      "ffb1e010c6228207893b"
+     ]
+    }
+   }
+  }
+ ]
+}

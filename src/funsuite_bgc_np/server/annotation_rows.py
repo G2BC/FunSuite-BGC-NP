@@ -12,7 +12,8 @@ more. The web asks for the rows of the one BGC it shows, when it shows them, thr
   the summaries of the BGC's genes, read from the sample's gene evidence tables ``bgc_annotate/evidence/<annotator>.tsv``,
   as ``{"sample", "bgc_id", "count", "gene_rows": {locus tag: {evidence id: row}}, "tables"}`` (``BgcGeneEvidenceRows``).
   A gene's rows are the ones its summary cites (``evidence_ids``: the rows behind every value, its flags and conflicts
-  included, spec section 2.2) that the tables hold for the gene, in the summary's order, each validated as the contract
+  included, spec section 2.2, then the ``predicted_product_evidence_ids`` that ``evidence_ids`` does not hold, T509) that the
+  tables hold for the gene, in the summary's order, each validated as the contract
   declares it. The annotators' other rows of the gene
   stay in the tables: the page shows the rows a value rests on, so serving the rest was 94 % of the bytes of the largest BGC
   of NC_007199.1 (5.0 MB against 0.3 MB) for rows no view draws. The tables are read line by line and only the lines of the
@@ -235,9 +236,10 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
     """The gene evidence rows behind the summaries of the genes of ``bgc_id`` (T352; the body is ``BgcGeneEvidenceRows``).
 
     The BGC's summary and its genes' summaries come from the sample's BGC Annotate report (validated against the contract:
-    the BGC's, then each gene it lists); the ids each gene's summary lists in ``evidence_ids`` decide which lines of the gene-evidence tables
-    are parsed. A BGC whose genes cite no row (a run with no annotator) needs no table and gets an empty answer. A cited
-    id with no row in the tables is left out of the answer, which is how the page learns the tables and the report differ.
+    the BGC's, then each gene it lists); the ids each gene's summary lists in ``evidence_ids`` and in
+    ``predicted_product_evidence_ids`` decide which lines of the gene-evidence tables are parsed. A BGC whose genes cite no row
+    (a run with no annotator) needs no table and gets an empty answer. A cited id with no row in the tables is left out of the
+    answer, which is how the page learns the tables and the report differ.
     """
     report, payload, summaries = _read_report(sample_dir)
     summary = _bgc_summary(sample_dir, report, summaries, bgc_id)
@@ -256,8 +258,13 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
                 "Re-run BGC Annotate on this sample.",
                 HTTPStatus.INTERNAL_SERVER_ERROR,
             ) from err
-        if bgc_id in gene.bgc_ids and gene.evidence_ids:
-            cited[tag] = gene.evidence_ids
+        if bgc_id in gene.bgc_ids:
+            # the rows behind the gene's values, then the rows only its predicted product rests on (P18, T509): a predicted name's
+            # evidence is not a value of the gene (no role, class or level reads a name), so reconciliation does not list it in
+            # ``evidence_ids`` (294 of the 745 genes with a predicted name on Af293 cite a row outside it)
+            ids = list(dict.fromkeys([*gene.evidence_ids, *gene.predicted_product_evidence_ids]))
+            if ids:
+                cited[tag] = ids
     found: dict[tuple[str, str], AnnotationEvidence] = {}
     tables: list[Path] = []
     if cited:

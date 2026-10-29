@@ -2113,6 +2113,59 @@ class TestP9Dirigent:
         assert not gene_of(run(rows[:2] + [pfam("PF00067", "G2")]), "G1").flags
         assert not gene_of(run([pfam("PF12697", "G1"), integrity("PF12697", "competent", "G1"), pfam("PF00394", "G2")]), "G1").flags
 
+    def test_the_policy_lists_the_four_hydrolase_models_and_its_version_moved(self):
+        """T504: PF00135 (COesterase, the class of T486) is read beside Abhydrolase_1, _3 and _6."""
+        res = rc.load_resources()
+        assert res.policy("P9")["hydrolase_integrity_pfams"] == ["PF00561", "PF07859", "PF12697", "PF00135"]
+        assert tuple(int(part) for part in res.versions["policies"].split(".")) >= (1, 21, 0)  # T504 took 1.21.0
+
+    # The viriditoxin case (spec 4.4, P9): VdtD of Paecilomyces variotii (UniProtKB A0A443HK52, "Inactive carboxylesterase-like
+    # protein") is a PF00135 protein with an Asp for the catalytic serine, so T277's carboxylesterase_triad labels its domain
+    # degraded; the multicopper oxidase VdtB (the laccase, PF00394) is in its cluster.
+
+    def vdtd(self, status: str = "degraded", partner: str = "PF00394") -> list[AnnotationEvidence]:
+        return [pfam("PF00135", "G1", start=24, end=583), integrity("PF00135", status, "G1"), pfam(partner, "G2")]
+
+    def test_a_degraded_pf00135_protein_beside_a_multicopper_oxidase_is_flagged(self):
+        result = run(self.vdtd())
+        vdtd = gene_of(result, "G1")
+        assert (vdtd.protein_class, vdtd.integrity, vdtd.flag_names) == ("alpha_beta_hydrolase", "degraded", {"dirigent_like_candidate"})
+        assert "G2" in vdtd.flags[0].reason and "multicopper oxidase" in vdtd.flags[0].reason and "(P9)" in vdtd.flags[0].reason
+        # the flag cites the degraded row of the hydrolase and the oxidase's own domain row, and nothing else moves
+        assert len(vdtd.flags[0].evidence_ids) == 2 and "PF00135:degraded" in {
+            row.feature_id for row in self.vdtd() if row.evidence_id in vdtd.flags[0].evidence_ids
+        }
+        assert (vdtd.role, vdtd.level) == ("tailoring", "E3")  # a flag, no role or level change
+        assert not gene_of(result, "G2").flags
+
+    def test_a_competent_pf00135_protein_or_one_with_no_integrity_row_is_not(self):
+        assert not gene_of(run(self.vdtd("competent")), "G1").flags
+        for status in ("truncated_model", "not_assessed"):
+            assert not gene_of(run(self.vdtd(status)), "G1").flags
+        assert not gene_of(run(self.vdtd()[:1] + self.vdtd()[2:]), "G1").flags  # no catalytic_integrity row: nothing to flag
+
+    def test_a_degraded_pf00135_protein_with_no_multicopper_oxidase_in_its_bgc_is_not(self):
+        assert not gene_of(run(self.vdtd(partner="PF00067")), "G1").flags  # the partner is a P450
+        # the oxidase is a gene of another BGC
+        rows = self.vdtd()
+        assert not gene_of(run(rows, bgcs={"BGC_A": ["G1"], "BGC_B": ["G2"]}), "G1").flags
+        assert gene_of(run(rows, bgcs={"BGC_A": ["G1", "G2"]}), "G1").flag_names == {"dirigent_like_candidate"}
+
+    def test_the_policy_list_decides_and_the_flag_needs_no_particular_lost_site(self):
+        """Decision of T504: P9 reads the integrity row's label, whichever essential site it lost (the serine of VdtD, the
+        histidine of aacG, the acid of FDB34: the three fungal PF00135 members that read degraded, T486)."""
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert "[PF00561, PF07859, PF12697, PF00135]" in policies
+        t486 = resources_with(policies=policies.replace("[PF00561, PF07859, PF12697, PF00135]", "[PF00561, PF07859, PF12697]"))
+        assert not gene_of(run(self.vdtd(), res=t486), "G1").flags  # the state before the card: PF00135 is in no list
+        for lost in ("nucleophile", "histidine", "acid"):
+            row = ev(
+                "catalytic_integrity", "integrity_status", "PF00135:degraded", "G1", heuristic=True,
+                qualifiers={"status": "degraded", "lost_essential_sites": [lost], "rule": "carboxylesterase_triad"},
+            )
+            rows = [pfam("PF00135", "G1", start=24, end=583), row, pfam("PF00394", "G2")]
+            assert gene_of(run(rows), "G1").flag_names == {"dirigent_like_candidate"}, lost
+
 
 class TestP10CoreCalls:
     def test_a_rule_based_core_call_makes_scaffold_biosynthesis(self):
