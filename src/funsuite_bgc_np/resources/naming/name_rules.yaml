@@ -1,0 +1,312 @@
+# The cleaning rules of policy P18, FunSuite's predicted product names (T476, board decision 58 U3; docs/bgc_annotate.md section 29).
+# Read by src/funsuite_bgc_np/bgc_annotate/product_names.py. They are applied to the text a name is taken from at rungs N3 (a
+# characterised reference's name), N5 (a KEGG ortholog's definition) and N6 (an InterPro entry's name). Rung N1 writes ENZYME's
+# accepted name as ENZYME wrote it, and rungs N2 and N4 write the reviewed names of core_architecture_names.yaml,
+# family_name_templates.yaml and annotation_class_map.yaml (their `product_name`), which a test holds to the same QC.
+#
+# The rules follow the International Protein Nomenclature Guidelines (EMBL-EBI, NCBI, PIR, SIB; recommended by INSDC since 2018;
+# https://github.com/ncbi/International-Protein-Nomenclature-Guidelines, the text of 7 August 2025 read on 2026-10-29, sections 2 and
+# 3) and the failure modes the R. edulis annotation measured on 11,078 genes (Methods Report v2 section 12, Table S-F2): names keyed
+# to a gene symbol (912 of 3,559 genes shared no content word with their own Swiss-Prot hit), pathway-specific KEGG ortholog names,
+# location suffixes (232 removed) and invented _N symbols (1,158). Each rule says the section it implements; a rule the Guidelines
+# state and this file does not enforce is listed under `not_enforced`, so the principal investigator sees what is left to a person.
+#
+# curation_status: auto. The principal investigator reviews this file with the other two naming tables and the class map's
+# `product_name` before card T476 is marked done.
+
+version: "1.0.0"
+method: funsuite-heuristic:product-name-cleaning
+curation_status: auto
+guidelines:
+  repository: https://github.com/ncbi/International-Protein-Nomenclature-Guidelines
+  file: internatprot_nomenguide.md
+  last_updated: 07-AUG-2025
+  sha256: 581d9417997d3f8ffe214678c3e2b5002779b75735aac5ca2aefbd03942f1e80  # the file as read on 2026-10-29
+
+# Order of application (the code applies them in this order; each is a list below).
+steps:
+  - fold            # Greek letters in full, diacritics removed (2.A, 2.E)
+  - location        # location suffixes removed (2.E: avoid cellular, subcellular and environmental location)
+  - organism        # the organism of the reference removed (2.E: avoid organism names)
+  - identifiers     # gene symbols, locus tags, EC numbers, database identifiers removed or refused (2.B, 2.E)
+  - hedge           # putative, probable, ... removed; confidence is carried by `level` and `product_source` (2.E, 3.B)
+  - homolog         # homolog, ortholog ... removed (2.E)
+  - spelling        # American spelling (2.A)
+  - rewrite         # "Zinc finger, X-type" -> "X-type zinc finger", trailing [...] -> (...), X-like -> X-like protein (2.C, 3.B)
+  - case            # lower case except acronyms and proper nouns (2.E)
+  - qc              # the hard blocks below
+
+# 2.A / 2.E. Greek letters are written in full and in lower case ("alpha"), except Delta, which starts with a capital in the
+# context of steroid and fatty-acid metabolism ("Delta(24)-sterol reductase").
+greek:
+  "α": alpha
+  "β": beta
+  "γ": gamma
+  "δ": delta
+  "ε": epsilon
+  "ζ": zeta
+  "η": eta
+  "θ": theta
+  "κ": kappa
+  "λ": lambda
+  "μ": mu
+  "σ": sigma
+  "τ": tau
+  "ω": omega
+  "Δ": Delta
+# Letters NFKD does not decompose.
+latin_fold:
+  "ß": ss
+  "æ": ae
+  "Æ": Ae
+  "ø": o
+  "Ø": O
+  "ł": l
+  "Ł": L
+
+# 2.E: location suffixes. A trailing ", mitochondrial" or "(mitochondrial)" or "[mitochondrial]" is removed, repeatedly.
+location_suffixes:
+  - mitochondrial
+  - chloroplastic
+  - cytoplasmic
+  - cytosolic
+  - peroxisomal
+  - vacuolar
+  - nuclear
+  - plastidial
+  - extracellular
+  - secreted
+  - cell wall
+  - membrane-bound
+  - endoplasmic reticulum
+  - golgi
+
+# 2.E: organism names. The organism of the reference (its genus and species words, each at least four letters) is removed where it
+# stands in the name as a whole word.
+organism_min_word_length: 4
+
+# 2.B / 2.E: identifiers a name may not carry. `symbols` come from the reference itself (the gene names and the entry-name mnemonic
+# of its Swiss-Prot entry) and are removed where they stand as a whole word; `patterns` are removed (a locus tag, a systematic ORF
+# name) and `refuse` make the name unusable (a database identifier, an EC number, which the Guidelines list as "identifier types to
+# avoid": removing it would leave a name that says something else).
+identifier_patterns:
+  - id: locus_tag_underscore
+    note: a locus tag written with an underscore and a digit (AFUA_1G00990, FGSG_00048, MPH_07630_2, ARB_03024)
+    pattern: "[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*_[A-Za-z0-9]*[0-9][A-Za-z0-9]*"
+  - id: orf_letters_digits
+    note: a systematic name of two to five capitals and four or more digits (AN6793, CNAG05431); DUF3435 and UPF0075 are family names, not ORFs
+    pattern: "(?!DUF|UPF)[A-Z]{2,5}[0-9]{4,}[A-Za-z]?"
+  - id: orf_fission_yeast
+    note: a systematic fission-yeast name (C11H11.03c, C651.09c, SPAC1234.05)
+    pattern: "(?:SP[A-Z]+)?[A-Z][0-9A-Z]*\\.[0-9]+[a-z]*"
+  - id: orf_budding_yeast
+    note: a systematic budding-yeast name (YLR046C, YDR123W-A)
+    pattern: "Y[A-P][LR][0-9]{3}[WC](?:-[A-Z])?"
+# The last word of a name of two or more words is a gene symbol when it matches one of these (SRPK3, BCS1, Sen2, Nup188, sphG): it is
+# removed (the Guidelines 2.B let a eukaryotic name carry a gene symbol; the card's rule does not: the symbol belongs to the species the
+# name came from). `symbol_exceptions` are the words that look like a symbol and are not (the nucleic acids, the nucleotides, the
+# cofactors, the transporter classes, a Roman numeral). A name left ending in "subunit" or a similar word is refused by the QC.
+trailing_symbol_patterns:
+  - id: capitals_digits
+    note: two to six capitals, optionally digits and one letter (SRPK3, BCS1, ATM, RAD51)
+    pattern: "[A-Z]{2,6}[0-9]{0,3}[A-Za-z]?"
+  - id: capital_lower_digits
+    note: a capital, two or three lower-case letters and digits (Sen2, Nup188, Rpn1, Hsp70, Cdc48)
+    pattern: "[A-Z][a-z]{2,3}[0-9]+[A-Za-z]?"
+  - id: lower_camel
+    note: two to four lower-case letters followed by a capital and more (sphG, easK, srcA)
+    pattern: "[a-z]{2,4}[A-Z][A-Za-z0-9]*"
+symbol_exceptions: [DNA, RNA, ATP, ADP, AMP, GTP, GDP, NAD, NADH, NADP, NADPH, FAD, FMN, CoA, ABC, MFS, SAM, ATPase, GTPase, ER, II, III, IV, VI, VII, VIII, IX, XI, XII, PQQ, TFIID, TFIIB, TFIIH, UDP, TIM, TOM, SNARE, GPI, RING, PAS, GNAT, HTH, SH3, TPR, WD, WD40, bZIP, bHLH, PKS, NRPS, MIF4G]
+# A token of an InterPro entry's name that stamps it as named after one founding member or one organism: a name of letters and digits
+# (Hri1, Use1, Yju2, TTC23) or in camel case (AsaB, SidJ, DbaG, verF). Rung N6 replaces such a family by the domain name.
+# DUF and UPF numbers (DUF3435, UPF0075) are the names of protein families the Guidelines accept ("DUF3328 domain-containing protein").
+symbol_token_exceptions: ["(?:DUF|UPF)[0-9]+"]
+symbol_token_patterns:
+  - "[A-Za-z]{2,4}[0-9]+[A-Za-z]?"
+  - "[A-Za-z]*[a-z][A-Z][A-Za-z0-9]*"
+  - "[A-Za-z]{1,4}[0-9][A-Za-z][0-9]+"        # an Arabidopsis-style locus (At2g23090)
+  - "[A-Z][0-9A-Z]*\\.[0-9]+[a-z]*"           # a systematic ORF name (PB2B2.08)
+
+refuse_patterns:
+  - id: ec_number
+    note: an EC number
+    pattern: "(?:EC[ :])?[0-9]+\\.(?:[0-9]+|-)\\.(?:[0-9]+|-)\\.(?:[0-9]+|-|n[0-9]+)"
+  - id: database_identifier
+    note: an InterPro, Pfam, PROSITE, PRINTS, SMART, TIGRFAM, PANTHER, COG, KEGG, GO or CDD identifier
+    pattern: "(?:IPR|PF|PS|PR|SM|TIGR|PTHR|SSF|COG|KOG|cd|NF|GO:|K)[0-9]{4,}(?:[:.][A-Za-z0-9]+)?"
+
+# 2.E / 3.B: hedge words are removed (a confidence is a level, not a word of the name), and so is "precursor" (a processing state of one
+# form of the protein, not its name).
+hedge_words: [putative, probable, possible, predicted, potential, likely, precursor]
+
+# 2.E: homolog, homologue, ortholog ... are removed (unless phylogenetically determined: FunSuite determines none).
+homolog_words: [homolog, homologue, homologs, homologues, ortholog, orthologue, orthologs, orthologues, homologous]
+
+# 2.A: American spelling. A whole word, case kept on its first letter; the Guidelines' own example is uncharacterised/uncharacterized.
+american_spelling:
+  uncharacterised: uncharacterized
+  haem: heme
+  haemoglobin: hemoglobin
+  haemolysin: hemolysin
+  sulphate: sulfate
+  sulphite: sulfite
+  sulphide: sulfide
+  sulphur: sulfur
+  sulphatase: sulfatase
+  sulphotransferase: sulfotransferase
+  oestrogen: estrogen
+  colour: color
+  behaviour: behavior
+  isomerisation: isomerization
+  hydrolysed: hydrolyzed
+  hydrolysing: hydrolyzing
+  catalysing: catalyzing
+  oxidising: oxidizing
+  polymerising: polymerizing
+  catalysed: catalyzed
+  oxidised: oxidized
+  aluminium: aluminum
+  ageing: aging
+
+# 2.C / 3.B: rewrites, applied in order to the whole name (regular expressions, case-insensitive).
+rewrites:
+  - id: zinc_finger_type
+    note: '"Zinc finger, X-type" -> "X-type zinc finger" (the card''s rule; InterPro''s naming of the zinc finger families)'
+    pattern: "^zinc finger,?\\s+(.+?)-type$"
+    replace: "\\1-type zinc finger"
+  - id: trailing_brackets
+    note: a trailing "[...]" is "(...)" (2.C avoids brackets that are not part of a chemical name)
+    pattern: "\\s*\\[([^\\[\\]]+)\\]$"
+    replace: " (\\1)"
+  - id: like_suffix
+    note: a name that ends in "-like" ends in "-like protein" (3.A c)
+    pattern: "^(.*-like)$"
+    replace: "\\1 protein"
+  - id: unknown_function_phrase
+    note: '"protein of unknown function", "domain of unknown function" and "family of unknown function" are phrases to avoid (2.F); what is left (a DUF identifier) is the family'
+    pattern: "\\b(?:protein|domain|family) of unknown function\\b\\s*"
+    replace: ""
+  - id: lone_parentheses
+    note: a name that is left as one parenthesised word loses its parentheses (the DUF identifier of "Domain of unknown function (DUF3425)")
+    pattern: "^\\(([^()]+)\\)$"
+    replace: "\\1"
+
+# 2.E: names are lower case except acronyms and proper nouns. Every piece of the name (split at spaces, slashes, hyphens, commas and
+# brackets) that is one capital followed by at least three lower-case letters is lowered ("Acyl-CoA ligase" -> "acyl-CoA ligase",
+# "Ferric/Cupric Reductase" -> "ferric/cupric reductase"); a piece with another capital (FAD, UbiA, bZIP), a short piece (Zn, Ras) and
+# a piece in `keep_capital` stay.
+lower_piece_min_length: 4
+# Short words that are ordinary English and are lowered whatever their length ("Two-component system"); a short acronym (Smr, Sec, Pho) is not.
+lower_words: [Two, One, Non, Cis, And, For, The]
+keep_capital: [Golgi, Rieske, Delta, Bcl, Ras, Rho, Rab, Arf]
+
+# Hard QC: a cleaned name that fails one of these is no name (the rung is skipped and the next rung is tried). `reasons` are
+# the words the evidence of a refusal uses.
+qc:
+  # 2.C: a colon or a semicolon is allowed only in an enzyme name (rung N1, which is not cleaned), "avoid" otherwise.
+  forbidden_characters: [":", ";", "=", "%", "@", "\\", "<", ">", "|", "{", "}", "*", "#", "~", "^"]
+  balanced_pairs: [["(", ")"], ["[", "]"]]
+  max_length: 120
+  # 2.C: a comma is allowed only inside a chemical name (between digits: 2,3-dihydro); any other comma refuses the name.
+  forbid_comma_outside_digits: true
+  # "protein <SYMBOL>" (the Guidelines' form for a protein with no functional name) names nothing: refused.
+  protein_symbol: "^protein\\s+(?=\\S*[0-9A-Z])\\S{1,12}$"
+  # A name that is only a symbol is refused (the code compares a one-word name of at most six characters that holds a digit or a
+  # capital: RAD51, PrhA). So is a one-word name of `forbidden_names` (words that name nothing by themselves) and a name that ends
+  # in a `forbidden_last_words` word (what is left when a symbol or a designator is removed from "ATP synthase subunit ATP1").
+  forbidden_names: [protein, proteins, enzyme, factor, subunit, family, domain, component, regulator, member]
+  forbidden_last_words: [subunit, chain, component, member, and, or, of, to, with, for]
+  # "Uncharacterized X" and the other first words that name nothing (2.F, 3.B).
+  forbidden_first_words: [uncharacterized, uncharacterised, hypothetical, unknown, predicted, putative, probable]
+  # 2.F, "other phrases to avoid" (the Guidelines' list, verbatim).
+  forbidden_phrases:
+    - cell surface
+    - conserved hypothetical
+    - hypothetical conserved
+    - identified by
+    - identity to
+    - involved in
+    - implicated in
+    - protein domain protein
+    - protein of unknown function
+    - protein hypothetical
+    - protein protein
+    - protein putative
+    - putative putative
+    - questionable protein
+    - related to
+    - signal peptide protein
+    - similar to
+    - surface antigen
+    - surface protein
+    - unknown protein
+    - authentic point mutation
+    - low quality protein
+    - c terminal
+    - n terminal
+    - c-terminal
+    - n-terminal
+    - inactivated derivative
+    - conserved uncharacterized
+    - uncharacterized conserved
+    # not the Guidelines': KEGG BRITE's ribosomal names ("large subunit ribosomal protein L4") are not the names the databases use
+    # ("60S ribosomal protein L4"), and a name that repeats "domain-containing protein" is a join of two names
+    - small subunit ribosomal protein
+    - large subunit ribosomal protein
+    - domain-containing protein domain
+  # 2.F, "terms to avoid" (the Guidelines' list; the hedge words are removed before this check, so they never reach it).
+  forbidden_words:
+    - antigen
+    - cds
+    - clone
+    - conserved
+    - cytoplasmic
+    - deletion
+    - dubious
+    - doubtful
+    - expressed
+    - fragment
+    - frameshift
+    - genome
+    - interrupt
+    - kda
+    - locus
+    - locus_tag
+    - novel
+    - orf
+    - partial
+    - pseudo
+    - pseudogene
+    - secreted
+    - strongly
+    - truncated
+    - unique
+    - unnamed
+    - wgs
+    - x-ray
+    - xray
+    - yeast
+  # The words that make a name specific to one pathway (rung N3 accepts such a name only for the gene's own record, N5 and N6
+  # never): a biosynthesis protein or cluster protein names the cluster of the reference, not a function the gene shares.
+  pathway_phrases:
+    - biosynthesis cluster protein
+    - biosynthesis protein
+    - biosynthetic protein
+    - cluster protein
+    - cluster-specific
+    - pathway-specific
+    - biosynthetic gene cluster
+    - biosynthetic cluster
+    - gene cluster
+  # The same refusal for the names of an InterPro family: a family named after a toxin, a cluster or an organism.
+  family_words: [toxin, biosynthesis, biosynthetic, cluster, virulence, effector, pathogenicity]
+  # ... and the words that contain one of these (tobamovirus, bacteriophage)
+  family_substrings: [virus, viral, phage]
+
+# Guidelines rules this file does not enforce (the principal investigator decides whether a person or a later card does).
+not_enforced:
+  - "2.F linking words (for, or, of, to, with): a reference's name that contains one (\"Regulator of G-protein signaling\") is transferred as the expert source wrote it; rewriting is not attempted"
+  - "2.D Roman numerals: a Roman numeral is not converted to an Arabic one (\"RNA polymerase II\" is an accepted exception, and a conversion cannot tell the cases apart)"
+  - "2.C hyphens of compound modifiers: the hyphens of a reference's name are kept as the reference wrote them"
+  - "2.B abbreviations: a name is not expanded or abbreviated"
+  - "3.A: an ENZYME name that ends in a parenthesised qualifier or holds two sets of brackets (\"isocitrate dehydrogenase (NADP(+))\"): the Guidelines let an expert curator override it; rung N1 keeps ENZYME's accepted name as written"

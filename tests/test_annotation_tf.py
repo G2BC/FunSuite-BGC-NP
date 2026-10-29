@@ -375,6 +375,13 @@ class TestTheList:
                 "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
                 "R4": [[0.60, 3], [0.40, 2]],
             },
+            "product_ref_min_identity_by_relation": {"R0": 0.80, "R1": 0.80, "R2": 0.70, "R3": 0.70, "not_assessed": 0.80},  # T476 (policy P18)
+            "product_ref_min_coverage": 0.80,
+            "product_own_record_min_identity": 0.98,
+            "product_own_record_min_coverage": 0.95,
+            "product_family_min_coverage": 0.60,
+            "product_enzyme_max_ecs": 2,
+            "product_max_inferences": 4,
             # T479 (decisions 56 and 58): the rule that lets a MIBiG KnownClusterBlast hit name its BGC (consolidation.mibig_label)
             "mibig_label_min_ref_genes": 3,
             "mibig_label_require_core_match": True,

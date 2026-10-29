@@ -22,14 +22,14 @@
 # `mibig_entry_similarity`, a BGC's gene-level hits to one fungal entry of MIBiG 5.0rc1 (a pre-release) grouped and matched one to one,
 # made by `reference_homology` from its own `ref_hit` rows (a FunSuite rule, E4: similarity, never an identification).
 # 1.11.0 (T485, decision 58): the flag `tm_unchecked` (P7: a
-# TC family of a membrane class on a gene, in a run where no transmembrane source ran, so nothing could check it). 1.14.0 (T484,
+# TC family of a membrane class on a gene, in a run where no transmembrane source ran, so nothing could check it). 1.12.0 (T484,
 # decision 58 U7): four review flags that change no role, level or class: `tf_without_dbd_check_gene_model`, `possible_split_tf`
 # and `dbd_motif_noncanonical` (P12) and `possible_fused_gene_model` (§6.1).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.14.0"
+version: "1.12.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:

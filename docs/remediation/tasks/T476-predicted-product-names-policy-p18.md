@@ -1,10 +1,10 @@
 # T476 · Predicted product names (policy P18): ENZYME names for enzymes, then a ranked evidence ladder
 
-**Status:** todo
+**Status:** review (t476-predicted-product-names-p18, this commit; policy P18 with all six rungs built and green, 7,428 unit tests, ruff 0, web 1,863 tests and build ok; Af293 base-vs-branch: nothing outside the seven product fields moves, 745 of 1,066 genes named, 78 of the 271 with no informative input product; WAITS for the PI's review of the three name tables, `curation_status: auto` until then; unverified: a live CUPP, a rendered web check, T437/T441 modes)
 
 **Feature:** BGC Annotate · naming · annotation pack 2026-10-28, lane Naming, position 2 (the naming deliverable)
 
-Python · effort L (split at rung N4 if it grows) · depends on: T489, T474, T475; uses T493, T490 · spec new §25 · comparison rows A15,
+Python · effort L (split at rung N4 if it grows) · depends on: T489, T474, T475; uses T493, T490 · spec §6.2 P18 and §29 (the card said §25; §25 is ENZYME) · comparison rows A15,
 A12, B19
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the spec sections it names and the files under
@@ -121,7 +121,7 @@ Applied to the N3, N5 and N6 text; N1 uses ENZYME text as written, and N2/N4 use
 `src/funsuite_bgc_np/bgc_annotate/naming.py` · `src/funsuite_bgc_np/resources/naming/name_rules.yaml` ·
 `src/funsuite_bgc_np/resources/naming/core_architecture_names.yaml` · `src/funsuite_bgc_np/resources/naming/family_name_templates.yaml` ·
 `src/funsuite_bgc_np/resources/annotation_class_map.yaml` · `src/funsuite_bgc_np/resources/annotation_policies.yaml` (P18) ·
-`src/funsuite_bgc_np/defaults.py` · `tests/test_product_names.py` · `docs/bgc_annotate.md` §25 · `docs/data_dictionary.md`
+`src/funsuite_bgc_np/defaults.py` · `tests/test_product_names.py` · `docs/bgc_annotate.md` §29 (§25 is ENZYME) · `docs/data_dictionary.md`
 
 ## Verify
 
@@ -137,3 +137,78 @@ funsuite bgc-annotate <Af293 run dir>   # rung distribution and agreement table 
 - The PI review of the three tables is recorded.
 
 Commit: `feat(bgc-annotate): predicted product names, ENZYME first, policy P18 (T476)`
+
+## Outcome
+
+**Built (policies 1.19.0, class map 1.5.0, vocabulary unchanged; the card wrote 1.20.0 and 1.4.0, renumbered at merge after T480 and T485).** Policy P18, the predicted product names: a ranked ladder over rungs N1 to N6 (N7 is
+"no name", T475's `hypothetical protein`). **All six rungs are built and green; nothing was split at N4** (T512 holds what is left). Spec: `docs/bgc_annotate.md`
+§6.2 P18 (the rung table), §29 items 6-12 (ladder, tables, Guidelines, cleaning, measurement, not done) and §23 item 15 (the card said "new §25"; §25 is ENZYME
+since T489, so the product rule stays in §29 where T475 put it). Code: `bgc_annotate/product_names.py` (new, pure), `naming.predict_product` (T475's seam, now
+delegating), `reconcile.py` (P18 required by `parse_resources`, `ProteinClass.product_name`, `ProteinCall.rows` / `e1_rows`, `GeneInput.protein_length`, the tables in
+`reconciliation_version`, the tool run's databases and `metadata.reconciliation.product_names`), `runner.py` (passes the protein length), `defaults.py`
+(`product_*`). Data: `resources/naming/{name_rules,core_architecture_names,family_name_templates,mibig_compound_stems}.yaml`, `build_compound_stems.py`,
+`evaluate_product_names.py`; `annotation_class_map.yaml` `product_name` on all 42 classes; `annotation_policies.yaml` P18. No contract change (T475's eight
+fields carry everything); the web types differ by two comments; the web display is T509.
+
+**Where this card went beyond its text** (each is a policy setting or a table the PI can flip):
+- N1 refuses an ENZYME name that carries a MIBiG compound stem **and** (new, `n1_specific_ecs: refuse`) one whose EC the definition of a flagged KEGG ortholog lists
+  (970 ECs of 1,770 flagged KOs). T491's MIBiG compounds miss the intermediates; on Af293 this refused 6 of 67 N1 names ("chanoclavine-I aldehyde reductase",
+  "5-dehydro-6-demethoxyfumagillol dioxygenase", "versiconal hemiacetal acetate reductase" ...) and one legitimate one (EC 1.11.1.6 "catalase", which a flagged KO's
+  definition also lists).
+- N5 refuses every flagged KO (`ko_flagged: refuse`), supported or not; the card says "never for an *unsupported* flagged KO", which two-annotator agreement already
+  excludes. Af293: 60 of the 321 KOs both annotators give are flagged and every one of those definitions names a compound or a cluster ("helvolic acid
+  biosynthesis cytochrome P450 monooxygenase", "tryprostatin B 6-hydroxylase").
+- N2's highly-reducing rule needs an **active** KR (`kr_activity:active`): without it Af293's pyr2 (AFUA_6G13930) is named "highly reducing".
+- The cleaning also removes a trailing gene-symbol-like word, refuses commas outside a chemical name, `protein <SYMBOL>` and KEGG BRITE's "small/large subunit
+  ribosomal protein" names, and replaces an InterPro family named after one founding member (`Hri1`, `AsaB`, `At2g23090`) or a virus by its domain name.
+- N7 is not a `predicted_product`: a gene no rung names keeps T475's `hypothetical protein` with `product_source` `none`.
+- The Guidelines were fetched from github.com/ncbi/International-Protein-Nomenclature-Guidelines (`internatprot_nomenguide.md`, "Last updated 07-AUG-2025", sha256
+  `581d9417997d3f8ffe214678c3e2b5002779b75735aac5ca2aefbd03942f1e80`) and implemented section by section (§29 item 8); what is not enforced is in `name_rules.yaml`
+  `not_enforced`.
+
+**Measured on Af293** (`GCF_000002655.1`, 1,066 genes of 53 BGCs; the tree of T474 reconciled on its caches by the base `round14-tip` `65db8384` and by this branch;
+CUPP not run (its cache is a rows version behind and CUPP needs 11 GB); DeepLoc ran for the one protein whose digest changed (peak 5.2 GB); no other tool searched):
+- **Base against branch: no field of any of the 1,066 gene summaries or the 53 BGC summaries outside the seven product fields differs**; `reconciliation_version` is the
+  only other change.
+- Predicted names **745 of 1,066**: N1 61, N2 61, N3 17, N4 323, N5 109, N6 174 (321 none). **Of the 271 genes with no informative input product, 78 get a name**: N1 1, N2 5,
+  N4 37, N5 10, N6 25; 193 stay `hypothetical protein`.
+- Agreement of the 667 informative genes that have a predicted name with their input product (evaluation only, decision 34): exact 92 (13.8 %), normalised 152 (22.8 %), head noun
+  354 (53.1 %); over all 795 informative genes 11.6 / 19.1 / 44.5 %. By rung (genes, exact, normalised, head noun): N1 60, 10, 17, 37; N2 56, 0, 10, 34; N3 17, 0, 3, 13; N4 286, 61,
+  90, 203; N5 99, 10, 18, 36; N6 149, 11, 14, 31.
+- **Leave-own-species-out emulation** (T441's mode is not built: the 1,208 *A. fumigatus* reference rows were deleted from a copy of the cached references): E1 31 to 11 genes, N3
+  names none (its 17 go to N4), N1, N2, N5 and N6 are unchanged; agreement 13.8 / 22.3 / 51.3 %.
+- **Hand review of 50 head-noun disagreements** (seed 7; an approximate classification): about 36 the same function at another level of generality or in other words, about 11
+  related but not the same name, **3 different functions** (AFUA_3G15140, AFUA_5G10090, AFUA_5G14880: N6 names from a partly covering entry) and 2 doubtful ones (AFUA_1G10160 "terpene
+  cyclase" for a UbiA terpene synthase; AFUA_3G03510 "3-dehydroshikimate dehydratase", which both KO annotators give). Reproduce with
+  `python src/funsuite_bgc_np/resources/naming/evaluate_product_names.py <results/sample> --review 50`.
+
+**For the PI's review before this card is marked done** (every table is `curation_status: auto`):
+1. `resources/naming/core_architecture_names.yaml` (N2): the ten names and conditions. Decide the highly-reducing rule (active KR, no ER required: add "partially reducing"?), the
+   non-reducing rule (PT required, SAT not), "NRPS-like protein", "dimethylallyl tryptophan synthase family prenyltransferase", "UbiA family prenyltransferase".
+2. `resources/naming/family_name_templates.yaml` (N4): 15 TCDB families (their names; that classes 8 and 9 give none), the 12 DNA-binding domains (C2H2 names a splicing factor,
+   AFUA_5G02420, "C2H2-type zinc finger transcription factor"), the CAZy and MEROPS templates ("S8 family peptidase", zero padding dropped).
+3. `annotation_class_map.yaml` `product_name` (N4; 34 names and 8 nulls as built; 9 after the merge with T485, whose class 9 class takes null): the PGAP-style names ("SDR family oxidoreductase", "FAD-binding oxidoreductase" for the vanillyl-alcohol-oxidase
+   fold, "aminotransferase" for the PLP class, "terpene cyclase" for a class that also names prenyl synthases and the UbiA terpene synthase).
+4. Also: `name_rules.yaml` (the cleaning rules, the forbidden lists, what is not enforced) and `mibig_compound_stems.yaml` (404 stems; the intermediates are missing, T512); that ENZYME
+   names are kept as written even where the Guidelines let an expert override (a trailing parenthesised qualifier); the three settings above (`n1_specific_ecs`, `ko_flagged`, the
+   active KR).
+
+**Not done.** The web shows no name (T509). T437 (taxon relation) and T441 (leave-own-species-out) are not built: card T512 re-measures with them and widens the compound list. No
+"partially reducing" rule; the integrity of a gene is not read; the PKS, NRPS and terpene names carry no substrate.
+
+**Verify.**
+- `python -m pytest -m "not integration" -q` (`PYTHONPATH=$WT/src`): **7,428 passed**, 127 deselected (126 integration and `tests/test_server.py::TestOpeningASampleWritesNothing::test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing`, which fails under load on the base and passed alone here), 724 subtests, 5 min 38 s. The card's own: `tests/test_product_name_rungs.py` (per rung, per cleaning rule, the tables, 12 mutants of the rungs) and `tests/test_product_names.py`, 249 passed. Pins moved by the card: the policies and class-map versions, the reconciliation databases, the TOOL_DEFAULTS key set, the policy titles (web).
+- `ruff check src workflow tests`: 0 findings. `npm --prefix web ci && npm --prefix web test`: 1,881 tests, 1,863 passed, 18 skipped, 0 failed; `npm --prefix web run build`: ok (the web change is one policy title and a count; no rendered check was made).
+- Af293 base against branch on the same caches: see above (the scripts are in the scratchpad `T476/scripts/`: `run2.sh`, `ab.py`, `make_loso.py`).
+- Not run: `snakefmt` and `snakemake -n` (no workflow file changed), the integration tier, a live CUPP.
+
+```bash
+# the tests of the card
+PYTHONPATH=$PWD/src python -m pytest -m "not integration" -q tests/test_product_name_rungs.py tests/test_product_names.py tests/test_annotation_reconcile.py
+# the names of a sample, and the measurement against its input products
+funsuite bgc-annotate results/GCF_000002655.1 --cpus 8
+cut -f1-9 results/GCF_000002655.1/bgc_annotate/exports/fungi_bgc_annotated_genes.tsv | head -30
+python src/funsuite_bgc_np/resources/naming/evaluate_product_names.py results/GCF_000002655.1 --review 50
+```
+
+**Commit message.** See the commit.

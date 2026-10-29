@@ -18,10 +18,10 @@ protein does, never read as evidence, and no role, class, level, flag or conflic
 changes every input product and checks that none of them moves). FunSuite never assigns a gene symbol: ``gene_name`` is the
 input's, or ``None``.
 
-**What T476 fills.** :func:`predict_product` returns ``None`` until policy P18 exists (T476): it is the one place the predicted
-name enters, as a :class:`PredictedProduct` (the name, ``funsuite:<rung>``, the evidence ids behind it, the version of the
-naming rule and the INSDC ``/inference`` strings that cite the evidence). Everything downstream (``product``, the exports, the
-summary) already reads it.
+**What T476 fills.** :func:`predict_product` is the one place the predicted name enters, as a :class:`PredictedProduct` (the name,
+``funsuite:<rung>``, the evidence ids behind it, the version of the naming rule and the INSDC ``/inference`` strings that cite the
+evidence). It delegates to :mod:`.product_names` (policy P18: a ranked ladder, ENZYME names first). Everything downstream (``product``,
+the exports, the summary) reads it as T475 built it.
 """
 
 from __future__ import annotations
@@ -225,12 +225,14 @@ class PredictedProduct:
     inferences: tuple[str, ...] = ()
 
 
-def predict_product(call: Any, gene: Any, res: Any) -> PredictedProduct | None:
-    """The name FunSuite predicts for ``gene`` from reconciliation's ``call`` (its :class:`ProteinCall`, ``None`` for a gene no
-    annotator searched). **Policy P18 does not exist yet (T476), so this is ``None`` for every gene**: an uninformative input
-    product is then ``hypothetical protein`` (source ``none``) and an informative one is kept. T476 replaces this body; the
-    arguments are what P18 reads (the class and the rows of the call, the EC consensus, the resources)."""
-    return None
+def predict_product(call: Any, gene: Any, res: Any, values: Mapping[str, Any] | None = None) -> PredictedProduct | None:
+    """The name FunSuite predicts for ``gene`` (policy P18, T476) from reconciliation's ``call`` (its ``ProteinCall``, ``None`` for a
+    gene no annotator searched) and its resources ``res``; ``values`` are the settings in force (``TOOL_DEFAULTS["bgc_annotate"]``
+    when not given). ``None`` is rung N7: the gene stays ``hypothetical protein`` (``product_source`` ``none``)."""
+    from ..defaults import TOOL_DEFAULTS
+    from . import product_names  # imported here: product_names imports PredictedProduct from this module
+
+    return product_names.predict(call, gene, res, TOOL_DEFAULTS["bgc_annotate"] if values is None else values)
 
 
 @dataclass(frozen=True)

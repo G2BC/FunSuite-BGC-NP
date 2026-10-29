@@ -75,7 +75,7 @@ Commit: `feat(bgc-annotate): TF and fused-gene-model review flags (T484)`
 
 ## Outcome
 
-Built on `round14-tip` (`8352b730`). Policies 1.21.0, vocabulary 1.14.0 (both renumbered by the orchestrator at merge).
+Built on `round14-tip` (`8352b730`). Policies 1.20.0, vocabulary 1.12.0 (the card wrote its reserved 1.21.0 and 1.14.0; renumbered at merge after T476, which took policies 1.19.0 and no vocabulary version; its §23 item is 16, after T476's 15).
 
 **What changed**
 
@@ -90,7 +90,7 @@ Built on `round14-tip` (`8352b730`). Policies 1.21.0, vocabulary 1.14.0 (both re
   fusions P450-reductase PF00258/PF00667/PF00175, PMID:8830036, and P450-peroxidase PF03098, PMID:19286665, are no span).
   `GeneInput.strand` (from `runner.load_scope`) feeds `possible_split_tf`; an unrecorded strand is never the same strand.
 - Contract: `models.py` `AnnotationFlagName`, `annotation_vocab.yaml`, `types/bgc.ts`, `annotationRecord.ts`, the dictionary
-  (flags, J2, thresholds, vocabulary line) and the spec (§4.5, §6.1, P12, §15 item 12, §23 item 15). Old reports load: a row without
+  (flags, J2, thresholds, vocabulary line) and the spec (§4.5, §6.1, P12, §15 item 12, §23 item 16). Old reports load: a row without
   the new qualifiers sets no TF review flag.
 
 **Af293 A/B** (`GCF_000002655.1`, 1,066 genes, 53 BGCs; the T485 final tree cloned twice, base = `round14-tip` code, branch = this

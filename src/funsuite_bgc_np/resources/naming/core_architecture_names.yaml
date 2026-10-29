@@ -1,0 +1,62 @@
+# Rung N2 of policy P18: the name of a scaffold-forming core enzyme from its class and the domains antiSMASH already called
+# (T476, board decision 58 U3; docs/bgc_annotate.md section 29). Read by src/funsuite_bgc_np/bgc_annotate/product_names.py.
+#
+# Nothing here detects anything. A rule reads (a) the protein classes the gene's rows reach at E3 or stronger (class map ids) and
+# (b) the feature ids of its `antismash_nrps_pks_domain` rows (antiSMASH 8.0.4's NRPS/PKS domain names: PKS_KS, PKS_AT, PKS_DH,
+# PKS_KR, PKS_ER, SAT, PT, ...), which the antismash_harvest annotator (T267) wrote. The first rule, in file order, whose conditions
+# all hold names the gene (`funsuite-heuristic:core-architecture-name`, rung N2); a gene no rule fits goes on to rung N3 and, at N4,
+# gets the generic name of its class (the class map's `product_name`).
+#
+# Conditions: `classes_all` (every class reached), `classes_none` (none of these reached), `domains_all`, `domains_any` (at least
+# one of) and `domains_none`.
+#
+# The principal investigator reviews every name and every condition below (curation_status: auto until then). Points to look at:
+#   - hr_pks is the card's KS-AT-DH-KR without SAT or PT, with one addition from the Af293 measurement: the KR domain must be
+#     ACTIVE (antiSMASH's kr_activity:active row). Af293's pyr2 (AFUA_6G13930, a KS-AT-DH-KR protein whose KR antiSMASH reads as
+#     inactive) is a non-reducing PKS in the literature and was named "highly reducing" without it. An ER domain is not required;
+#     in the fungal PKS literature a reducing PKS without an ER domain is "partially reducing": add a rule here if the PI wants
+#     that distinction.
+#   - nr_pks asks for the PT (product template) domain, the non-reducing hallmark; a SAT domain is not required (a PT-less
+#     SAT-KS-AT-DH protein is not named non-reducing).
+#   - the hybrid rule names a PKS-NRPS from its two classes; T284 may refine the NR-PKS groups.
+
+version: "1.0.0"
+method: funsuite-heuristic:core-architecture-name
+curation_status: auto
+domain_feature_type: antismash_nrps_pks_domain
+
+rules:
+  - id: pks_nrps_hybrid
+    name: polyketide synthase-nonribosomal peptide synthetase
+    classes_all: [polyketide_synthase, nonribosomal_peptide_synthetase]
+  - id: nr_pks
+    name: non-reducing polyketide synthase
+    classes_all: [polyketide_synthase]
+    domains_all: [PKS_KS, PKS_AT, PT]
+  - id: hr_pks
+    name: highly reducing polyketide synthase
+    classes_all: [polyketide_synthase]
+    domains_all: [PKS_KS, PKS_AT, PKS_DH, PKS_KR, "kr_activity:active"]
+    domains_none: [SAT, PT]
+  - id: type_iii_pks
+    name: type III polyketide synthase
+    classes_all: [type_iii_polyketide_synthase]
+  - id: nrps
+    name: nonribosomal peptide synthetase
+    classes_all: [nonribosomal_peptide_synthetase]
+  - id: nrps_like
+    name: NRPS-like protein
+    classes_all: [nrps_like]
+    classes_none: [nonribosomal_peptide_synthetase]
+  - id: terpene_cyclase
+    name: terpene cyclase
+    classes_all: [terpene_cyclase]
+  - id: ubia_prenyltransferase
+    name: UbiA family prenyltransferase
+    classes_all: [ubia_prenyltransferase]
+  - id: dmats_prenyltransferase
+    name: dimethylallyl tryptophan synthase family prenyltransferase
+    classes_all: [dmats_prenyltransferase]
+  - id: isocyanide_synthase
+    name: isocyanide synthase
+    classes_all: [isocyanide_synthase]
