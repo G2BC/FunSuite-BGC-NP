@@ -885,7 +885,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_integrity', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }
@@ -916,7 +916,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
 
-    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'GeneAnnotation', 'BgcAnnotationSummary']) {
+    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'EcVoteSource', 'EcVote', 'GeneAnnotation', 'BgcAnnotationSummary']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(

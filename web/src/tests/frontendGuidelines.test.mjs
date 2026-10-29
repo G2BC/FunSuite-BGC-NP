@@ -12783,6 +12783,13 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the summary of \$\{gene\.locusTag\}`\} testId="annotation-gene-evidence-rows" \/>/.test(drawer)) found.push('the gene\'s rows are the evidence rows table, labelled by the gene');
     if (/contextRows|evidenceRowsOf|GENE_ROWS_NOT_SENT/.test(drawer)) found.push('the drawer reads the BGC-level rows or the retired sentence: a gene\'s rows are the server\'s');
     if (!/\{gene\.summary\}/.test(drawer)) found.push('the drawer shows the summary reconciliation wrote, unchanged');
+    // T474: the EC numbers are the EC consensus's accepted ones with their families (ENZYME's name under each), the ECs fewer families support
+    // and the rejected ones with the reason the report recorded; a report written before the consensus says its ECs are eggNOG-mapper's unfiltered ones
+    if (!/<ul aria-label="Accepted EC numbers"/.test(drawer) || !/<ul aria-label="Rejected EC numbers"/.test(drawer)) found.push('the drawer lists the accepted and the rejected EC numbers apart (T474)');
+    if (!/if \(!gene\.ecConsensus\)/.test(drawer) || !/Written before the EC consensus \(P17\)/.test(drawer)) found.push('a report written before the EC consensus says its ECs are eggNOG-mapper\'s unfiltered ones (T474)');
+    if (!/vote\.reason \?\? 'The record gives no reason\.'/.test(drawer)) found.push('a rejected EC says the reason the report recorded, and says so when it recorded none (T474)');
+    if (!/\{vote\.enzymeName && /.test(drawer) || !/vote\.familyWords\.join\(' and '\)/.test(drawer)) found.push('an accepted EC says the families that support it and its ENZYME name (T474)');
+    if (/\.ec_votes|\.ec_rule_version|\.enzyme_name/.test(drawer)) found.push('the drawer reads the raw record: the view is annotationRecord.ts\'s (T474)');
     const rows = sources[`${ANNOTATION_DIR}/EvidenceRowsTable.tsx`] ?? '';
     for (const header of ['Feature', 'Annotator and tool', 'Method', 'Database', 'Level hint', 'Evidence class', 'Score and position']) {
       if (!rows.includes(`<th scope="col" className="py-2${header === 'Score and position' ? '' : ' pr-3'}">${header}</th>`)) found.push(`the evidence rows table has a "${header}" column`);
@@ -12827,6 +12834,12 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the focus not given back', mutate('GeneRoleTable.tsx', 'if (tag) buttons.current.get(tag)?.focus();', '')],
       ['the drawer revealed at mount', mutate('GeneRoleTable.tsx', 'if (!how || !openTag) return;', 'if (!openTag) return;')],
       ['the drawer left unfocused after a key', mutate('GeneRoleTable.tsx', "if (how === 'key') drawerRef.current?.focus();", '')],
+      ['the accepted EC list unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'aria-label="Accepted EC numbers"', 'aria-label="EC numbers"')],
+      ['the rejected EC list unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'aria-label="Rejected EC numbers"', 'aria-label="Other"')],
+      ['the old report not said to hold unfiltered ECs', mutate('AnnotationEvidenceDrawer.tsx', 'Written before the EC consensus (P17)', 'ECs')],
+      ['a rejected EC given an invented reason', mutate('AnnotationEvidenceDrawer.tsx', "vote.reason ?? 'The record gives no reason.'", "vote.reason ?? 'Not enough evidence.'")],
+      ['the accepted EC without its ENZYME name', mutate('AnnotationEvidenceDrawer.tsx', '{vote.enzymeName && ', '{false && ')],
+      ['the drawer reading the raw votes', mutate('AnnotationEvidenceDrawer.tsx', 'const accepted = gene.ecVotes.filter', 'const raw = gene.ec_votes; const accepted = gene.ecVotes.filter')],
       ['the drawer with no ring of its own', mutate('AnnotationEvidenceDrawer.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', '')],
       ['the not-found sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}', '')],
       ['the rows-scope sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_SCOPE}', '')],

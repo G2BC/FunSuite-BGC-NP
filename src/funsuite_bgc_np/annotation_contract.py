@@ -39,7 +39,7 @@ EVIDENCE_ID_LENGTH = 20
 #: A reconciliation version (spec §6.1): ``<sha256 of policies>-<sha256 of class map>-<vocabulary version>``.
 RECONCILIATION_VERSION_PATTERN = re.compile(r"^[0-9a-f]{64}-[0-9a-f]{64}-\S+$")
 #: A policy of spec §6.2, as a conflict names it.
-POLICY_PATTERN = re.compile(r"^P(?:[1-9]|1[0-6])$")
+POLICY_PATTERN = re.compile(r"^P(?:[1-9]|1[0-7])$")
 
 #: The columns of a gene-evidence table, ``evidence/<annotator>.tsv`` (spec §3.1), in order: ``locus_tag`` first.
 GENE_EVIDENCE_COLUMNS: tuple[str, ...] = (

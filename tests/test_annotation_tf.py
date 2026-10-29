@@ -318,6 +318,19 @@ class TestTheList:
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471, decision 58
             "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
+            "ec_consensus_min_families": 2,
+            "ec_consensus_min_depth": 3,
+            "ec_consensus_block_on_degraded": True,
+            "ec_ml_min_probability": 0.4,
+            "ec_ref_min_coverage": 0.80,
+            "ec_depth_default_relation": "R4",
+            "ec_depth_by_relation": {
+                "R0": [[0.98, 4]],
+                "R1": [[0.80, 4], [0.60, 3]],
+                "R2": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R4": [[0.60, 3], [0.40, 2]],
+            },
             # T479 (decisions 56 and 58): the rule that lets a MIBiG KnownClusterBlast hit name its BGC (consolidation.mibig_label)
             "mibig_label_min_ref_genes": 3,
             "mibig_label_require_core_match": True,

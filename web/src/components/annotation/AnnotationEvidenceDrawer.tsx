@@ -54,6 +54,66 @@ function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.R
   return show(view.value);
 }
 
+/**
+ * The EC numbers of a gene (policy P17, T474, spec §6.2): the accepted ones with the independent method families that support
+ * each and ENZYME's name, then the ECs fewer families support ("not accepted") and the rejected ones with the reason the report
+ * recorded. A report written before the consensus holds eggNOG-mapper's unfiltered ECs and says so; nothing is inferred.
+ */
+const EcNumbers: React.FC<{ gene: GeneSummaryView }> = ({ gene }) => {
+  if (!gene.ecConsensus) {
+    return gene.ec.length > 0 ? (
+      <>
+        <span className="block font-mono">{gene.ec.join(', ')}</span>
+        <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">
+          Written before the EC consensus (P17): eggNOG-mapper's EC numbers, not checked by a second method family.
+        </span>
+      </>
+    ) : (
+      <span className="block text-slate-700 dark:text-slate-300">No EC number recorded.</span>
+    );
+  }
+  const accepted = gene.ecVotes.filter((vote) => vote.status === 'accepted');
+  const rejected = gene.ecVotes.filter((vote) => vote.status === 'rejected');
+  const others = gene.ecVotes.filter((vote) => vote.status !== 'accepted' && vote.status !== 'rejected');
+  return (
+    <>
+      {accepted.length > 0 ? (
+        <ul aria-label="Accepted EC numbers" className="list-none space-y-0.5">
+          {accepted.map((vote) => (
+            <li key={vote.ec}>
+              <span className="font-mono font-semibold">{vote.ec}</span>
+              <span className="text-slate-700 dark:text-slate-300"> supported by {vote.familyWords.join(' and ')}</span>
+              {vote.enzymeName && <span className="block text-caption text-slate-600 dark:text-slate-400">{vote.enzymeName}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="block text-slate-700 dark:text-slate-300">No EC number is supported by two independent method families.</span>
+      )}
+      {others.length > 0 && (
+        <span className="block mt-1 text-caption text-slate-700 dark:text-slate-300">
+          Not accepted (fewer method families than needed):{' '}
+          {others.map((vote, index) => (
+            <React.Fragment key={vote.ec}>
+              {index > 0 && ', '}
+              <span className="font-mono">{vote.ec}</span> ({vote.familyWords.join(' and ')})
+            </React.Fragment>
+          ))}
+        </span>
+      )}
+      {rejected.length > 0 && (
+        <ul aria-label="Rejected EC numbers" className="mt-1 list-none space-y-0.5 text-caption text-slate-700 dark:text-slate-300">
+          {rejected.map((vote) => (
+            <li key={vote.ec}>
+              Rejected <span className="font-mono">{vote.ec}</span> ({vote.familyWords.join(' and ')}): {vote.reason ?? 'The record gives no reason.'}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+};
+
 const IdList: React.FC<{ ids: string[]; label: string }> = ({ ids, label }) =>
   ids.length === 0 ? null : (
     <ul aria-label={label} className="flex flex-wrap gap-1 list-none">
@@ -156,11 +216,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             ) : (
               <span className="block text-slate-700 dark:text-slate-300">No reaction class recorded (only an E1 reference gives one, P1).</span>
             )}
-            {gene.ec.length > 0 ? (
-              <span className="block font-mono">{gene.ec.join(', ')}</span>
-            ) : (
-              <span className="block text-slate-700 dark:text-slate-300">No EC number recorded.</span>
-            )}
+            <EcNumbers gene={gene} />
           </Value>
         </div>
         <div className="space-y-1">

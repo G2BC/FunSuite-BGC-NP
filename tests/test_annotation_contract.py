@@ -522,7 +522,7 @@ class TestTheGeneSummary:
             ({"flags": [{"flag": "core_ml_only"}, {"flag": "core_ml_only"}]}, "a flag is set once"),
             ({"flags": [{"flag": "no_usable_translation"}]}, "records its reason"),
             ({"flags": [{"flag": "suspicious"}]}, "flag"),
-            ({"conflicts": [{"policy": "P17", "evidence_ids": ["a" * 20], "note": "x"}]}, "P1 to P16"),
+            ({"conflicts": [{"policy": "P18", "evidence_ids": ["a" * 20], "note": "x"}]}, "P1 to P17"),
             ({"conflicts": [{"policy": "P10", "evidence_ids": [], "note": "x"}]}, "names the evidence rows"),
             ({"role": "driver"}, "role"),
         ],
