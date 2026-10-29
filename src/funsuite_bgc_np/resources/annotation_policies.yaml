@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.25.0"  # 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
+version: "1.29.0"  # 1.29.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
+# ConTP call (transporter_contp: the nearest TC prototype within 0.55, TCDB class 1-5) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
+# flagged, for a TC subfamily or for ConTP and TCDB together; a protein a TM source found soluble stays withheld; transporter_contp is in never_informs_level. 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
 # statement alone (ref_hit_e1_claim_categories: activity, activity_hedged, pathway_membership, phenotype); the REF family of the EC consensus proposes every EC of the best
 # Swiss-Prot Fungi hit again, as T474 built it (ec_ref_require_shown_activity false, against the orchestrator's recommendation: the 19 ECs the switch withheld on Af293 come
 # back); an EC number tagged ECO:0000269 only on the DESCRIPTION line of an entry that claims no activity transfers no reaction class (ref_hit_ec_own_evidence_transfers
@@ -101,6 +103,7 @@ never_informs_level:
     - tm_topology_check
     - ec_number
     - ec_prediction
+    - transporter_contp
     - kegg_ko_candidate
     - antismash_tta
     - cyp_project_group
@@ -290,8 +293,70 @@ policies:
       switch: reconcile_transport_requires_tcdb_and_tm
       role: transport
       flag: transport_role_withheld
-      tcdb_annotator: tcdb
-      tcdb_levels: [family, subfamily]
+      # T540 (the user's answers of 2026-10-29): the votes the role needs one of beside a membrane segment (T522 asked for a TCDB call alone). They are
+      # data: a curated family or a KEGG transporter KO is one more entry, no code. Each vote names the annotator whose rows cast it, the feature
+      # type, the qualifiers, TC levels (`tc_levels`), TC classes (a list, or `tc_classes_from: membrane_tc_classes`) and accessions its rows must
+      # have, and the words that say it is absent (`absent`, `absent_detail`, the `name` of the tool).
+      votes:
+        - id: tcdb
+          name: TCDB
+          label: a TCDB call
+          annotator: tcdb
+          feature_type: transporter_tc
+          tc_levels: [family, subfamily]
+          tc_classes_from: membrane_tc_classes
+          absent: no TCDB call covers the protein
+          absent_detail: no TC family or subfamily of a membrane transport class
+        # ConTP has no non-transporter output: its row exists only for a protein whose nearest TC prototype lies within the annotator's cut-off
+        # (`TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]`, 0.55, a FunSuite rule, provisional: T282 / T538), and a call counts only into TCDB
+        # classes 1 to 5 (channels, secondary carriers, primary active transporters, group translocators, electron carriers): class 8 (accessory
+        # factors) and class 9 (incompletely characterized systems) give no vote, as T485 treats TCDB's own class 9 rows.
+        - id: contp
+          name: ConTP
+          label: a ConTP call
+          annotator: contp
+          feature_type: transporter_contp
+          qualifier: {status: called}
+          tc_classes: ["1", "2", "3", "4", "5"]
+          absent: no ConTP call covers the protein
+          absent_detail: its nearest TC prototype is beyond the cut-off or of a class that is no transport system
+        # A Pfam transporter family (InterProScan's Pfam matches, the `domain` rows of `interproscan_ingest`): an independent method and knowledge base
+        # (an HMM, not TCDB). `curation_status: proposed`: the principal investigator reviews the list. The accessions are the Pfam families the class map's
+        # transport classes name (mfs_transporter, abc_transporter, secondary_transporter, p_type_atpase: a test keeps the list inside theirs) plus PF12698,
+        # the ABC-2 transmembrane domain of the ABC-A transporters that P7 reads (abc_tmd_pfam). Names as InterPro's API gives them, read 2026-10-29
+        # (https://www.ebi.ac.uk/interpro/api/entry/pfam/<accession>).
+        - id: pfam_family
+          name: InterProScan
+          label: a Pfam transporter family
+          annotator: interproscan_ingest
+          feature_type: domain
+          qualifier: {member: Pfam}
+          curation_status: proposed
+          accessions:
+            PF07690: Major Facilitator Superfamily (MFS_1)
+            PF00083: Sugar (and other) transporter (Sugar_tr)
+            PF00664: ABC transporter transmembrane region (ABC_membrane)
+            PF01061: ABC-2 type transporter (ABC2_membrane)
+            PF12698: ABC-2 family transporter protein (ABC2_membrane_3)
+            PF13520: Amino acid permease (AA_permease_2)
+            PF00324: Amino acid permease (AA_permease)
+            PF02535: ZIP Zinc transporter (Zip)
+            PF00230: Major intrinsic protein (MIP)
+            PF01545: Cation efflux transmembrane domain (Cation_efflux)
+            PF00122: P-type ATPase actuator domain (E1-E2_ATPase)
+            PF00689: Cation transporting ATPase, C-terminus (Cation_ATPase_C)
+            PF00690: Cation transporter/ATPase, N-terminus (Cation_ATPase_N)
+          absent: no Pfam transporter family matches the protein
+          absent_detail: none of the listed Pfam accessions is among its InterProScan matches
+      # With a transmembrane segment a TM source assessed: this many of the votes above.
+      with_segment:
+        min_votes: 1
+      # With the topology not assessed (no TM source assessed the protein): the role is kept, flagged, for a TC subfamily row of the vote
+      # `subfamily_of` (T522: "keep the role, flagged") and for the votes `all_of` together (T540, decision 3: ConTP and TCDB both call it a
+      # transporter and nothing could check the membrane). A protein a TM source found soluble is never kept.
+      unknown_topology:
+        subfamily_of: tcdb
+        all_of: [contp, tcdb]
     # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family classes count as
     # transport (tcdb_transport_system for 1-5, and since T485 tcdb_putative_transport_system for 9;
     # tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its

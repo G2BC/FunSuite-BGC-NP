@@ -540,10 +540,46 @@ def parse_resources(
     _require(transport.get("switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 transport_role names no switch (T522)")
     _require(transport.get("flag") in vocab.flags, "P7 transport_role flag is no flag of the vocabulary (T522)")
     _require(transport.get("role") in vocab.roles, "P7 transport_role role is no role of the vocabulary (T522)")
-    _require(transport.get("tcdb_annotator") in vocab.annotators, "P7 transport_role tcdb_annotator is no annotator of the vocabulary (T522)")
+    votes = transport.get("votes")
+    _require(isinstance(votes, list) and bool(votes), "P7 transport_role votes is a list (T540)")
+    ids = [vote.get("id") for vote in votes]
+    _require(len(set(ids)) == len(ids) and all(isinstance(i, str) and i for i in ids), "P7 transport_role votes have distinct ids (T540)")
+    for vote in votes:
+        where = f"P7 transport_role vote {vote.get('id')!r}"
+        _require(vote.get("annotator") in vocab.annotators, f"{where}: annotator is no annotator of the vocabulary (T540)")
+        _require(vote.get("feature_type") in vocab.feature_types, f"{where}: feature_type is no feature type of the vocabulary (T540)")
+        for key in ("name", "label", "absent"):
+            _require(isinstance(vote.get(key), str) and bool(vote[key]), f"{where}: {key} is a sentence (T540)")
+        _require(
+            not vote.get("tc_levels") or set(vote["tc_levels"]) <= {"family", "subfamily"},
+            f"{where}: tc_levels are TC levels (family, subfamily) (T522, T540)",
+        )
+        _require(
+            vote.get("tc_classes_from") in (None, "membrane_tc_classes")
+            and not (vote.get("tc_classes_from") and vote.get("tc_classes") is not None),
+            f"{where}: tc_classes_from is membrane_tc_classes, and no list beside it (T540)",
+        )
+        if vote.get("tc_classes") is not None:
+            _require(
+                bool(vote["tc_classes"]) and set(vote["tc_classes"]) <= set(p7.get("membrane_tc_classes") or ()),
+                f"{where}: tc_classes are membrane classes of P7 (T540)",
+            )
+        if vote.get("accessions") is not None:
+            _require(
+                bool(vote["accessions"]) and all(_is_pfam(accession) for accession in vote["accessions"]),
+                f"{where}: accessions are Pfam accessions (T540)",
+            )
+        _require(isinstance(vote.get("absent_detail"), str) and bool(vote["absent_detail"]), f"{where}: absent_detail is a sentence (T540)")
     _require(
-        bool(transport.get("tcdb_levels")) and set(transport["tcdb_levels"]) <= {"family", "subfamily"},
-        "P7 transport_role tcdb_levels are TC levels (family, subfamily) (T522)",
+        isinstance(transport.get("with_segment"), Mapping) and 1 <= int(transport["with_segment"].get("min_votes", 0)) <= len(votes),
+        "P7 transport_role with_segment.min_votes is a count of the votes (T540)",
+    )
+    unknown = transport.get("unknown_topology")
+    _require(isinstance(unknown, Mapping), "P7 transport_role unknown_topology is a mapping (T540)")
+    _require(unknown.get("subfamily_of") in ids, "P7 transport_role unknown_topology.subfamily_of is a vote id (T540)")
+    _require(
+        bool(unknown.get("all_of")) and set(unknown["all_of"]) <= set(ids),
+        "P7 transport_role unknown_topology.all_of lists vote ids (T540)",
     )
     _require(caps.get("max_level") in _LEVELS and bool(caps.get("levels")), "P7 family_caps has a max_level and the TC levels it caps")
     _require(
@@ -1676,8 +1712,9 @@ def call_protein(
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
     votes: list[Vote] = []
-    # T522 (decision 61): a vote for the role transport (a reference's category, a class) needs both a TCDB call and a membrane segment;
-    # without either it is not cast, and the gene carries the flag (below). The class stays the gene's.
+    # T522 (decision 61), T540: a vote for the role transport (a reference's category, a class) needs a membrane segment and one of the votes
+    # of P7's transport_role (TCDB, ConTP, a Pfam transporter family); without either it is not cast, and the gene carries the flag (below).
+    # The class stays the gene's.
     gate = _transport_gate(rows, res, values, tools_done, tool_runs_done, tm_count, tm_rows)
     withheld_votes: list[Vote] = []
     p5 = res.policy("P5")
@@ -1807,10 +1844,19 @@ def call_protein(
         what = _and(sorted({vote.what for vote in withheld_votes}))
         flags[p7["transport_role"]["flag"]] = _flag(
             p7["transport_role"]["flag"],
-            [row for vote in withheld_votes for row in vote.rows] + gate.tcdb_rows + gate.tm_rows,
-            f"{what} would give the role {gate.role}, which needs both a TCDB call and a transmembrane segment: {gate.reason()} (P7)",
+            [row for vote in withheld_votes for row in vote.rows] + gate.cast_rows + gate.tm_rows,
+            f"{what} would give the role {gate.role}, which needs a transmembrane segment and one of {gate.needs}: {gate.reason()} (P7)",
         )
-        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61, card T522).")
+        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61, cards T522 and T540).")
+    # T540: the role transport rests on ConTP or on a Pfam transporter family where no TCDB call covers the protein; the summary says so and
+    # the rows that cast the vote are the gene's evidence.
+    if gate.enforced and not gate.withholds and role == gate.role and not captain_rows and gate.votes and "tcdb" not in gate.votes:
+        evidence.update(row.evidence_id for row in gate.cast_rows)
+        notes.append(
+            f"The role {gate.role} rests on {_and(_transport_vote_words(gate))}"
+            + ("" if gate.topology_unknown else " and a transmembrane segment")
+            + ": no TCDB call covers the protein (P7, card T540)."
+        )
 
     if p7_note is not None and role != "transport":
         at, tc_named = p7_note
@@ -2253,27 +2299,84 @@ def _tm_unchecked_cause(rows: Sequence[Row], res: Resources, tool_runs_done: fro
 
 @dataclass(frozen=True)
 class TransportGate:
-    """Whether the role ``transport`` may be given to one protein (T522, decision 61, the user's rule "transporters must be covered
-    by TCDB AND contain transmembrane", and his answer "keep the role, flagged" for a TC subfamily whose topology is unknown).
-    ``tcdb_missing`` and ``tm_missing`` say, in words, which half fails (``None``: that half holds); ``tcdb_rows`` are the TC family
-    and subfamily rows of a membrane transport class and ``tm_rows`` the segments that satisfy the membrane half. ``topology_unknown``
-    is set when no TM source assessed the protein and the role is kept on a TC subfamily row (P7's ``tm_unchecked`` flag says so).
-    ``enforced`` is the switch."""
+    """Whether the role ``transport`` may be given to one protein (T522, decision 61, the user's rule "transporters must be covered by
+    TCDB AND contain transmembrane"; T540, the user's answers of 2026-10-29: the votes are data and ConTP and a Pfam transporter family
+    join TCDB). ``votes`` are the rows that cast each vote of P7's ``transport_role.votes`` (a vote that no row casts is not a key);
+    ``tm_rows`` the segments that satisfy the membrane half. ``votes_missing`` and ``tm_missing`` say, in words, which half fails
+    (``None``: that half holds). ``topology_unknown`` is set when no TM source assessed the protein and the role is kept (a TC subfamily
+    row, or a ConTP call and a TCDB call together: P7's ``tm_unchecked`` flag says so). ``enforced`` is the switch; ``needs`` is what the
+    rule asks for, in words."""
 
     role: str
     enforced: bool
-    tcdb_rows: list[Row] = field(default_factory=list)
+    votes: dict[str, list[Row]] = field(default_factory=dict)
     tm_rows: list[Row] = field(default_factory=list)
-    tcdb_missing: str | None = None
+    votes_missing: str | None = None
     tm_missing: str | None = None
     topology_unknown: bool = False
+    needs: str = ""
 
     @property
     def withholds(self) -> bool:
-        return self.enforced and (self.tcdb_missing is not None or self.tm_missing is not None)
+        return self.enforced and (self.votes_missing is not None or self.tm_missing is not None)
+
+    @property
+    def tcdb_rows(self) -> list[Row]:
+        return self.votes.get("tcdb", [])
+
+    @property
+    def cast_rows(self) -> list[Row]:
+        return [row for rows in self.votes.values() for row in rows]
 
     def reason(self) -> str:
-        return "; ".join(part for part in (self.tcdb_missing, self.tm_missing) if part)
+        return "; ".join(part for part in (self.votes_missing, self.tm_missing) if part)
+
+
+def _transport_vote_words(gate: TransportGate) -> list[str]:
+    """The votes that carried the role transport, in words with the figures of each (ConTP's prototype and distance, a Pfam family)."""
+    words = []
+    for vote_id, rows in gate.votes.items():
+        if vote_id == "contp":
+            first = min(rows, key=lambda row: float(row.score if row.score is not None else 9.0))
+            words.append(f"ConTP's nearest TC prototype {first.feature_id} at distance {float(first.score or 0.0):g}")
+        elif vote_id == "pfam_family":
+            words.append("the Pfam family " + _and(sorted({row.feature_id for row in rows})))
+        else:
+            words.append(f"{vote_id} {_and(sorted({row.feature_id for row in rows}))}")
+    return words
+
+
+def _vote_rows(vote: Mapping[str, Any], rows: Sequence[Row], membrane: set[str]) -> list[Row]:
+    """The rows that cast one vote of P7's ``transport_role.votes`` (data, T540): the annotator's rows of the feature type whose qualifiers,
+    TC levels, TC classes (``tc_classes_from: membrane_tc_classes``, or a list) and accessions the vote names all match."""
+    classes = membrane if vote.get("tc_classes_from") == "membrane_tc_classes" else vote.get("tc_classes")
+    found = []
+    for row in rows:
+        qualifiers = row.qualifiers
+        if row.feature_type != vote["feature_type"] or row.annotator != vote["annotator"]:
+            continue
+        if any(qualifiers.get(key) != value for key, value in (vote.get("qualifier") or {}).items()):
+            continue
+        if vote.get("tc_levels") and qualifiers.get("tc_level") not in vote["tc_levels"]:
+            continue
+        if classes is not None and str(qualifiers.get("tc_class")) not in classes:
+            continue
+        if vote.get("accessions") is not None and row.feature_id not in vote["accessions"]:
+            continue
+        found.append(row)
+    return found
+
+
+def _vote_absence(vote: Mapping[str, Any], rows: Sequence[Row], tools_done: frozenset[str]) -> str:
+    """Why one vote is not cast, in words: its annotator did not run, did not assess the protein (ConTP's ``not_assessed`` row, never read
+    as "no vote"), or no row meets the vote."""
+    annotator = vote["annotator"]
+    if annotator not in tools_done:
+        return f"{annotator} did not run, so {vote['absent']}"
+    for row in rows:
+        if row.annotator == annotator and row.feature_type == vote["feature_type"] and row.qualifiers.get("status") == "not_assessed":
+            return f"{vote['name']} did not assess the protein ({row.qualifiers.get('reason')}), so {vote['absent']}"
+    return f"{vote['absent']} ({vote['absent_detail']})"
 
 
 def _transport_gate(
@@ -2285,51 +2388,47 @@ def _transport_gate(
     tm_count: int | None,
     tm_rows: Sequence[Row],
 ) -> TransportGate:
-    """P7's transport requirement (T522, decision 61): a TCDB call (a TC family or subfamily row of a membrane transport class,
-    the annotator ``transport_role.tcdb_annotator``) and a transmembrane segment (``tm_count`` of at least 1 from the TM source that
-    assessed the protein, or, when none did, a segment of the partial DeepTMHMM2 prediction: a lower bound that proves a membrane
-    segment, T501). A TM source that assessed the protein and found none withholds the role (P7's mismatch). When no TM source assessed
-    the protein (none ran, or DeepTMHMM2 gave no full-length topology and nothing else answered) the user's answer of 2026-10-29,
-    "keep the role, flagged", applies to a TC *subfamily* row: the role is kept (``tm_unchecked``, T485, flags it); a TC family row
-    alone stays under T485's cap and T522 withholds the role from it. The rows are unchanged; the gate decides only whether a class or
-    a reference may give the role."""
+    """P7's transport requirement (T522, decision 61; T540, the user's answers of 2026-10-29): a transmembrane segment (``tm_count`` of at
+    least 1 from the TM source that assessed the protein, or a segment of the partial DeepTMHMM2 prediction: a lower bound that proves a
+    membrane segment, T501) **and** at least ``with_segment.min_votes`` of the votes of ``transport_role.votes``: a TCDB call (a TC family or
+    subfamily row of a membrane transport class), a ConTP call (its nearest TC prototype within the cut-off, of TCDB class 1 to 5) or a Pfam
+    transporter family (a ``domain`` row of the listed accessions; ``curation_status: proposed``). A TM source that assessed the protein and
+    found none withholds the role (P7's mismatch), whatever the votes. When no TM source assessed the protein (none ran, or DeepTMHMM2 gave no
+    full-length topology and nothing else answered) the role is kept, flagged, for a TC *subfamily* row (the user's answer "keep the role,
+    flagged", T522) and for a ConTP call and a TCDB call together (decision 3 of T540: both call it a transporter and the topology is not
+    known); a TC family row alone stays under T485's cap and nothing else keeps it. The rows are unchanged; the gate decides only whether a
+    class or a reference may give the role."""
     p7 = res.policy("P7")
     rule = p7["transport_role"]
     if not values.get(rule["switch"]):
         return TransportGate(role=rule["role"], enforced=False)
     membrane = set(p7.get("membrane_tc_classes") or ())
-    levels = set(rule["tcdb_levels"])
-    tcdb = [
-        row
-        for row in rows
-        if row.feature_type == p7["feature_type"]
-        and row.annotator == rule["tcdb_annotator"]
-        and row.qualifiers.get("tc_level") in levels
-        and str(row.qualifiers.get("tc_class")) in membrane
-    ]
-    tcdb_missing = None
-    if not tcdb:
-        tcdb_missing = (
-            "no TCDB call covers the protein (no TC family or subfamily of a membrane transport class)"
-            if rule["tcdb_annotator"] in tools_done
-            else f"{rule['tcdb_annotator']} did not run, so no TCDB call covers the protein"
-        )
+    defined = list(rule["votes"])
+    cast = {vote["id"]: found for vote in defined if (found := _vote_rows(vote, rows, membrane))}
+    needs = " or ".join(vote["label"] for vote in defined)
+    min_votes = int(rule["with_segment"]["min_votes"])
+    votes_missing = None
+    if len(cast) < min_votes:
+        votes_missing = "; ".join(_vote_absence(vote, rows, tools_done) for vote in defined if vote["id"] not in cast)
     segments: list[Row] = []
     tm_missing = None
+    unknown = rule["unknown_topology"]
     if tm_count is not None and tm_count >= 1:
         segments = list(tm_rows)
     elif tm_count == 0:
         tm_missing = "the protein has no transmembrane segment"
     elif partial := _tm_partial_rows(rows, res, tool_runs_done):
         segments = partial
-    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):
-        return TransportGate(rule["role"], True, tcdb, segments, tcdb_missing, None, topology_unknown=True)
+    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in cast.get(unknown["subfamily_of"], ())) or all(
+        vote_id in cast for vote_id in unknown["all_of"]
+    ):
+        return TransportGate(rule["role"], True, cast, segments, None, None, topology_unknown=True, needs=needs)
     else:
         tm_missing = (
             f"{_tm_unchecked_cause(rows, res, tool_runs_done)}, so its transmembrane segments are not assessed, "
-            "and only a TC subfamily keeps the role while they are"
+            "and only a TC subfamily, or a ConTP call and a TCDB call together, keep the role while they are"
         )
-    return TransportGate(rule["role"], True, tcdb, segments, tcdb_missing, tm_missing)
+    return TransportGate(rule["role"], True, cast, segments, votes_missing, tm_missing, needs=needs)
 
 
 def _p7_unchecked_rows(rows: Sequence[Row], res: Resources, values: Mapping[str, Any], tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:

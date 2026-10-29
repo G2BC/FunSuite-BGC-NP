@@ -1,0 +1,31 @@
+# Helper environment of the ConTP wrapper (T540): the runtime of the upstream transporter-function predictor ConTP v1.0.0 (Feng, He, ..., Gao,
+# Communications Biology, 2026, doi:10.1038/s42003-026-11044-8; https://github.com/Wonka1999/ConTP, "ConTP Research and Non-Commercial License":
+# commercial use is NOT permitted, see NOTICE). BGC Annotate's `contp` annotator and `funsuite contp` run the batch driver
+# (src/funsuite_bgc_np/contp_driver.py) with this environment's interpreter, by path: it imports upstream's own model/ConTP.py (the class `ConTP`, a plain
+# torch.nn.Module), loads the released checkpoints' weights and class prototypes, embeds each protein with fair-esm's ESM-2 650M (the mean of the last layer, as
+# upstream's ESMWrapper) and calls upstream's `forward` and `find_nearest_cluster`. The ConTP files (10 files of the pinned commit, 7.4 MB) and ESM-2 650M (2.6 GB, in
+# torch's hub cache) are NOT in this environment: `funsuite setup --tools contp` downloads them, pinned by size and sha256.
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools contp` creates it and stores FUNSUITE_CONTP_ENV (its prefix) in the
+# funsuite environments. By hand:
+#   conda env create -f workflow/envs/contp.yaml
+#   export FUNSUITE_CONTP_ENV="$(conda env list | awk '$1=="funsuite-contp"{print $NF}')"
+#
+# Why these versions (the stack of funsuite-deeploc2, which runs the same fair-esm on this host; the ConTP head was measured on it, card T540):
+# - upstream's requirements.txt pins torch 2.6.0+cu124 and Lightning 2.5.6; Lightning is not needed to run the nn.Module and torch 2.5.1 is kept below 2.6, whose
+#   torch.load defaults to weights_only=True, which fair-esm 2.0.0's own torch.load of the ESM-2 checkpoint (an argparse.Namespace inside) cannot satisfy. The
+#   ConTP checkpoints are read by the driver's own restricted unpickler, not by torch's defaults.
+# - fair-esm 2.0.0 from PyPI: conda-forge's fair-esm 2.0.0 requires torch-scatter, which forces pytorch >= 2.7 on osx-arm64 (measured 2026-10-19, T293).
+# - pytorch 2.5.1 from conda-forge: the osx-arm64 build has Apple's MPS backend (the driver's device `auto` takes the GPU when there is one, else the CPU); the
+#   linux-64 build is CPU or CUDA by the host's virtual packages.
+# - numpy 2.1.3: loads upstream's select_cluster.npy (allow_pickle=False).
+# Platforms: osx-arm64 (built and run; MPS and CPU compared on the same proteins), linux-64 and osx-64 (the same pins as funsuite-deeploc2, solved there).
+name: funsuite-contp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.15
+  - pytorch=2.5.1
+  - numpy=2.1.3
+  - pip
+  - pip:
+      - fair-esm==2.0.0

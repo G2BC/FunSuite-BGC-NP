@@ -93,6 +93,7 @@ from .licensed_tools import (
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
+from .contp import bootstrap_contp, check_contp_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -377,6 +378,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # size and sha256, in third_party/hitec (FUNSUITE_HITEC_DIR). The bgc_annotate rule runs in the root environment and reaches it
     # through the variable.
     SetupStep("hitec", helpers=("hitec",)),
+    # BGC Annotate's transporter annotator (T540, the user's answers of 2026-10-29): ConTP v1.0.0 (a non-commercial licence: setup prints the notice; the KOfam
+    # precedent, T492 / T500) in its helper environment funsuite-contp (FUNSUITE_CONTP_ENV: python 3.12, torch 2.5.1, fair-esm 2.0.0), on ten files of the
+    # pinned commit (two 5.7 MB checkpoints, the class prototypes, the label maps, upstream's model class and the licence), each pinned by size and sha256, in
+    # third_party/contp (FUNSUITE_CONTP_DIR), and ESM-2 650M in torch's hub cache (the file MASPR and BGC-MAC/BGC-MAP read, 2.6 GB, installed first when they
+    # are selected). The bgc_annotate rule runs in the root environment and reaches it through the variable.
+    SetupStep("contp", after=("bgc_mac_map", "maspr"), helpers=("contp",)),
     # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
@@ -447,6 +454,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "catalytic_integrity",
         "mmseqs2",
         "hitec",
+        "contp",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -1310,6 +1318,11 @@ def check_tool_health(
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
         return check_hitec_health()
 
+    elif name == "contp":
+        # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
+        # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
+        return check_contp_health()
+
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast, at the
         # version that built the databases, T487) and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
@@ -1754,6 +1767,9 @@ def bootstrap_tool(
         return True
     elif name == "hitec":
         bootstrap_hitec(reporter=reporter)
+        return True
+    elif name == "contp":
+        bootstrap_contp(reporter=reporter)
         return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
