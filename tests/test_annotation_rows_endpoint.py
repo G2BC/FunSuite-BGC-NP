@@ -551,6 +551,39 @@ class TestTheGeneEvidenceEndpoint:
         assert ev.a_at.evidence_id not in data["gene_rows"][GENE_A]  # a row in the table that no value rests on is not sent
         assert _snapshot(sample) == before  # reading writes nothing
 
+    def test_the_rows_only_a_predicted_product_rests_on_are_served_after_the_gene_values_rows(self, server):
+        """T509: reconciliation does not list a predicted name's evidence in ``evidence_ids`` (no value of the gene rests on a name),
+        so the endpoint cites ``predicted_product_evidence_ids`` too, once each, after the ids the summary lists."""
+        base, results_dir = server
+        sample = _evidence_tree(results_dir)
+        ev = Evidence
+        data = json.loads((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
+        gene = data["genes"][0]
+        assert gene["locus_tag"] == GENE_A and ev.a_at.evidence_id not in gene["evidence_ids"]
+        gene.update(
+            predicted_product="polyketide synthase", predicted_product_source="funsuite:N2_core_architecture_name",
+            predicted_product_evidence_ids=sorted([ev.a_at.evidence_id, ev.a_ks.evidence_id]), predicted_product_rule_version="1",
+        )
+        models.BgcAnnotateReport.model_validate(data)
+        (sample / step_reports.BGC_ANNOTATE_REPORT).write_text(json.dumps(data), encoding="utf-8")
+        _, answer, _ = _ask(base, "NC_007199.1", path=EVIDENCE_ENDPOINT)
+        assert list(answer["gene_rows"][GENE_A]) == [*gene["evidence_ids"], ev.a_at.evidence_id]  # the shared id once, the new one last
+        assert answer["gene_rows"][GENE_A][ev.a_at.evidence_id] == _dump(ev.a_at)
+        assert answer["count"] == 5 and list(answer["gene_rows"][GENE_B]) == sorted([ev.b_ks.evidence_id, ev.b_dh.evidence_id])
+
+    def test_a_predicted_products_row_the_tables_hold_none_of_is_left_out_not_invented(self, server):
+        base, results_dir = server
+        ev = Evidence
+        sample = _evidence_tree(results_dir, tables={"antismash_harvest": [ev.a_ks, ev.b_ks, ev.b_dh], "interproscan_ingest": [ev.a_ips]})
+        data = json.loads((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
+        data["genes"][0].update(
+            predicted_product="polyketide synthase", predicted_product_source="funsuite:N2_core_architecture_name",
+            predicted_product_evidence_ids=[ev.a_at.evidence_id], predicted_product_rule_version="1",
+        )
+        (sample / step_reports.BGC_ANNOTATE_REPORT).write_text(json.dumps(data), encoding="utf-8")
+        _, answer, _ = _ask(base, "NC_007199.1", path=EVIDENCE_ENDPOINT)
+        assert ev.a_at.evidence_id not in answer["gene_rows"][GENE_A] and answer["count"] == 4
+
     def test_a_gene_gets_its_own_line_of_a_row_two_locus_tags_share(self, server):
         base, results_dir = server
         _evidence_tree(results_dir)

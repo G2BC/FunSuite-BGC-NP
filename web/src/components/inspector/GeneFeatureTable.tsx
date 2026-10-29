@@ -3,12 +3,12 @@ import { Table, Search, Dna, ClipboardList } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { geneRole } from '../../utils/geneColour';
 import { strandClause, strandMark } from '../../utils/geneStrand';
-import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import { useHeightVariable } from '../../utils/useHeightVariable';
-import { annotationAbsenceNote, bgcAnnotateStates, bgcAnnotation, geneAbsenceNote, geneAnnotation, secretionRecord } from '../../utils/annotationRecord';
+import { annotationAbsenceNote, bgcAnnotateStates, bgcAnnotation, geneAbsenceNote, geneAnnotation, geneProduct, geneProductMatches, secretionRecord } from '../../utils/annotationRecord';
 import { useBgcData } from '../../context/BgcDataContext';
 import { EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 import { GeneLocalizationSecretion } from '../annotation/LocalizationSecretion';
+import { GeneProductDetails } from '../annotation/GeneProductDetails';
 
 /**
  * What the table holds, said once above it (decision 34, T261, T281, T353, T371): a gene's identity is the input file's and is never
@@ -18,7 +18,7 @@ import { GeneLocalizationSecretion } from '../annotation/LocalizationSecretion';
  * InterPro, KEGG, GO, EC ...) are not read.
  */
 export const GENE_IDENTITY_NOTE =
-  'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role. The role combines the pipeline\'s evidence: where BGC Annotate has a summary of the gene it is BGC Annotate\'s role and level, which its reconciliation decides from every annotator (transcription factors and their known regulators, TCDB families with a membrane segment, characterized references, domains, orthology) and the BGC Mining tools\' calls. Otherwise it is the BGC Mining tools\' role: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it (tailoring, transport, regulatory), else Unknown. Each role names its source. No functional annotation is read from the input file.';
+  'Locus tag, name, coordinates and strand as the input file gives them, never read for a role. The product is BGC Annotate\'s where it recorded one (the input file\'s own, kept, or a name FunSuite gives a gene the input did not annotate: its source is under it), else the input file\'s label. The role combines the pipeline\'s evidence: where BGC Annotate has a summary of the gene it is BGC Annotate\'s role and level, which its reconciliation decides from every annotator (transcription factors and their known regulators, TCDB families with a membrane segment, characterized references, domains, orthology) and the BGC Mining tools\' calls. Otherwise it is the BGC Mining tools\' role: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it (tailoring, transport, regulatory), else Unknown. Each role names its source. No functional annotation is read from the input file.';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
@@ -49,6 +49,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   const selectedAnnotation = selectedGene ? geneAnnotation(selectedGene, bgc) : null;
   // T371: the role the table and the panel show, and its source, from the one helper
   const selectedRole = selectedGene ? geneRole(selectedGene, bgc) : null;
+  // T509: the product shown, where it comes from and the name FunSuite predicts beside it, from the one helper
+  const selectedProduct = selectedGene ? geneProduct(selectedGene) : null;
 
   // A gene is what the input file names it (decision 34, T261): its locus tag, gene name and product. FunSuite reads no
   // functional annotation from the input file, so there is none to search or show here.
@@ -60,7 +62,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     return (
       g.locus_tag.toLowerCase().includes(term) ||
       (g.gene_name && g.gene_name.toLowerCase().includes(term)) ||
-      (g.product && g.product.toLowerCase().includes(term))
+      geneProductMatches(g, term)
     );
   });
 
@@ -145,6 +147,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               )}
               {filteredGenes.map((gene) => {
                 const role = geneRole(gene, bgc);
+                const productView = geneProduct(gene);
                 const isSelected = selectedGene?.locus_tag === gene.locus_tag;
 
                 return (
@@ -152,7 +155,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     key={gene.locus_tag}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Inspect gene ${gene.gene_name || gene.locus_tag}, ${gene.product || NO_PRODUCT_RECORDED}`}
+                    aria-label={`Inspect gene ${gene.gene_name || gene.locus_tag}, ${productView.labelText}`}
                     onClick={() => onSelectGene(gene)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -206,9 +209,15 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                       {gene.start.toLocaleString()} – {gene.end.toLocaleString()} ({strandMark(gene.strand)})
                     </td>
 
-                    {/* Product: the input file's label, or the words that say it gave none (T310), never a product nobody recorded */}
-                    <td className="py-3 text-slate-800 dark:text-slate-200 max-w-xs truncate text-xs" title={gene.product || NO_PRODUCT_RECORDED}>
-                      {gene.product || NO_PRODUCT_RECORDED}
+                    {/* Product (T509): BGC Annotate's, with where it comes from under it; for a gene it has no product of, the input file's label,
+                        or the words that say it gave none (T310), never a product nobody recorded */}
+                    <td className="py-3 min-w-[12rem] max-w-xs text-slate-800 dark:text-slate-200 text-xs [overflow-wrap:anywhere]">
+                      <div data-testid="gene-product-name">{productView.name}</div>
+                      {productView.state === 'recorded' && (
+                        <div data-testid="gene-product-source" className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">
+                          {productView.sourceShort}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -251,8 +260,16 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   )}
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 [overflow-wrap:anywhere]">
-                  {selectedGene.product || NO_PRODUCT_RECORDED} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
+                  {selectedProduct?.name} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
                 </p>
+                {selectedProduct && (
+                  <div className="mt-2">
+                    <GeneProductDetails
+                      view={selectedProduct}
+                      onShowEvidence={selectedAnnotation?.state === 'annotated' ? () => onShowAnnotation(selectedGene) : undefined}
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
