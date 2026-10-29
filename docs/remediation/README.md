@@ -277,6 +277,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **U7:** not done: D2 (orthology-only genes capped at E4), D3 (MHR-only TF calls capped at E4), D6 (*R. edulis* as a validation genome).
    - **U8:** the pack goes in front of every other open card (development plan §0b).
 59. **Swiss-Prot references get no KEGG KO; T493 drops its S2 support (2026-10-28).** **Decided by the user on 2026-10-28, against the recommendation** (A: map the entries' `DR KEGG` genes to KOs through KEGG REST). T490 found that UniProt stopped writing `DR KO` cross-references with release 2020_06 (0 in the pinned 2026_03 Swiss-Prot Fungi file). Card T496 is closed with route C: an eggNOG KO is corroborated only by KofamScan (T493's S1). The references' `kegg_ko` field stays empty and is read by no rule.
+60. **The GPI-proxy calibration uses the extended set; the proxy is on (2026-10-29).** **Decided by the user on 2026-10-29** (T481). The set is the card's 7 positives with `FT LIPID` evidence plus the 29 Swiss-Prot Fungi 2026_03 entries whose `SUBCELLULAR LOCATION` names the GPI anchor with ECO:0000269, 36 in all, against 300 of the 560 negatives, under DeepLoc 2.1's Fast model: sensitivity 0.972, specificity 0.987, PPV 0.824 [0.694, 0.917], which reaches `gpi_proxy_min_ppv` (0.80), so the proxy is used (it is the record's `gate_set`). The card's literal 7-positive set (PPV 0.484) is kept in the record and does not gate. Merged with T481 in PR #365.
 
 ## Recommended order
 
