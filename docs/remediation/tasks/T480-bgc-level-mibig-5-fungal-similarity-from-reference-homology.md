@@ -126,5 +126,6 @@ are matched one to one to the entry's genes (`TOOL_DEFAULTS["bgc_annotate"]["mib
 could never be eligible (T479: a reference of at least 3 genes, at least half matched). Measured on Af293 by T523 (base `294ba217` against the
 branch, both on the cached rows of the T484 tree): 1,980 rows become 392, the 1,588 dropped being exactly the rows of one matched gene, none of
 them eligible; the report goes from 20.6 to 15.7 MB; the chosen `mibig_analogue` (status, analogue and alternatives) of all 53 BGCs is
-unchanged, BGC_044 still reports BGC0003307 at 100 % of 12 genes; the analogue's `judged` counts fall and `known_cluster` goes from
-`weak_similarity` to `null` in 18 BGCs that have no other hit. The annotator's summary counts what the floor left out (`floor`).
+unchanged, BGC_044 still reports BGC0003307 at 100 % of 12 genes. The annotator's summary counts what the floor left out (`floor`), and
+the analogue counts it per BGC (`judged_below_floor`, a second commit of T523 after the orchestrator's correction: the decision was to drop
+the rows and count them, so no BGC's `known_cluster` changes: the 18 BGCs whose only entries were one-gene ones keep `weak_similarity`).

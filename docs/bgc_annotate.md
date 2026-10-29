@@ -2695,11 +2695,15 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       and 2 `borderline` stay, 0 of the dropped were eligible), 31 of the 52 BGCs that had a row keep one (the other 21 have none),
       and 216 of the 400 entries remain a row (184 are a row in no BGC); the report is **15.7 MB** against 20.6 MB and
       `evidence/reference_homology.bgc.tsv` 0.75 MB against 3.2 MB. The chosen `mibig_analogue` of all 53 BGCs is the same
-      (`status`, `analogue` and `alternatives` equal in 53 of 53; BGC_044 still reports BGC0003307 at 100 % of 12 genes), no gene
-      summary differs, and the exports differ in one column only: the analogue's `judged` counts fall in 52 BGCs (fewer rows to judge)
-      and `known_cluster` goes from `weak_similarity` to `null` in the 18 BGCs that have no KnownClusterBlast hit and whose only
-      MIBiG 5 entries were one-gene ones (`annotation_mibig_known_cluster` of the annotated BGC table): with no similarity recorded,
-      `weak_similarity` has nothing to rest on.
+      (`status`, `analogue`, `alternatives`, `sources`, `eligible` and **`known_cluster`** equal in 53 of 53; BGC_044 still reports
+      BGC0003307 at 100 % of 12 genes), no gene summary differs, and the three exports are byte for byte the base's. **The dropped
+      entries are counted, not forgotten** (the user's decision was to drop the rows and count them, not to change what a BGC's
+      analogue says): `MibigAnalogue.judged_below_floor` (data dictionary §8.E1) holds, per source, the entries the source judged for
+      the BGC and did not write, taken from the summary's `floor.rows_left_out_by_bgc` (`below_floor_by_bgc`, handed by the runner to
+      `reconcile`), and they count as hits judged for `known_cluster`: the 18 BGCs that have no KnownClusterBlast hit and whose only
+      MIBiG 5 entries were one-gene ones keep `weak_similarity` (a `null` would read "not assessed" although the search ran). On
+      Af293 `judged` plus `judged_below_floor` equals the base's `judged` in every BGC and source (1,588 in all, in 52 BGCs).
+      `judged_below_floor` is `null` in a summary written before T523 (not recorded).
     - **Size** (before the floor of T523). A row was written for every entry with a pair, as the card says: on Af293 1,980 rows for 53
       BGCs (400 entries), 1,588 of them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB; 0.75 MB with the
       floor) and the report's `context_rows` (13.3 to 19.7 MB with them; 15.7 MB with the floor, on the tree of T523), not in the dataset
@@ -4146,8 +4150,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
     Chemical Structure keeps T479's `analog_hit` from the consolidated report). No web view reads it yet (card T503's web part).
     Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
-    of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and only
-    `judged` and, for a BGC with no other hit, `known_cluster` (`weak_similarity` becomes `null`, 18 BGCs) move.
+    of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
+    left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count
+    as hits judged, so every `known_cluster` is what it was (`weak_similarity` for a BGC whose only entries were below the floor, 18 BGCs);
+    only `judged` falls, by exactly that count.
 15. **Predicted product names** (P18, card T476, decision 58 U3, comparison rows A15, A12 and B19; policies 1.19.0, class map 1.5.0). The rule, the rungs and the
     tables are §6.2 P18 and §29; the code is `bgc_annotate/product_names.py` (a pure function of one protein's rows, the classes and EC votes reconciliation
     decided and four package tables), called from `reconcile` through `naming.predict_product` for every gene, after the call. `ProteinCall.rows` and

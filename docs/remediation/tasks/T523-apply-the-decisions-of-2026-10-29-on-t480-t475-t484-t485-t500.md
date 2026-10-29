@@ -1,6 +1,6 @@
 # T523 · Apply the user's decisions of 2026-10-29 on T480, T475, T484, T485 and T500 (board decision 61)
 
-**Status:** done (t523-apply-decision-61-bundle, off `294ba217`, this commit; unit tier 7,577 passed, 127 deselected, 0 failed in the full run, and the 662 tests of the seven touched files passed again after the last edit, ruff 0; web tests 1,864 passed / 18 skipped / 0 failed, web build ok; Af293 base-against-branch on the cached T484 tree with no tool allowed to run: 1,980 mibig_entry_similarity rows become 392, the chosen mibig_analogue is equal in 53 of 53 BGCs, report 20.6 to 15.7 MB; unverified: a web job end to end and a browser render (no web code changed; only a source-scan test)). The answers on T475, T484, T485 and T500 are recorded, no behaviour changed for them
+**Status:** done (t523-apply-decision-61-bundle, off `294ba217`, two commits: the bundle and the correction that the analogue counts the entries below the floor; unit tier 7,596 passed, 127 deselected, 0 failed, ruff 0; web tests 1,864 passed / 18 skipped / 0 failed, web build ok; Af293 base-against-branch on the cached T484 tree with no tool allowed to run: 1,980 mibig_entry_similarity rows become 392, and status, analogue, alternatives and known_cluster of the mibig_analogue are equal in 53 of 53 BGCs, the three exports byte for byte the base's, report 20.6 to 15.7 MB; unverified: a web job end to end and a browser render (no web view reads the analogue; only a type and a source-scan test changed)). The answers on T475, T484, T485 and T500 are recorded, no behaviour changed for them
 
 **Feature:** BGC Annotate · `reference_homology` (T480), naming (T475), `transcription_factors` (T484), `tcdb` (T485), KofamScan licence (T500) · annotation pack 2026-10-28 · decision bundle
 
@@ -63,6 +63,7 @@ other four change the status of a text, a constant or a file and say so wherever
 ## Files
 
 `src/funsuite_bgc_np/bgc_annotate/mibig_entry_similarity.py` · `src/funsuite_bgc_np/bgc_annotate/refhits.py` (one log line) ·
+`src/funsuite_bgc_np/bgc_annotate/reconcile.py` and `runner.py` and `src/funsuite_bgc_np/consolidation/models.py` and `web/src/types/bgc.ts` (the correction: `judged_below_floor`) ·
 `src/funsuite_bgc_np/defaults.py` · `src/funsuite_bgc_np/bgc_annotate/naming.py` ·
 `src/funsuite_bgc_np/resources/naming/uninformative_products.yaml` · `src/funsuite_bgc_np/bgc_annotate/tf.py` ·
 `tests/test_mibig_entry_similarity.py` · `tests/test_product_names.py` ·
@@ -78,7 +79,7 @@ npm --prefix web test
 
 ## Acceptance
 
-- Every Af293 BGC's `mibig_analogue` is unchanged; the Outcome gives the new row count and report size against 1,980 rows and 13.3 -> 19.7 MB.
+- Every Af293 BGC's `mibig_analogue` (status, analogue, alternatives, `known_cluster`) is unchanged; the Outcome gives the new row count and report size against 1,980 rows and 13.3 -> 19.7 MB.
 - No file says "proposed" of the six names, "the PI decides" of the superfamily switch, "T282 calibrates it" without the user's answer, or
   leaves T500 undecided.
 
@@ -105,8 +106,8 @@ Commit: `feat(bgc-annotate): MIBiG 5 entry rows need 2 matched genes; record the
   §21 items 4 and 10, §9 and §27.6, the data dictionary, `docs/third_party_licenses.md`, `NOTICE`, `README.md`, `config/README.md` and `CLAUDE.md`,
   wherever "the PI decides", "T282 calibrates it" without the answer, or "flagged for card T500" stood. No code path changed.
 - **Docs and contract.** Spec §17 item 13 (the floor, its proof and measurement), §23 item 14, §29; data dictionary §1.C, §8 (the feature type table and the report's metadata row) and §8.J1;
-  `web/src/tests/dataIngestion.test.mjs` pins the constant and its dictionary mention. `models.py`, `bgc.ts` and the vocabulary are untouched
-  (the summary is a free dictionary), so no old report is affected.
+  `web/src/tests/dataIngestion.test.mjs` pins the constant and its dictionary mention. The first commit touched no contract (the summary is a
+  free dictionary); the correction below adds `MibigAnalogue.judged_below_floor` (optional, so no old report is affected).
 
 **Af293 (T480 floor).** Base `294ba217` and this branch, each a `cp -c -R` clone of the T484 cached tree, BGC Annotate with every tool forbidden
 to run (`reference_homology` too: its cache hit), 40 s and 1.9 GB each (`$SCRATCH/T523/scripts/compare_trees.py`):
@@ -118,15 +119,26 @@ to run (`reference_homology` too: its cache hit), 40 s and 1.9 GB each (`$SCRATC
 | BGCs with a row / entries that are a row | 52 / 400 | 31 / 216 (184 entries are a row in no BGC) |
 | `bgc_annotate.json` | 20.61 MB | **15.69 MB** |
 | `evidence/reference_homology.bgc.tsv` | 3.23 MB | 0.75 MB |
-| chosen `mibig_analogue` (status, analogue, alternatives) | | **equal in 53 of 53 BGCs** (13 from MIBiG 5, BGC_044 gliotoxin BGC0003307 at 100 % of 12 genes; 40 none eligible) |
+| chosen `mibig_analogue` (status, analogue, alternatives) and `known_cluster` | | **equal in 53 of 53 BGCs** (13 from MIBiG 5, BGC_044 gliotoxin BGC0003307 at 100 % of 12 genes; 40 none eligible; `known_cluster` 13 `curated_match`, 39 `weak_similarity`, 1 `null`, as the base) |
 | gene summaries | | 0 of 1,066 differ |
-| BGC summaries | | no field differs but the analogue's `judged` (52 BGCs) and `known_cluster` (18) |
+| BGC summaries, the three exports | | no field differs but the analogue's `judged` (52 BGCs: fewer rows) and the new `judged_below_floor`; the exports are byte for byte the base's |
 
-Only two things move, both as a consequence of the rows no longer existing: the analogue's `judged` count of `reference_homology` rows (fewer rows
-to judge), and `known_cluster`, which goes from `weak_similarity` to `null` in the 18 BGCs that have no KnownClusterBlast hit and whose only MIBiG 5
-entries were one-gene ones (so `annotation_mibig_known_cluster` of the annotated BGC table is empty for them; every other column of the three
-exports is byte for byte the base's). If the user wants the "a hit was judged" fact kept for those BGCs, the summary would have to count the
-rows the floor leaves out as judged: a small change, not made because it would put a hidden row count into the analogue.
+**Correction (second commit of this card, the orchestrator's instruction).** The first commit let `known_cluster` go from `weak_similarity` to
+`null` in the 18 BGCs whose only MIBiG 5 entries were one-gene ones, because the analogue judged only the rows that exist. The user's decision
+was to drop the rows and COUNT them, not to change any BGC's status (`null` reads "not assessed" although the search ran). So the analogue now
+counts them: `MibigAnalogue.judged_below_floor` (additive, `null` in a summary written before: "not recorded"), per source, from the summary's
+`floor.rows_left_out_by_bgc` (`below_floor_by_bgc`; the runner hands it to `reconcile(mibig_below_floor=)`, which gives it to `choose_analogue`),
+and the entries below the floor count as hits judged for `known_cluster`. Contract: `models.py` -> `web/src/types/bgc.ts` -> data dictionary
+§8.E1 -> `dataIngestion.test.mjs` (which compares the field names), no vocabulary change (the 1.14.0 reserved for it was not needed). Re-run of the
+Af293 A/B (`$SCRATCH/T523/scripts/compare_analogue.py`, a fresh clone of the T484 tree, 53 s, 1.9 GB): rows still **392**; `status`, `analogue`,
+`alternatives`, `sources`, `eligible` and **`known_cluster` equal to the base in 53 of 53**; `judged + judged_below_floor` equals the base's `judged`
+in every BGC and source (1,588 in 52 BGCs); the three exports **byte for byte** the base's (the one differing column of the first commit is
+gone); 0 of 1,066 gene summaries differ; the fields of `mibig_analogue` that differ are `judged`, the new `judged_below_floor` and the `rule` text.
+New tests: `TestTheEntriesBelowTheFloorAreStillJudged` (9), `TestTheRunnerKeepsTheWeakSimilarity` (3) and `TestTheBelowFloorCountMutants` (6: the
+runner hands no counts, reconciliation ignores them, the analogue records but does not judge by them, the floor leaves out without counting, the
+summary forgets the counts by BGC; each changes what the run says of a BGC whose only entries were below the floor, and each test also checks the
+run still produced both summaries, so a mutant that breaks the run is not a pass).
+
 `reconciliation_version` and the `reconciliation` metadata differ only by the naming list (version 1.1.0, `decided`, new sha256). The T480
 integration test (`FUNSUITE_AF293_RESULTS`) passes on the branch tree.
 

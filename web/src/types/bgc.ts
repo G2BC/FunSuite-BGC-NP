@@ -277,8 +277,10 @@ export interface MibigAnalogueHit {
  * A BGC's MIBiG analogue across KnownClusterBlast (MIBiG 4.0, all taxa) and the fungal entries of MIBiG 5.0rc1, a pre-release
  * (T480; `MibigAnalogue` of `models.py`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
  * ran and no hit may name the BGC) or `not_assessed` (neither source ran). `sources` says which source ran, `judged` and `eligible`
- * count the hits of each; `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim. Absent in a summary written
- * before the card.
+ * count the hits of each; `judged_below_floor` (T523) counts the entries a source judged and did not write as a row because fewer than
+ * `mibig_entry_min_matched_genes` genes of the BGC were matched to them (none could be eligible; they count for `known_cluster`), absent
+ * in a summary written before it (not recorded, never zero); `known_cluster` is `curated_match` or `weak_similarity`, and it is
+ * never a novelty claim. Absent in a summary written before the card.
  */
 export interface MibigAnalogue {
   status: 'chosen' | 'none_eligible' | 'not_assessed';
@@ -286,6 +288,7 @@ export interface MibigAnalogue {
   alternatives: MibigAnalogueHit[];
   sources: Record<'knownclusterblast' | 'reference_homology', boolean>;
   judged: Record<'knownclusterblast' | 'reference_homology', number>;
+  judged_below_floor?: Record<'knownclusterblast' | 'reference_homology', number> | null;
   eligible: Record<'knownclusterblast' | 'reference_homology', number>;
   known_cluster: 'curated_match' | 'weak_similarity' | null;
   method: MethodLabel;

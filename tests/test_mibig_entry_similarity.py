@@ -565,6 +565,166 @@ class TestTheRunner:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# The entries below the floor are dropped as rows and still counted (T523 revision, board decision 61)
+
+BELOW = {"knownclusterblast": 0, "reference_homology": 3}
+ZERO = {"knownclusterblast": 0, "reference_homology": 0}
+
+
+class TestTheEntriesBelowTheFloorAreStillJudged:
+    """The user's decision (T480 B) was to drop the one-gene rows and COUNT them, not to change what a BGC's analogue says: a BGC whose
+    only MIBiG 5 entries were below the floor keeps ``known_cluster`` ``weak_similarity`` (``null`` would read as "not assessed" although
+    the search ran)."""
+
+    def test_only_entries_below_the_floor_are_a_weak_similarity(self):
+        result = mes.choose_analogue([], RAN, BELOW)
+        assert (result.status, result.analogue, result.known_cluster) == ("none_eligible", None, "weak_similarity")
+        assert result.judged == ZERO and result.judged_below_floor == BELOW and result.eligible == ZERO
+        # no entry judged at all is not a weak similarity
+        none = mes.choose_analogue([], RAN, ZERO)
+        assert (none.status, none.known_cluster, none.judged_below_floor) == ("none_eligible", None, ZERO)
+
+    def test_a_caller_that_does_not_know_records_nothing_never_zero(self):
+        result = mes.choose_analogue([], RAN)
+        assert result.judged_below_floor is None and result.known_cluster is None
+
+    def test_they_change_no_choice(self):
+        rows = [_hit_row("mibig_hit", "BGC0000001.3", percent=80, total=10), _hit_row("mibig_entry_similarity", "BGC0000002", percent=90, total=5)]
+        without, with_floor = mes.choose_analogue(rows, RAN, ZERO), mes.choose_analogue(rows, RAN, BELOW)
+        assert (with_floor.status, with_floor.analogue, with_floor.alternatives, with_floor.known_cluster) == (
+            without.status, without.analogue, without.alternatives, "curated_match"
+        )
+        assert with_floor.judged == without.judged and with_floor.eligible == without.eligible
+
+    def test_a_judged_but_ineligible_row_and_below_floor_entries_are_both_hits(self):
+        row = _hit_row("mibig_entry_similarity", "BGC0000002", eligible=False, percent=25, total=8)
+        result = mes.choose_analogue([row], RAN, BELOW)
+        assert (result.judged["reference_homology"], result.judged_below_floor["reference_homology"], result.known_cluster) == (1, 3, "weak_similarity")
+
+    def test_a_source_that_did_not_run_is_not_assessed_whatever_the_count(self):
+        result = mes.choose_analogue([], {"knownclusterblast": False, "reference_homology": False}, ZERO)
+        assert (result.status, result.known_cluster) == ("not_assessed", None)
+
+    def test_the_model_refuses_what_contradicts_the_count(self):
+        record = mes.choose_analogue([], RAN, BELOW).model_dump()
+        for change, message in (
+            ({"known_cluster": None}, "known_cluster"),  # the count is a hit judged
+            ({"judged_below_floor": {"reference_homology": 3}}, "one entry for each source"),
+            ({"judged_below_floor": {"knownclusterblast": 0, "reference_homology": -1}}, "a count"),
+            ({"judged_below_floor": {"knownclusterblast": 2, "reference_homology": 0}}, "only reference_homology"),
+        ):
+            with pytest.raises(ValueError, match=message):
+                MibigAnalogue.model_validate({**record, **change})
+        # no hit of any kind and a weak similarity is as wrong as before
+        record = mes.choose_analogue([], RAN, ZERO).model_dump()
+        with pytest.raises(ValueError, match="known_cluster"):
+            MibigAnalogue.model_validate({**record, "known_cluster": "weak_similarity"})
+
+    def test_a_record_written_before_the_count_loads_and_says_nothing_of_it(self):
+        record = mes.choose_analogue([_hit_row("mibig_hit", "BGC0000001.3")], RAN).model_dump()
+        record.pop("judged_below_floor")
+        loaded = MibigAnalogue.model_validate(record)
+        assert loaded.judged_below_floor is None and loaded.known_cluster == "curated_match"
+        weak = mes.choose_analogue([_hit_row("mibig_hit", "BGC0000001.3", eligible=False)], RAN).model_dump()
+        weak.pop("judged_below_floor")
+        assert MibigAnalogue.model_validate(weak).known_cluster == "weak_similarity"
+
+    def test_the_count_is_read_from_the_summarys_floor(self):
+        summary = {"derived": True, "floor": {"rows_left_out_by_bgc": {"BGC_A": 16, "BGC_B": 0, "BGC_C": 2}}}
+        assert mes.below_floor_by_bgc(summary) == {"BGC_A": 16, "BGC_C": 2}
+        for nothing in (None, {}, {"derived": False, "reason": "benchmark"}, {"floor": None}, {"floor": {}}, {"floor": {"rows_left_out_by_bgc": []}}):
+            assert mes.below_floor_by_bgc(nothing) == {}
+
+    def test_derive_rows_gives_the_counts_the_analogue_reads(self):
+        bgcs = [_bgc(bgc_id="BGC_001"), _bgc(bgc_id="BGC_002")]
+        proteins = {key: _Protein((tag,)) for tag, key in _tag_to_key().items()}
+        rows = _merge(_rows([("g1", "r1")], entry="BGC9000002"), _rows([("g3", "r3")], entry="BGC9000003"))
+        out, summary = mes.derive_rows(bgcs, proteins, rows, {"BGC9000002": 4, "BGC9000003": 4}, RULE)
+        assert out == {"BGC_001": [], "BGC_002": []} and mes.below_floor_by_bgc(summary) == {"BGC_001": 2, "BGC_002": 2}
+
+
+def _observe(tmp_path: Path) -> dict[str, tuple[Any, Any, Any]]:
+    """What the fixture run says of each BGC's analogue: ``known_cluster``, rows judged, entries judged below the floor."""
+    sample = _tree(tmp_path)
+    _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
+    report = _run(sample)
+    return {b.bgc_id: (b.mibig_analogue.known_cluster, b.mibig_analogue.judged["reference_homology"], (b.mibig_analogue.judged_below_floor or {}).get("reference_homology")) for b in report.bgcs}
+
+
+class TestTheRunnerKeepsTheWeakSimilarity:
+    def test_the_fixture_bgcs_keep_weak_similarity_at_the_default_floor(self, tmp_path, fixture_search, monkeypatch):
+        """All 61 (BGC, entry) pairs of the fixture are one-gene: no row, 16 and 45 counted, and ``weak_similarity`` as with the rows."""
+        assert _observe(tmp_path / "default") == {"BGC_A": ("weak_similarity", 0, 16), "BGC_B": ("weak_similarity", 0, 45)}
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
+        assert _observe(tmp_path / "every_row") == {"BGC_A": ("weak_similarity", 16, 0), "BGC_B": ("weak_similarity", 45, 0)}
+
+    def test_judged_plus_below_floor_is_the_number_of_rows_there_were(self, tmp_path, fixture_search, monkeypatch):
+        with_floor = _observe(tmp_path / "default")
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
+        every = _observe(tmp_path / "every_row")
+        assert {b: v[1] + v[2] for b, v in with_floor.items()} == {b: v[1] + v[2] for b, v in every.items()}
+
+    def test_benchmark_mode_counts_nothing_below_a_floor(self, tmp_path, fixture_search, monkeypatch):
+        monkeypatch.setattr(ReferenceHomology, "benchmark", True)
+        assert _observe(tmp_path) == {"BGC_A": (None, 0, 0), "BGC_B": (None, 0, 0)}
+
+
+class TestTheBelowFloorCountMutants:
+    """Each mutant drops the count somewhere on its way from the floor to the BGC's analogue; each changes what the run says of a BGC
+    whose only entries were below the floor, so a test that reads ``known_cluster`` fails on it (the observation is not the right one)."""
+
+    RIGHT = {"BGC_A": ("weak_similarity", 0, 16), "BGC_B": ("weak_similarity", 0, 45)}
+
+    def test_the_unmutated_run_is_right(self, tmp_path, fixture_search):
+        assert _observe(tmp_path) == self.RIGHT
+
+    def test_a_runner_that_hands_reconciliation_no_counts(self, tmp_path, fixture_search, monkeypatch):
+        from funsuite_bgc_np.bgc_annotate import runner
+
+        monkeypatch.setattr(runner, "below_floor_by_bgc", lambda summary: {})
+        seen = _observe(tmp_path)
+        assert set(seen) == set(self.RIGHT) and seen != self.RIGHT and all(v[0] is None and v[2] == 0 for v in seen.values())
+
+    def test_a_reconciliation_that_ignores_the_counts(self, tmp_path, fixture_search, monkeypatch):
+        from funsuite_bgc_np.bgc_annotate import reconcile
+
+        original = reconcile.choose_mibig_analogue
+        monkeypatch.setattr(reconcile, "choose_mibig_analogue", lambda rows, ran, below=None: original(rows, ran, None))
+        seen = _observe(tmp_path)
+        assert set(seen) == set(self.RIGHT) and seen != self.RIGHT and all(v[0] is None and v[2] is None for v in seen.values())
+
+    def test_an_analogue_that_records_the_counts_but_does_not_judge_by_them(self, tmp_path, fixture_search, monkeypatch):
+        from funsuite_bgc_np.bgc_annotate import reconcile
+
+        original = reconcile.choose_mibig_analogue
+
+        def judge_only_rows(rows, ran, below=None):
+            return original(rows, ran, {name: 0 for name in (below or {})} if below is not None else None)
+
+        monkeypatch.setattr(reconcile, "choose_mibig_analogue", judge_only_rows)
+        seen = _observe(tmp_path)
+        assert set(seen) == set(self.RIGHT) and seen != self.RIGHT and all(v[0] is None for v in seen.values())
+
+    def test_a_floor_that_leaves_out_without_counting(self, tmp_path, fixture_search, monkeypatch):
+        real = mes.entry_rows_with_left_out
+        monkeypatch.setattr(mes, "entry_rows_with_left_out", lambda *args, **kwargs: (real(*args, **kwargs)[0], []))
+        seen = _observe(tmp_path)
+        assert set(seen) == set(self.RIGHT) and seen != self.RIGHT and all(v[0] is None and v[2] == 0 for v in seen.values())
+
+    def test_a_summary_that_forgets_the_counts_by_bgc(self, tmp_path, fixture_search, monkeypatch):
+        real = mes.derive_rows
+
+        def forgetful(*args, **kwargs):
+            out, summary = real(*args, **kwargs)
+            summary["floor"]["rows_left_out_by_bgc"] = {}
+            return out, summary
+
+        monkeypatch.setattr(mes, "derive_rows", forgetful)  # refhits calls it through this module
+        seen = _observe(tmp_path)
+        assert set(seen) == set(self.RIGHT) and seen != self.RIGHT and all(v[0] is None for v in seen.values())
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # The Af293 regression (a real results tree)
 
 AF293 = os.environ.get("FUNSUITE_AF293_RESULTS")

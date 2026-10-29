@@ -2469,13 +2469,16 @@ def reconcile(
     bgc_searchers: Iterable[str] = (),
     res: Resources | None = None,
     nomenclature: Nomenclature | None = None,
+    mibig_below_floor: Mapping[str, int] | None = None,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
     ``gene_rows`` are the gene rows by sequence key (one locus tag stands for every tag of the key), ``bgc_rows`` the BGC
     rows by ``bgc_id``; ``tool_runs`` the step's tool runs (an annotator is done when one of its runs is); ``bgc_searchers``
     the done annotators that search BGCs (their BGC rows). ``nomenclature`` is the pinned ENZYME release that names the ECs of
-    the EC consensus (P17). Raises nothing for a gene: a gene with no row is E5/unknown."""
+    the EC consensus (P17). ``mibig_below_floor`` (T523) is, by ``bgc_id``, how many MIBiG 5 entries ``reference_homology`` judged and left
+    out below its floor on matched genes: the BGC's analogue counts them (``MibigAnalogue.judged_below_floor``); ``None``: not recorded.
+    Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = res or load_resources()
     values = thresholds()
     version = reconciliation_version(res, values)
@@ -2722,7 +2725,11 @@ def reconcile(
                 tools_run=sorted(ran),
                 # T480: the BGC's MIBiG analogue across the two MIBiG sources, from the BGC rows of the annotators that finished
                 mibig_analogue=choose_mibig_analogue(
-                    context.values(), {"knownclusterblast": "context_ingest" in searchers, "reference_homology": "reference_homology" in searchers}
+                    context.values(),
+                    {"knownclusterblast": "context_ingest" in searchers, "reference_homology": "reference_homology" in searchers},
+                    None
+                    if mibig_below_floor is None
+                    else {"knownclusterblast": 0, "reference_homology": mibig_below_floor.get(bgc.bgc_id, 0) if "reference_homology" in searchers else 0},
                 ),
                 method=ANNOTATION_RECONCILE_METHOD,
             )

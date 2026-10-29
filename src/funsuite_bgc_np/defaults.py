@@ -238,8 +238,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # least this many genes of the BGC are matched one to one to the entry's genes (the size of the maximum bipartite matching); an
         # entry with fewer is left out and counted in the annotator's summary. A row of one matched gene can never be eligible under
         # T479's rule (a reference of at least `mibig_label_min_ref_genes` genes and `mibig_label_min_similarity_one_to_one` of them
-        # matched), so the floor changes no chosen analogue; on Af293 it drops the 1,588 one-gene rows of the 1,980 rows T480 gave (392
-        # are left; the report 20.6 -> 15.7 MB).
+        # matched), so the floor changes no chosen analogue and no `known_cluster` (the analogue counts the entries left out per BGC,
+        # `MibigAnalogue.judged_below_floor`); on Af293 it drops the 1,588 one-gene rows of the 1,980 rows T480 gave (392 are left; the
+        # report 20.6 -> 15.7 MB).
         "mibig_entry_min_matched_genes": 2,
         "mibig_entry_min_query_coverage": 0.25,
         "mibig_entry_query_coverage_basis": "envelope",

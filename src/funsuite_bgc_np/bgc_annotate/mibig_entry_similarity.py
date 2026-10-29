@@ -23,8 +23,10 @@ only when the maximum one-to-one matching pairs at least ``mibig_entry_min_match
 entry; the others are left out and counted (:func:`entry_rows_with_left_out`, the summary's ``floor``). A row of one matched gene can
 never be eligible (T479: a reference of at least 3 genes with at least half of them matched is at least 2 genes), so the floor changes
 no label and no chosen analogue (nor its alternatives); it removes the rows that were one hit to an entry of any size (1,588 of the
-1,980 Af293 gave) and so lowers the number of rows the analogue judged and, for a BGC whose only entries were one-gene ones, turns its
-``known_cluster`` from ``weak_similarity`` to ``null`` (18 of Af293's 53).
+1,980 Af293 gave). The user's decision was to drop the rows and **count** them, not to change what a BGC's analogue says: the entries
+left out are still hits the search judged, so the analogue counts them per BGC (``MibigAnalogue.judged_below_floor``, read from the
+summary's ``floor`` by :func:`below_floor_by_bgc`) and a BGC whose only entries were below the floor keeps ``known_cluster``
+``weak_similarity`` (``null`` would read as "not assessed" although the search ran).
 
 **Eligibility.** T479's rule with T479's numbers (``consolidation.mibig_label.label_decision``): a reference of at least
 ``mibig_label_min_ref_genes`` genes, a core gene of the BGC among the paired genes, the paired genes at least
@@ -110,7 +112,8 @@ ANALOGUE_RULE = (
     "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0, all taxa) and mibig_entry_similarity rows (reference_homology, "
     "MIBiG 5.0rc1, fungal entries) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
     "(a final release) before reference_homology (a pre-release), then the accession. A hit is eligible under T479's rule "
-    "(consolidation.mibig_label). Similarity, never an identification or a novelty claim."
+    "(consolidation.mibig_label). Entries judged and left out below mibig_entry_min_matched_genes are counted in judged_below_floor "
+    "and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim."
 )
 
 
@@ -517,8 +520,27 @@ def analogue_order(source: str, hit: MibigAnalogueHit) -> tuple[Any, ...]:
     return (-(hit.similarity_one_to_one if hit.similarity_one_to_one is not None else -1), -(hit.ref_genes_total or 0), SOURCE_ORDER[source], hit.accession)
 
 
-def choose_analogue(rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str, bool]) -> MibigAnalogue:
-    """A BGC's MIBiG analogue (see the module's text) from its BGC-level rows, and whether each source ran in this run."""
+def below_floor_by_bgc(summary: Mapping[str, Any] | None) -> dict[str, int]:
+    """The entries each BGC had left out by the floor on matched genes, by ``bgc_id``, from the ``reference_homology`` summary's
+    ``mibig_entry_similarity`` record (:func:`derive_rows`' ``floor``). ``{}`` when the record is absent or says nothing was derived
+    (benchmark mode, ``reference_homology`` not run): nothing was judged below a floor."""
+    floor = (summary or {}).get("floor")
+    if not isinstance(floor, Mapping):
+        return {}
+    by_bgc = floor.get("rows_left_out_by_bgc")
+    if not isinstance(by_bgc, Mapping):
+        return {}
+    return {str(bgc_id): count for bgc_id, count in by_bgc.items() if isinstance(count, int) and not isinstance(count, bool) and count > 0}
+
+
+def choose_analogue(
+    rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str, bool], judged_below_floor: Mapping[str, int] | None = None
+) -> MibigAnalogue:
+    """A BGC's MIBiG analogue (see the module's text) from its BGC-level rows, and whether each source ran in this run.
+
+    ``judged_below_floor`` is, for each source, how many entries of this BGC it judged and left out below the floor on matched genes
+    (T523; ``None``: not recorded, as in a caller that does not know). They are hits that none could name the BGC, so they change no
+    choice, and they count for ``known_cluster``: with only such hits it is ``weak_similarity``, as when they were rows."""
     judged = dict.fromkeys(MIBIG_ANALOGUE_SOURCES, 0)
     eligible_hits: list[tuple[str, MibigAnalogueHit]] = []
     for row in rows:
@@ -533,13 +555,14 @@ def choose_analogue(rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str
     for source, _ in eligible_hits:
         eligible[source] += 1
     ran = {name: bool(sources_ran.get(name)) for name in MIBIG_ANALOGUE_SOURCES}
+    below = None if judged_below_floor is None else {name: int(judged_below_floor.get(name, 0)) for name in MIBIG_ANALOGUE_SOURCES}
     eligible_hits.sort(key=lambda item: analogue_order(*item))
     if eligible_hits:
         status, chosen, others = "chosen", eligible_hits[0][1], [hit for _, hit in eligible_hits[1:]]
         known = KNOWN_CLUSTER_CURATED
     elif any(ran.values()):
         status, chosen, others = "none_eligible", None, []
-        known = KNOWN_CLUSTER_WEAK if any(judged.values()) else None
+        known = KNOWN_CLUSTER_WEAK if any(judged.values()) or any((below or {}).values()) else None
     else:
         status, chosen, others, known = "not_assessed", None, [], None
     return MibigAnalogue(
@@ -548,6 +571,7 @@ def choose_analogue(rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str
         alternatives=others,
         sources=ran,
         judged=judged,
+        judged_below_floor=below,
         eligible=eligible,
         known_cluster=known,
         method=ANALOGUE_METHOD,
