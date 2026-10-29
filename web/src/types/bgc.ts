@@ -98,7 +98,8 @@ export type AnnotationFlagName =
   | 'possible_split_tf'
   | 'dbd_motif_noncanonical'
   | 'possible_fused_gene_model'
-  | 'tm_topology_not_assessed';
+  | 'tm_topology_not_assessed'
+  | 'transport_role_withheld';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),

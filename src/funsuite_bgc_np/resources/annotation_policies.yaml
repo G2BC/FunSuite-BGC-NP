@@ -11,7 +11,12 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.23.0"  # 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
+version: "1.24.0"  # 1.24.0 (T522, decision 61): a gene gets the role transport only when BOTH a TCDB call covers it (a transporter_tc family or
+# subfamily row of a transport class, P7 membrane_tc_classes) AND a transmembrane segment was found by a TM source that assessed the protein (tm_count at least 1, or a
+# segment of a partial DeepTMHMM2 prediction, T501); when a class or a reference would give transport and one half is missing, the class stays the protein's, the
+# role falls to what the rest of the evidence gives (unknown_conserved where nothing else does), and the gene carries the flag transport_role_withheld (P7) with the
+# missing half in its reason (transport_role: the switch reconcile_transport_requires_tcdb_and_tm, default on; off restores the behaviour before the rule);
+# 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
 # "Split: level vs function"): P1's E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. A hit at the E1 thresholds to a reference with ANY experimental
 # evidence of its function is an E1 candidate again, as before T445 (Swiss-Prot Fungi: an experimentally evidenced claim of any category, activity, membership
 # of a pathway, a phenotype, a localisation or another statement; MIBiG: any evidence method of the gene function; a reference whose function rests on
@@ -244,7 +249,12 @@ policies:
       "no transmembrane segment" mismatch above cannot be made of it, its TC family rows of a membrane class are capped like
       those of a run with no TM source (tm_unchecked) unless a segment of its partial prediction exists (that is a membrane
       segment: the row is consistent, and the segments are a lower bound, never the count), and the gene carries the flag
-      not_assessed_flag.
+      not_assessed_flag. T522 (decision 61, the user's rule: "Transporters must be covered by TCDB AND contain transmembrane"): the
+      role transport, from any source (a transport class of the class map, a characterized reference's category), needs both a
+      TCDB call (a transporter_tc family or subfamily row of a membrane transport class, membrane_tc_classes) and a membrane segment
+      (tm_count of at least 1 from the TM source that assessed the protein, or a segment of a partial DeepTMHMM2 prediction); with
+      either missing the protein keeps its class, the role is not transport, and the gene carries the flag transport_role_withheld
+      with the missing half in its reason (transport_role; its switch reconcile_transport_requires_tcdb_and_tm).
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
@@ -265,6 +275,16 @@ policies:
     # T501: the flag of a protein whose transmembrane count is not assessed (no source answered for it while DeepTMHMM2 ran: its
     # tm_topology_check row is the flag's evidence).
     not_assessed_flag: tm_topology_not_assessed
+    # T522 (decision 61): what the role `role` needs. `tcdb_annotator` is the annotator whose transporter_tc rows (at `tcdb_levels`, of the
+    # membrane_tc_classes below) are the TCDB call; the membrane half is the protein's own TM count (tm_count_sources, T501) or a segment of
+    # its partial prediction. A role vote of `role` that lacks either half is withheld (the class stays, no role is given from it) and the gene
+    # carries `flag`. `switch` (TOOL_DEFAULTS) off: the role is given as before (a class or a reference at E3 or stronger gives it).
+    transport_role:
+      switch: reconcile_transport_requires_tcdb_and_tm
+      role: transport
+      flag: transport_role_withheld
+      tcdb_annotator: tcdb
+      tcdb_levels: [family, subfamily]
     # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family classes count as
     # transport (tcdb_transport_system for 1-5, and since T485 tcdb_putative_transport_system for 9;
     # tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its
@@ -694,4 +714,4 @@ fused_gene_models:
   cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]
 
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
-flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model, tm_topology_not_assessed]
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model, tm_topology_not_assessed, transport_role_withheld]
