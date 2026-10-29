@@ -386,7 +386,8 @@ def area_structure(
     Every start is 0-based and every end exclusive, so a 1-based inclusive coordinate is the start plus 1 and the end as it is.
     ``ranking`` is the region's ``knowncluster`` ranking, ``(reference cluster, score parts)`` pairs whose ``pairings`` are
     ``(query entry "input|c<N>|<location>|<strand>|<CDS name>|<product>", index, subject)``; each reference that paired a gene
-    is a donor, its genes the CDS names (index 4, as :func:`_kcb_top_hit` reads them). An entry that cannot be read is a note in
+    is a donor, its genes the CDS names (index 4, as :func:`_kcb_top_hit` reads them) and its ``hit`` the entry as :func:`_kcb_top_hit` makes it
+    (T473). An entry that cannot be read is a note in
     ``notes`` naming the region, never dropped silently.
     """
     protoclusters: list[AntismashProtocluster] = []
@@ -432,11 +433,14 @@ def area_structure(
         if not genes:
             continue
         similarity = scoring.get("similarity")
+        hit = _kcb_top_hit(reference, scoring, data_version=data_version)
+        if method:
+            hit["method"] = method
         donors.append(
             AntismashDonor(
                 region=region_id, accession=accession, description=reference.get("description") or None,
                 similarity=float(similarity) if isinstance(similarity, int | float) and not isinstance(similarity, bool) else None,
-                genes=genes, data_version=data_version,
+                genes=genes, data_version=data_version, hit=hit,
             )
         )
     return AntismashStructure(method=method, protoclusters=protoclusters, candidates=candidates, donors=donors)

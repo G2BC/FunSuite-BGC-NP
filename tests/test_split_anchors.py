@@ -28,17 +28,25 @@ from funsuite_bgc_np.consolidation.models import (
     AntismashDonor,
     AntismashProtocluster,
     AntismashStructure,
+    BgcAnchor,
     CassisBoundaryEvidence,
     ConsolidatedBGC,
+    FunbgcsSimilarBgc,
     GeneFeature,
     SplitRuleMetadata,
 )
 from funsuite_bgc_np.consolidation.parsers.antismash import area_structure
 from funsuite_bgc_np.consolidation.parsers.base import RawBGC
+from funsuite_bgc_np.consolidation.ontology import CANONICAL_CLASSES, standardize_product_class
 from funsuite_bgc_np.consolidation.split import (
+    ANCHOR_CLASS_LABELS,
+    PART_CLASS_METHOD,
+    PART_CLASS_RULE_VERSION,
     SPLIT_RULE_VERSION,
     SplitParameters,
     find_anchors,
+    holds_anchor,
+    part_class,
     part_ids,
     part_letters,
     plan_split,
@@ -46,6 +54,7 @@ from funsuite_bgc_np.consolidation.split import (
     split_rule_version,
 )
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+from funsuite_bgc_np.routing_mapping import CLASSES
 
 # Every test pins the FunSuite heuristic funsuite-heuristic:split-independent-anchors (the split rule, T443 c)
 pytestmark = pytest.mark.heuristic
@@ -634,3 +643,237 @@ def test_a_part_takes_the_family_of_its_own_record_first_and_says_when_it_is_the
     left, right = _merge(_family_predictions())[0]
     assert left.gcf_id == "FAM_00004" and "gcf_id_from" not in left.metadata  # f-BGM's cluster lies wholly in the left part
     assert right.gcf_id == "FAM_00009" and right.metadata["gcf_id_from"] == f"{ANTISMASH}:region001"  # only the region, which spans the cut
+
+
+# ------------------------------------------------------------------------------
+# What a part says about itself (T473): its class, its MIBiG hit, its FunBGCs entry, its family
+# ------------------------------------------------------------------------------
+
+
+def _anchor(locus: str, *classes: str) -> BgcAnchor:
+    return BgcAnchor(locus_tag=locus, basis="scaffold", classes=list(classes))
+
+
+def test_every_class_of_the_approved_routing_mapping_has_a_row_and_each_row_reads_as_the_class_it_names():
+    assert set(ANCHOR_CLASS_LABELS) == {c.name for c in CLASSES}  # a new routing class needs a row, a retired one loses it
+    for name, label in ANCHOR_CLASS_LABELS.items():
+        assert label in CANONICAL_CLASSES, name
+        assert standardize_product_class(label) == label, name  # the synthesis reads the label as the class itself
+
+
+@pytest.mark.parametrize(
+    ("anchors", "expected", "tie"),
+    [
+        ([_anchor("g4", "NRPS_MODULAR")], "NRPS", False),
+        ([_anchor("g4", "TERPENE_SYNTHASE")], "Terpene", False),
+        ([_anchor("g4", "ICS")], "Isocyanide", False),
+        ([_anchor("g4", "PKS_NRPS_FUSED")], "Hybrid PKS-NRPS", False),
+        # an NRPS and a PKS anchor are the synthesis's hybrid, whatever their order
+        ([_anchor("g4", "NRPS_MODULAR"), _anchor("g9", "PKS_HR")], "Hybrid PKS-NRPS", False),
+        ([_anchor("g4", "PKS_NR"), _anchor("g9", "NRPS_LIKE")], "Hybrid PKS-NRPS", False),
+        # one gene of two PKS classes is one PKS vote, so a terpene synthase beside it is a tie, which the first anchor wins
+        ([_anchor("g4", "PKS_HR", "PKS_T1_UNRESOLVED"), _anchor("g9", "TERPENE_SYNTHASE")], "PKS", True),
+        ([_anchor("g4", "TERPENE_SYNTHASE"), _anchor("g9", "PKS_HR", "PKS_T1_UNRESOLVED")], "Terpene", True),
+        # the most frequent class wins, and then it is no tie
+        ([_anchor("g2", "TERPENE_SYNTHASE"), _anchor("g4", "PKS_HR"), _anchor("g9", "PKS_PR")], "PKS", False),
+        ([_anchor("g4", "INDOLE_DMATS")], "Alkaloid", False),
+        ([_anchor("g4", "CDPS")], "Other", False),
+        ([], "Other", False),
+    ],
+)
+def test_a_part_class_is_the_synthesis_of_the_classes_of_its_own_anchors_and_says_when_it_chose_by_order(anchors: list[BgcAnchor], expected: str, tie: bool):
+    chosen, basis = part_class(anchors)
+    assert (chosen, basis["tie"]) == (expected, tie)
+    assert basis["method"] == PART_CLASS_METHOD == "funsuite-heuristic:anchor-classes" and basis["rule_version"] == PART_CLASS_RULE_VERSION
+    assert basis["anchors"] == {a.locus_tag: a.classes for a in anchors}
+    assert chosen in CANONICAL_CLASSES
+
+
+def _hit(accession: str, pairs: Sequence[str], *, total: int = 4, score: int = 20, cluster_type: str = "NRPS") -> dict[str, Any]:
+    """An antiSMASH KnownClusterBlast ranking entry as ``antismash._kcb_top_hit`` records it: its pairs are ``(query gene, reference gene)``."""
+    return {
+        "accession": accession, "description": f"entry {accession}", "cluster_type": cluster_type, "similarity": 100, "score": score,
+        "blast_score": 100.0, "core_gene_hits": 1, "ref_genes_total": total, "data_version": "5.0rc1 (pre-release)",
+        "method": "upstream:antiSMASH@8.0.4",
+        "synteny_genes": [{"source_locus": gene, "target_locus": f"{accession}_r{i}"} for i, gene in enumerate(pairs)],
+    }
+
+
+def _region_with_ranking(ranking: Sequence[dict[str, Any]], *, protoclusters: Sequence[AntismashProtocluster] | None = None) -> RawBGC:
+    """The textbook split's antiSMASH region with its whole KnownClusterBlast ranking (``ranking[0]`` is rank 1, as the parser sets it)."""
+    region = _two_protoclusters()[0] if protoclusters is None else _antismash(protoclusters, core=["g4", "g14"])
+    donors = [
+        AntismashDonor(region="region001", accession=hit["accession"], description=hit["description"], similarity=100.0,
+                       genes=[pair["source_locus"] for pair in hit["synteny_genes"]], data_version="5.0rc1 (pre-release)", hit=hit)
+        for hit in ranking
+    ]
+    return region.model_copy(
+        update={"mibig_top_hit": dict(ranking[0]), "antismash_structure": region.antismash_structure.model_copy(update={"donors": donors})}  # type: ignore[union-attr]
+    )
+
+
+RIGHT_HIT = _hit("BGC0000002.5", ["g13", "g14", "g15", "g16"], score=40)  # rank 1: pairs the right part's genes alone
+LEFT_HIT = _hit("BGC0000001.5", ["g3", "g4", "g5", "g6"], score=30)  # rank 2: pairs the left part's genes alone
+MIXED_HIT = _hit("BGC0000003.5", ["g4", "g15"], score=10)  # rank 3: one pair in each part
+
+
+def test_a_part_chooses_its_own_mibig_hit_among_the_whole_ranking_of_the_region_never_the_rank_1_hit_of_another_part():
+    left, right = _merge([_region_with_ranking([RIGHT_HIT, LEFT_HIT, MIXED_HIT]), _funbgcex("g2", "g17", {"g4": ["NRPS"], "g14": ["HR-PKS"]})])[0]
+    assert left.mibig_top_hit is not None and right.mibig_top_hit is not None
+    assert (left.mibig_top_hit["accession"], right.mibig_top_hit["accession"]) == ("BGC0000001.5", "BGC0000002.5")
+    # each judged by the label rule on the part's own genes: the whole ranking's rank 1 names the right part alone
+    assert right.mibig_top_hit["label_eligible"] is True and right.mibig_top_hit["known_cluster"] == "curated_match"
+    assert left.mibig_top_hit["label_eligible"] is True and left.mibig_top_hit["known_cluster"] == "curated_match"
+    assert left.mibig_top_hit["method"] == "upstream:antiSMASH@8.0.4"  # antiSMASH's own entry, unchanged
+    assert left.mibig_top_hit["score"] == 30 and left.mibig_top_hit["similarity"] == 100  # upstream's numbers are not recomputed
+
+
+def test_a_part_hit_lists_only_the_pairs_on_its_own_genes_and_counts_the_rest():
+    left, right = _merge([_region_with_ranking([MIXED_HIT, RIGHT_HIT])])[0]
+    left_genes = {g.locus_tag for g in left.genes}
+    right_genes = {g.locus_tag for g in right.genes}
+    # rank 1 pairs g4 (left) and g15 (right): each part keeps its own pair, the other is counted
+    assert [p["source_locus"] for p in left.mibig_top_hit["synteny_genes"]] == ["g4"] and left.mibig_top_hit["pairs_outside_bgc"] == 1  # type: ignore[index]
+    assert {p["source_locus"] for p in right.mibig_top_hit["synteny_genes"]} <= right_genes  # type: ignore[index]
+    assert all(p["source_locus"] in left_genes for t in left.tool_predictions for h in t.metadata.get("mibig_hits", []) for p in h["synteny_genes"])
+
+
+def test_a_prediction_evidence_holds_the_ranked_hits_that_paired_a_gene_of_the_part_in_ranking_order():
+    left, right = _merge([_region_with_ranking([RIGHT_HIT, LEFT_HIT, MIXED_HIT])])[0]
+    accessions = lambda bgc: [h["accession"] for h in bgc.tool_predictions[0].metadata["mibig_hits"]]  # noqa: E731
+    assert accessions(left) == ["BGC0000001.5", "BGC0000003.5"] and accessions(right) == ["BGC0000002.5", "BGC0000003.5"]
+
+
+def test_a_part_whose_ranking_names_none_of_its_genes_has_no_hit_and_no_ranking_in_its_evidence():
+    left, right = _merge([_region_with_ranking([RIGHT_HIT])])[0]
+    assert left.mibig_top_hit is None and "mibig_hits" not in left.tool_predictions[0].metadata
+    assert right.mibig_top_hit is not None and right.mibig_top_hit["accession"] == RIGHT_HIT["accession"]
+
+
+def test_a_part_with_no_hit_that_may_name_it_keeps_the_best_hit_as_evidence_only():
+    weak = _hit("BGC0000004.5", ["g4"], total=8, score=5)  # one pair of eight reference genes: below the one-to-one floor
+    left, _right = _merge([_region_with_ranking([weak, RIGHT_HIT])])[0]
+    assert left.mibig_top_hit is not None and left.mibig_top_hit["accession"] == "BGC0000004.5"
+    assert left.mibig_top_hit["label_eligible"] is False and left.mibig_top_hit["known_cluster"] == "weak_similarity"
+
+
+def test_a_whole_bgc_keeps_the_rank_1_hit_of_its_prediction_and_every_pair_as_before():
+    region = _region_with_ranking([RIGHT_HIT, LEFT_HIT], protoclusters=[_pc(0, "NRPS", ("g4", "g4"))])
+    (bgc,), _ = _merge([region])
+    assert bgc.split_from is None and bgc.mibig_top_hit is not None and bgc.mibig_top_hit["accession"] == RIGHT_HIT["accession"]
+    assert len(bgc.mibig_top_hit["synteny_genes"]) == 4  # nothing cut: a whole BGC lists every pair the tool gave
+    assert [h["accession"] for h in bgc.tool_predictions[0].metadata["mibig_hits"]] == [RIGHT_HIT["accession"]]  # rank 1 alone, as before
+
+
+def test_the_antismash_reader_keeps_every_ranking_entry_as_a_hit_record_with_its_pairs():
+    area = {"protoclusters": {}, "candidates": []}
+    ranking = [
+        [{"accession": "BGC0001067.5", "description": "Fumagillin", "tags": ["a", "b", "c"], "cluster_type": "Polyketide"},
+         {"similarity": 100, "hits": 2, "core_gene_hits": 1, "blast_score": 10.0, "synteny_score": 1, "core_bonus": 3,
+          "pairings": [["input|c1|[0:1]|+|AFUA_8G00370|x", 0, {"name": "r1"}], ["input|c1|[0:1]|+|AFUA_8G00380|x", 1, {"name": "r2"}]]}],
+    ]
+    (donor,) = area_structure("region001", area, ranking, method="upstream:antiSMASH@8.0.4", data_version="5.0rc1", notes=[]).donors
+    assert donor.hit is not None and donor.hit["accession"] == "BGC0001067.5" and donor.hit["ref_genes_total"] == 3
+    assert donor.hit["method"] == "upstream:antiSMASH@8.0.4" and donor.hit["data_version"] == "5.0rc1" and donor.hit["score"] == 2 + 3 + 1 + 1
+    assert [p["source_locus"] for p in donor.hit["synteny_genes"]] == ["AFUA_8G00370", "AFUA_8G00380"]
+    assert AntismashDonor(region="region001", accession="BGC0000001.1").hit is None  # a donor written before T473 loads as it was
+
+
+def test_the_parts_of_a_split_component_take_the_class_of_their_own_anchors_and_say_how_it_was_made():
+    left, right = _merge(_merge_predictions())[0]
+    assert (left.consensus_class, right.consensus_class) == ("NRPS", "PKS")  # the region says "NRPS, T1PKS" for both
+    assert left.metadata["class_basis"] == {
+        "method": PART_CLASS_METHOD, "rule_version": PART_CLASS_RULE_VERSION, "anchors": {"g4": ["NRPS_MODULAR"]}, "labels": ["NRPS"], "tie": False
+    }
+    assert right.metadata["class_basis"]["anchors"] == {"g14": ["PKS_HR", "PKS_T1_UNRESOLVED"]} and right.metadata["class_basis"]["labels"] == ["PKS"]
+
+
+def test_a_whole_bgc_keeps_the_class_of_its_predictions_and_records_no_class_basis():
+    (bgc,), _ = _merge([_antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"]), _funbgcex("g2", "g6", {"g4": ["NRPS"]})])
+    # antiSMASH's region says "NRPS, T1PKS": a whole BGC's class is the synthesis of its predictions' labels, not of its one NRPS anchor
+    assert bgc.split_from is None and bgc.consensus_class == "Hybrid PKS-NRPS" and "class_basis" not in bgc.metadata
+
+
+def _with_funbgcs(prediction: RawBGC, accession: str, similarity: float) -> RawBGC:
+    return prediction.model_copy(update={"funbgcs_similar_bgc": FunbgcsSimilarBgc(accession=accession, description=f"entry {accession}", similarity=similarity)})
+
+
+def test_a_part_takes_the_funbgcs_entry_of_the_cluster_that_holds_its_anchor_and_says_when_other_parts_share_it():
+    both = _with_funbgcs(_funbgcex("g2", "g17", {"g4": ["NRPS"], "g14": ["HR-PKS"]}, "BGC1"), "FBGC00001", 90.0)
+    left, right = _merge([*_two_protoclusters(), both])[0]
+    assert left.funbgcs_similar_bgc is not None and right.funbgcs_similar_bgc is not None
+    assert left.funbgcs_similar_bgc.accession == right.funbgcs_similar_bgc.accession == "FBGC00001"
+    assert left.metadata["funbgcs_similar_bgc_from"] == right.metadata["funbgcs_similar_bgc_from"] == "FunBGCeX:BGC1"  # one cluster, two parts
+
+    own = _with_funbgcs(_funbgcex("g12", "g16", {"g14": ["HR-PKS"]}, "BGC2"), "FBGC00002", 50.0)
+    left, right = _merge([*_two_protoclusters(), both, own])[0]
+    assert right.funbgcs_similar_bgc is not None and right.funbgcs_similar_bgc.accession == "FBGC00001"  # the higher similarity
+    assert "funbgcs_similar_bgc_from" in right.metadata and left.funbgcs_similar_bgc is not None and left.funbgcs_similar_bgc.accession == "FBGC00001"
+
+    left, right = _merge([*_two_protoclusters(), own])[0]
+    assert left.funbgcs_similar_bgc is None  # the cluster holds no anchor of the left part
+    assert right.funbgcs_similar_bgc is not None and right.funbgcs_similar_bgc.accession == "FBGC00002"
+    assert "funbgcs_similar_bgc_from" not in right.metadata  # the cluster holds the right part's anchors alone
+
+
+def test_a_funbgcex_cluster_that_only_overlaps_a_part_gives_it_no_entry():
+    straddling = _with_funbgcs(_funbgcex("g8", "g11", {"g9": ["PT (DMATS)"]}, "BGC3"), "FBGC00003", 80.0)  # holds neither anchor, spans the cut
+    left, right = _merge([*_two_protoclusters(), straddling])[0]
+    assert left.funbgcs_similar_bgc is None and right.funbgcs_similar_bgc is None
+
+
+def test_a_whole_bgc_keeps_the_highest_funbgcs_entry_of_any_prediction_it_holds():
+    one = _antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"])
+    (bgc,), _ = _merge([one, _with_funbgcs(_funbgcex("g2", "g6", {"g4": ["NRPS"]}, "A"), "FBGC00005", 40.0), _with_funbgcs(_funbgcex("g3", "g5", {"g4": ["NRPS"]}, "B"), "FBGC00006", 70.0)])
+    assert bgc.split_from is None and bgc.funbgcs_similar_bgc is not None and bgc.funbgcs_similar_bgc.accession == "FBGC00006"
+    assert "funbgcs_similar_bgc_from" not in bgc.metadata
+
+
+def test_a_spanning_record_names_the_family_of_a_part_only_when_it_holds_one_of_the_parts_anchors():
+    # a record that overlaps both parts and holds neither anchor says nothing about either part's family
+    straddling = _with_family(_funbgcex("g8", "g11", {"g9": ["PT (DMATS)"]}, "BGC3"), [], gcf="FAM_00007")
+    left, right = _merge([*_two_protoclusters(), straddling])[0]
+    assert left.gcf_id is None and right.gcf_id is None and "gcf_id_from" not in left.metadata
+    # one that holds an anchor of each still gives both its family, said as the record's
+    holding = _with_family(_funbgcex("g2", "g17", {"g4": ["NRPS"], "g14": ["HR-PKS"]}, "BGC1"), [], gcf="FAM_00008")
+    left, right = _merge([*_two_protoclusters(), holding])[0]
+    assert left.gcf_id == right.gcf_id == "FAM_00008" and left.metadata["gcf_id_from"] == right.metadata["gcf_id_from"] == "FunBGCeX:BGC1"
+
+
+def test_a_prediction_holds_an_anchor_when_it_lists_the_gene_or_the_gene_lies_wholly_inside_its_span():
+    anchor = _anchor("g4", "NRPS_MODULAR")
+    gene = GeneFeature(locus_tag="g4", start=GENES["g4"][0], end=GENES["g4"][1], strand=1)
+    assert holds_anchor(_funbgcex("g2", "g6", {}), anchor, gene)  # inside the span, listed by nobody (FunBGCeX lists its border genes only)
+    assert not holds_anchor(_funbgcex("g8", "g11", {}), anchor, gene)
+    listing = _fbgm("g8", "g11", {}).model_copy(update={"all_genes": ["g4"]})
+    assert holds_anchor(listing, anchor, gene)  # a tool's list is membership too, whatever its span
+
+
+def test_a_part_keeps_no_ranking_of_a_prediction_whose_every_hit_lies_in_another_part():
+    searched = _funbgcex("g2", "g17", {"g4": ["NRPS"], "g14": ["HR-PKS"]}, "BGC1").model_copy(
+        update={"mibig_top_hit": dict(RIGHT_HIT), "metadata": {"core_labels": {"g4": ["NRPS"], "g14": ["HR-PKS"]}, "mibig_hits": [dict(RIGHT_HIT)]}}
+    )  # FunSuite's own search of the cluster ranked a hit that pairs the right part's genes alone
+    left, right = _merge([*_two_protoclusters(), searched])[0]
+    evidence = lambda bgc: next(t for t in bgc.tool_predictions if t.tool_name == "FunBGCeX")  # noqa: E731
+    assert "mibig_hits" not in evidence(left).metadata  # not a copy of the cluster's whole ranking
+    assert [h["accession"] for h in evidence(right).metadata["mibig_hits"]] == [RIGHT_HIT["accession"]]
+    assert left.mibig_top_hit is None and right.mibig_top_hit is not None and right.mibig_top_hit["accession"] == RIGHT_HIT["accession"]
+
+
+def test_a_corefinder_class_that_replaces_the_other_class_of_a_part_is_recorded_in_its_class_basis():
+    from funsuite_bgc_np.consolidation.etl import ConsolidationEngine
+    from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport, MobilomeContext
+
+    chosen, basis = part_class([_anchor("g4", "CDPS")])
+    assert chosen == "Other"
+    bgc = ConsolidatedBGC(
+        consolidated_id="BGC_001a_chr1", scaffold=SCAFFOLD, consensus_class=chosen, consensus_tier="Low", max_start=1, max_end=9_000,
+        genes=[GeneFeature(locus_tag="g4", start=4000, end=4799, strand=1)], mobilome=MobilomeContext(), metadata={"class_basis": basis},
+    )
+    report = ConsolidatedSampleReport(
+        sample_id="S", created_at="2026-10-29T00:00:00Z", tools_detected=[], total_consolidated_bgcs=1, tier_summary={"Low": 1}, class_summary={"Other": 1}, bgcs=[bgc]
+    )
+    summary = {"regions": {"BGC_001a_chr1": {"product": "Polyketide", "core_genes": ["g4"], "tailoring_genes": [], "genes": []}}}
+    assert ConsolidationEngine().integrate_corefinder_results(report, summary) == 1
+    assert bgc.consensus_class == "PKS" and bgc.metadata["class_basis"]["replaced_by"] == "CoreFinder" and bgc.metadata["class_basis"]["anchor_class"] == "Other"
+    assert bgc.metadata["class_basis"]["labels"] == ["Other"]  # what the anchors said is still there
