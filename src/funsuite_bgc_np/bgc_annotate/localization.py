@@ -28,6 +28,20 @@ tool run of its own (data dictionary §8.F):
   marked not applicable on fungi, level hint E5 (it never informs anything), and so are its chloroplast and thylakoid
   transit-peptide signals. Not installed: the tool run says "not installed (licensed, optional)" and no row is made.
 
+Two more kinds of rows are FunSuite's, made from the protein and from the InterProScan run alone (T481, spec §14.9), so they ride
+with the run's rows and follow the protein's digest like them (a change of the rule annotates only the proteins whose rows
+change, and DeepLoc is not run again for the others):
+
+* **ER retention** (``er_retention_signal``, ``funsuite-heuristic:er-retention``): the C-terminal tetrapeptide ``[HKR]DEL``
+  (KDEL in animals, Munro and Pelham 1987; HDEL in yeast, Pelham et al. 1988), E4; a protein that ends in PROSITE PS00014's
+  broader pattern ``[KRHQSA][DENQ]EL`` without being ``[HKR]DEL`` gets a row too, level E5 and ``ps00014_broad`` only (a
+  reporting flag: it decides nothing).
+* **A topology DeepTMHMM2 did not give** (``tm_topology_check``, ``funsuite-heuristic:deeptmhmm2-full-length-check``): T482's
+  full-length check names the proteins DeepTMHMM2 returned no full-length topology for; DeepTMHMM2 writes a record only for
+  membrane proteins, so such a protein would otherwise read as having no transmembrane segment. One row per such protein
+  (E5), the problem in the qualifiers; reconciliation reads it as "not assessed" (the classical-secretion class,
+  ``secretion_class``).
+
 The runner caches every protein's rows under one cache key (the InterProScan release and members, the rules, DeepLoc's
 installed copy and the FunSuite version) and, per protein, a digest of the rows its own result in the run gives
 (``AnnotatorDescription.protein_digests``, T345): a re-run with nothing changed runs no DeepLoc, and neither does a
@@ -71,7 +85,9 @@ from ..interproscan import (
     RunJsonError,
     RunJsonStream,
     _application_key,
+    sequence_md5,
 )
+from ..defaults import TOOL_DEFAULTS
 from ..licensed_tools import DEEPLOC2, NOT_INSTALLED, is_optional_absence, manifest_sha256, not_installed_note, package_version
 from .annotator import (
     Annotator,
@@ -143,6 +159,8 @@ SIGNAL_PEPTIDE = "signal_peptide"
 TM_TOPOLOGY = "tm_topology"
 SUBCELLULAR_LOCATION = "subcellular_location"
 PEROXISOMAL_SIGNAL = "peroxisomal_signal"
+ER_RETENTION_SIGNAL = "er_retention_signal"
+TM_TOPOLOGY_CHECK = "tm_topology_check"
 
 #: Spec §4.1's three sources, in the order of their tool runs. SignalP 6 writes one signature per signal-peptide type
 #: (``SignalP-Sec-SPI`` ... : PARSE_SIGNALP). DeepTMHMM2 writes one per segment kind (PARSE_DEEPTMHMM2, ``--simplify-io``):
@@ -299,6 +317,126 @@ def _rule_row(kind: str, motif: str, start: int, end: int, method: str, qualifie
     }
 
 
+# --------------------------------------------------------------------------- the ER-retention rule (T481)
+
+#: The classical ER-retention tetrapeptide, at the C terminus: HDEL (yeast and other fungi, Pelham, Hardwick and Lewis 1988, EMBO J.
+#: 7:1757) and KDEL (Munro and Pelham 1987, Cell 48:899); RDEL is the arginine variant the card's rule includes. Level E4.
+ER_RETENTION_RULE = re.compile(r"[HKR]DEL$")
+ER_RETENTION_RULE_TEXT = "C-terminal tetrapeptide [HKR]DEL"
+#: PROSITE PS00014 (ER_TARGET, "Endoplasmic reticulum targeting sequence"): ``[KRHQSA]-[DENQ]-E-L>``, a broader pattern than the
+#: classical one. A protein it matches without the classical rule gets a row at E5 and ``ps00014_broad`` only; it decides nothing.
+PS00014_BROAD = re.compile(r"[KRHQSA][DENQ]EL$")
+PS00014_BROAD_TEXT = "PROSITE PS00014 [KRHQSA]-[DENQ]-E-L>"
+ER_RETENTION_METHOD = heuristic_method("er-retention")
+ER_RETENTION_NOTE = (
+    "Munro and Pelham 1987 (Cell 48:899, PMID 3545499: KDEL keeps luminal proteins in the ER) and Pelham, Hardwick and Lewis 1988 "
+    "(EMBO J. 7:1757, PMID 3049072: HDEL in yeast); PS00014 is PROSITE's broader [KRHQSA]-[DENQ]-E-L> pattern (spec §14.9)"
+)
+
+
+def er_retention_rows(translation: str) -> list[dict[str, Any]]:
+    """The ``er_retention_signal`` row of one protein, if it has one: its last four residues match PROSITE PS00014's broad
+    pattern. ``classical_basis`` says whether they are also the classical ``[HKR]DEL`` (E4, the only one the secretion class
+    reads); a broad-only match is E5 and a reporting flag (``ps00014_broad`` true on every row). A terminal ``*`` is dropped."""
+    sequence = translation.upper().rstrip("*")
+    broad = PS00014_BROAD.search(sequence)
+    if not broad:
+        return []
+    motif = broad.group(0)
+    classical = bool(ER_RETENTION_RULE.search(sequence))
+    return [
+        {
+            "tool": "funsuite",
+            "tool_version": FUNSUITE_VERSION,
+            "method": ER_RETENTION_METHOD,
+            "db_name": None,
+            "db_version": None,
+            "feature_type": ER_RETENTION_SIGNAL,
+            "feature_id": f"ER_retention:{motif}",
+            "feature_label": f"ER retention signal ({motif})" if classical else f"PS00014 broad pattern only ({motif})",
+            "q_start": len(sequence) - 3,
+            "q_end": len(sequence),
+            "score": None,
+            "score_kind": None,
+            "evalue": None,
+            "identity": None,
+            "q_coverage": None,
+            "t_coverage": None,
+            "evidence_class": _evidence_class(ER_RETENTION_SIGNAL),
+            "level_hint": PTS_LEVEL if classical else NOT_APPLICABLE_LEVEL,
+            "qualifiers": _jsonable(
+                {
+                    "rule": ER_RETENTION_RULE_TEXT,
+                    "motif": motif,
+                    "classical_basis": classical,
+                    "ps00014_broad": True,
+                    "ps00014_pattern": PS00014_BROAD_TEXT,
+                    "consensus": ER_RETENTION_NOTE,
+                }
+            ),
+        }
+    ]
+
+
+# --------------------------------------------------------------------------- a topology DeepTMHMM2 did not give (T481)
+
+TOPOLOGY_CHECK_FEATURE_ID = "funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY"
+TOPOLOGY_CHECK_METHOD = heuristic_method("deeptmhmm2-full-length-check")
+
+
+def topology_check_row(problem: str | None, length: int | None, md5: str | None) -> dict[str, Any]:
+    """The ``tm_topology_check`` row of a protein DeepTMHMM2 gave no full-length topology (T482's check, spec §14.9): E5, the
+    problem the check found in the qualifiers. It is not a prediction of the protein."""
+    return {
+        "tool": "funsuite",
+        "tool_version": FUNSUITE_VERSION,
+        "method": TOPOLOGY_CHECK_METHOD,
+        "db_name": None,
+        "db_version": None,
+        "feature_type": TM_TOPOLOGY_CHECK,
+        "feature_id": TOPOLOGY_CHECK_FEATURE_ID,
+        "feature_label": "no full-length DeepTMHMM2 topology",
+        "q_start": None,
+        "q_end": None,
+        "score": None,
+        "score_kind": None,
+        "evalue": None,
+        "identity": None,
+        "q_coverage": None,
+        "t_coverage": None,
+        "evidence_class": _evidence_class(TM_TOPOLOGY_CHECK),
+        "level_hint": NOT_APPLICABLE_LEVEL,
+        "qualifiers": _jsonable(
+            {
+                "member": "DeepTMHMM2",
+                "source": INTERPROSCAN_SOURCE,
+                "problem": problem,
+                "sequence_length": length,
+                "sequence_md5": md5,
+                "meaning": (
+                    "DeepTMHMM2 writes a record only for the proteins it calls membrane proteins; this protein's prediction is not "
+                    "a full-length topology (T482's check), so its transmembrane segments are not assessed"
+                ),
+            }
+        ),
+    }
+
+
+def topology_failures(record: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], int]:
+    """The proteins the run's full-length check names (``results.deeptmhmm2.not_full_length``: the sequence md5 with its length and
+    problem) and how many the check counted in all. The list holds at most 200: a larger count is told to the reader by
+    :func:`topology_notes`; card T501 reads the rest from the kept predictions."""
+    check = (record.get("results") or {}).get("deeptmhmm2")
+    if not isinstance(check, Mapping):
+        return {}, 0
+    named = {
+        str(item["md5"]).upper(): {"problem": item.get("problem"), "length": item.get("length")}
+        for item in check.get("not_full_length") or []
+        if isinstance(item, Mapping) and item.get("md5")
+    }
+    return named, int(check.get("not_full_length_total") or 0)
+
+
 # --------------------------------------------------------------------------- DeepLoc 2.1
 
 #: What DeepLoc 2.1 can call that does not exist in a fungal cell: the plastid and the chloroplast and thylakoid transit
@@ -430,6 +568,7 @@ class _RunReading:
     keys_found: set[str]
     json_bytes: int
     results: int
+    md5_by_key: dict[str, str] = field(default_factory=dict)
 
 
 def _member_rows(
@@ -504,6 +643,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
     locations: dict[str, int] = {}
     proteins: dict[str, set[str]] = {}
     found: set[str] = set()
+    md5s: dict[str, str] = {}
     try:
         for result in stream:
             try:
@@ -513,6 +653,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
             in_scope = key in scope
             if in_scope:
                 found.add(key)
+                md5s[key] = str(result.get("md5") or sequence_md5(str(result.get("sequence") or ""))).upper()
             for match in result.get("matches") or []:
                 signature = match.get("signature") or {}
                 release = signature.get("signatureLibraryRelease") or {}
@@ -556,6 +697,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
         keys_found=found,
         json_bytes=stream.bytes,
         results=stream.results,
+        md5_by_key=md5s,
     )
 
 
@@ -656,8 +798,9 @@ def _topology_summary(check: Mapping[str, Any] | None) -> dict[str, Any]:
 
 def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
     """The notes of a run whose DeepTMHMM2 topologies are not all full-length (the report's ``bgc_annotate_warnings``):
-    never silent, because DeepTMHMM2 gives a protein it calls no membrane protein no record, so a protein without a
-    topology reads, downstream, as one with no transmembrane segment (card T501 makes that count not assessed)."""
+    never silent, because DeepTMHMM2 gives a protein it calls no membrane protein no record, so a protein without a topology
+    reads, downstream, as one with no transmembrane segment. Each such protein has a ``tm_topology_check`` row (T481), which
+    the classical-secretion class reads as "not assessed"; ``tm_count`` still counts it as none (card T501)."""
     if check is None:
         return []
     notes = []
@@ -668,8 +811,15 @@ def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
             f"DeepTMHMM2 gave no full-length topology for {check.get('not_full_length_total')} protein(s) of the scope "
             f"(longest {max((int(item.get('length') or 0) for item in failing), default=0)} residues; genes "
             f"{', '.join(genes[:_TOPOLOGY_NAMED])}{', ...' if len(genes) > _TOPOLOGY_NAMED else ''}): their transmembrane "
-            "segments are unknown, and reconciliation still counts them as none (card T501)"
+            "segments are unknown; each has a tm_topology_check row and the secretion class does not count it as having no "
+            "transmembrane helix after the signal peptide, but tm_count still counts it as none (card T501)"
         )
+        if int(check.get("not_full_length_total") or 0) > len(failing):
+            notes.append(
+                f"the run's record names {len(failing)} of the {check.get('not_full_length_total')} proteins DeepTMHMM2 gave no "
+                "full-length topology (its list is capped); the others have no tm_topology_check row (card T501 reads them from the "
+                "kept predictions)"
+            )
     for state in check.get("chunks") or []:
         if isinstance(state, Mapping) and state.get("state") == "could_not_check":
             notes.append(
@@ -726,8 +876,9 @@ class Localization(Annotator):
         if missing:
             raise missing_proteins_error(missing, context.proteins, run_dir, context.sample_dir, reading.results)
         deeploc = deeploc_setup()
+        run_rows = self._rows_of_the_run(reading, record, context)
         with self._lock:
-            self._rows = reading.rows_by_key
+            self._rows = run_rows
             self._reading = reading
             self._record = record
             self._run_dir = run_dir
@@ -783,8 +934,30 @@ class Localization(Annotator):
             command=(),
             inputs=inputs,
             tool_runs=tuple(tool_runs),
-            protein_digests={key: run_rows_digest(reading.rows_by_key.get(key, [])) for key in context.proteins},
+            protein_digests={key: run_rows_digest(run_rows.get(key, [])) for key in context.proteins},
         )
+
+    @staticmethod
+    def _rows_of_the_run(
+        reading: _RunReading, record: Mapping[str, Any], context: AnnotatorContext
+    ) -> dict[str, list[dict[str, Any]]]:
+        """The rows a protein gets from the InterProScan run and its own sequence, whatever DeepLoc says (T481): the run's
+        localization rows, then the ER-retention row of a protein whose last four residues match PS00014, then the
+        ``tm_topology_check`` row of a protein T482's full-length check names. They are one set: the protein's digest
+        (:func:`run_rows_digest`) holds all of them, so a rule that changes a protein's rows annotates that protein again and
+        no other (DeepLoc is not run for the rest)."""
+        failures, _ = topology_failures(record)
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for key, protein in context.proteins.items():
+            made = list(reading.rows_by_key.get(key, []))
+            made.extend(er_retention_rows(protein.translation))
+            md5 = reading.md5_by_key.get(key)
+            failure = failures.get(md5) if md5 else None
+            if failure is not None:
+                made.append(topology_check_row(failure.get("problem"), failure.get("length"), md5))
+            if made:
+                rows[key] = made
+        return rows
 
     @staticmethod
     def _container_words(record: Mapping[str, Any]) -> str:
@@ -954,6 +1127,35 @@ class Localization(Annotator):
             extra["full_length_check"] = _topology_summary(check if isinstance(check, Mapping) else None)
         return extra
 
+    @staticmethod
+    def _partial_sequence(read_fraction: Mapping[str, float]) -> dict[str, Any]:
+        """How much of each gene's protein DeepLoc's Fast model read (residues read / length, from the rows' qualifiers) and the
+        genes under ``localization_partial_min_fraction`` (reconciliation flags those, comparison row C04)."""
+        floor = float(TOOL_DEFAULTS["bgc_annotate"]["localization_partial_min_fraction"])
+        partial = sorted(tag for tag, fraction in read_fraction.items() if fraction < floor)
+        fractions = sorted(read_fraction.values())
+        return {
+            "partial_sequence_min_fraction": floor,
+            "partial_sequence_genes": len(partial),
+            "least_fraction_read": round(fractions[0], 3) if fractions else None,
+            "median_fraction_read": round(fractions[len(fractions) // 2], 3) if fractions else None,
+        }
+
+    @staticmethod
+    def _pts_concordance(pts: Mapping[str, Mapping[str, Any]], deeploc_peroxisome: set[str], deeploc_ran: bool) -> dict[str, Any]:
+        """Genes with a PTS1 or PTS2 rule row against genes DeepLoc called ``Peroxisome``: the rule alone, DeepLoc alone and both
+        (comparison row C08). Without DeepLoc only the rule's genes are known and the other two are ``None``."""
+        rule = set(pts["PTS1"]["genes"]) | set(pts["PTS2"]["genes"])
+        if not deeploc_ran:
+            return {"deeploc": NOT_INSTALLED, "rule_only": len(rule), "deeploc_only": None, "both": None}
+        return {
+            "deeploc": "run",
+            "rule_only": len(rule - deeploc_peroxisome),
+            "deeploc_only": len(deeploc_peroxisome - rule),
+            "both": len(rule & deeploc_peroxisome),
+            "note": "genes by locus tag: a PTS1 or PTS2 rule row against DeepLoc 2.1's Peroxisome localization call",
+        }
+
     def _summary(
         self,
         record: Mapping[str, Any],
@@ -981,6 +1183,9 @@ class Localization(Annotator):
         calls: dict[str, dict[str, set[str]]] = {"localization": {}, "membrane_type": {}, "signal": {}}
         not_fungal: dict[str, set[str]] = {}
         clipped: set[str] = set()
+        read_fraction: dict[str, float] = {}
+        er: dict[str, set[str]] = {"classical": set(), "broad_only": set()}
+        unchecked: set[str] = set()
         for key, protein_rows in rows.items():
             tags = context.proteins[key].locus_tags if key in context.proteins else ()
             signals_seen = False
@@ -995,6 +1200,10 @@ class Localization(Annotator):
                     kind = str(row["feature_id"]).split(":", 1)[0]
                     pts[kind]["genes"].update(tags)
                     pts[kind]["classical" if qualifiers.get("classical_consensus") else "extended"] += len(tags)
+                elif feature_type == ER_RETENTION_SIGNAL:
+                    er["classical" if qualifiers.get("classical_basis") else "broad_only"].update(tags)
+                elif feature_type == TM_TOPOLOGY_CHECK:
+                    unchecked.update(tags)
                 elif feature_type == SUBCELLULAR_LOCATION:
                     label = row["feature_label"] if qualifiers.get("call") == "localization" else str(row["feature_label"]).split(": ", 1)[-1]
                     calls[str(qualifiers.get("call"))].setdefault(label, set()).update(tags)
@@ -1002,6 +1211,10 @@ class Localization(Annotator):
                         not_fungal.setdefault(label, set()).update(tags)
                     if qualifiers.get("clipped"):
                         clipped.update(tags)
+                    length, read = qualifiers.get("sequence_length"), qualifiers.get("residues_read")
+                    if isinstance(length, int) and length > 0 and isinstance(read, int):
+                        for tag in tags:
+                            read_fraction[tag] = read / length
                     if not signals_seen:
                         for signal in qualifiers.get("signals") or []:
                             calls["signal"].setdefault(signal, set()).update(tags)
@@ -1063,6 +1276,7 @@ class Localization(Annotator):
                     "signal_calls": {label: len(tags) for label, tags in sorted(calls["signal"].items())},
                     "not_applicable_on_fungi": {label: sorted(tags) for label, tags in sorted(not_fungal.items())},
                     "clipped_genes": len(clipped),
+                    **self._partial_sequence(read_fraction),
                 }
             )
         return {
@@ -1087,6 +1301,22 @@ class Localization(Annotator):
                     kind: {"genes": sorted(entry["genes"]), "classical_rows": entry["classical"], "extended_rows": entry["extended"]}
                     for kind, entry in pts.items()
                 },
+                "concordance": self._pts_concordance(pts, calls["localization"].get("Peroxisome", set()), deeploc.installed),
+            },
+            "er_retention": {
+                "rule": ER_RETENTION_RULE_TEXT,
+                "broad_pattern": PS00014_BROAD_TEXT,
+                "classical_genes": sorted(er["classical"]),
+                "broad_only_genes": sorted(er["broad_only"]),
+                "note": (
+                    "classical = the C-terminal [HKR]DEL (E4, read by the secretion class); broad_only = PROSITE PS00014's wider "
+                    "pattern without it (E5, a reporting flag that decides nothing); InterProScan gives no PS00014 row on these "
+                    "proteins (comparison row C07)"
+                ),
+            },
+            "topology_check": {
+                "genes": sorted(unchecked),
+                "note": "genes whose protein T482's check found no full-length DeepTMHMM2 topology for (tm_topology_check rows)",
             },
             "deeploc": deeploc_summary,
             "scope": {

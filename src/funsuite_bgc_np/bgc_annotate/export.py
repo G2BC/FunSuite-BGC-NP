@@ -90,7 +90,14 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "reaction_class",
     "ec",
     "localization",
+    "localization_top",
+    "localization_set",
+    "localization_fraction_read",
+    "localization_partial_sequence",
     "tm_count",
+    "gpi_proxy",
+    "secretion_class",
+    "secretion_reasons",
     "flags",
     "conflicts",
     "tools_run",
@@ -129,7 +136,14 @@ class AnnotationFeature:
     reaction_class: str | None
     ec: tuple[str, ...]
     localization: str | None
+    localization_top: str | None
+    localization_set: str | None
+    localization_fraction_read: float | None
+    localization_partial_sequence: bool | None
     tm_count: int | None
+    gpi_proxy: str | None
+    secretion_class: str | None
+    secretion_reasons: tuple[str, ...]
     flags: tuple[str, ...]
     conflicts: tuple[str, ...]
     tools_run: tuple[str, ...]
@@ -152,7 +166,14 @@ class AnnotationFeature:
             reaction_class=gene.reaction_class,
             ec=tuple(gene.ec),
             localization=gene.localization,
+            localization_top=gene.localization_top,
+            localization_set=gene.localization_set,
+            localization_fraction_read=gene.localization_fraction_read,
+            localization_partial_sequence=gene.localization_partial_sequence,
             tm_count=gene.tm_count,
+            gpi_proxy=gene.gpi_proxy,
+            secretion_class=gene.secretion_class,
+            secretion_reasons=tuple(gene.secretion_reasons),
             flags=tuple(flag.flag for flag in gene.flags),
             conflicts=tuple(conflict.policy for conflict in gene.conflicts),
             tools_run=tuple(gene.tools_run),

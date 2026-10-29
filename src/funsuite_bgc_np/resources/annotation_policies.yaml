@@ -11,7 +11,8 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.12.0"  # 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
+version: "1.13.0"  # 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
+# (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
 # row supports (S1) informs no level (ko_evidence), and P4 moves an edge gene's role to housekeeping_likely only for a supported KO (require_ko_support: a gene with an
 # uncorroborated eggNOG KO keeps its role and gets the flag); 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
 # reads the KOs KofamScan assigns as it reads eggNOG's, and a KEGG ortholog on a gene is one P14 item whichever of eggNOG-mapper and KofamScan gave it; 1.10.0 (T471, decision 58): ec_prediction (HIT-EC) is in never_informs_level; 1.9.0 (T489, decision 58): GeneAnnotation.ec is each eggNOG
@@ -51,6 +52,8 @@ never_informs_level:
     - tm_topology
     - subcellular_location
     - peroxisomal_signal
+    - er_retention_signal
+    - tm_topology_check
     - ec_number
     - ec_prediction
     - kegg_ko_candidate
@@ -357,6 +360,44 @@ localization:
   call_qualifier: call
   call_value: localization
   max_level: E4
+  # T481 (comparison rows C04, C09, C10). A DeepLoc call whose every label does not apply to a fungal cell (a Plastid row, hinted E5,
+  # which carries `fungal_applicability`) is not "no call": the value says so, and an empty value then means DeepLoc did not run.
+  # `localization_top` is the called label of the highest probability, `localization_set` the called labels sorted
+  # alphabetically (same labels, same string, whatever their probabilities), `localization` stays the labels in order of
+  # probability. DeepLoc's Fast model reads at most 1,022 residues: a call from a share of the sequence under
+  # `localization_partial_min_fraction` (TOOL_DEFAULTS) is `localization_partial_sequence` and the summary says what share.
+  none_applicable: "none applicable ({labels} only)"
+  not_applicable_qualifier: fungal_applicability
+  length_qualifier: sequence_length
+  residues_qualifier: residues_read
+  partial_min_fraction: localization_partial_min_fraction
+
+# The classical-secretion class (T481, decision 58; comparison row C05, spec §14.10): where the R. edulis report's definition A
+# (a SignalP signal peptide, no transmembrane helix after it, no GPI anchor, no ER-retention signal) is read from the rows.
+# `funsuite-heuristic:classical-secretion`; it is a hint (E4) and never sets a role or a level. DeepLoc's "Extracellular" is that
+# report's definition B and is reported apart (`deeploc_extracellular_only`), never merged. The GPI half rests on a proxy
+# (SignalP Sec/SPI plus DeepLoc's membrane type "Lipid anchor") that is used only while its measured PPV under the DeepLoc Fast
+# model reaches `gpi_proxy_min_ppv` (TOOL_DEFAULTS; the measurement is resources/localization/gpi_proxy_calibration.json, made
+# by tests/benchmark/gpi_proxy_calibration.py): otherwise the proxy is recorded on the gene and a protein that would be classical
+# is `gpi_not_assessed`.
+secretion:
+  signal_peptide: {tool: SignalP, feature_ids: ["SignalP:SignalP-Sec-SPI"], feature_type: signal_peptide}
+  # The transmembrane helices that count, by the TM source tm_count_sources chose (a beta strand of DeepTMHMM2 is no helix).
+  tm_helix_feature_ids:
+    DeepTMHMM2: ["DeepTMHMM2:TM_HELIX"]
+    Phobius: ["Phobius:TRANSMEMBRANE"]
+  # T482's full-length check made rows for the proteins DeepTMHMM2 gave no full-length topology; for those, "no helix after the
+  # signal peptide" is not assessed.
+  topology_check: {tool: DeepTMHMM2, feature_type: tm_topology_check}
+  er_retention: {feature_type: er_retention_signal, qualifier: classical_basis, value: true}
+  deeploc:
+    tool: DeepLoc
+    membrane_type: Lipid anchor
+    membrane_call: membrane_type
+    extracellular_label: Extracellular
+  gpi_proxy_min_ppv: gpi_proxy_min_ppv
+  # Its classes, strongest claim first, and what each means.
+  classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, deeploc_extracellular_only, not_secreted]
 
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
 flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak]

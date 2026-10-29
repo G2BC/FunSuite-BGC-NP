@@ -173,6 +173,36 @@ AnnotationFlagName = Literal[
     "core_disagreement",
     "membership_support_weak",
 ]
+#: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
+#: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no
+#: ER-retention signal) is read from the rows. ``classical``: all of it holds and was assessed. ``sp_retained``: a signal
+#: peptide, and a reason it is not classical (``secretion_reasons``). ``topology_not_assessed``: a signal peptide, no reason
+#: against, and "no helix after it" not assessed (DeepTMHMM2 gave the protein no full-length topology, or no TM source ran).
+#: ``gpi_not_assessed``: the same, with the GPI proxy unusable (never measured, measured under another DeepLoc model or release,
+#: or its PPV under ``gpi_proxy_min_ppv``) or DeepLoc not run. ``deeploc_extracellular_only``: no SignalP signal peptide, DeepLoc
+#: called Extracellular (definition B, reported and never merged). ``not_secreted``: neither. ``None``: SignalP did not run.
+SecretionClass = Literal[
+    "classical",
+    "sp_retained",
+    "topology_not_assessed",
+    "gpi_not_assessed",
+    "deeploc_extracellular_only",
+    "not_secreted",
+]
+#: Why a gene's secretion class is what it is (``GeneAnnotation.secretion_reasons``): the reasons of ``sp_retained`` are the
+#: first three; the others say what was not assessed.
+SecretionReason = Literal[
+    "tm_helix_after_signal_peptide",
+    "er_retention_signal",
+    "gpi_anchor_proxy",
+    "no_tm_source_run",
+    "deeptmhmm2_no_full_length_topology",
+    "deeploc_not_run",
+    "gpi_proxy_not_used",
+]
+#: The reading of the GPI proxy on a gene with a SignalP signal peptide that DeepLoc ran on: ``positive`` (DeepLoc called the
+#: membrane type "Lipid anchor") or ``negative``. Recorded whether or not the proxy is used.
+GpiProxyReading = Literal["positive", "negative"]
 #: The status of one annotator's tool run (spec §3.4).
 AnnotationToolRunStatus = Literal["done", "failed", "not_requested"]
 #: The status of a BGC Annotate run: ``no_annotator_run`` is a valid report of a run in which no annotator ran.
@@ -464,6 +494,20 @@ class GeneAnnotation(BaseModel):
     integrity: IntegrityStatus | None = None
     localization: str | None = None
     tm_count: int | None = Field(default=None, ge=0)
+    #: T481 (policies 1.13.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called
+    #: labels sorted alphabetically, ``; ``-joined (the same labels give the same string, which ``localization`` does not: it
+    #: follows the probabilities). ``localization_fraction_read``: the share of the protein DeepLoc's Fast model read
+    #: (``residues_read / sequence_length``, at most 1,022 residues) and ``localization_partial_sequence`` whether it is under
+    #: ``localization_partial_min_fraction``. All ``None`` when DeepLoc made no call for the gene (not run, or an older report).
+    localization_top: str | None = None
+    localization_set: str | None = None
+    localization_fraction_read: float | None = Field(default=None, ge=0, le=1)
+    localization_partial_sequence: bool | None = None
+    #: T481: the GPI proxy's reading (``None``: the gene has no SignalP signal peptide, or SignalP or DeepLoc did not run on it)
+    #: and the gene's classical-secretion class with its reasons; ``None``/``[]`` in a report written before the card.
+    gpi_proxy: GpiProxyReading | None = None
+    secretion_class: SecretionClass | None = None
+    secretion_reasons: list[SecretionReason] = Field(default_factory=list)
     flags: list[AnnotationFlag] = Field(default_factory=list)
     conflicts: list[AnnotationConflict] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
@@ -511,6 +555,24 @@ class GeneAnnotation(BaseModel):
             raise ValueError(f"integrity is set exactly when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
         if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
             raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator (T275)")
+        localized = (
+            self.localization_top,
+            self.localization_set,
+            self.localization_fraction_read,
+            self.localization_partial_sequence,
+            self.gpi_proxy,
+            self.secretion_class,
+        )
+        if (any(value is not None for value in localized) or self.secretion_reasons) and LOCALIZATION_ANNOTATOR not in self.tools_run:
+            raise ValueError(f"the localization and secretion values come from the {LOCALIZATION_ANNOTATOR} annotator (T481)")
+        if (self.localization_fraction_read is None) != (self.localization_partial_sequence is None):
+            raise ValueError("localization_partial_sequence is set exactly when localization_fraction_read is (T481)")
+        if self.secretion_class is None and self.secretion_reasons:
+            raise ValueError("secretion_reasons explain a secretion_class (T481)")
+        if self.secretion_class in ("classical", "deeploc_extracellular_only", "not_secreted") and self.secretion_reasons:
+            raise ValueError(f"a {self.secretion_class} gene has no secretion reason (T481)")
+        if self.secretion_class in ("sp_retained", "topology_not_assessed", "gpi_not_assessed") and not self.secretion_reasons:
+            raise ValueError(f"a {self.secretion_class} gene says why (T481)")
         if self.role == "housekeeping_likely" and "housekeeping_candidate" not in names:
             raise ValueError("housekeeping_likely is given only to a housekeeping_candidate (P4)")
         if "no_usable_translation" in names:

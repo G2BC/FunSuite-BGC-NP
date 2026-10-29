@@ -322,7 +322,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.8.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.9.0")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }
@@ -667,6 +667,7 @@ class TestReconciliationInTheRunner:
             "annotation_class_map.yaml",
             "primary_metabolism_kos.yaml",
             "kegg/ko_specificity.tsv",  # T493
+            "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
         p4 = report.metadata["reconciliation"]["p4"]
