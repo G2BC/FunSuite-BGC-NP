@@ -1,0 +1,68 @@
+INFO     29/10 22:17:34   Running geneML version 1.3.2
+INFO     29/10 22:17:34   Command line: ../in.fa -o out.gff3 -p out.faa -g out.fna -c 1
+INFO     29/10 22:17:34   Parameters:
+[paths]
+  inpath = ../in.fa
+  outpath = out.gff3
+  basepath = out
+  contigs_filter = None
+
+[model]
+  model_path = None
+  context_length = 800
+
+[gene_calling]
+  strand = both
+  max_transcripts = 5
+  allow_opposite_strand_overlaps = True
+  gene_candidates = 5000
+  mask_repeats = False
+  mask_repeats_min_len = None
+
+[thresholds]
+  dynamic_scoring = True
+  min_gene_score = 0.5
+  min_exon_size = 1
+  max_exon_size = 30000
+  min_intron_size = 10
+  max_intron_size = 400
+  intron_penalty = 0.0
+  cds_start_min_score = 0.01
+  cds_end_min_score = 0.01
+  exon_start_min_score = 0.01
+  exon_end_min_score = 0.01
+
+[outputs]
+  output_segs = False
+  output_genes = out.fna
+  output_proteins = out.faa
+  gene_id_prefix = None
+
+[runtime]
+  num_cores = 1
+
+[logging]
+  debug = False
+  verbose = False
+
+[internal_limits]
+  single_recurse_max_num_ops = 100000
+  recurse_region_max_num_ops = 200000
+
+WARNING  29/10 22:17:36   Input sequence is too small (60000 bp) for dynamic scoring. Using fixed threshold of 0.50 instead. Consider specifying a custom threshold with --min-gene-score.
+INFO     29/10 22:17:36   Running from main thread, parallelism only for tensorflow
+INFO     29/10 22:17:36   Processing contig frag_200000_260000 of size 60000
+INFO     29/10 22:17:36   frag_200000_260000 1/5: Running model on forward strand
+INFO     29/10 22:17:37   frag_200000_260000 2/5: Running model on reverse strand
+INFO     29/10 22:17:37   frag_200000_260000 3/5: Building gene calls on forward strand
+INFO     29/10 22:17:48   frag_200000_260000 4/5: Building gene calls on reverse strand
+INFO     29/10 22:17:49   frag_200000_260000 5/5: Selecting best gene calls
+INFO     29/10 22:17:49   Finished processing contig frag_200000_260000 in 12.32 seconds, 4869.43 bp/s
+INFO     29/10 22:17:49   Finished processing all contigs
+INFO     29/10 22:17:49   Total predicted transcripts: 36
+INFO     29/10 22:17:49   Total predicted genes: 22 (1.64 transcripts per gene)
+INFO     29/10 22:17:49   Average gene score: 0.745
+INFO     29/10 22:17:49   Writing gene predictions to out.gff3
+INFO     29/10 22:17:49   Writing gene sequences to out.fna
+INFO     29/10 22:17:49   Writing protein sequences to out.faa
+INFO     29/10 22:17:49   Finished processing ../in.fa, 0.1MB, in 0.21 minutes

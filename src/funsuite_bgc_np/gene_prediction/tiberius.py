@@ -1,4 +1,4 @@
-"""Tiberius: the installation, the pre-flight and the local-weights arguments of Step 0's second predictor (T548; the runner comes with T550).
+"""Tiberius: the installation, the pre-flight, the local-weights arguments and the runner of Step 0's second predictor (T548, T550).
 
 Tiberius (Gabriel et al., "Tiberius: end-to-end deep learning with an HMM for gene prediction", *Bioinformatics* 2024,
 doi:10.1093/bioinformatics/btae685; the clade models: Gabriel et al., bioRxiv 2026, doi:10.64898/2026.04.24.720536;
@@ -24,18 +24,41 @@ Tiberius: neither ``model_cfg/fungi.yaml``, the model README nor the repository'
 FunSuite; the weights are downloaded for the user from the authors' server. A question to the authors is drafted in
 ``docs/third_party_licenses.md`` (section 7.5) for the maintainer to send, and the file is flagged for decision 13's review.
 
-The runner (T550) extends this module; the installation and the pre-flight below do not change with it.
+**The runner** (T550, :func:`run_tiberius`) follows the shape T549 set for geneML (``runner.py``): one process in the helper environment under the
+step's time limit, Tiberius' own files kept unchanged under ``raw/tiberius/``, a normalised GFF3, one candidate per transcript, a run record. What is
+Tiberius' own:
+
+* **The input is gzip.** ``tiberius.main.clamp_seq_len_to_genome`` (read at v2.0.9) lowers ``seq_len`` to the longest contig when every contig is
+  shorter than it (``logging.warning("... clamping seq_len to N ... (issue #115)")``), which changes the chunks the network and the HMM see and so can change
+  the output (benchmark v1: 1 of 38 transcripts differed for one Starship between a single and a batch run). 3,958 of the 4,673 Starships are shorter than
+  the model's 100,080 bp. The function returns before clamping when the genome path ends in ``.gz`` or ``.bgz``, so the runner writes the guard's
+  sequence as ``input/<record id>.fa.gz`` (no timestamp, no name in the gzip header: the same bytes every time) and Tiberius extracts it to a temporary file in
+  the run's own ``raw/tiberius/tmp``, which is removed. The runner **fails the run** when Tiberius' log or console says it clamped (:func:`chunk_length_problems`)
+  or when the chunk length its log reports is not the model's ``default_seq_len``: a result that depended on the input's length is never used.
+* **The arguments are the local-weights form** of :func:`tiberius_model_arguments` (``--model <root>/fungi --seq_len 100080 --no_softmasking``), never ``--model_cfg``
+  (which downloads when it finds no weights). The batch size is Tiberius' own default (16 on a host with no GPU, auto-computed from the GPU memory otherwise) and
+  is recorded with the run.
+* **Threads.** ``--cpus`` sets ``OMP_NUM_THREADS`` and the other pools of ``defaults.thread_environment`` and TensorFlow's own ``TF_NUM_INTRAOP_THREADS`` /
+  ``TF_NUM_INTEROP_THREADS`` (Tiberius' ``--cpus`` does not exist; TensorFlow uses every core otherwise). The outputs are byte-identical for 1 and 4 threads.
+* **A sequence Tiberius did not annotate is not an answer.** Its ``--min_genome_seqlen`` is 1000 bp: a shorter sequence is skipped with exit 0, no GFF3 and the
+  log line ``annotated sequences: 0``; the run then fails saying so. A sequence it annotated and found no gene in gives a GFF3 with its header only: an answer with
+  no candidate.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
+import shutil
 import tarfile
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..consolidation.models import upstream_method
+from ..consolidation.genome_io import read_gff3_gene_models
+from ..consolidation.models import GenePredictorRun, upstream_method
+from ..reporting import TimeLimit
 from ..tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from ..tool_envs import (
     distribution_version,
@@ -45,6 +68,23 @@ from ..tool_envs import (
     unset_variable_note,
 )
 from .assets import CHUNK_BYTES, download_pinned, file_problem, say, sha256_of, size_ok, write_manifest
+from .candidates import CandidateError, candidates_from_models, gene_line_count, normalise_gff3
+from .input_guard import GuardResult
+from .runner import (
+    CONSOLE_FILE,
+    PredictorError,
+    PredictorResult,
+    candidates_directory,
+    clear_previous_run,
+    failed_run,
+    predictor_environment,
+    raw_directory,
+    read_fasta,
+    run_predictor_process,
+    write_guarded_sequence,
+    write_outputs,
+    write_run_record,
+)
 
 # ---------------------------------------------------------------------------------------------
 # Upstream pins (verified against the GitHub API, PyPI and the downloaded files on 2026-10-29)
@@ -433,3 +473,350 @@ def bootstrap_tiberius(reporter: Any = None, target_dir: Path | None = None) -> 
         reporter,
     )
     return root
+
+
+# ---------------------------------------------------------------------------------------------
+# The runner (T550)
+# ---------------------------------------------------------------------------------------------
+
+#: The names of the files of a run, under ``raw/tiberius/`` (Tiberius writes its log beside its first output file, named after it).
+RAW_GFF3 = "tiberius.gff3"
+RAW_GTF = "tiberius.gtf"
+RAW_PROTEINS = "tiberius.faa"
+RAW_CODING = "tiberius.cds.fna"
+RAW_LOG = "tiberius.log"
+#: The directory Tiberius extracts a gzip genome into (``TMPDIR`` of the process), under ``raw/tiberius/``; it is removed after the run.
+RAW_TMP = "tmp"
+
+#: What Tiberius says when it clamps ``seq_len`` to the longest contig (``tiberius/main.py``, ``clamp_seq_len_to_genome``, v2.0.9; its console) and the line
+#: it adds to its log then. Either is a failure of the run.
+CLAMP_MESSAGE = "clamping seq_len"
+CLAMPED_LOG_LINE = "chunk length (clamped to longest contig)"
+#: Tiberius' minimum sequence size (``--min_genome_seqlen``, default 1000): a shorter sequence is not annotated.
+MIN_SEQUENCE_BP = 1000
+
+
+def tiberius_label() -> str:
+    return TIBERIUS_TOOL
+
+
+def _transcript_key(word: str) -> str:
+    """Tiberius names a protein ``g1|g1_t1|contig:4856-6096(+)``: the transcript is the second field."""
+    parts = word.split("|")
+    return parts[1] if len(parts) > 1 else word
+
+
+_CONFIG_LINE = re.compile(r"^> ([A-Za-z ][A-Za-z ()-]*?): (.*)$")
+_FINISHED = re.compile(r"^\|\s+Finished\s+\|\s*$", re.MULTILINE)
+_GROUP_CHUNK = re.compile(r"^==+Group \d+==+$")
+_COUNT = re.compile(r"^([0-9,]+)(?: \(([0-9,]+) nt\))?$")
+
+
+@dataclass(frozen=True)
+class TiberiusLog:
+    """What Tiberius' own log says about a run (``<first output>.log``): the settings it used and the counts it reports.
+
+    ``maximal_chunk_length`` (``> maximal chunk length``, what ``annotate_genome`` takes as ``T_max``) and ``chunk_length`` (``> chunk length`` in the
+    settings) are the length of the sub-sequences the network reads; both are the model's ``default_seq_len`` unless Tiberius clamped them
+    (``clamped_chunk_length`` is then the length it clamped to). ``group_chunk_lengths`` are the lengths ``annotate_genome`` chose for each group of sequences
+    (at most the maximal one, shorter for a short sequence: its own padding rule, not the clamp). ``genes_predicted`` and ``genes_after_postprocessing`` are its
+    totals, ``annotated_sequences`` and ``annotated_nt`` what it read (``0`` for a sequence under its minimum size).
+    """
+
+    maximal_chunk_length: int | None
+    chunk_length: int | None
+    clamped_chunk_length: int | None
+    batch_size: int | None
+    minimum_sequence_length: int | None
+    softmasking: str | None
+    hmm_parallel_factor: int | None
+    group_chunk_lengths: tuple[int, ...]
+    genes_predicted: int | None
+    genes_after_postprocessing: int | None
+    annotated_sequences: int | None
+    annotated_nt: int | None
+    model_path: str | None = None
+    peak_memory_gib: float | None = None
+    settings: dict[str, str] = field(default_factory=dict)
+
+
+def _int(value: str | None) -> int | None:
+    try:
+        return None if value is None else int(value.replace(",", ""))
+    except ValueError:
+        return None
+
+
+def parse_tiberius_log(text: str) -> TiberiusLog:
+    """Read Tiberius' log. A log that is not a finished run (no ``Finished`` banner, no ``genes after postprocessing`` or ``annotated sequences`` line) is a
+    :class:`PredictorError`: the output of a run FunSuite cannot account for is not used."""
+    settings: dict[str, str] = {}
+    group_chunks: list[int] = []
+    in_group = False
+    for line in text.splitlines():
+        stripped = line.rstrip()
+        if _GROUP_CHUNK.match(stripped):
+            in_group = True
+            continue
+        found = _CONFIG_LINE.match(stripped)
+        if not found:
+            continue
+        key, value = found.group(1).strip(), found.group(2).strip()
+        if key == "chunk length" and in_group:
+            number = _int(value)
+            if number is not None:
+                group_chunks.append(number)
+            in_group = False
+        elif key not in settings:  # the first statement of a setting is the one the run was configured with
+            settings[key] = value
+    if "genes after postprocessing" not in settings or "annotated sequences" not in settings or not _FINISHED.search(text):
+        raise PredictorError("Tiberius' log is not that of a finished run (no 'Finished' banner with its counts): its output cannot be accounted for")
+    counted = _COUNT.match(settings["annotated sequences"])
+    memory = re.match(r"^([0-9.]+) GiB$", settings.get("peak memory", ""))
+    return TiberiusLog(
+        maximal_chunk_length=_int(settings.get("maximal chunk length")),
+        chunk_length=_int(settings.get("chunk length")),
+        clamped_chunk_length=_int(settings.get(CLAMPED_LOG_LINE)),
+        batch_size=_int(settings.get("batch size")),
+        minimum_sequence_length=_int(settings.get("minimum sequence length")),
+        softmasking=settings.get("Softmasking"),
+        hmm_parallel_factor=_int(settings.get("HMM parallel factor")),
+        group_chunk_lengths=tuple(group_chunks),
+        genes_predicted=_int(settings.get("genes predicted by Tiberius")),
+        genes_after_postprocessing=_int(settings.get("genes after postprocessing")),
+        annotated_sequences=_int(counted.group(1)) if counted else None,
+        annotated_nt=_int(counted.group(2)) if counted and counted.group(2) else None,
+        model_path=settings.get("Model path"),
+        peak_memory_gib=float(memory.group(1)) if memory else None,
+        settings=settings,
+    )
+
+
+def chunk_length_problems(log: TiberiusLog, console: str, expected: int) -> list[str]:
+    """Why the run's chunk length is not the model's ``expected`` ``default_seq_len`` (empty: it is).
+
+    Three signs, any of which fails the run: Tiberius' console says it is clamping ``seq_len`` (the message of ``clamp_seq_len_to_genome``), its log has the line
+    ``chunk length (clamped to longest contig)``, or the chunk length its log reports differs from ``expected``. A gzip genome is never clamped (the function returns early
+    for ``.gz`` and ``.bgz``); one of these signs on a gzip input means the pinned Tiberius changed.
+    """
+    problems: list[str] = []
+    if CLAMP_MESSAGE in console:
+        line = next((ln for ln in console.splitlines() if CLAMP_MESSAGE in ln), CLAMP_MESSAGE)
+        problems.append(
+            f"Tiberius clamped its chunk length to the input's length ({line.strip()}). The result depends on the input's length, so it is not used: "
+            f"the runner gives Tiberius a gzip genome, which it never clamps, and this one was clamped anyway"
+        )
+    if log.clamped_chunk_length is not None:
+        problems.append(f"Tiberius' log says its chunk length was clamped to {log.clamped_chunk_length} ('{CLAMPED_LOG_LINE}')")
+    for name, value in (("maximal chunk length", log.maximal_chunk_length), ("chunk length", log.chunk_length)):
+        if value != expected:
+            problems.append(f"Tiberius' log reports a {name} of {value}, not the model's default_seq_len {expected}")
+    return problems
+
+
+def tiberius_python_command(python: Path, genome: Path, raw: Path, model_arguments: list[str]) -> list[str]:
+    """``python -I -m tiberius.main --genome <sample>.fa.gz --model <root>/fungi --seq_len 100080 --no_softmasking --out <raw>/tiberius.gff3 <raw>/tiberius.gtf
+    --protseq <raw>/tiberius.faa --codingseq <raw>/tiberius.cds.fna``: the entry point of v2.0.9 with the local-weights arguments (flags read from
+    ``python -m tiberius.main --help`` and ``tiberius/main.py`` at the tag), and no other option. ``-I`` (isolated mode) keeps every ``PYTHON*``
+    variable and the working directory off the interpreter's path."""
+    return [
+        str(python),
+        "-I",
+        "-m",
+        "tiberius.main",
+        "--genome",
+        str(genome),
+        *model_arguments,
+        "--out",
+        str(raw / RAW_GFF3),
+        str(raw / RAW_GTF),
+        "--protseq",
+        str(raw / RAW_PROTEINS),
+        "--codingseq",
+        str(raw / RAW_CODING),
+    ]
+
+
+def run_tiberius(
+    guard: GuardResult,
+    output_dir: Path,
+    *,
+    cpus: int,
+    limit: TimeLimit,
+    required: bool = True,
+) -> PredictorResult:
+    """Run Tiberius on the guard's sequence (as ``input/<record id>.fa.gz``) and leave the layout of :mod:`.runner` in ``output_dir``.
+
+    ``cpus`` sets the thread pools of the process (and TensorFlow's), ``limit`` bounds it, ``required`` marks the run as one the strategy cannot do without. The
+    result is ``answered`` with the candidates (every transcript Tiberius wrote; none is an answer when it annotated the sequence and found no gene) or ``failed`` with
+    the reason: the time limit, a non-zero exit, a clamped chunk length, a sequence it skipped, a log or a GFF3 FunSuite cannot account for. Nothing is downloaded: a
+    missing environment or weight file is a failed run naming ``funsuite setup --tools tiberius``.
+    """
+    label, method = TIBERIUS_TOOL, tiberius_method()
+    raw = raw_directory(output_dir, TOOL)
+    python = tiberius_env_python()
+    argv: list[str] = []
+    parameters: dict[str, Any] = {}
+    identity: dict[str, Any] = {"model_name": TIBERIUS_MODEL}
+    elapsed: float | None = None
+    try:
+        if python is None or not python.is_file():
+            raise PredictorError(
+                f"The Tiberius helper environment is not usable ({python if python else TIBERIUS_ENV_VAR} is missing): {HELPER_ENV_HINT}."
+                f"{unset_variable_note(TIBERIUS_ENV_VAR)}"
+            )
+        try:
+            model_arguments = tiberius_model_arguments()
+            config = read_model_config()
+        except RuntimeError as exc:
+            raise PredictorError(str(exc)) from exc
+        expected = int(config["default_seq_len"])
+        weights = weights_path()
+        weights_sha = sha256_of(weights)
+        identity["model_sha256"] = weights_sha
+        if weights_sha != TIBERIUS_MODEL_FILES[TIBERIUS_WEIGHTS_FILE][1]:
+            raise PredictorError(
+                f"The Tiberius weights {weights} have sha256 {weights_sha[:12]}..., not the pinned {TIBERIUS_MODEL_FILES[TIBERIUS_WEIGHTS_FILE][1][:12]}...: "
+                f"{SETUP_HINT}{asset_root_hint(TOOL)}"
+            )
+        found_version = distribution_version(python, "tiberius")
+        identity["version"] = found_version
+        if found_version != TIBERIUS_VERSION:
+            raise PredictorError(f"Tiberius {found_version or '(not installed)'} is in the helper environment, but {TIBERIUS_VERSION} is pinned: {HELPER_ENV_HINT}.")
+
+        clear_previous_run(output_dir, TOOL)
+        genome = write_guarded_sequence(guard, output_dir, compressed=True)  # gzip: Tiberius never clamps seq_len for it
+        raw.mkdir(parents=True, exist_ok=True)
+        tmp = raw / RAW_TMP
+        tmp.mkdir()
+        argv = tiberius_python_command(python, genome, raw, model_arguments)
+        try:
+            elapsed = run_predictor_process(
+                argv,
+                limit=limit,
+                env=predictor_environment(
+                    python.parent,
+                    cpus,
+                    {"TMPDIR": str(tmp), "TF_NUM_INTRAOP_THREADS": str(cpus), "TF_NUM_INTEROP_THREADS": str(cpus)},
+                ),
+                cwd=raw,
+                console=raw / CONSOLE_FILE,
+            )
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)  # Tiberius' extracted copy of the genome and whatever its libraries cached there
+
+        # Tiberius writes its log beside its first output file, named after it: raw/tiberius.log
+        if not (raw / RAW_LOG).is_file():
+            raise PredictorError(f"Tiberius wrote no log ({raw / RAW_LOG}): its output cannot be accounted for")
+        log = parse_tiberius_log((raw / RAW_LOG).read_text(encoding="utf-8", errors="replace"))
+        console = (raw / CONSOLE_FILE).read_text(encoding="utf-8", errors="replace")
+        problems = chunk_length_problems(log, console, expected)
+        clamped = CLAMP_MESSAGE in console or log.clamped_chunk_length is not None
+        parameters = {
+            "chunk_length": log.chunk_length,
+            "maximal_chunk_length": log.maximal_chunk_length,
+            "default_seq_len": expected,
+            "clamped": clamped,
+            "group_chunk_lengths": list(log.group_chunk_lengths),
+            "batch_size": log.batch_size,
+            "minimum_sequence_length": log.minimum_sequence_length,
+            "softmasking": log.softmasking,
+            "hmm_parallel_factor": log.hmm_parallel_factor,
+            "input_format": "fasta.gz",
+            "input_length_bp": guard.length,
+            "input_sha256": sha256_of(genome),
+            "annotated_sequences": log.annotated_sequences,
+            "genes_predicted": log.genes_predicted,
+            "genes_after_postprocessing": log.genes_after_postprocessing,
+            "peak_memory_gib": log.peak_memory_gib,
+        }
+        if problems:
+            raise PredictorError("; ".join(problems))
+        if log.annotated_sequences != 1 or (log.annotated_nt is not None and log.annotated_nt != guard.length):
+            raise PredictorError(
+                f"Tiberius annotated {log.annotated_sequences} sequence(s) ({log.annotated_nt} nt) of the one input sequence of {guard.length:,} bp: it skips a "
+                f"sequence under its minimum size of {log.minimum_sequence_length or MIN_SEQUENCE_BP:,} bp ('--min_genome_seqlen'), so this input was not predicted on"
+            )
+
+        if not (raw / RAW_GFF3).is_file():
+            raise PredictorError(f"Tiberius wrote no GFF3 ({raw / RAW_GFF3}) although its log says it annotated the sequence")
+        normalised = candidates_directory(output_dir) / f"{TOOL}.gff3"
+        result_gff = normalise_gff3(raw / RAW_GFF3, normalised, tool=TIBERIUS_TOOL)
+        models = read_gff3_gene_models(normalised)
+        proteins = read_fasta(raw / RAW_PROTEINS, key=_transcript_key) if (raw / RAW_PROTEINS).is_file() else {}
+        candidates = candidates_from_models(
+            models,
+            tool=TOOL,
+            method=method,
+            seqid=guard.record_id or "",
+            length=guard.length or 0,
+            source=normalised,
+            scores=result_gff.scores,
+            proteins=proteins,
+        )
+        genes = gene_line_count(models)
+        if (log.genes_after_postprocessing, log.genes_after_postprocessing) != (genes, len(candidates)):
+            raise PredictorError(
+                f"Tiberius' log reports {log.genes_after_postprocessing} genes after postprocessing, but its GFF3 holds {genes} genes with {len(candidates)} transcripts: "
+                f"the output cannot be accounted for"
+            )
+        parameters.update(
+            {
+                "transcripts": len(candidates),
+                "genes": genes,
+                "normalisation": {
+                    "method": "funsuite-heuristic:gene-prediction-gff3-normalise",
+                    "renamed_attributes": result_gff.renamed_attributes,
+                    "cds_lines_given_a_transcript_id": result_gff.shared_cds_ids,
+                },
+            }
+        )
+        run = GenePredictorRun(
+            tool=TOOL,
+            label=label,
+            role="predictor",
+            state="answered",
+            required=required,
+            method=method,
+            version=found_version,
+            commit=TIBERIUS_COMMIT,
+            model_name=TIBERIUS_MODEL,
+            model_sha256=weights_sha,
+            argv=argv,
+            parameters=parameters,
+            genes_called=genes,
+            wall_time_s=round(elapsed, 3),
+            raw_dir=f"raw/{TOOL}",
+            note=f"{genes} gene model(s) proposed; chunk length {log.chunk_length}, batch size {log.batch_size}, not clamped",
+        )
+        files = {
+            "sequence": genome,
+            "raw_gff3": raw / RAW_GFF3,
+            "raw_gtf": raw / RAW_GTF,
+            "raw_proteins": raw / RAW_PROTEINS,
+            "raw_coding": raw / RAW_CODING,
+            "raw_log": raw / RAW_LOG,
+            "console": raw / CONSOLE_FILE,
+            "normalised_gff3": normalised,
+        }
+        files = {role: path for role, path in files.items() if path.is_file()}
+        files.update(write_outputs(output_dir, run, candidates))
+        return PredictorResult(run=run, candidates=tuple(candidates), transcripts=len(candidates), genes=genes, files=files)
+    except (PredictorError, CandidateError) as exc:
+        run = failed_run(
+            tool=TOOL,
+            label=label,
+            required=required,
+            reason=str(exc),
+            version=identity.get("version"),
+            commit=TIBERIUS_COMMIT,
+            method=method,
+            model_name=identity["model_name"],
+            model_sha256=identity.get("model_sha256"),
+            argv=argv,
+            parameters=parameters,
+            wall_time_s=elapsed,
+            raw_dir=f"raw/{TOOL}" if raw.exists() else None,
+        )
+        write_run_record(run, output_dir, candidates=0)
+        return PredictorResult(run=run)

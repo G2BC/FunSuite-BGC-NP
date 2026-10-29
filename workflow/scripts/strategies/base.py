@@ -109,6 +109,28 @@ class BgcAnnotateStrategy(ABC):
         pass
 
 
+class GenePredictionStrategy(ABC):
+    """Strategy interface for Step 0, Gene Prediction, selected by ``gene_prediction.strategy`` (T549, T552)."""
+
+    name: str
+
+    @abstractmethod
+    def predict(
+        self,
+        input_path: Path,
+        output_dir: Path,
+        config: dict[str, Any] | None = None,
+        log_file: Path | None = None,
+        threads: int | None = None,
+    ) -> Path:
+        """Predict the genes of the one sequence of ``input_path`` (a sample folder with one GenBank or FASTA file, or that file) into
+        ``output_dir`` and return the primary output (the candidates table until the intact-model gate, T551, exists).
+
+        ``config`` carries ``timeout_min`` (``timeouts.gene_prediction``) and, when set, ``max_sequence_bp``; ``threads`` is the rule's CPU
+        allocation, forwarded as ``--cpus`` (``None``: every available CPU)."""
+        pass
+
+
 class StructurePredictionStrategy(ABC):
     """Strategy interface for Chemical Structure."""
 
