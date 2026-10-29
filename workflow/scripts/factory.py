@@ -28,6 +28,7 @@ try:
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        GenemlAdapter,
         KofamscanAdapter,
         ContpAdapter,
         HitecAdapter,
@@ -42,6 +43,7 @@ try:
         SmipsAdapter,
         StarfishAdapter,
         TcdbAdapter,
+        TiberiusAdapter,
         ToolAdapter,
     )
     from .strategies import (
@@ -53,10 +55,13 @@ try:
         EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
+        GenePredictionStrategy,
+        GenemlGenePredictionStrategy,
         MasprStructureStrategy,
         MiningStrategy,
         RaichuStructureStrategy,
         StructurePredictionStrategy,
+        TiberiusGenePredictionStrategy,
     )
 except (ImportError, ValueError):
     from adapters import (
@@ -75,6 +80,7 @@ except (ImportError, ValueError):
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        GenemlAdapter,
         KofamscanAdapter,
         ContpAdapter,
         HitecAdapter,
@@ -89,6 +95,7 @@ except (ImportError, ValueError):
         SmipsAdapter,
         StarfishAdapter,
         TcdbAdapter,
+        TiberiusAdapter,
         ToolAdapter,
     )
     from strategies import (
@@ -100,10 +107,13 @@ except (ImportError, ValueError):
         EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
+        GenePredictionStrategy,
+        GenemlGenePredictionStrategy,
         MasprStructureStrategy,
         MiningStrategy,
         RaichuStructureStrategy,
         StructurePredictionStrategy,
+        TiberiusGenePredictionStrategy,
     )
 
 logger = logging.getLogger(__name__)
@@ -148,6 +158,10 @@ class ToolAdapterFactory:
         "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,
+        # geneML (T549, Step 0 · Gene Prediction): `funsuite geneml`, upstream's `geneml` command as its own process in the funsuite-geneml helper
+        # env on the one sequence the Step 0 guard accepts (no network: the model is a file of the wheel). Standalone: no rule runs it until
+        # T552; `funsuite gene-prediction --strategy geneml` (the "geneml" gene-prediction strategy below) runs the same predictor.
+        "geneml": GenemlAdapter,
         "icsbgc": IcsBgcAdapter,
         # MASPR (T37, T190): `funsuite maspr`, upstream's predictor (maspr_server.py's route
         # function) called by a batch driver in the funsuite-maspr helper env, one query per gene,
@@ -210,6 +224,10 @@ class ToolAdapterFactory:
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
+        # Tiberius (T550, Step 0 · Gene Prediction): `funsuite tiberius`, `python -m tiberius.main` as its own process in the funsuite-tiberius helper env with the
+        # local weights (never --model_cfg), on the one sequence the Step 0 guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
+        # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
+        "tiberius": TiberiusAdapter,
     }
 
     @classmethod
@@ -267,6 +285,14 @@ class StrategyFactory:
         "ensemble": EnsembleAnnotationStrategy,
     }
 
+    # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The single-predictor strategies exist
+    # for tests and comparison (geneml here, tiberius with T550); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
+    # in the config with T552.
+    _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
+        "geneml": GenemlGenePredictionStrategy,
+        "tiberius": TiberiusGenePredictionStrategy,
+    }
+
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {
         "ensemble": EnsembleStructureStrategy,
         "raichu": RaichuStructureStrategy,
@@ -306,6 +332,11 @@ class StrategyFactory:
         return sorted(cls._annotate_strategies)
 
     @classmethod
+    def list_gene_prediction_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``gene_prediction.strategy``."""
+        return sorted(cls._gene_prediction_strategies)
+
+    @classmethod
     def list_classification_strategies(cls) -> list[str]:
         """Return sorted valid values for ``chemical_classification.method``."""
         return sorted(cls._classification_strategies)
@@ -322,6 +353,10 @@ class StrategyFactory:
     @classmethod
     def get_annotate_strategy(cls, name: str = "ensemble") -> BgcAnnotateStrategy:
         return cls._lookup(cls._annotate_strategies, name, "BGC Annotate", "bgc_annotate.strategy")()
+
+    @classmethod
+    def get_gene_prediction_strategy(cls, name: str = "geneml") -> GenePredictionStrategy:
+        return cls._lookup(cls._gene_prediction_strategies, name, "gene prediction", "gene_prediction.strategy")()
 
     @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:

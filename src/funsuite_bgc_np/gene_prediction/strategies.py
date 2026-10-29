@@ -1,0 +1,59 @@
+"""Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, and the single-predictor strategies.
+
+A strategy is selected by name (``funsuite gene-prediction --strategy``, later ``gene_prediction.strategy``). The **single-predictor**
+strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``); the
+default ``combined`` (T559) runs the predictors one after the other and combines them. :data:`PREDICTOR_RUNNERS` maps a predictor's id to its
+runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
+
+Until the intact-model gate (T551) exists a strategy ends with the candidates of its predictors: no GenBank and no ``gene_prediction.json``
+are written, and ``funsuite gene-prediction`` says so.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from ..reporting import TimeLimit
+from .geneml import run_geneml
+from .input_guard import GuardResult
+from .runner import PredictorResult
+from .tiberius import run_tiberius
+
+#: A predictor's runner: ``run_<tool>(guard, output_dir, *, cpus, limit, required) -> PredictorResult``.
+PredictorRunner = Callable[..., PredictorResult]
+
+#: The runners of the predictors wrapped so far, by the predictor's id (which is also the name of its single-predictor strategy).
+PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
+    "geneml": run_geneml,
+    "tiberius": run_tiberius,
+}
+
+
+#: The name a person reads for each predictor (the run record's ``label``).
+PREDICTOR_LABELS: dict[str, str] = {
+    "geneml": "geneML",
+    "tiberius": "Tiberius",
+}
+
+
+def runnable_strategies() -> tuple[str, ...]:
+    """The strategies that can run now: the single-predictor strategies of the wrapped predictors, in the order they were built."""
+    return tuple(PREDICTOR_RUNNERS)
+
+
+def run_single_predictor_strategy(
+    name: str, guard: GuardResult, output_dir: Path, *, cpus: int, limit: TimeLimit
+) -> PredictorResult:
+    """Run the single-predictor strategy ``name`` (a predictor's id) on an accepted input and return its result.
+
+    The predictor is the one required tool of the strategy: when it fails the step fails (``step_status.gene_prediction_status``), so the
+    run record says ``required``. An unknown name is a ``ValueError`` naming the strategies that can run.
+    """
+    try:
+        runner = PREDICTOR_RUNNERS[name]
+    except KeyError:
+        raise ValueError(
+            f"The gene-prediction strategy {name!r} has no runner yet. Strategies that can run: {', '.join(runnable_strategies())}"
+        ) from None
+    return runner(guard, output_dir, cpus=cpus, limit=limit, required=True)

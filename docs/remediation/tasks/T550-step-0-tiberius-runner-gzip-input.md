@@ -1,6 +1,6 @@
 # T550 · Tiberius runner and `funsuite tiberius` (gzip input; fail on the seq_len clamp)
 
-**Status:** todo
+**Status:** done (branch `t550-step0-tiberius-runner`, stacked on `t549-step0-geneml-runner`, this commit; verified: unit tests of the runner against a stand-in, 6 integration tests of the real Tiberius v2.0.9 (60 kb fragment, a plain 50 kb file that is clamped and its gzip copy that is not, a poly-A input, an 800 bp input, rerun and 1 vs 4 CPUs byte-identical, no network) and the regression golden, ruff 0 findings, the full unit tier, snakefmt, `snakemake -n`; not verified: T554's fixtures (they do not exist yet), a sequence of 100,080 bp or more, a GPU host (the batch size is then computed, not 16), Linux)
 
 **Feature:** Step 0 · Gene Prediction · lane Predictors, position 3
 
@@ -69,4 +69,24 @@ Commit: `feat(gene-prediction): Tiberius runner on gzip input with a clamp guard
 
 ## Outcome
 
-*Written by the session that runs this card.*
+Stacked on T549 (`t549-step0-geneml-runner`, 95d6a4ea): the runner follows the shape it set (`runner.py`, `candidates.py`, `strategies.py`).
+
+- **Runner** (`tiberius.py`, `run_tiberius`): `python -I -m tiberius.main --genome input/<id>.fa.gz` + `tiberius_model_arguments()` (`--model <root>/fungi --seq_len 100080 --no_softmasking`, never
+  `--model_cfg`) + `--out raw/tiberius/tiberius.gff3 tiberius.gtf --protseq ... --codingseq ...`; flags read from `--help` and `main.py` at v2.0.9. Weights sha256 and the installed version are checked at run time.
+  Provenance `upstream:tiberius@2.0.9`, the tag's commit, model `fungi`, the weights' sha256, the batch size and chunk length from Tiberius' log.
+- **Proof of the clamp, with a run** (2026-10-29, a 50 kb slice of Af293 chromosome 1): the plain `.fa` makes Tiberius say `clamping seq_len to 49986 ... (issue #115)` and log `maximal chunk length: 49986`; the gzip copy of the
+  same sequence logs 100,080 and no clamp. On this slice the two outputs were byte-identical (13 genes), so the clamp did not change these genes; the benchmark's difference (1 of 38 transcripts for one Starship) is not reproduced here.
+  The guard (`chunk_length_problems`) fails the run on the console message, the log's `clamped` line, or a chunk length that is not `default_seq_len` read from the pinned `model_cfg/fungi.yaml`. The group chunk length that
+  `annotate_genome` chooses for a short sequence (5,004 for 3,000 bp) is recorded and is not the clamp.
+- **Beyond the card:** (a) a sequence under Tiberius' 1,000 bp minimum is skipped with exit 0 and no GFF3 (`annotated sequences: 0`): the run fails instead of reporting "no gene"; (b) as for geneML, the `CDS` lines of a
+  transcript get one `ID` in the normalised copy; (c) the gzip header carries no timestamp or name, so the bytes repeat; (d) `TMPDIR` is `raw/tiberius/tmp`, removed after the run; (e) `--cpus` sets `OMP_NUM_THREADS` and TensorFlow's
+  `TF_NUM_INTRAOP_THREADS` / `TF_NUM_INTEROP_THREADS` (Tiberius has no thread option): 1 thread 12.7 s, 4 threads 8.6 s on 50 kb; (f) the run records a `note` (geneML's too, a change of T549's code) that
+  the CLI prints; (g) `timeouts.tiberius` (1440 min) joins `timeouts.gene_prediction` and `timeouts.geneml`.
+- **Three paths:** `funsuite tiberius`, `workflow/scripts/adapters/tiberius.py` (`ToolAdapterFactory`), strategy `tiberius` (`StrategyFactory.get_gene_prediction_strategy`); `funsuite gene-prediction --strategy tiberius` runs it and stops at the candidates
+  (the gate is T551's).
+- **Determinism (decision 17), real Tiberius on the 60 kb fragment:** a rerun, 1 CPU and 4 CPUs give byte-identical GFF3, GTF, protein and coding files and the same normalised copy and table (and 1 thread, 4 threads and no
+  variable gave identical files on the 50 kb slice).
+- **Real-data check:** the CDS of each of the 14 candidates (14 genes in 14 transcripts, 10 s) translates to Tiberius' own protein; the poly-A input gives a header-only GFF3 and an answer with no candidate; the 6 kb synthetic fixture
+  runs with the network denied by the operating system.
+- **Regression:** `tests/test_gene_prediction_regression.py` now holds a golden for Tiberius (T554's fixtures do not exist); it detects a change, it does not measure accuracy.
+- The Step 0 policy version is unchanged.
