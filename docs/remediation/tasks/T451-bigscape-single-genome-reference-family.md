@@ -51,7 +51,7 @@ runs BiG-SCAPE with MIBiG references and reports a `reference_family` at cutoff 
    switches it off: without references a single genome would report neither, which is `--skip-bigscape`.
 3. **How the code knows it is one genome:** `genomes` is how many genomes the staged candidates come from, a parameter of `run_and_integrate_bigscape`
    (default 1: a consolidation reads one assembly), recorded as `metadata.bigscape.genomes`; `gcf_id` is written only from `bigscape.GCF_MIN_GENOMES` (2) on
-   (`gcf_reported`, `gcf_reason`). Nothing builds a two-genome run today, so the cohort half is a tested code path with no caller (T472).
+   (`gcf_reported`, `gcf_reason`). Nothing builds a two-genome run today, so the cohort half is a tested code path with no caller (T472, dropped by the user on 2026-10-29).
 4. **`reference_family`** (one per consolidated BGC, additive): the MIBiG entries in the BiG-SCAPE family of any of the BGC's tool predictions, each with BiG-SCAPE's
    own pair distance (`null` when in the family through another record), family id, and the records/tools it came through; `method: upstream:big-scape@2.0.3`;
    `null` when none. Held once on the BGC and stripped from `tool_predictions[].metadata`. `metadata.bigscape.edges` keeps the pairs without a MIBiG end.
@@ -94,7 +94,7 @@ families of candidates only, the same locus seen by two tools.
 
 **Gates (the tree merged with `origin/main` `656823e2`).** `python -m pytest -m "not integration" -q`: 6285 passed, 115 deselected, 0 failed (5 min); `ruff check src workflow tests`: 0; `uvx snakefmt==2.0.3 --check workflow Snakefile`: unchanged; `snakemake -n --configfile .tests/integration/config/config.yaml`: ok; `npm --prefix web test`: 1859 tests, 1841 pass, 0 fail, 18 skipped; `npm --prefix web run build`: green. New tests: 15 for the MIBiG set (install, pins, link, refusals), 4 for the run and the reference-family reading, 1 per consumer changed (consolidation, setup, pipeline runner card and parameters, BGC Annotate), the T451 block of `frontendGuidelines.test.mjs` (one reader, wiring, 8 mutants) and 7 render tests over the real single-genome record (`bigscapeReference.records.json`).
 
-**Found and not done (card T472).** (1) A cohort run: no command builds a BiG-SCAPE run over more than one genome, so `gcf_id` has no producer; the user chooses what a cohort is.
+**Found and not done (card T472, dropped by the user on 2026-10-29: cross-genome families are not needed).** (1) A cohort run: no command builds a BiG-SCAPE run over more than one genome, so `gcf_id` has no producer; the user chooses what a cohort is.
 (2) The MIBiG scan is repeated per sample (about 14 minutes): a seeded BiG-SCAPE database could share it; to be measured. (3) A non-antiSMASH candidate meets only
 `Categoryless` entries; `--mix` or `--classify class` to be measured. (4) The TSV, GFF3 and GenBank exports do not carry `reference_family` (`gcf_id` was a column and a GenBank
 qualifier there); the BGC page has no tab for it (the network page and the Explorer show it).
