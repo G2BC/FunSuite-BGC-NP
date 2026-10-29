@@ -386,6 +386,13 @@ class ReferenceHomology(Annotator):
             f"{summary['genes_with_experimental_hit']} with an experimental reference, {summary['genes_with_e1_candidate']} "
             f"with an E1 candidate ({summary['genes_with_e1_withheld']} more with an E1 hit withheld: experiments that are not of an activity)"
         )
+        entry = self._entry_summary
+        if entry and entry.get("derived"):
+            floor = entry["floor"]
+            context.log(
+                f"{ANNOTATOR}: {entry['rows']} mibig_entry_similarity row(s) for {entry['bgcs_with_a_row']} BGC(s); {floor['rows_left_out']} more "
+                f"left out because fewer than {floor['mibig_entry_min_matched_genes']} genes of the BGC are matched one to one to the entry's genes"
+            )
         return replace(description, summary=summary)
 
 

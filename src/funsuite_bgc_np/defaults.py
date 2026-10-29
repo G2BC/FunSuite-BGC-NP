@@ -128,8 +128,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # T484 (annotation pack of 2026-10-28, comparison row B24): whether a DNA-binding family whose list entries are all
         # InterPro homologous superfamilies counts as a DNA-binding domain by itself (True, today's behaviour, decision 42 kept all
         # fourteen superfamilies as they are). False: such a family counts only beside another DNA-binding family of the list; on
-        # its own it is held back to a conditional family (E4, no `tf` call). The PI decides, so the switch stays at True. It changes
-        # the transcription_factors rows, so it is in that annotator's cache key.
+        # its own it is held back to a conditional family (E4, no `tf` call). The user decided on 2026-10-29 (board decision 61, card
+        # T523, option A, against the orchestrator's recommendation) that it stays True; no behaviour changed. It changes the
+        # transcription_factors rows, so it is in that annotator's cache key.
         "tf_superfamily_only_counts_as_dbd": True,
         "integrity_min_model_coverage": 0.70,
         "ref_hit_e1_min_identity": 0.50,
@@ -138,8 +139,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "tcdb_family_min_identity": 0.25,
         "tcdb_family_min_q_coverage": 0.60,
         # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC
-        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, T282 calibrates it. It is a threshold of
-        # the rows, so a cached tcdb tree searches again (the cache key holds the thresholds).
+        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, which the user decided on 2026-10-29
+        # (board decision 61, card T523, option A) to keep as PROVISIONAL until T282 calibrates it. It is a threshold of the rows, so a
+        # cached tcdb tree searches again (the cache key holds the thresholds).
         "tcdb_family_min_t_coverage": 0.40,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
@@ -232,6 +234,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # BGC, what T479 uses for KnownClusterBlast hits) or `core` (the genes of the core extent of T443 part b, the one-to-one
         # similarity unchanged); the principal investigator's choice, card T503.
         "mibig_entry_min_identity": 0.30,
+        # T523 (board decision 61, the user's answer of 2026-10-29 on T480, option B): a `mibig_entry_similarity` row is kept only when at
+        # least this many genes of the BGC are matched one to one to the entry's genes (the size of the maximum bipartite matching); an
+        # entry with fewer is left out and counted in the annotator's summary. A row of one matched gene can never be eligible under
+        # T479's rule (a reference of at least `mibig_label_min_ref_genes` genes and `mibig_label_min_similarity_one_to_one` of them
+        # matched), so the floor changes no chosen analogue; on Af293 it drops the 1,588 one-gene rows of the 1,980 rows T480 gave (392
+        # are left; the report 20.6 -> 15.7 MB).
+        "mibig_entry_min_matched_genes": 2,
         "mibig_entry_min_query_coverage": 0.25,
         "mibig_entry_query_coverage_basis": "envelope",
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that

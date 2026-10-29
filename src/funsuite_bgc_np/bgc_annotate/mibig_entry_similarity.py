@@ -18,6 +18,14 @@ that a maximum one-to-one matching of the pairs covers (:func:`~funsuite_bgc_np.
 whole percent as KnownClusterBlast truncates it, over the entry's gene count: the entry's proteins in the pinned content manifest
 (``resources/refhits/mibig_5.0rc1_fungi.tsv``, the set ``funsuite setup`` builds and refuses to differ from).
 
+**The floor on matched genes** (T523, board decision 61, the user's answer of 2026-10-29 on T480, option B). An entry is kept as a row
+only when the maximum one-to-one matching pairs at least ``mibig_entry_min_matched_genes`` (2) genes of the BGC with genes of the
+entry; the others are left out and counted (:func:`entry_rows_with_left_out`, the summary's ``floor``). A row of one matched gene can
+never be eligible (T479: a reference of at least 3 genes with at least half of them matched is at least 2 genes), so the floor changes
+no label and no chosen analogue (nor its alternatives); it removes the rows that were one hit to an entry of any size (1,588 of the
+1,980 Af293 gave) and so lowers the number of rows the analogue judged and, for a BGC whose only entries were one-gene ones, turns its
+``known_cluster`` from ``weak_similarity`` to ``null`` (18 of Af293's 53).
+
 **Eligibility.** T479's rule with T479's numbers (``consolidation.mibig_label.label_decision``): a reference of at least
 ``mibig_label_min_ref_genes`` genes, a core gene of the BGC among the paired genes, the paired genes at least
 ``mibig_label_min_query_coverage`` of the BGC's genes, and a one-to-one similarity of at least ``mibig_label_min_similarity_one_to_one``,
@@ -28,7 +36,7 @@ RiPP adaptation of T479 needs the entry's biosynthetic class, which neither the 
 it is not applied (the rows say so, ``entry_class`` ``null``), and a RiPP entry whose precursor is not paired is
 ``core_gene_not_hit`` (card T510).
 
-**Rows.** One ``mibig_entry_similarity`` BGC row per (BGC, entry) with at least one pair, hinted E4 like ``mibig_hit``: similarity,
+**Rows.** One ``mibig_entry_similarity`` BGC row per (BGC, entry) with at least ``mibig_entry_min_matched_genes`` matched genes, hinted E4 like ``mibig_hit``: similarity,
 never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:diamond@<version>``); the grouping, the matching
 and the label are FunSuite rules.
 
@@ -119,6 +127,8 @@ class EntryRule:
     min_query_coverage: float
     coverage_basis: str
     label: LabelRule
+    #: ``mibig_entry_min_matched_genes``: the genes of the BGC the one-to-one matching must pair for an entry to be a row.
+    min_matched_genes: int
 
     @classmethod
     def from_defaults(cls) -> EntryRule:
@@ -128,11 +138,15 @@ class EntryRule:
             raise ValueError(
                 f"TOOL_DEFAULTS['bgc_annotate']['mibig_entry_query_coverage_basis'] is {basis!r}: one of {', '.join(COVERAGE_BASES)}"
             )
+        minimum = section["mibig_entry_min_matched_genes"]
+        if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 1:
+            raise ValueError(f"TOOL_DEFAULTS['bgc_annotate']['mibig_entry_min_matched_genes'] is {minimum!r}: a whole number of at least 1")
         return cls(
             min_identity=float(section["mibig_entry_min_identity"]),
             min_query_coverage=float(section["mibig_entry_min_query_coverage"]),
             coverage_basis=basis,
             label=LabelRule.from_defaults(),
+            min_matched_genes=minimum,
         )
 
     def as_record(self) -> dict[str, Any]:
@@ -142,6 +156,7 @@ class EntryRule:
             "eligibility_method": ELIGIBILITY_METHOD,
             "mibig_entry_min_identity": self.min_identity,
             "mibig_entry_min_query_coverage": self.min_query_coverage,
+            "mibig_entry_min_matched_genes": self.min_matched_genes,
             "mibig_entry_query_coverage_basis": self.coverage_basis,
             "query_coverage_basis_means": COVERAGE_BASES[self.coverage_basis],
             "label_rule": self.label.as_record(),
@@ -287,13 +302,31 @@ def entry_rows(
     rule: EntryRule,
 ) -> list[dict[str, Any]]:
     """The ``mibig_entry_similarity`` rows of one BGC (the fields of ``annotator.ROW_FIELDS``), best first: one-to-one similarity
-    (descending), then the larger reference, then the accession; ``rank`` is the place in that order."""
+    (descending), then the larger reference, then the accession; ``rank`` is the place in that order. An entry whose one-to-one
+    matching pairs fewer than ``min_matched_genes`` genes of the BGC is no row (:func:`entry_rows_with_left_out` says which)."""
+    return entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule)[0]
+
+
+def entry_rows_with_left_out(
+    bgc: BgcInput,
+    tag_to_key: Mapping[str, str],
+    rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
+    counts: Mapping[str, int],
+    rule: EntryRule,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``(rows, left out)`` of one BGC: the rows of :func:`entry_rows` and, for each entry the floor ``min_matched_genes`` left out
+    (T523), ``{"entry", "matched_genes", "ref_genes_total"}``, by accession."""
     by_entry = entry_pairs(bgc.locus_tags, tag_to_key, rows_by_key, rule)
     evidence_class = next(e.evidence_class for e in vocabulary().feature_types[FEATURE_TYPE].emitters if e.annotator == ANNOTATOR)
     judged: list[tuple[Any, ...]] = []
+    left_out: list[dict[str, Any]] = []
     for entry, pairs in by_entry.items():
         metrics, decision, matched = _judge(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule)
+        if len(matched) < rule.min_matched_genes:
+            left_out.append({"entry": entry, "matched_genes": len(matched), "ref_genes_total": metrics["ref_genes_total"]})
+            continue
         judged.append((entry, pairs, metrics, decision, matched))
+    left_out.sort(key=lambda item: item["entry"])
     judged.sort(
         key=lambda item: (
             -(item[2]["similarity_one_to_one"] if item[2]["similarity_one_to_one"] is not None else -1),
@@ -367,7 +400,7 @@ def entry_rows(
                 "qualifiers": qualifiers,
             }
         )
-    return rows
+    return rows, left_out
 
 
 def derive_rows(
@@ -377,15 +410,21 @@ def derive_rows(
     counts: Mapping[str, int],
     rule: EntryRule,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
-    """The rows of every BGC by ``bgc_id`` (``[]``: searched, no pair) and the summary of what they found."""
+    """The rows of every BGC by ``bgc_id`` (``[]``: searched, no row) and the summary of what they found and of what the floor on
+    matched genes (``min_matched_genes``, T523) left out."""
     tag_to_key = {tag: key for key, protein in proteins.items() for tag in protein.locus_tags}
     out: dict[str, list[dict[str, Any]]] = {}
     status = {"true": 0, "borderline": 0, "false": 0, "not_assessable": 0}
     entries: set[str] = set()
+    entries_left_out: set[str] = set()
+    left_out_by_bgc: dict[str, int] = {}
     unknown_size: set[str] = set()
     for bgc in bgcs:
-        rows = entry_rows(bgc, tag_to_key, rows_by_key, counts, rule)
+        rows, left_out = entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule)
         out[bgc.bgc_id] = rows
+        if left_out:
+            left_out_by_bgc[bgc.bgc_id] = len(left_out)
+            entries_left_out.update(item["entry"] for item in left_out)
         for row in rows:
             q = row["qualifiers"]
             entries.add(q["mibig_accession"])
@@ -403,7 +442,21 @@ def derive_rows(
         "bgcs": len(bgcs),
         "bgcs_with_a_row": sum(1 for rows in out.values() if rows),
         "rows": sum(len(rows) for rows in out.values()),
-        "entries_with_a_pair": len(entries),
+        "entries_with_a_row": len(entries),
+        "entries_with_a_pair": len(entries | entries_left_out),
+        "floor": {
+            "mibig_entry_min_matched_genes": rule.min_matched_genes,
+            "rows_left_out": sum(left_out_by_bgc.values()),
+            "rows_before_floor": sum(len(rows) for rows in out.values()) + sum(left_out_by_bgc.values()),
+            "entries_left_out": len(entries_left_out - entries),
+            "bgcs_with_rows_left_out": len(left_out_by_bgc),
+            "rows_left_out_by_bgc": dict(sorted(left_out_by_bgc.items())),
+            "note": (
+                "A (BGC, entry) pair is a row only when the one-to-one matching pairs at least mibig_entry_min_matched_genes genes of "
+                "the BGC with genes of the entry (board decision 61, T523). The entries it leaves out are counted here; a row of one "
+                "matched gene could never be eligible under T479's rule, so no analogue depends on them."
+            ),
+        },
         "rows_by_eligibility": status,
         "entries_without_a_recorded_size": sorted(unknown_size),
         "entry_class": ENTRY_CLASS_NOTE,

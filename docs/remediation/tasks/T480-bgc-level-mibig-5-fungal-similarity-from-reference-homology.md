@@ -1,6 +1,6 @@
 # T480 · BGC-level similarity to MIBiG 5.0rc1 fungal entries from the rows `reference_homology` already writes
 
-**Status:** done (t480-bgc-mibig5-fungal-similarity, this commit, on the local base `round14-t474` c56422fa; `pytest -m "not integration"` 7,185 passed and 1 failed, the known base failure `tests/test_go_hygiene.py::TestReconciliation::test_the_policies_carry_the_go_block_and_the_version` (pins policies 1.14.0, the base is 1.15.0; the orchestrator's c4bdc8d4 fixes it, not touched here), `ruff` 0, web tests 1,864 passed / 0 failed and the build green, the Af293 integration test green on two real trees, BGC Annotate re-run on the cached rows of an Af293 run with `reference_homology` on MIBiG 5.0rc1 and no tool run, the Annotate tab rendered in headless Chrome; unverified: a web job end to end and the Snakemake path (no workflow file changed), `snakemake -n` and `snakefmt` not run for that reason; the query-coverage denominator is card T503's, the RiPP adaptation card T510's)
+**Status:** done (t480-bgc-mibig5-fungal-similarity, this commit, on the local base `round14-t474` c56422fa; `pytest -m "not integration"` 7,185 passed and 1 failed, the known base failure `tests/test_go_hygiene.py::TestReconciliation::test_the_policies_carry_the_go_block_and_the_version` (pins policies 1.14.0, the base is 1.15.0; the orchestrator's c4bdc8d4 fixes it, not touched here), `ruff` 0, web tests 1,864 passed / 0 failed and the build green, the Af293 integration test green on two real trees, BGC Annotate re-run on the cached rows of an Af293 run with `reference_homology` on MIBiG 5.0rc1 and no tool run, the Annotate tab rendered in headless Chrome; unverified: a web job end to end and the Snakemake path (no workflow file changed), `snakemake -n` and `snakefmt` not run for that reason; the query-coverage denominator is card T503's, the RiPP adaptation card T510's; the 1,588 one-gene rows were dropped by the user's answer of 2026-10-29, board decision 61, card T523: a row needs at least 2 matched genes)
 
 **Feature:** BGC Annotate · reconciliation (BGC summary) · annotation pack 2026-10-28, lane MIBiG, position 3
 
@@ -119,3 +119,12 @@ npm --prefix web test && npm --prefix web run build
 funsuite bgc-annotate results/GCF_000002655.1 --annotators antismash_harvest,context_ingest,reference_homology --cpus 4
 FUNSUITE_AF293_RESULTS=results/GCF_000002655.1 python -m pytest -m integration tests/test_mibig_entry_similarity.py -q
 ```
+
+**Decided (the user, 2026-10-29; board decision 61; applied by card T523).** The question this card left (a floor on the matched genes or a
+top-N, "a decision for the user") is answered: **option B**, a `mibig_entry_similarity` row is kept only when at least **2** genes of the BGC
+are matched one to one to the entry's genes (`TOOL_DEFAULTS["bgc_annotate"]["mibig_entry_min_matched_genes"]`, 2). A row of one matched gene
+could never be eligible (T479: a reference of at least 3 genes, at least half matched). Measured on Af293 by T523 (base `294ba217` against the
+branch, both on the cached rows of the T484 tree): 1,980 rows become 392, the 1,588 dropped being exactly the rows of one matched gene, none of
+them eligible; the report goes from 20.6 to 15.7 MB; the chosen `mibig_analogue` (status, analogue and alternatives) of all 53 BGCs is
+unchanged, BGC_044 still reports BGC0003307 at 100 % of 12 genes; the analogue's `judged` counts fall and `known_cluster` goes from
+`weak_similarity` to `null` in 18 BGCs that have no other hit. The annotator's summary counts what the floor left out (`floor`).

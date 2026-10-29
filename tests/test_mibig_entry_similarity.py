@@ -13,6 +13,7 @@ the cache included. The Af293 regression (BGC_044 and BGC0003307) is an integrat
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,13 @@ def fixture_search(monkeypatch: pytest.MonkeyPatch):
     FixtureSearch.calls = []
     monkeypatch.setattr(ReferenceHomology, "search_class", FixtureSearch)
     return FixtureSearch
+
+
+@pytest.fixture
+def one_gene_rows_kept(monkeypatch: pytest.MonkeyPatch):
+    """The floor on matched genes at 1 (T523): the fixture proteins are single genes of their entries, which is what the tests of the
+    runner below read their DIAMOND numbers from; the default floor of 2 is tested in ``TestTheFloorOnMatchedGenes``."""
+    monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
 
 
 def _ref_row(tag: str, reference: str, *, entry: str = ENTRY, identity: float = 0.6, q_coverage: float = 0.9, score: float = 300.0, db: str = "mibig") -> tuple[str, dict[str, Any]]:
@@ -106,6 +114,7 @@ class TestTheRule:
         record = RULE.as_record()
         assert record["label_rule"]["mibig_label_min_ref_genes"] == 3 and record["label_rule"]["mibig_label_min_similarity_one_to_one"] == 0.50
         assert record["method"] == "funsuite-heuristic:mibig-entry-coverage"
+        assert RULE.min_matched_genes == 2 and record["mibig_entry_min_matched_genes"] == 2  # T523, decision 61
 
     def test_the_search_already_enforces_a_higher_coverage_and_the_card_says_so(self):
         limits = mes.search_limits()
@@ -162,14 +171,14 @@ class TestTheSimilarity:
         assert sorted(p["locus_tag"] for p in q["pairs"]) == ["g1", "g4"]  # the floors are inclusive
 
     def test_only_the_mibig_database_and_only_the_genes_of_the_bgc_count(self):
-        rows = _merge(_rows([("g1", "r1")]), _rows([("g2", "r2")], db="swissprot_fungi"), _rows([("g99", "r3")]))
+        rows = _merge(_rows([("g1", "r1"), ("g4", "r4")]), _rows([("g2", "r2")], db="swissprot_fungi"), _rows([("g99", "r3")]))
         q = _one(mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4}, RULE))
-        assert [p["locus_tag"] for p in q["pairs"]] == ["g1"]
+        assert [p["locus_tag"] for p in q["pairs"]] == ["g1", "g4"]
 
     def test_a_bgc_without_a_pair_has_no_row_and_entries_are_ordered_by_similarity(self):
         assert mes.entry_rows(_bgc(), _tag_to_key(), {}, {ENTRY: 4}, RULE) == []
-        rows = _merge(_rows([("g1", "r1")], entry="BGC9000002"), _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")]))
-        out = mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4, "BGC9000002": 2}, RULE)
+        rows = _merge(_rows([("g1", "r1"), ("g2", "r2")], entry="BGC9000002"), _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")]))
+        out = mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4, "BGC9000002": 4}, RULE)
         assert [r["feature_id"] for r in out] == [f"mibig:{ENTRY}", "mibig:BGC9000002"]  # 75 % before 50 %
         assert [r["qualifiers"]["rank"] for r in out] == [1, 2]
 
@@ -191,7 +200,7 @@ class TestTheEligibility:
     def test_exactly_the_one_to_one_floor_is_borderline_and_below_it_is_not_eligible(self):
         borderline = self._judge([("g1", "r1"), ("g2", "r2")], 4)
         assert (borderline["similarity_one_to_one"], borderline["label_eligible"], borderline["known_cluster"]) == (50, "borderline", "curated_match")
-        below = self._judge([("g1", "r1")], 4, genes=4)  # 1 of 4 genes of the BGC is paired: the coverage floor is met, the similarity is 25 %
+        below = self._judge([("g1", "r1"), ("g2", "r2")], 8, genes=4)  # 2 of 4 genes of the BGC are paired: the coverage floor is met, the similarity is 25 %
         assert (below["similarity_one_to_one"], below["label_eligible"], below["label_reason"]) == (25, False, "below_one_to_one_floor")
 
     def test_the_query_coverage_floor_reads_the_envelope_by_default(self):
@@ -223,10 +232,125 @@ class TestTheEligibility:
             assert q["known_cluster"] is None  # nothing is inferred
 
     def test_an_entry_the_manifest_does_not_know_is_not_assessable(self):
-        q = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g1", "r1")]), {}, RULE))
+        pairs = _rows([("g1", "r1"), ("g2", "r2")])
+        q = _one(mes.entry_rows(_bgc(), _tag_to_key(), pairs, {}, RULE))
         assert q["ref_genes_total"] is None and q["similarity_one_to_one"] is None and q["label_eligible"] is None
-        row = mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g1", "r1")]), {}, RULE)[0]
+        row = mes.entry_rows(_bgc(), _tag_to_key(), pairs, {}, RULE)[0]
         assert row["score"] is None and row["score_kind"] is None
+
+
+class TestTheFloorOnMatchedGenes:
+    """T523 (board decision 61, the user's answer on T480, option B): an entry is a row only when the one-to-one matching pairs at least
+    ``mibig_entry_min_matched_genes`` (2) genes of the BGC with genes of the entry."""
+
+    def test_the_floor_is_two_by_default_and_a_whole_number_of_at_least_one(self, monkeypatch):
+        assert TOOL_DEFAULTS["bgc_annotate"]["mibig_entry_min_matched_genes"] == 2
+        for bad in (0, -1, 1.5, "2", True, None):
+            monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", bad)
+            with pytest.raises(ValueError, match="whole number of at least 1"):
+                mes.EntryRule.from_defaults()
+
+    def test_one_matched_gene_is_no_row_and_two_are(self):
+        one = _rows([("g1", "r1")])
+        two = _rows([("g1", "r1"), ("g2", "r2")])
+        assert mes.entry_rows(_bgc(), _tag_to_key(), one, {ENTRY: 4}, RULE) == []
+        assert len(mes.entry_rows(_bgc(), _tag_to_key(), two, {ENTRY: 4}, RULE)) == 1
+        rows, left_out = mes.entry_rows_with_left_out(_bgc(), _tag_to_key(), one, {ENTRY: 4}, RULE)
+        assert rows == [] and left_out == [{"entry": ENTRY, "matched_genes": 1, "ref_genes_total": 4}]
+        assert mes.entry_rows_with_left_out(_bgc(), _tag_to_key(), two, {ENTRY: 4}, RULE)[1] == []
+
+    def test_the_floor_reads_the_one_to_one_matching_not_the_number_of_hits(self):
+        """One gene that hits two reference genes is two hits and one matched gene: the matching can pair it only once."""
+        rows = _rows([("g1", "r1"), ("g1", "r2"), ("g1", "r3")])
+        rows_made, left_out = mes.entry_rows_with_left_out(_bgc(), _tag_to_key(), rows, {ENTRY: 4}, RULE)
+        assert rows_made == [] and left_out[0]["matched_genes"] == 1
+        # the same gene's second reference gene is a hit of a second BGC gene: now two genes are matched
+        both = _rows([("g1", "r1"), ("g1", "r2"), ("g2", "r2")])
+        assert _one(mes.entry_rows(_bgc(), _tag_to_key(), both, {ENTRY: 4}, RULE))["ref_genes_matched"] == 2
+
+    def test_the_floor_is_the_rules_and_a_floor_of_one_keeps_every_entry(self):
+        rows = _merge(_rows([("g1", "r1")], entry="BGC9000002"), _rows([("g1", "r1"), ("g2", "r2")]))
+        sizes = {ENTRY: 4, "BGC9000002": 4}
+        assert [r["feature_id"] for r in mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, RULE)] == [f"mibig:{ENTRY}"]
+        every = dataclasses.replace(RULE, min_matched_genes=1)
+        assert [r["feature_id"] for r in mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, every)] == [f"mibig:{ENTRY}", "mibig:BGC9000002"]
+        three = dataclasses.replace(RULE, min_matched_genes=3)
+        assert mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, three) == []
+
+    def test_the_rank_is_the_place_among_the_rows_kept(self):
+        """A one-gene entry of a small reference reads 100 % and would be rank 1 without the floor."""
+        rows = _merge(_rows([("g1", "r1")], entry="BGC9000002"), _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")]))
+        sizes = {ENTRY: 4, "BGC9000002": 1}
+        every = dataclasses.replace(RULE, min_matched_genes=1)
+        assert [r["qualifiers"]["rank"] for r in mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, every)] == [1, 2]
+        kept = mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, RULE)
+        assert [(r["feature_id"], r["qualifiers"]["rank"]) for r in kept] == [(f"mibig:{ENTRY}", 1)]
+
+    def test_a_row_of_one_matched_gene_can_never_be_eligible_so_the_floor_changes_no_label(self):
+        """T479's rule (a reference of at least 3 genes with at least half matched) needs 2 matched genes: for every size of reference and
+        of BGC, an entry with one matched gene is neither ``true`` nor ``borderline``. With the floor at 1 the row is still made, and judged."""
+        every = dataclasses.replace(RULE, min_matched_genes=1)
+        for total in range(1, 61):
+            for genes in (1, 2, 4, 10):
+                q = _one(mes.entry_rows(_bgc(genes), _tag_to_key(genes), _rows([("g1", "r1")]), {ENTRY: total}, every))
+                assert q["ref_genes_matched"] == 1
+                assert q["label_eligible"] is False, (total, genes, q["label_reason"])
+
+    def test_every_row_the_floor_keeps_may_be_eligible_and_none_it_drops_could_have_been(self):
+        every = dataclasses.replace(RULE, min_matched_genes=1)
+        for total in (3, 4, 5, 6, 10, 20):
+            for matched in range(1, total + 1):
+                pairs = [(f"g{i}", f"r{i}") for i in range(1, matched + 1)]
+                kwargs = (_bgc(20), _tag_to_key(20), _rows(pairs), {ENTRY: total})
+                q = _one(mes.entry_rows(*kwargs, every))
+                kept = mes.entry_rows(*kwargs, RULE)
+                assert bool(kept) == (matched >= 2)
+                if q["label_eligible"] in (True, "borderline"):
+                    assert kept, (total, matched)  # the floor never removes a row that may name the BGC
+
+    def test_the_analogue_is_the_same_with_and_without_the_floor(self):
+        """A BGC with one-gene entries (a 1-gene reference at 100 %, a 20-gene one at 5 %) and one real entry: the same analogue, the same
+        alternatives; only the rows judged differ."""
+        pairs = {
+            ENTRY: [("g1", "r1"), ("g2", "r2"), ("g3", "r3")],
+            "BGC9000002": [("g1", "r1")],
+            "BGC9000003": [("g2", "r1")],
+        }
+        rows = _merge(*[_rows(p, entry=entry) for entry, p in pairs.items()])
+        sizes = {ENTRY: 4, "BGC9000002": 1, "BGC9000003": 20}
+        every = dataclasses.replace(RULE, min_matched_genes=1)
+
+        def analogue(rule):
+            made = mes.entry_rows(_bgc(), _tag_to_key(), rows, sizes, rule)
+            evidence = [AnnotationEvidence.create(**row, bgc_id="BGC_001", bgc_ids=["BGC_001"], annotator="reference_homology") for row in made]
+            return mes.choose_analogue(evidence, RAN), len(made)
+
+        with_floor, kept = analogue(RULE)
+        without, all_rows = analogue(every)
+        assert (kept, all_rows) == (1, 3)
+        assert with_floor.analogue == without.analogue and with_floor.alternatives == without.alternatives
+        assert with_floor.status == without.status == "chosen" and with_floor.analogue.accession == ENTRY
+        assert (with_floor.judged["reference_homology"], without.judged["reference_homology"]) == (1, 3)
+
+    def test_the_summary_counts_what_the_floor_left_out_and_in_which_bgc(self):
+        bgcs = [_bgc(bgc_id="BGC_001"), _bgc(bgc_id="BGC_002")]
+        proteins = {key: _Protein((tag,)) for tag, key in _tag_to_key().items()}
+        rows = _merge(_rows([("g1", "r1")], entry="BGC9000002"), _rows([("g1", "r1"), ("g2", "r2")]), _rows([("g3", "r3")], entry="BGC9000003"))
+        out, summary = mes.derive_rows(bgcs, proteins, rows, {ENTRY: 4, "BGC9000002": 4, "BGC9000003": 4}, RULE)
+        assert [len(out[b.bgc_id]) for b in bgcs] == [1, 1]  # both BGCs read the same genes
+        floor = summary["floor"]
+        assert floor["mibig_entry_min_matched_genes"] == 2 and summary["rule"]["mibig_entry_min_matched_genes"] == 2
+        assert (floor["rows_left_out"], floor["rows_before_floor"], summary["rows"]) == (4, 6, 2)
+        assert floor["rows_left_out_by_bgc"] == {"BGC_001": 2, "BGC_002": 2} and floor["bgcs_with_rows_left_out"] == 2
+        assert (summary["entries_with_a_pair"], summary["entries_with_a_row"], floor["entries_left_out"]) == (3, 1, 2)
+        assert "board decision 61" in floor["note"]
+
+
+class _Protein:
+    """The one field of a ``ProteinInput`` that ``derive_rows`` reads: the locus tags of the gene."""
+
+    def __init__(self, locus_tags: tuple[str, ...]) -> None:
+        self.locus_tags = locus_tags
 
 
 def _hit_row(kind: str, accession: str, *, source: str = "kcb", eligible: Any = True, percent: int | None = 80, total: int | None = 10, release: str | None = None, bgc: str = "BGC_001") -> AnnotationEvidence:
@@ -354,7 +478,7 @@ class TestTheRunner:
         assert by_id["BGC_A"].core_locus_tags == ("AFUA_6G03520",) and by_id["BGC_B"].core_locus_tags == ()
         assert by_id["BGC_A"].core_extent_locus_tags is None  # the report records no core extent: never inferred from the genes
 
-    def test_rows_are_made_from_the_ref_hit_rows_of_the_run_with_no_new_search(self, tmp_path, fixture_search):
+    def test_rows_are_made_from_the_ref_hit_rows_of_the_run_with_no_new_search(self, tmp_path, fixture_search, one_gene_rows_kept):
         sample = _tree(tmp_path)
         _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
         report = _run(sample)
@@ -378,7 +502,7 @@ class TestTheRunner:
         assert fixture_search.calls == searched and again.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]["rows"] == len(rows)
         assert _bgc_table(sample) == rows
 
-    def test_a_new_rule_changes_the_rows_without_a_new_search(self, tmp_path, fixture_search, monkeypatch):
+    def test_a_new_rule_changes_the_rows_without_a_new_search(self, tmp_path, fixture_search, one_gene_rows_kept, monkeypatch):
         sample = _tree(tmp_path)
         _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
         _run(sample)
@@ -390,7 +514,7 @@ class TestTheRunner:
         assert fixture_search.calls == searched and 0 < len(after) < before
         assert all(p["identity"] >= 0.50 for row in after for p in row["qualifiers"]["pairs"])
 
-    def test_reconciliation_attaches_the_analogue_and_the_sources_that_ran(self, tmp_path, fixture_search):
+    def test_reconciliation_attaches_the_analogue_and_the_sources_that_ran(self, tmp_path, fixture_search, one_gene_rows_kept):
         sample = _tree(tmp_path)
         _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
         report = _run(sample)
@@ -400,6 +524,36 @@ class TestTheRunner:
         assert analogue.judged["knownclusterblast"] == 0 and analogue.judged["reference_homology"] > 0
         assert analogue.status == "none_eligible" and analogue.known_cluster == "weak_similarity"  # no hit of this tree may name its BGC
         assert set(analogue.model_dump()) >= {"status", "sources", "judged", "eligible", "known_cluster", "method", "rule"}
+
+    def test_the_default_floor_leaves_out_the_single_gene_rows_of_the_fixture_with_no_new_search(self, tmp_path, fixture_search, monkeypatch):
+        """T523: the nine fixture proteins hit 61 (BGC, entry) pairs, each by one gene. With the floor of 1 they are 61 rows; with the
+        default floor of 2 there is none, the summary counts the 61 and the run reads the cache (no search), and no analogue moves."""
+        sample = _tree(tmp_path)
+        _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
+        every = _run(sample)
+        searched, kept = list(fixture_search.calls), len(_bgc_table(sample))
+        assert kept == 61 and every.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]["floor"]["rows_left_out"] == 0
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 2)
+        report = _run(sample)
+        assert fixture_search.calls == searched and _bgc_table(sample) == []
+        summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
+        assert (summary["rows"], summary["floor"]["rows_left_out"], summary["floor"]["rows_before_floor"]) == (0, kept, kept)
+        assert summary["floor"]["rows_left_out_by_bgc"] == {"BGC_A": 16, "BGC_B": 45}
+        assert summary["rule"]["mibig_entry_min_matched_genes"] == 2
+        for before, after in zip(every.bgcs, report.bgcs, strict=True):
+            assert (before.mibig_analogue.status, before.mibig_analogue.analogue, before.mibig_analogue.alternatives) == (
+                after.mibig_analogue.status, after.mibig_analogue.analogue, after.mibig_analogue.alternatives
+            )
+
+    def test_the_run_log_says_how_many_rows_the_floor_left_out(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path)
+        lines: list[str] = []
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [ReferenceHomology()], cpus=2, log=lines.append)
+        said = [line for line in lines if "mibig_entry_similarity row(s)" in line]
+        assert len(said) == 1 and "0 mibig_entry_similarity row(s) for 0 BGC(s); 61 more left out" in said[0]
+        assert "fewer than 2 genes of the BGC are matched one to one" in said[0]
 
     def test_benchmark_mode_derives_no_bgc_rows(self, tmp_path, fixture_search, monkeypatch):
         monkeypatch.setattr(ReferenceHomology, "benchmark", True)
