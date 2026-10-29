@@ -1,0 +1,502 @@
+"""BGC Annotate (Step 2): a BGC's similarity to the fungal entries of MIBiG 5.0rc1, from the ``ref_hit`` rows that
+``reference_homology`` already writes, and the BGC's MIBiG analogue across both MIBiG sources (T480; board decision 58 U4;
+spec ``docs/bgc_annotate.md`` §17 item 13 and §23 item 14, comparison rows C15 and C17).
+
+KnownClusterBlast stays on antiSMASH's bundled MIBiG 4.0 (decision 56), which has no gliotoxin: the entry of Af293's gliotoxin
+cluster, BGC0000361, is retired there, and BGC0003307 is active in MIBiG 5.0rc1. ``reference_homology`` searches every BGC protein
+against that release's fungal entries (T491), so grouping its hits by entry gives a BGC-level similarity with **no new search**.
+This is the *R. edulis* method (§19): DIAMOND hits, then a one-to-one bipartite matching, then the label rule.
+
+**Pairs.** For one BGC and one MIBiG 5 entry, a pair is (a gene of the BGC, a reference protein of the entry) from a ``ref_hit`` row
+of the ``mibig`` database with identity of at least ``mibig_entry_min_identity`` (0.30) and query coverage of at least
+``mibig_entry_min_query_coverage`` (0.25). The search keeps only hits with both coverages of 0.50 or more and at most 25 targets per
+query and database (``refhits_db.SEARCH_OPTIONS``), so the coverage floor adds nothing the search has not done, and a pair to an
+entry outside a protein's 25 best MIBiG hits is not seen: both are recorded (:func:`search_limits`), nothing is searched again.
+
+**Similarity** (``funsuite-heuristic:mibig-entry-coverage``). ``similarity_one_to_one`` is the share of the entry's reference genes
+that a maximum one-to-one matching of the pairs covers (:func:`~funsuite_bgc_np.consolidation.mibig_label.one_to_one_matching`),
+whole percent as KnownClusterBlast truncates it, over the entry's gene count: the entry's proteins in the pinned content manifest
+(``resources/refhits/mibig_5.0rc1_fungi.tsv``, the set ``funsuite setup`` builds and refuses to differ from).
+
+**Eligibility.** T479's rule with T479's numbers (``consolidation.mibig_label.label_decision``): a reference of at least
+``mibig_label_min_ref_genes`` genes, a core gene of the BGC among the paired genes, the paired genes at least
+``mibig_label_min_query_coverage`` of the BGC's genes, and a one-to-one similarity of at least ``mibig_label_min_similarity_one_to_one``,
+``borderline`` exactly at it. **The query-coverage denominator** is the BGC's genes (the envelope, as T479 reads it for
+KnownClusterBlast hits), through the one constant ``mibig_entry_query_coverage_basis``; ``core`` makes it the genes of the BGC's core
+extent (T443 part b) and leaves the one-to-one similarity as it is. Which one is the principal investigator's (card T503). The
+RiPP adaptation of T479 needs the entry's biosynthetic class, which neither the reference table nor the content manifest records:
+it is not applied (the rows say so, ``entry_class`` ``null``), and a RiPP entry whose precursor is not paired is
+``core_gene_not_hit`` (card T510).
+
+**Rows.** One ``mibig_entry_similarity`` BGC row per (BGC, entry) with at least one pair, hinted E4 like ``mibig_hit``: similarity,
+never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:diamond@<version>``); the grouping, the matching
+and the label are FunSuite rules.
+
+**The analogue** (``funsuite-heuristic:mibig-analogue``, :func:`choose_analogue`): among the eligible ``mibig_hit`` rows
+(KnownClusterBlast on MIBiG 4.0, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
+``mibig_entry_similarity`` rows (MIBiG 5.0rc1, fungi), the highest one-to-one similarity, then the larger reference, then
+KnownClusterBlast (a final release) before the pre-release, then the accession. It records its source and release.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from .. import __version__ as FUNSUITE_VERSION
+from .. import refhits_db as refdb
+from ..annotation_contract import vocabulary
+from ..consolidation.mibig_label import (
+    BORDERLINE,
+    ELIGIBILITY_METHOD,
+    KNOWN_CLUSTER_CURATED,
+    KNOWN_CLUSTER_WEAK,
+    LabelRule,
+    kcb_metrics,
+    known_cluster_status,
+    label_allows,
+    label_decision,
+    one_to_one_matching,
+)
+from ..consolidation.models import (
+    MIBIG_ANALOGUE_SOURCES,
+    AnnotationEvidence,
+    MibigAnalogue,
+    MibigAnalogueHit,
+    heuristic_method,
+)
+from ..defaults import TOOL_DEFAULTS
+from .annotator import BgcInput, ProteinInput
+
+ANNOTATOR = "reference_homology"
+FEATURE_TYPE = "mibig_entry_similarity"
+KCB_FEATURE_TYPE = "mibig_hit"
+REF_HIT = "ref_hit"
+#: The reference database of the ``ref_hit`` rows this reads (:data:`refdb.MIBIG`'s ``key``).
+REFERENCE_DB = refdb.MIBIG.key
+ENTRY_METHOD = heuristic_method("mibig-entry-coverage")
+ANALOGUE_METHOD = heuristic_method("mibig-analogue")
+#: ``score_kind`` of a row: the one-to-one similarity as a whole percent.
+SCORE_KIND = "mibig_entry_one_to_one_percent"
+#: The coverage bases (``mibig_entry_query_coverage_basis``) and what they mean.
+COVERAGE_BASES = {
+    "envelope": "the genes of the BGC (the consolidated BGC's whole gene list, the union of the BGC Mining tools' spans)",
+    "core": "the genes of the BGC's core extent (T443 part b); a BGC whose report records no core, or an empty one, cannot be judged",
+}
+LEVEL_HINT = "E4"
+NON_INDEPENDENT_REASON = "not assessed: the taxon relation of a reference hit (self, conspecific) is card T437"
+ENTRY_CLASS_NOTE = (
+    "the entry's biosynthetic class is not in MIBiG 5.0rc1's reference table or its content manifest, so T479's RiPP "
+    "adaptation (a RiPP entry whose precursor no gene paired) cannot be applied (card T510)"
+)
+#: How a source is named in a sentence.
+SOURCE_WORDS = {
+    "knownclusterblast": "KnownClusterBlast (antiSMASH's bundled MIBiG, all taxa)",
+    "reference_homology": "reference_homology (MIBiG 5.0rc1, fungal entries)",
+}
+#: Ties between sources are broken in this order: KnownClusterBlast's release is final, the 5.0rc1 one is a pre-release.
+SOURCE_ORDER = {name: index for index, name in enumerate(MIBIG_ANALOGUE_SOURCES)}
+ANALOGUE_RULE = (
+    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0, all taxa) and mibig_entry_similarity rows (reference_homology, "
+    "MIBiG 5.0rc1, fungal entries) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
+    "(a final release) before reference_homology (a pre-release), then the accession. A hit is eligible under T479's rule "
+    "(consolidation.mibig_label). Similarity, never an identification or a novelty claim."
+)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The rule
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EntryRule:
+    """The numbers of this card (``TOOL_DEFAULTS["bgc_annotate"]``, ``mibig_entry_*``) and T479's label rule they are judged by."""
+
+    min_identity: float
+    min_query_coverage: float
+    coverage_basis: str
+    label: LabelRule
+
+    @classmethod
+    def from_defaults(cls) -> EntryRule:
+        section = TOOL_DEFAULTS["bgc_annotate"]
+        basis = str(section["mibig_entry_query_coverage_basis"])
+        if basis not in COVERAGE_BASES:
+            raise ValueError(
+                f"TOOL_DEFAULTS['bgc_annotate']['mibig_entry_query_coverage_basis'] is {basis!r}: one of {', '.join(COVERAGE_BASES)}"
+            )
+        return cls(
+            min_identity=float(section["mibig_entry_min_identity"]),
+            min_query_coverage=float(section["mibig_entry_min_query_coverage"]),
+            coverage_basis=basis,
+            label=LabelRule.from_defaults(),
+        )
+
+    def as_record(self) -> dict[str, Any]:
+        """The rule as the annotator's summary records it."""
+        return {
+            "method": ENTRY_METHOD,
+            "eligibility_method": ELIGIBILITY_METHOD,
+            "mibig_entry_min_identity": self.min_identity,
+            "mibig_entry_min_query_coverage": self.min_query_coverage,
+            "mibig_entry_query_coverage_basis": self.coverage_basis,
+            "query_coverage_basis_means": COVERAGE_BASES[self.coverage_basis],
+            "label_rule": self.label.as_record(),
+        }
+
+
+def search_limits() -> dict[str, Any]:
+    """What the DIAMOND search of ``reference_homology`` already enforces, read from its options: the query and subject coverage
+    floors (percent) and the number of targets kept per query and database."""
+    options = list(refdb.SEARCH_OPTIONS)
+
+    def value(flag: str) -> float:
+        return float(options[options.index(flag) + 1])
+
+    return {
+        "query_cover_percent": value("--query-cover"),
+        "subject_cover_percent": value("--subject-cover"),
+        "max_target_seqs": int(value("--max-target-seqs")),
+        "max_hsps": int(value("--max-hsps")),
+        "evalue": value("--evalue"),
+    }
+
+
+def reference_gene_counts() -> dict[str, int]:
+    """The reference genes of each fungal MIBiG 5.0rc1 entry: its proteins in the content manifest ``funsuite setup`` pins (the
+    database it builds is refused when it differs from it)."""
+    return {row["entry"]: int(row["protein_count"]) for row in refdb.read_content_manifest(refdb.mibig_content_path())}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Pairs and rows
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _number(value: Any) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def entry_pairs(
+    bgc_tags: Sequence[str],
+    tag_to_key: Mapping[str, str],
+    rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
+    rule: EntryRule,
+) -> dict[str, dict[tuple[str, str], dict[str, Any]]]:
+    """The pairs of one BGC by MIBiG entry: ``{entry: {(locus tag, reference id): pair}}``.
+
+    A pair is a ``ref_hit`` row of the ``mibig`` database on a gene of the BGC at identity of at least ``min_identity`` and query
+    coverage of at least ``min_query_coverage``. A gene that several rows name for one reference keeps the best bit score (the
+    search keeps one hit per target already). The pair carries what the row says of it: identity, both coverages, the bit score, the
+    reference's name and the row's method (DIAMOND's) and database release.
+    """
+    pairs: dict[str, dict[tuple[str, str], dict[str, Any]]] = defaultdict(dict)
+    for tag in bgc_tags:
+        key = tag_to_key.get(tag)
+        for row in rows_by_key.get(key, ()) if key is not None else ():
+            if row.get("feature_type") != REF_HIT or row.get("db_name") != REFERENCE_DB:
+                continue
+            q = row.get("qualifiers") or {}
+            entry = q.get("mibig_accession")
+            reference = q.get("reference_id") or str(row.get("feature_id") or "").partition(":")[2]
+            identity, coverage = _number(row.get("identity")), _number(row.get("q_coverage"))
+            if not entry or not reference or identity is None or coverage is None:
+                continue
+            if identity < rule.min_identity or coverage < rule.min_query_coverage:
+                continue
+            pair = {
+                "locus_tag": tag,
+                "reference": str(reference),
+                "reference_name": q.get("name"),
+                "identity": identity,
+                "q_coverage": coverage,
+                "t_coverage": _number(row.get("t_coverage")),
+                "bitscore": _number(row.get("score")),
+                "_method": row.get("method"),
+                "_db_version": row.get("db_version"),
+                "_entry": {
+                    "compounds": (q.get("source_details") or {}).get("compounds") or [],
+                    "organism": q.get("organism"),
+                    "taxon_id": q.get("taxon_id"),
+                    "entry_version": (q.get("source_details") or {}).get("mibig_entry_version"),
+                },
+            }
+            kept = pairs[str(entry)].get((tag, str(reference)))
+            if kept is None or (pair["bitscore"] or 0.0) > (kept["bitscore"] or 0.0):
+                pairs[str(entry)][(tag, str(reference))] = pair
+    return pairs
+
+
+def _judge(
+    entry: str,
+    pairs: Mapping[tuple[str, str], Mapping[str, Any]],
+    *,
+    reference_genes: int | None,
+    bgc: BgcInput,
+    rule: EntryRule,
+) -> tuple[dict[str, Any], dict[str, Any], list[tuple[str, str]]]:
+    """``(metrics, decision, matched pairs)`` of one entry for one BGC: T479's metrics and label over the entry's pairs.
+
+    The pairs of the entry are the hit's recorded gene pairs; the BGC's genes and core genes are the scope's. With the ``core``
+    basis the query-coverage floor reads the genes of the core extent (``query_genes_in_bgc`` is then their number and
+    ``query_genes_hit`` the paired genes among them) and the one-to-one similarity is the one of every pair.
+    """
+    hit = {
+        "synteny_genes": [{"source_locus": tag, "target_locus": reference} for tag, reference in sorted(pairs)],
+        "ref_genes_total": reference_genes,
+    }
+    envelope = set(bgc.locus_tags)
+    metrics = kcb_metrics(hit, bgc_genes=envelope, core_genes=set(bgc.core_locus_tags))
+    detail = None
+    if rule.coverage_basis == "core":
+        core = bgc.core_extent_locus_tags
+        paired = {tag for tag, _ in pairs}
+        if core is None:
+            metrics.update(query_genes_hit=len(paired), query_genes_in_bgc=None, query_gene_coverage=None)
+            detail = "not recorded: the consolidated report records no core extent for this BGC (basis core)"
+        else:
+            in_core = set(core)
+            metrics.update(
+                query_genes_hit=len(paired & in_core),
+                query_genes_in_bgc=len(in_core) or None,
+                query_gene_coverage=round(len(paired & in_core) / len(in_core), 4) if in_core else None,
+            )
+            if not in_core:
+                detail = "not recorded: the BGC's core extent is empty (basis core); an empty core is never the envelope"
+    decision = label_decision(metrics, None, rule.label)
+    if detail is not None and decision.get("label_eligible") is None:
+        decision["label_detail"] = detail
+    return metrics, decision, one_to_one_matching(pairs)
+
+
+def _entry_label(entry: str, info: Mapping[str, Any]) -> str:
+    compounds = [str(c) for c in info.get("compounds") or [] if c]
+    name = "; ".join(compounds) if compounds else entry
+    organism = info.get("organism")
+    return f"{name} ({organism})" if organism else name
+
+
+def entry_rows(
+    bgc: BgcInput,
+    tag_to_key: Mapping[str, str],
+    rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
+    counts: Mapping[str, int],
+    rule: EntryRule,
+) -> list[dict[str, Any]]:
+    """The ``mibig_entry_similarity`` rows of one BGC (the fields of ``annotator.ROW_FIELDS``), best first: one-to-one similarity
+    (descending), then the larger reference, then the accession; ``rank`` is the place in that order."""
+    by_entry = entry_pairs(bgc.locus_tags, tag_to_key, rows_by_key, rule)
+    evidence_class = next(e.evidence_class for e in vocabulary().feature_types[FEATURE_TYPE].emitters if e.annotator == ANNOTATOR)
+    judged: list[tuple[Any, ...]] = []
+    for entry, pairs in by_entry.items():
+        metrics, decision, matched = _judge(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule)
+        judged.append((entry, pairs, metrics, decision, matched))
+    judged.sort(
+        key=lambda item: (
+            -(item[2]["similarity_one_to_one"] if item[2]["similarity_one_to_one"] is not None else -1),
+            -(item[2]["ref_genes_total"] or 0),
+            item[0],
+        )
+    )
+    rows: list[dict[str, Any]] = []
+    for rank, (entry, pairs, metrics, decision, matched) in enumerate(judged, start=1):
+        first = next(iter(pairs.values()))
+        info = first["_entry"]
+        matched_set = set(matched)
+        detail = decision.pop("label_detail", None)
+        eligible = decision["label_eligible"]
+        qualifiers: dict[str, Any] = {
+            "mibig_accession": entry,
+            "mibig_release": first["_db_version"],
+            "mibig_release_status": "pre-release" if "pre-release" in str(first["_db_version"]) else "final",
+            "mibig_entry_version": info["entry_version"],
+            "compounds": info["compounds"],
+            "entry_organism": info["organism"],
+            "entry_taxon_id": info["taxon_id"],
+            "entry_class": None,
+            "rank": rank,
+            **{key: metrics[key] for key in ("ref_genes_total", "ref_genes_hit", "ref_genes_matched", "similarity_one_to_one", "overcount")},
+            **{key: metrics[key] for key in ("query_genes_hit", "query_genes_in_bgc", "query_gene_coverage", "core_gene_hit")},
+            "query_coverage_basis": rule.coverage_basis,
+            "core_genes_paired": sorted({tag for tag, _ in pairs} & set(bgc.core_locus_tags)),
+            **decision,
+            "known_cluster": known_cluster_status(eligible),
+            "pairs_considered": len(pairs),
+            "pairs": [
+                {
+                    "locus_tag": tag,
+                    "reference": reference,
+                    "reference_name": pair["reference_name"],
+                    "identity": pair["identity"],
+                    "q_coverage": pair["q_coverage"],
+                    "t_coverage": pair["t_coverage"],
+                    "bitscore": pair["bitscore"],
+                }
+                for (tag, reference), pair in sorted(pairs.items())
+                if (tag, reference) in matched_set
+            ],
+            "pairs_method": first["_method"],
+            "non_independent": None,
+            "derived_by": {
+                "pairs": first["_method"],
+                "coverage": ENTRY_METHOD,
+                "one_to_one": "funsuite-heuristic:mibig-one-to-one",
+                "eligibility": ELIGIBILITY_METHOD,
+            },
+        }
+        if detail:
+            qualifiers["label_detail"] = detail
+        percent = metrics["similarity_one_to_one"]
+        rows.append(
+            {
+                "tool": "funsuite",
+                "tool_version": FUNSUITE_VERSION,
+                "method": ENTRY_METHOD,
+                "db_name": REFERENCE_DB,
+                "db_version": first["_db_version"],
+                "feature_type": FEATURE_TYPE,
+                "feature_id": f"{REFERENCE_DB}:{entry}",
+                "feature_label": _entry_label(entry, info),
+                "score": float(percent) if percent is not None else None,
+                "score_kind": SCORE_KIND if percent is not None else None,
+                "evidence_class": evidence_class,
+                "level_hint": LEVEL_HINT,
+                "qualifiers": qualifiers,
+            }
+        )
+    return rows
+
+
+def derive_rows(
+    bgcs: Sequence[BgcInput],
+    proteins: Mapping[str, ProteinInput],
+    rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
+    counts: Mapping[str, int],
+    rule: EntryRule,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """The rows of every BGC by ``bgc_id`` (``[]``: searched, no pair) and the summary of what they found."""
+    tag_to_key = {tag: key for key, protein in proteins.items() for tag in protein.locus_tags}
+    out: dict[str, list[dict[str, Any]]] = {}
+    status = {"true": 0, "borderline": 0, "false": 0, "not_assessable": 0}
+    entries: set[str] = set()
+    unknown_size: set[str] = set()
+    for bgc in bgcs:
+        rows = entry_rows(bgc, tag_to_key, rows_by_key, counts, rule)
+        out[bgc.bgc_id] = rows
+        for row in rows:
+            q = row["qualifiers"]
+            entries.add(q["mibig_accession"])
+            label = q["label_eligible"]
+            status["borderline" if label == BORDERLINE else "true" if label is True else "false" if label is False else "not_assessable"] += 1
+            if q["ref_genes_total"] is None:
+                unknown_size.add(q["mibig_accession"])
+    summary = {
+        "method": ENTRY_METHOD,
+        "release": refdb.MIBIG_RELEASE_LABEL,
+        "release_status": "pre-release",
+        "taxon_scope": refdb.TAXON_SCOPE_RECORD[REFERENCE_DB],
+        "rule": rule.as_record(),
+        "search_limits": search_limits(),
+        "bgcs": len(bgcs),
+        "bgcs_with_a_row": sum(1 for rows in out.values() if rows),
+        "rows": sum(len(rows) for rows in out.values()),
+        "entries_with_a_pair": len(entries),
+        "rows_by_eligibility": status,
+        "entries_without_a_recorded_size": sorted(unknown_size),
+        "entry_class": ENTRY_CLASS_NOTE,
+        "non_independent": NON_INDEPENDENT_REASON,
+        "note": (
+            "A row is a BGC's similarity to one MIBiG 5.0rc1 fungal entry from the ref_hit rows of this run (no new search): "
+            "similarity, never an identification or a novelty claim. A pair outside a protein's 25 best MIBiG hits is not seen."
+        ),
+    }
+    return out, summary
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The analogue
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _release_status(release: str) -> str:
+    return "pre-release" if "pre-release" in release else "final"
+
+
+def _whole(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _candidate(row: AnnotationEvidence) -> tuple[str, MibigAnalogueHit | None] | None:
+    """``(source, hit)`` of a BGC-level row that offers a MIBiG reference: ``hit`` is ``None`` when the row's hit may not name the BGC
+    (``label_eligible`` ``false``, or not recorded), and the whole result is ``None`` for any other row."""
+    q = row.qualifiers
+    if row.feature_type == KCB_FEATURE_TYPE:
+        source, accession = "knownclusterblast", str(q.get("accession") or row.feature_id.partition(":")[2] or "")
+    elif row.feature_type == FEATURE_TYPE:
+        source, accession = "reference_homology", str(q.get("mibig_accession") or row.feature_id.partition(":")[2] or "")
+    else:
+        return None
+    if not accession:
+        return None
+    label = q.get("label_eligible")
+    if label_allows({"label_eligible": label}) is not True:
+        return source, None
+    release = row.db_version or "not recorded"
+    return source, MibigAnalogueHit(
+        accession=accession,
+        name=row.feature_label,
+        source=source,
+        release=release,
+        release_status=_release_status(release),
+        similarity_one_to_one=_whole(q.get("similarity_one_to_one")),
+        ref_genes_total=_whole(q.get("ref_genes_total")),
+        ref_genes_matched=_whole(q.get("ref_genes_matched")),
+        label_eligible=label,
+        evidence_id=row.evidence_id,
+    )
+
+
+def analogue_order(source: str, hit: MibigAnalogueHit) -> tuple[Any, ...]:
+    """The key of the analogue's order, best first."""
+    return (-(hit.similarity_one_to_one if hit.similarity_one_to_one is not None else -1), -(hit.ref_genes_total or 0), SOURCE_ORDER[source], hit.accession)
+
+
+def choose_analogue(rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str, bool]) -> MibigAnalogue:
+    """A BGC's MIBiG analogue (see the module's text) from its BGC-level rows, and whether each source ran in this run."""
+    judged = dict.fromkeys(MIBIG_ANALOGUE_SOURCES, 0)
+    eligible_hits: list[tuple[str, MibigAnalogueHit]] = []
+    for row in rows:
+        found = _candidate(row)
+        if found is None:
+            continue
+        source, hit = found
+        judged[source] += 1
+        if hit is not None:
+            eligible_hits.append((source, hit))
+    eligible = dict.fromkeys(MIBIG_ANALOGUE_SOURCES, 0)
+    for source, _ in eligible_hits:
+        eligible[source] += 1
+    ran = {name: bool(sources_ran.get(name)) for name in MIBIG_ANALOGUE_SOURCES}
+    eligible_hits.sort(key=lambda item: analogue_order(*item))
+    if eligible_hits:
+        status, chosen, others = "chosen", eligible_hits[0][1], [hit for _, hit in eligible_hits[1:]]
+        known = KNOWN_CLUSTER_CURATED
+    elif any(ran.values()):
+        status, chosen, others = "none_eligible", None, []
+        known = KNOWN_CLUSTER_WEAK if any(judged.values()) else None
+    else:
+        status, chosen, others, known = "not_assessed", None, [], None
+    return MibigAnalogue(
+        status=status,
+        analogue=chosen,
+        alternatives=others,
+        sources=ran,
+        judged=judged,
+        eligible=eligible,
+        known_cluster=known,
+        method=ANALOGUE_METHOD,
+        rule=ANALOGUE_RULE,
+    )

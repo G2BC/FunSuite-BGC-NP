@@ -163,7 +163,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
 
-/** The six flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The seven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -171,6 +171,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'core_ml_only',
   'core_disagreement',
   'membership_support_weak',
+  'tm_unchecked',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -181,6 +182,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   core_ml_only: 'P10',
   core_disagreement: 'P10',
   membership_support_weak: 'P13',
+  tm_unchecked: 'P7',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */
@@ -297,6 +299,7 @@ export const CLASS_LABELS: Readonly<Record<string, string>> = {
   carbohydrate_active_enzyme: 'carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase)',
   cazy_auxiliary_activity: 'CAZy auxiliary-activity enzyme',
   tcdb_transport_system: 'transport system (TCDB family)',
+  tcdb_putative_transport_system: 'putative transport system',
   tcdb_accessory_factor: 'accessory factor of a transport system (TCDB class 8)',
 };
 
@@ -1118,10 +1121,11 @@ export function geneAnnotation(
 export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp'];
 
 /**
- * The annotators that write BGC-level evidence rows (`bgc_rows = True` in `bgc_annotate/`): the vocabulary's feature types of BGC scope are
- * theirs alone (`annotationRecord.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
+ * The annotators that write BGC-level evidence rows (`bgc_rows = True` or `derives_bgc_rows = True` in `bgc_annotate/`; `reference_homology` since
+ * T480, whose `mibig_entry_similarity` rows are made from its own gene rows): the vocabulary's feature types of BGC scope are theirs alone
+ * (`annotateStates.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
  */
-export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest'];
+export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest', 'reference_homology'];
 
 /** The words of a tool run's status, and of an annotator rolled up from its tool runs. */
 export const TOOL_RUN_WORDS = { done: 'Ran', failed: 'Failed', not_requested: 'Not requested' } as const;

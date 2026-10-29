@@ -26,7 +26,7 @@ from Bio.SeqRecord import SeqRecord
 from Bio import SeqIO
 
 from funsuite_bgc_np import step_reports
-from funsuite_bgc_np.annotation_contract import GENE_EVIDENCE_COLUMNS, sequence_key
+from funsuite_bgc_np.annotation_contract import GENE_EVIDENCE_COLUMNS, sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
     Annotator,
@@ -322,7 +322,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.9.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith(f"-{vocabulary().version}")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }

@@ -140,9 +140,9 @@ Commit: `feat(bgc-annotate): predicted product names, ENZYME first, policy P18 (
 
 ## Outcome
 
-**Built (policies 1.20.0, class map 1.4.0, vocabulary unchanged at 1.9.0).** Policy P18, the predicted product names: a ranked ladder over rungs N1 to N6 (N7 is
+**Built (policies 1.19.0, class map 1.5.0, vocabulary unchanged; the card wrote 1.20.0 and 1.4.0, renumbered at merge after T480 and T485).** Policy P18, the predicted product names: a ranked ladder over rungs N1 to N6 (N7 is
 "no name", T475's `hypothetical protein`). **All six rungs are built and green; nothing was split at N4** (T512 holds what is left). Spec: `docs/bgc_annotate.md`
-§6.2 P18 (the rung table), §29 items 6-12 (ladder, tables, Guidelines, cleaning, measurement, not done) and §23 item 14 (the card said "new §25"; §25 is ENZYME
+§6.2 P18 (the rung table), §29 items 6-12 (ladder, tables, Guidelines, cleaning, measurement, not done) and §23 item 15 (the card said "new §25"; §25 is ENZYME
 since T489, so the product rule stays in §29 where T475 put it). Code: `bgc_annotate/product_names.py` (new, pure), `naming.predict_product` (T475's seam, now
 delegating), `reconcile.py` (P18 required by `parse_resources`, `ProteinClass.product_name`, `ProteinCall.rows` / `e1_rows`, `GeneInput.protein_length`, the tables in
 `reconciliation_version`, the tool run's databases and `metadata.reconciliation.product_names`), `runner.py` (passes the protein length), `defaults.py`
@@ -187,7 +187,7 @@ CUPP not run (its cache is a rows version behind and CUPP needs 11 GB); DeepLoc 
    non-reducing rule (PT required, SAT not), "NRPS-like protein", "dimethylallyl tryptophan synthase family prenyltransferase", "UbiA family prenyltransferase".
 2. `resources/naming/family_name_templates.yaml` (N4): 15 TCDB families (their names; that classes 8 and 9 give none), the 12 DNA-binding domains (C2H2 names a splicing factor,
    AFUA_5G02420, "C2H2-type zinc finger transcription factor"), the CAZy and MEROPS templates ("S8 family peptidase", zero padding dropped).
-3. `annotation_class_map.yaml` `product_name` (N4; 34 names and 8 nulls): the PGAP-style names ("SDR family oxidoreductase", "FAD-binding oxidoreductase" for the vanillyl-alcohol-oxidase
+3. `annotation_class_map.yaml` `product_name` (N4; 34 names and 8 nulls as built; 9 after the merge with T485, whose class 9 class takes null): the PGAP-style names ("SDR family oxidoreductase", "FAD-binding oxidoreductase" for the vanillyl-alcohol-oxidase
    fold, "aminotransferase" for the PLP class, "terpene cyclase" for a class that also names prenyl synthases and the UbiA terpene synthase).
 4. Also: `name_rules.yaml` (the cleaning rules, the forbidden lists, what is not enforced) and `mibig_compound_stems.yaml` (404 stems; the intermediates are missing, T512); that ENZYME
    names are kept as written even where the Guidelines let an expert override (a trailing parenthesised qualifier); the three settings above (`n1_specific_ecs`, `ko_flagged`, the

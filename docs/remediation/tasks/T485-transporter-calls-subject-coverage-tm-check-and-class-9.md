@@ -1,6 +1,6 @@
 # T485 · Transporter calls: a subject-coverage floor, a capped call when no TM source ran, and TC class 9 as putative
 
-**Status:** todo
+**Status:** done (t485-transporter-calls-coverage-tm-class9, this commit; unit tier, ruff, web tests and build green; Af293 A/B run on the cached tree; acceptance 1 NOT met by the card's floor of 0.40, see Outcome; no web render)
 
 **Feature:** BGC Annotate · `tcdb` (T274), reconciliation P7 · annotation pack 2026-10-28, lane Families, position 2
 
@@ -67,3 +67,16 @@ funsuite bgc-annotate <Af293 run dir>
 - The 12 Af293 class-9 transport genes are capped at E4 unless a subfamily is reached.
 
 Commit: `feat(bgc-annotate): transporter subject coverage, TM check and class 9 (T485)`
+
+## Outcome
+
+Built on `round14-tip`; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0 (the card wrote its reserved 1.19.0 and 1.12.0; renumbered at merge after T480, which took vocabulary 1.10.0 and no policies version).
+
+- `tcdb_family_min_t_coverage` 0.40 in `TOOL_DEFAULTS["bgc_annotate"]`; `tcdb.levels_reached` needs it for the family; `ROWS_VERSION` 2 and the thresholds are in the cache key, so a cached tree runs the TCDB DIAMOND search again (seconds; nothing else re-runs).
+- P7 `family_caps` (data in `annotation_policies.yaml`, applied in `reconcile.py` by `_p7_unchecked_rows` / `_p7_family_caps`): a TC **family** row counts at most E4 when it is of TCDB class 9 and, with `reconcile_p7_require_tm_source` (true), when it is of a membrane class and no TM source (DeepTMHMM2, Phobius) ran; the gene then carries the new flag `tm_unchecked` (vocabulary, `AnnotationFlagName`, `bgc.ts`, `annotationRecord.ts`, dictionary, spec §4.5). A subfamily row is never capped. At E4 a class gives no role (`role_giving_max_level` E3).
+- The class map splits class 9 off as `tcdb_putative_transport_system` ("putative transport system", role transport); `tcdb_transport_system` keeps 1-5. The P7 membrane list is still 1-5 and 9.
+- Tests: `tests/test_annotation_reconcile.py::TestP7TransporterCaps` (class 9, subfamily lifting, no TM source, switch off, B15 SDR with and without a TM source, load-time checks, 4 source mutants), `tests/test_annotation_tcdb.py` (the floor, the cache key). Pins of exact versions or whole `TOOL_DEFAULTS` dicts were updated; version pins are now "at least". The card names `tests/test_tcdb.py`, which does not exist: the file is `tests/test_annotation_tcdb.py`.
+- **Acceptance 1 is not met by the card's own number.** `AFUA_6G09760` aligns to 0.568 of its TCDB fusion entry, above the floor of 0.40, so it keeps its `2.A.57` row (as a P450 with a P7 conflict and no transport role, as before). Dropping it needs a floor above 0.568, which on Af293 would also drop 20 family rows in all, among them real transporters (the 12-helix MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); a number for T282 and the user (spec §21 item 10 has the distribution).
+- Acceptance 2: the 12 Af293 class 9 genes called `transport` are now `tcdb_putative_transport_system`: 3 reach a TC subfamily and stay E3 `transport`, 9 are `unknown_conserved` (the gene level stays E3 on their other rows; the class and role are what the cap lowers). Af293 A/B (1,066 genes): `transport` 106 to 97, six genes lose their only TC row to the floor, four P7 conflicts and one P17 conflict go; with no TM source 150 genes are flagged `tm_unchecked` and 35 change. Details in `docs/bgc_annotate.md` §21 item 10.
+- Not done: no web render of the new flag (a name in a list and a class label; `npm test` 1863 passed, build green).
+

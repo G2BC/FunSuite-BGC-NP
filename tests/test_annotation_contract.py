@@ -186,6 +186,7 @@ class TestTheVocabularyIsTheSpec:
             "core_ml_only": "P10",
             "core_disagreement": "P10",
             "membership_support_weak": "P13",
+            "tm_unchecked": "P7",
         }
 
     @pytest.mark.parametrize(
@@ -860,7 +861,9 @@ class TestARetiredFeatureType:
         # 1.7.0 ec_prediction and the ec_predictor_hitec annotator (T471)
         # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)
         # 1.9.0 er_retention_signal and tm_topology_check (T481)
-        assert vocab.version == "1.9.0"
+        # 1.10.0 mibig_entry_similarity (T480; renumbered at merge from 1.11.0); 1.11.0 the flag tm_unchecked (T485; renumbered
+        # at merge from 1.12.0); a later card moves it on
+        assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 11, 0)
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))

@@ -176,7 +176,7 @@ class TestTheTables:
 
     def test_the_policy_and_the_class_map_are_at_the_versions_that_carry_the_card(self):
         res = rc.load_resources()
-        assert tuple(int(p) for p in res.versions["policies"].split(".")) >= (1, 20, 0)
+        assert tuple(int(p) for p in res.versions["policies"].split(".")) >= (1, 19, 0)
         assert tuple(int(p) for p in res.versions["class_map"].split(".")) >= (1, 4, 0)
         policy = res.product_policy
         assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "1"

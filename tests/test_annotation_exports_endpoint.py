@@ -15,7 +15,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +23,7 @@ from test_annotation_rows_endpoint import BGC, _tree
 
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.pipeline_steps import CHEMICAL_STRUCTURE
-from funsuite_bgc_np.server import FunSuiteServerHandler, JobManager
+from funsuite_bgc_np.server import FunSuiteHTTPServer, FunSuiteServerHandler, JobManager
 from funsuite_bgc_np.server.annotation_exports import (
     EXPORT_FLAT_FILES,
     GENBANK_NAME,
@@ -70,7 +69,7 @@ def server(tmp_path):
     def handler(*args, **kwargs):
         return FunSuiteServerHandler(*args, dist_dir=dist_dir, results_dir=results_dir, upload_dir=upload_dir, job_manager=jm, **kwargs)
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    httpd = FunSuiteHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", results_dir

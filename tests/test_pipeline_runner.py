@@ -3033,6 +3033,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "ref_hit_e3_min_identity": 0.30,
             "tcdb_family_min_identity": 0.25,
             "tcdb_family_min_q_coverage": 0.60,
+            "tcdb_family_min_t_coverage": 0.40,  # T485
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
@@ -3067,6 +3068,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,
             "mibig_label_min_similarity_one_to_one": 0.50,
+            "mibig_entry_min_identity": 0.30,  # T480 (annotation pack, decision 58)
+            "mibig_entry_min_query_coverage": 0.25,
+            "mibig_entry_query_coverage_basis": "envelope",
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
@@ -3076,6 +3080,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
+            "reconcile_p7_require_tm_source": True,  # T485
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332
@@ -3535,6 +3540,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "ref_hit_e3_min_identity": 0.30,
             "tcdb_family_min_identity": 0.25,
             "tcdb_family_min_q_coverage": 0.60,
+            "tcdb_family_min_t_coverage": 0.40,  # T485
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
@@ -3569,6 +3575,9 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,
             "mibig_label_min_similarity_one_to_one": 0.50,
+            "mibig_entry_min_identity": 0.30,  # T480 (annotation pack, decision 58)
+            "mibig_entry_min_query_coverage": 0.25,
+            "mibig_entry_query_coverage_basis": "envelope",
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
@@ -3578,6 +3587,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
+            "reconcile_p7_require_tm_source": True,  # T485
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332
@@ -3650,6 +3660,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     assert {key: value for key, value in record["thresholds"].items() if key.startswith("tcdb_")} == {
         "tcdb_family_min_identity": 0.25,
         "tcdb_family_min_q_coverage": 0.60,
+        "tcdb_family_min_t_coverage": 0.40,  # T485
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
         "tcdb_substrate_min_identity": 0.60,

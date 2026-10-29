@@ -233,6 +233,7 @@ class TestThePins:
         assert thresholds() == {
             "family_min_identity": 0.25,
             "family_min_q_coverage": 0.60,
+            "family_min_t_coverage": 0.40,  # T485
             "subfamily_min_identity": 0.40,
             "subfamily_min_coverage": 0.70,
             "substrate_min_identity": 0.60,
@@ -620,7 +621,7 @@ class TestTheRows:
             {"chebi_id": "CHEBI:27333", "name": "xenobiotic"},
         ]
         assert not [r for r in _rows(sample, GLIA) if r["feature_type"] == "transporter_substrate"]
-        assert q["thresholds"] == thresholds() and "identity >= 0.25 and query coverage >= 0.6" in q["level_rule"]
+        assert q["thresholds"] == thresholds() and "identity >= 0.25, query coverage >= 0.6 and target coverage >= 0.4" in q["level_rule"]
         assert subfamily["qualifiers"]["tc_level"] == "subfamily" and "0.4" in subfamily["qualifiers"]["level_rule"]
         assert "substrates" not in q  # the hit's system's substrates are named apart from a transfer
 
@@ -680,7 +681,9 @@ class TestTheRows:
     @pytest.mark.parametrize(
         ("identity", "q", "t", "reached"),
         [
-            (0.25, 0.60, 0.0, ["family"]),
+            (0.25, 0.60, 0.40, ["family"]),
+            (0.25, 0.60, 0.3999, []),  # T485: the subject-coverage floor
+            (0.99, 0.99, 0.0, []),
             (0.2499, 0.99, 0.99, []),
             (0.99, 0.5999, 0.99, []),
             (0.40, 0.70, 0.70, ["family", "subfamily"]),
@@ -692,6 +695,26 @@ class TestTheRows:
     )
     def test_the_levels_at_their_thresholds(self, identity, q, t, reached):
         assert levels_reached(identity, q, t, thresholds()) == reached
+
+    def test_a_family_needs_the_target_coverage_floor_and_the_row_says_it(self, tmp_path, fixture_search, monkeypatch):
+        """T485 (comparison row B13): the TC family needs both coverages. A hit that covers 39.9 % of a long TCDB entry is no family;
+        the rows of one that covers 40 % say the floor in their level rule and thresholds. The P450 AFUA_6G09760 aligns to 56.8 % of its
+        TCDB fusion entry, so the card's floor of 0.40 leaves its 2.A.57 row (reconciliation's P7 gives it no transport role);
+        the row goes only with a floor above 0.568."""
+        refs = _references()
+        hit = {"qseqid": "q", "sseqid": "2.A.1.3.79|OWY53006.1", "pident": 47.2, "length": 506, "qlen": 560, "slen": 1000, "qstart": 27,
+               "qend": 532, "sstart": 1, "send": 506, "evalue": 1e-100, "bitscore": 300.0, "qcovhsp": 90.0}
+        assert protein_rows([{**hit, "scovhsp": 39.9}], refs, "2.2.8", "2026-10-21") == []
+        (family,) = protein_rows([{**hit, "scovhsp": 40.0}], refs, "2.2.8", "2026-10-21")
+        assert family["qualifiers"]["thresholds"]["family_min_t_coverage"] == 0.40 and "target coverage >= 0.4" in family["qualifiers"]["level_rule"]
+        first = _tree(tmp_path / "card")
+        _run(first)
+        assert [r["feature_id"] for r in _rows(first, P450)] == ["2.A.57"]
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "tcdb_family_min_t_coverage", 0.60)
+        stricter = _tree(tmp_path / "stricter")
+        _run(stricter)
+        assert _rows(stricter, P450) == []
+        assert {r["locus_tag"] for r in _table(stricter)} == {r["locus_tag"] for r in _table(first)} - {P450}
 
     def test_the_best_hit_is_the_highest_bit_score_then_the_lowest_evalue_then_the_id(self):
         refs = _references()
@@ -752,7 +775,7 @@ class TestTheAnnotator:
         read = lambda s: (s / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()  # noqa: E731
         assert read(whole) == read(split)
 
-    @pytest.mark.parametrize(("section", "key", "value"), [("tcdb", "max_target_seqs", 25), ("bgc_annotate", "tcdb_family_min_identity", 0.3)])
+    @pytest.mark.parametrize(("section", "key", "value"), [("tcdb", "max_target_seqs", 25), ("bgc_annotate", "tcdb_family_min_identity", 0.3), ("bgc_annotate", "tcdb_family_min_t_coverage", 0.5)])
     def test_the_options_and_the_thresholds_are_part_of_the_cache_key(self, tmp_path, fixture_search, monkeypatch, section, key, value):
         sample = _tree(tmp_path)
         _run(sample)

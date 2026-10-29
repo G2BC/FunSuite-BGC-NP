@@ -5,7 +5,7 @@ import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { RowsStateNote } from './RowsStateNote';
 
 /**
- * Who writes the BGC-level rows, in the section that has none to show (T432): the two annotators that do, each with its recorded state and, for
+ * Who writes the BGC-level rows, in the section that has none to show (T432): the annotators that do, each with its recorded state and, for
  * one that did not run, the reason the report records. Nothing is drawn for a dataset that records no tool run.
  */
 const BgcLevelAnnotators: React.FC<{ states: AnnotateStatesView }> = ({ states }) => {
