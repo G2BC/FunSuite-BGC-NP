@@ -357,6 +357,8 @@ class TestTheList:
             "tcdb_family_min_identity": 0.20,  # T274, calibrated by T538
             "tcdb_family_min_q_coverage": 0.40,  # T538
             "tcdb_family_min_t_coverage": 0.40,  # T485
+            "tcdb_family_coverage_waiver": True,  # T539 (resources/tcdb/transport_call_calibration.json)
+            "tcdb_family_coverage_waiver_min_identity": 0.30,  # T539
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,

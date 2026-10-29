@@ -43,6 +43,7 @@ from funsuite_bgc_np.bgc_annotate import tcdb as annotator
 from funsuite_bgc_np.bgc_annotate.tcdb import (
     ANNOTATOR,
     Tcdb,
+    family_floors_waived,
     levels_reached,
     protein_rows,
     run_tcdb,
@@ -234,6 +235,7 @@ class TestThePins:
             "family_min_identity": 0.20,  # T538: calibrated (resources/tcdb/floor_calibration.json), was 0.25
             "family_min_q_coverage": 0.40,  # T538: was 0.60
             "family_min_t_coverage": 0.40,  # T485, confirmed by T538
+            "family_coverage_waiver_min_identity": 0.30,  # T539: calibrated (resources/tcdb/transport_call_calibration.json)
             "subfamily_min_identity": 0.40,
             "subfamily_min_coverage": 0.70,
             "substrate_min_identity": 0.60,
@@ -700,10 +702,10 @@ class TestTheRows:
         [
             (0.20, 0.40, 0.40, ["family"]),  # the floors T538 calibrated
             (0.20, 0.40, 0.3999, []),  # T485: the subject-coverage floor
-            (0.99, 0.99, 0.0, []),
+            (0.29, 0.99, 0.0, []),  # under the identity of the waiver (T539)
             (0.1999, 0.99, 0.99, []),
             (0.2499, 0.99, 0.99, ["family"]),  # under the 0.25 of before T538
-            (0.99, 0.3999, 0.99, []),
+            (0.30, 0.3999, 0.99, []),
             (0.99, 0.5999, 0.99, ["family"]),  # under the 0.60 of before T538
             (0.40, 0.70, 0.70, ["family", "subfamily"]),
             (0.40, 0.99, 0.6999, ["family"]),
@@ -712,14 +714,57 @@ class TestTheRows:
             (0.5999, 0.99, 0.99, ["family", "subfamily"]),
         ],
     )
-    def test_the_levels_at_their_thresholds(self, identity, q, t, reached):
+    def test_the_levels_at_their_thresholds(self, identity, q, t, reached, monkeypatch):
+        """The thresholds of every level, the identity waiver of the coverage floors (T539) off: it is tested below."""
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "tcdb_family_coverage_waiver", False)
+        assert thresholds()["family_coverage_waiver_min_identity"] is None
         assert levels_reached(identity, q, t, thresholds()) == reached
+
+    @pytest.mark.parametrize(
+        ("identity", "q", "t", "reached", "waived"),
+        [
+            (0.709, 0.803, 0.346, ["family"], True),  # Af293's AFUA_5G10140: an MFS transporter over 80 % of itself, 34.6 % of a long TCDB entry
+            (0.30, 0.0, 0.0, ["family"], True),  # the waiver lifts both coverage floors, at its identity
+            (0.2999, 0.0, 0.0, [], False),
+            (0.19, 0.0, 0.0, [], False),  # the family's own identity floor is never waived
+            (0.50, 0.99, 0.99, ["family", "subfamily"], False),  # a hit that reaches the floors needs no waiver
+            (0.50, 0.99, 0.20, ["family"], True),  # the subfamily keeps its own coverage (0.70), so a waived hit gets no subfamily
+            (0.80, 0.30, 0.99, ["family"], True),
+            (0.60, 0.80, 0.30, ["family"], True),  # ... nor the substrates
+        ],
+    )
+    def test_the_identity_waiver_of_the_coverage_floors(self, identity, q, t, reached, waived):
+        """T539 (the user's decision of 2026-10-29, option B): a best hit at an identity of at least the waiver's gets its TC family
+        whatever its coverages; only the family, and only above the family's identity floor."""
+        limits = thresholds()
+        assert limits["family_coverage_waiver_min_identity"] == 0.30
+        assert levels_reached(identity, q, t, limits) == reached and family_floors_waived(identity, q, t, limits) is waived
+
+    def test_the_waiver_switch_and_its_identity_are_in_the_thresholds(self, monkeypatch):
+        section = TOOL_DEFAULTS["bgc_annotate"]
+        monkeypatch.setitem(section, "tcdb_family_coverage_waiver", False)
+        assert thresholds()["family_coverage_waiver_min_identity"] is None
+        monkeypatch.setitem(section, "tcdb_family_coverage_waiver", True)
+        monkeypatch.setitem(section, "tcdb_family_coverage_waiver_min_identity", 0.5)
+        assert thresholds()["family_coverage_waiver_min_identity"] == 0.5 and levels_reached(0.45, 0.1, 0.1, thresholds()) == []
+
+    def test_a_row_that_rests_on_the_waiver_says_so_in_its_rule_and_its_flag(self):
+        refs = _references()
+        hit = {"qseqid": "q", "sseqid": "2.A.1.3.79|OWY53006.1", "pident": 70.9, "length": 400, "qlen": 500, "slen": 1157, "qstart": 1,
+               "qend": 400, "sstart": 1, "send": 400, "evalue": 1e-100, "bitscore": 300.0, "qcovhsp": 80.3, "scovhsp": 34.6}
+        (family,) = protein_rows([hit], refs, "2.2.8", "2026-10-21")
+        q = family["qualifiers"]
+        assert q["family_floors_waived"] is True and q["levels_reached"] == ["family"] and q["thresholds"]["family_coverage_waiver_min_identity"] == 0.30
+        assert "or at identity >= 0.3 whatever its coverages (T539)" in q["level_rule"]
+        plain = protein_rows([{**hit, "qcovhsp": 80.3, "scovhsp": 80.0}], refs, "2.2.8", "2026-10-21")  # reaches the floors (and the subfamily's)
+        assert {r["qualifiers"]["family_floors_waived"] for r in plain} == {False} and [r["qualifiers"]["tc_level"] for r in plain][:2] == ["family", "subfamily"]
 
     def test_a_family_needs_the_target_coverage_floor_and_the_row_says_it(self, tmp_path, fixture_search, monkeypatch):
         """T485 (comparison row B13): the TC family needs both coverages. A hit that covers 39.9 % of a long TCDB entry is no family;
         the rows of one that covers 40 % say the floor in their level rule and thresholds. The P450 AFUA_6G09760 aligns to 56.8 % of its
         TCDB fusion entry, so the card's floor of 0.40 leaves its 2.A.57 row (reconciliation's P7 gives it no transport role);
         the row goes only with a floor above 0.568."""
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "tcdb_family_coverage_waiver", False)  # T539's waiver would give the 39.9 % hit its family
         refs = _references()
         hit = {"qseqid": "q", "sseqid": "2.A.1.3.79|OWY53006.1", "pident": 47.2, "length": 506, "qlen": 560, "slen": 1000, "qstart": 27,
                "qend": 532, "sstart": 1, "send": 506, "evalue": 1e-100, "bitscore": 300.0, "qcovhsp": 90.0}
@@ -794,7 +839,7 @@ class TestTheAnnotator:
         read = lambda s: (s / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()  # noqa: E731
         assert read(whole) == read(split)
 
-    @pytest.mark.parametrize(("section", "key", "value"), [("tcdb", "max_target_seqs", 25), ("bgc_annotate", "tcdb_family_min_identity", 0.3), ("bgc_annotate", "tcdb_family_min_t_coverage", 0.5)])
+    @pytest.mark.parametrize(("section", "key", "value"), [("tcdb", "max_target_seqs", 25), ("bgc_annotate", "tcdb_family_min_identity", 0.3), ("bgc_annotate", "tcdb_family_min_t_coverage", 0.5), ("bgc_annotate", "tcdb_family_coverage_waiver", False), ("bgc_annotate", "tcdb_family_coverage_waiver_min_identity", 0.5)])
     def test_the_options_and_the_thresholds_are_part_of_the_cache_key(self, tmp_path, fixture_search, monkeypatch, section, key, value):
         sample = _tree(tmp_path)
         _run(sample)

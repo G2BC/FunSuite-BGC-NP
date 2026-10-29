@@ -1,0 +1,340 @@
+# Which TCDB calls count as transport (T539, the user's decision of 2026-10-29): bgc_annotate/tcdb_transport.py reads this file, reconciliation asks it once per protein.
+# Written by tests/benchmark/tcdb_transport_calls.py from T538's gold set, hit hold-out and floors; the measurement of each entry is in its `measured` block and the
+# whole record in resources/tcdb/transport_call_calibration.json. curation_status: proposed: the principal investigator reviews the list (a unit is one TCDB family
+# or one TCDB entry, the protein DIAMOND's best hit names: <TC number>|<accession>, the `ref_id` of the row). The rows of a unit on the list stay evidence; they give no transport class and no transport vote.
+# transport_classes: the TCDB classes whose rows are judged (1 channels, 2 porters, 3 primary active transporters, 4 group translocators, 5 electron carriers).
+# solute_subclasses: the only subclasses of them that count. putative_classes: classes that count as putative transport systems ([]: none; T485 made class 9 one,
+# and the measurement of this card found its calls 2 true to 57 false with a helix, so it is out; ["9"] restores T485).
+format: '1'
+method: funsuite-heuristic:tcdb-transport-calls
+version: 1.0.0
+curation_status: proposed
+decision: the user's answer of 2026-10-29 to card T539 (options A and B together)
+transport_classes:
+- '1'
+- '2'
+- '3'
+- '4'
+- '5'
+solute_subclasses:
+- 1.A
+- 1.B
+- 2.A
+- 3.A
+non_solute_subclasses:
+  1.C: pore-forming toxins
+  1.I: membrane-bounded organelle pores (the nuclear pore complex)
+  3.D: oxidoreduction-driven transporters (the respiratory complexes)
+  '4': group translocators
+  '5': transmembrane electron carriers
+putative_classes: []
+excluded:
+- scope: family
+  id: 1.A.54
+  name: The Presenilin ER Ca2+ Leak Channel (Presenilin) Family
+  basis: enzyme_named_entries
+  reason: '11 of the 19 TCDB entries of the family are named as enzymes (for example Signal peptide peptidase-like 2A; Signal peptide peptidase-like 2A; Signal peptide
+    peptidase) and 0 say transport: a family of enzymes that TCDB lists, not a solute transport system.'
+  measured:
+    entries: 19
+    enzyme_named: 11
+    transport_named: 0
+    false_calls: 1
+    transporter_calls: 0
+- scope: family
+  id: 1.A.101
+  name: The Peroxisomal Pore-forming Pex11 (Pex11) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Peroxisomal Pore-forming Pex11 (Pex11) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
+    that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 2
+- scope: family
+  id: 1.A.115
+  name: The Pore-forming NADPH-dependent 1-Acyldihydroxyacetone Phosphate Reductase (Ayr1) Family
+  basis: enzyme_named_entries
+  reason: '3 of the 5 TCDB entries of the family are named as enzymes (for example NADPH-dependent 1-acyldihydroxyacetone phosphate reductase; SDR family NAD(P)-dependent
+    oxidoreductase; SDR family oxidoreductase) and 0 say transport: a family of enzymes that TCDB lists, not a solute transport system.'
+  measured:
+    entries: 5
+    enzyme_named: 3
+    transport_named: 0
+    false_calls: 58
+    transporter_calls: 1
+- scope: family
+  id: 1.A.136
+  name: The Type 10 Protein Secretion System (T10SS) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Type 10 Protein Secretion System (T10SS) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the
+    complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 1.B.33
+  name: The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family'': the proteins it lists move, insert or sort proteins
+    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 1
+    machinery_calls: 2
+- scope: family
+  id: 1.B.46
+  name: The Outer Membrane LolAB Lipoprotein Insertion Apparatus (LolAB) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Outer Membrane LolAB Lipoprotein Insertion Apparatus (LolAB) Family'': the proteins it lists move, insert or sort proteins
+    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 1.B.73
+  name: The Capsule Biogenesis/Assembly (CBA) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Capsule Biogenesis/Assembly (CBA) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
+    that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 1.B.84
+  name: The Outer Membrane Porin/Phospholipase A (OMPLA) Family
+  basis: enzyme_named_entries
+  reason: '5 of the 8 TCDB entries of the family are named as enzymes (for example Phospholipase A1/Outer membrane phospholipase A; Outer membrane phospholipase A-like
+    protein; Phospholipase A) and 0 say transport: a family of enzymes that TCDB lists, not a solute transport system.'
+  measured:
+    entries: 8
+    enzyme_named: 5
+    transport_named: 0
+    false_calls: 0
+    transporter_calls: 0
+- scope: family
+  id: 2.A.9
+  name: The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
+    the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 3
+- scope: family
+  id: 2.A.50
+  name: The Glycerol Uptake (GUP) or Membrane-bound Acyl Transferase (MBOAT) Family
+  basis: enzyme_named_entries
+  reason: '17 of the 30 TCDB entries of the family are named as enzymes (for example Protein-cysteine N-palmitoyltransferase HHAT-like protein; Protein-cysteine N-palmitoyltransferase
+    HHAT; Protein-cysteine N-palmitoyltransferase HHAT) and 1 say transport: a family of enzymes that TCDB lists, not a solute transport system.'
+  measured:
+    entries: 30
+    enzyme_named: 17
+    transport_named: 1
+    false_calls: 3
+    transporter_calls: 1
+- scope: family
+  id: 2.A.127
+  name: The Enterobacterial Cardiolipin Transporter (CLT) Family
+  basis: enzyme_named_entries
+  reason: '10 of the 17 TCDB entries of the family are named as enzymes (for example phosphatase PAP2 family protein; LTA synthase family protein; phosphatase PAP2
+    family protein) and 0 say transport: a family of enzymes that TCDB lists, not a solute transport system.'
+  measured:
+    entries: 17
+    enzyme_named: 10
+    transport_named: 0
+    false_calls: 0
+    transporter_calls: 0
+- scope: family
+  id: 3.A.5
+  name: The General Secretory Pathway (Sec) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The General Secretory Pathway (Sec) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
+    that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 2
+    machinery_calls: 6
+- scope: family
+  id: 3.A.8
+  name: The Mitochondrial Protein Translocase (MPT) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Mitochondrial Protein Translocase (MPT) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the
+    complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 6
+    machinery_calls: 4
+- scope: family
+  id: 3.A.9
+  name: The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family'': the proteins it lists move, insert or sort proteins or
+    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 2
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 3.A.16
+  name: The Endoplasmic Reticular Retrotranslocon (ER-RT) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Endoplasmic Reticular Retrotranslocon (ER-RT) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
+    the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 15
+    transporter_calls: 1
+    machinery_calls: 5
+- scope: family
+  id: 3.A.18
+  name: The Nuclear mRNA Exporter (mRNA-E) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Nuclear mRNA Exporter (mRNA-E) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
+    that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 3
+    transporter_calls: 0
+    machinery_calls: 2
+- scope: family
+  id: 3.A.19
+  name: The Guided Entry of Tail Anchored Protein (GET) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Guided Entry of Tail Anchored Protein (GET) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
+    the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 2
+- scope: family
+  id: 3.A.20
+  name: The Peroxisomal Protein Importer (PPI) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Peroxisomal Protein Importer (PPI) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
+    that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 2
+    transporter_calls: 1
+    machinery_calls: 10
+- scope: family
+  id: 3.A.21
+  name: The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family'': the proteins it lists move, insert
+    or sort proteins or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 3.A.22
+  name: The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family'': the proteins it lists move, insert or sort proteins
+    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 1
+- scope: family
+  id: 3.A.24
+  name: The Type VII or ESX Protein Secretion System (T7SS) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Type VII or ESX Protein Secretion System (T7SS) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
+    the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 3.A.27
+  name: The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family'': the proteins it lists move, insert or sort proteins
+    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 2
+- scope: family
+  id: 3.A.29
+  name: The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family'': the proteins it lists move, insert or sort proteins or
+    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 1
+    transporter_calls: 0
+    machinery_calls: 3
+- scope: family
+  id: 3.A.30
+  name: The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family'': the proteins it lists move, insert or sort proteins or
+    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 0
+    transporter_calls: 0
+    machinery_calls: 0
+- scope: family
+  id: 3.A.31
+  name: The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family
+  basis: machinery_name
+  reason: 'TCDB names the family ''The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family'': the proteins it lists move, insert or sort proteins
+    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+  measured:
+    false_calls: 1
+    transporter_calls: 0
+    machinery_calls: 13
+- scope: entry
+  id: 2.A.57.3.3|OXN28687
+  name: hypothetical protein CDV57_01388, Aspergillus fumigatus
+  basis: false_calls
+  reason: '101 of the 101 held-out gold proteins whose best hit is this TCDB entry are reviewed fungal proteins with an experimentally evidenced non-transport function
+    (for example Cytochrome P450 monooxygenase poxM (2); Cytochrome P450 monooxygenase btcB (2); Cytochrome P450 monooxygenase astB (2)) and 0 are transporters: TCDB
+    entry 2.A.57.3.3|OXN28687 (hypothetical protein CDV57_01388, Aspergillus fumigatus) is, or holds, an enzyme, not a solute transport system.'
+  measured:
+    false_calls: 101
+    false_calls_with_helix: 88
+    transporter_calls: 0
+    systems_with_false_calls: 1
+    examples:
+    - Cytochrome P450 monooxygenase poxM (2)
+    - Cytochrome P450 monooxygenase btcB (2)
+    - Cytochrome P450 monooxygenase astB (2)
+- scope: entry
+  id: 2.A.108.1.7|Q1P9T1
+  name: Fet3 protein - Phanerochaete chrysosporium (White-rot fungus) (Sporotrichum pruinosum).
+  basis: false_calls
+  reason: '7 of the 8 held-out gold proteins whose best hit is this TCDB entry are reviewed fungal proteins with an experimentally evidenced non-transport function
+    (for example Laccase-1 (4); Laccase (1); Dihydrogeodin oxidase (1)) and 1 are transporters: TCDB entry 2.A.108.1.7|Q1P9T1 (Fet3 protein - Phanerochaete chrysosporium
+    (White-rot fungus) (Sporotrichum pruinosum).) is, or holds, an enzyme, not a solute transport system.'
+  measured:
+    false_calls: 7
+    false_calls_with_helix: 0
+    transporter_calls: 1
+    systems_with_false_calls: 1
+    examples:
+    - Laccase-1 (4)
+    - Laccase (1)
+    - Dihydrogeodin oxidase (1)
+- scope: entry
+  id: 3.A.23.6.1|B3ET62
+  name: Glyceraldehyde-3-phosphate dehydrogenase, Amoebophilus asiaticus (strain 5a2)
+  basis: false_calls
+  reason: '6 of the 6 held-out gold proteins whose best hit is this TCDB entry are reviewed fungal proteins with an experimentally evidenced non-transport function
+    (for example Glyceraldehyde-3-phosphate dehydrogenase 1 (2); Glyceraldehyde-3-phosphate dehydrogenase 2 (1); Glyceraldehyde-3-phosphate dehydrogenase (1)) and
+    0 are transporters: TCDB entry 3.A.23.6.1|B3ET62 (Glyceraldehyde-3-phosphate dehydrogenase, Amoebophilus asiaticus (strain 5a2)) is, or holds, an enzyme, not
+    a solute transport system.'
+  measured:
+    false_calls: 6
+    false_calls_with_helix: 0
+    transporter_calls: 0
+    systems_with_false_calls: 1
+    examples:
+    - Glyceraldehyde-3-phosphate dehydrogenase 1 (2)
+    - Glyceraldehyde-3-phosphate dehydrogenase 2 (1)
+    - Glyceraldehyde-3-phosphate dehydrogenase (1)

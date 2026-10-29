@@ -69,7 +69,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from importlib import resources
 from typing import Any, get_args
@@ -99,6 +99,7 @@ from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from . import naming
 from . import product_names as pn
+from . import tcdb_transport as tcdb_tr
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 
@@ -109,6 +110,8 @@ REFERENCE_ANNOTATOR = "reference_homology"
 #: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
 POLICIES_FILE = "annotation_policies.yaml"
 GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
+#: Which TCDB calls count as transport (card T539): its name in the tool run's databases.
+TC_CALLS_NAME = "/".join(tcdb_tr.RULES_FILE)
 CLASS_MAP_FILE = "annotation_class_map.yaml"
 KO_FILE = "primary_metabolism_kos.yaml"
 #: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
@@ -373,6 +376,8 @@ class Resources:
     product_names: pn.ProductNameRules = field(default_factory=lambda: pn.load_rules())
     #: The complete EC numbers the definitions of the flagged KEGG orthologs of the KO specificity table list (policy P18, N1).
     product_specific_ecs: frozenset[str] = frozenset()
+    #: Which TCDB calls count as transport (card T539, ``resources/tcdb/transport_calls.yaml``): the one answer to "does this TCDB row vote".
+    tc_calls: tcdb_tr.TransportRules = field(default_factory=lambda: tcdb_tr.load_rules())
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -492,6 +497,7 @@ def parse_resources(
     gpi_calibration_text: str | bytes | None = None,
     naming_text: str | bytes | None = None,
     product_name_files: Mapping[str, str | bytes] | None = None,
+    tc_calls_text: str | bytes | None = None,
 ) -> Resources:
     """The resources (the policies, the class map, P4's KO list, the TE table the class map names, the KO specificity
     table and the naming resource, the package's own when ``naming_text`` is not given, and the four naming tables of P18, the
@@ -863,6 +869,7 @@ def parse_resources(
         product_specific_ecs=frozenset(
             ec for ko in ko_specificity.flags for ec in ko_specificity.ecs_of(ko) if ec.count(".") == 3 and "-" not in ec
         ),
+        tc_calls=tcdb_tr.load_rules() if tc_calls_text is None else tcdb_tr.parse_rules(tc_calls_text),
     )
 
 
@@ -895,6 +902,7 @@ def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
         "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
         "naming": res.uninformative.sha256,  # T475: the list decides which input product is kept, so it is part of the version
         "product_names": res.product_names.sha256,  # T476: the four tables that decide the predicted names
+        "tc_transport_calls": res.tc_calls.sha256,  # T539: which TCDB calls count as transport (the list, the subclasses)
     }
     if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
         payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
@@ -929,6 +937,7 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
             for name, version, digest, _status in res.product_names.tables()
         ),
     ]
+    databases.append(AnnotationDatabase(name=TC_CALLS_NAME, version=res.tc_calls.version, sha256=res.tc_calls.sha256, version_source="live"))  # T539
     if res.gpi_calibration is not None:
         databases.append(
             AnnotationDatabase(
@@ -1505,6 +1514,31 @@ def _row_name(row: Row) -> str:
     return f"{row.feature_id}" + (f" ({name})" if name else "")
 
 
+def _with_transport_vote(row: Row, res: Resources) -> Row:
+    """``row`` with the qualifiers that say whether a TCDB row, or a ConTP call through its nearest TC prototype, counts as a transport vote (card T539;
+    the evidence row is unchanged). One data source decides both (``resources/tcdb/transport_calls.yaml``)."""
+    if row.feature_type == res.policy("P7")["feature_type"]:
+        return replace(row, qualifiers=res.tc_calls.qualifiers_for(row.qualifiers))
+    if row.feature_type == tcdb_tr.CONTP_FEATURE_TYPE and row.qualifiers.get("status") == "called":
+        return replace(row, qualifiers=res.tc_calls.prototype_qualifiers_for(row.feature_id, row.qualifiers))
+    return row
+
+
+def _waived_without_vote(row: Row, res: Resources) -> bool:
+    """Whether a ``transporter_tc`` row exists only because the identity waiver of the coverage floors lifted them (``family_floors_waived``, T539)
+    and its hit casts no transport vote (:func:`_with_transport_vote` already ran)."""
+    return (
+        row.feature_type == res.policy("P7")["feature_type"]
+        and row.qualifiers.get(tcdb_tr.WAIVED_QUALIFIER) is True
+        and not _casts_transport_vote(row)
+    )
+
+
+def _casts_transport_vote(row: Row) -> bool:
+    """Whether a ``transporter_tc`` row (already through :func:`_with_transport_vote`) counts as a transport vote."""
+    return row.qualifiers.get(tcdb_tr.VOTE_QUALIFIER) is True
+
+
 def call_protein(
     rows: Sequence[Row],
     res: Resources,
@@ -1525,6 +1559,16 @@ def call_protein(
         and not (row.feature_type == "ref_hit" and row.qualifiers.get("database") in ignored_databases)
     ]
     rows = sorted(rows, key=lambda r: r.evidence_id)
+    # T539 (the user's decision of 2026-10-29): whether each TCDB row counts as a transport vote is decided HERE, once, by the transport-call
+    # data (tcdb_transport.TransportRules.verdict); the class map, P7 and the BGC summary read the qualifier, never a TC class of their own.
+    rows = [_with_transport_vote(row, res) for row in rows]
+    # T539, option B: the tcdb annotator gives a TC family to a best hit under its coverage floors when the identity reaches the waiver's, so that a
+    # real transporter is not missed (family_floors_waived). That is a transport call: a waived row whose hit casts no transport vote (a toxin, a
+    # group translocator, an enzyme of the list ...) is no evidence at all here, so it neither names a class nor informs a level; the row stays in the
+    # evidence tables and the summary says so.
+    waived_ignored = [row for row in rows if _waived_without_vote(row, res)]
+    waived_ids = frozenset(row.evidence_id for row in waived_ignored)
+    rows = [row for row in rows if row.evidence_id not in waived_ids]
     leveled = [(row, *row_level(row, res, values)) for row in rows]
     # T485 (comparison rows B16, B17): a TC family row of TCDB class 9, or of a membrane class when no TM source ran, counts at
     # most P7's family_caps.max_level (E4); the rows are unchanged, a subfamily row is not capped.
@@ -1582,6 +1626,25 @@ def call_protein(
                 f"TC family {row.feature_id} counts at most {p7_caps['max_level']}: {'; '.join(reasons[w] for w in tc_capped[row.evidence_id])} (P7, card T485)."
             )
 
+    # T539 (option B): a TC family that only the waiver of the coverage floors gave, and whose hit is no transport call, is no evidence here.
+    for row in waived_ignored:
+        if row.qualifiers.get("tc_level") == "family":
+            notes.append(
+                f"TC family {row.feature_id} rests only on the identity waiver of the coverage floors (identity {100 * (row.identity or 0.0):.1f} %, query coverage "
+                f"{100 * (row.q_coverage or 0.0):.1f} %, target coverage {100 * (row.t_coverage or 0.0):.1f} %) and gives no transport vote, so it is not evidence "
+                f"(P7, card T539): {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}."
+            )
+    # T539 (the user's decision of 2026-10-29): the summary says which TC family gives no transport class or vote (its row stays evidence).
+    membrane_classes = set(p7.get("membrane_tc_classes") or ())
+    for row in rows:
+        if (
+            row.feature_type == p7["feature_type"]
+            and row.qualifiers.get("tc_level") == "family"
+            and str(row.qualifiers.get("tc_class")) in membrane_classes
+            and not _casts_transport_vote(row)
+        ):
+            notes.append(f"TC family {row.feature_id} gives no transport class or vote: {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}; the row stays evidence (P7, card T539).")
+
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
     class_from_capped = bool(values.get("reconcile_class_from_capped_rows"))
@@ -1638,8 +1701,7 @@ def call_protein(
     family_switch = bool(values.get(p7["family_level_switch"]))
     tc_levels = set(p7.get("levels_checked") or ()) | ({"family"} if family_switch else set())
     tc_rows = [row for row in rows if row.feature_type == p7["feature_type"] and row.qualifiers.get("tc_level") in tc_levels]
-    membrane = set(p7.get("membrane_tc_classes") or ())
-    mismatched = [row for row in tc_rows if tm_count == 0 and str(row.qualifiers.get("tc_class")) in membrane]
+    mismatched = [row for row in tc_rows if tm_count == 0 and _casts_transport_vote(row)]
     for row in mismatched:
         conflicts.append(
             _conflict(
@@ -2501,7 +2563,7 @@ def _transport_gate(
     """P7's transport requirement (T522, decision 61; T540, the user's answers of 2026-10-29): a transmembrane segment (``tm_count`` of at
     least 1 from the TM source that assessed the protein, or a segment of the partial DeepTMHMM2 prediction: a lower bound that proves a
     membrane segment, T501) **and** at least ``with_segment.min_votes`` of the votes of ``transport_role.votes``: a TCDB call (a TC family or
-    subfamily row of a membrane transport class), a ConTP call (its nearest TC prototype within the cut-off, of TCDB class 1 to 5) or a Pfam
+    subfamily row of a membrane transport class), a ConTP call (its nearest TC prototype within the cut-off, of a solute-transport subclass not on T539's list) or a Pfam
     transporter family (a ``domain`` row of the listed accessions; ``curation_status: proposed``). A TM source that assessed the protein and
     found none withholds the role (P7's mismatch), whatever the votes. When no TM source assessed the protein (none ran, or DeepTMHMM2 gave no
     full-length topology and nothing else answered) the role is kept, flagged, for a TC *subfamily* row (the user's answer "keep the role,
@@ -2554,14 +2616,7 @@ def _p7_unchecked_rows(rows: Sequence[Row], res: Resources, values: Mapping[str,
     ):
         return []
     levels = set(p7.get("levels_checked") or ()) | ({"family"} if values.get(p7["family_level_switch"]) else set())
-    membrane = set(p7.get("membrane_tc_classes") or ())
-    return [
-        row
-        for row in rows
-        if row.feature_type == p7["feature_type"]
-        and row.qualifiers.get("tc_level") in levels
-        and str(row.qualifiers.get("tc_class")) in membrane
-    ]
+    return [row for row in rows if row.feature_type == p7["feature_type"] and row.qualifiers.get("tc_level") in levels and _casts_transport_vote(row)]
 
 
 def _p7_family_caps(row: Row, res: Resources, unchecked: frozenset[str]) -> list[str]:
@@ -3189,7 +3244,12 @@ def reconcile(
                     continue
                 if role_of[tag] == "regulation" and evidence.feature_type == "tf_dbd_family" and evidence.level_hint == "E3":
                     tf_families.add(evidence.feature_id)
-                if role_of[tag] == "transport" and evidence.feature_type == "transporter_tc" and evidence.qualifiers.get("tc_family"):
+                if (
+                    role_of[tag] == "transport"
+                    and evidence.feature_type == "transporter_tc"
+                    and evidence.qualifiers.get("tc_family")
+                    and res.tc_calls.verdict(evidence.qualifiers).vote  # T539: a TC family that is no transport call is not the BGC's transport family
+                ):
                     tc_families.add(str(evidence.qualifiers["tc_family"]))
         assessed = [integrity_of[tag] for tag in tags if integrity_of[tag] in ("competent", "degraded", "truncated_model")]
         context = {
@@ -3668,6 +3728,7 @@ def _run_summary(
                 "curation_status": "proposed",
             },
             NAMING_FILE: {"version": res.uninformative.version, "sha256": res.uninformative.sha256, "curation_status": res.uninformative.curation_status},
+            TC_CALLS_NAME: {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": res.tc_calls.curation_status},
             **{
                 name: {"version": version, "sha256": digest, "curation_status": status}
                 for name, version, digest, status in res.product_names.tables()
