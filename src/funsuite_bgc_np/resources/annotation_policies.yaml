@@ -11,7 +11,8 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.26.0"  # 1.26.0 (T438, board decision 56, Q2 D-A1 and D-A2): TRANSFER RELIABILITY IS SEPARATED FROM CATALYTIC INTEGRITY. P16's E1 no longer needs integrity competent or
+version: "1.27.0"  # 1.27.0 (T437, board decisions 56 and 57, audit C03): every reference hit carries the taxon relation of its organism to the genome (R0 own record, R1 same strain, R2 same species, R3 same genus, R4 same family or order, R5 other, or not_assessed; the pinned NCBI taxonomy and the reviewed resources/refhits/taxon_synonyms.tsv; qualifier taxon_relation of the ref_hit row), so P17's REF family and P18's rung N3 read the real relation where they read not_assessed (the most conservative row) before; a hit to the same strain or species is flagged non_independent (it counts: decision 56) and reconciliation reads each gene a second time without such hits (GeneAnnotation.level_independent, BgcAnnotationSummary.level_counts_independent, metadata.reconciliation.donor_independence: "E1: 72 (29 with non-self donors)"); a FunSuite-named CDS cites such a hit as INSDC "similar to AA sequence (same species)"; no role, class or flag changes;
+# 1.26.0 (T438, board decision 56, Q2 D-A1 and D-A2): TRANSFER RELIABILITY IS SEPARATED FROM CATALYTIC INTEGRITY. P16's E1 no longer needs integrity competent or
 # not_applicable: a gene whose integrity is not_assessed (no residue rule covers its domains), or that catalytic_integrity did not run on, keeps the E1 its characterized
 # reference earned and carries the flag e1_without_integrity_check (GeneAnnotation.integrity_checked false); only a domain that is DEGRADED (an essential residue is
 # lost) blocks E1, and a truncated_model domain blocks it only when the truncation covers the catalytic position (an essential site is not reached or is lost), else it
@@ -538,8 +539,8 @@ policies:
       An EC number is reported (GeneAnnotation.ec) only when at least min_families independent method families support it. A
       family votes once, whatever the number of its members: ORTH (orthology: eggNOG-mapper's EC numbers and the ECs of the KEGG
       definition of a KO KofamScan assigns), REF (the best characterised Swiss-Prot Fungi hit with both coverages at the floor, its
-      ECs cut to the fields decision 56's table gives for the hit's taxon relation and identity; the relation is not assessed until
-      T437 and takes the default relation's row, the most conservative; since T468, board decision 61, only the ECs that transfer, the
+      ECs cut to the fields decision 56's table gives for the hit's taxon relation and identity; the relation is the hit's taxon
+      relation (T437) and a hit whose relation is not assessed takes the default relation's row, the most conservative; since T468, board decision 61, only the ECs that transfer, the
       hit's ec_transferable qualifier: all of a reference with a shown activity, and a
       reference that gives the level E1 on a phenotype or a pathway claim proposes none while ref_requires_shown_activity is true; T526:
       false, so every EC of the best hit proposes), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub

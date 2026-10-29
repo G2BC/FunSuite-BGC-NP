@@ -1003,6 +1003,23 @@ export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane 
 /** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
 export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
 
+/** `GeneAnnotation.level_independent` as the views show it: the level, whether it is lower than the gene's level, and the words. */
+export interface LevelIndependentView {
+  level: string;
+  lowered: boolean;
+  words: string;
+}
+
+export const LEVEL_INDEPENDENT_LOWERED = 'Without hits to references of the same strain or species:';
+export const LEVEL_INDEPENDENT_SAME = 'Same level without hits to references of the same strain or species';
+
+const levelIndependentView = (level: string, value: unknown): LevelIndependentView | null => {
+  const independent = text(value);
+  if (independent === null || !isLevel(independent)) return null;
+  const lowered = isLevel(level) && EVIDENCE_LEVELS.indexOf(independent) > EVIDENCE_LEVELS.indexOf(level);
+  return { level: independent, lowered, words: independent === level ? LEVEL_INDEPENDENT_SAME : `${LEVEL_INDEPENDENT_LOWERED} ${independent}` };
+};
+
 export interface GeneSummaryView {
   locusTag: string;
   proteinId: string | null;
@@ -1019,6 +1036,8 @@ export interface GeneSummaryView {
   reactionClass: string | null;
   /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
   functionWithheld: string | null;
+  /** The level without the hits to references of the same strain or species (T437, decision 56); null where it is not assessed or the report predates the field. */
+  levelIndependent: LevelIndependentView | null;
   /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
   /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
@@ -1172,6 +1191,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
+    levelIndependent: levelIndependentView(level, raw.level_independent),
     ec: strings(raw.ec),
     ecConsensus: text(raw.ec_rule_version) !== null,
     ecVotes: ecVoteViews(raw.ec_votes),

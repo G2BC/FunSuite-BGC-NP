@@ -132,8 +132,9 @@ def swissprot(
     e1: bool = True,
     activity: bool | None = None,
     gene: str = "G1",
+    relation: str | None = None,
 ) -> AnnotationEvidence:
-    """A Swiss-Prot Fungi ``ref_hit`` as T270/T445/T468 write it: an E1 candidate (experimental evidence of the function) by default, and a
+    """A Swiss-Prot Fungi ``ref_hit`` as T270/T445/T468 write it (``relation``: the ``taxon_relation`` of T437, with ``non_independent`` for R0-R2): an E1 candidate (experimental evidence of the function) by default, and a
     shown activity (``experimental_activity``) unless ``activity`` is false: a name transfers only from a shown activity."""
     return ev(
         "reference_homology",
@@ -159,6 +160,7 @@ def swissprot(
             "mibig_category": [],
             "mite_reaction": [],
             "source_details": {"gene_names": list(gene_names), "entry_name": entry_name},
+            **({"taxon_relation": relation, "non_independent": relation in ("R0", "R1", "R2")} if relation else {}),
         },
     )
 
@@ -505,6 +507,24 @@ class TestN3TheCharacterisedReferenceName:
         assert named(confirmed(swissprot(name, identity=0.75, gene_names=("pyr8",)))) == (None, None)  # not_assessed takes the 0.80 row
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "product_ref_min_identity_by_relation", {"not_assessed": 0.70})
         assert named(confirmed(swissprot(name, identity=0.75, gene_names=("pyr8",)))) == ("acetyltransferase", "N3_reference_name")
+
+    def test_the_row_s_own_taxon_relation_picks_the_floor_t437(self):
+        """T437: the floors are decision 56's four-digit identities by the hit's relation (R0 and R1 0.80, R2 and R3 0.70; no row for R4 and R5)."""
+        name = "Acetyltransferase pyr8"
+        at = lambda relation, identity: named(confirmed(swissprot(name, identity=identity, gene_names=("pyr8",), relation=relation)))  # noqa: E731
+        assert at("R2", 0.75) == ("acetyltransferase", "N3_reference_name") and at("R3", 0.75) == ("acetyltransferase", "N3_reference_name")
+        assert at("R1", 0.75) == (None, None) and at("R0", 0.75) == (None, None)
+        assert at("R1", 0.85) == ("acetyltransferase", "N3_reference_name")
+        assert at("R4", 0.99) == (None, None) and at("R5", 0.99) == (None, None)
+        assert at("not_assessed", 0.85) == ("acetyltransferase", "N3_reference_name")
+
+    def test_a_same_species_donor_is_cited_as_such_in_the_inference_t437(self):
+        """INSDC's own qualifier: ``similar to AA sequence (same species):UniProtKB:...`` for a donor flagged ``non_independent`` (R0-R2)."""
+        cite = lambda relation: gene_of(run(confirmed(swissprot("Cytochrome P450 monooxygenase easK", identity=0.9, gene_names=("easK",), relation=relation)))).predicted_product_inferences  # noqa: E731
+        assert cite("R2") == ["similar to AA sequence (same species):UniProtKB:P12345"]
+        assert cite("R0") == ["similar to AA sequence (same species):UniProtKB:P12345"]
+        assert cite("R3") == ["similar to AA sequence:UniProtKB:P12345"]
+        assert cite(None) == ["similar to AA sequence:UniProtKB:P12345"]
 
     def test_a_relation_with_no_row_transfers_no_name(self, monkeypatch):
         monkeypatch.setattr("funsuite_bgc_np.bgc_annotate.ec_consensus.reference_relation", lambda row: "R4")

@@ -126,10 +126,12 @@ def ref_ec(
     transferable: list[str] | None = None,
     experimental: bool | None = None,
     withheld: str | None = None,
+    relation: str | None = None,
 ) -> AnnotationEvidence:
     """REF: a Swiss-Prot Fungi ``ref_hit`` with ECs (the E3 identity and coverages, not an E1 candidate). ``activity`` is T468's function
     flag (a shown activity: every EC transfers); without one, ``transferable`` lists the ECs that transfer (default: the experimental
-    ones, ``experimental_ecs``); ``experimental`` is the level flag (default: an activity or an experimental EC)."""
+    ones, ``experimental_ecs``); ``experimental`` is the level flag (default: an activity or an experimental EC); ``relation`` (T437) the
+    ``taxon_relation`` the annotator writes (``None``: a row written before the card)."""
     if transferable is None:
         transferable = list(ecs) if activity else list(experimental_ecs or [])
     if experimental is None:
@@ -155,6 +157,7 @@ def ref_ec(
                 "experimental_activity": activity,
                 "ec_transferable": transferable,
                 **({"function_withheld": withheld} if withheld else {}),
+                **({"taxon_relation": relation} if relation else {}),
                 "ec": ecs,
                 "ec_evidence": {ec: ["ECO:0000269"] for ec in experimental_ecs or []},
                 "ec_experimental": experimental_ecs or [],
@@ -333,7 +336,7 @@ class TestTheRuleIsData:
             ("R2", 0.70, 4), ("R2", 0.69, 3), ("R2", 0.50, 3), ("R2", 0.49, 2), ("R2", 0.40, 2), ("R2", 0.39, 0),
             ("R3", 0.70, 4), ("R3", 0.45, 2),
             ("R4", 0.99, 3), ("R4", 0.60, 3), ("R4", 0.59, 2), ("R4", 0.40, 2), ("R4", 0.39, 0),
-            ("not_assessed", 1.0, 3), ("not_assessed", 0.55, 2), ("not_assessed", 0.30, 0),  # T437 is not built: the R4 row
+            ("not_assessed", 1.0, 3), ("not_assessed", 0.55, 2), ("not_assessed", 0.30, 0),  # no relation recorded: the R4 row
             ("R5", 0.99, 3),  # decision 56 gives R5 no row: the default relation's
         ],
     )
@@ -454,7 +457,7 @@ class TestTheConsensus:
 
 
 class TestTheReferenceFamily:
-    """REF: the best Swiss-Prot Fungi hit with both coverages at 0.80, its ECs cut to decision 56's depth (R4 row until T437)."""
+    """REF: the best Swiss-Prot Fungi hit with both coverages at 0.80, its ECs cut to decision 56's depth (R4 row for a hit with no taxon relation)."""
 
     def test_at_identity_065_the_reference_supports_depth_three_only(self):
         gene = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.65)]))
@@ -473,6 +476,28 @@ class TestTheReferenceFamily:
         assert triple(gene) == [("EC:1.14.14.-", "accepted", "REF+ML"), ("EC:1.14.14.1", "single_family", "ML")]
         with_orth = gene_of(run([pfam("PF00067"), ref_ec(["1.14.14.1"], 1.0), hitec_ec("1.14.14.1"), egg_ec("1.14.14.1")]))
         assert with_orth.ec == ["EC:1.14.14.1"]  # a second family on the complete EC accepts it; the parent is covered
+
+    @pytest.mark.parametrize(
+        ("relation", "identity", "fields"),
+        [
+            ("R0", 0.99, 4),  # the genome's own record
+            ("R1", 0.85, 4),
+            ("R1", 0.65, 3),
+            ("R2", 0.75, 4),
+            ("R3", 0.55, 3),
+            ("R4", 0.65, 3),  # another family: three fields only from 0.60
+            ("R5", 0.99, 3),  # no row of its own: the default relation's (R4)
+            ("not_assessed", 0.99, 3),
+        ],
+    )
+    def test_the_depth_follows_the_taxon_relation_of_the_row_t437(self, relation, identity, fields):
+        """T437: the hit's ``taxon_relation`` qualifier picks decision 56's row; the same hit at the same identity gives more fields to the
+        genome's own record or species than to a distant relative, and the note says which row and which relation."""
+        gene = gene_of(run([pfam("PF00067"), ref_ec(["1.14.14.1"], identity, relation=relation), hitec_ec("1.14.14.1")]))
+        source = next(s for vote in gene.ec_votes for s in vote.sources if s.family == "REF")
+        assert ec_con.ecn.depth(source.ec) == fields
+        words = {"R5": "R4 row (relation R5, other, has no row of its own)", "not_assessed": "R4 row (taxon relation not assessed)"}
+        assert words.get(relation, f"{relation} row (") in (source.note or "")
 
     def test_the_depth_two_row_proposes_nothing_reportable(self):
         gene = gene_of(run([egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.55)]))

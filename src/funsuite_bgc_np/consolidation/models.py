@@ -624,6 +624,12 @@ class GeneAnnotation(BaseModel):
     #: for a report written before T474.
     ec_rule_version: str | None = None
     level: EvidenceLevel
+    #: T437 (policies 1.27.0, board decision 56, audit C03: "E1: 72 (29 with non-self donors)"): the level this gene would have if every
+    #: reference hit from a donor of the same strain or the same species (``ref_hit`` rows flagged ``non_independent``: relations R0, R1, R2
+    #: of the pinned NCBI taxonomy) were left out; reconciliation reads the gene's rows a second time without them. Equal to ``level``
+    #: when the gene rests on no such hit. ``null``: not assessed (no reference search ran on the gene, the genome records no taxon, a hit's
+    #: relation is not assessed, or the report was written before T437: "not recorded", never inferred as equal to ``level``).
+    level_independent: EvidenceLevel | None = None
     integrity: IntegrityStatus | None = None
     #: T438 (policies 1.26.0, board decision 56): whether a catalytic-integrity residue check read the gene of an E1 call. Set only on a gene at the
     #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
@@ -1442,6 +1448,12 @@ class MibigAnalogueHit(BaseModel):
     ref_genes_total: int | None = Field(default=None, ge=1)
     ref_genes_matched: int | None = Field(default=None, ge=0)
     label_eligible: bool | Literal["borderline"]
+    #: T437 (policies 1.27.0, decision 56): the relation of the entry's organism to the genome (``R0`` to ``R5``, :mod:`taxon_relation`) and
+    #: whether the entry is of the same strain or species (``non_independent``: R0-R2; the gliotoxin cluster BGC0003307 is Af293's own).
+    #: ``null``: not assessed (the genome records no taxon, the entry's taxon does not resolve, a KnownClusterBlast hit, which T444 reads, or
+    #: a summary written before the card): "not recorded", never inferred.
+    taxon_relation: str | None = None
+    non_independent: bool | None = None
     evidence_id: str
 
 
@@ -1533,6 +1545,9 @@ class BgcAnnotationSummary(BaseModel):
     locus_tags: list[str] = Field(default_factory=list)
     role_counts: dict[AnnotationRole, int]
     level_counts: dict[EvidenceLevel, int]
+    #: T437 (policies 1.27.0): ``level_counts`` of the genes' ``level_independent`` (the levels without the same-strain and same-species
+    #: donors), every key present; ``null`` when any gene of the BGC has no ``level_independent`` (not assessed, or a report from before the card).
+    level_counts_independent: dict[EvidenceLevel, int] | None = None
     tailoring_profile: dict[str, int] = Field(default_factory=dict)
     tf_families: list[str] = Field(default_factory=list)
     tc_families: list[str] = Field(default_factory=list)
@@ -1558,6 +1573,13 @@ class BgcAnnotationSummary(BaseModel):
                 raise ValueError(f"{name} has every key, 0 for none")
             if any(count < 0 for count in counts.values()) or sum(counts.values()) != len(self.locus_tags):
                 raise ValueError(f"{name} counts each gene of the BGC once")
+        independent = self.level_counts_independent
+        if independent is not None and (
+            set(independent) != set(EVIDENCE_LEVELS)
+            or any(count < 0 for count in independent.values())
+            or sum(independent.values()) != len(self.locus_tags)
+        ):
+            raise ValueError("level_counts_independent has every key and counts each gene of the BGC once (T437)")
         if any(count < 1 for count in self.tailoring_profile.values()):
             raise ValueError("tailoring_profile counts the classes present (each at least 1)")
         if sum(self.tailoring_profile.values()) > self.role_counts["tailoring"]:
@@ -3529,6 +3551,10 @@ class BgcAnnotateReport(BaseModel):
             ):
                 if any(counts[key] != values.count(key) for key in counts):
                     raise ValueError(f"BGC {bgc.bgc_id}: {name} must count its gene summaries")
+            if bgc.level_counts_independent is not None:
+                levels = [gene.level_independent for gene in members]
+                if None in levels or any(bgc.level_counts_independent[key] != levels.count(key) for key in bgc.level_counts_independent):
+                    raise ValueError(f"BGC {bgc.bgc_id}: level_counts_independent must count its genes' level_independent (T437)")
             assessed = [gene.integrity for gene in members if gene.integrity in INTEGRITY_ASSESSED]
             expected = assessed.count("competent") / len(assessed) if assessed else None
             if bgc.integrity_fraction != expected:

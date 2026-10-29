@@ -117,7 +117,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
    `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
-     reference that shows an activity, P1) and, for an E1 gene without one, `function_withheld` (why, T468), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
+     reference that shows an activity, P1) and, for an E1 gene without one, `function_withheld` (why, T468), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5) and `level_independent` (T437, §17 item 15: the level without the hits to references of the same strain or species), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1), and the names of the gene
      (T475, §29): the input's `gene_name`, the final `product` with its `product_source` (`input_annotation`, `funsuite:<rule>` or
@@ -544,7 +544,7 @@ ingested at all since T370).
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
   confirmed or not); a weaker hit gives a family, never its reference's role in its own cluster. A vote that differs from
   the gene's class role is a P1 conflict. The `reaction_class` is the confirmed reference's EC numbers (Swiss-Prot,
-  `EC 2.6.1.-`), **each cut to the EC fields decision 56's table gives for the hit's identity** (T438, row C09: `ec_depth_by_relation`, the table and function P17's REF family reads; the relation is `not_assessed` until T437, so the R4 row: three fields from 0.60, two from 0.40), or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
+  `EC 2.6.1.-`), **each cut to the EC fields decision 56's table gives for the hit's identity** (T438, row C09: `ec_depth_by_relation`, the table and function P17's REF family reads; the relation is the hit's `taxon_relation` since T437, and a hit whose relation is `not_assessed` takes the R4 row: three fields from 0.60, two from 0.40), or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
   Swiss-Prot entry `experimental` only through an experimentally evidenced claim of an activity, and a hit whose entry has
   experimental evidence of cluster membership, a phenotype or a localisation counted E3 (`e1_withheld`).* **Since T468 (board
   decision 61, the user's answer of 2026-10-29, policies 1.23.0) E1 is split into the level and the function that transfers
@@ -917,9 +917,11 @@ ingested at all since T370).
   *REF's depth* is decision 56's table (development plan §7 Q2; `TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, rows
   `[minimum identity, fields]`, family rows empty until T441 and T282 calibrate them): R0 >= 0.98 gives 4 fields; R1 >= 0.80 gives 4 and
   0.60 to 0.80 gives 3; R2 and R3 >= 0.70 give 4, 0.50 to 0.70 give 3 and 0.40 to 0.50 give 2; R4 >= 0.60 gives 3 and 0.40 to 0.60 gives 2;
-  below 0.40 no EC. **T437 (the taxon relation of a reference hit) is not built**: a hit's relation is `not_assessed` and takes the R4 row
-  (`ec_depth_default_relation`, the most conservative; so does a relation the table does not list, R5), so a self-hit at identity 1.0
-  proposes three fields, not four, until T437 lands; `reference_relation()` is the one function it replaces. *Support:* after ENZYME's
+  below 0.40 no EC. **The relation is the hit's `taxon_relation` qualifier (T437, §17 item 15)**: a hit whose relation is `not_assessed` (the
+  genome records no taxon, the reference's taxon does not resolve, or the row was written before T437) takes the R4 row
+  (`ec_depth_default_relation`, the most conservative; so does a relation the table does not list, R5), so a hit to the genome's own record
+  (R0) at identity 0.98 or more proposes four fields and a hit to a reference of another genus at 0.65 three; `reference_relation()` is the one
+  function that reads it, and the note of a proposal names the row and the relation ("R2 row (same species)"). *Support:* after ENZYME's
   normalisation (T489: a transfer is followed to its single target) a family supports the EC node X, of 3 or 4 fields
   (`ec_consensus_min_depth`; a node of fewer fields is never reported), when it proposes X or a **descendant** of X (a proposal of an
   ancestor does not support X). A node is **accepted** when `ec_consensus_min_families` families support it. `ec` receives the accepted
@@ -958,7 +960,7 @@ ingested at all since T370).
 
   | Rung (`funsuite:<id>`) | The name | Reads |
   |---|---|---|
-  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (until T437 builds the taxon relation no hit reaches it: the R4 row gives three) | the vote of P17 |
+  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (since T437 a hit to the genome's own record, R0, at identity 0.98 or more; a hit whose relation is not assessed takes the R4 row, which gives three) | the vote of P17 |
   | `N2_core_architecture_name` | a scaffold class and the antiSMASH domains the harvest called (`antismash_nrps_pks_domain` feature ids) give a reviewed name: highly reducing PKS, non-reducing PKS, PKS-NRPS hybrid, NRPS, NRPS-like protein, terpene cyclase, UbiA family prenyltransferase, DMAT-family prenyltransferase, isocyanide synthase, type III PKS (`core_architecture_names.yaml`, first matching rule). No new detection | the classes reached at `class_level` (E3) and the domain rows |
   | `N3_reference_name` | the cleaned name of a **confirmed E1** Swiss-Prot Fungi reference **that shows an activity** (T468: `experimental_activity`; the level E1 on a phenotype or a pathway claim names nothing) whose identity reaches `product_ref_min_identity_by_relation` for its taxon relation (R0 and R1 0.80, R2 and R3 0.70; `not_assessed` 0.80; R4 and R5 no row: no name) and both coverages `product_ref_min_coverage` (0.80). The gene symbols of the entry (`GN` names, the entry-name mnemonic), its locus tags and ORF names, its organism, its location suffix and its hedge words are removed (§29). **A name specific to one pathway** (a biosynthesis protein, a cluster protein, a compound's name) transfers only from the gene's own record: identity at least `product_own_record_min_identity` (0.98) and both coverages `product_own_record_min_coverage` (0.95). MIBiG and FunBGCs names are never transferred | `ref_hit` rows of `swissprot_fungi`, `ProteinCall.e1_rows` |
   | `N4_family_name` | the family that gave the gene's class at E3 or stronger names it: a TCDB family (`family_name_templates.yaml` `tcdb`, only families of TC classes 1-3; class 8 and 9 give none), a transcription factor's DNA-binding domain (`tf`), a CAZy family (`cazy`: one catalytic family names the gene, two do not) or a MEROPS family (`merops`: `<family> family peptidase`, an inhibitor `<family> family peptidase inhibitor`; unit coverage at `reconcile_merops_min_unit_coverage`, never a non-peptidase homologue); else the class's `product_name` (`annotation_class_map.yaml`; P450: `cytochrome P450`, no CYP family is named, comparison row B19). A gene with an accepted **partial** EC takes its class name here | the class match rows |
@@ -2806,8 +2808,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
       `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
       eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
-      method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
-      Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
+      method, and, since T437, the relation of the entry's organism to the genome (`taxon_relation`, `entry_taxid`) and `non_independent` (the entry
+      is of the same strain or species: BGC0003307 is Af293's own gliotoxin; `null` when not assessed; the row counts either way, and the BGC's
+      `mibig_analogue` carries both on its hit). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
     - **The floor on matched genes (T523, board decision 61, the user's answer of 2026-10-29 on T480, option B).** T480 wrote a row for
       every entry with a pair: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of them one matched gene, and the report grew by
       6.4 MB for them (13.3 to 19.7 MB). A row is now kept only when the maximum one-to-one matching pairs at least
@@ -2927,6 +2930,67 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `P9WET1`, rests on it, and its gene is E3 for another reason). (4) *MIBiG's union of methods*: left as it is, nothing built.
       Gene levels, T468 to T526: E1 77 to 73, E2 9 to 10, E3 943 to 946 (before T468: E1 31, E2 15, E3 983); no role, class, flag,
       conflict or predicted product changes; 45 genes carry `function_withheld` (47 under T468).
+
+15. **The taxon relation of every reference hit, and E-levels with and without the same-species donors (T437, board decisions 56 and 57, development
+    plan 2026-10-27 §7 "Q4", audit C03).** On Af293 most E1 genes cite a reference of the genome's own species (51 of the 72 E1 genes of the audit's run cite an
+    *Aspergillus fumigatus* reference, 41 of them Af293 itself, and 43 would not be E1 without it): a hit to a protein of the same strain or species is not
+    independent evidence. **Decision 56: such hits count by default, flagged `non_independent`, and the report shows both numbers.** Every `ref_hit`
+    row now says how the organism of its reference is related to the genome (`bgc_annotate/` `taxon_relation.py`, `funsuite-heuristic:taxon-relation`,
+    data dictionary §8.J3):
+
+    | Code | Name | Rule |
+    | --- | --- | --- |
+    | `R0` | `own_record` | the same strain-level taxid, identity >= `taxon_own_record_min_identity` (0.98) and both coverages >= `taxon_own_record_min_coverage` (0.95) |
+    | `R1` | `same_strain` | the same taxid, below the species (a paralogue of the genome's own protein is possible: AFUA_1G10370 at 0.546) |
+    | `R2` | `same_species` | the same species (two records at the species rank with the same taxid are `R2`: the strain is not known) |
+    | `R3` | `same_genus` | the same genus |
+    | `R4` | `same_family_order` | the same family, or the same order |
+    | `R5` | `other` | anything else |
+
+    R0, R1 and R2 are `non_independent` (`TOOL_DEFAULTS["bgc_annotate"]["reference_non_independent_relations"]`). **Where the taxa come from, never guessed:**
+    lineages are the pinned NCBI taxdump's (T458, `funsuite setup --tools taxdump`; a run reads only the installed index, and the pre-flight now verifies
+    it: `required_tools` of `reference_homology` is `refhits`, `enzyme`, `taxdump`). The reference's taxid is the one its source records (Swiss-Prot's
+    `OX NCBI_TaxID`, MIBiG's `taxonomy.ncbiTaxId`: `ref_taxid_source` `reference_record`); MITE and FunBGCs record an organism name only, which is resolved against
+    `names.dmp` (the scientific name or a synonym; a name with a strain label is cut back to its species or genus and is then never a strain) and the
+    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: proposed`: a name the taxdump does not
+    resolve, and species taxids that are one species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011 among them). A name that
+    resolves to nothing or to several taxa leaves the relation `not_assessed`. The genome's own taxon is the consolidated report's `tax_id`, else its
+    `organism` with its `strain` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`); a genome that records neither gives every row
+    `not_assessed` and the summary and the CLI say so. No same-assembly or BioSample test: the references record none.
+
+    **A reading change, not a rebuild.** The relation is made when the rows are read from DIAMOND's kept tables (`ROWS_VERSION` 5); the genome's taxon, the
+    taxonomy's archive, the synonym table's sha256 and the relation rules are in the annotator's reading key (`reading_parameters()["taxon_relation"]`), so the first
+    run after the update re-reads each cached chunk's tables (seconds), `funsuite setup --tools refhits` is not run again and no DIAMOND search is repeated; a
+    run on another genome taxon re-reads again. **What reads it.** P17's REF family and P18's rung N3 read `taxon_relation` where they read `not_assessed` before
+    (decision 56's EC depth table and four-digit identity floors: a hit to the genome's own record proposes four EC fields at 0.98, a hit of another family
+    three only from 0.60, and R4 and R5 transfer no name); a FunSuite-named CDS cites a non-independent donor with INSDC's own qualifier, `similar to AA
+    sequence (same species):UniProtKB:...`; the BGC-level MIBiG 5.0rc1 rows (item 13) record the relation of the entry's organism, and the analogue's hit carries it.
+
+    **Both numbers.** Reconciliation reads each gene's rows a second time without the `non_independent` hits and records the level that gives
+    (`GeneAnnotation.level_independent`, `BgcAnnotationSummary.level_counts_independent`, `metadata.reconciliation.donor_independence`: the genes' levels with
+    every hit and without the same-strain and same-species ones, the genes whose level is lower without them, and "E1: 77 (33 without them)"). It is `null`
+    ("not assessed", never read as equal to `level`) for a gene with a hit that can inform a level whose relation is not assessed, for a run without a reference search
+    and for a report written before T437; the run's summary says why none could be assessed. The first number is unchanged: **no level, role, class or flag moves**. The
+    annotator's summary counts the E1 candidates the same way (`taxon_relation.e1_candidate_genes_with_independent_donor` and `..._only_non_independent_donors`).
+    The standalone `funsuite refhits` on a FASTA has no genome and writes no relation.
+
+    **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, genome taxid 330879 from its report; base main `6d5bba36` and branch on copies of
+    the same tree, every other annotator from its cache and DIAMOND not run: the three cached chunks were re-read from their kept tables, 71 s for the whole step).
+    Rows by relation (gene rows): R0 357, R1 590, R2 261, R3 6,279, R4 3,316, R5 12,310, not assessed 10 (the MITE organism "Not found"). How the 23,123
+    rows' references were resolved: by their source's own taxid 15,283 (Swiss-Prot 9,314, MIBiG 5,969), by a scientific name or a synonym of the taxdump 3,763 (MITE and FunBGCs),
+    by a name cut to its species or genus 4,010, by the reviewed synonym table 57, unresolved 10. **E1 genes: 77 with every hit; of the 76 assessed, 33 stay E1 without hits to same-strain or same-species references (13 become E2, 30 E3); 44
+    genes have a lower level without them** (1 E1 gene is not assessed). By level, assessed genes with and without: E1 76 and 33, E2 9 and 22, E3 943 and 972, E5 37 and 38.
+    Of the 272 E1 candidates (rows at the E1 thresholds), 154 have a donor of another species and 118 only same-strain or same-species donors. With the relation on the
+    rows: **13 genes gain a four-field EC** (their reference is the genome's own record at identity >= 0.98 or the same species at >= 0.70: AFUA_4G14770
+    5.4.99.32, protostadienol synthase, among them) and **9 predicted names become the ENZYME name of that EC** (rung N1: three *terpene cyclase* names, e.g.
+    AFUA_4G14770 "protostadienol synthase", and three *dimethylallyl tryptophan synthase family prenyltransferase* names, e.g. AFUA_3G12930 "7-dimethylallyltryptophan
+    synthase"); 29 genes cite a same-species donor in their `/inference`; no other gene changes (levels, roles,
+    classes, flags, conflicts byte for byte). The 392 BGC-level MIBiG 5.0rc1 rows: 23 non-independent (BGC0003307, Af293's gliotoxin cluster, is R0 on BGC_044; BGC0003354
+    of *A. fumigatus* A1163 is R2), 369 of another species; the analogues are unchanged.
+
+    **Not done** (card T535): the per-hit `self_match` / `conspecific_match` of KnownClusterBlast's MIBiG 4.0 hits (T444), `--exclude-reference-taxon <taxid>` for
+    benchmarks, `fs_level_independent` in the GFF3 and GenBank exports, and the web's dashboard counts of both numbers (the gene table and the evidence drawer show
+    the lower level in words).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -4528,11 +4592,11 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     - **The depth** (P1, `reconcile._reaction_class`, `ec_consensus.reference_ec_depth` / `cut_ec`). The reaction class of an E1 reference that
       shows an activity (T468) is its transferable EC numbers, **each cut to the number of fields decision 56's table gives** for the hit's taxon
       relation and identity: the table and the function P17's REF family reads (`TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, the family
-      rows empty until T441 and T282 calibrate them). The taxon relation (T437) is not built, so every hit takes the R4 row: three fields from
-      identity 0.60, two from 0.40, none below. `EC 2.1.1.293` is `EC 2.1.1.-`; an EC the reference states with fewer fields is left as written
+      rows empty until T441 and T282 calibrate them). When T438 was built the taxon relation (T437) was not, so every hit took the R4 row: three fields from
+      identity 0.60, two from 0.40, none below; since T437 only a hit whose relation is `not_assessed` does. `EC 2.1.1.293` is `EC 2.1.1.-`; an EC the reference states with fewer fields is left as written
       (`EC 1.-.-.-` stays); the summary says each cut (`The reaction class of ... is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not
-      assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438).`). When T437 gives the relation, `reference_relation()` is the one function that
-      changes and an own-species record (R0, identity 0.98 or more) transfers four fields again. A MITE reaction is not an EC and is not cut.
+      assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438).`). T437 gave the relation through `reference_relation()`, the one function that
+      changed, and an own-species record (R0, identity 0.98 or more) transfers four fields again (`reference_ec_depth` words the relation's row). A MITE reaction is not an EC and is not cut.
     - **Not done, split off (card T534):** the antiSMASH active-site finder as integrity evidence for PKS-type domains (spec Q2.5; `antismash_harvest`
       reads `antismash.modules.active_site_finder` from the JSON), and a class for an E1 Swiss-Prot activity reference the class map has none for
       (first through its EC, then a PI-signed `reference_name_to_class.tsv`): 79 of the 181 genes that enter E1 have no protein class and keep
@@ -5276,8 +5340,8 @@ uninformative input that no rung names stays `hypothetical protein`.
     pathway-specific without a MIBiG stem ("5-dehydro-6-demethoxyfumagillol dioxygenase", "versiconal hemiacetal acetate reductase") were refused by
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
-11. **Not done.** T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
-    `not_assessed` and takes the 0.80 row; card T512 re-measures with them. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
+11. **Not done.** T441 (leave-own-species-out calibration) is not built; T437 (the taxon relation of a reference hit) is (§17 item 15): a hit takes the
+    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 re-measures with it. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
