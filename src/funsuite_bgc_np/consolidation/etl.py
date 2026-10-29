@@ -1753,6 +1753,9 @@ class ConsolidationEngine:
 
                     mapped_cls = standardize_product_class(cf_product)
                     if mapped_cls != "Other":
+                        basis = bgc.metadata.get("class_basis")
+                        if isinstance(basis, dict):  # a part of a split BGC (T473): its record must stay true about where the class came from
+                            bgc.metadata["class_basis"] = {**basis, "anchor_class": bgc.consensus_class, "replaced_by": "CoreFinder"}
                         bgc.consensus_class = mapped_cls
 
         if enriched_count > 0 and "CoreFinder" not in report.tools_detected:

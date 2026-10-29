@@ -271,6 +271,23 @@ class TestSplit:
         assert {a["locus_tag"] for a in run.report_bgc(bgc_of["pseurotin"])["anchors"]} == {"AFUA_8G00540"}
         assert {a["locus_tag"] for a in run.report_bgc(bgc_of["fumitremorgin"])["anchors"]} == {"AFUA_8G00170"}
 
+    def test_each_part_of_the_supercluster_says_its_own_class_and_its_own_curated_hit(self, run: Af293Run):
+        # T473: a part's class is the synthesis of its own anchors' classes and its MIBiG hit is chosen among the whole KnownClusterBlast ranking
+        # of the region by the pairs on its own genes, so the three parts no longer share the region's "Hybrid PKS-NRPS" and rank-1 hit. In-sample.
+        parts = {name: run.report_bgc(run.matches[name].best_bgc) for name in SUPERCLUSTER}
+        assert {name: part["consensus_class"] for name, part in parts.items()} == {
+            "fumitremorgin": "NRPS", "fumagillin": "PKS", "pseurotin": "Hybrid PKS-NRPS"
+        }
+        assert parts["fumagillin"]["metadata"]["class_basis"]["tie"] is True  # a PKS beside a terpene synthase: the first anchor names the class
+        assert not parts["fumitremorgin"]["metadata"]["class_basis"]["tie"] and not parts["pseurotin"]["metadata"]["class_basis"]["tie"]
+        hits = {name: part["mibig_top_hit"] for name, part in parts.items()}
+        assert hits["fumagillin"]["accession"] == "BGC0001067.5" and hits["fumagillin"]["label_eligible"] is True
+        assert hits["pseurotin"]["accession"] == "BGC0001037.5" and hits["pseurotin"]["label_eligible"] is True
+        assert hits["fumitremorgin"]["accession"] not in ("BGC0001067.5", "BGC0001037.5")  # the entries of the other two parts name none of its genes
+        for part in parts.values():  # every pair listed is on a gene of the part
+            tags = {gene["locus_tag"] for gene in part["genes"]}
+            assert {pair["source_locus"] for pair in part["mibig_top_hit"]["synteny_genes"]} <= tags
+
     def test_gliotoxin_and_the_terpene_synthase_beside_it_are_two_bgcs(self, run: Af293Run):
         gliotoxin = run.matches["gliotoxin"].best_bgc
         assert gliotoxin == "BGC_044a_NC_007199.1"

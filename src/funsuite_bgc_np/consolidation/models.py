@@ -1087,7 +1087,9 @@ class AntismashCandidate(BaseModel):
 class AntismashDonor(BaseModel):
     """One curated reference entry (MIBiG, by antiSMASH's KnownClusterBlast) that antiSMASH paired genes of a region with
     (T443 part c). ``genes`` are the region's genes it paired (their CDS names, the locus tags), ``similarity`` the percentage
-    antiSMASH gives the entry, ``data_version`` the MIBiG release of the search."""
+    antiSMASH gives the entry, ``data_version`` the MIBiG release of the search. ``hit`` is the ranking entry as a ``MibigHit``
+    record (T473; the one the parser makes of rank 1 for ``RawBGC.mibig_top_hit``, with its ``synteny_genes``): a part of a split
+    BGC chooses its own MIBiG hit among them, because the region's rank-1 entry names one of the parts."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1097,6 +1099,7 @@ class AntismashDonor(BaseModel):
     similarity: float | None = None
     genes: list[str] = Field(default_factory=list)
     data_version: str | None = None
+    hit: dict[str, Any] | None = None
 
 
 class AntismashStructure(BaseModel):

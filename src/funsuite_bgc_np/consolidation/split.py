@@ -48,10 +48,19 @@ and the last to its end. A part's predictions are the ones whose span overlaps i
 **Ids.** The consensus BGC keeps the id its counter gives it when it is not split (``BGC_050_NC_007201.1``); a split BGC's parts are
 ``BGC_050a_NC_007201.1``, ``BGC_050b_...`` in coordinate order, and each part's ``split_from`` is the id the whole would have had.
 The counter counts consensus BGCs, so the ids of every other BGC do not move.
+
+**What a part says about itself (T473).** A part is built from the predictions that overlap it, which for an antiSMASH region or a
+FunBGCeX cluster that spans the cut are the size of the whole, so three values are made again from what belongs to the part:
+its ``consensus_class`` from the classes of its own anchors (:func:`part_class`; the same synthesis a whole BGC's class goes
+through, over the anchors' canonical classes mapped to the nine classes of the report, :data:`ANCHOR_CLASS_LABELS`), its
+``mibig_top_hit`` from the KnownClusterBlast ranking entries that paired a gene of the part (``merger.judge_part_mibig_hits``) and
+its ``funbgcs_similar_bgc`` from the FunBGCeX cluster that holds an anchor of the part (:func:`holds_anchor`). A whole BGC keeps
+every rule it had.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -60,6 +69,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..routing_mapping import CLASS_BY_NAME, classify_label
 from .core_extent import backbone_calls
 from .detector_support import detector_type_of, membership_ways
+from .ontology import synthesize_consensus_class
 from .models import (
     SPLIT_METHOD,
     AnchorDonor,
@@ -447,6 +457,94 @@ def plan_split(
 # ------------------------------------------------------------------------------------------------------------------------
 # Ids and the parts of a split BGC
 # ------------------------------------------------------------------------------------------------------------------------
+
+
+#: The version of what a part says about its class (:func:`part_class`): the table below and the way it is read. Recorded in a part's
+#: ``metadata.class_basis``; the split rule's own version (:data:`SPLIT_RULE_VERSION`) is not moved by it, so no whole BGC changes.
+PART_CLASS_RULE_VERSION = "1"
+#: ``method`` of a part's ``metadata.class_basis``: a FunSuite rule over the classes the approved routing mapping gave its anchors.
+PART_CLASS_METHOD = "funsuite-heuristic:anchor-classes"
+
+#: The canonical class of the approved routing mapping (``routing_mapping.CLASSES``) -> the class of the report it counts as (one of
+#: ``ontology.CANONICAL_CLASSES``), written as the label :func:`~funsuite_bgc_np.consolidation.ontology.synthesize_consensus_class`
+#: reads. Each row follows the report's own reading of the same words (``ontology.CLASS_MAP``: ``dmats`` and ``prenyltransferase`` are
+#: ``Alkaloid``, ``tc`` is ``Terpene``); a class that makes no product scaffold, or that no fungal class of the report names (a
+#: cyclodipeptide synthase, a phosphonate, a bacterial-type cluster), is ``Other``. ``tests`` keep it complete: a new routing class
+#: needs a row.
+ANCHOR_CLASS_LABELS: dict[str, str] = {
+    "NRPS_MODULAR": "NRPS",
+    "NRPS_ITERATIVE": "NRPS",
+    "NRPS_LIKE": "NRPS",
+    "NRPS_BACTERIAL_TYPE": "NRPS",
+    "PKS_HR": "PKS",
+    "PKS_PR": "PKS",
+    "PKS_NR": "PKS",
+    "PKS_T1_UNRESOLVED": "PKS",
+    "PKS_NRPS_FUSED": "Hybrid PKS-NRPS",
+    "PKS_NRPS_MODULAR": "Hybrid PKS-NRPS",
+    "PKS_T3": "PKS",
+    "PKS_BACTERIAL_TYPE": "PKS",
+    "TERPENE_SYNTHASE": "Terpene",
+    "TERPENE_PRECURSOR": "Terpene",
+    "INDOLE_DMATS": "Alkaloid",
+    "PT_TAILORING": "Alkaloid",
+    "RIPP_FUNGAL": "RiPP",
+    "RIPP_BACTERIAL_TYPE": "RiPP",
+    "ICS": "Isocyanide",
+    "CDPS": "Other",
+    "PHOSPHONATE": "Other",
+    "OTHER_FUNGAL_REPORTED": "Other",
+    "OTHER_BACTERIAL_TYPE": "Other",
+    "PRIMARY_OR_ACCESSORY": "Other",
+    "NO_CORE": "Other",
+    "OTHER": "Other",
+}
+
+
+def part_class(anchors: Sequence[BgcAnchor]) -> tuple[str, dict[str, Any]]:
+    """``(consensus class, basis)`` of a part of a split BGC, made from the classes of its own anchors (T473).
+
+    Each anchor contributes one label per distinct report class its canonical classes map to (:data:`ANCHOR_CLASS_LABELS`: an anchor
+    that is both an NRPS and a PKS gene counts as such once each, never twice for two PKS classes), anchors in coordinate order, and
+    the labels go through :func:`~funsuite_bgc_np.consolidation.ontology.synthesize_consensus_class`, the synthesis the class of a
+    whole BGC goes through: one class stands, an NRPS and a PKS are a "Hybrid PKS-NRPS", otherwise the most frequent class wins. **A
+    tie goes to the class of the first anchor in coordinate order** (the synthesis takes the first of equal counts), and the basis
+    says so (``tie``): the report has no class for a PKS beside a terpene synthase (the fumagillin meroterpenoid) or for an isocyanide
+    synthase that is also an NRPS-like gene, so such a part names one of the two.
+
+    ``basis`` is the record ``metadata.class_basis`` of the part: ``method``, ``rule_version``, ``anchors`` (locus tag -> its
+    canonical classes), ``labels`` (what the synthesis read) and ``tie``. An anchor with no class (it cannot have one: an anchor is a
+    gene of a scaffold-forming class, or a DMATS) gives no label, and a part with none is ``Other``.
+    """
+    labels: list[str] = []
+    for anchor in anchors:
+        for label in dict.fromkeys(ANCHOR_CLASS_LABELS[name] for name in anchor.classes if name in ANCHOR_CLASS_LABELS):
+            labels.append(label)
+    chosen = synthesize_consensus_class(labels)
+    return chosen, {
+        "method": PART_CLASS_METHOD,
+        "rule_version": PART_CLASS_RULE_VERSION,
+        "anchors": {anchor.locus_tag: list(anchor.classes) for anchor in anchors},
+        "labels": labels,
+        "tie": _is_tie(labels),
+    }
+
+
+def _is_tie(labels: Sequence[str]) -> bool:
+    """Whether :func:`~funsuite_bgc_np.consolidation.ontology.synthesize_consensus_class` chose among ``labels`` by order: more than one
+    class, no PKS and NRPS to make a hybrid of, and two or more classes with the highest count among the classes that are not ``Other``."""
+    unique = set(labels)
+    if len(unique) < 2 or (any("PKS" in label for label in unique) and any("NRPS" in label for label in unique)):
+        return False
+    counts = Counter(label for label in labels if label != "Other")
+    return len(counts) > 1 and list(counts.values()).count(max(counts.values())) > 1
+
+
+def holds_anchor(prediction: RawBGC, anchor: BgcAnchor, gene: GeneFeature) -> bool:
+    """Whether ``prediction`` holds the anchor gene ``gene`` of ``anchor``: the tool lists it or it lies wholly inside the
+    prediction's span (the membership rule of the detector support, ``detector_support.membership_ways``)."""
+    listed = {*prediction.all_genes, *prediction.core_genes}
+    return bool(membership_ways(anchor.locus_tag, gene.start, gene.end, listed, prediction.start, prediction.end))
 
 
 def part_letters(count: int) -> list[str]:
