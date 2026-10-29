@@ -2107,6 +2107,38 @@ def treegrafter_script_commit(sha256: str | None) -> str | None:
     return None
 
 
+#: What a report says of the one file that is not InterProScan 6.0.3.0's own (card T488, comparison row A01): the release is
+#: named, the file and the upstream commit are, and the commit is said to be an unreleased patch, so a reader of the report
+#: never takes "InterProScan 6.0.3.0" for the tagged release alone. Re-read 2026-10-29: pull request #360 is still open (7
+#: commits, head 67ba715), the tag 6.0.3.0 (2026-10-15, the newest) holds the release's own script (sha256 bf30c68a...) and the
+#: pull request's head holds the pinned one (660ae901...), byte for byte.
+TREEGRAFTER_PATCH_STATEMENT = (
+    f"InterProScan {INTERPROSCAN_VERSION} with one unreleased upstream patch: {TREEGRAFTER_SCRIPT} of commit "
+    f"{TREEGRAFTER_FIX_COMMIT[:7]} of ebi-pf-team/interproscan6 (pull request #360, in no tagged release; checked against the "
+    f"tags up to {INTERPROSCAN_VERSION} on 2026-10-29), put in place of the release's own script by 'funsuite setup' (card T343). "
+    "Every other file is the release's."
+)
+
+
+def treegrafter_patch(tool_version: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The unreleased upstream patch a run was made with, for the report's text (card T488), or ``None`` when its record
+    names the release's own script or none (a chunk run before card T343 or T326): read from the run's own record
+    (``tool_version.treegrafter_script_sha256``), so a cached run says what the run it reuses was made with."""
+    if (tool_version or {}).get("treegrafter_script_sha256") != TREEGRAFTER_FIX_SHA256:
+        return None
+    return {
+        "base_release": INTERPROSCAN_VERSION,
+        "status": "unreleased upstream patch",
+        "file": TREEGRAFTER_SCRIPT,
+        "commit": TREEGRAFTER_FIX_COMMIT,
+        "pull_request": TREEGRAFTER_FIX_PULL_REQUEST,
+        "sha256": TREEGRAFTER_FIX_SHA256,
+        "license": TREEGRAFTER_FIX_LICENSE,
+        "replaces_sha256": TREEGRAFTER_DEFECT_SHA256,
+        "statement": TREEGRAFTER_PATCH_STATEMENT,
+    }
+
+
 def treegrafter_script_problem(install_dir: str | Path) -> str | None:
     """Why the install's TreeGrafter script is not upstream's fix (:data:`TREEGRAFTER_FIX_SHA256`) that ``funsuite setup``
     installs (card T343), or ``None``. A run with PANTHER refuses any other script (:func:`check_interproscan`): with

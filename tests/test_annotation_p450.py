@@ -63,6 +63,7 @@ from funsuite_bgc_np.bgc_annotate.p450 import (
     CYP_PROJECT_GROUP,
     P450,
     ProjectGroupTable,
+    candidate_basis,
     clade_rows,
     fusion_rows,
     group_definition,
@@ -543,6 +544,58 @@ class TestTheFusions:
         candidate = reading.candidates[_key("AFUA_6G09730")]
         candidate.pfam = [d for d in candidate.pfam if d.accession != "PF00067"]
         assert fusion_rows(candidate) == []
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# A candidate no Pfam p450 match supports (T488, comparison row B18)
+
+
+def _without_pfam_p450(tag: str) -> dict[str, Any]:
+    """The real run with ``tag``'s Pfam PF00067 match removed: its PRINTS fingerprint PR00385 (integrated in IPR001128) stays."""
+    data = _json()
+    for result in data["results"]:
+        if result["xref"][0]["id"] == tag:
+            result["matches"] = [
+                m for m in result["matches"] if not (m["signature"]["signatureLibraryRelease"]["library"] == "Pfam" and m["signature"]["accession"] == "PF00067")
+            ]
+    return data
+
+
+class TestAPrintsOnlyCandidate:
+    def test_the_basis_is_none_with_a_pfam_match_and_names_what_else_there_is_without_one(self):
+        assert candidate_basis(["Pfam:PF00067"]) is None and candidate_basis(["PRINTS:PR00385", "Pfam:PF00067"]) is None
+        assert candidate_basis(["PRINTS:PR00385"]) == "PRINTS fingerprint only, no PF00067 match" == p450.PRINTS_ONLY_BASIS
+        assert candidate_basis(["PIRSF:PIRSF000000"]) == "PIRSF:PIRSF000000 only, no PF00067 match"
+        assert candidate_basis([]) == "no signature only, no PF00067 match"
+
+    def test_the_real_run_has_none_so_no_row_changes(self, annotated):
+        """R. edulis: 59 proteins with IPR001128, 59 with PF00067, 0 PRINTS-only. Af293's six P450s all have the Pfam match."""
+        sample, report = annotated
+        assert all(candidate_basis(c.candidate_by) is None for c in _reading().candidates.values())
+        assert not [r for r in _table(sample) if "candidate_basis" in r["qualifiers"]]
+        assert _summary(report)["candidates"]["without_pf00067"] == {"statement": "every candidate has a Pfam PF00067 match", "proteins": 0, "genes": []}
+
+    def test_a_protein_with_the_fingerprint_alone_is_a_candidate_and_says_so_on_every_row_and_in_the_summary(self, tmp_path, registry, mmseqs):
+        by_print = [tag for tag in P450S if "PRINTS:PR00385" in _reading().candidates[_key(tag)].candidate_by]
+        assert by_print, "the fixture holds PR00385 on three P450s"
+        tag = by_print[0]
+        sample = _tree(tmp_path)
+        report = _run(sample, data=_without_pfam_p450(tag))
+        say = "PRINTS fingerprint only, no PF00067 match"
+        rows = _rows(sample, tag)
+        assert rows, "the protein is still a P450 candidate"
+        assert all(r["qualifiers"]["candidate_by"] == ["PRINTS:PR00385"] and r["qualifiers"]["candidate_basis"] == say for r in rows)
+        assert {r["feature_type"] for r in rows} >= {CYP_CLADE, CYP_PROJECT_GROUP}
+        # the other P450s are untouched
+        assert not [r for r in _table(sample) if r["locus_tag"] != tag and "candidate_basis" in r["qualifiers"]]
+        candidates = _summary(report)["candidates"]
+        assert candidates["without_pf00067"] == {
+            "statement": say,
+            "proteins": 1,
+            "genes": [{"locus_tag": tag, "candidate_by": ["PRINTS:PR00385"], "basis": say}],
+        }
+        assert candidates["genes"] == 6 and candidates["by_signature"] == {"PRINTS:PR00385": 3, "Pfam:PF00067": 5}
+        assert not [r for r in rows if r["feature_type"] == CYP_FUSION]  # a fusion needs the Pfam p450 domain
 
 
 # --------------------------------------------------------------------------------------------------------------------

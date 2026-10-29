@@ -206,6 +206,12 @@ def annotated(tmp_path: Path, fixture_search) -> tuple[Path, BgcAnnotateReport]:
 # The resources
 
 
+def _interpro_110_resolution() -> dict[str, dict[str, str]]:
+    """The InterPro 110.0 state of the list's deleted accessions and of what they match through (the fixture, in file order)."""
+    with open(FIXTURE / "interpro_110_resolution.tsv", encoding="utf-8", newline="") as handle:
+        return {row["accession"]: row for row in csv.DictReader(handle, delimiter="\t")}
+
+
 class TestTheList:
     def test_the_list_is_the_pis_workbook_with_its_roles_confirmed(self):
         entries = load_tf_list()
@@ -240,6 +246,42 @@ class TestTheList:
         superfamilies = {a for a, row in rows.items() if row["entry_type"] == "Homologous_superfamily"}
         assert len(superfamilies) == 14 and all("homologous_superfamily" in rows[a]["issues"] for a in superfamilies)
         assert rows["PF00172"]["integrated_in"] == "IPR001138" and rows["PF00172"]["pfam_release"] == "38.2"
+
+    def test_each_deleted_accession_resolves_to_a_current_interpro_110_entry_or_signature(self):
+        """T488 (comparison row B26): the list names six accessions InterPro 110.0 no longer holds. Each matches through the
+        entries and signatures the release holds now (``match_accessions``): the release's own state of every one is the
+        fixture ``interpro_110_resolution.tsv`` (the catalogue InterProScan installs; no network and no install here), so a
+        deleted accession that resolved to nothing, to itself or to another deleted one would fail."""
+        resolution = _interpro_110_resolution()
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = {row["accession"]: row for row in csv.DictReader(handle, delimiter="\t")}
+        deleted = {a: row for a, row in rows.items() if row["status"] == "deleted"}
+        assert set(deleted) == {"IPR000005", "IPR001808", "IPR004022", "IPR007087", "IPR008895", "IPR012294"}
+        for accession, row in deleted.items():
+            assert resolution[accession]["in_interpro_110"] == "no", f"{accession} is in InterPro 110.0: it is not deleted"
+            through = row["match_accessions"].split(";")
+            assert through and accession not in through and len(set(through)) == len(through), accession
+            for target in through:
+                state = resolution[target]
+                assert state["in_interpro_110"] == "yes" and state["database"] and state["type"], f"{accession} -> {target}: not in 110.0"
+                assert target not in deleted  # a deleted entry never resolves to another deleted one
+                # an InterPro entry is `IPR` and of the database InterPro; anything else is a member signature of another one
+                assert (state["database"] == "InterPro") == target.startswith("IPR"), f"{accession} -> {target}"
+            # the list says it has no successor entry exactly when only member signatures are left
+            has_entry = any(t.startswith("IPR") for t in through)
+            assert ("no_successor_entry" in row["issues"].split(";")) == (not has_entry), accession
+        # the fixture holds nothing the list does not use
+        listed = set(deleted) | {t for row in deleted.values() for t in row["match_accessions"].split(";")}
+        assert set(resolution) == listed
+
+    def test_the_validation_document_names_what_each_deleted_accession_matches_through(self):
+        text = (REPO_ROOT / "docs" / "tf_list_validation.md").read_text(encoding="utf-8")
+        section = text.split("## Accessions InterPro 110.0 no longer holds", 1)[1].split("\n## ", 1)[0]
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            deleted = [row for row in csv.DictReader(handle, delimiter="\t") if row["status"] == "deleted"]
+        for row in deleted:
+            (line,) = [line for line in section.splitlines() if line.startswith(f"| {row['accession']} |")]
+            assert ", ".join(row["match_accessions"].split(";")) in line, row["accession"]
 
     def test_the_validation_document_names_every_issue(self):
         text = (REPO_ROOT / "docs" / "tf_list_validation.md").read_text(encoding="utf-8")
@@ -867,6 +909,24 @@ def test_setup_installs_and_verifies_the_known_regulators():
 
     assert "tf_known_regulators" in KNOWN_TOOLS
     assert SETUP_STEP_BY_TOOL["tf_known_regulators"].helpers == ("mibig_blast",)
+
+
+@pytest.mark.integration
+def test_the_installed_interpro_110_agrees_with_the_resolution_fixture():
+    """With InterProScan 6.0.3.0 installed (``funsuite setup --tools interproscan``), its InterPro 110.0 catalogue gives the
+    rows of ``interpro_110_resolution.tsv``, so the unit test above reads the release itself."""
+    from funsuite_bgc_np.interproscan import interproscan_dir
+
+    entries_file = interproscan_dir() / "data" / "interpro" / "110.0" / "entries.json"
+    if not entries_file.is_file():
+        pytest.skip(f"InterPro 110.0 is not installed ({entries_file}): funsuite setup --tools interproscan")
+    spec = importlib.util.spec_from_file_location("trim_interpro_resolution", FIXTURE / "trim_interpro_resolution.py")
+    assert spec and spec.loader
+    trim = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(trim)
+    deleted, through = trim.wanted(RESOURCES / tf.TF_DOMAINS_FILE)
+    expected = trim.rows_for(json.loads(entries_file.read_text(encoding="utf-8")), deleted, through)
+    assert expected == list(_interpro_110_resolution().values())
 
 
 @pytest.mark.integration

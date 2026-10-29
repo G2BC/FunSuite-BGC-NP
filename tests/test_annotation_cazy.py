@@ -553,6 +553,32 @@ class TestTheRows:
         # no dbCAN HMM: the family takes the position of its best dbCAN-sub domain
         assert cbm50[0]["qualifiers"]["methods"] == ["dbcan_sub", "diamond"] and cbm50[0]["qualifiers"]["position_from"] == "dbcan_sub"
 
+    def test_a_subfamily_row_is_labelled_an_ecami_group_of_its_family_and_a_family_row_is_not(self, annotated):
+        """T488 (comparison row B07): a label only. The feature type is a dbCAN-sub group, an eCAMI group of a CAZy family, not a
+        CAZy subfamily, and the row's label says so; nothing else of the row moves (the feature id is the model, as before)."""
+        sample, _ = annotated
+        subfamilies = [r for r in _table(sample) if r["feature_type"] == "cazy_subfamily"]
+        assert subfamilies and all(r["feature_label"] == f"eCAMI group {r['feature_id']} of {r['qualifiers']['family']}" for r in subfamilies)
+        (gh3,) = _rows(sample, GH3, "cazy_subfamily")
+        assert (gh3["feature_id"], gh3["feature_label"]) == ("GH3_e265", "eCAMI group GH3_e265 of GH3")
+        assert gh3["qualifiers"]["subfamily_kind"] == "dbCAN-sub model: an eCAMI group of a CAZy family"
+        assert not [r for r in _table(sample) if r["feature_type"] != "cazy_subfamily" and r["feature_label"]]
+        assert annotator.subfamily_label("CBM50_e1162", "CBM50") == "eCAMI group CBM50_e1162 of CBM50"
+
+    def test_aa4_carries_the_sm_overlap_as_aa1_aa3_and_aa7_do(self):
+        """T488 (comparison row B04): R. edulis' two AA4 calls are on FAD_binding_4 + FAD-oxidase_C, the fold of the class map's
+        vao_bbe_flavin_oxidase, so P8 protects that class from the AA4 label too."""
+
+        def hit(model: str, start: int = 10, end: int = 110) -> db.HmmHit:
+            return db.HmmHit(model, "q", start, end, 300, 1e-30, 150, 1, 100, 0.66)
+
+        family = annotator.protein_rows(300, [hit("AA4")], [hit("AA4_e3", 20, 280)], [], None, "5.2.9", "rel", 2)
+        assert [(r["feature_type"], r["feature_id"]) for r in family] == [("cazy_family", "AA4"), ("cazy_subfamily", "AA4_e3")]
+        assert all(r["qualifiers"]["sm_overlap"] is True and r["qualifiers"]["sm_overlap_policy"].startswith("P8") for r in family)
+        assert "AA4" in family[0]["qualifiers"]["sm_overlap_policy"]
+        other = annotator.protein_rows(300, [hit("AA9")], [hit("AA9_e1", 20, 280)], [], None, "5.2.9", "rel", 2)
+        assert all("sm_overlap" not in r["qualifiers"] for r in other)
+
     def test_aa1_aa3_and_aa7_carry_the_sm_overlap(self, annotated):
         sample, _ = annotated
         for tag in (AA7, AA7_FMQ):
@@ -649,7 +675,7 @@ class TestTheReadingKey:
         sample, first = annotated
         before, raw = _evidence(sample).read_bytes(), _raw_of(sample)
         assert {name.split("/")[1] for name in raw} == set(KEY_COLUMN) and fixture_run.calls == [13]
-        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", annotator.ROWS_VERSION + "+")
         report = _run(sample)
         assert fixture_run.calls == [13]  # run_dbcan did not run again
         cache, was = report.metadata["cache"][ANNOTATOR], first.metadata["cache"][ANNOTATOR]
@@ -665,7 +691,7 @@ class TestTheReadingKey:
         sample, _ = annotated
         assert len([r for r in _table(sample) if r["feature_type"] == "cazy_family_candidate"]) == 2
         monkeypatch.setattr(annotator, "CANDIDATE_METHODS", ("hmm",))
-        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", annotator.ROWS_VERSION + "+")
         report = _run(sample)
         assert fixture_run.calls == [13] and report.metadata["cache"][ANNOTATOR]["chunks_reread"] == 1
         fresh = _tree(tmp_path / "fresh")
@@ -705,7 +731,7 @@ class TestTheReadingKey:
         raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
         for chunk in raw.iterdir():
             shutil.rmtree(chunk)
-        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", annotator.ROWS_VERSION + "+")
         report = _run(sample)
         cache = report.metadata["cache"][ANNOTATOR]
         assert fixture_run.calls == [13, 13] and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)

@@ -840,6 +840,7 @@ class TestPantherSubfamilies:
         assert "treegrafter_script" not in stored["reading_parameters"]
         assert "treegrafter_script" not in interproscan_ingest.reading_parameters()
         assert _summary(first)["panther_subfamilies"]["known_cause"] == interproscan.TREEGRAFTER_DEFECT
+        assert _summary(first)["unreleased_patch"] is None  # the release's own script: nothing patched
         script(fixed)
         fake = FakeInterProScan()
         second = _run(sample, fake)
@@ -856,6 +857,12 @@ class TestPantherSubfamilies:
         assert interproscan.load_interproscan_run(chunk)["tool_version"]["treegrafter_script_commit"] == interproscan.TREEGRAFTER_FIX_COMMIT
         # the fixture's run placed nothing (a real 6.0.3.0 run): said, with no cause named for the fix
         assert _summary(second)["panther_subfamilies"] == self.FIXTURE_PANTHER
+        # T488 (comparison row A01): the report names the patch as an unreleased upstream patch on 6.0.3.0
+        patch = _summary(second)["unreleased_patch"]
+        assert patch == interproscan.treegrafter_patch({"treegrafter_script_sha256": fixed})
+        assert (patch["base_release"], patch["status"], patch["file"]) == ("6.0.3.0", "unreleased upstream patch", "bin/treegrafter.py")
+        assert patch["commit"].startswith("3c7942b") and patch["pull_request"].endswith("/pull/360")
+        assert "unreleased upstream patch" in patch["statement"] and "3c7942b" in patch["statement"] and "6.0.3.0" in patch["statement"]
         # and the same script again: served
         fake = FakeInterProScan()
         third = _run(sample, fake)

@@ -658,7 +658,7 @@ ingested at all since T370).
   annotator from its cache, `origin/main` against T347): the one protein of the nine BGCs with a `3.A.1` subfamily,
   FsqE (`AFUA_6G03470`, `3.A.1.201`, PF00664 at 55 before PF00005 at 396), is `TMD-NBD` as its subfamily: no conflict
   raised or cleared, no gene record changed; no BGC of any tree read holds an ABC-G with Pfam rows (§23.10).
-- **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA7). *As built (T395, decision 45, the user's
+- **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA4, AA7; AA4 since T488, see the end of this item). *As built (T395, decision 45, the user's
   choice of 2026-10-22: "consensus between dbcan, cupp and eggnog mapper"):* a CAZy family gives the gene its CAZy class
   (`glycosyltransferase` for GT, role `tailoring`; `carbohydrate_active_enzyme` for GH, CE and PL and
   `cazy_auxiliary_activity` for AA, role `other_enzymatic`) when **at least two of dbCAN, CUPP and eggNOG-mapper name the
@@ -683,11 +683,24 @@ ingested at all since T370).
   AFUA_6G00520 (CUPP GT31, dbCAN-sub GT31, DIAMOND GT0) becomes a `glycosyltransferase`, role `tailoring`, E3 (§23.12). The class's evidence is the rows
   of the annotators that agreed and its summary names them (`CAZy family GT31 is named by CUPP and eggNOG-mapper (at
   least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase`); the subclass of a CAZy
-  class takes the consensus family where no dbCAN row names it. An AA1, AA3 or AA7 label, from dbCAN's row or from the
+  class takes the consensus family where no dbCAN row names it. An AA1, AA3, AA4 or AA7 label, from dbCAN's row or from the
   consensus, is P8's: the SM oxidoreductase class stands and the label is a P8 conflict. The data: `consensus` of P8 in
   `annotation_policies.yaml` (`min_annotators` 2, the three `sources`) and the `cazy_consensus` identifier of the three
   CAZy classes in `annotation_class_map.yaml`; §23.11. A source lists its `feature_types` (dbCAN's two) and, for dbCAN,
   the `candidate_feature_type` that stands in its vote.
+  **AA4 (T488, comparison row B04, policies 1.16.0).** P8's list of AA families was AA1, AA3 and AA7. The class map's own
+  `vao_bbe_flavin_oxidase` (`sm_oxidoreductase`: "flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme
+  family", PF08031 BBE and PF01565 FAD_binding_4) is also the fold of CAZy AA4 (vanillyl-alcohol oxidase), so an AA4 label
+  overrides that class no more than an AA7 one does. On the *R. edulis* NMJ514 dbCAN3 run both AA4 calls
+  (REDUTMP_013470, REDUTMP_092650) sit on FAD_binding_4 + FAD-oxidase_C, none with CUPP or eggNOG support. The list is
+  written **once**, `cazy_families` of P8 in `annotation_policies.yaml`; `bgc_annotate/cazy_families.py`
+  (`SM_OVERLAP_FAMILIES`, which `dbcan`, `cupp` and `eggnog_mapper` read for the `sm_overlap` qualifier of their rows) reads
+  it from there, and the loader refuses a list that is not `AA<n>` names once each, so the qualifier and the policy cannot
+  differ. The three annotators' rows versions went up (`dbcan` 3 and `eggnog_mapper` 4 are re-read from their kept
+  files, no tool runs; `cupp` 3 is in its cache key, so an opt-in CUPP tree runs CUPP once more). *Measured* (`GCF_000002655.1`,
+  the 23 Oct tree from its caches, base `3040f138` against this card, 1,066 genes): one gene changes, AFUA_1G17520 (dbCAN AA4
+  on `vao_bbe_flavin_oxidase`, `tailoring`, E3), which gains a P8 conflict and its note; no role, level, class, flag or BGC
+  summary changes.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
   `dirigent_like_candidate` (a non-catalytic role is possible).
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
@@ -710,6 +723,16 @@ ingested at all since T370).
   polyprenyl diphosphate synthase); a contradicted call sets no role and is a P10 conflict.
 - **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library (T283), or a gene from
   ORF rescue (T291), stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
+  **Whose signal peptide (T488, comparison row C20, policies 1.16.0; specified before T283 and T291 build the exception, so
+  `reconcile.py` applies nothing of it yet).** The exception named the feature type `signal_peptide`, not a tool, so a
+  SignalP 6, a DeepTMHMM2 or a Phobius row would all have qualified, and they disagree (Af293: SignalP alone calls 7 of the 104
+  signal-peptide proteins, DeepTMHMM2 alone 12; *R. edulis*: SignalP alone 24, TMbed alone 73). The policy now carries
+  `exception_gene_sources`: **SignalP 6 decides when its tool run ran** (`localization`'s tool run `SignalP` is `done`,
+  whether or not it found a peptide on this gene), and **DeepTMHMM2 or Phobius are read only when SignalP did not run**
+  (the licensed copy is not installed, or its run failed), each by the tool name written on the row
+  (`only_when_not_run: [SignalP]`). A tool run that did not run writes no row, so the order never mixes two tools'
+  opinions about one gene. The loader checks the list (a tool once, a fallback only after the tools it waits for) and a test
+  keeps the three names equal to the tools of `localization`'s `signal_peptide` sources.
 - **P12 Transcription factors (fixed).** The role `regulation` needs a T276 `tf_candidate = tf` (at least one `dbd` domain of
   the PI's list; a `te_confusable` DBD does not count when a TE domain is present) or a `tf_known_ortholog`. A known-ortholog
   match is E3, not E2. `tf_coregulator` and `conditional_only` never set `regulation` alone (a GNAT-only protein keeps its
@@ -948,7 +971,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
 | KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review and for card T500 (default download or opt-in from the user's own copy, §27.6) |
-| run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
+| run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA4/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
@@ -1457,6 +1480,21 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      the cache key (the `licensed` entry of `describe`'s parameters, already there before T482): with the default `fast`
      every cache key is what it was, and Af293's cached chunks (`3f843dcc...`) are served with no InterProScan task. The tool
      run of `SignalP` records the command InterProScan's module runs, with that mode, and the summary the mode.
+10. **The one patched file, said in the report (T488, annotation pack of 2026-10-28, comparison row A01).** The run uses the
+    same software and data as the *R. edulis* annotation (InterProScan 6.0.3.0, InterPro 110.0, `--goterms --pathways
+    --formats json,tsv`, offline), with **one file that is not the release's**: `bin/treegrafter.py` of upstream commit
+    `3c7942b` ("Fix panther alignment width", pull request #360 of `ebi-pf-team/interproscan6`), which `funsuite setup`
+    puts in place of the release's own script (item 6, card T343). A report that names only "InterProScan 6.0.3.0" would
+    take it for the tagged release alone, so the annotator's summary carries `unreleased_patch` (from the run's own record,
+    `tool_version.treegrafter_script_sha256`, so a cached run says the same; `null` when the run used the release's script
+    or its record names none): `base_release` `6.0.3.0`, `status` `unreleased upstream patch`, `file`, `commit`,
+    `pull_request`, `sha256`, `license`, `replaces_sha256` (the release's script) and a `statement`, which the run's log
+    line repeats. `interproscan.treegrafter_patch` makes it. **The release check** (do it at each InterProScan release,
+    and when pull request #360 moves): fetch `bin/treegrafter.py` at the new tag and compare its sha256 with
+    `interproscan.TREEGRAFTER_FIX_SHA256` (`660ae901…`, the fix) and `TREEGRAFTER_DEFECT_SHA256` (`bf30c68a…`, the release's
+    script up to 6.0.3.0); when a tag holds the fix, drop the replacement, the `treegrafter_script` entry of the cache key
+    and this statement together. *Checked 2026-10-29*: the newest tag is 6.0.3.0 (2026-10-15) and its script is `bf30c68a…`;
+    pull request #360 is open (7 commits, head `67ba715`), and its head file is byte for byte the pinned one.
 
 ## 13. The context ingest (`context_ingest`, T269)
 
@@ -2010,6 +2048,18 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    too), the wall times, and the summary's `counts`: `interproscan_run` (177 genes, 13 with an entry, 8 entries) and the
    second table's path are gone. The dropped file was, in the base tree, byte for byte `bgc_genes.tsv` (9,725 bytes, 8
    entries carried), and the branch's next run removed it from the cloned tree.
+11. **The deleted accessions resolve (T488, annotation pack of 2026-10-28, comparison row B26).** Six accessions of the list
+    are not in InterPro 110.0 (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294; `docs/tf_list_validation.md`).
+    A test (`tests/test_annotation_tf.py`) checks that each matches through accessions the release holds now: an entry of
+    the database InterPro or a member signature, never itself or another deleted entry, and that `no_successor_entry` is
+    in its issues exactly when only signatures are left. The release's state of every accession is the fixture
+    `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (written by `trim_interpro_resolution.py`
+    from the `entries.json` of the InterPro 110.0 data InterProScan installs; no network and no install in the unit tier),
+    and an `integration` twin re-derives it from the installed release and compares. The *R. edulis* Methods Report maps
+    two of the six differently: IPR012294 to IPR012295 (TBP domain superfamily; FunSuite keeps SSF55945, the signature the
+    entry had, which no entry integrates in 110.0: board decision 42, question 1, chose it over the TBP-domain superfamily entry) and
+    IPR000005 to IPR018060 alone (FunSuite also matches through IPR018062 and IPR020449, the entries that now integrate its
+    other former signatures PS00041 and PR00032). The list is unchanged.
 
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 
@@ -2221,6 +2271,18 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    summary; §6.2, card T486), and BGC_048's role counts, tailoring profile and unknown fraction with it; the 1,065 other
    genes keep every field but `evidence_ids`, in which each catalytic row has a new id because `db_version` is the rules
    file's sha256. Every other label is the base's.
+9. **The heme-Cys motif (T488, annotation pack of 2026-10-28, comparison row B22; catalytic version 2).** The
+   `catalytic_site` row of the P450 heme-thiolate Cys (`p450_heme_thiolate:heme_cys`) carries `motif_canonical`: whether the ten
+   residues around the Cys (seven before, two after) are the canonical heme-binding signature **F-x-x-G-x-R-x-C-x-G**,
+   with `motif`, `motif_window` (the residues, `null` and `motif_canonical` `null` when the protein ends first),
+   `motif_source` and a `motif_note`. It is evidence beside the label and no rule of it: the label rests on the cited
+   residue alone, and the *R. edulis* run has the Cys in 57 of 59 P450s (2 not covered: truncated domains) but the canonical
+   motif in 45 (14 with another motif and the Cys present), so a non-canonical motif does not degrade a domain. PROSITE
+   PS00086 (`[FW]-[SGNH]-x-[GD]-{F}-[RKHPT]-{P}-C-[LIVMFAP]-[GAD]`) is the looser pattern of the same region; the signature
+   counted is the report's. The motif is a FunSuite heuristic (`funsuite-heuristic:catalytic-site-check`) in code
+   (`catalytic.SITE_MOTIFS`), not in the rules file, whose sha256 is the rows' `db_version`. *Measured* (`GCF_000002655.1`,
+   the 23 Oct tree from its caches, 32 P450 genes): 30 heme-Cys rows, 21 canonical and 9 not; no label, role or level
+   moves; the only table that changes is `catalytic_integrity.tsv` (the qualifiers).
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 
@@ -2784,9 +2846,15 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    - `cazy_subfamily`: one row per dbCAN-sub domain whose family has a `cazy_family` row, `feature_id` the dbCAN-sub
      model (`GH3_e265`: an eCAMI group of a CAZy family, `subfamily_kind`), with `family`, `substrates`, `ec` (each EC
      number and how many members carry it) and `composition` (the CAZy families and subfamilies of its members) as
-     run_dbcan derives them from the model and its substrate table.
-   - `sm_overlap` (`true`, with `sm_overlap_policy`) on every row of AA1, AA3 or AA7 (P8: a CAZy label never overrides an
-     SM oxidoreductase class; reconciliation reads it, T279).
+     run_dbcan derives them from the model and its substrate table. Its `feature_label` is `eCAMI group GH3_e265 of GH3`
+     (T488, comparison row B07; rows version 3): a label only, because the feature type is a dbCAN-sub group (an eCAMI
+     group of a CAZy family) and **not a CAZy subfamily**. No CAZy subfamily is asserted as a class or a subclass anywhere
+     (`subclass_from` of the CAZy classes is `cazy_family`, the family `feature_id`); CAZy subfamily names appear only in the
+     `cazy_subfamilies` qualifier of a family row (dbCAN HMM and DIAMOND names). On the *R. edulis* run 292 pairs carry a
+     dbCAN3 subfamily call and 72 pass a CUPP-equality rule, and dbCAN's HMM and DIAMOND subfamilies conflict in 1 pair, which is
+     why none is promoted.
+   - `sm_overlap` (`true`, with `sm_overlap_policy`) on every row of AA1, AA3, AA4 or AA7 (P8: a CAZy label never overrides
+     an SM oxidoreductase class; reconciliation reads it, T279; the list is P8's `cazy_families`, T488, §6.2).
    A family only DIAMOND names and a dbCAN-sub domain whose family has no `cazy_family` row give no row (they stay in the
    raw tables and are counted in the summary; a profile method's family is a candidate): EC numbers stay qualifiers
    (`ec_number` is not this annotator's, §4.1).
@@ -2929,7 +2997,14 @@ catalytic-integrity annotator's (T277, §16).
    under the step's time limit; DIAMOND's table is kept in `raw/merops/<chunk>/diamond_merops.tsv`. No coverage filter: a
    peptidase unit is a part of its protein (the query's coverage says little), and the unit's own coverage is recorded
    (`t_coverage`). The annotator writes every best hit; reconciliation, not the annotator, counts a family from a hit
-   under half of its unit at most E4 (decision 42, card T340: P16, §23 item 9).
+   under half of its unit at most E4 (decision 42, card T340: P16, §23 item 9). **Sensitivity and targets (T488,
+   comparison row B10): measured, not changed.** `--sensitive` with 5 targets was set against `--more-sensitive` with 25
+   (the `merops` of this card's `funsuite merops`, same database, DIAMOND 2.2.8, 2026-10-29): on the 1,065 BGC proteins of
+   Af293 both give the same 29 families, the same best unit and the same value in every field of `merops.tsv`; on the whole
+   Af293 proteome (9,823 proteins, 2 s) both give the same 302 proteins a family and the same best unit for each, and the
+   only differences are four alignments (one longer alignment of the same unit, S33.973: query coverage 0.77 to 0.987 and
+   bit score 73.6 to 92.4) and three second-best units, plus one protein that gains a family among its targets (C26 gains
+   M38). No gene changes its family, so the constants stay.
 4. **Rows** (`peptidase_family`, `sequence_similarity`, `tool` `DIAMOND`, `method` `upstream:diamond@<version>`, `db_name`
    `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site; **E4** when the
    best hit is a non-peptidase homologue, T477, item 9). One row per
@@ -3024,6 +3099,16 @@ catalytic-integrity annotator's (T277, §16).
    P1 conflict of AFUA_5G02720 (its Swiss-Prot reference of EC 6.3.5.3 against the class peptidase, EC 3.4.) goes with its
    class, which the unit tests reproduce with the real numbers; the reference rows themselves were not in this run
    (`reference_homology` needs a database rebuilt by T445's builder, which this host has not run).
+10. **The M77 units and the DMATS prenyltransferases (T488, annotation pack of 2026-10-28, comparison row B09).** The pinned
+    library holds four M77 units named "tryptophanyl aminopeptidase 7-DMATS / FgaPT1 / FtmPT1 / cdpNPT-type peptidase" (*A.
+    fumigatus*, clan MV; `M77.001` to `M77.004`), which are the DMATS prenyltransferases themselves. A best hit to one is a
+    `peptidase_family` M77 row at E3 (Af293: AFUA_2G17990, 2G18040, 3G12930, 7G00170, 8G00210, 8G00250 and 8G00620, several at
+    100 % identity). The class map lists `dmats_prenyltransferase` before `peptidase`, so a gene with the Trp_DMAT domain
+    (PF11991) keeps `dmats_prenyltransferase` and `scaffold_biosynthesis`, and "peptidase" is named among its other classes in
+    the summary; the M77 row alone (no DMATS domain) is a peptidase. The precedence is the rule and
+    `tests/test_annotation_reconcile.py` (`TestDmatsWithAnM77Row`) pins it on the real numbers; the seven Af293 genes are
+    `dmats_prenyltransferase`, `scaffold_biosynthesis`, E3 in the 23 Oct tree, each with "Other classes in its evidence:
+    peptidase".
 
 ## 21. The TCDB annotator (`tcdb`, T274)
 
@@ -3432,6 +3517,15 @@ optional, so an annotator that is not in the list is said not read, never read f
     Of the exports, the gene table and the GFF3 differ on 32 lines each and six GenBank files on the qualifiers of the
     same 32 genes, all in the support-item number. No role or level reads the count (it is only a sentence of the
     summary), so nothing else could move.
+12. **A candidate that only the PRINTS fingerprint supports (T488, annotation pack of 2026-10-28, comparison row B18; `p450`
+    version 2).** IPR001128 integrates PRINTS' fingerprint PR00385 as well as Pfam PF00067, so a protein only PR00385 matches
+    is already a candidate (item 1). The rule is unchanged (on the *R. edulis* InterProScan 6.0.3.0 run: 59 proteins with
+    IPR001128, 59 with PF00067, 44 with PR00385, none PRINTS-only; on Af293's 32 P450 genes: all 32 have PF00067, 23 PR00385),
+    but such a candidate now says so: every row of its gene carries `candidate_by` and `candidate_basis` (`PRINTS fingerprint
+    only, no PF00067 match`; any other signature set without the Pfam match is worded `<signatures> only, no PF00067 match`),
+    and the summary's `candidates.without_pf00067` lists those genes (`statement`, `proteins`, `genes`: locus tag,
+    `candidate_by`, `basis`; "every candidate has a Pfam PF00067 match" when there is none). A row of a candidate with the
+    Pfam match is byte for byte what it was (the version is in the cache key, so a tree runs the annotator once more, seconds).
 
 ## 23. Reconciliation (`annotation_reconcile`, T279)
 
@@ -3659,7 +3753,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     families of two annotators, give none. **Adds, never removes**: a class the consensus would add while dbCAN's own
     family already gives the gene a CAZy class of another kind (dbCAN GH16; CUPP and eggNOG-mapper GT31, where GT
     precedes GH in the map) is held back, the class dbCAN's family gives stands and the disagreement is a P8 conflict
-    naming the rows; a CBM family (no class of the map) gives none. An AA1, AA3 or AA7 family of the consensus is a P8
+    naming the rows; a CBM family (no class of the map) gives none. An AA1, AA3, AA4 or AA7 family of the consensus is a P8
     label like dbCAN's own: an SM oxidoreductase class stands and the label is a P8 conflict whose evidence lists the
     agreeing rows. The `subclass` of a CAZy class (`subclass_from` `cazy_family`) takes the consensus family where no dbCAN
     row names it (a glycosyltransferase has no subclass in the map). P14 counts the same CAZy family from two annotators
@@ -3908,8 +4002,8 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    one vote of the CAZy consensus (§6.2 P8, §23.11), so a CUPP row gives its gene a CAZy class only where dbCAN or
    eggNOG-mapper names the same family, and alone it is family evidence at E3: a gene CUPP alone annotates is
    `unknown_conserved` (§6.1 rule 3), as T339 measured, and a gene with a dbCAN family keeps its CAZy class from that
-   family. A row of AA1, AA3 or AA7 carries `sm_overlap` and `sm_overlap_policy` as dbCAN's does (rows version 2, so a
-   cached CUPP run is searched again once).
+   family. A row of AA1, AA3, AA4 or AA7 carries `sm_overlap` and `sm_overlap_policy` as dbCAN's does (rows version 3 since T488:
+   AA4; 2 since T395; the version is in CUPP's cache key, so a cached CUPP run is searched again once).
 5. **Coverage and wiring.** `metadata.annotator_summaries.cupp`: the genes in scope and with a row, rows per feature type,
    genes per family, group and best subfamily, CUPP's annotations `significant` and `not_significant` (per gene),
    `not_significant_by_family`, the significance rule, the level hint, `dbcan_comparison` (when `dbcan` finished in the
