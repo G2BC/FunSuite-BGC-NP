@@ -1,6 +1,6 @@
 # T497 · HIT-EC in the launcher (a box that turns it off, a readiness notice) and a faster macOS build of its environment
 
-**Status:** todo
+**Status:** in progress (wip commit on branch t497-hitec-launcher-box-and-macos-env: launcher box, availability type, tests with mutants, hitec_macos.yaml + macos_file wiring + tests, docs, T527 card written; web tests 1934 pass / build ok / python tests 374 pass / headless-Chrome launcher render done; left: full pytest + ruff + snakefmt/snakemake -n gates, Outcome section, final commit)
 
 **Feature:** BGC Annotate (web) and setup · split off from T471 (annotation pack 2026-10-28, lane EC)
 
@@ -64,3 +64,13 @@ funsuite view results --upload-dir /tmp/uploads --host 127.0.0.1 --port 8497 --n
 - Step 4 is decided on measured numbers (the time of 150 windows on 3 threads, both builds, same probabilities).
 
 Commit: `feat(web): HIT-EC box and readiness notice in the launcher (T497)`
+
+
+## Decided
+
+Step 4, board decision 61 (the user, 2026-10-29): option A. Measured 2026-10-29 (150 windows, 3 threads, same probabilities to 1e-5, 0 of 690,300 threshold
+decisions differ): osx-arm64 OpenBLAS 0.674 / 0.705 s a window against Accelerate 0.150 / 0.142 s (4.7 times); osx-64 under Rosetta 2 MKL 1.021 / 1.163 s against
+Accelerate 0.657 / 0.735 s (1.55 times; no native Intel Mac was available). It holds on both, so `workflow/envs/hitec_macos.yaml` (the pins of `hitec.yaml` plus
+`libblas=*=*accelerate`) is wired through `CondaEnvSpec.macos_file`; `workflow/envs/hitec.yaml` is untouched (its header still says "the spec stays one file for the
+three platforms": for T450's batch of env-file comment edits). A real `funsuite bgc-annotate` with `ec_predictor_hitec` on the Af293 tree in the Accelerate env took
+3 min 12 s for the whole command (3 threads) against T471's 14.8 min, with identical counts (950 rows on 877 genes, 196 complete, 681 partial, 78 windowed).

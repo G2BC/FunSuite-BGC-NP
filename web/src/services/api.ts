@@ -53,6 +53,10 @@ export interface PipelineStartOptions {
   // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
   // only, never a binary, library or path.
   cupp?: boolean;
+  // HIT-EC (T497, board decision 58): BGC Annotate's `ec_predictor_hitec` annotator (HIT-EC 2.0.0, run locally: nothing is sent
+  // anywhere). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a model, environment
+  // or path.
+  hitec?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -81,6 +85,11 @@ export interface LauncherToolAvailability {
    * platform's binary answering its pinned version); nothing is downloaded or sent anywhere.
    */
   cupp: { ready: boolean; errors: string[] };
+  /**
+   * HIT-EC's local checks (T497: BGC Annotate's `ec_predictor_hitec` annotator; its helper environment's packages at their pinned
+   * versions and the checkpoint and code files at their pinned size and sha256); nothing is downloaded or sent anywhere.
+   */
+  hitec: { ready: boolean; errors: string[] };
 }
 
 export interface PipelineStartResult {
