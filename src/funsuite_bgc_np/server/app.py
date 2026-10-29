@@ -41,7 +41,7 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
-from ..pipeline_steps import BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, STEPS, step_title
+from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
 from .annotation_exports import (
@@ -1097,7 +1097,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 "sample_name": sample_name,
                 "cpus": cpus,
                 "status": "running",
-                "message": f"FunSuite-BGC-NP pipeline started: its {len(STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}.",
+                "message": f"FunSuite-BGC-NP pipeline started: its {len(ANALYSIS_STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}.",
             }
         )
 

@@ -1,4 +1,4 @@
-"""The five steps of the pipeline: the one place a step's number and title live (T251, decision 30).
+"""The steps of the pipeline: the one place a step's number and title live (T251, decision 30).
 
 A step is named by its function everywhere in the code (config keys, modules, rules, commands,
 directories): ``bgc_mining``, ``bgc_annotate``, ``chemical_structure``, ``chemical_classification``,
@@ -6,6 +6,11 @@ directories): ``bgc_mining``, ``bgc_annotate``, ``chemical_structure``, ``chemic
 only its place in the order of the stages: the "Step 3/5" of the terminal, a UI badge, a docs
 title. Every other module reads the number and the display title from :data:`STEPS`, so no
 other module spells them (``docs/pipeline_five_steps.md`` §1, §3.4).
+
+Two groups. The five **analysis steps** (:data:`ANALYSIS_STEPS`, numbers 1 to 5) are the pipeline every run
+makes. **Step 0, Gene Prediction** (T546, board decision 65, ``docs/gene_prediction.md``) is opt-in and runs before
+them on a single small sequence; it has the number 0, so the five headings stay "Step N/5" and Step 0 reads
+"Step 0/5" (``step_position`` counts to the highest number, not to the length of :data:`STEPS`).
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 #: The snake_case step ids (config keys, modules, rules, directories, reporter calls).
+GENE_PREDICTION = "gene_prediction"
 BGC_MINING = "bgc_mining"
 BGC_ANNOTATE = "bgc_annotate"
 CHEMICAL_STRUCTURE = "chemical_structure"
@@ -36,9 +42,12 @@ class PipelineStep:
     after: tuple[str, ...]
 
 
-#: The five steps, in their order. BGC Annotate (Step 2) and Chemical Structure (Step 3) both
-#: start after BGC Mining and run in parallel; Steps 4 and 5 keep their inputs.
+#: Every step, in its order: opt-in Step 0, then the five analysis steps. BGC Annotate (Step 2) and
+#: Chemical Structure (Step 3) both start after BGC Mining and run in parallel; Steps 4 and 5 keep
+#: their inputs. Gene Prediction (Step 0) waits for nothing, and BGC Mining's ``after`` stays ``()``
+#: because the edge Step 0 -> Step 1 exists only in a run that asks for Step 0 (T552).
 STEPS: tuple[PipelineStep, ...] = (
+    PipelineStep(GENE_PREDICTION, "gene-prediction", 0, "Gene Prediction", ()),
     PipelineStep(BGC_MINING, "bgc-mining", 1, "BGC Mining", ()),
     PipelineStep(BGC_ANNOTATE, "bgc-annotate", 2, "BGC Annotate", (BGC_MINING,)),
     PipelineStep(CHEMICAL_STRUCTURE, "chemical-structure", 3, "Chemical Structure", (BGC_MINING,)),
@@ -50,14 +59,24 @@ STEPS: tuple[PipelineStep, ...] = (
     ),
 )
 
-#: The snake_case ids, in order.
+#: The snake_case ids of every step, in order.
 STEP_IDS: tuple[str, ...] = tuple(step.id for step in STEPS)
+
+#: The five analysis steps (numbers 1 to 5): the steps every run makes, and the ones a web job has a stage for until the
+#: web gets Step 0's launcher box and stage (T553, which switches the web's stage catalogue to :data:`STEPS`).
+ANALYSIS_STEPS: tuple[PipelineStep, ...] = tuple(step for step in STEPS if step.number >= 1)
+
+#: The snake_case ids of the analysis steps, in order.
+ANALYSIS_STEP_IDS: tuple[str, ...] = tuple(step.id for step in ANALYSIS_STEPS)
+
+#: The highest step number: the "5" of "Step 3/5", also in "Step 0/5".
+LAST_STEP_NUMBER: int = max(step.number for step in STEPS)
 
 _BY_ID: dict[str, PipelineStep] = {step.id: step for step in STEPS}
 
 
 def pipeline_step(step_id: str) -> PipelineStep:
-    """The step named ``step_id`` (snake_case); an unknown name is a ``ValueError`` naming the five."""
+    """The step named ``step_id`` (snake_case); an unknown name is a ``ValueError`` naming every step."""
     try:
         return _BY_ID[step_id]
     except (KeyError, TypeError):
@@ -65,7 +84,7 @@ def pipeline_step(step_id: str) -> PipelineStep:
 
 
 def step_number(step_id: str) -> int:
-    """The place of ``step_id`` in the order of the stages (1 to 5)."""
+    """The place of ``step_id`` in the order of the stages (0 for opt-in Gene Prediction, 1 to 5 for the analysis steps)."""
     return pipeline_step(step_id).number
 
 
@@ -81,8 +100,8 @@ def step_badge(step_id: str) -> str:
 
 
 def step_position(step_id: str) -> str:
-    """``"Step 3/5"``: the step's place in the order of the stages."""
-    return f"Step {pipeline_step(step_id).number}/{len(STEPS)}"
+    """``"Step 3/5"``: the step's place in the order of the stages (opt-in Step 0 reads ``"Step 0/5"``)."""
+    return f"Step {pipeline_step(step_id).number}/{LAST_STEP_NUMBER}"
 
 
 def step_heading(step_id: str) -> str:

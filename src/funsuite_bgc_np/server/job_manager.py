@@ -9,12 +9,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..pipeline_steps import (
+    ANALYSIS_STEPS,
     BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
-    STEPS,
     pipeline_step,
     step_badge,
 )
@@ -108,8 +108,9 @@ ALL_PIPELINE_TOOLS = [
 #: ``ALL_PIPELINE_TOOLS`` plus these.
 _ALSO_RUNS: dict[str, tuple[str, ...]] = {CHEMICAL_CLASSIFICATION: ("MIBiG-hit class", "FunSuite rule class")}
 
-#: The five stages of a web job, one per pipeline step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the
-#: one catalogue the progress page reads (T122: the page keeps no list of its own). ``id`` is the step's kebab-case id,
+#: The five stages of a web job, one per analysis step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the
+#: one catalogue the progress page reads (T122: the page keeps no list of its own). Opt-in Step 0 (Gene Prediction, T546) has no
+#: stage until the web gets its launcher box and stage (T553, which then iterates ``STEPS``). ``id`` is the step's kebab-case id,
 #: ``order`` its number, ``badge`` and ``title`` come from ``pipeline_steps`` (the one place they live), ``after`` names
 #: the stages it waits for (§5: BGC Annotate and Chemical Structure both wait for BGC Mining only, so they run at the same
 #: time), and ``alsoRuns`` what it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the
@@ -124,7 +125,7 @@ PIPELINE_STAGES: list[dict[str, Any]] = [
         "after": [stage_of(prior) for prior in step.after],
         "alsoRuns": list(_ALSO_RUNS.get(step.id, ())),
     }
-    for step in STEPS
+    for step in ANALYSIS_STEPS
 ]
 
 #: The stage ids, in their order.

@@ -111,7 +111,7 @@ from .mining import (
     setup_antismash,
 )
 from .defaults import PROBE_TIMEOUT_S
-from .pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
+from .pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_process
 from .setup_envs import (
     RAICHU_ENV_FILE,
@@ -505,8 +505,8 @@ def required_tools_for_step(
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
-    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``bgc_annotate``, ``chemical_structure``,
-    ``chemical_classification`` or ``bioactivity_properties``. Shared by the CLI (``funsuite
+    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``gene_prediction``, ``bgc_annotate``,
+    ``chemical_structure``, ``chemical_classification`` or ``bioactivity_properties``. Shared by the CLI (``funsuite
     bgc-annotate|chemical-structure|chemical-classification|bioactivity-properties``), the web runner and the
     composite ``chemical_structure`` / ``chemical_classification`` health checks used by the
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
@@ -522,6 +522,10 @@ def required_tools_for_step(
     step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
     it (``refhits``, ``enzyme``, ``taxdump``).
     """
+    if step == GENE_PREDICTION:
+        # Opt-in Step 0 (T546): no predictor is installed yet, so a run has nothing to verify. The predictors' setup steps and
+        # their pre-flight come with the cards that wrap them (T548 geneML and Tiberius, T555-T557, T562-T563).
+        return []
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
@@ -569,7 +573,7 @@ def required_tools_for_step(
         return tools
     raise ValueError(
         "required_tools_for_step: step must be one of "
-        f"{BGC_ANNOTATE!r}, {CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
+        f"{GENE_PREDICTION!r}, {BGC_ANNOTATE!r}, {CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
     )
 
 

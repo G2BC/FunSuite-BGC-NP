@@ -9,6 +9,7 @@ T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) runs first, then T250–T
 
 | Step | Number (badges, stage order, docs titles only) | Id, kebab-case (CLI, web) | Id, snake_case (config, modules, rules, directories, files) | Display title |
 |---|---|---|---|---|
+| Gene prediction (new, opt-in; T546, board decision 65) | Step 0 | `gene-prediction` | `gene_prediction` | Gene Prediction |
 | Mining | Step 1 | `bgc-mining` | `bgc_mining` | BGC Mining |
 | Annotation (new) | Step 2 | `bgc-annotate` | `bgc_annotate` | BGC Annotate |
 | Structure (was Step 2) | Step 3 | `chemical-structure` | `chemical_structure` | Chemical Structure |
@@ -23,6 +24,13 @@ T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) runs first, then T250–T
 - `consolidate`, `mine-consolidate` and the per-tool commands (`funsuite antismash`, `smips`, `maspr`, `paras`,
   `bgc-mac`, …) keep their names (the user, 2026-10-19).
 - Steps 2 and 3 both start after Step 1 and run in parallel. Steps 4 and 5 keep their inputs.
+- **Step 0 (T546, amends decision 30; board decision 65, the user's answers of 2026-10-29).** Gene Prediction is an
+  opt-in step before BGC Mining, on exactly one small genomic sequence per file (`docs/gene_prediction.md`).
+  - It does not renumber the five: its number is 0, so the five headings stay "Step N/5" and its own reads "Step 0/5 —
+    Gene Prediction" (`pipeline_steps.step_position` counts to the highest number, not to the number of entries).
+  - `pipeline_steps.STEPS` holds all six; `ANALYSIS_STEPS` is the five every run makes. BGC Mining's `after` stays `()`: the
+    edge Step 0 → Step 1 exists only in a run that asks for Step 0.
+  - The web job's stages are the five until the web gets Step 0's box and stage (T553).
 - Results trees, reports and web jobs written before the renumbering need not load. A reader that meets one stops with a
   message saying it predates the five-step layout and must be re-run (§4).
 

@@ -1,8 +1,9 @@
-"""The five steps are named by function; numbers live only in ``pipeline_steps`` (T251, decision 30).
+"""The steps are named by function; numbers live only in ``pipeline_steps`` (T251, decision 30).
 
 ``docs/pipeline_five_steps.md`` §1 and §3.3-§3.5: the step commands, modules, rule files and rules carry the step's
 name, never its number; ``src/funsuite_bgc_np/pipeline_steps.py`` is the one Python place a step's number and title
-live, and the reporter, the registry, the pre-flight and the CLI read them from it.
+live, and the reporter, the registry, the pre-flight and the CLI read them from it. Opt-in Step 0, Gene Prediction (T546,
+board decision 65), is the sixth entry of the registry: number 0, so the five analysis steps keep their "Step N/5".
 """
 
 from __future__ import annotations
@@ -15,17 +16,21 @@ import pytest
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.pipeline_steps import (
+    ANALYSIS_STEP_IDS,
+    ANALYSIS_STEPS,
     BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
     STEP_IDS,
     STEPS,
     pipeline_step,
     step_badge,
     step_heading,
     step_number,
+    step_position,
     step_title,
 )
 from funsuite_bgc_np.reporting import PipelineReporter
@@ -37,19 +42,45 @@ SRC = REPO_ROOT / "src" / "funsuite_bgc_np"
 
 def test_the_five_steps_in_their_order() -> None:
     """§1 of the spec: the ids, kebab ids, numbers and titles, and what each step waits for (§5)."""
-    assert [(s.id, s.kebab, s.number, s.title, s.after) for s in STEPS] == [
+    assert [(s.id, s.kebab, s.number, s.title, s.after) for s in ANALYSIS_STEPS] == [
         ("bgc_mining", "bgc-mining", 1, "BGC Mining", ()),
         ("bgc_annotate", "bgc-annotate", 2, "BGC Annotate", ("bgc_mining",)),
         ("chemical_structure", "chemical-structure", 3, "Chemical Structure", ("bgc_mining",)),
         ("chemical_classification", "chemical-classification", 4, "Chemical Classification", ("chemical_structure",)),
         ("bioactivity_properties", "bioactivity-properties", 5, "Bioactivity & Properties", ("chemical_classification",)),
     ]
-    assert STEP_IDS == (BGC_MINING, BGC_ANNOTATE, CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION, BIOACTIVITY_PROPERTIES)
+    assert ANALYSIS_STEP_IDS == (BGC_MINING, BGC_ANNOTATE, CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION, BIOACTIVITY_PROPERTIES)
     assert all(step.kebab == step.id.replace("_", "-") for step in STEPS)
     assert step_heading(CHEMICAL_STRUCTURE) == "Step 3/5 — Chemical Structure"
     # The badge of a stage (the web job's catalogue, T253): the one other place the number is shown.
-    assert [step_badge(step.id) for step in STEPS] == ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5"]
+    assert [step_badge(step.id) for step in ANALYSIS_STEPS] == ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5"]
     assert (step_number(BIOACTIVITY_PROPERTIES), step_title(BGC_MINING)) == (5, "BGC Mining")
+
+
+def test_opt_in_step_0_is_the_first_entry_and_changes_no_heading() -> None:
+    """T546 (board decision 65): Step 0, Gene Prediction, joins the registry with number 0. The five analysis steps keep every
+    heading, position and badge they had ("N/5"); Step 0 reads "Step 0/5" because ``step_position`` counts to the highest number,
+    not to the length of the registry; BGC Mining waits for nothing, because the edge Step 0 -> Step 1 exists only in a run that
+    asks for Step 0 (T552)."""
+    assert (GENE_PREDICTION, STEP_IDS[0]) == ("gene_prediction", "gene_prediction")
+    assert [(s.id, s.kebab, s.number, s.title, s.after) for s in STEPS[:1]] == [
+        ("gene_prediction", "gene-prediction", 0, "Gene Prediction", ())
+    ]
+    assert STEPS[1:] == ANALYSIS_STEPS and len(STEPS) == 6 and STEP_IDS == (GENE_PREDICTION, *ANALYSIS_STEP_IDS)
+    assert step_heading(GENE_PREDICTION) == "Step 0/5 — Gene Prediction"
+    assert (step_position(GENE_PREDICTION), step_badge(GENE_PREDICTION), step_number(GENE_PREDICTION)) == ("Step 0/5", "Step 0", 0)
+    assert pipeline_step(BGC_MINING).after == ()
+    # Every existing heading and position is byte-identical to what it was before Step 0.
+    assert [step_heading(step) for step in ANALYSIS_STEP_IDS] == [
+        "Step 1/5 — BGC Mining",
+        "Step 2/5 — BGC Annotate",
+        "Step 3/5 — Chemical Structure",
+        "Step 4/5 — Chemical Classification",
+        "Step 5/5 — Bioactivity & Properties",
+    ]
+    assert [step_position(step) for step in ANALYSIS_STEP_IDS] == [f"Step {n}/5" for n in range(1, 6)]
+    # No analysis step waits for Step 0.
+    assert all(GENE_PREDICTION not in step.after for step in STEPS)
 
 
 @pytest.mark.parametrize("bad", [1, "1", "step2", "structure", "chemical-structure", None])
@@ -91,6 +122,11 @@ def test_the_reporter_numbers_a_step_from_the_catalogue(tmp_path: Path, capsys: 
     # A command that belongs to no step (a bootstrap-* command) logs in the run directory, with no step heading.
     log = reporter.start_tool(None, 1, 1, "Bootstrap toy")
     assert log.parent == reporter.run_dir and "Step" not in log.read_text(encoding="utf-8")
+    # Opt-in Step 0 (T546) is numbered from the same catalogue and logs in a directory named after its id.
+    log = reporter.start_tool(GENE_PREDICTION, 1, 1, "toy guard")
+    assert "Step 0/5 — Gene Prediction" in capsys.readouterr().out
+    assert log.parent == reporter.run_dir / "gene_prediction"
+    assert "Started tool: toy guard (Step 0/5, Tool 1/1)" in log.read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="unknown pipeline step"):
         reporter.start_tool(2, 1, 1, "a number is not a step")  # type: ignore[arg-type]
 
@@ -108,6 +144,8 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     assert required_tools_for_step(BGC_ANNOTATE) == [
         "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"
     ]
+    # Opt-in Step 0 (T546) has no predictor installed yet, so nothing to verify; T548 and the cards after it add its tools.
+    assert required_tools_for_step(GENE_PREDICTION) == []
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):
             required_tools_for_step(bad)  # type: ignore[arg-type]

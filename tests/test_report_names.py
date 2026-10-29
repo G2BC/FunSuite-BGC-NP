@@ -22,6 +22,7 @@ from funsuite_bgc_np.bioactivity_properties import read_bioactivity_properties_i
 from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 from funsuite_bgc_np.cli import main
 from funsuite_bgc_np.pipeline_steps import (
+    ANALYSIS_STEP_IDS,
     BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
@@ -89,7 +90,7 @@ class TestTheResultsTreeIsNamedByFunction:
         # BGC Mining's report keeps its name (§3.6): the consolidation output.
         assert step_reports.BGC_MINING_REPORT == Path("consolidated") / "fungi_bgc_consolidated.json"
         assert step_reports.BGC_MINING_WITH_STRUCTURES_REPORT == Path(CHEMICAL_STRUCTURE) / "fungi_bgc_consolidated_with_structures.json"
-        assert step_reports.REPORT_DIRECTORIES == {"consolidated", *(s for s in STEP_IDS if s != BGC_MINING)}
+        assert step_reports.REPORT_DIRECTORIES == {"consolidated", *(s for s in ANALYSIS_STEP_IDS if s != BGC_MINING)}
 
     def test_the_sample_of_a_report_is_the_parent_of_its_step_directory(self, tmp_path):
         for report in (CHEMICAL_STRUCTURE_REPORT, CHEMICAL_CLASSIFICATION_REPORT, BIOACTIVITY_PROPERTIES_REPORT, step_reports.BGC_MINING_REPORT):
@@ -162,7 +163,7 @@ class TestTheReportFieldsAreNamedByFunction:
             mining_tools=["antismash"], cpus=1, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
             starfish_sketch_merge_bp=1, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
-        assert set(record) == {"source", "basis", "cpus", *STEP_IDS}  # BGC Annotate's too since its web runner (T266)
+        assert set(record) == {"source", "basis", "cpus", *ANALYSIS_STEP_IDS}  # BGC Annotate's too since its web runner (T266)
         assert "routing" in record[CHEMICAL_STRUCTURE] and "paras" in record[CHEMICAL_STRUCTURE]
         lines = pipeline_runner.describe_job_parameters(record)
         assert any(line.startswith("bgc_mining antismash: ") for line in lines)

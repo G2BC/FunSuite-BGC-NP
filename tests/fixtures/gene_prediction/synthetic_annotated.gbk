@@ -1,0 +1,47 @@
+LOCUS       SYN000004               1500 bp    DNA     linear   SYN 29-OCT-2026
+DEFINITION  one gene model (T546 fixture).
+ACCESSION   SYN000004
+VERSION     SYN000004.1
+KEYWORDS    .
+SOURCE      .
+  ORGANISM  synthetic construct
+            other sequences; artificial sequences.
+FEATURES             Location/Qualifiers
+     source          1..1500
+                     /organism="synthetic construct"
+                     /mol_type="genomic DNA"
+                     /strain="SYN-1"
+                     /db_xref="taxon:32630"
+     gene            100..399
+                     /locus_tag="SYN_0001"
+     mRNA            100..399
+                     /locus_tag="SYN_0001"
+     CDS             100..399
+                     /locus_tag="SYN_0001"
+ORIGIN
+        1 aacaacttta gcaaatttta cggttaggga cattgctgtt gcgcactaag cgcctacagc
+       61 cgcgtaaatg acacagttgt acttctgtca cactcaaatc catcaaaaga acatagtctc
+      121 acacattcac aaataatgtc tgtgcaattt cgtgtgggct tattgatatg aagggtaata
+      181 tatttgtagc ttcgaagctg actgattagc tcactaagtg cttatactct ataaccgtga
+      241 cgcgcaatct tgggctctct tgcatcgaaa tatcgcgact agccaatttt tagcgtttag
+      301 gggtctcgtg cacgttcctc caagggctga atttgcacat ttaactatgg tcgaaacaat
+      361 ctgggttggg gggatcaatc cgtcccatat aattagcgat tgttcttgag tcgtgagctg
+      421 ctgcttttgg ggtcagcgga aattgattga tggagacact gtccgacttt cgtgcaattc
+      481 tcgtcgcgac ctatataaat gtcacctaat atcggtatag ataaacctgc taattgtatg
+      541 gtaaacggcg ttaaaagagc cgtactaaat gtcacgcacc ccaatgcacg tctgagggga
+      601 ctaaacccga cggttccggc tacatgtagg attattggca ctaccgttcc agttacactc
+      661 tttatttaac gcagggggga caatcccgag atatgccctg gagacgggga tggtcccccc
+      721 acccgcttct aataatagga atcacgcata aatcggtccg actgctcgca caacacgttc
+      781 gtctattttg cgtggtccat ggaactccct atagtcgcac cgggtttttg cgtttggcga
+      841 gaattcatta ttgcaacgga tagaaataac cgggtcgaca tcgtcaacca tgttgtgctt
+      901 aaactgtcga gcacgtctta tttgcgggat gacacagctt atgctacgac tcgattatca
+      961 agcgaacgtc ctgttccagg ttgctacggg agacacgcac gcccgagata taccttaagc
+     1021 cccgcacttg tcctataggt agtagcgtac cttaacttgt ttgcggtaac ccagccagat
+     1081 ctactgctat gcccgcggtg cggtcgtccg ctcaggttcc gggctttgtc taacacgacc
+     1141 tagcacccgg ccgcagctag cgtggtatcg aaagatagtg tttagccgga aagtaaatag
+     1201 tagcgcatgt gtgaatgttc ggagtgtacg gtcggggcct cgctacctgc agcaaggtac
+     1261 agaagatact cctgtttacc ctctacgtct ccaacgacct ctataagggg cgcggcttta
+     1321 caactatttt aggctcttca taataccgac acgggtacgc tatggtcccg tgtgtatgca
+     1381 gacgaaacta caggataaat agacatctgg cggtaatggc aatcgcaaag aggtactgcg
+     1441 ttgaaggcga ccgtcactta cctgctgttt gtggtttgcc ctgtgacctg cgtggcctag
+//

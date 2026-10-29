@@ -23,13 +23,23 @@ const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8
 const pythonSteps = read('src', 'funsuite_bgc_np', 'pipeline_steps.py');
 const jobManager = read('src', 'funsuite_bgc_np', 'server', 'job_manager.py');
 
-/** The steps of `pipeline_steps.STEPS`, parsed from the Python source: [{ id, kebab, number, title, after }]. */
+/**
+ * The analysis steps of `pipeline_steps`, parsed from the Python source: [{ id, kebab, number, title, after }].
+ *
+ * `pipeline_steps.STEPS` also holds opt-in Step 0, Gene Prediction (T546, number 0), which has no stage or page in the web until
+ * its launcher box exists (T553). The web catalogue is compared with `ANALYSIS_STEPS`, the steps numbered 1 to 5: the Python
+ * definition is pinned below, so this filter cannot drift from it. T553 adds the Step 0 entry to `steps.ts` and compares `STEPS`.
+ */
 function pythonStepMap() {
   const constants = new Map([...pythonSteps.matchAll(/^([A-Z_]+) = "([a-z_]+)"$/gm)].map((m) => [m[1], m[2]]));
   const block = pythonSteps.slice(pythonSteps.indexOf('STEPS: tuple[PipelineStep, ...] = ('));
   const rows = [...block.matchAll(/PipelineStep\(\s*([A-Z_]+),\s*"([a-z-]+)",\s*(\d+),\s*"([^"]+)",\s*\(([^)]*)\)\s*\)/g)];
   assert.ok(rows.length > 0, 'pipeline_steps.py: STEPS is not in the expected shape');
-  return rows.map((m) => ({
+  assert.ok(
+    pythonSteps.includes('ANALYSIS_STEPS: tuple[PipelineStep, ...] = tuple(step for step in STEPS if step.number >= 1)'),
+    'pipeline_steps.py: ANALYSIS_STEPS is no longer "the steps numbered 1 or more"; the web catalogue is compared with it',
+  );
+  return rows.filter((m) => Number(m[3]) >= 1).map((m) => ({
     id: constants.get(m[1]),
     kebab: m[2],
     number: Number(m[3]),
@@ -140,10 +150,11 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     assert.deepStrictEqual(findings(steps), []);
   });
 
-  it('sends the same stages from the server: job_manager builds them from pipeline_steps.STEPS, with the badge of step_badge', () => {
+  it('sends the same stages from the server: job_manager builds them from pipeline_steps.ANALYSIS_STEPS, with the badge of step_badge', () => {
     // The catalogue is built from the step map, never a list of its own, and the badge's words are the web's.
     assert.match(jobManager, /^PIPELINE_STAGES: list\[dict\[str, Any\]\] = \[\n\s+\{\n\s+"id": step\.kebab,\n\s+"order": step\.number,\n\s+"badge": step_badge\(step\.id\),\n\s+"title": step\.title,\n\s+"after": \[stage_of\(prior\) for prior in step\.after\],/m);
-    assert.match(jobManager, /\n {4}for step in STEPS\n\]/);
+    // the five analysis steps: opt-in Step 0 (T546) has no web stage until T553 iterates `STEPS`
+    assert.match(jobManager, /\n {4}for step in ANALYSIS_STEPS\n\]/);
     assert.match(pythonSteps, /def step_badge\(step_id: str\) -> str:[\s\S]{0,300}return f"Step \{pipeline_step\(step_id\)\.number\}"/);
     // The layout is the web's: every job and the catalogue carry it.
     assert.match(jobManager, /^PIPELINE_LAYOUT = 5$/m);

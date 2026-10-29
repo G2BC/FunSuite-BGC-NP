@@ -90,6 +90,7 @@ from .deeppk import (
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
+from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
     MASPR_DEFAULT_FLANK,
@@ -150,6 +151,7 @@ from .pipeline_steps import (
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
     step_title,
 )
 from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root, stop_commands_on_sigterm
@@ -256,6 +258,17 @@ def _non_negative_bp(value: str) -> int:
         raise argparse.ArgumentTypeError(f"must be a whole number of bp, 0 or more, got {value}") from None
     if bp < 0:
         raise argparse.ArgumentTypeError(f"must be a whole number of bp, 0 or more, got {value}")
+    return bp
+
+
+def _positive_bp(value: str) -> int:
+    """``--max-sequence-bp``: a whole number of bp, 1 or more."""
+    try:
+        bp = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number of bp, 1 or more, got {value}") from None
+    if bp < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number of bp, 1 or more, got {value}")
     return bp
 
 
@@ -412,6 +425,20 @@ LOGS_IN_CWD = LogHome("logs/ in the current directory", _no_directory)
 LOGS_BESIDE_MINING = LogHome("<output-dir>/<sample>/logs, beside the sample's results", _beside_mining_sample)
 LOGS_BESIDE_REPORT = LogHome("<sample>/logs, beside the report's sample directory", _beside_report)
 LOGS_BESIDE_OUTPUT_DIR = LogHome("<output-dir>/logs", _beside_output_dir)
+
+
+def _beside_gene_prediction_output(args: argparse.Namespace) -> Path | None:
+    """``gene-prediction``: the ``--output-dir``, once the input exists (a mistyped input makes no results directory, as for the
+    other commands); ``--check-input`` may run without one (logs/ in the current directory)."""
+    given = args.assembly or args.sample_dir
+    if not args.output_dir or not given or _existing(Path(given).expanduser()) is None:
+        return None
+    return Path(args.output_dir).expanduser().resolve()
+
+
+LOGS_BESIDE_GENE_PREDICTION_OUTPUT = LogHome(
+    "<output-dir>/logs (with --check-input and no --output-dir, logs/ in the current directory)", _beside_gene_prediction_output
+)
 LOGS_PER_WEB_JOB = LogHome("<results>/<sample>/logs for each web job it runs", _no_directory)
 LOGS_BESIDE_PARAS_INPUT = LogHome(
     "<sample>/logs for a sample directory, its antismash directory or one of its reports, else logs/ "
@@ -793,6 +820,59 @@ def build_parser() -> argparse.ArgumentParser:
         description="Fungal BGC mining and chemical bioactivity prediction pipeline.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # Gene Prediction (T546, board decision 65): opt-in Step 0, one small genomic sequence per input file. Only the input guard and
+    # the command exist so far; the predictors and the outputs come with T548-T551 and the cards after them.
+    gene_prediction_parser = subparsers.add_parser(
+        "gene-prediction",
+        help=f"{step_title(GENE_PREDICTION)}: predict the protein-coding genes of ONE small genomic sequence (a GenBank or FASTA file "
+        "with exactly one record, typically one Starship) before BGC Mining. Opt-in; never a whole genome or a multi-sequence file. "
+        "Built so far: the input guard (--check-input runs it alone); no gene-prediction strategy is installed yet, so a run checks "
+        f"the input and then stops (the first strategies arrive with cards {STRATEGY_CARDS}).",
+    )
+    gene_prediction_parser.add_argument(
+        "sample_dir",
+        nargs="?",
+        default=None,
+        help="A sample folder holding exactly ONE GenBank (.gbk, .gbff, .genbank) or FASTA (.fasta, .fa, .fna) file; the first file of "
+        "a folder is never picked. Or name the file with --assembly.",
+    )
+    gene_prediction_parser.add_argument(
+        "--assembly",
+        default=None,
+        metavar="FILE",
+        help="The one GenBank or FASTA file to predict genes on (exactly one record), in place of a sample folder.",
+    )
+    gene_prediction_parser.add_argument(
+        "--output-dir",
+        default=None,
+        metavar="DIR",
+        help="Directory the Step 0 outputs are written to (required, except with --check-input).",
+    )
+    gene_prediction_parser.add_argument(
+        "--max-sequence-bp",
+        type=_positive_bp,
+        default=TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"],
+        metavar="N",
+        help="Longest sequence accepted, in bp (default: %(default)s = ceil(1.5 x 795,053 bp), 1.5 times the largest Starship, "
+        "SSB002339.1 of Starbase 0.4.0-pre). There is no ceiling above the value used, and the report records it.",
+    )
+    gene_prediction_parser.add_argument(
+        "--strategy",
+        default=DEFAULT_STRATEGY,
+        metavar="NAME",
+        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0). None is installed yet; the "
+        f"first arrive with cards {STRATEGY_CARDS}.",
+    )
+    _add_cpus_option(gene_prediction_parser, "the predictors may use (one sequence at a time)")
+    _add_timeout_option(gene_prediction_parser, None, "each predictor run of the strategy")
+    gene_prediction_parser.add_argument(
+        "--check-input",
+        action="store_true",
+        help="Run the input guard alone and exit 0 (accepted) or 1 (refused, each reason named): the file, the value measured, the "
+        "limit and the option that changes it. Nothing is written but the run log.",
+    )
+    _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -3412,6 +3492,52 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.complete_step(BGC_MINING)
         reporter.close()
+
+    elif args.command == "gene-prediction":
+        if bool(args.sample_dir) == bool(args.assembly):
+            parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
+        if not args.check_input and not args.output_dir:
+            parser.error("--output-dir is required (--check-input is the one run that needs none)")
+        reporter = _reporter(args)
+        # Pre-flight (verify only, no downloads): the tools of the strategy, none installed yet (setup_tools.required_tools_for_step).
+        for tool in required_tools_for_step(GENE_PREDICTION):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        guard_name = "Input guard (one small sequence per file)"
+        log = reporter.start_tool(GENE_PREDICTION, 1, 1, guard_name)
+        guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
+        if not guard.accepted:
+            for message in guard.messages():
+                print(f"error: {message}", file=sys.stderr)
+                reporter.record(log, f"REFUSED: {message}")
+            reporter.fail_step(
+                GENE_PREDICTION,
+                f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)}); max_sequence_bp={guard.max_sequence_bp}",
+            )
+            reporter.close(ok=False)
+            return 1
+        organism = (guard.organism or {}).get("organism")
+        reporter.progress(
+            f"Input: {guard.sequence_file} ({guard.file_format}), record {guard.record_id}, {guard.length:,} bp "
+            f"(limit {guard.max_sequence_bp:,} bp; {guard.non_acgt_bp:,} bp are N or an ambiguity code); organism: {organism or 'not recorded'}; "
+            f"sequence sha256 {guard.sequence_sha256}",
+            log_file=log,
+        )
+        if args.check_input:
+            reporter.complete_tool(GENE_PREDICTION, 1, 1, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+            reporter.close()
+            return 0
+        # No strategy exists yet (T549 and T550 add the first runners, T559 the default): the input passed the guard, and the run
+        # stops here with nothing predicted and nothing written. The card that adds a strategy replaces this failure with its run.
+        reason = (
+            f"the strategy {args.strategy!r} cannot run: no gene-prediction strategy is installed yet, and the first ones arrive with "
+            f"cards {STRATEGY_CARDS}. The input passed the guard; nothing was predicted or written"
+        )
+        print(f"error: {reason}", file=sys.stderr)
+        reporter.record(log, f"FAILED: {reason}")
+        reporter.fail_step(GENE_PREDICTION, reason)
+        reporter.close(ok=False)
+        return 1
 
     elif args.command == "antismash":
         reporter = _reporter(args)
