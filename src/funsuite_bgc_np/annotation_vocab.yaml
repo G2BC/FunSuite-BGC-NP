@@ -29,18 +29,19 @@
 # 1.14.0 (T468, board decision 61): E1's definition says what it now
 # means: a ref_hit to a reference with experimental evidence of its function of any kind, whose reaction class, EC number and name transfer only from
 # a shown activity (the level and the function that transfers are two things); the new GeneAnnotation field `function_withheld` says why an E1 gene
-# has no reaction class.
+# has no reaction class. 1.16.0 (T526, the user's answers of 2026-10-29): E1's definition no longer lists a localisation experiment among the
+# evidence that gives the level (a localisation or an "other" statement of a Swiss-Prot entry alone is no level).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.14.0"
+version: "1.16.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
   E1:
     name: Characterized reference, integrity competent
-    definition: A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype, pathway or localisation experiment gives the level and no reaction class, EC number or name).
+    definition: A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).
   E2:
     name: Specialized classifier or curated model, catalytic site verified
     definition: A family or subfamily from a specialized classifier or curated model and integrity competent for that family.

@@ -11,7 +11,12 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.23.0"  # 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
+version: "1.25.0"  # 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
+# statement alone (ref_hit_e1_claim_categories: activity, activity_hedged, pathway_membership, phenotype); the REF family of the EC consensus proposes every EC of the best
+# Swiss-Prot Fungi hit again, as T474 built it (ec_ref_require_shown_activity false, against the orchestrator's recommendation: the 19 ECs the switch withheld on Af293 come
+# back); an EC number tagged ECO:0000269 only on the DESCRIPTION line of an entry that claims no activity transfers no reaction class (ref_hit_ec_own_evidence_transfers
+# false: an EC of a CATALYTIC ACTIVITY line with that evidence still does, it makes the entry an activity); MIBiG's methods are still read as the union over the gene's
+# functions (lever 4: left as it is). 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
 # "Split: level vs function"): P1's E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. A hit at the E1 thresholds to a reference with ANY experimental
 # evidence of its function is an E1 candidate again, as before T445 (Swiss-Prot Fungi: an experimentally evidenced claim of any category, activity, membership
 # of a pathway, a phenotype, a localisation or another statement; MIBiG: any evidence method of the gene function; a reference whose function rests on
@@ -165,11 +170,13 @@ policies:
       reaches the P450 identity and coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3
       (identity at the E3 threshold) and a class inconsistency is a P1 conflict. Since T468 (board decision 61) E1 is split into the level
       and the function that transfers. The level: any experimental evidence of the reference's function (a Swiss-Prot entry read per
-      claim, T445, with an experimentally evidenced claim of any category, an activity, membership of a pathway, a phenotype, a
-      localisation or another statement, or an EC number with evidence of its own; a MIBiG gene function recorded with any evidence method;
+      claim, T445, with an experimentally evidenced claim of a category of ref_hit_e1_claim_categories (T526: an activity, a hedged
+      activity, membership of a pathway or a phenotype; a localisation or another statement alone is no level), or an EC number with
+      evidence of its own; a MIBiG gene function recorded with any evidence method;
       a MITE reaction evidence code other than inference), never a function that rests on similarity. The function: a reaction class, an EC
       number (P17) and a reference product name (P18) transfer only from a shown activity (a Swiss-Prot entry with an experimentally
-      evidenced activity claim, else the EC numbers with experimental evidence of their own; a MIBiG gene function with an activity assay or a
+      evidenced activity claim (a CATALYTIC ACTIVITY line with ECO:0000269 is one; an EC tagged so on the description alone transfers
+      nothing unless ref_hit_ec_own_evidence_transfers, T526); a MIBiG gene function with an activity assay or a
       heterologous expression, a knock-out or another in vivo study shows that the gene is needed for a product, not what it does; a MITE
       reaction as before); the class check below still reads every EC number the reference states, because it vetoes and transfers
       nothing. A gene whose E1 references show no activity keeps the level, has no reaction class, and says why (function_withheld). A
@@ -494,8 +501,9 @@ policies:
       definition of a KO KofamScan assigns), REF (the best characterised Swiss-Prot Fungi hit with both coverages at the floor, its
       ECs cut to the fields decision 56's table gives for the hit's taxon relation and identity; the relation is not assessed until
       T437 and takes the default relation's row, the most conservative; since T468, board decision 61, only the ECs that transfer, the
-      hit's ec_transferable qualifier: all of a reference with a shown activity, else those with experimental evidence of their own, and a
-      reference that gives the level E1 on a phenotype or a pathway claim proposes none while ref_requires_shown_activity is true), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub
+      hit's ec_transferable qualifier: all of a reference with a shown activity, and a
+      reference that gives the level E1 on a phenotype or a pathway claim proposes none while ref_requires_shown_activity is true; T526:
+      false, so every EC of the best hit proposes), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub
       subfamilies, CAZymes only). After ENZYME's normalisation (T489) a family supports an EC node (a depth from min_depth to 4)
       when it proposes the node or a descendant of it. The result is the accepted complete ECs and the accepted partial ECs that have
       no accepted EC below them; an EC only one family proposes stays a vote (single_family). An accepted EC is rejected, with its

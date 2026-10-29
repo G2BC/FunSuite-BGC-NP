@@ -138,23 +138,29 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_e3_min_identity": 0.30,
         # T468 (board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
         # "Split: level vs function"). E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. The level: a hit at the E1
-        # thresholds to a reference with any experimental evidence of its function is an E1 candidate. For a Swiss-Prot Fungi entry
-        # (read per claim, T445) that is an experimentally evidenced (ECO:0000269) claim of any category of
-        # `ref_hit_e1_claim_categories` (all six: activity, activity_hedged, pathway_membership, phenotype, localisation, other), or an
-        # EC number with experimental evidence of its own (T490); for a MIBiG gene a function recorded with any evidence method; for
-        # MITE a reaction evidence code other than inference. A reference whose function rests on similarity (ECO:0000250, 305, ...)
-        # never gives E1. The function: a reaction class, an EC number (the REF family of the EC consensus, P17) and a reference
-        # product name (P18 rung N3) transfer only from a SHOWN ACTIVITY: for Swiss-Prot an experimentally evidenced claim of a category
-        # of `ref_hit_activity_claim_categories` (its EC numbers all transfer), else an EC number whose own evidence is experimental
-        # (`ec_experimental`); for MIBiG a gene function with one of `ref_hit_activity_methods` (a knock-out or another in vivo study
-        # shows the gene is needed for a product, not what it does); for MITE any experimental reaction code, as before. The categories
-        # are the words of `refhits_claims` and the methods those of MIBiG's gene-function schema: the lists are the PI's to narrow.
-        # `ec_ref_require_shown_activity`: the REF family proposes the ECs of the best Swiss-Prot hit only when they transfer (False:
-        # every EC of the best hit proposes, as T474 built it). The rows keep the reference's metadata either way.
-        "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype", "localisation", "other"],
+        # thresholds to a reference with experimental evidence of its function is an E1 candidate. For a Swiss-Prot Fungi entry
+        # (read per claim, T445) that is an experimentally evidenced (ECO:0000269) claim of a category of `ref_hit_e1_claim_categories`
+        # (T526, the user's answer of 2026-10-29: the four that say something about the function, activity, activity_hedged,
+        # pathway_membership and phenotype; a localisation or an `other` statement alone is no level), or an EC number with experimental
+        # evidence of its own (T490); for a MIBiG gene a function recorded with any evidence method; for MITE a reaction evidence code
+        # other than inference. A reference whose function rests on similarity (ECO:0000250, 305, ...) never gives E1. The function:
+        # a reaction class, an EC number (the REF family of the EC consensus, P17) and a reference product name (P18 rung N3) transfer
+        # only from a SHOWN ACTIVITY: for Swiss-Prot an experimentally evidenced claim of a category of
+        # `ref_hit_activity_claim_categories` (a CATALYTIC ACTIVITY line with ECO:0000269 is one; its EC numbers all transfer); for MIBiG
+        # a gene function with one of `ref_hit_activity_methods` (a knock-out or another in vivo study shows the gene is needed for a
+        # product, not what it does); for MITE any experimental reaction code, as before. `ref_hit_ec_own_evidence_transfers` (T526,
+        # the user's answer "Only CATALYTIC ACTIVITY", False): an EC number tagged ECO:0000269 on the DESCRIPTION line of an entry that
+        # claims no activity does not transfer (True: it does, as T468 first built it; the ECs of a CATALYTIC ACTIVITY line with that
+        # evidence always transfer, they make the entry an activity). The categories are the words of `refhits_claims` and the methods
+        # those of MIBiG's gene-function schema: the lists are the PI's to narrow.
+        # `ec_ref_require_shown_activity` (T526, the user's answer "Any experimental entry", against the recommendation: False): the REF
+        # family proposes every EC of the best Swiss-Prot hit, as T474 built it; True: only the ECs that transfer (the hit's
+        # `ec_transferable`). The rows keep the reference's metadata either way.
+        "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype"],
         "ref_hit_activity_claim_categories": ["activity"],
         "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
-        "ec_ref_require_shown_activity": True,
+        "ref_hit_ec_own_evidence_transfers": False,
+        "ec_ref_require_shown_activity": False,
         "tcdb_family_min_identity": 0.25,
         "tcdb_family_min_q_coverage": 0.60,
         # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC

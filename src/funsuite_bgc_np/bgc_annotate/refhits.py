@@ -17,14 +17,16 @@ metadata when the rows are read (:func:`reference_evidence`; the rules are ``TOO
 counts needs no database rebuild and no new search):
 
 * **the level**, ``experimental`` of the row: the reference has experimental evidence of its function (Swiss-Prot: an
-  experimentally evidenced claim of any category, an activity, a hedged activity, membership of a pathway, a phenotype, a
-  localisation or another statement, or an EC number with evidence of its own; MIBiG: a gene function recorded with any evidence
+  experimentally evidenced claim of a category of ``ref_hit_e1_claim_categories`` (T526: an activity, a hedged activity,
+  membership of a pathway or a phenotype; a localisation or another statement alone gives no level), or an EC number with evidence
+  of its own; MIBiG: a gene function recorded with any evidence
   method; MITE: a reaction evidence code other than inference; FunBGCs: never). A hit to such a reference at the E1 thresholds is
   an E1 candidate (``level_hint`` ``E1``); a reference whose function rests on similarity (``ECO:0000250``, ``305``) never gives E1.
 * **the function**, ``experimental_activity`` of the row and ``ec_transferable``: a reaction class, an EC number (the REF family of
   the EC consensus, P17) and a reference product name (P18, rung N3) transfer only from a *shown activity* (Swiss-Prot: an
-  experimentally evidenced ``activity`` claim, whose EC numbers all transfer, else the EC numbers whose own evidence is
-  experimental; MIBiG: a gene function with an activity assay or a heterologous expression; MITE: any experimental reaction code,
+  experimentally evidenced ``activity`` claim (a CATALYTIC ACTIVITY line with ``ECO:0000269`` is one), whose EC numbers all
+  transfer; since T526 an EC number tagged experimental on the description alone transfers nothing, unless
+  ``ref_hit_ec_own_evidence_transfers``; MIBiG: a gene function with an activity assay or a heterologous expression; MITE: any experimental reaction code,
   as before). An E1 candidate whose reference shows no activity carries ``function_withheld``, the reason, and the gene's summary
   says it.
 
@@ -117,6 +119,8 @@ CLAIM_WORDS: Mapping[str, str] = {
     "localisation": "its localisation",
     "other": "other statements",
 }
+#: The EC number of an entry's name with experimental evidence of its own, which transfers nothing unless ``ec_own_evidence_transfers`` (T526).
+EC_TAG_WORDS = "an EC number of its name"
 
 
 def _and(words: Sequence[str]) -> str:
@@ -127,11 +131,13 @@ def _and(words: Sequence[str]) -> str:
 class EvidenceRules:
     """What counts as experimental evidence of a reference's function (the level) and as a shown activity (the function that
     transfers), T468, board decision 61: ``TOOL_DEFAULTS["bgc_annotate"]`` ``ref_hit_e1_claim_categories``,
-    ``ref_hit_activity_claim_categories`` and ``ref_hit_activity_methods``, checked."""
+    ``ref_hit_activity_claim_categories``, ``ref_hit_activity_methods`` and (T526) ``ref_hit_ec_own_evidence_transfers``, checked."""
 
     e1_claim_categories: frozenset[str]
     activity_claim_categories: frozenset[str]
     activity_methods: Mapping[str, frozenset[str]]
+    #: T526: whether an EC number with experimental evidence of its own (a description tag) transfers from an entry that claims no activity.
+    ec_own_evidence_transfers: bool = False
 
     @classmethod
     def from_defaults(cls) -> EvidenceRules:
@@ -145,7 +151,10 @@ class EvidenceRules:
         if not set(activity) <= set(level):
             raise ValueError("ref_hit_activity_claim_categories lists a category that ref_hit_e1_claim_categories does not: a shown activity is experimental evidence")
         methods = {str(db): frozenset(str(m) for m in found) for db, found in section["ref_hit_activity_methods"].items()}
-        return cls(frozenset(level), frozenset(activity), methods)
+        own = section.get("ref_hit_ec_own_evidence_transfers", False)
+        if not isinstance(own, bool):
+            raise ValueError("ref_hit_ec_own_evidence_transfers is true or false")
+        return cls(frozenset(level), frozenset(activity), methods, own)
 
     def record(self) -> dict[str, Any]:
         """The rules as a run records them (and as the reading key holds them): sorted lists."""
@@ -153,6 +162,7 @@ class EvidenceRules:
             "e1_claim_categories": sorted(self.e1_claim_categories),
             "activity_claim_categories": sorted(self.activity_claim_categories),
             "activity_methods": {db: sorted(found) for db, found in sorted(self.activity_methods.items())},
+            "ec_own_evidence_transfers": self.ec_own_evidence_transfers,
         }
 
 
@@ -164,7 +174,8 @@ class ReferenceEvidence:
     experimental: bool
     #: The function: a shown activity (what a reaction class, an EC number and a product name need).
     experimental_activity: bool
-    #: The EC numbers of the reference that may transfer: all of them where an activity is shown, else those whose own evidence is experimental.
+    #: The EC numbers of the reference that may transfer: all of them where an activity is shown, else (only with ``ec_own_evidence_transfers``,
+    #: T526) those whose own evidence is experimental.
     ec_transferable: tuple[str, ...]
     #: Why the function does not transfer although the reference is experimental (``None``: it transfers, or nothing is experimental).
     function_withheld: str | None
@@ -182,13 +193,16 @@ def reference_evidence(meta: Mapping[str, Any], rules: EvidenceRules) -> Referen
         claims = set(meta.get("experimental_claims") or ())
         experimental_ecs = {str(ec) for ec in meta.get("ec_experimental") or ()}
         activity = bool(claims & rules.activity_claim_categories)
-        transferable = ecs if activity else tuple(ec for ec in ecs if ec in experimental_ecs)
+        # T526: an EC tagged experimental on the description of an entry that claims no activity transfers only if the rules say so; an
+        # EC of a CATALYTIC ACTIVITY line with that evidence makes the entry an activity (an ``activity`` claim), so all its ECs transfer
+        transferable = ecs if activity else tuple(ec for ec in ecs if ec in experimental_ecs and rules.ec_own_evidence_transfers)
         level = activity or bool(claims & rules.e1_claim_categories) or bool(experimental_ecs)
         withheld = None
         if level and not activity and not transferable:
             named = [c for c in claims_mod.CATEGORIES if c in claims and c in rules.e1_claim_categories]
             named = [c for c in named if c != "other"] or named
-            withheld = "its Swiss-Prot entry has experimental evidence of " + _and([CLAIM_WORDS.get(c, c) for c in named]) + ", not of an activity"
+            words = [CLAIM_WORDS.get(c, c) for c in named] + ([EC_TAG_WORDS] if experimental_ecs else [])
+            withheld = "its Swiss-Prot entry has experimental evidence of " + _and(words) + ", not of an activity"
         return ReferenceEvidence(level, activity, transferable, withheld)
     if database == refdb.MIBIG.title:
         methods = refdb.mibig_methods(meta)
