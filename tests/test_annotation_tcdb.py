@@ -231,9 +231,9 @@ class TestThePins:
 
     def test_the_thresholds_of_each_level_are_the_cards_and_constants(self):
         assert thresholds() == {
-            "family_min_identity": 0.25,
-            "family_min_q_coverage": 0.60,
-            "family_min_t_coverage": 0.40,  # T485
+            "family_min_identity": 0.20,  # T538: calibrated (resources/tcdb/floor_calibration.json), was 0.25
+            "family_min_q_coverage": 0.40,  # T538: was 0.60
+            "family_min_t_coverage": 0.40,  # T485, confirmed by T538
             "subfamily_min_identity": 0.40,
             "subfamily_min_coverage": 0.70,
             "substrate_min_identity": 0.60,
@@ -608,8 +608,8 @@ class TestTheRows:
     def test_each_level_from_the_best_hit_at_its_own_thresholds(self, annotated):
         sample, _report = annotated
         table = _table(sample)
-        assert sorted({r["locus_tag"] for r in table}) == sorted([GLIA, MDR_BGC, AQUAPORIN, WEAK_MFS, P450, FKBP, ATRB, DHA1, FUM19, MDR1])
-        assert len(table) == 32
+        assert sorted({r["locus_tag"] for r in table}) == sorted([GLIA, MDR_BGC, AQUAPORIN, WEAK_MFS, CDF, P450, FKBP, ATRB, DHA1, FUM19, MDR1])
+        assert len(table) == 33
         family, subfamily = _rows(sample, GLIA)
         assert (family["feature_type"], family["feature_id"], family["feature_label"]) == ("transporter_tc", "2.A.1", "2.A.1 The Major Facilitator Superfamily (MFS)")
         assert (subfamily["feature_id"], subfamily["feature_label"]) == ("2.A.1.3", "2.A.1.3, a subfamily of 2.A.1 The Major Facilitator Superfamily (MFS)")
@@ -635,7 +635,7 @@ class TestTheRows:
             {"chebi_id": "CHEBI:27333", "name": "xenobiotic"},
         ]
         assert not [r for r in _rows(sample, GLIA) if r["feature_type"] == "transporter_substrate"]
-        assert q["thresholds"] == thresholds() and "identity >= 0.25, query coverage >= 0.6 and target coverage >= 0.4" in q["level_rule"]
+        assert q["thresholds"] == thresholds() and "identity >= 0.2, query coverage >= 0.4 and target coverage >= 0.4" in q["level_rule"]
         assert subfamily["qualifiers"]["tc_level"] == "subfamily" and "0.4" in subfamily["qualifiers"]["level_rule"]
         assert "substrates" not in q  # the hit's system's substrates are named apart from a transfer
 
@@ -668,8 +668,11 @@ class TestTheRows:
         sample, _report = annotated
         (row,) = _rows(sample, WEAK_MFS)
         assert row["feature_id"] == "2.A.1" and row["identity"] == "0.252" and row["qualifiers"]["levels_reached"] == ["family"]
-        # the cation-efflux protein's best hit (CDF, 38.7 %) covers 55.3 % of it: under 0.60, no row
-        assert _rows(sample, CDF) == []
+        # the cation-efflux protein's best hit (CDF, 38.8 %) covers 54.7 % of it: under the 0.60 of before T538, no row; since the
+        # floors were calibrated (T538: identity 0.20, query coverage 0.40) it has its family, and no subfamily (identity under 0.40)
+        (cdf,) = _rows(sample, CDF)
+        assert cdf["feature_id"] == "2.A.4" and cdf["identity"] == "0.388" and cdf["q_coverage"] == "0.547"
+        assert cdf["qualifiers"]["levels_reached"] == ["family"] and cdf["qualifiers"]["thresholds"]["family_min_q_coverage"] == 0.40
 
     def test_what_the_card_thresholds_let_through_is_recorded_as_tcdb_gives_it(self, annotated):
         """A P450 with no transmembrane helix aligns to the P450 part of a TCDB fusion entry of the ENT family, and an FKBP
@@ -688,18 +691,20 @@ class TestTheRows:
         sample, report = annotated
         assert _rows(sample, GLIZ) == []
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
-        assert run.keys_searched == 12 and run.keys_with_rows == 10
+        assert run.keys_searched == 12 and run.keys_with_rows == 11
         assert [(db.name, db.version, db.version_source) for db in run.databases] == [("TCDB", "2026-10-22", "pinned")]
         assert run.databases[0].sha256 == tdb.FASTA.sha256
 
     @pytest.mark.parametrize(
         ("identity", "q", "t", "reached"),
         [
-            (0.25, 0.60, 0.40, ["family"]),
-            (0.25, 0.60, 0.3999, []),  # T485: the subject-coverage floor
+            (0.20, 0.40, 0.40, ["family"]),  # the floors T538 calibrated
+            (0.20, 0.40, 0.3999, []),  # T485: the subject-coverage floor
             (0.99, 0.99, 0.0, []),
-            (0.2499, 0.99, 0.99, []),
-            (0.99, 0.5999, 0.99, []),
+            (0.1999, 0.99, 0.99, []),
+            (0.2499, 0.99, 0.99, ["family"]),  # under the 0.25 of before T538
+            (0.99, 0.3999, 0.99, []),
+            (0.99, 0.5999, 0.99, ["family"]),  # under the 0.60 of before T538
             (0.40, 0.70, 0.70, ["family", "subfamily"]),
             (0.40, 0.99, 0.6999, ["family"]),
             (0.60, 0.80, 0.80, ["family", "subfamily", "substrate"]),
@@ -754,11 +759,11 @@ class TestTheAnnotator:
     def test_the_summary_counts_classes_families_subfamilies_and_substrates(self, annotated):
         _sample, report = annotated
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
-        assert summary["genes"] == 12 and summary["genes_with_row"] == 10
-        assert summary["rows"] == {"gene_rows": 32, "genes": 10, "by_feature_type": {"transporter_substrate": 14, "transporter_tc": 18}}
-        assert summary["genes_by_family"] == {"1.A.8": 1, "2.A.1": 3, "2.A.57": 1, "3.A.1": 4, "8.A.11": 1}
+        assert summary["genes"] == 12 and summary["genes_with_row"] == 11
+        assert summary["rows"] == {"gene_rows": 33, "genes": 11, "by_feature_type": {"transporter_substrate": 14, "transporter_tc": 19}}
+        assert summary["genes_by_family"] == {"1.A.8": 1, "2.A.1": 3, "2.A.4": 1, "2.A.57": 1, "3.A.1": 4, "8.A.11": 1}
         assert summary["genes_by_subfamily"] == {"1.A.8.9": 1, "2.A.1.2": 1, "2.A.1.3": 1, "3.A.1.201": 2, "3.A.1.205": 1, "3.A.1.208": 1, "8.A.11.1": 1}
-        assert summary["genes_by_class"]["2 Electrochemical Potential-driven Transporters"] == 4
+        assert summary["genes_by_class"]["2 Electrochemical Potential-driven Transporters"] == 5
         assert summary["genes_by_subclass"]["8.A Auxiliary transport proteins"] == 1
         assert summary["family_names"]["3.A.1"] == "The ATP-binding Cassette (ABC) Superfamily"
         assert summary["genes_with_substrate_row"] == 4 and summary["genes_by_substrate"]["CHEBI:15377 water"] == 1
@@ -766,7 +771,7 @@ class TestTheAnnotator:
         assert summary["level_hints"] == {"transporter_tc": "E3", "transporter_substrate": "E4"}
         diamond = summary["diamond"]
         assert (diamond["proteins_searched_now"], diamond["hits_now"], diamond["proteins_with_hits_now"]) == (12, 93, 11)
-        assert diamond["proteins_with_hits_below_the_family_thresholds_now"] == 1 and diamond["benchmark"] is False
+        assert diamond["proteins_with_hits_below_the_family_thresholds_now"] == 0 and diamond["benchmark"] is False
         assert diamond["options"] == list(tdb.search_options()) and diamond["snapshot_date"] == "2026-10-22"
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated):
@@ -818,12 +823,12 @@ def test_funsuite_tcdb_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in _proteins().items()}
     record = run_tcdb(proteins, tmp_path / "out", 2, LIMIT, identities=identities, search=FixtureSearch())
-    assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["hits"]) == (12, 11, 10, 93)
+    assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["hits"]) == (12, 11, 11, 93)
     assert (record["queries_with_subfamily"], record["queries_with_substrate"]) == (8, 4)
     assert record["method"] == "upstream:diamond@2.2.8" and record["snapshot_date"] == "2026-10-22" and record["database"] == "TCDB"
     assert record["fasta"]["url"] == "https://www.tcdb.org/public/tcdb" and record["families"]["3.A.1"] == 4
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
-    assert len(rows) == 10 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
+    assert len(rows) == 11 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
     glia = next(r for r in rows if r["locus_tags"] == GLIA)
     assert (glia["tc_family"], glia["tc_subfamily"], glia["tc_id"], glia["levels_reached"], glia["second_best_tc_id"]) == (
         "2.A.1", "2.A.1.3", "2.A.1.3.79", "family;subfamily", "2.A.1.3.65"
@@ -845,7 +850,7 @@ def test_funsuite_tcdb_on_a_sample_names_the_locus_tags_and_bgcs(tmp_path, fixtu
     rows = list(csv.DictReader((sample / tdb.TCDB_DIR / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
     atrb = next(r for r in rows if r["query"] == _key(ATRB))
     assert atrb["locus_tags"] == ATRB and atrb["bgc_ids"] == "BGC_GENOME" and atrb["tc_subfamily"] == "3.A.1.205"
-    assert "10 of 12 protein(s) with a TC family, 8 with a subfamily, 4 with substrates" in capsys.readouterr().out
+    assert "11 of 12 protein(s) with a TC family, 8 with a subfamily, 4 with substrates" in capsys.readouterr().out
     assert main(["tcdb", str(sample), "--benchmark", "--log-dir", str(tmp_path / "logs-benchmark")]) in (0, None)
     assert json.loads((sample / tdb.TCDB_DIR / annotator.STANDALONE_RECORD).read_text())["database"] == "TCDB_benchmark"
 

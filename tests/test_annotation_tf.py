@@ -354,8 +354,8 @@ class TestTheList:
             "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
             "ref_hit_ec_own_evidence_transfers": False,  # T526
             "ec_ref_require_shown_activity": False,  # T526 (decision 61)
-            "tcdb_family_min_identity": 0.25,  # T274
-            "tcdb_family_min_q_coverage": 0.60,
+            "tcdb_family_min_identity": 0.20,  # T274, calibrated by T538
+            "tcdb_family_min_q_coverage": 0.40,  # T538
             "tcdb_family_min_t_coverage": 0.40,  # T485
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,

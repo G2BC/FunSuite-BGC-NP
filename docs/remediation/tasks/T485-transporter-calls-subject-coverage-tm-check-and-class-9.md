@@ -83,3 +83,8 @@ Built on `round14-tip`; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0 (the
 **Decided (the user, 2026-10-29; board decision 61; applied by card T523).** `tcdb_family_min_t_coverage` stays **0.40** (option A), decided by
 the user as **provisional until T282 calibrates it**. `AFUA_6G09760` therefore keeps its `2.A.57` row and acceptance 1 stays unmet by his
 decision. The user also gave a new transporter rule; it is card T522's, and P7 was not touched by this record.
+
+**Calibrated (card T538, 2026-10-29).** The floors were measured on held-out fungal proteins: `tcdb_family_min_t_coverage` stays **0.40** (a higher
+floor removes the P450 fusion hits of acceptance 1 but also real transporters of the target clade, Af293's `AFUA_6G06730`, `AFUA_3G03430`,
+`AFUA_8G02460` and `AFUA_8G06410` among them), and the identity and query-coverage floors went from 0.25 and 0.60 to 0.20 and 0.40, so
+`AFUA_6G00440` keeps its TC family. Spec §21 item 11.

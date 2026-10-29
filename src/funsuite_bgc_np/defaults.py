@@ -168,12 +168,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
         "ref_hit_ec_own_evidence_transfers": False,
         "ec_ref_require_shown_activity": False,
-        "tcdb_family_min_identity": 0.25,
-        "tcdb_family_min_q_coverage": 0.60,
-        # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC
-        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, which the user decided on 2026-10-29
-        # (board decision 61, card T523, option A) to keep as PROVISIONAL until T282 calibrates it. It is a threshold of the rows, so a
-        # cached tcdb tree searches again (the cache key holds the thresholds).
+        # The three floors of a TC family, calibrated by T538 (the transporter part of T282; resources/tcdb/floor_calibration.json, which
+        # tests/test_tcdb_floor_calibration.py keeps equal to these numbers, tests/benchmark/tcdb_floor_calibration.py makes): on
+        # held-out reviewed fungal proteins (the pinned Swiss-Prot Fungi 2026_03, each searched against TCDB without itself and its >= 95 %
+        # neighbours), the floors with the highest precision of the end-to-end call (a TC family and a transmembrane helix) among those that
+        # call a TC family for at least 99 % of the known Pezizomycotina transporters with a helix. The identity floor was 0.25 and the
+        # query-coverage floor 0.60 (the annotation pack's, never measured); both are lowered, so a divergent real transporter (the Af293
+        # cation diffusion facilitator AFUA_6G00440, best hit 2.A.4.5.5 at identity 0.388 over 54.7 % of the protein) keeps its TC family
+        # and, with a transmembrane segment, its transport role (T522). The target-coverage floor, T485's 0.40 (the R. edulis report's,
+        # kept as provisional by the user, board decision 61), is confirmed: a higher one raises the precision over the pooled gold set
+        # (0.60: 0.857 against 0.727) but loses real transporters of the target clade (0.50 loses Af293's 12-helix MFS AFUA_6G06730, 0.60
+        # also its ABC AFUA_3G03430 and its MFS AFUA_8G02460 and AFUA_8G06410) and the recall of the known Pezizomycotina transporters falls
+        # to 0.95. The cost of the lower floors, stated in the record: over the gold set the false calls on proteins with a helix rise from
+        # 133 to 199 (a precision of the end-to-end call of 0.79 to 0.73), mostly TCDB families that hold enzymes (card T539). These are
+        # thresholds of the rows, so a cached tcdb tree searches again (the cache key holds them: seconds, no other annotator is touched).
+        "tcdb_family_min_identity": 0.20,
+        "tcdb_family_min_q_coverage": 0.40,
         "tcdb_family_min_t_coverage": 0.40,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
