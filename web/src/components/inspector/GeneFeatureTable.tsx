@@ -5,9 +5,10 @@ import { geneRole } from '../../utils/geneColour';
 import { strandClause, strandMark } from '../../utils/geneStrand';
 import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import { useHeightVariable } from '../../utils/useHeightVariable';
-import { annotationAbsenceNote, bgcAnnotateStates, bgcAnnotation, geneAbsenceNote, geneAnnotation } from '../../utils/annotationRecord';
+import { annotationAbsenceNote, bgcAnnotateStates, bgcAnnotation, geneAbsenceNote, geneAnnotation, secretionRecord } from '../../utils/annotationRecord';
 import { useBgcData } from '../../context/BgcDataContext';
 import { EvidenceLevelBadge } from '../annotation/AnnotationBadges';
+import { GeneLocalizationSecretion } from '../annotation/LocalizationSecretion';
 
 /**
  * What the table holds, said once above it (decision 34, T261, T281, T353, T371): a gene's identity is the input file's and is never
@@ -43,6 +44,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   // T281: one sentence above the table when BGC Annotate gives the cluster's genes no role, saying why
   const { report, servedSampleId } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
+  const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const annotation = bgcAnnotation(bgc);
   const selectedAnnotation = selectedGene ? geneAnnotation(selectedGene, bgc) : null;
   // T371: the role the table and the panel show, and its source, from the one helper
@@ -266,6 +268,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                 <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">BGC Annotate&apos;s summary:</span> {selectedAnnotation.gene.summary}
                 </p>
+                <GeneLocalizationSecretion gene={selectedAnnotation.gene} states={states} record={secretion} />
                 <button
                   type="button"
                   onClick={() => onShowAnnotation(selectedGene)}

@@ -1950,11 +1950,49 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
       | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
       | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
-      | `not_secreted` | neither |
+      | `not_secreted` | no SignalP signal peptide and no DeepLoc Extracellular call |
 
       A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
       named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
       reasons, the calibration read and one sentence per case of the proxy's use.
+    - *The web's words (T505, `web/src/utils/annotationRecord.ts`, checked against this section by `annotationRecord.test.mjs`).* The
+      BGC page's gene table (a Secretion column, drawn when some gene of the cluster has a class), evidence drawer and gene panel (the
+      Genes tab) say each class and reason as below, with the class's meaning from the table above, and never as a finding for a value that is
+      not there: a gene SignalP did not run on says the state the run recorded for SignalP (`Not requested`, `Failed`), and a report written
+      before vocabulary 1.9.0 says `Not recorded`. The server dumps such a report through the current model, so its genes carry the keys as
+      null and a gene SignalP did not run on cannot be told from one the report predates by the gene alone: the page tells them by the
+      vocabulary version, the last part of the report's `reconciliation_version`. The localization cell says the top label and, when more than
+      one label was called, the set (`Called: Cytoplasm; Nucleus`); a call under `localization_partial_min_fraction` of the sequence says
+      `From N% of the sequence` in words (N as the template summary rounds it: Python's `.0f`, an exact half to the even number), and the drawer
+      and the panel say `Read by DeepLoc: N% of the sequence` for every call. A call whose labels all do not apply to a fungus says the
+      recorded `none applicable (Plastid only)` and that no top label or set is recorded. The proxy's calibration, minimum PPV and the run's
+      own sentences on its use are read from the dataset's `metadata.reconciliation.secretion`, which the server's merge copies from the report
+      (data dictionary §8.O); where the dataset has none the page says so.
+
+      | Class | The page's words |
+      |---|---|
+      | `classical` | Classical secretion |
+      | `sp_retained` | Signal peptide retained |
+      | `topology_not_assessed` | Topology not assessed |
+      | `gpi_not_assessed` | GPI anchor not assessed |
+      | `deeploc_extracellular_only` | DeepLoc Extracellular only |
+      | `not_secreted` | Not secreted |
+
+      | Reason | The page's sentence |
+      |---|---|
+      | `tm_helix_after_signal_peptide` | a transmembrane helix starts after the signal peptide |
+      | `er_retention_signal` | the protein ends in an ER-retention signal, [HKR]DEL |
+      | `gpi_anchor_proxy` | the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor |
+      | `no_tm_source_run` | no transmembrane source ran (DeepTMHMM2 or Phobius), so helices after the signal peptide are not assessed |
+      | `deeptmhmm2_no_full_length_topology` | DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed |
+      | `deeploc_not_run` | DeepLoc did not run, so the GPI proxy was not read |
+      | `gpi_proxy_not_used` | the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum) |
+
+      `gpi_proxy_not_used` is three cases in one word. Where the run records exactly one case of the proxy not being used
+      (`metadata.reconciliation.secretion.gpi_proxy.genes_by_usability`, a `not used: <why>` sentence), the page words the reason with that
+      sentence, unchanged (`the GPI proxy is not used: the proxy was never measured against a reference set (no calibration record)`);
+      with none or several it keeps the generic sentence above, and the run's own sentences are listed under the proxy's reading.
+
     - *Peroxisome concordance (C08).* The annotator's summary gives, by locus tag, the genes with a PTS1 or PTS2 rule row only,
       with a DeepLoc `Peroxisome` call only, and with both (`peroxisomal_signals.concordance`; `null` for the DeepLoc side without
       DeepLoc).
