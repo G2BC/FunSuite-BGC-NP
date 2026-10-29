@@ -163,7 +163,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
 
-/** The six flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The seven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -171,6 +171,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'core_ml_only',
   'core_disagreement',
   'membership_support_weak',
+  'tm_unchecked',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -181,6 +182,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   core_ml_only: 'P10',
   core_disagreement: 'P10',
   membership_support_weak: 'P13',
+  tm_unchecked: 'P7',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */
@@ -296,6 +298,7 @@ export const CLASS_LABELS: Readonly<Record<string, string>> = {
   carbohydrate_active_enzyme: 'carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase)',
   cazy_auxiliary_activity: 'CAZy auxiliary-activity enzyme',
   tcdb_transport_system: 'transport system (TCDB family)',
+  tcdb_putative_transport_system: 'putative transport system',
   tcdb_accessory_factor: 'accessory factor of a transport system (TCDB class 8)',
 };
 

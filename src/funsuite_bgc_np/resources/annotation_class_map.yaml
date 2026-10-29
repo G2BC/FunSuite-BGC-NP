@@ -60,7 +60,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.3.0"  # 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.4.0"  # 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -455,7 +455,19 @@ classes:
     subclass_from: transporter_tc
     match:
       any:
-        feature: [{type: transporter_tc, qualifier: {tc_class: ["1", "2", "3", "4", "5", "9"]}}]
+        feature: [{type: transporter_tc, qualifier: {tc_class: ["1", "2", "3", "4", "5"]}}]
+  # TCDB class 9, "Incompletely Characterized Transport Systems" (T485, comparison row B17): a family of it names a transport system
+  # that TCDB itself does not characterize, so the policies cap its family rows at E4 (P7: a TC subfamily lifts the cap), and at E4
+  # the class gives no role (role_giving_max_level); at E3, through a subfamily, it is a transport role as class 1-5 are.
+  - id: tcdb_putative_transport_system
+    label: putative transport system
+    role: transport
+    enzyme: false
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        feature: [{type: transporter_tc, qualifier: {tc_class: ["9"]}}]
   - id: tcdb_accessory_factor
     label: accessory factor of a transport system (TCDB class 8)
     role: null
