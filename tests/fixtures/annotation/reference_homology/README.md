@@ -19,8 +19,9 @@ Genuine data, trimmed, not a hand-written approximation. It exists so that `refe
 
 - `proteins.fasta`: the nine proteins, by locus tag:
   - `AFUA_6G09630`, GliZ of the gliotoxin cluster: itself in Swiss-Prot (Q4WMK0, identity 1.0, FUNCTION with
-    `ECO:0000269`), no E1 candidate since T445: what the experiments show is a regulator's knockout phenotype, so the
-    hit is E3 with an `e1_withheld` reason;
+    `ECO:0000269`): what the experiments show is a regulator's knockout phenotype, so T445 made the hit E3 (`e1_withheld`) and
+    T468 (decision 61) made it an E1 candidate again with `function_withheld` ("not of an activity"): the level is any
+    experimental evidence, the function (a reaction class, an EC, a name) transfers only from a shown activity;
   - `AFUA_6G12080`, the fumiquinazoline NRPS FmqA: itself in MIBiG BGC0000355 (`Scaffold biosynthesis`, with evidence),
     an E1 candidate;
   - `AFUA_6G13950`, the pyripyropene terpene cyclase Pyr4: itself in Swiss-Prot (Q4WLD2) as an E1 candidate through an

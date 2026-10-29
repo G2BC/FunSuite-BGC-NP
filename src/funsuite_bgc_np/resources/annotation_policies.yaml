@@ -11,14 +11,22 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.22.0"  # 1.22.0 (T501, decision 58): a protein DeepTMHMM2 gave no full-length topology (a tm_topology_check row of localization) has its
-# transmembrane count NOT ASSESSED: reconciliation skips DeepTMHMM2 as the TM source for that protein (tm_count_sources: not_assessed_feature_type), so
-# GeneAnnotation.tm_count is Phobius's where Phobius ran and null otherwise, P7 makes no "no transmembrane segment" mismatch of it and caps its TC family rows
-# at E4 like a run with no TM source (flag tm_unchecked), and the gene carries the flag tm_topology_not_assessed (P7); the classical- secretion class reads the
-# same per-protein source; 1.21.0 (T504, decision 58, split off T486): P9 reads PF00135 (COesterase, the carboxylesterase family T486 gave the rule
-# carboxylesterase_triad and the alpha_beta_hydrolase class) beside Abhydrolase_1/3/6, so a degraded PF00135 protein in a BGC with a multicopper oxidase (the
-# viriditoxin VdtD) is flagged dirigent_like_candidate; any lost essential site makes it degraded, as for the other three models; 1.20.0 (T484, decision 58 U7):
-# four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
+version: "1.23.0"  # 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
+# "Split: level vs function"): P1's E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. A hit at the E1 thresholds to a reference with ANY experimental
+# evidence of its function is an E1 candidate again, as before T445 (Swiss-Prot Fungi: an experimentally evidenced claim of any category, activity, membership
+# of a pathway, a phenotype, a localisation or another statement; MIBiG: any evidence method of the gene function; a reference whose function rests on
+# similarity never gives E1); a reaction class (P1), an EC number (P17's REF family) and a reference product name (P18, rung N3) transfer only from a SHOWN
+# ACTIVITY (Swiss-Prot: an experimentally evidenced activity claim, whose EC numbers all transfer, else the ECs with experimental evidence of their own; MIBiG:
+# a gene function with an activity assay or a heterologous expression; MITE: as before), and a gene whose E1 references show none says why
+# (GeneAnnotation.function_withheld and its summary). P17's rule_version is 2 and P18's N3 reads the activity flag; no role vote changes (a MIBiG category still
+# gives its role vote from an E1 candidate); 1.22.0 (T501, decision 58): a protein DeepTMHMM2 gave no full-length topology (a tm_topology_check row of
+# localization) has its transmembrane count NOT ASSESSED: reconciliation skips DeepTMHMM2 as the TM source for that protein (tm_count_sources:
+# not_assessed_feature_type), so GeneAnnotation.tm_count is Phobius's where Phobius ran and null otherwise, P7 makes no "no transmembrane segment" mismatch of
+# it and caps its TC family rows at E4 like a run with no TM source (flag tm_unchecked), and the gene carries the flag tm_topology_not_assessed (P7); the
+# classical- secretion class reads the same per-protein source; 1.21.0 (T504, decision 58, split off T486): P9 reads PF00135 (COesterase, the carboxylesterase
+# family T486 gave the rule carboxylesterase_triad and the alpha_beta_hydrolase class) beside Abhydrolase_1/3/6, so a degraded PF00135 protein in a BGC with a
+# multicopper oxidase (the viriditoxin VdtD) is flagged dirigent_like_candidate; any lost essential site makes it degraded, as for the other three models;
+# 1.20.0 (T484, decision 58 U7): four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
 # TF domain alone (tf_without_dbd_check_gene_model) and, when the adjacent same-strand gene holds a Zn2Cys6 domain without one, possible_split_tf, and a
 # Zn2Cys6-only call whose cysteine spacing is not canonical and whose PF00172 integrity is not competent (dbd_motif_noncanonical); the section fused_gene_models
 # flags two enzyme or transport classes on non-overlapping InterProScan domain spans (possible_fused_gene_model); 1.19.0 (T476, decision 58 U3): P18, the
@@ -151,20 +159,28 @@ ko_evidence:
 policies:
   P1:
     rule: >-
-      A ref_hit gives a family; a reaction_class is set only from an E1 reference. A characterized reference (T270's E1
-      candidate: experimental, identity and both coverages at the E1 thresholds; since T445 a Swiss-Prot entry is experimental
-      only when an experimentally evidenced claim of an activity says so, a CATALYTIC ACTIVITY line or a FUNCTION sentence
-      whose protein is the agent of a transformation or of binding, and an entry whose experiments show cluster membership,
-      a phenotype or a localisation counts E3 and the summary says so) is E1 only when it is class-consistent
-      (its EC numbers, when it states any, begin as the gene's class allows), a P450 reference reaches the P450 identity and
-      coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3 (identity at the
-      E3 threshold) and a class inconsistency is a P1 conflict. A characterized reference's own role (its MIBiG
-      gene-function category, through the vocabulary's role table, §4.3; a MITE entry's tailoring reaction) is a role
-      vote at the reference's level (E1 when confirmed, else E3), from an E1 candidate only: a weaker hit gives a family,
+      A ref_hit gives a family; a reaction_class is set only from an E1 reference whose function transfers. A characterized reference
+      (T270's E1 candidate: a reference with experimental evidence of its function, identity and both coverages at the E1 thresholds)
+      is E1 only when it is class-consistent (its EC numbers, when it states any, begin as the gene's class allows), a P450 reference
+      reaches the P450 identity and coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3
+      (identity at the E3 threshold) and a class inconsistency is a P1 conflict. Since T468 (board decision 61) E1 is split into the level
+      and the function that transfers. The level: any experimental evidence of the reference's function (a Swiss-Prot entry read per
+      claim, T445, with an experimentally evidenced claim of any category, an activity, membership of a pathway, a phenotype, a
+      localisation or another statement, or an EC number with evidence of its own; a MIBiG gene function recorded with any evidence method;
+      a MITE reaction evidence code other than inference), never a function that rests on similarity. The function: a reaction class, an EC
+      number (P17) and a reference product name (P18) transfer only from a shown activity (a Swiss-Prot entry with an experimentally
+      evidenced activity claim, else the EC numbers with experimental evidence of their own; a MIBiG gene function with an activity assay or a
+      heterologous expression, a knock-out or another in vivo study shows that the gene is needed for a product, not what it does; a MITE
+      reaction as before); the class check below still reads every EC number the reference states, because it vetoes and transfers
+      nothing. A gene whose E1 references show no activity keeps the level, has no reaction class, and says why (function_withheld). A
+      characterized reference's own role (its MIBiG gene-function category, through the vocabulary's role table, §4.3; a MITE entry's tailoring
+      reaction) is a role vote at the reference's level (E1 when confirmed, else E3), from an E1 candidate only: a weaker hit gives a family,
       not the reference's role in its own cluster. When it differs from the gene's class role it is a P1 conflict.
     feature_type: ref_hit
     e1_candidate_qualifier: e1_candidate
-    e1_withheld_qualifier: e1_withheld
+    activity_qualifier: experimental_activity
+    transferable_ec_qualifier: ec_transferable
+    function_withheld_qualifier: function_withheld
     p450_class: cytochrome_p450
     p450_min_identity: p450_reference_min_identity
     p450_min_coverage: p450_reference_min_coverage
@@ -175,7 +191,7 @@ policies:
       MIBiG: {from_qualifier: mibig_category, through: vocabulary_roles}
       MITE: {role: tailoring, when_qualifier: mite_reaction, reaction_key: tailoring}
     reaction_class:
-      Swiss-Prot Fungi: {qualifier: ec, prefix: "EC "}
+      Swiss-Prot Fungi: {qualifier: ec_transferable, prefix: "EC "}
       MITE: {qualifier: mite_reaction, reaction_key: tailoring}
   P2:
     rule: Structural hits set a class only when no sequence class exists and the probability is at least the threshold; never above E4, never a reaction.
@@ -477,7 +493,9 @@ policies:
       family votes once, whatever the number of its members: ORTH (orthology: eggNOG-mapper's EC numbers and the ECs of the KEGG
       definition of a KO KofamScan assigns), REF (the best characterised Swiss-Prot Fungi hit with both coverages at the floor, its
       ECs cut to the fields decision 56's table gives for the hit's taxon relation and identity; the relation is not assessed until
-      T437 and takes the default relation's row, the most conservative), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub
+      T437 and takes the default relation's row, the most conservative; since T468, board decision 61, only the ECs that transfer, the
+      hit's ec_transferable qualifier: all of a reference with a shown activity, else those with experimental evidence of their own, and a
+      reference that gives the level E1 on a phenotype or a pathway claim proposes none while ref_requires_shown_activity is true), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub
       subfamilies, CAZymes only). After ENZYME's normalisation (T489) a family supports an EC node (a depth from min_depth to 4)
       when it proposes the node or a descendant of it. The result is the accepted complete ECs and the accepted partial ECs that have
       no accepted EC below them; an EC only one family proposes stays a vote (single_family). An accepted EC is rejected, with its
@@ -486,11 +504,13 @@ policies:
       ENZYME lists the number as deleted, an ambiguous transfer or unknown. An EC never raises a level and never gives a role (§5
       rule 3); reaction_class stays P1's E1 claim.
     method: funsuite-heuristic:ec-consensus
-    rule_version: 1
+    rule_version: 2  # 2 (T468): the REF family proposes only the ECs that transfer
     min_families: ec_consensus_min_families
     min_depth: ec_consensus_min_depth
     block_on_degraded: ec_consensus_block_on_degraded
     ref_min_coverage: ec_ref_min_coverage
+    ref_requires_shown_activity: ec_ref_require_shown_activity
+    transferable_ec_qualifier: ec_transferable
     depth_table: ec_depth_by_relation
     default_relation: ec_depth_default_relation
     vetoes:

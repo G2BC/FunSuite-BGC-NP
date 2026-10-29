@@ -12840,7 +12840,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   const HELPER = 'utils/annotationRecord.ts';
   const FIELDS = [
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
-    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'tm_count',
+    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
     // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
@@ -12977,6 +12977,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/vote\.reason \?\? 'The record gives no reason\.'/.test(drawer)) found.push('a rejected EC says the reason the report recorded, and says so when it recorded none (T474)');
     if (!/\{vote\.enzymeName && /.test(drawer) || !/vote\.familyWords\.join\(' and '\)/.test(drawer)) found.push('an accepted EC says the families that support it and its ENZYME name (T474)');
     if (/\.ec_votes|\.ec_rule_version|\.enzyme_name/.test(drawer)) found.push('the drawer reads the raw record: the view is annotationRecord.ts\'s (T474)');
+    // T468 (decision 61): an E1 gene with no reaction class says why, in the report's words and the spec's sentence, instead of "only an E1 reference gives one"
+    if (!/\) : gene\.functionWithheld \? \(\s*<span data-testid="annotation-function-withheld"[^>]*>\s*No reaction class: \{gene\.functionWithheld\}\. \{FUNCTION_WITHHELD_NOTE\}/.test(drawer)) found.push('an E1 gene without a reaction class says the reason the report recorded and the spec\'s sentence (T468)');
+    if (/\.function_withheld/.test(drawer)) found.push('the drawer reads the raw record: the view is annotationRecord.ts\'s (T468)');
     const rows = sources[`${ANNOTATION_DIR}/EvidenceRowsTable.tsx`] ?? '';
     for (const header of ['Feature', 'Annotator and tool', 'Method', 'Database', 'Level hint', 'Evidence class', 'Score and position']) {
       if (!rows.includes(`<th scope="col" className="py-2${header === 'Score and position' ? '' : ' pr-3'}">${header}</th>`)) found.push(`the evidence rows table has a "${header}" column`);
@@ -13033,6 +13036,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the drawer with no ring of its own', mutate('AnnotationEvidenceDrawer.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', '')],
       ['the not-found sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}', '')],
       ['the not-found sentence gone under a predicted name\'s rows', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}\n                  </p>\n                  <IdList ids={productRows.notFound}', '\n                  </p>\n                  <IdList ids={productRows.notFound}')],
+      ['the reason an E1 gene has no reaction class dropped', mutate('AnnotationEvidenceDrawer.tsx', 'No reaction class: {gene.functionWithheld}. {FUNCTION_WITHHELD_NOTE}', 'No reaction class recorded')],
+      ['the spec sentence of the withheld function dropped', mutate('AnnotationEvidenceDrawer.tsx', ' {FUNCTION_WITHHELD_NOTE}\n', '\n')],
+      ['the drawer reading the raw reason', mutate('AnnotationEvidenceDrawer.tsx', 'No reaction class: {gene.functionWithheld}.', 'No reaction class: {gene.annotation.function_withheld}.')],
       ['the rows-scope sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_SCOPE}', '')],
       ['the drawer reading the BGC-level rows again', mutate('AnnotationEvidenceDrawer.tsx', 'const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);', 'const rows = geneEvidenceOf(contextRows, gene.locusTag, gene.evidenceIds);')],
       ['the drawer not asking for the gene\'s own rows', mutate('AnnotationEvidenceDrawer.tsx', 'geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds)', 'geneEvidenceOf(evidence, name ?? \'\', gene.evidenceIds)')],

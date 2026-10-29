@@ -22,7 +22,10 @@ reads no file and writes nothing; the policies (``resources/annotation_policies.
 * ``REF`` (characterised reference): the best Swiss-Prot Fungi ``ref_hit`` with both coverages at least ``ec_ref_min_coverage``; its
   ECs, each cut to the number of fields decision 56's table (``ec_depth_by_relation``) gives for the hit's taxon relation and
   identity. The taxon relation (T437) is not built: it is ``not_assessed`` and takes the row ``ec_depth_default_relation`` (R4, the most
-  conservative), so a self-hit at identity 1.0 gives three fields, not four.
+  conservative), so a self-hit at identity 1.0 gives three fields, not four. **Since T468 (board decision 61) only the ECs that
+  transfer**: the hit's ``ec_transferable`` qualifier lists them (all the ECs of a reference with a shown activity, else those whose own
+  evidence is experimental), so a reference that gives the level E1 on a phenotype or a pathway claim, or whose ECs rest on similarity,
+  proposes none (``ec_ref_require_shown_activity``; false: every EC of the best hit proposes, as T474 built it).
 * ``ML`` (learned): HIT-EC's ``ec_prediction`` rows whose probability reaches ``ec_ml_min_probability``.
 * ``FAM`` (specialised family classifier): the EC qualifiers of CUPP groups and dbCAN-sub subfamilies (CAZymes only).
 
@@ -125,6 +128,9 @@ class EcRule:
     min_depth_key: str
     block_on_degraded_key: str
     ref_min_coverage_key: str
+    #: T468: the setting (a boolean) that makes the REF family propose only the ECs the hit's ``transferable_qualifier`` lists, and that qualifier.
+    ref_require_activity_key: str
+    transferable_qualifier: str
     depth_table_key: str
     default_relation_key: str
     #: A class counts for the vetoes when its level is this or stronger.
@@ -151,7 +157,15 @@ def parse_rule(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> EcRule:
     version = raw.get("rule_version")
     if not isinstance(version, (int, str)) or isinstance(version, bool) or not str(version):
         raise EcConsensusError("P17 states its rule_version")
-    for key_name in ("min_families", "min_depth", "block_on_degraded", "ref_min_coverage", "depth_table", "default_relation"):
+    for key_name in (
+        "min_families",
+        "min_depth",
+        "block_on_degraded",
+        "ref_min_coverage",
+        "ref_requires_shown_activity",
+        "depth_table",
+        "default_relation",
+    ):
         name = raw.get(key_name)
         if not isinstance(name, str) or name not in defaults:
             raise EcConsensusError(f"P17 {key_name} names no setting of TOOL_DEFAULTS['bgc_annotate'] ({name!r})")
@@ -213,6 +227,11 @@ def parse_rule(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> EcRule:
         raise EcConsensusError(f"P17: the minimum depth is 1 to 4, not {min_depth!r}")
     if not isinstance(defaults[raw["block_on_degraded"]], bool):
         raise EcConsensusError("P17: block_on_degraded is true or false")
+    if not isinstance(defaults[raw["ref_requires_shown_activity"]], bool):
+        raise EcConsensusError("P17: ref_requires_shown_activity is true or false")
+    transferable = raw.get("transferable_ec_qualifier")
+    if not isinstance(transferable, str) or not transferable:
+        raise EcConsensusError("P17 names the qualifier that lists the ECs of a reference that transfer (transferable_ec_qualifier)")
     coverage = defaults[raw["ref_min_coverage"]]
     if not isinstance(coverage, (int, float)) or isinstance(coverage, bool) or not 0.0 < float(coverage) <= 1.0:
         raise EcConsensusError(f"P17: the reference coverage is above 0 and at most 1, not {coverage!r}")
@@ -233,6 +252,8 @@ def parse_rule(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> EcRule:
         min_depth_key=raw["min_depth"],
         block_on_degraded_key=raw["block_on_degraded"],
         ref_min_coverage_key=raw["ref_min_coverage"],
+        ref_require_activity_key=raw["ref_requires_shown_activity"],
+        transferable_qualifier=transferable,
         depth_table_key=raw["depth_table"],
         default_relation_key=raw["default_relation"],
         veto_class_level=veto_level,
@@ -635,6 +656,7 @@ def _reference_proposals(
     floor = float(values[rule.ref_min_coverage_key])
     table = values[rule.depth_table_key]
     default_relation = str(values[rule.default_relation_key])
+    require_activity = bool(values[rule.ref_require_activity_key])
     for database in sorted({m.database for _, m in family_rows if m.database}):
         eligible = [
             (row, member)
@@ -650,11 +672,17 @@ def _reference_proposals(
         relation = reference_relation(best)
         digits = reference_digits(best.identity, relation, table, default_relation)
         name = best.qualifiers.get("name") or best.feature_id
+        listed = best.qualifiers.get(rule.transferable_qualifier)
+        transfers = {str(item) for item in listed} if isinstance(listed, (list, tuple)) else None  # None: a row that records no such list
+        withheld: list[str] = []
         for check in row_checks(best, member.places):
             if check.normalised is None:
                 dropped.append(Dropped(family.id, best.annotator, best.evidence_id, check.written, _dropped_reason(check, best)))
                 continue
             if digits == 0:
+                continue
+            if require_activity and transfers is not None and check.written not in transfers:
+                withheld.append(check.written)  # T468: the reference shows no activity for this EC: it votes for nothing
                 continue
             ec = check.normalised if ecn.depth(check.normalised) <= digits else ecn.parent(check.normalised, digits)
             assert ec is not None
@@ -669,6 +697,18 @@ def _reference_proposals(
                 + (f"; evidence {', '.join(evidence_codes)}" if evidence_codes else "")
             )
             proposals.append(Proposal(family.id, best.annotator, best.evidence_id, ec, check.written, note))
+        if withheld and best.qualifiers.get("experimental"):  # a reference with no experimental evidence at all is not remarked on: nothing was expected of it
+            decision.words.append(
+                f"{name} ({best.feature_id}, identity {best.identity:.2f}) states {', '.join(f'EC {w}' for w in withheld)}, which the "
+                f"characterised-reference family does not propose: " + _not_transferred_reason(best) + " (policy P17, decision 61)."
+            )
+
+
+def _not_transferred_reason(row: RowLike) -> str:
+    """Why the ECs of a reference that has experimental evidence do not transfer (T468): it shows no activity, in the annotator's own words
+    where it wrote them (``function_withheld``, on a hit at the E1 thresholds)."""
+    written = row.qualifiers.get("function_withheld")
+    return str(written) if written else "its experimental evidence is not of an activity and no EC number of it has experimental evidence of its own"
 
 
 def _veto_class(node: str, strong: Sequence[ClassView]) -> str | None:

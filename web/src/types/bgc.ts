@@ -214,11 +214,13 @@ export interface GeneAnnotation {
   protein_class: string | null;
   subclass: string | null;
   reaction_class: string | null;
+  /** Why a gene at the level E1 has no `reaction_class` (T468, decision 61): every E1 reference it rests on has experimental evidence of its function and none shows an activity (a phenotype, a pathway, a localisation, a knock-out ...). Null or absent: the function transfers, the gene is not E1, or the report was written before T468 (not recorded). */
+  function_withheld?: string | null;
   /** The ACCEPTED EC numbers (P17, T474): an EC at least two independent method families support. A report written before the consensus holds eggNOG-mapper's unfiltered union (`ec_rule_version` null or absent). */
   ec: string[];
   /** The EC consensus behind `ec` (T474); absent or `[]` in a report written before it. */
   ec_votes?: EcVote[];
-  /** The P17 rule that decided `ec` and `ec_votes` (`"1"`); null or absent before T474. */
+  /** The P17 rule that decided `ec` and `ec_votes` (`"2"` since T468, `"1"` before); null or absent before T474. */
   ec_rule_version?: string | null;
   level: EvidenceLevel;
   integrity: IntegrityStatus | null;

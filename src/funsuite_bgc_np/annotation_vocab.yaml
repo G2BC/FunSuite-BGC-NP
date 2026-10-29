@@ -26,17 +26,21 @@
 # decision 58 U7): four review flags that change no role, level or class: `tf_without_dbd_check_gene_model`, `possible_split_tf`
 # and `dbd_motif_noncanonical` (P12) and `possible_fused_gene_model` (§6.1). 1.13.0 (T501, decision 58): the flag
 # `tm_topology_not_assessed` (P7: DeepTMHMM2 gave the protein no full-length topology, so its `tm_count` is not assessed).
+# 1.14.0 (T468, board decision 61): E1's definition says what it now
+# means: a ref_hit to a reference with experimental evidence of its function of any kind, whose reaction class, EC number and name transfer only from
+# a shown activity (the level and the function that transfers are two things); the new GeneAnnotation field `function_withheld` says why an E1 gene
+# has no reaction class.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.13.0"
+version: "1.14.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
   E1:
     name: Characterized reference, integrity competent
-    definition: A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class.
+    definition: A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype, pathway or localisation experiment gives the level and no reaction class, EC number or name).
   E2:
     name: Specialized classifier or curated model, catalytic site verified
     definition: A family or subfamily from a specialized classifier or curated model and integrity competent for that family.

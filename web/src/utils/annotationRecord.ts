@@ -140,7 +140,7 @@ export const LEVEL_NAMES: Readonly<Record<EvidenceLevel, string>> = {
 
 /** A level's definition: `levels.<level>.definition` of `annotation_vocab.yaml`. */
 export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
-  E1: 'A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class.',
+  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype, pathway or localisation experiment gives the level and no reaction class, EC number or name).',
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
   E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).",
@@ -171,6 +171,10 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 /** Spec §4.4's caution, shown beside a `degraded` gene (P9: a non-catalytic partner is possible). */
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
+
+/** Spec §6.2 P1's sentence, shown beside an E1 gene that has no reaction class (T468, board decision 61): the level and the function that transfers are two things. */
+export const FUNCTION_WITHHELD_NOTE =
+  'The level is E1 because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).';
 
 /** The twelve flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
@@ -1007,6 +1011,8 @@ export interface GeneSummaryView {
   classWord: string | null;
   subclass: string | null;
   reactionClass: string | null;
+  /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
+  functionWithheld: string | null;
   /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
   /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
@@ -1159,6 +1165,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     classWord: classId === null ? null : classWord(classId),
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
+    functionWithheld: text(raw.function_withheld),
     ec: strings(raw.ec),
     ecConsensus: text(raw.ec_rule_version) !== null,
     ecVotes: ecVoteViews(raw.ec_votes),
