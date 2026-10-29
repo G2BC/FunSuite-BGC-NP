@@ -1,6 +1,6 @@
 # T497 · HIT-EC in the launcher (a box that turns it off, a readiness notice) and a faster macOS build of its environment
 
-**Status:** in progress (wip commit on branch t497-hitec-launcher-box-and-macos-env: launcher box, availability type, tests with mutants, hitec_macos.yaml + macos_file wiring + tests, docs, T527 card written; web tests 1934 pass / build ok / python tests 374 pass / headless-Chrome launcher render done; left: full pytest + ruff + snakefmt/snakemake -n gates, Outcome section, final commit)
+**Status:** done (t497-hitec-launcher-box-and-macos-env, wip 86b20da5 and this commit; launcher box with readiness notice rendered in headless Chrome light/dark at 1280 and 390 px; Accelerate measured on 150 windows: osx-arm64 4.7x and osx-64 under Rosetta 1.55x faster, 0 of 690,300 threshold decisions differ; Af293 HIT-EC 3 min 12 s against 14.8 min, identical counts; `hitec_macos.yaml` wired through `CondaEnvSpec.macos_file`, no Snakemake rule names it; `hitec.yaml` untouched, its header line owed to T450; full gates run by the orchestrator at merge; not verified: a native Intel Mac; follow-up card T527)
 
 **Feature:** BGC Annotate (web) and setup · split off from T471 (annotation pack 2026-10-28, lane EC)
 
