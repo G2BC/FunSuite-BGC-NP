@@ -96,6 +96,7 @@ from .hitec import bootstrap_hitec, check_hitec_health
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.geneml import bootstrap_geneml, check_geneml_health, geneml_deep_problems
 from .gene_prediction.tiberius import bootstrap_tiberius, check_tiberius_health, tiberius_deep_problems
+from .gene_prediction.vipsania import bootstrap_vipsania, check_vipsania_health, vipsania_deep_problems
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -424,6 +425,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # for the weight file is not stated: setup prints the notice) with the tag's model configuration and licence, each pinned by size and
     # sha256, in third_party/tiberius (FUNSUITE_TIBERIUS_DIR). Every run names those local weights, so Tiberius never downloads.
     SetupStep("tiberius", helpers=("tiberius",)),
+    # Vipsania 1.1.0 (MIT) in funsuite-vipsania (FUNSUITE_VIPSANIA_ENV: python 3.12, conda-forge's TensorFlow 2.19.1 CPU build; its wheel, bricks2marble and
+    # hidten are hash-checked by vipsania.post-deploy.sh), and the weights of its `fh1kg88z` model (100.8 MB; the authors state no licence for them: setup
+    # prints the notice), pinned by size and sha256, in third_party/vipsania (FUNSUITE_VIPSANIA_DIR). Every run names that directory (--model_dir), so Vipsania
+    # never downloads (T555).
+    SetupStep("vipsania", helpers=("vipsania",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -482,6 +488,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "contp",
         "geneml",
         "tiberius",
+        "vipsania",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -527,7 +534,7 @@ def required_tools_for_step(
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
 
-    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius`` or ``combined``; ``None``: none).
+    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania`` or ``combined``; ``None``: none).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -541,7 +548,7 @@ def required_tools_for_step(
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
-        # `tiberius`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
+        # `tiberius`, `vipsania`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
@@ -1393,6 +1400,11 @@ def check_tool_health(
         # and the `fungi` weights, model files and tag files (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_tiberius_health()
 
+    elif name == "vipsania":
+        # Vipsania of Step 0 (T555): its helper environment, the packages at their pinned versions (Vipsania's own among them) and the `fh1kg88z` weights
+        # and configuration (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_vipsania_health()
+
     elif name == "contp":
         # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
         # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -1858,6 +1870,9 @@ def bootstrap_tool(
     elif name == "tiberius":
         bootstrap_tiberius(reporter=reporter)
         return True
+    elif name == "vipsania":
+        bootstrap_vipsania(reporter=reporter)
+        return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
@@ -2267,6 +2282,7 @@ class SetupReport:
 DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "geneml": geneml_deep_problems,
     "tiberius": tiberius_deep_problems,
+    "vipsania": vipsania_deep_problems,
 }
 
 

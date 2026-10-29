@@ -134,15 +134,15 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2) and T550 (Tiberius' runner, §4.3). **Not built yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition),
-> T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) and T555 (Vipsania: environment, model, pre-flight and runner, §4.4). **Not built yet:** T556 (Helixer),
+> T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
 | geneML | 1.3.2 | predictor | GPL-3.0 |
 | Tiberius | v2.0.9, model `fungi` | predictor | MIT (weights: licence not stated upstream) |
 | ANNEVO | v2.3.2 | predictor; installed by default with the licence notice; `--skip annevo` opts out | ANNEVO Non-Commercial License v1.0 |
-| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB) | MIT (weights: verify) |
+| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.4) | MIT (weights: licence not stated; `docs/third_party_licenses.md` §7.6) |
 | Helixer + HelixerPost | v0.3.7 + v0.3.0, model `fungi_v0.3_a_0100` | predictor (low EVM weight) | GPL-3.0 (model CC-BY-4.0) |
 | MetaEuk | 7-bba0d80 | protein search over all evidence; pre-selection for miniprot; EVM protein track; never a lesion caller or a gene source | GPL-3.0 |
 | miniprot | 0.18-r281 | protein alignment (permissive): intact evidence, and lesion loci | MIT |
@@ -286,6 +286,51 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   second field's. As for geneML, the CDS lines get one `ID` per transcript in the normalised copy, and the CDS of each candidate translates to Tiberius' own protein (checked on the 14 transcripts of the 60 kb fragment).
 - **Validated** on the 6 kb synthetic fixture (a gene-free answer), a poly-A input (an answer with no gene), a 800 bp input (a failure), the 60 kb fragment (14 genes in 10 s) and a 50 kb slice, with the network denied by the
   operating system (`sandbox-exec`), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/tiberius_af293_chr1_frag60k.cds_structures.txt`).
+
+### 4.4 Vipsania (T555)
+
+`gene_prediction/vipsania.py`, `run_vipsania`; the shape is §4.2's. Vipsania (Krieg and Stanke, bioRxiv 2026, doi:10.64898/2026.08.26.747235; MIT code) is an unsupervised
+deep-learning gene finder: a recurrent network trained by masked language modelling on raw sequence, decoded by a gene-structure HMM. It is built on bricks2marble, as Tiberius is, so
+its GFF3, protein file and log have Tiberius' formats (`bricks2marble_log.py` reads both logs).
+
+- **Installation** (`funsuite setup --tools vipsania`): the helper environment `funsuite-vipsania` (`workflow/envs/vipsania.yaml`, variable `FUNSUITE_VIPSANIA_ENV`: python 3.12.16, conda-forge's TensorFlow 2.19.1
+  `cpu_py312*`, keras 3.15.1, numpy 2.5.4, pydantic 2.14.1, wandb 0.30.0) whose `vipsania.post-deploy.sh` installs the wheels of vipsania 1.1.0, bricks2marble 0.1.3 and hidten 1.0.0 hash-checked with
+  `--no-deps` (`bricks2marble[tf]` and `hidten[tensorflow]` would pull Linux-only `tensorflow[and-cuda]`; the PyPI `pip install vipsania` therefore cannot be used on macOS), and the two files of the model
+  `fh1kg88z` (the clade Fungi of the authors' `versions.json`) in `third_party/vipsania/fh1kg88z/` (`FUNSUITE_VIPSANIA_DIR`): `latest_checkpoint.weights.h5` (100,848,920 bytes, sha256 `c317ee1b...a51c`) and
+  `config.json` (8,199 bytes, sha256 `aea10aa2...8b48e6`), pinned by size and sha256 (the authors publish no checksum). Native on osx-arm64 (built and run), solved for linux-64; no Intel macOS (no TensorFlow build).
+  `wandb` is installed because Vipsania declares it (its training code logs to Weights & Biases); an annotation run never imports it (`vipsania/train/` only), and the runner sets `WANDB_MODE=disabled` besides.
+- **Licence.** The code is MIT; **the weights' licence is not stated** (no licence file in the model folder, nothing in the README or docs). Setup prints the notice; a question to the authors is drafted in
+  `docs/third_party_licenses.md` §7.6 and not sent; flagged for decision 13's review.
+- **No download at run time.** Read at the tag (`vipsania/hub.py`, `cli/annotate.py`): without `--model_dir` the command looks in `~/.cache/vipsania/models` and downloads the model on a miss; with
+  `--model_dir <directory>` it looks only there (`model_id_for(..., download=False)`). Every run therefore passes `--model_dir <root>` (`vipsania_model_arguments()`), and the pre-flight
+  (`check_tool_health("vipsania")`) checks the packages at their pinned versions, Vipsania's declared requirements and the model's sizes (a run) and sha256 (`funsuite setup`, `--check-only`).
+- **The command** is `python -I -m vipsania annotate fh1kg88z input/<record id>.fa -o raw/vipsania/vipsania.gff3 --model_dir <root> -T 200000 -B 1 --protein raw/vipsania/vipsania.faa --coding
+  raw/vipsania/vipsania.cds.fna` (flags read from `--help` and `cli/annotate.py` at v1.1.0), on the guard's uppercase sequence (Vipsania reads lowercase as repeat masking, so the model sees none, as in
+  benchmark v1). `--finetune` (training on the input) is not offered. `TMPDIR` is `raw/vipsania/tmp`, removed after the run.
+- **The batch size is 1 (`TOOL_DEFAULTS["gene_prediction"]["vipsania"]["batch_size"]`), not benchmark v1's 4.** `-B` is mandatory on a CPU (the automatic batch size reads the free GPU memory).
+  `vipsania/annotate.py` (`_evaluate`) keeps one batch shape "even at the end of a sequence" and fills a short batch with copies of its last chunk, so a sequence of up to 200 kb, which is one chunk, is computed four times
+  at `-B 4`. **Measured (2026-10-29, 4 CPUs, the 60 kb fragment of Af293 chromosome 1, 18 genes):** `-B 4` took 474 s with a peak resident set of 10.1 GB; `-B 1` 94 s and 3.6 GB (3.4 GiB at the process); the GFF3, protein and
+  coding files are byte-identical. A longer sequence is a series of chunks either way, so `-B 1` costs it no time and a quarter of the memory. The identity is shown on one input; a change of the number is a
+  change of the Step 0 policy version.
+- **The chunk length depends on the input's length, and the run records it.** `bricks2marble.tools.annotate_genome` (the function Tiberius runs through too) puts every sequence of at least a tenth of the
+  context `-T` (20,000 bp of 200,000) into a group predicted at the whole context, so the sequence is padded to 200,000 (which is what costs the time); a shorter one is predicted at a chunk of its own length
+  rounded to a multiple of 400 (the HMM's parallel factor: 3,200 for 3,000 bp); a longer one is cut into chunks of 200,000 with a reprediction of the boundaries. The chunk lengths of the groups are in the log
+  and the run record (`group_chunk_lengths`), and the run **fails** if the log's maximal chunk length is not the context asked for or a group's chunk is longer than it (`context_problems`). The network reads a
+  whole chunk, so a sequence's genes can depend on what else is in the chunk or the group: Step 0 gives it one sequence (the guard), and the integration test compares the fragment alone with the same record
+  next to a second one in a two-record file (made by the test, never by the guard).
+- **Threads.** `--cpus` sets `OMP_NUM_THREADS` and the other pools of `defaults.thread_environment` and `TF_NUM_INTRAOP_THREADS` / `TF_NUM_INTEROP_THREADS` (Vipsania has no thread option; its `-p` is the HMM's
+  parallel factor, not a CPU count). The outputs are byte-identical for 1 and 4 CPUs and for a rerun (integration tests).
+- **Zero genes and skipped sequences.** A sequence Vipsania annotated and found no gene in gives a GFF3 with its header only, empty protein and coding files and exit 0: an answer with no candidate. A sequence
+  under its minimum size (1,000 bp) is skipped with exit 0, no GFF3 and the log line `annotated sequences: 0`: **the run fails**, because nothing was predicted. The totals of the log (`genes after
+  postprocessing`, `annotated sequences`) must equal the GFF3's, or the run fails.
+- **Postprocessing is Vipsania's own:** it removes genes with a coding length under 9 bases and genes with an in-frame stop (`check_min_coding_length`, `check_inframe_stop_codons` in `vipsania/annotate.py`),
+  before the gate sees anything; `genes predicted` and `genes after postprocessing` are both in the run record.
+- **Candidates.** One transcript per gene (`g1_t1`), no score, no variant; the protein file names a transcript `>g1|g1_t1|contig:start-end(strand)`. As for the others, the CDS lines get one `ID` per transcript
+  in the normalised copy, and the CDS of each of the 18 candidates of the fragment translates to Vipsania's own protein (checked by code written in the test).
+- **Resources.** The slowest predictor (2,777 CPU-s/Mb in benchmark v1): about 90 s for a sequence of 20 to 200 kb at 4 CPUs here, with a peak of 3.6 GB at `-B 1`. `timeouts.vipsania` (1440 min) bounds the
+  standalone command and `timeouts.gene_prediction` each predictor run of the step.
+- **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input, an 800 bp input (a failure) and the 60 kb fragment (18 genes), against the recorded CDS
+  structures (`tests/fixtures/gene_prediction/real/vipsania_af293_chr1_frag60k.cds_structures.txt`).
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 

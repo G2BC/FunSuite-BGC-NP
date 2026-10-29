@@ -1,7 +1,7 @@
 """Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, and the single-predictor strategies.
 
 A strategy is selected by name (``funsuite gene-prediction --strategy``, later ``gene_prediction.strategy``). The **single-predictor**
-strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``); the
+strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``); the
 default ``combined`` (T559) runs the predictors one after the other and combines them. :data:`PREDICTOR_RUNNERS` maps a predictor's id to its
 runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
 
@@ -19,6 +19,7 @@ from .geneml import run_geneml
 from .input_guard import GuardResult
 from .runner import PredictorResult
 from .tiberius import run_tiberius
+from .vipsania import run_vipsania
 
 #: A predictor's runner: ``run_<tool>(guard, output_dir, *, cpus, limit, required) -> PredictorResult``.
 PredictorRunner = Callable[..., PredictorResult]
@@ -27,6 +28,7 @@ PredictorRunner = Callable[..., PredictorResult]
 PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
     "geneml": run_geneml,
     "tiberius": run_tiberius,
+    "vipsania": run_vipsania,
 }
 
 
@@ -34,6 +36,7 @@ PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
 PREDICTOR_LABELS: dict[str, str] = {
     "geneml": "geneML",
     "tiberius": "Tiberius",
+    "vipsania": "Vipsania",
 }
 
 

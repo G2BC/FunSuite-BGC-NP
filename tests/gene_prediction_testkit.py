@@ -127,7 +127,7 @@ def complete_report() -> GenePredictionReport:
         input=input_block(),
         max_sequence_bp_used=1_192_580,
         strategy="combined",
-        policy_version="1.0.0",
+        policy_version="1.1.0",
         strategy_members=[
             member("geneml", "geneML"),
             member("tiberius", "Tiberius"),
@@ -195,7 +195,7 @@ def degraded_report() -> GenePredictionReport:
             input=input_block("SYN000002.1", 25_000),
             max_sequence_bp_used=1_192_580,
             strategy="combined",
-            policy_version="1.0.0",
+            policy_version="1.1.0",
             strategy_members=[member("geneml", "geneML"), member("tiberius", "Tiberius")],
             predictors=[
                 run("geneml", "geneML", method="upstream:geneml@1.3.2", version="1.3.2", genes_called=1),
@@ -215,7 +215,7 @@ def zero_genes_report() -> GenePredictionReport:
             input=input_block("SYN000003.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="geneml",
-            policy_version="1.0.0",
+            policy_version="1.1.0",
             strategy_members=[member("geneml", "geneML")],
             predictors=[run("geneml", "geneML", required=True, method="upstream:geneml@1.3.2", version="1.3.2", genes_called=0)],
         )
@@ -231,7 +231,7 @@ def failed_report() -> GenePredictionReport:
             input=input_block("SYN000004.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="tiberius",
-            policy_version="1.0.0",
+            policy_version="1.1.0",
             strategy_members=[member("tiberius", "Tiberius")],
             predictors=[run("tiberius", "Tiberius", state="failed", required=True, version="2.0.9", reasons=failure("the model clamped the chunk length (a gzip input was expected)"))],
         )

@@ -34,6 +34,7 @@ from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 from .tcdb import TcdbAdapter
 from .tiberius import TiberiusAdapter
+from .vipsania import VipsaniaAdapter
 
 __all__ = [
     "ToolAdapter",
@@ -68,5 +69,6 @@ __all__ = [
     "StarfishAdapter",
     "TcdbAdapter",
     "TiberiusAdapter",
+    "VipsaniaAdapter",
 ]
 

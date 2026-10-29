@@ -345,9 +345,24 @@ licences. FunSuite's licence does not change any of these terms.
   docs/third_party_licenses.md and NOT SENT (the maintainer sends it). Flagged for the AGPL-3.0
   public-release review (board decision 13, still open). Every run names the local weights, so Tiberius
   never downloads at run time.
-- The runtime of the two predictors above (conda-forge and bioconda builds, read from the environments'
+- Vipsania 1.1.0, an unsupervised deep-learning gene finder (T555, Step 0; https://github.com/gaius-augustus/vipsania,
+  tag v1.1.0 = 62a49aa1e2aa139ed09f2bfecd890720682bd0cd; Krieg and Stanke. Vipsania: an unsupervised deep
+  learning ab initio gene finder. bioRxiv 2026, DOI 10.64898/2026.08.26.747235), installed by
+  `funsuite setup --tools vipsania` and run only as its own process: the code is MIT ("Copyright (c) 2026
+  Richard Krieg", the LICENSE of the tag and of the wheel; GitHub API licence: mit). Its dependencies
+  bricks2marble 0.1.3 and hidten 1.0.0 are MIT (PyPI), installed hash-checked as wheels by
+  `vipsania.post-deploy.sh`. THE WEIGHTS' LICENCE IS NOT STATED: the `fh1kg88z` model (the clade Fungi;
+  latest_checkpoint.weights.h5 sha256 c317ee1b..., and config.json, served by bioinf.uni-greifswald.de) carries
+  no licence file, and neither the README, the docs, nor the model server's directory names one. The files are
+  downloaded at setup into third_party/vipsania, never redistributed by FunSuite, and the repository licence
+  is not assumed to cover them. A question to the authors is DRAFTED as section 7.6 of
+  docs/third_party_licenses.md and NOT SENT (the maintainer sends it). Flagged for the AGPL-3.0 public-release
+  review (board decision 13, still open). Every run names the local model (--model_dir), so Vipsania never
+  downloads at run time.
+- The runtime of the three predictors above (conda-forge and bioconda builds, read from the environments'
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
-  0.68.0 BSD-2-Clause; enlighten 1.14.1 MPL-2.0; helperlibs 0.2.2 GPL-3.0. They run inside the two helper
+  0.68.0 BSD-2-Clause; enlighten 1.14.1 MPL-2.0; helperlibs 0.2.2 GPL-3.0; and, in Vipsania's, wandb 0.30.0
+  MIT (declared by Vipsania, never imported by an annotation run). They run inside the three helper
   environments and are not part of this package.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
@@ -392,7 +407,7 @@ licences. FunSuite's licence does not change any of these terms.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
-CHAMOIS, geneML, metaeuk, hmmer2 and muscle GPL; MMseqs2 and Tiberius MIT). They run as separate programs and are not part of this package. If you redistribute a conda
+CHAMOIS, geneML, metaeuk, hmmer2 and muscle GPL; MMseqs2, Tiberius and Vipsania MIT). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run
 build` and not shipped in the sdist or wheel) contains react, react-dom and scheduler (MIT),
@@ -426,6 +441,10 @@ authors' public repository, at the pinned commit, for the user.
   but no licence is stated for the weights (see section 3); it is downloaded by `funsuite setup` (size and
   sha256 pinned) and loaded by Tiberius in its own process. A question to the authors is drafted (section
   7.5 of docs/third_party_licenses.md), not sent.
+- The Vipsania `fh1kg88z` model files (latest_checkpoint.weights.h5 and config.json of bioinf.uni-greifswald.de,
+  T555): the code is MIT, but no licence is stated for the model (see section 3); the files are downloaded by
+  `funsuite setup` (size and sha256 pinned) and loaded by Vipsania in its own process. A question to the
+  authors is drafted (section 7.6 of docs/third_party_licenses.md), not sent.
 
 Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up (remediation
 card T132, decision 24): a licence request to the maintainers of each of the four repositories

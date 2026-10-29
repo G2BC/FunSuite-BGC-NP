@@ -514,7 +514,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and the Snakemake config key
     # (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default strategy's
     # name is `gene_prediction.DEFAULT_STRATEGY`.
-    "gene_prediction": {"policy_version": "1.0.0", "max_sequence_bp": 1192580},
+    # `vipsania` (T555) holds the two numbers a Vipsania run passes (`gene_prediction/vipsania.py`): `batch_size` (`-B`, mandatory on a CPU, whose automatic
+    # batch size needs a GPU) and `context` (`-T`, the maximal chunk length: upstream's own default, 200,000, stated so that a run records it). The batch size is
+    # 1, not benchmark v1's 4: Vipsania fills a batch with copies of its last chunk, so a sequence of up to 200 kb (one chunk) at `-B 4` is computed four times
+    # (60 kb fragment of Af293: 474 s and 10.1 GB at -B 4, 94 s and 3.6 GB (3.4 GiB at the process) at -B 1, byte-identical GFF3, protein and coding files). 1.1.0: T555 adds them.
+    "gene_prediction": {"policy_version": "1.1.0", "max_sequence_bp": 1192580, "vipsania": {"batch_size": 1, "context": 200000}},
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
@@ -619,6 +623,8 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "gene_prediction": 1440,
     "geneml": 1440,
     "tiberius": 1440,
+    # `vipsania` (T555) is the slowest predictor of Step 0 (about 9 min on a 60 kb fragment, 2,777 CPU-s/Mb in benchmark v1).
+    "vipsania": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

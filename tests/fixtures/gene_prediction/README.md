@@ -29,6 +29,8 @@ Real data and the logs of real runs, unlike the synthetic files above. `tests/te
 | `af293_chr1_frag60k.fasta` | 60,000 bp of *Aspergillus fumigatus* Af293 chromosome 1 (RefSeq NC_007194.1, 1-based 200,001-260,000), one record `Af293_chr1_200001_260000`; 11 RefSeq CDS lie wholly inside it (12 overlap it). Made by slicing the RefSeq record; the sequence is public. |
 | `geneml_real_60kb_log.txt` | the log geneML 1.3.2 wrote for that fragment (2026-10-29), the format `parse_geneml_log` reads (named `.txt`: `*.log` is git-ignored) |
 | `tiberius_real_60kb_log.txt` | the log Tiberius v2.0.9 wrote for that fragment through the runner (2026-10-29; the run's directories replaced by `/run` and `/assets/tiberius`) |
+| `vipsania_real_60kb_log.txt` | the log Vipsania 1.1.0 wrote for that fragment through the runner (2026-10-29; the run's directories replaced by `/run`), the format `parse_vipsania_log` reads |
+| `vipsania_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of Vipsania's 18 transcripts (18 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with Vipsania 1.1.0, model `fh1kg88z`, `-T 200000 -B 1`: the regression golden (`python tests/test_gene_prediction_regression.py --record vipsania`) |
 | `geneml_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of geneML's 36 transcripts (22 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2: the regression golden. Record it again with `python tests/test_gene_prediction_regression.py --record geneml`. `tiberius_af293_chr1_frag60k.cds_structures.txt` is the same for Tiberius (14 transcripts in 14 genes, T550) |
 
 `.gitignore` ignores `*.fasta`: the fragment is tracked with `git add -f`.

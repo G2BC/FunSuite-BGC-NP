@@ -6,8 +6,9 @@ skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the i
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
-(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``). The intact-model gate, the other predictors and the outputs come with the cards the
-specification names (T551, T555-T559, T562-T570).
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``) and, since T555, Vipsania's (:func:`.vipsania.run_vipsania`,
+``funsuite vipsania``; the log both Tiberius and Vipsania write is read by :mod:`.bricks2marble_log`). The intact-model gate, the other predictors and the outputs come with
+the cards the specification names (T551, T556-T559, T562-T570).
 """
 
 from __future__ import annotations
@@ -25,12 +26,13 @@ STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
-#: (geneML, Tiberius); each card that wraps another member (T555 Vipsania, T556 Helixer, T557 ANNEVO, T562 and T563 MetaEuk and the
+#: (geneML, Tiberius, Vipsania); each card that wraps another member (T556 Helixer, T557 ANNEVO, T562 and T563 MetaEuk and the
 #: OrthoDB partition, T558 miniprot) adds its tool here, with the strategy cards T549, T550 and T559.
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
-    "combined": ("geneml", "tiberius"),
+    "vipsania": ("vipsania",),
+    "combined": ("geneml", "tiberius", "vipsania"),
 }
 
 

@@ -45,6 +45,7 @@ try:
         TcdbAdapter,
         TiberiusAdapter,
         ToolAdapter,
+        VipsaniaAdapter,
     )
     from .strategies import (
         BgcAnnotateStrategy,
@@ -62,6 +63,7 @@ try:
         RaichuStructureStrategy,
         StructurePredictionStrategy,
         TiberiusGenePredictionStrategy,
+        VipsaniaGenePredictionStrategy,
     )
 except (ImportError, ValueError):
     from adapters import (
@@ -97,6 +99,7 @@ except (ImportError, ValueError):
         TcdbAdapter,
         TiberiusAdapter,
         ToolAdapter,
+        VipsaniaAdapter,
     )
     from strategies import (
         BgcAnnotateStrategy,
@@ -114,6 +117,7 @@ except (ImportError, ValueError):
         RaichuStructureStrategy,
         StructurePredictionStrategy,
         TiberiusGenePredictionStrategy,
+        VipsaniaGenePredictionStrategy,
     )
 
 logger = logging.getLogger(__name__)
@@ -228,6 +232,10 @@ class ToolAdapterFactory:
         # local weights (never --model_cfg), on the one sequence the Step 0 guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
         # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
         "tiberius": TiberiusAdapter,
+        # Vipsania (T555, Step 0 · Gene Prediction): `funsuite vipsania`, `python -m vipsania annotate` as its own process in the funsuite-vipsania helper env with the
+        # local model (--model_dir, so Vipsania never downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
+        # `funsuite gene-prediction --strategy vipsania` (the "vipsania" gene-prediction strategy below) runs the same predictor.
+        "vipsania": VipsaniaAdapter,
     }
 
     @classmethod
@@ -286,11 +294,12 @@ class StrategyFactory:
     }
 
     # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The single-predictor strategies exist
-    # for tests and comparison (geneml here, tiberius with T550); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
+    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
     # in the config with T552.
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
         "geneml": GenemlGenePredictionStrategy,
         "tiberius": TiberiusGenePredictionStrategy,
+        "vipsania": VipsaniaGenePredictionStrategy,
     }
 
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {

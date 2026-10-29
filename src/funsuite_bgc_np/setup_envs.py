@@ -12,8 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's and Tiberius'
-  (Step 0, T548), the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius'
+  and Vipsania's (Step 0, T548, T555), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -73,6 +73,7 @@ from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_EN
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
+from .gene_prediction.vipsania import VIPSANIA_ENV_FILE, VIPSANIA_ENV_NAME, VIPSANIA_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -288,6 +289,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         TIBERIUS_ENV_NAME,
         carries_funsuite=False,
         variable=TIBERIUS_ENV_VAR,
+    ),
+    # The runtime of the Vipsania wrapper (T555, Step 0 · Gene Prediction): Vipsania 1.1.0 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build, python 3.12;
+    # its wheel, bricks2marble and hidten are installed hash-checked by vipsania.post-deploy.sh, the `fh1kg88z` weights by `funsuite setup --tools vipsania`
+    # into third_party/vipsania. Step 0's Vipsania runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # no Intel-macOS TensorFlow (osx-64).
+    CondaEnvSpec(
+        "vipsania",
+        VIPSANIA_ENV_FILE,
+        VIPSANIA_ENV_NAME,
+        carries_funsuite=False,
+        variable=VIPSANIA_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

@@ -359,17 +359,18 @@ def _phases(strand: int, segments: tuple[tuple[int, int], ...]) -> list[int]:
     return [by_segment[segment] for segment in segments]
 
 
-def tiberius_gff3(seqid: str, genes: list[KnownGene]) -> str:
-    """Tiberius' GFF3 for ``genes``: one transcript per gene (``g1``, ``g1_t1``), a distinct ``ID`` on every ``CDS`` and ``exon`` line, no score, ascending lines."""
+def tiberius_gff3(seqid: str, genes: list[KnownGene], source: str = "Tiberius") -> str:
+    """Tiberius' GFF3 for ``genes``: one transcript per gene (``g1``, ``g1_t1``), a distinct ``ID`` on every ``CDS`` and ``exon`` line, no score, ascending lines.
+    Vipsania writes the same format (bricks2marble's ``to_gff3``) with ``Vipsania`` as the source."""
     rows = ["##gff-version 3"]
     for index, gene in enumerate(genes, start=1):
         strand = "+" if gene.strand == 1 else "-"
         start, end = gene.segments[0][0], gene.segments[-1][1]
-        rows.append("\t".join([seqid, "Tiberius", "gene", str(start), str(end), ".", strand, ".", f"ID=g{index};Name=g{index}"]))
-        rows.append("\t".join([seqid, "Tiberius", "mRNA", str(start), str(end), ".", strand, ".", f"ID=g{index}_t1;Name=g{index}_t1;Parent=g{index}"]))
+        rows.append("\t".join([seqid, source, "gene", str(start), str(end), ".", strand, ".", f"ID=g{index};Name=g{index}"]))
+        rows.append("\t".join([seqid, source, "mRNA", str(start), str(end), ".", strand, ".", f"ID=g{index}_t1;Name=g{index}_t1;Parent=g{index}"]))
         for number, ((low, high), phase) in enumerate(zip(gene.segments, _phases(gene.strand, gene.segments), strict=True), start=1):
-            rows.append("\t".join([seqid, "Tiberius", "CDS", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.CDS.{number};Parent=g{index}_t1"]))
-            rows.append("\t".join([seqid, "Tiberius", "exon", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.exon.{number};Parent=g{index}_t1"]))
+            rows.append("\t".join([seqid, source, "CDS", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.CDS.{number};Parent=g{index}_t1"]))
+            rows.append("\t".join([seqid, source, "exon", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.exon.{number};Parent=g{index}_t1"]))
     return "\n".join(rows) + "\n"
 
 
@@ -425,3 +426,93 @@ CLAMP_CONSOLE = (
     "2026-10-29 22:48:44,374 - Longest contig ({length} nt) is shorter than seq_len (100080); clamping seq_len to {clamped} to avoid "
     "over-padding short contigs (issue #115).\n"
 )
+
+
+# ---------------------------------------------------------------------------------------------
+# Vipsania, in the format of the real tool (Vipsania 1.1.0, read on 2026-10-29)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``python`` of a fake Vipsania environment: it is started as ``python -I -m vipsania annotate <model> <fasta> -o <gff3> --model_dir <dir> -T n -B n
+#: --protein <faa> --coding <fna>``, records what it was given (the sequence's name, size, sha256 and text) and writes what the scenario says; the log goes beside ``-o``.
+FAKE_VIPSANIA = '''#!{python}
+import hashlib, json, os, sys
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag):
+    return argv[argv.index(flag) + 1] if flag in argv else None
+# started as `python -I -m vipsania annotate <model> <fasta> ...`: the fake is a script, so the interpreter's own flags arrive as its arguments
+sequence = argv[argv.index("annotate") + 2] if "annotate" in argv else None
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k.startswith("TF_NUM") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR", "WANDB_MODE", "XDG_CACHE_HOME", "VIPSANIA_CACHE", "HOME")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+tmpdir = os.environ.get("TMPDIR")
+if scenario.get("tmp_leftover") and tmpdir:
+    open(os.path.join(tmpdir, "leftover.tmp"), "w").write("x")
+sys.stdout.write(scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("-o")
+if scenario.get("gff3") is not None and out:
+    if os.path.exists(out):
+        sys.stderr.write("FileExistsError: " + out + "\\n")
+        sys.exit(1)
+    open(out, "w").write(scenario["gff3"])
+for key, flag in (("faa", "--protein"), ("fna", "--coding")):
+    path = value(flag)
+    if path and scenario.get(key) is not None:
+        open(path, "w").write(scenario[key])
+if scenario.get("log") is not None and out:
+    open(os.path.splitext(out)[0] + ".log", "w").write(scenario["log"])
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_vipsania_environment(root: Path) -> Path:
+    """A helper environment whose ``python`` is a fake Vipsania (see :data:`FAKE_VIPSANIA`). Returns the prefix."""
+    bin_dir = root / "env-vipsania" / "bin"
+    bin_dir.mkdir(parents=True)
+    command = bin_dir / "python"
+    command.write_text(FAKE_VIPSANIA.format(python=sys.executable))
+    command.chmod(command.stat().st_mode | stat.S_IXUSR)
+    return root / "env-vipsania"
+
+
+def vipsania_log(
+    *,
+    genes: int = 0,
+    after: int | None = None,
+    sequences: int = 1,
+    nucleotides: int = 3000,
+    maximal_chunk: int = 200000,
+    group_chunk: int | None = 200000,
+    batch: int = 1,
+    finished: bool = True,
+    seqid: str = "SYN000001.1",
+) -> str:
+    """Vipsania's own log (``<output stem>.log``) in the format of the real tool: the settings, the group block, the ``Finished`` banner and the counts."""
+    rule = "-" * 99
+    out = f"{rule}\n|{'Vipsania genome annotation':^97}|\n{rule}\n\n"
+    out += "> target genome file: /run/input/SYN000001.1.fa\n> output annotation file: /run/raw/vipsania/vipsania.gff3\n"
+    out += f"> maximal chunk length: {maximal_chunk}\n> forced divisors of the chunk length: [400]\n> minimal sequence size: 1000\n"
+    out += "> group size limit: 1000000000\n> reprediction factor: 0.5\n> repredict exons near boundaries: None\n> postprocessing: True\n"
+    out += f"> Vipsania total parameters: 25047166\n> batch size for maximal chunk length: {batch}\n\n"
+    if sequences:
+        out += f"Split {sequences} sequence into 1 group.\n\n{'=' * 14}Group 1{'=' * 14}\n> sequences: {sequences}\n             {seqid}\n"
+        out += f"> chunk length: {group_chunk}\n\n[0.0047s] Start initial prediction of 1 chunks.\n[90.0s] Searching for errors.\n"
+        out += f"[90.0s] Forming transcripts.\n[90.1s] Creating annotation.\n[90.1s] Predicted {genes} genes. Calling postprocessing function.\n"
+        out += f"[90.1s] Removed 0 genes by postprocessing. Writing annotation containing {genes} genes to file.\n[90.1s] Done.\n\n"
+    else:
+        out += "Split 0 sequences into 0 groups.\n\n"
+    if finished:
+        out += f"{rule}\n|{'Finished':^97}|\n{rule}\n"
+        out += f"> genes predicted by Vipsania: {genes}\n> genes after postprocessing: {genes if after is None else after}\n"
+        out += f"> annotated sequences: {sequences} ({nucleotides:,} nt)\n> time: 1m 30s\n> peak memory: 3.39 GiB\n{rule}\n"
+    return out

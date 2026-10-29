@@ -1,0 +1,40 @@
+---------------------------------------------------------------------------------------------------
+|                                   Vipsania genome annotation                                    |
+---------------------------------------------------------------------------------------------------
+
+> target genome file: /run/input/Af293_chr1_200001_260000.fa
+> output annotation file: /run/raw/vipsania/vipsania.gff3
+> maximal chunk length: 200000
+> forced divisors of the chunk length: [400]
+> minimal sequence size: 1000
+> group size limit: 1000000000
+> reprediction factor: 0.5
+> repredict exons near boundaries: None
+> postprocessing: True
+> Vipsania total parameters: 25047166
+> batch size for maximal chunk length: 1
+
+Split 1 sequence into 1 group.
+
+==============================================Group 1==============================================
+> sequences: 1
+             Af293_chr1_200001_260000
+> chunk length: 200000
+
+[0.0123s] Start initial prediction of 1 chunks.
+[93.8986s] Searching for errors.
+[93.8988s] Forming transcripts.
+[93.8996s] Creating annotation.
+[93.8998s] Predicted 18 genes. Calling postprocessing function.
+[93.9066s] Removed 0 genes by postprocessing. Writing annotation containing 18 genes to file.
+[93.9072s] Done.
+
+---------------------------------------------------------------------------------------------------
+|                                            Finished                                             |
+---------------------------------------------------------------------------------------------------
+> genes predicted by Vipsania: 18
+> genes after postprocessing: 18
+> annotated sequences: 1 (60,000 nt)
+> time: 1m 34s
+> peak memory: 4.82 GiB
+---------------------------------------------------------------------------------------------------

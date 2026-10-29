@@ -93,6 +93,7 @@ from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_f
 from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.tiberius import bootstrap_tiberius
+from .gene_prediction.vipsania import bootstrap_vipsania
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
     MASPR_DEFAULT_FLANK,
@@ -912,6 +913,20 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(tiberius_parser, "Tiberius may use (OMP and TensorFlow thread pools; the output does not depend on it)")
     _add_timeout_option(tiberius_parser, "tiberius", "the Tiberius run")
     _add_log_dir_option(tiberius_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # Vipsania standalone command (T555): the single-predictor strategy `vipsania` without the step around it
+    vipsania_parser = subparsers.add_parser(
+        "vipsania",
+        help="Vipsania (Krieg and Stanke 2026, 1.1.0, model fh1kg88z of the clade Fungi; MIT code, weights of an unstated licence, run only as its own process in the "
+        "funsuite-vipsania environment with the local weights `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same "
+        "single-sequence guard as `funsuite gene-prediction`). The slowest predictor of Step 0 (about 1.5 minutes for a 60 kb sequence at 4 CPUs: from 20,000 bp up it is predicted at a chunk of "
+        "200,000 bp whatever its length) and the hungriest in memory (about 3.4 to 4.8 GiB for a sequence of one chunk). Keeps Vipsania's own files under <output-dir>/raw/vipsania/ and writes every "
+        "transcript it proposed as a candidate (candidates/vipsania.tsv, a normalised candidates/vipsania.gff3 and candidates/vipsania.run.json).",
+    )
+    _add_gene_prediction_input_options(vipsania_parser, check_input=False)
+    _add_cpus_option(vipsania_parser, "Vipsania may use (OMP and TensorFlow thread pools; the output does not depend on it)")
+    _add_timeout_option(vipsania_parser, "vipsania", "the Vipsania run")
+    _add_log_dir_option(vipsania_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -2515,6 +2530,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_tiberius_parser, LOGS_IN_CWD)
 
+    bootstrap_vipsania_parser = subparsers.add_parser(
+        "bootstrap-vipsania",
+        help="Download the Vipsania `fh1kg88z` model (latest_checkpoint.weights.h5, 100,848,920 bytes, and config.json) into third_party/vipsania, each verified against "
+        "its pinned size and sha256, and print the notice that the weights' licence is not stated (installation only; the environment comes from "
+        "`funsuite setup --tools vipsania`).",
+    )
+    _add_log_dir_option(bootstrap_vipsania_parser, LOGS_IN_CWD)
+
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
         help="Download the HIT-EC v2.0.0 checkpoint (model.ckpt, 445,155,959 bytes) and keep four files of the tag's code archive in "
@@ -3643,7 +3666,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command in ("gene-prediction", "geneml", "tiberius"):
+    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania"):
         return _gene_prediction_command(parser, args)
 
     elif args.command == "antismash":
@@ -5600,6 +5623,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_tiberius(reporter=reporter)
         reporter.progress("Tiberius weights and tag files verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap Tiberius Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-vipsania":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Vipsania Assets")
+        reporter.progress("Downloading the Vipsania `fh1kg88z` weights and configuration (the weights' licence is not stated: the notice follows)...", log_file=log)
+        bootstrap_vipsania(reporter=reporter)
+        reporter.progress("Vipsania weights and configuration verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Vipsania Assets")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":

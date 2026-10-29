@@ -17,6 +17,7 @@ from .gene_prediction_strategies import (
     GenemlGenePredictionStrategy,
     SinglePredictorGenePredictionStrategy,
     TiberiusGenePredictionStrategy,
+    VipsaniaGenePredictionStrategy,
 )
 from .mining_strategies import ConsensusMiningStrategy
 from .structure_strategies import (
@@ -32,6 +33,7 @@ __all__ = [
     "SinglePredictorGenePredictionStrategy",
     "GenemlGenePredictionStrategy",
     "TiberiusGenePredictionStrategy",
+    "VipsaniaGenePredictionStrategy",
     "StructurePredictionStrategy",
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",

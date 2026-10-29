@@ -58,7 +58,7 @@ class TestTheLimit:
     def test_the_default_is_one_and_a_half_times_the_largest_starship_rounded_up(self):
         """SSB002339.1, 795,053 bp, Starbase 0.4.0-pre: ceil(1.5 x 795,053) = ceil(1,192,579.5) (U3, the user's rule of 2026-10-29)."""
         assert DEFAULT_LIMIT == math.ceil(1.5 * 795_053) == 1_192_580
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.0.0"
+        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.1.0"
         # a constant of the code until T552 adds the config keys: no config key reads the section yet
         assert "gene_prediction" in FIXED_SECTIONS
 
