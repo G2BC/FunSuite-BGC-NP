@@ -119,6 +119,7 @@ from ..interproscan import (
     run_interproscan_on_proteins,
     run_parameters,
     sequence_md5,
+    treegrafter_patch,
     treegrafter_script_commit,
     treegrafter_script_sha256,
     tsv_summary,
@@ -1732,6 +1733,7 @@ class InterProScanIngest(Annotator):
             f"cross-references: {pathways['kept']} kept as rows (MetaCyc and fungal Reactome events), "
             f"{pathways['left_out']} left out and counted; PANTHER subfamilies: {panther['with_subfamily']} of "
             f"{panther['matches']} match(es)"
+            + (f"; {summary['unreleased_patch']['statement']}" if summary["unreleased_patch"] else "")
         )
         return replace(description, tool_runs=tool_runs, notes=tuple(notes), summary=summary)
 
@@ -1804,6 +1806,8 @@ class InterProScanIngest(Annotator):
             "pathways": _pathway_summary(coverage, context.proteins),
             # What TreeGrafter gave the PANTHER matches of the run of the scope (card T326; ``assemble_run``).
             "panther_subfamilies": dict(results.get("panther") or {}),
+            # The one file of the install that is not the release's: said in the report's text (card T488), from the run's record.
+            "unreleased_patch": treegrafter_patch(record.get("tool_version")),
             "rows": {
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
                 "genes": len({tag for tags in genes_with.values() for tag in tags}),

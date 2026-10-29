@@ -1,0 +1,19 @@
+accession	in_interpro_110	database	type	name	description	integrated_in
+IPR000005	no					
+IPR001808	no					
+IPR004022	no					
+IPR007087	no					
+IPR008895	no					
+IPR012294	no					
+IPR018060	yes	InterPro	Domain	HTH_AraC	AraC-like, DNA binding HTH domain	
+IPR018062	yes	InterPro	Conserved_site	HTH_AraC-typ_CS	HTH domain AraC-type, conserved site	
+IPR020449	yes	InterPro	Domain	Tscrpt_reg_AraC-type_HTH	Transcription regulator HTH, AraC- type, HTH domain	
+IPR012318	yes	InterPro	Domain	HTH_CRP	Crp-type HTH domain	
+IPR018335	yes	InterPro	Conserved_site	Tscrpt_reg_HTH_Crp-type_CS	Transcription regulator HTH, Crp-type, conserved site	
+IPR018501	yes	InterPro	Domain	DDT_dom	DDT domain	
+IPR013087	yes	InterPro	Domain	Zf-C2H2_type	Zinc finger C2H2-type	
+IPR041697	yes	InterPro	Domain	Znf-C2H2_11	Zinc-finger C2H2-type 11	
+PF13465	yes	Pfam	Domain	zf-H2C2_2	Zinc-finger double domain	
+IPR046757	yes	InterPro	Domain	YL1_N	Vps72/YL1, N-terminal	
+PTHR13275	yes	PANTHER	Family		YL-1 PROTEIN TRANSCRIPTION FACTOR-LIKE 1	
+SSF55945	yes	SUPERFAMILY	Homologous_superfamily		TATA-box binding protein-like	

@@ -31,7 +31,9 @@ first 16 digits as ``db_version``, level hint E3, the card's):
 * ``catalytic_site`` (``funsuite-heuristic:catalytic-site-check``): one per site of a domain whose state holds a residue
   of the protein (``q_start`` = ``q_end`` = that residue), ``feature_id`` ``<rule>:<site>``; the expected and observed
   residue, the state (``present`` / ``substituted``), whether it is essential, HMMER's posterior probability of the
-  aligned residue, and the sites InterProScan's PIRSR, CDD and SFLD members annotated at the same residue;
+  aligned residue, and the sites InterProScan's PIRSR, CDD and SFLD members annotated at the same residue; the heme-thiolate
+  Cys of the P450 rule also says whether the ten residues around it are the canonical signature ``FxxGxRxCxG``
+  (``motif_canonical``, ``motif_window``: evidence beside the label, T488);
 * ``integrity_status`` (``funsuite-heuristic:enzyme-integrity``): one per domain, ``feature_id`` ``<Pfam accession>:
   <label>`` (it ties to the ``domain`` row of the same model), ``q_start`` / ``q_end`` the residues aligned to the model;
   every site's call, the coverage, the lost and uncovered essential sites and the reason in the qualifiers.
@@ -44,6 +46,7 @@ user's decision 43 gave a rule (T365).
 from __future__ import annotations
 
 import io
+import re
 import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
@@ -83,8 +86,8 @@ from .interproscan_ingest import (
 ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
-#: protein again.
-CATALYTIC_VERSION = "1"
+#: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488).
+CATALYTIC_VERSION = "2"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -118,6 +121,49 @@ STATUS_RULE = (
     "not_assessed when the protein's stretch does not align to the model"
 )
 ALIGNER = "hmmalign"
+
+
+@dataclass(frozen=True)
+class SiteMotif:
+    """The residues around a site that a family's literature names as its signature (T488, comparison row B22). It is
+    evidence beside the site, never a rule of the integrity label: the label rests on the cited residue alone."""
+
+    name: str
+    pattern: re.Pattern[str]
+    before: int  # residues of the window before the site
+    after: int  # residues of the window after the site
+    source: str
+
+    def window(self, sequence: str, position: int) -> str | None:
+        """The ``before + 1 + after`` residues around ``position`` (1-based), ``None`` when the protein ends first."""
+        start = position - 1 - self.before
+        stop = position + self.after
+        return sequence[start:stop] if start >= 0 and stop <= len(sequence) else None
+
+    def qualifiers(self, sequence: str, position: int) -> dict[str, Any]:
+        window = self.window(sequence, position)
+        return {
+            "motif": self.name,
+            "motif_window": window,
+            "motif_canonical": None if window is None else self.pattern.fullmatch(window.upper()) is not None,
+            "motif_source": self.source,
+            "motif_note": "evidence only: the integrity label rests on the cited residue, not on this motif; a non-canonical "
+            "motif with the residue present is common among fungal P450s",
+        }
+
+
+#: The P450 heme-binding signature F-x-x-G-x-R-x-C-x-G: the heme-thiolate Cys is its eighth residue. It is the motif the
+#: *R. edulis* Methods Report v2 counts (canonical in 45 of 59 P450s with the Cys at HMM state 411 in 57); PROSITE PS00086
+#: ([FW]-[SGNH]-x-[GD]-{F}-[RKHPT]-{P}-C-[LIVMFAP]-[GAD]) is the looser pattern of the same region.
+HEME_MOTIF = SiteMotif(
+    "FxxGxRxCxG",
+    re.compile(r"F..G.R.C.G"),
+    7,
+    2,
+    "the P450 heme-binding signature F-x-x-G-x-R-x-C-x-G (the R. edulis Methods Report v2); PROSITE PS00086 is the looser pattern",
+)
+#: The motif of a site, by ``<rule id>:<site id>`` (the ``feature_id`` of its ``catalytic_site`` row).
+SITE_MOTIFS: dict[str, SiteMotif] = {"p450_heme_thiolate:heme_cys": HEME_MOTIF}
 
 
 def min_model_coverage() -> float:
@@ -539,8 +585,10 @@ def domain_rows(
     sites: Sequence[Mapping[str, Any]],
     pfam_release: str,
     threshold: float,
+    sequence: str = "",
 ) -> list[dict[str, Any]]:
-    """The ``catalytic_site`` rows and the ``integrity_status`` row of one domain."""
+    """The ``catalytic_site`` rows and the ``integrity_status`` row of one domain. ``sequence`` is the protein's, for the
+    motif a site names (:data:`SITE_MOTIFS`)."""
     common = {
         "rule": rule.id,
         "family": rule.family,
@@ -558,6 +606,7 @@ def domain_rows(
         if call.position is None:
             continue
         upstream = [site for site in sites if site["start"] <= call.position <= site["end"]]
+        motif = SITE_MOTIFS.get(f"{rule.id}:{call.site.id}")
         rows.append(
             _row(
                 CATALYTIC_SITE,
@@ -566,7 +615,13 @@ def domain_rows(
                 feature_label=f"{call.site.label} ({rule.family})",
                 q_start=call.position,
                 q_end=call.position,
-                qualifiers={**common, **call.as_json(), "residues_source": call.site.residues_source, "upstream_sites": upstream},
+                qualifiers={
+                    **common,
+                    **call.as_json(),
+                    "residues_source": call.site.residues_source,
+                    "upstream_sites": upstream,
+                    **(motif.qualifiers(sequence, call.position) if motif is not None and sequence else {}),
+                },
             )
         )
     aligned = alignment.residues if alignment is not None else None
@@ -727,6 +782,7 @@ class CatalyticIntegrity(Annotator):
                             protein_reading.sites,
                             rule_set.pfam_release,
                             threshold,
+                            protein.translation,
                         )
                     )
         (workdir / "alignments.sto").write_text("".join(block for block in stockholm if block), encoding="utf-8")

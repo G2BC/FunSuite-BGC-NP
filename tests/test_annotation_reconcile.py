@@ -461,6 +461,14 @@ class TestTheResources:
             (("candidate_feature_type: cazy_family_candidate}", "candidate_feature_type: no_such_type}"), "candidate_feature_type is one of its feature_types"),
             (("feature_types: [cazy_family, cazy_family_candidate]", "feature_types: [cazy_family, cupp_group]"), "cupp_group is not a feature type dbcan emits"),
             (("same_cazy_family_from: P8", "same_cazy_family_from: P9"), "P14 same_cazy_family_from names P8"),
+            # P8's AA list (T488) is the one list cazy_families.SM_OVERLAP_FAMILIES reads: AA<n> names, once each
+            (("cazy_families: [AA1, AA3, AA4, AA7]", "cazy_families: []"), "P8 cazy_families lists CAZy auxiliary-activity families"),
+            (("cazy_families: [AA1, AA3, AA4, AA7]", "cazy_families: [AA1, GH5]"), "P8 cazy_families lists CAZy auxiliary-activity families"),
+            (("cazy_families: [AA1, AA3, AA4, AA7]", "cazy_families: [AA1, AA1]"), "P8 cazy_families lists CAZy auxiliary-activity families"),
+            # P11's exception sources (T488, comparison row C20): named tools, a fallback only after the tools it waits for
+            (("      - {tool: SignalP}\n", ""), "P11 exception_gene_sources: DeepTMHMM2 reads only when tools listed before it did not run"),
+            (("      - {tool: Phobius, only_when_not_run: [SignalP]}\n", "      - {tool: SignalP}\n"), "P11 exception_gene_sources: .* names a tool once"),
+            (("      - {tool: Phobius, only_when_not_run: [SignalP]}\n", "      - {tool: Phobius, only_when_not_run: [TMbed]}\n"), "P11 exception_gene_sources: Phobius reads only when"),
         ],
     )
     def test_a_policies_file_that_breaks_its_rules_is_refused(self, edit, says):
@@ -764,7 +772,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"  # T474 (T483 is 1.14.0, T481 1.13.0, T493 1.12.0)
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.16.0"  # T488 (T474 is 1.15.0, T483 1.14.0, T481 1.13.0, T493 1.12.0)
 
 
 class TestP4KeepsAClassRole:
@@ -1699,6 +1707,37 @@ class TestP8CazyConsensus:
         (conflict,) = gene.conflicts
         assert conflict.policy == "P8" and "the CAZy label AA7 does not override" in conflict.note
 
+    def test_aa4_is_a_p8_label_like_aa1_aa3_and_aa7(self):
+        """T488 (comparison row B04): AA4 (vanillyl-alcohol oxidase) is the fold of the class map's vao_bbe_flavin_oxidase
+        (PF08031, PF01565), an SM oxidoreductase class, so its label never overrides that class: dbCAN's own row and the
+        consensus alike are a P8 conflict. R. edulis: both AA4 calls of dbCAN3 are on FAD_binding_4 + FAD-oxidase_C."""
+        gene = gene_of(run([dbcan_family("AA4"), pfam("PF01565")]))
+        assert (gene.protein_class, gene.role) == ("vao_bbe_flavin_oxidase", "tailoring")
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P8" and "the CAZy label AA4 does not override the class" in conflict.note
+        rows = [cupp_group("AA4"), eggnog_cazy("AA4"), pfam("PF08031")]
+        gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+        assert gene.protein_class == "vao_bbe_flavin_oxidase" and [c.policy for c in gene.conflicts] == ["P8"]
+        # with no SM class the AA4 family gives its CAZy class, as AA7 does
+        assert gene_of(run([cupp_group("AA4"), eggnog_cazy("AA4")], tool_runs=WITH_CUPP)).protein_class == "cazy_auxiliary_activity"
+
+    def test_the_p8_list_and_the_sm_overlap_qualifier_read_one_list(self):
+        """T488 (comparison row B04): the AA families of P8 are written once, in the policies; the families whose rows carry
+        ``sm_overlap`` are read from there, and a family that is neither is not an overlap."""
+        from funsuite_bgc_np.bgc_annotate import cazy_families as cf
+
+        listed = list(rc.load_resources().policy("P8")["cazy_families"])
+        assert listed == ["AA1", "AA3", "AA4", "AA7"]
+        assert cf.SM_OVERLAP_FAMILIES == frozenset(listed) == cf.policy_sm_overlap_families()
+        assert cf.SM_OVERLAP_POLICY == "P8: CAZy labels never override SM oxidoreductase classes (AA1, AA3, AA4, AA7)"
+        for family in listed:
+            assert cf.sm_overlap_qualifiers(family)["sm_overlap"] is True
+            assert cf.sm_overlap_qualifiers(f"{family}_e12")["sm_overlap"] is True  # a subfamily is read at the family level
+        for family in ("AA2", "AA9", "GH5", "CBM1"):
+            assert cf.sm_overlap_qualifiers(family) == {}
+        # every class of the class map P8 protects names a flavin / GMC / copper oxidase fold the listed families have
+        assert {klass.id for klass in rc.load_resources().classes if klass.sm_oxidoreductase} >= {"vao_bbe_flavin_oxidase", "gmc_oxidoreductase"}
+
     def test_an_annotator_that_did_not_run_gives_no_vote(self):
         """The rows of an annotator that is not done in this run are not read (a stale table never votes)."""
         gene = gene_of(run([cupp_group("GT31"), eggnog_cazy("GT31")]))  # ALL_DONE has no cupp
@@ -2082,6 +2121,28 @@ class TestP11Unconfirmed:
         assert rc.row_level(row, rc.load_resources(), rc.thresholds()) == ("E4", ["P11"])
 
 
+    def test_the_exception_names_the_tools_whose_signal_peptide_rows_open_it(self):
+        """T488 (comparison row C20): the exception was "a signal_peptide row" of any tool. The policy now says whose: SignalP 6,
+        then DeepTMHMM2 or Phobius only when SignalP did not run. Nothing applies it yet (T283 and T291 build the exception)."""
+        from funsuite_bgc_np.bgc_annotate.localization import MEMBER_SOURCES, SIGNAL_PEPTIDE
+
+        p11 = rc.load_resources().policy("P11")
+        assert p11["exception_gene_feature_type"] == SIGNAL_PEPTIDE
+        assert p11["exception_gene_sources"] == [
+            {"tool": "SignalP"},
+            {"tool": "DeepTMHMM2", "only_when_not_run": ["SignalP"]},
+            {"tool": "Phobius", "only_when_not_run": ["SignalP"]},
+        ]
+        # each tool is one the localization annotator writes a signal_peptide row for, by the name on its rows
+        writes = {
+            source.tool
+            for source in MEMBER_SOURCES
+            if SIGNAL_PEPTIDE in {*source.feature_types.values(), *([source.accession_prefix[1]] if source.accession_prefix else [])}
+        }
+        assert {entry["tool"] for entry in p11["exception_gene_sources"]} == writes == {"SignalP", "DeepTMHMM2", "Phobius"}
+        assert "exception_gene_sources" in p11["rule"]
+
+
 class TestP12TranscriptionFactors:
     def test_regulation_needs_a_tf_call_or_a_known_ortholog_and_is_never_e2(self):
         tf = ev("transcription_factors", "tf_candidate", "tf", heuristic=True)
@@ -2296,6 +2357,35 @@ class TestMeropsNonPeptidaseHomologues:
         assert conflicted.protein_class == "peptidase" and [c.policy for c in conflicted.conflicts] == ["P1"]
         gene = gene_of(run([self.homologue("AFUA_5G02720"), reference]))
         assert gene.protein_class is None and gene.conflicts == []
+
+
+class TestDmatsWithAnM77Row:
+    """Comparison row B09 (T488): the pinned MEROPS library holds four M77 units, "tryptophanyl aminopeptidase 7-DMATS / FgaPT1 /
+    FtmPT1 / cdpNPT-type peptidase" of A. fumigatus (clan MV), which are the DMATS prenyltransferases themselves. A best hit to
+    one is a ``peptidase_family`` M77 row (Af293: AFUA_2G17990, 2G18040, 3G12930, 7G00170, 8G00210, 8G00250, 8G00620, several at
+    100 % identity). The class map lists ``dmats_prenyltransferase`` before ``peptidase``, so the gene keeps its scaffold class and
+    role, and ``peptidase`` is named among its other classes: the precedence is the rule, and these tests pin it."""
+
+    UNITS = {
+        "AFUA_2G17990": dict(merops_id="M77.002", name="tryptophanyl aminopeptidase FgaPT1-type peptidase", identity=1.0, q_coverage=0.963, t_coverage=1.0),
+        "AFUA_2G18040": dict(merops_id="M77.002", name="tryptophanyl aminopeptidase FgaPT1-type peptidase", identity=0.358, q_coverage=0.891, t_coverage=0.998),
+        "AFUA_3G12930": dict(merops_id="M77.001", name="tryptophanyl aminopeptidase 7-DMATS-type peptidase", identity=0.996, q_coverage=1.0, t_coverage=1.0),
+    }
+
+    @pytest.mark.parametrize("tag", sorted(UNITS))
+    def test_a_dmats_with_an_m77_row_keeps_its_class_and_names_peptidase_as_another(self, tag):
+        m77 = merops_row("M77", **self.UNITS[tag])
+        gene = gene_of(run([m77, pfam("PF11991")]))  # PF11991: Trp_DMAT
+        assert (gene.protein_class, gene.role, gene.subclass) == ("dmats_prenyltransferase", "scaffold_biosynthesis", None)
+        assert m77.evidence_id not in gene.evidence_ids  # the class's evidence is the Pfam domain; the M77 row is another class's
+        assert "Other classes in its evidence: peptidase." in gene.summary
+
+    def test_the_m77_row_alone_is_a_peptidase_and_the_order_of_the_class_map_decides_the_rest(self):
+        m77 = merops_row("M77", **self.UNITS["AFUA_2G17990"])
+        alone = gene_of(run([m77]))
+        assert (alone.protein_class, alone.subclass, alone.role) == ("peptidase", "M77", "other_enzymatic")
+        ids = [klass.id for klass in rc.load_resources().classes]
+        assert ids.index("dmats_prenyltransferase") < ids.index("peptidase")
 
 
 class TestCarboxylesteraseClass:
