@@ -4614,8 +4614,22 @@ level or role (§5 rule 3).
    both stacks). So the pins are the current ones and no exception to the latest-release rule is taken. torch 2.6 and later read a
    Lightning checkpoint only with `torch.load(weights_only=False)`, which the driver passes for this one sha256-pinned file.
    Speed: conda-forge's osx-arm64 torch uses OpenBLAS (0.74 s per 1,023-residue window on 3 threads, a Mac under load) where the
-   authors' 1.13.1 wheel used Accelerate (0.17 s); `libblas=*=*accelerate` in the environment gives 0.17 s again with the same
-   probabilities, and linux-64 and osx-64 resolve to MKL builds. The spec stays one file for the three platforms.
+   authors' 1.13.1 wheel used Accelerate (0.17 s), and linux-64 and osx-64 resolve to MKL builds. **On macOS the environment is
+   created from `workflow/envs/hitec_macos.yaml`** (card T497, board decision 61, the user's option A; `CondaEnvSpec.macos_file`
+   of the `hitec` entry in `setup_envs.py`, as for the starfish toolkit): the same pins with `libblas=*=*accelerate`, so torch
+   links Apple's Accelerate framework. Measured 2026-10-29 on the same 150 proteins of the authors' external set, 3 threads, batch
+   8, each build twice in alternation on a Mac running other jobs (a window is one 1,024-position input whatever the protein's
+   length): osx-arm64 (native) OpenBLAS 101.1 s and 105.8 s (0.674 and 0.705 s a window), Accelerate 22.6 s and 21.3 s (0.150 and
+   0.142 s), **4.7 times faster**; osx-64 (Rosetta 2, no Intel Mac was available) MKL 153.1 s and 174.5 s (1.021 and 1.163 s),
+   Accelerate 98.5 s and 110.3 s (0.657 and 0.735 s), **1.55 times faster**, MKL running there on its SSE4.2 path because Rosetta
+   exposes no AVX (so a native Intel Mac may gain less). The probabilities hold: against the authors' stack the largest difference
+   over the 150 x 4,602 probabilities is 3.87e-6 (osx-arm64 OpenBLAS), 3.93e-6 (osx-arm64 Accelerate), 9.83e-6 (osx-64 MKL) and
+   6.88e-6 (osx-64 Accelerate); between Accelerate and the same platform's default build 3.81e-6 and 5.78e-6; in every pair 0 of
+   690,300 threshold decisions at 0.4 differ and the level-4 top-1 class is the same for 150 of 150. The pins are those of
+   `hitec.yaml` (a test keeps both files equal to `HITEC_PINNED_VERSIONS` and to each other but for the BLAS line), no Snakemake
+   rule names either file (so no Snakemake environment is renamed), and a Mac that already has `funsuite-hitec` keeps passing the
+   pre-flight (same package versions) until `funsuite setup --tools hitec` rebuilds it from the macOS spec (its recorded
+   fingerprint changed). linux-64 keeps `hitec.yaml` (MKL).
 4. **What the driver does** (`hitec_driver.py`, run as `python -I -B hitec_driver.py <request.json> <response.json>` with the
    environment's interpreter, one process per runner chunk). It imports upstream's `model.model.Model` unchanged, builds it with
    the configuration of `Demo.ipynb` (`ah` 2, `dr` 0.1, `beta` 0.59, `output_dims` [7, 72, 268, 4255]), loads the checkpoint's
@@ -4656,7 +4670,18 @@ level or role (§5 rule 3).
    `tools.bgc_annotate`, `bgc_annotate.hitec.enabled`, the `HitecAdapter` registered as `hitec`, `timeouts.hitec`, the `onstart` gate
    through `required_tools_for_step`) and the web runner (`hitec` JSON boolean, `metadata.parameters.bgc_annotate.ec_predictor_hitec`
    with `requested`, the version, commit, checkpoint sha256 and options; `launcher_tool_availability()["hitec"]`). Pre-flight
-   requires `hitec` (`required_tools_for_step`) unless the run leaves the annotator out.
+   requires `hitec` (`required_tools_for_step`) unless the run leaves the annotator out. **The launcher box** (card T497): *Predict
+   EC numbers with HIT-EC (on by default; runs locally on the CPU, sends nothing anywhere; a 445 MB model, minutes)*, in the
+   launcher's BGC Annotate options between the InterProScan status and the CUPP box, ticked by default, ticked again by *Defaults*
+   and by a replaced genome (PARAS's pattern, the server's default being on); the request carries `hitec: false` only when it is
+   unticked (a JSON boolean, never a path or a model) and carries no `hitec` key otherwise. Its status line is the server's:
+   `GET /api/tools/availability` carries `hitec: {ready, errors}` (`check_tool_health("hitec")`: the helper environment's packages
+   at their pinned versions, the checkpoint and the four code files at their pinned size and sha256, nothing loaded or
+   downloaded), the browser infers nothing, a ticked box that cannot run says that the job would stop at its pre-flight and blocks
+   *Start Pipeline* naming `funsuite setup --tools hitec`, and unticking it lifts the block. A job sent with the box unticked
+   records `ec_predictor_hitec: {requested: false}` and runs without the annotator; its BGC Annotate report lists the annotator
+   `not_requested` with the reason the runner records (`runner.not_requested_reason`), which the page, the tab and the cards word as "Not requested" with that
+   reason (decision 52).
 7. **Leakage.** HIT-EC was trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome whose proteins those hold
    (*A. fumigatus* Af293 is) is in-sample, as f-BGM's and FunBGCeX's is on their training data. T441's hold-out modes filter the
    *reference databases* the annotators search (§17.3, §21), not a model's training data, so no filter applies to these rows; the
@@ -4673,10 +4698,11 @@ level or role (§5 rule 3).
    reconciled with and without these rows under policy 1.7.0, and of 1,066 genes none changed role, level, class, integrity, flag or
    conflict (E1 72, E2 9, E3 948, E5 37 on both sides); the only text that differs is the gene summary's count of annotators that
    ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
-9. **Not done** (card T497): the EC consensus now reads these rows (T474, P17, built); the ENZYME status of the numbers is
-   checked by the runner (T489, built since T474); a launcher checkbox and a readiness notice for `hitec` (the backend answers `hitec` in
-   `launcher_tool_availability()` and takes the JSON boolean; no frontend reads either yet); a faster macOS build of the
-   environment (`libblas=*=*accelerate`).
+9. **Done since, and not done.** The EC consensus reads these rows (T474, P17, built); the ENZYME status of the numbers is checked
+   by the runner (T489, built since T474); the launcher box and its readiness notice (T497, item 6) and the macOS environment
+   with Accelerate (T497, item 3) are built. Not done: the release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's),
+   and the not-requested reason, which for a default annotator left out names the list and the CLI option but not the launcher's
+   box or `--no-hitec` (card T527).
 
 ## 27. The KofamScan annotator (`kofamscan`, T492)
 

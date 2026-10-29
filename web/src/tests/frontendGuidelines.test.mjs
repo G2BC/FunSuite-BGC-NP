@@ -140,13 +140,13 @@ function findOpeningTags(code, tagName) {
 // with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
 // 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
 // genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
-// in HomePage's source (empty when all hold): each of the six launcher checkboxes is rendered, and every checkbox the page renders,
+// in HomePage's source (empty when all hold): each of the seven launcher checkboxes is rendered (T497 added the HIT-EC one), and every checkbox the page renders,
 // a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
 // T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
-// An option row (the icsBGC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
+// An option row (the icsBGC, HIT-EC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
 // icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'hitec-opt-in', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1304,7 +1304,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?\}\}/);
+    // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1826,10 +1827,136 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
   });
 });
 
+describe('HIT-EC is on by default in the launcher: its box, its readiness from the server and the request it sends (T497)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Predict EC numbers with HIT-EC (on by default; runs locally on the CPU, sends nothing anywhere; a 445 MB model, minutes)';
+
+  /** Every rule of the HIT-EC launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    // the box: a labelled, focusable checkbox, ticked by default, with its status, inside its own titled section
+    if (!/const \[hitec, setHitec\] = useState<boolean>\(true\)/.test(home)) found.push('ticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="hitec-opt-in"'));
+    if (!box) found.push('the launcher renders the HIT-EC checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{hitec\}/.test(box.attributes)) found.push('a checkbox bound to hitec');
+      if (!/onChange=\{\(e\) => setHitec\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to hitec');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="hitec-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="hitec-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="hitec-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="hitec-option-heading"/.test(home) || !/<h4 id="hitec-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="hitec-option-heading"');
+    const end = home.indexOf('id="cupp-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the InterProScan status and the CUPP option, in the order of BGC Annotate\'s options');
+    if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the four states of the status, the failure text from the server's own list, and the sentence that a ticked box stops the job
+    for (const text of ['availability.hitec.ready', 'availability.hitec.errors[0]', 'Checking whether HIT-EC can run on this server', "Could not check this server&apos;s HIT-EC installation", "the job would stop at its pre-flight", "funsuite setup --tools hitec"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the unticked state says what the job records: the annotator is not requested, and the consensus has one family fewer
+    if (!section.includes('Unticked: HIT-EC does not run for this job') || !section.includes('ec_predictor_hitec')) found.push('an unticked box says the annotator does not run and names it');
+    // what it does: a vote only, never a role or a level
+    if (!/only votes/.test(section) || !/never set a\s+gene&apos;s role or level/.test(section)) found.push('the box says HIT-EC only votes and sets no role or level');
+    // reset with the other boxes (ticked again), sent only as `false`, and never a location
+    if ((home.match(/setHitec\(true\)/g) || []).length !== 2) found.push('ticked again on Defaults and on a replaced genome');
+    if (/setHitec\(false\)/.test(home)) found.push('nothing unticks it but the user');
+    if (!/if \(!hitec\) options\.hitec = false;/.test(home) || !/hitec\?: boolean;/.test(api)) found.push('sent only as false, as a boolean');
+    if (/options\.hitec = (?:hitec|true)/.test(home)) found.push('an unticked box is the only thing sent');
+    if (/hitec_(?:env|dir|path|checkpoint|model)|FUNSUITE_HITEC|model\.ckpt/i.test(home + api)) found.push('no HIT-EC location from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a
+    // ticked box that would fail its pre-flight blocks the launch
+    if (!/hitec: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether HIT-EC can run');
+    if (!reasons.includes('hitec: { ...availability.hitec, errors: brief(availability.hitec.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/hitec && availability && !availability\.hitec\.ready/.test(home) || !/HIT-EC: this server cannot run it:[^`]*run 'funsuite setup --tools hitec' on the server\./.test(home)) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/hitec = check_tool_health\("hitec"\)/.test(runner) || !/"hitec": \{"ready": bool\(hitec\["ready"\]\), "errors": list\(hitec\["errors"\]\)\},/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of hitec');
+    if (!/if not isinstance\(hitec, bool\):/.test(app) || !/hitec must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    // anchored on the HIT-EC box's own attribute: the icsBGC, CUPP and PARAS boxes spell the same class string
+    const boxClass = `aria-describedby="hitec-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [hitec, setHitec] = useState<boolean>(true)', 'const [hitec, setHitec] = useState<boolean>(false)'), 'ticked by default');
+    some(mutated('home', 'id="hitec-opt-in"\n', 'id="hitec-box"\n'), 'renders the HIT-EC checkbox');
+    some(mutated('home', 'checked={hitec}', 'checked={true}'), 'bound to hitec');
+    some(mutated('home', 'onChange={(e) => setHitec(e.target.checked)}', 'onChange={() => setHitec(false)}'), 'bound to hitec');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="hitec-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="hitec-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="hitec-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Predict EC numbers with HIT-EC'), 'what it costs');
+    some(mutated('home', 'id="hitec-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="hitec-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="hitec-status" role="status"', 'id="hitec-status"'), 'announced');
+    some(mutated('home', 'Checking whether HIT-EC can run on this server…</p>', 'Checking whether HIT-EC can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', "availability.hitec.errors[0] ?? 'HIT-EC pre-flight failed.'", "'HIT-EC pre-flight failed.'"), 'availability.hitec.errors[0]');
+    some(mutated('home', 'availability.hitec.ready ? (', "navigator.platform === 'MacIntel' ? ("), 'availability.hitec.ready');
+    some(mutated('home', ' Ticked, the job would stop at its pre-flight: untick the box or run', ' Untick the box or run'), 'the job would stop at its pre-flight');
+    some(mutated('home', 'Unticked: HIT-EC does not run for this job', 'Unticked: HIT-EC runs'), 'unticked box says');
+    some(mutated('home', 'only votes: a gene keeps an EC number', 'decides: a gene keeps an EC number'), 'only votes');
+    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);', '                    setParas(true);\n                    setCupp(false);'), 'replaced genome');
+    some(mutated('home', '                        setParas(true);\n                        setCupp(false);\n                        setHitec(true);', '                        setParas(true);\n                        setCupp(false);'), 'Defaults');
+    some(mutated('home', 'if (!hitec) options.hitec = false;', 'options.hitec = hitec;'), 'sent only as false');
+    some(mutated('home', 'if (!hitec) options.hitec = false;', 'if (!hitec) options.hitec = false; setHitec(false);'), 'nothing unticks it');
+    some(mutated('home', 'if (!hitec) options.hitec = false;', 'if (!hitec) options.hitec = false; options.hitec_dir = "x";'), 'no HIT-EC location');
+    some(mutated('api', '  hitec?: boolean;\n', '  hitec?: boolean;\n  hitec_checkpoint?: string;\n'), 'no HIT-EC location');
+    some(mutated('api', '  hitec: { ready: boolean; errors: string[] };\n', ''), 'says whether HIT-EC can run');
+    some(mutated('reasons', 'hitec: { ...availability.hitec, errors: brief(availability.hitec.errors) },', 'hitec: availability.hitec,'), 'first sentence');
+    some(mutated('home', 'hitec && availability && !availability.hitec.ready', 'false'), 'blocks the launch');
+    some(mutated('home', `Untick "Predict EC numbers with HIT-EC" or run 'funsuite setup --tools hitec' on the server.`, 'Untick "Predict EC numbers with HIT-EC" or run funsuite setup on the server.'), 'naming the setup command');
+    some(mutated('runner', 'hitec = check_tool_health("hitec")', 'hitec = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(hitec, bool):', 'if False:'), 'JSON boolean');
+    // the box sits where its step is, after BGC Annotate's InterProScan status and before the CUPP option
+    some({ ...sources, home: sources.home.replace('id="hitec-option-heading"', 'id="hitec-option-heading-x"') }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T497');
+      const b = h.indexOf('{/* BGC Annotate option (T394');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Chemical Structure option (T243)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the InterProScan status and the CUPP option');
+  });
+});
+
 describe('every launcher checkbox keeps its 16 x 16 px box beside a long label (T405)', () => {
   const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
 
-  it('holds on the real source: the six checkboxes each spell w-4 h-4 shrink-0', () => {
+  it('holds on the real source: the seven checkboxes each spell w-4 h-4 shrink-0', () => {
     assert.deepStrictEqual(launcherCheckboxProblems(home), []);
     assert.deepStrictEqual(launcherCheckboxTags(home).map(launcherCheckboxId).sort(), [...LAUNCHER_CHECKBOXES].sort(), 'no checkbox the list does not know, none missing');
   });
@@ -2001,6 +2128,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     chamois: { ready: false, errors: [long] },
     paras: { ready: false, errors: [long] },
     cupp: { ready: false, errors: [long] },
+    hitec: { ready: false, errors: [long] },
   };
 
   it('cuts every error to its first sentence and points at the banner', () => {
@@ -2017,6 +2145,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
     assert.deepStrictEqual(out.cupp.errors, [brief]);
+    assert.deepStrictEqual(out.hitec.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
     assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
   });

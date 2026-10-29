@@ -1,0 +1,50 @@
+# T527 · The "not requested" reason of a default annotator names the switch that left it out (`--no-hitec`, the launcher's box)
+
+**Status:** todo
+
+**Feature:** BGC Annotate (runner reason) and web (words) · split off from T497 (annotation pack 2026-10-28, lane EC)
+
+Python + web · effort S · depends on: T497 · spec `docs/bgc_annotate.md` §26.6 · data dictionary §8.O
+
+This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` (the T432 paragraph), the spec section it names and the files under
+**Files**. Board protocol as for every card: one task = one branch = one commit in its own worktree; never touch the main checkout; a reason shown to the
+user is the producer's own words (T125), never inferred in the page; set this file's `**Status:**` line.
+
+## Why this card exists
+
+T497 gave a web job's launcher a box that turns the default-on `ec_predictor_hitec` annotator off, and checked what the job's BGC Annotate page then says
+(a real `funsuite bgc-annotate --annotators antismash_harvest,context_ingest` report on an Af293 tree, served and rendered in headless Chrome): the
+annotator is listed under **Not requested** with the reason the runner recorded, which is `runner.NOT_REQUESTED_REASON`: "not in this run's annotator list
+(tools.bgc_annotate in the config, --annotators on the CLI)". That is true for every default annotator, but for HIT-EC (and later any default annotator with
+its own switch) the person who unticked the launcher box, ran `--no-hitec` or set `bgc_annotate.hitec.enabled: false` is told about two other switches and
+none of theirs. The runner cannot tell the switches apart today: the three paths all arrive as an annotator list.
+
+## Task
+
+1. Decide where the knowledge lives: the vocabulary's annotator entry (`annotation_vocab.yaml`, like `default: false` for an opt-in annotator) naming the
+   switches of a default annotator that has one (`ec_predictor_hitec`: `--no-hitec`, `bgc_annotate.hitec.enabled: false`, a web job's `hitec: false` / the
+   launcher's box), and `runner.not_requested_reason(name)` composing the sentence from it, as it composes the opt-in one.
+2. Keep the reason a producer's sentence: no wording in the web (`utils/annotationRecord.ts` / `AnnotatorStates.tsx` print `reason` unchanged).
+3. The real records of `web/src/tests/annotateStates.scenarios.json`, `stepStatus.records.json` and `tests/test_annotation_contract.py` quote the current
+   sentence for the annotators that have no switch of their own; only a default annotator with a switch changes, so those records should not need to be
+   regenerated (verify; if one is, regenerate it from a real run, never edit it by hand).
+4. Data dictionary §8.O, spec §26.6 and the T432 paragraph of `CLAUDE.md` follow.
+
+## Files
+
+`src/funsuite_bgc_np/bgc_annotate/runner.py` (`not_requested_reason`) · `src/funsuite_bgc_np/annotation_vocab.yaml` (only if the switches are data) ·
+`tests/test_annotation_contract.py` · `web/src/tests/annotateStates.test.mjs` · `docs/data_dictionary.md` · `docs/bgc_annotate.md` §26.6
+
+## Verify
+
+```bash
+python -m pytest tests/test_annotation_contract.py tests/test_hitec.py -q
+npm --prefix web test
+```
+
+## Acceptance
+
+- A report from `funsuite bgc-annotate --no-hitec` and from a web job sent `hitec: false` records `ec_predictor_hitec` `not_requested` with a reason that names
+  `--no-hitec`, `bgc_annotate.hitec.enabled: false` and the launcher's box; every other not-requested reason is byte for byte what it was.
+
+Commit: `fix(bgc-annotate): the not-requested reason of a default annotator names its own switch (T527)`

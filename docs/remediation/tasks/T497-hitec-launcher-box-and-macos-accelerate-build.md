@@ -1,6 +1,6 @@
 # T497 · HIT-EC in the launcher (a box that turns it off, a readiness notice) and a faster macOS build of its environment
 
-**Status:** todo
+**Status:** done (t497-hitec-launcher-box-and-macos-env, wip 86b20da5 and this commit; launcher box with readiness notice rendered in headless Chrome light/dark at 1280 and 390 px; Accelerate measured on 150 windows: osx-arm64 4.7x and osx-64 under Rosetta 1.55x faster, 0 of 690,300 threshold decisions differ; Af293 HIT-EC 3 min 12 s against 14.8 min, identical counts; `hitec_macos.yaml` wired through `CondaEnvSpec.macos_file`, no Snakemake rule names it; `hitec.yaml` untouched, its header line owed to T450; full gates run by the orchestrator at merge; not verified: a native Intel Mac; follow-up card T527)
 
 **Feature:** BGC Annotate (web) and setup · split off from T471 (annotation pack 2026-10-28, lane EC)
 
@@ -64,3 +64,13 @@ funsuite view results --upload-dir /tmp/uploads --host 127.0.0.1 --port 8497 --n
 - Step 4 is decided on measured numbers (the time of 150 windows on 3 threads, both builds, same probabilities).
 
 Commit: `feat(web): HIT-EC box and readiness notice in the launcher (T497)`
+
+
+## Decided
+
+Step 4, board decision 61 (the user, 2026-10-29): option A. Measured 2026-10-29 (150 windows, 3 threads, same probabilities to 1e-5, 0 of 690,300 threshold
+decisions differ): osx-arm64 OpenBLAS 0.674 / 0.705 s a window against Accelerate 0.150 / 0.142 s (4.7 times); osx-64 under Rosetta 2 MKL 1.021 / 1.163 s against
+Accelerate 0.657 / 0.735 s (1.55 times; no native Intel Mac was available). It holds on both, so `workflow/envs/hitec_macos.yaml` (the pins of `hitec.yaml` plus
+`libblas=*=*accelerate`) is wired through `CondaEnvSpec.macos_file`; `workflow/envs/hitec.yaml` is untouched (its header still says "the spec stays one file for the
+three platforms": for T450's batch of env-file comment edits). A real `funsuite bgc-annotate` with `ec_predictor_hitec` on the Af293 tree in the Accelerate env took
+3 min 12 s for the whole command (3 threads) against T471's 14.8 min, with identical counts (950 rows on 877 genes, 196 complete, 681 partial, 78 windowed).

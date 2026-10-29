@@ -12,7 +12,8 @@ things: the code archive (``model/model.py``, the Keras tokenizer and the label 
 ``model.ckpt``, the trained weights. ``funsuite setup --tools hitec`` (:func:`bootstrap_hitec`) downloads both into
 ``third_party/hitec`` (``FUNSUITE_HITEC_DIR``), each pinned by size and sha256, and keeps only the four files of the archive
 that a run reads (:data:`HITEC_CODE_FILES`, each pinned too). :class:`HitecDriver` runs :mod:`funsuite_bgc_np.hitec_driver` in
-the helper environment ``funsuite-hitec`` (``workflow/envs/hitec.yaml``, reached through ``FUNSUITE_HITEC_ENV`` as PARAS,
+the helper environment ``funsuite-hitec`` (``workflow/envs/hitec.yaml``, ``hitec_macos.yaml`` on macOS: the same pins with
+Apple's Accelerate as the BLAS, T497; reached through ``FUNSUITE_HITEC_ENV`` as PARAS,
 MASPR and DeepLoc 2.1 reach theirs): JSON in, JSON out, the checkpoint loaded once per process into upstream's own
 ``model.model.Model``. :func:`check_hitec_health` is the pre-flight every execution path runs first: it verifies and
 downloads nothing.
@@ -77,6 +78,12 @@ HITEC_DIR_VAR = asset_dir_variable(TOOL)
 #: The directory of a sample's results ``funsuite hitec`` writes (``<sample>/hitec/``).
 SAMPLE_DIR = "hitec"
 HITEC_ENV_FILE = "workflow/envs/hitec.yaml"
+#: The spec ``funsuite setup`` creates the environment from on macOS (``CondaEnvSpec.macos_file``, T497, board decision 61): the same
+#: pins plus ``libblas=*=*accelerate``, which scores a window 4.7 times faster on osx-arm64 with the same probabilities
+#: (``workflow/envs/hitec_macos.yaml`` has the measurement). A test keeps its pins equal to :data:`HITEC_PINNED_VERSIONS` too.
+HITEC_MACOS_ENV_FILE = "workflow/envs/hitec_macos.yaml"
+#: How the messages name the spec: the one every platform shares, and the macOS one.
+HITEC_ENV_FILES_TEXT = f"{HITEC_ENV_FILE} ({HITEC_MACOS_ENV_FILE} on macOS)"
 HITEC_ENV_NAME = "funsuite-hitec"
 
 #: The code archive of the tag: URL, size and sha256 of the tarball (stable over two downloads on 2026-10-28).
@@ -100,7 +107,7 @@ HITEC_CODE_DIR = "code"
 HITEC_MANIFEST = "funsuite_hitec_manifest.json"
 
 #: The packages the helper environment must provide (``{distribution: module}``) and their pinned versions
-#: (``workflow/envs/hitec.yaml``; a test keeps the two equal).
+#: (``workflow/envs/hitec.yaml`` and ``hitec_macos.yaml``; a test keeps the three equal).
 HITEC_PACKAGES: dict[str, str] = {
     "torch": "torch",
     "pytorch-lightning": "pytorch_lightning",
@@ -125,7 +132,7 @@ HITEC_DRIVER_SCRIPT = Path(__file__).with_name("hitec_driver.py")
 HITEC_DRIVER_NAME = "hitec_driver.py"
 
 HITEC_HELPER_ENV_HINT = (
-    f"'funsuite setup --tools {TOOL}' creates {HITEC_ENV_FILE} (conda env '{HITEC_ENV_NAME}') and stores "
+    f"'funsuite setup --tools {TOOL}' creates {HITEC_ENV_FILES_TEXT} (conda env '{HITEC_ENV_NAME}') and stores "
     f"{HITEC_ENV_VAR} in the funsuite environments; otherwise point {HITEC_ENV_VAR} at that environment's prefix or bin/ "
     "directory; nothing is installed at run time"
 )
@@ -276,7 +283,7 @@ def check_hitec_health() -> dict[str, Any]:
         status["ready"] = False
         status["errors"].append(
             f"Python packages missing from the HIT-EC helper environment {python}: {', '.join(missing)}. They are installed "
-            f"when {HITEC_ENV_FILE} is created; nothing is installed at run time."
+            f"when {HITEC_ENV_FILES_TEXT} is created; nothing is installed at run time."
         )
         return status
     for dist, wanted in HITEC_PINNED_VERSIONS.items():
@@ -287,14 +294,14 @@ def check_hitec_health() -> dict[str, Any]:
             status["errors"].append(
                 f"{dist} {found or '(not installed)'} in the HIT-EC helper environment {python}, but {wanted} is pinned "
                 f"(the stack the checkpoint was checked against). Recreate the environment from "
-                f"{HITEC_ENV_FILE}; nothing is installed at run time."
+                f"{HITEC_ENV_FILES_TEXT}; nothing is installed at run time."
             )
     unmet = unmet_requirements(python, "pytorch-lightning")
     if unmet:
         status["ready"] = False
         status["errors"].append(
             f"The requirements of pytorch-lightning are not met in {python}: {'; '.join(unmet)}. "
-            f"Recreate the environment from {HITEC_ENV_FILE}."
+            f"Recreate the environment from {HITEC_ENV_FILES_TEXT}."
         )
     return status
 
@@ -391,7 +398,7 @@ def bootstrap_hitec(reporter: Any = None, target_dir: Path | None = None) -> Pat
 
     Idempotent: a file that is present with its pinned size and sha256 is left alone; a missing, truncated or different one is
     downloaded again (the checkpoint from the GitHub release, the code from the tag archive) and verified before it replaces
-    anything. The Python packages are **not** installed here: they come from ``workflow/envs/hitec.yaml`` when the helper
+    anything. The Python packages are **not** installed here: they come from ``workflow/envs/hitec.yaml`` (``hitec_macos.yaml`` on macOS) when the helper
     environment is created. Raises ``RuntimeError`` when the result does not pass :func:`missing_hitec_assets`.
     """
     root = target_dir or hitec_root()
