@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.14.0"  # 1.14.0 (T483, decision 58): go_term rows are checked against one pinned Gene Ontology release by the runner (go_primary_id, go_status, go_release, go_tags);
+version: "1.15.0"  # 1.15.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase, PF08031 + PF01565) and
+# cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception (exception_gene_sources: SignalP, then
+# DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.14.0 (T483, decision 58): go_term rows are checked against one pinned Gene Ontology release by the runner (go_primary_id, go_status, go_release, go_tags);
 # an obsolete or do-not-annotate term never informs a level, P14 counts a GO term on its go_primary_id, a gene's summary says how many of its GO terms are excluded or tagged
 # (go_bulk_transfer, go_compound_specific, go_symbiont_interaction) and cites none of them as product evidence; 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
 # (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
@@ -270,17 +272,21 @@ policies:
       "3.A.1.212": TMD-NBD
   P8:
     rule: >-
-      CAZy labels never override the SM oxidoreductase classes (AA1, AA3, AA7); when both are present the class wins and
+      CAZy labels never override the SM oxidoreductase classes (AA1, AA3, AA4, AA7); when both are present the class wins and
       the CAZy label is a P8 conflict. The CAZy consensus (decision 45, card T395): a CAZy family gives the gene its CAZy
       class (the class map's cazy_consensus identifiers: GT, GH, CE, PL and AA) when at least min_annotators of the
-      annotators of the sources below name the same family, and the label counts in P8 when the family is AA1, AA3 or
-      AA7. Families compare at the family level (GH5_7 is GH5). dbCAN's own family row still gives the class alone, as
+      annotators of the sources below name the same family, and the label counts in P8 when the family is one of cazy_families
+      below (AA1, AA3, AA4 or AA7). Families compare at the family level (GH5_7 is GH5). dbCAN's own family row still gives the class alone, as
       before (its two-of-three-methods rule is the upstream tool's own); the consensus only adds classes, never removes
       one, and a family only CUPP or only eggNOG-mapper names gives none. dbCAN's vote (decision 46, card T399) is its
       cazy_family row, or, where its rule kept none, its cazy_family_candidate row (a family the dbCAN HMM or dbCAN-sub
       names, never DIAMOND alone); a candidate is E4 and no class names it, so it gives no class alone. Each annotator
       votes once for a family, whatever its number of rows or their feature types.
-    cazy_families: [AA1, AA3, AA7]
+    # The AA families whose label P8 protects the SM oxidoreductase classes from. AA4 (T488, comparison row B04): the class map's
+    # vao_bbe_flavin_oxidase (sm_oxidoreductase) is the vanillyl-alcohol oxidase / berberine bridge enzyme fold, FAD_binding_4
+    # (PF08031 BBE, PF01565), which is also the CAZy AA4 and AA7 fold. bgc_annotate/cazy_families.py reads this list for the
+    # `sm_overlap` qualifier of the rows of dbCAN, CUPP and eggNOG-mapper, so the two cannot differ (a test keeps it so).
+    cazy_families: [AA1, AA3, AA4, AA7]
     consensus:
       min_annotators: 2
       # A source is an annotator's rows of its feature types and where the CAZy family stands: its feature id, or a
@@ -322,10 +328,21 @@ policies:
     corefinder_core_label: biosynthetic
     role: scaffold_biosynthesis
   P11:
-    rule: A gene whose only family evidence is the unconfirmed fungal SM library (T283) or that ORF rescue made (T291) stays at most E4 unless its BGC holds a DUF3328 protein and it has a signal peptide.
+    rule: A gene whose only family evidence is the unconfirmed fungal SM library (T283) or that ORF rescue made (T291) stays at most E4 unless its BGC holds a DUF3328 protein and it has a signal peptide (a signal_peptide row of exception_gene_sources, in that order).
     feature_types: [fsm_family]
     exception_bgc_pfam: PF11807
     exception_gene_feature_type: signal_peptide
+    # T488 (comparison row C20): whose signal_peptide row opens the exception. The feature type alone named no tool, so a row of
+    # SignalP 6, DeepTMHMM2 or Phobius would all have qualified, and they disagree (Af293: SignalP alone calls 7 of 104 signal-peptide
+    # proteins, DeepTMHMM2 alone 12). SignalP 6 decides when its tool run ran in the step run (`localization`'s tool run `SignalP`
+    # has status `ran`, whether or not it found a peptide on this gene); DeepTMHMM2 and Phobius are read only when it did not run
+    # (the licensed copy is not installed, or the run failed), each by the tool name written on the row. A tool run that did not run
+    # gives no row, so this order never mixes two tools' opinions for one gene. Specified here before T283 and T291 build the
+    # exception; reconcile.py applies nothing of it yet.
+    exception_gene_sources:
+      - {tool: SignalP}
+      - {tool: DeepTMHMM2, only_when_not_run: [SignalP]}
+      - {tool: Phobius, only_when_not_run: [SignalP]}
   P12:
     rule: regulation needs a tf_candidate tf or a tf_known_ortholog (the transcription_factor class); a known-ortholog match is E3, never E2; no other vote gives regulation.
     role: regulation

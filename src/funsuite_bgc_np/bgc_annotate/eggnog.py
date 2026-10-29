@@ -80,8 +80,8 @@ FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go
 #: The version of the row rules below: in the reading key (:func:`reading_parameters`, T478), not the cache key, so a
 #: change makes the runner read every cached chunk's kept files again and run eggNOG-mapper on nothing (2: the ``CAZy``
 #: column became rows, T395; 3: eggNOG 7's ``S`` is "no COG assigned", T478; before 3 it was in the cache key, whence a
-#: cache written with rows version 2 is re-read, never searched again).
-ROWS_VERSION = "3"
+#: cache written with rows version 2 is re-read, never searched again; 4: AA4 is an ``sm_overlap`` family, T488).
+ROWS_VERSION = "4"
 LEVEL_HINT = "E3"
 DB_NAME = "eggNOG"
 #: Which group is the narrowest: the one whose taxonomic level lies deepest in eggNOG's NCBI taxonomy. eggNOG-mapper's

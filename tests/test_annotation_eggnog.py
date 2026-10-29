@@ -657,9 +657,10 @@ class TestTheRows:
 
     def test_an_aa1_aa3_or_aa7_family_carries_the_sm_overlap_of_p8_and_a_subfamily_name_is_read_at_the_family_level(self):
         seed = {"bitscore": 10.0, "evalue": 1e-5, "qstart": 1, "qend": 9, "pident": 50.0, "qcov": 90.0, "scov": 80.0, "sstart": 1, "send": 9}
-        values = {"seed_ortholog": "1.x", "tax_ceiling": "Fungi", "CAZy": "AA7|Auxiliary Activities 7.,GH5_7|Glycoside Hydrolase Family 5."}
+        values = {"seed_ortholog": "1.x", "tax_ceiling": "Fungi", "CAZy": "AA7|Auxiliary Activities 7.,GH5_7|Glycoside Hydrolase Family 5.,AA4|Auxiliary Activities 4."}
         rows = annotator.protein_rows(eg.Annotation(query="q", values=values, confidence={"CAZy": "high"}), seed, {}, "3.0.0-beta6", "7.0.0")
         by_id = {r["feature_id"]: r for r in rows if r["feature_type"] == "orthology_cazy"}
+        assert by_id["AA4"]["qualifiers"]["sm_overlap"] is True  # T488: AA4 is one of P8's families too
         assert by_id["AA7"]["qualifiers"]["sm_overlap"] is True and by_id["AA7"]["qualifiers"]["sm_overlap_policy"].startswith("P8")
         assert by_id["GH5_7"]["qualifiers"]["family"] == "GH5" and "sm_overlap" not in by_id["GH5_7"]["qualifiers"]
         assert by_id["AA7"]["qualifiers"]["confidence"] == "high"
@@ -726,7 +727,7 @@ class TestTheReadingKey:
     def test_the_reading_is_in_the_reading_key_and_not_in_the_cache_key(self, fixture_run, tmp_path):
         description = EggnogMapper().describe(_context(tmp_path))
         assert description.reading_parameters == annotator.reading_parameters() == {"rows_version": annotator.ROWS_VERSION, "vocabulary_version": vocabulary().version}
-        assert annotator.ROWS_VERSION == "3"
+        assert annotator.ROWS_VERSION == "4"
         assert not set(description.reading_parameters) & set(description.parameters)  # a value is in one of the two
         assert "rows_version" not in description.parameters
 
@@ -734,7 +735,7 @@ class TestTheReadingKey:
         sample, first = annotated
         before, raw = _evidence(sample).read_bytes(), _raw_of(sample)
         assert fixture_run.calls == [13] and sorted(raw) == [f"{next(iter(raw)).split('/')[0]}/{name}" for name in ("emapper.emapper.annotations", "emapper.emapper.dropped", "emapper.emapper.seed_orthologs")]
-        monkeypatch.setattr(annotator, "ROWS_VERSION", "4")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", annotator.ROWS_VERSION + "+")
         report = _run(sample)
         assert fixture_run.calls == [13]  # eggNOG-mapper did not run again
         cache, was = report.metadata["cache"][ANNOTATOR], first.metadata["cache"][ANNOTATOR]
@@ -780,7 +781,7 @@ class TestTheReadingKey:
         raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
         for chunk in raw.iterdir():
             shutil.rmtree(chunk)
-        monkeypatch.setattr(annotator, "ROWS_VERSION", "4")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", annotator.ROWS_VERSION + "+")
         report = _run(sample)
         cache = report.metadata["cache"][ANNOTATOR]
         assert fixture_run.calls == [13, 13] and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
