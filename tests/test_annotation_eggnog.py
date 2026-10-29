@@ -47,7 +47,8 @@ from funsuite_bgc_np.bgc_annotate import (
     run_bgc_annotate,
 )
 from funsuite_bgc_np.bgc_annotate import eggnog as annotator
-from funsuite_bgc_np.bgc_annotate.annotator import AnnotatorContext
+from funsuite_bgc_np.bgc_annotate import ko_evidence as ko_ev
+from funsuite_bgc_np.bgc_annotate.annotator import AnnotatorContext, ProteinInput
 from funsuite_bgc_np.bgc_annotate.eggnog import ANNOTATOR, EggnogMapper, run_eggnog
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
@@ -193,6 +194,21 @@ class TestThePins:
         assert f"diamond={eg.DIAMOND_VERSION}" in deps and "python=3.12.15" in deps
         assert not any(isinstance(d, dict) for d in env["dependencies"])  # no pip section: no funsuite package, no Cython
         assert not any(d.split("=")[0] in ("cython", "mmseqs2", "hmmer", "prodigal") for d in deps)
+
+    def test_the_diamond_that_is_not_the_newest_release_is_a_recorded_exception_with_upstreams_own_source(self):
+        """T487 (row A16): DIAMOND 2.1.24 is upstream's own container pin, not the newest release; the exception is written
+        in the code, the env file, the summary and the spec, and says only what the source shows."""
+        exception = eg.DIAMOND_PIN_EXCEPTION
+        assert exception["diamond_version"] == eg.DIAMOND_VERSION == "2.1.24"
+        assert exception["exception_to"].startswith("the newest release") and "decisions 33 and 37" in exception["exception_to"]
+        assert exception["source"] == f"{eg.EMAPPER_REPO_URL}/blob/{eg.EMAPPER_TAG}/apptainer/eggnog-mapper.def"
+        assert exception["source_detail"] == "%arguments, line 8: DIAMOND_VERSION=2.1.24"
+        assert re.fullmatch(r"[0-9a-f]{64}", exception["source_sha256"]) and exception["read_on"] == "2026-10-29"
+        assert "not repeated" in exception["not_measured"]  # the exception does not claim a later DIAMOND would differ
+        env = (REPO_ROOT / eg.EGGNOG_ENV_FILE).read_text(encoding="utf-8")
+        assert "apptainer/eggnog-mapper.def" in env and "DIAMOND_VERSION=2.1.24" in env
+        spec = (REPO_ROOT / "docs" / "bgc_annotate.md").read_text(encoding="utf-8")
+        assert "exception to the newest-release rule" in spec and exception["source_sha256"][:12] in spec
 
     def test_every_data_file_of_the_default_download_is_pinned_by_size_and_sha256(self):
         assert sorted(eg.DATA_FILES) == sorted(
@@ -450,6 +466,69 @@ class TestSetup:
             assert '    - "eggnog_mapper"' in (REPO_ROOT / config).read_text(encoding="utf-8")
 
 
+class TestTheSeedIdentityDistribution:
+    """:func:`annotator.identity_distribution` and :func:`annotator.seed_identity_summary` on made-up identities whose answers
+    are worked out by hand (the fixture has only identity 1.0)."""
+
+    EDGES = [0.30, 0.50, 0.70, 0.90, 0.99]
+
+    def test_bands_quartiles_and_the_self_hit_share_of_a_known_list(self):
+        values = [0.25, 0.30, 0.49, 0.50, 0.70, 0.89, 0.90, 0.98, 0.99, 1.0]
+        found = annotator.identity_distribution(values, self.EDGES)
+        assert found["bands"] == {"<0.3": 1, "0.3-0.5": 2, "0.5-0.7": 1, "0.7-0.9": 2, "0.9-0.99": 2, ">=0.99": 2}  # an edge is in the band above
+        assert (found["n"], found["no_identity"], found["min"], found["max"]) == (10, 0, 0.25, 1.0)
+        assert (found["q1"], found["median"], found["q3"]) == (0.4925, 0.795, 0.96)  # linear interpolation, as numpy's default
+        assert found["mean"] == round(sum(values) / 10, 6) == 0.7
+        assert found["at_or_above_self_hit"] == 2 and found["self_hit_fraction"] == 0.2
+
+    def test_one_value_none_and_a_missing_identity(self):
+        assert annotator.identity_distribution([0.6], self.EDGES)["median"] == 0.6
+        empty = annotator.identity_distribution([], self.EDGES)
+        assert empty["n"] == 0 and empty["median"] is None and empty["self_hit_fraction"] is None and sum(empty["bands"].values()) == 0
+        mixed = annotator.identity_distribution([None, 0.5, None], self.EDGES)  # no identity is counted apart, never as 0
+        assert (mixed["n"], mixed["no_identity"], mixed["median"], mixed["min"]) == (3, 2, 0.5, 0.5) and sum(mixed["bands"].values()) == 1
+
+    def test_the_labels_follow_the_edges(self):
+        assert annotator.band_labels([0.5, 0.99]) == ["<0.5", "0.5-0.99", ">=0.99"]
+        assert annotator.band_labels(self.EDGES)[0] == "<0.3" and len(annotator.band_labels(self.EDGES)) == len(self.EDGES) + 1
+
+    def test_the_p4_pool_is_the_listed_kos_and_rows_count_once_per_gene_row(self):
+        def row(feature_type: str, feature_id: str, identity: float | None) -> dict[str, Any]:
+            return {"feature_type": feature_type, "feature_id": feature_id, "identity": identity}
+
+        proteins = {
+            "a": ProteinInput("a", "M", ("g1",)),
+            "b": ProteinInput("b", "M", ("g2", "g3")),  # one protein at two loci: two genes, each counted
+            "c": ProteinInput("c", "M", ("g4",)),
+            "d": ProteinInput("d", "M", ("g5",)),
+        }
+        rows = {
+            "a": [row("orthology_og", "og1", 1.0), row("kegg_ko", "K00001", 1.0), row("kegg_ko", "K99999", 1.0)],  # self-hit; one listed KO
+            "b": [row("kegg_ko", "K00001", 0.42)],  # a listed KO at a weak seed, on two genes
+            "c": [row("orthology_og", "og2", 0.8), row("kegg_ko", "K88888", 0.8)],  # a KO that is not listed
+            "d": [row("orthology_og", "og3", None)],  # no KO, no identity recorded
+            "e": [row("kegg_ko", "K00001", 0.9)],  # a protein that is not in the scope is left out
+        }
+        found = annotator.seed_identity_summary(rows, proteins, {"K00001"}, self.EDGES)
+        assert found["p4_kos_listed"] == 1 and found["edges"] == self.EDGES
+        assert found["genes_with_row"]["n"] == 5 and found["genes_with_row"]["no_identity"] == 1
+        assert found["genes_with_kegg_ko"]["n"] == 4 and found["genes_with_kegg_ko"]["median"] == 0.61  # g1 1.0, g2 and g3 0.42, g4 0.8: the middle two are 0.42 and 0.8
+        assert found["kegg_ko_rows"]["n"] == 5  # a: two rows, b: one row on two genes, c: one row
+        assert found["genes_with_p4_kegg_ko"]["n"] == 3 and found["genes_with_p4_kegg_ko"]["min"] == 0.42
+        assert found["genes_with_p4_kegg_ko"]["bands"]["0.3-0.5"] == 2 and found["genes_with_p4_kegg_ko"]["at_or_above_self_hit"] == 1
+        assert found["p4_kegg_ko_rows"]["n"] == 3 and found["p4_kegg_ko_rows"]["median"] == 0.42
+        assert found["p4_kegg_ko_rows"]["self_hit_fraction"] == round(1 / 3, 6)
+
+    def test_summarize_reads_the_listed_kos_from_the_package_unless_given_others(self):
+        proteins = {"a": ProteinInput("a", "M", ("g1",))}
+        listed = sorted(ko_ev.primary_metabolism_kos())[0]
+        rows = {"a": [{"feature_type": "kegg_ko", "feature_id": listed, "identity": 0.6, "qualifiers": {}}]}
+        assert annotator.summarize(rows, proteins, {}, {})["seed_identity"]["genes_with_p4_kegg_ko"]["n"] == 1
+        assert annotator.summarize(rows, proteins, {}, {}, primary_kos=set())["seed_identity"]["genes_with_p4_kegg_ko"]["n"] == 0
+        narrow = annotator.summarize(rows, proteins, {}, {}, edges=[0.5, 0.6])["seed_identity"]
+        assert narrow["self_hit_identity"] == 0.6 and narrow["genes_with_kegg_ko"]["bands"] == {"<0.5": 0, "0.5-0.6": 0, ">=0.6": 1}
+
+
 def test_go_terms_are_read_with_their_alternative_ids(tmp_path):
     obo = tmp_path / "go.obo"
     obo.write_text(
@@ -687,6 +766,44 @@ class TestTheRows:
         assert summary["narrowest_group_level"]["4751 Fungi"] == 7
         assert summary["eggnog_mapper"]["version"] == "3.0.0-beta6" and summary["eggnog_mapper"]["options"] == TOOL_DEFAULTS["eggnog_mapper"]
         assert set(summary["columns_not_rows"]) == {"PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
+
+    def test_the_summary_says_the_seed_identity_beside_the_ko_and_p4_statistics(self, annotated):
+        """T487 (rows A21 and A16): every KEGG-ortholog statistic of the summary has the seed identity beside it. The fixture is
+        eggNOG-mapper's real output for twelve Af293 proteins, every one of them an eggNOG seed itself (identity 1.0): the
+        best case the card names, and the distribution says so instead of leaving the counts to look like transfers."""
+        _sample, report = annotated
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]
+        seed = summary["seed_identity"]
+        assert seed["method"] == "funsuite-heuristic:seed-identity-distribution" and "pident" in seed["basis"]
+        assert seed["edges"] == TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"] and seed["self_hit_identity"] == 0.99
+        assert seed["p4_kos_listed"] == len(ko_ev.primary_metabolism_kos()) == 2900
+        # beside genes_with / rows_by_feature_type: the same counts, with the identity of each
+        assert seed["genes_with_row"]["n"] == summary["genes_with_row"] == 11
+        assert seed["genes_with_kegg_ko"]["n"] == summary["genes_with"]["kegg_ko"] == 11
+        assert seed["kegg_ko_rows"]["n"] == summary["rows_by_feature_type"]["kegg_ko"] == 17
+        for name in ("genes_with_row", "genes_with_kegg_ko", "kegg_ko_rows"):
+            found = seed[name]
+            assert (found["min"], found["median"], found["max"]) == (1.0, 1.0, 1.0) and found["no_identity"] == 0
+            assert found["at_or_above_self_hit"] == found["n"] and found["self_hit_fraction"] == 1.0
+            assert found["bands"][">=0.99"] == found["n"] and sum(found["bands"].values()) == found["n"]
+        # none of the twelve proteins has a KEGG ortholog of P4's list: the P4 pool is empty and says so (not 0.0 or 1.0)
+        for name in ("genes_with_p4_kegg_ko", "p4_kegg_ko_rows"):
+            assert seed[name]["n"] == 0 and seed[name]["median"] is None and seed[name]["self_hit_fraction"] is None
+        assert "metadata.reconciliation.ko_evidence" in seed["note"]
+        # the DIAMOND exception is in the same summary as the DIAMOND version
+        block = summary["eggnog_mapper"]
+        assert block["diamond_version"] == "2.1.24" and block["diamond_pin"] == eg.DIAMOND_PIN_EXCEPTION
+
+    def test_the_seed_identity_is_made_from_the_rows_and_changes_neither_the_cache_nor_the_reading_key(self, annotated, fixture_run):
+        """The distribution is a summary only: no new run of eggNOG-mapper, no new reading of its files, the same evidence table."""
+        sample, _ = annotated
+        table = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+        before = table.read_bytes()
+        assert annotator.ROWS_VERSION == "4" and fixture_run.calls == [13]
+        report = _run(sample, cpus=1)
+        assert fixture_run.calls == [13] and table.read_bytes() == before
+        assert report.metadata["cache"][ANNOTATOR]["chunks_reused"] == 1
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["seed_identity"]["genes_with_kegg_ko"]["n"] == 11
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated, fixture_run):
         sample, _ = annotated

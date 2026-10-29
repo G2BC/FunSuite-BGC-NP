@@ -1,6 +1,6 @@
 # T484 · Transcription-factor and fused-gene-model review flags (no level change)
 
-**Status:** done (branch t484-tf-fused-gene-model-review-flags, this commit; the four review flags built and tested; Af293 A/B on the cached tree: 0 of 1,066 genes changed role, level, class or any field but the flags; the web gates and the browser render are in the Outcome; the switch of B24 left at True for the PI)
+**Status:** done (branch t484-tf-fused-gene-model-review-flags, this commit; the four review flags built and tested; Af293 A/B on the cached tree: 0 of 1,066 genes changed role, level, class or any field but the flags; the web gates and the browser render are in the Outcome; the switch of B24 left at True, which the user decided to keep on 2026-10-29, board decision 61, card T523)
 
 **Feature:** BGC Annotate · `transcription_factors` (T276), reconciliation flags · annotation pack 2026-10-28, lane Families, position 1
 
@@ -130,3 +130,9 @@ same tree changes no gene (no BGC gene matches a DNA-binding homologous-superfam
 - "Non-overlapping" is strict (one shared residue overlaps); a tolerance for boundary overlaps of neighbouring domains is T282's to
   calibrate and was not measured.
 - The *R. edulis* architectures are tested as synthetic proteins; no *R. edulis* data was used (decision 58 U7: D6 not done).
+
+**Decided (the user, 2026-10-29; board decision 61; applied by card T523).** B24's switch `tf_superfamily_only_counts_as_dbd` stays **true**
+(option A, the user's own choice against the orchestrator's recommendation): a DNA-binding family of InterPro homologous superfamilies counts
+as a DNA-binding domain by itself. It is no longer "the PI's undecided switch"; no behaviour changed, and the constant remains for a later
+decision. The texts that said "the PI decides" (`TOOL_DEFAULTS`, `tf.py`, spec §15 item 12, the data dictionary, README, `config/README.md`,
+CLAUDE.md) now say it was decided.

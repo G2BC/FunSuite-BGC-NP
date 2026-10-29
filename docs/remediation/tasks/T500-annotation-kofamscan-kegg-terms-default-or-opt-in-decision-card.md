@@ -1,6 +1,6 @@
 # T500 · Annotation: the KOfam files are KEGG data, a default download or an opt-in (decision card)
 
-**Status:** todo (decision needed: the KOfam profiles and `ko_list` are KEGG data that commercial users need KEGG's authorization to use; T492 built the download as a default of `funsuite setup`, the user decides whether it stays one)
+**Status:** decided (option A, by the user on 2026-10-29, board decision 61, applied by card T523: the KOfam profiles and `ko_list` stay a default download of `funsuite setup` with the KEGG notice printed before it; `NOTICE`, `docs/third_party_licenses.md` and spec §27.6 say so; the AGPL-3.0 public-release review of decision 13 stays open; no code changed)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -50,3 +50,15 @@ rows on 369 genes (326 distinct KOs), 59,588 `kegg_ko_candidate` rows (the suppo
 ## Task
 
 Record the answer in a `## Decided` section here; for B or C, make the change described above (a new card for the code).
+
+## Decided
+
+**Option A, by the user on 2026-10-29 (board decision 61), recorded by card T523.** The KOfam profile HMMs and `ko_list` stay a **default
+download** of `funsuite setup --tools kofamscan`, with the commercial-use notice printed before it (the two sentences of KEGG's terms the
+table above quotes). Options B and C (an opt-in from the user's own copy, the pattern of SignalP 6 and DeepLoc 2.1, decision 40; and
+`kofamscan` leaving the default annotators) are not taken, so no code changes: the annotator, the setup tool, the pre-flight and the
+launcher stay as T492 built them, and `kofamscan` stays a default annotator (the KO corroboration of T493 keeps its KofamScan evidence).
+A commercial user who runs `funsuite setup` is told and is responsible for KEGG's authorization; FunSuite never redistributes the files.
+What stays open is decision 13's review of the licences before a public release, which still lists the KOfam files (`NOTICE`,
+`docs/third_party_licenses.md` §3.4). Written into: `NOTICE`, `docs/third_party_licenses.md`, `docs/bgc_annotate.md` §9 and §27.6, `README.md`
+and `CLAUDE.md`, which said "flagged for card T500".

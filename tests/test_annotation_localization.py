@@ -60,6 +60,8 @@ from funsuite_bgc_np.bgc_annotate.localization import (
     Localization,
     er_retention_rows,
     peroxisomal_signal_rows,
+    topology_failures,
+    topology_notes,
 )
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
@@ -684,6 +686,23 @@ class TestTheTopologyCheckRows:
         assert q["sequence_length"] == len(_proteins()["AFUA_6G03480"]) and q["sequence_md5"] == interproscan.sequence_md5(_proteins()["AFUA_6G03480"])
         assert _summary(_run(_tree(tmp_path / "again"), fake=_fake(topology_drop=["AFUA_6G03480"])))["topology_check"]["genes"] == ["AFUA_6G03480"]
 
+    def test_reconciliation_reads_the_row_so_the_gene_has_no_count_and_a_flag_and_the_others_keep_theirs(self, tmp_path):
+        """T501, end to end: the run of the annotator, the evidence table and reconciliation's summaries of the genes."""
+        report = _run(_tree(tmp_path), fake=_fake(topology_drop=["AFUA_6G03480"]))
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        gene = genes["AFUA_6G03480"]
+        assert gene.tm_count is None and gene.flag_names == {"tm_topology_not_assessed"} and "localization" in gene.tools_run
+        (flag,) = gene.flags
+        assert flag.reason.endswith("so its transmembrane segments are not assessed (P7)") and "DeepTMHMM2 wrote no prediction for it" in flag.reason
+        assert len(flag.evidence_ids) == 1 and flag.evidence_ids[0] in gene.evidence_ids
+        assert all(other.tm_count is not None and "tm_topology_not_assessed" not in other.flag_names for tag, other in genes.items() if tag != "AFUA_6G03480")
+        # a full-length run: every gene has a count and none is flagged
+        full = {gene.locus_tag: gene for gene in _run(_tree(tmp_path / "full")).genes}
+        assert all(gene.tm_count is not None and not gene.flags for gene in full.values())
+        assert {tag: gene.tm_count for tag, gene in full.items() if tag != "AFUA_6G03480"} == {
+            tag: gene.tm_count for tag, gene in genes.items() if tag != "AFUA_6G03480"
+        }
+
     def test_a_run_before_the_check_or_a_full_length_run_has_no_row(self, tmp_path):
         assert not [r for r in _table(_run_to(tmp_path / "full")) if r["feature_type"] == "tm_topology_check"]
         record = _record()
@@ -692,6 +711,62 @@ class TestTheTopologyCheckRows:
         sample = _tree(tmp_path / "old")
         _run(sample, fake=_fake(record=record, topology=False))
         assert not [r for r in _table(sample) if r["feature_type"] == "tm_topology_check"]
+
+
+class TestEveryProteinTheCheckNamesHasARow:
+    """T501: the run's record lists 200 proteins with their genes, and the others apart (``not_full_length_rest``); every one is a row."""
+
+    def _record(self, tmp_path, count: int):
+        from funsuite_bgc_np.bgc_annotate import interproscan_ingest as ingest
+        from funsuite_bgc_np.interproscan import DEEPTMHMM2_PREDICTIONS, sequence_md5
+
+        directory = tmp_path / "c1"
+        directory.mkdir()
+        sequences = {f"K{index}": "M" * (30 + index) for index in range(count)}
+        # DeepTMHMM2 wrote a truncated prediction for every protein but the first two
+        predictions = [
+            {"id": sequence_md5(sequence), "segments": [["inside", 1, 12]]}
+            for index, sequence in enumerate(sequences.values())
+            if index >= 2
+        ] + [{"id": sequence_md5(sequence), "segments": [["inside", 1, len(sequence)]]} for sequence in list(sequences.values())[:2]]
+        (directory / DEEPTMHMM2_PREDICTIONS).write_text(json.dumps(predictions), encoding="utf-8")
+        scope = {key: SimpleNamespace(locus_tags=[f"G_{key}"]) for key in sequences}
+        seen = {key: (sequence_md5(sequence), len(sequence)) for key, sequence in sequences.items()}
+        entry = {"ran": True, "checked": True, "predictions": DEEPTMHMM2_PREDICTIONS}
+        record = {"members": {"run": ["DeepTMHMM2"]}, "results": {"deeptmhmm2": entry}}
+        return ingest._assembled_topology([directory], [record], dict.fromkeys(sequences, "c1"), seen, scope), sequences
+
+    def test_a_check_that_fails_more_proteins_than_the_record_lists_keeps_the_others_apart(self, tmp_path):
+        from funsuite_bgc_np.interproscan import sequence_md5
+
+        check, sequences = self._record(tmp_path, 207)
+        assert (check["status"], check["not_full_length_total"], check["full_length"]) == ("not_full_length", 205, 2)
+        assert len(check["not_full_length"]) == 200 and len(check["not_full_length_rest"]) == 5
+        assert set(check["not_full_length"][0]) == {"md5", "length", "genes", "problem"} and set(check["not_full_length_rest"][0]) == {"md5", "length", "problem"}
+        # longest first, the rest after the 200
+        lengths = [item["length"] for item in [*check["not_full_length"], *check["not_full_length_rest"]]]
+        assert lengths == sorted(lengths, reverse=True) and len(lengths) == 205
+        named, total = topology_failures({"results": {"deeptmhmm2": check}})
+        assert total == 205 and len(named) == 205 and sequence_md5(sequences["K206"]) in named and sequence_md5(sequences["K0"]) not in named
+        assert named[sequence_md5(sequences["K206"])]["problem"] == "its segments cover 12 of 236 residues"
+        # nothing is left unnamed, so the note does not say that something is
+        notes = topology_notes(check)
+        assert len(notes) == 1 and notes[0].startswith("DeepTMHMM2 gave no full-length topology for 205 protein(s) of the scope")
+        assert "names" not in notes[0]
+
+    def test_a_record_made_before_the_card_names_200_at_most_and_the_note_says_so(self, tmp_path):
+        check, _ = self._record(tmp_path, 207)
+        old = {key: value for key, value in check.items() if key != "not_full_length_rest"}
+        named, total = topology_failures({"results": {"deeptmhmm2": old}})
+        assert total == 205 and len(named) == 200
+        first, second = topology_notes(old)
+        assert second.startswith("the run's record names 200 of the 205 proteins DeepTMHMM2 gave no full-length topology")
+
+    def test_the_note_states_what_the_card_does(self, tmp_path):
+        check, _ = self._record(tmp_path, 4)
+        (note,) = topology_notes(check)
+        assert "not assessed (null, or Phobius's where Phobius ran)" in note and "tm_topology_not_assessed" in note and "card T501" in note
+        assert "still counts it as none" not in note
 
 
 def _run_to(root: Path) -> Path:

@@ -106,6 +106,7 @@ from ..step_reports import (
 )
 from . import ko_evidence as ko_ev
 from .export import EXPORTS_DIR_NAME, write_annotation_exports
+from .mibig_entry_similarity import below_floor_by_bgc
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
 from .reconcile import load_resources as load_reconcile_resources
@@ -1283,7 +1284,8 @@ def run_bgc_annotate(
                 _remove(stale)
 
     done = any(run.status == "done" for run in runs)
-    reconciled = _reconcile(scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say)
+    below_floor = below_floor_by_bgc(summaries.get("reference_homology", {}).get("mibig_entry_similarity"))
+    reconciled = _reconcile(scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say, below_floor)
     runs.append(reconciled.run)
     if reconciled.warning:
         warnings.append(AnnotationWarning(annotator=RECONCILE_ANNOTATOR, message=reconciled.warning))
@@ -1402,6 +1404,7 @@ def _reconcile(
     bgc_rows: Mapping[str, Sequence[AnnotationEvidence]],
     bgc_searchers: set[str],
     say: Callable[[str], None],
+    mibig_below_floor: Mapping[str, int] | None = None,
 ) -> _Reconciled:
     """Run reconciliation (spec §6, T279) on the rows of the annotators that finished and record its tool run
     (``annotation_reconcile``, ``tool`` ``funsuite``, the package's version, the three resources as its databases;
@@ -1433,6 +1436,7 @@ def _reconcile(
             bgc_searchers=bgc_searchers,
             res=resources_,
             nomenclature=_ec_names(runs, say),
+            mibig_below_floor=mibig_below_floor,
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

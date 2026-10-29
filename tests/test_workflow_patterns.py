@@ -524,6 +524,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "dbcan.yaml": set(),  # helper env of run_dbcan 5.2.9, which runs as its own process (T272)
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
+    "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -595,6 +596,7 @@ HELPER_ENVS = {
     "dbcan.yaml",
     "mmseqs2.yaml",
     "hitec.yaml",
+    "hitec_macos.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

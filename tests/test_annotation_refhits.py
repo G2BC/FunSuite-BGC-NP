@@ -482,6 +482,19 @@ class TestTheBuild:
         assert "mite.dmnd is missing" in error and "funsuite setup --tools refhits" in error
         assert "FUNSUITE_REFHITS_DIR names this directory" in error
 
+    def test_setup_builds_the_databases_again_when_only_the_diamond_differs(self, built, monkeypatch):
+        """T487 (row A17): an installation complete for every pin is kept (setup downloads and builds nothing), but one whose
+        manifest records another DIAMOND than the runtime's is not ready, so ``funsuite setup --tools refhits`` builds it again."""
+        root, manifest = built
+        rebuilt: list[Path] = []
+        monkeypatch.setattr(refdb, "build_databases", lambda path, reporter=None: rebuilt.append(path) or manifest)
+        assert refdb.check_refhits_health()["ready"] and refdb.bootstrap_refhits() == root and rebuilt == []
+        monkeypatch.setattr(refdb, "diamond_version", lambda limit: "2.2.9")
+        health = refdb.check_refhits_health()
+        assert not health["ready"] and health["diamond_version"] == "2.2.9" and health["diamond_version_at_build"] == "2.2.8"
+        assert "built with DIAMOND 2.2.8" in health["errors"][0] and "is 2.2.9" in health["errors"][0]
+        assert refdb.bootstrap_refhits() == root and rebuilt == [root]
+
     def test_an_installation_of_other_pins_or_another_leakage_list_is_refused(self, built, monkeypatch):
         root, manifest = built
         original = refdb.SOURCES

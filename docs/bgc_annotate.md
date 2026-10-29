@@ -159,7 +159,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
    `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, since T352, the rows behind a BGC's
    genes' summaries from `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`, §8.M): the lines of the gene tables
-   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` name, read line by line and validated as §3.1 declares, never a
+   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` and `predicted_product_evidence_ids` (T509) name, read line by line and validated as §3.1 declares, never a
    table whole. It reads a file only when it resolves inside the sample's results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
@@ -359,7 +359,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
-| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
+| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10): reconciliation leaves the gene's `tm_count` null (Phobius's where Phobius ran) and sets the flag `tm_topology_not_assessed` (T501, vocabulary 1.13.0); listed in `never_informs_level` |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
@@ -450,8 +450,10 @@ reading departs from the decided wording; card T335 asks the user to confirm it 
 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
 (P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
-`tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484) and
-`possible_fused_gene_model` (§6.1 rule 3, T484); the last four are review flags that change no role, level or class. A
+`tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484),
+`possible_fused_gene_model` (§6.1 rule 3, T484) and `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
+full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed); the four of T484 are review
+flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -579,7 +581,9 @@ ingested at all since T370).
   (`annotation_policies.yaml` P4 `class_role_kept: true`; `false` is T346's rule).
   *Only a supported KO moves a role (card T493, board decisions 58 and 59, comparison row A09; policies 1.12.0).* eggNOG-mapper
   transfers its KEGG orthologs with no score of their own: of the 101 listed-KO rows on the flagged genes of the Af293 tree
-  40 had eggNOG confidence `low` and 5 of the 29 `housekeeping_likely` genes of its tree rested on one. P4 now asks of every
+  40 had eggNOG confidence `low` and 5 of the 29 `housekeeping_likely` genes of its tree rested on one (the seed identity beside this
+  count, T487: P4's pool, the 105 Af293 genes with a KEGG ortholog of its list, has a median seed identity of 1.0 and 91 of them, 86.7 %,
+  are at 0.99 or above, because most of Af293's proteins are eggNOG seeds themselves; the count is a best case, §18 item 6 and 9). P4 now asks of every
   listed KO what the specificity flags of §18 ask of every pathway-specific one: that a KofamScan row of the same KO on the same
   protein supports it (S1, §27.9: an assigned `kegg_ko` row, or a `kegg_ko_candidate` whose score is at least
   `ko_support_min_score_ratio`, 0.5, of the KO's threshold). `P4.require_ko_support: true`. A KO that is not supported (a KO
@@ -636,7 +640,7 @@ ingested at all since T370).
 - **P7 Transporter consistency.** The TC subfamily, the TM count (T275) and the ABC domain order must agree; a mismatch is a
   conflict. *As built (T279, T342):* a TC subfamily or family row of a membrane transport class on a protein with no
   transmembrane segment (DeepTMHMM2's helices and beta strands, Phobius's when DeepTMHMM2 did not run; no check when
-  neither ran) is a P7 conflict, and a class that such rows alone name is not the protein's, so **a TCDB family counts as
+  neither ran, or since T501 when neither assessed this protein, below) is a P7 conflict, and a class that such rows alone name is not the protein's, so **a TCDB family counts as
   transport only with a membrane segment** (decision 42, card T342's option A: the switch
   `TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]` is `true`; `false` checks subfamily rows only and takes no
   class away, as T279 built it). The membrane transport classes are every TCDB class the class map counts as transport
@@ -653,6 +657,17 @@ ingested at all since T370).
   (`role_giving_max_level` is E3), so a gene whose transport call rests on TCDB alone is `unknown_conserved` with the class named; a gene
   another class makes a transporter (an MFS_1 domain) keeps its role and carries the flag. The summary says "TC family 2.A.57 counts at
   most E4: no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)."
+  *The TM source is the protein's own (T501, decision 58).* DeepTMHMM2 writes a record only for the proteins it calls membrane
+  proteins, so a protein it gave no full-length topology (T482's check; a `tm_topology_check` row of `localization`) would read as
+  a protein with no transmembrane segment. For such a protein DeepTMHMM2 is skipped as the TM source (`tm_count_sources`,
+  `not_assessed_feature_type`) and the next source counts, Phobius when its tool run is done: its `GeneAnnotation.tm_count` is that
+  source's count (the summary says so) or, when none answers, **`null` (not assessed), never `0`**, and the gene carries the flag
+  **`tm_topology_not_assessed`** (reason: DeepTMHMM2's problem; the check row is the evidence). The mismatch above cannot be made of it
+  (`tm_count == 0` is false), and its TC family rows of a membrane class are capped at E4 and flagged `tm_unchecked` exactly like a
+  run with no TM source (the reason then says "DeepTMHMM2 gave the protein no full-length topology and no other transmembrane
+  source answered", not that no source ran), unless a segment of its partial prediction exists: that is a membrane segment, so
+  the family is consistent and not capped (the segments are a lower bound, never the count). The classical-secretion class (§14.10) reads the same source. A protein the check does
+  not name, and every protein of a run whose proteins all have a full-length topology, is unchanged.
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -1029,11 +1044,11 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM, icsbgc and FunBGCeX name | T269, T327 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3; FunBGCeX's core calls: its own fungal core-enzyme profiles and domain rules, E3, a `RiPP PP` precursor (a signal-peptide model and a repeat search) E4 (§13) | as `docs/third_party_licenses.md` records |
-| DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
+| DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`; the pre-flight of `refhits`, `merops`, `tcdb` and `tf_known_regulators` requires the runtime's version to equal the one that built their databases, T487, §17 item 2; the exact env pin `diamond==2.2.8` is owed to T450. eggNOG-mapper's own DIAMOND is 2.1.24, the one exception to the newest-release rule: §18 item 2) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
-| KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review and for card T500 (default download or opt-in from the user's own copy, §27.6) |
+| KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review; the user decided (decision 61, card T500, option A) that it stays a default download with the notice, §27.6 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA4/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25, query coverage ≥ 0.60 and, since T485, target coverage ≥ 0.40; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
@@ -1532,10 +1547,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      The result is `results.deeptmhmm2` of the run's record, with the longest protein and its verdict; the assembled run
      of the scope judges the scope's proteins from each chunk's kept file (`status` `full_length`, `not_full_length`,
      `partly_checked`, `not_recorded` for a chunk made before the card, `not_run`). A protein with no full-length topology
-     is named (with its genes) in the summary of `localization` and in a note of the report, and the run goes on. **Not done:
-     setting the gene's `tm_count` to "not assessed" with a flag** (reconciliation reads a protein with no DeepTMHMM2 row as
-     having no transmembrane segment): it needs a feature type for the check and a flag in the vocabulary, which reaches the
-     models, the web types, reconciliation's P7 and its policy version, so it is card T501.
+     is named (with its genes) in the summary of `localization` and in a note of the report, and the run goes on. The run's
+     record names every such protein (`not_full_length`, the first 200 with their genes, and `not_full_length_rest`, the others:
+     `md5`, `length`, `problem`), and card T501 made the gene's `tm_count` "not assessed" with a flag (§14, item 10, and §6.2 P7).
    - *SignalP mode (C02).* The model mode is `TOOL_DEFAULTS["bgc_annotate"]["signalp6_mode"]` (`fast`, the distilled model;
      `slow-sequential`, the full model run sequentially, needs `ensemble_model_signalp6.pt` in the licensed copy; `slow`
      is not offered, more than 14 GB of RAM). `funsuite setup` writes it into `licensed.conf`, the pre-flight compares that file
@@ -1883,8 +1897,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    with no full-length topology, or a check that could not be made in a run of this card, are a note of the report
    (`bgc_annotate_warnings`); a run made before the card is `not_recorded` and warns nothing. The rows are DeepTMHMM2's own
    matches, unchanged, plus (T481, item 10) one `tm_topology_check` row for each protein the check names, which the
-   secretion class reads as "not assessed"; `tm_count` is still reconciliation's count of DeepTMHMM2's rows: the proteins
-   the check names read as having no transmembrane segment there until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
+   secretion class and `tm_count` read as "not assessed" (T501, §6.2 P7). On Af293's cached tree (cloned;
    1,065 proteins, 998 with InterProScan rows) the annotator re-reads its caches in 37 s with no InterProScan, `smips.pl` or DeepLoc
    run, the evidence tables and the cache directories byte-identical to the base's.
 
@@ -1914,9 +1927,14 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       with the run's rows: they are in the protein's digest (item 4) and in no cache key, so a tree annotated before the card gets
       them by annotating again only the proteins that have one, DeepLoc included.
     - *A topology DeepTMHMM2 did not give (T482's check, `tm_topology_check`).* One row (`funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY`,
-      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2.not_full_length` names (at
-      most 200; a longer list is a note and card T501 reads the rest from the kept predictions). It is not a prediction: it says the
-      protein's transmembrane segments are not assessed.
+      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2` names, however many
+      (`not_full_length` holds the first 200 with their genes and, since T501, `not_full_length_rest` the others, found by
+      checking every chunk's kept `deeptmhmm2_predictions.json` with the same checker; a record made before T501 names 200 at
+      most, and a longer list is a note). It is not a prediction: it says the protein's transmembrane segments are not assessed.
+      Reconciliation reads it per protein (T501): DeepTMHMM2 is skipped as the TM source of a protein that has the row, so its
+      `tm_count` is Phobius's where Phobius ran and `null` (not assessed, never `0`) otherwise, the gene carries the flag
+      `tm_topology_not_assessed` with the row as evidence, P7 makes no "no transmembrane segment" mismatch of it, and its TC
+      family rows of a membrane class are capped like those of a run with no TM source (§6.2 P7).
     - *GPI proxy (C06), `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`.* No GPI predictor is available (NetGPI is a web
       service only). The proxy is a SignalP Sec/SPI signal peptide and DeepLoc's membrane type "Lipid anchor". In the *R. edulis*
       comparison the DeepLoc half matched NetGPI with sensitivity 0.90 and PPV 0.93 on 896 SignalP-positive proteins, under the
@@ -1963,14 +1981,52 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       |---|---|
       | `classical` | a SignalP Sec/SPI signal peptide, no `TM_HELIX` of the TM source (the one `tm_count` uses) starting after the signal peptide's end, no ER-retention `[HKR]DEL`, no GPI proxy, and each of these assessed |
       | `sp_retained` | a signal peptide and a reason: `tm_helix_after_signal_peptide`, `er_retention_signal`, `gpi_anchor_proxy` (the proxy usable and positive) |
-      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
+      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row and no other TM source answering the protein, T501) or `no_tm_source_run` |
       | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
       | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
-      | `not_secreted` | neither |
+      | `not_secreted` | no SignalP signal peptide and no DeepLoc Extracellular call |
 
       A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
       named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
       reasons, the calibration read and one sentence per case of the proxy's use.
+    - *The web's words (T505, `web/src/utils/annotationRecord.ts`, checked against this section by `annotationRecord.test.mjs`).* The
+      BGC page's gene table (a Secretion column, drawn when some gene of the cluster has a class), evidence drawer and gene panel (the
+      Genes tab) say each class and reason as below, with the class's meaning from the table above, and never as a finding for a value that is
+      not there: a gene SignalP did not run on says the state the run recorded for SignalP (`Not requested`, `Failed`), and a report written
+      before vocabulary 1.9.0 says `Not recorded`. The server dumps such a report through the current model, so its genes carry the keys as
+      null and a gene SignalP did not run on cannot be told from one the report predates by the gene alone: the page tells them by the
+      vocabulary version, the last part of the report's `reconciliation_version`. The localization cell says the top label and, when more than
+      one label was called, the set (`Called: Cytoplasm; Nucleus`); a call under `localization_partial_min_fraction` of the sequence says
+      `From N% of the sequence` in words (N as the template summary rounds it: Python's `.0f`, an exact half to the even number), and the drawer
+      and the panel say `Read by DeepLoc: N% of the sequence` for every call. A call whose labels all do not apply to a fungus says the
+      recorded `none applicable (Plastid only)` and that no top label or set is recorded. The proxy's calibration, minimum PPV and the run's
+      own sentences on its use are read from the dataset's `metadata.reconciliation.secretion`, which the server's merge copies from the report
+      (data dictionary §8.O); where the dataset has none the page says so.
+
+      | Class | The page's words |
+      |---|---|
+      | `classical` | Classical secretion |
+      | `sp_retained` | Signal peptide retained |
+      | `topology_not_assessed` | Topology not assessed |
+      | `gpi_not_assessed` | GPI anchor not assessed |
+      | `deeploc_extracellular_only` | DeepLoc Extracellular only |
+      | `not_secreted` | Not secreted |
+
+      | Reason | The page's sentence |
+      |---|---|
+      | `tm_helix_after_signal_peptide` | a transmembrane helix starts after the signal peptide |
+      | `er_retention_signal` | the protein ends in an ER-retention signal, [HKR]DEL |
+      | `gpi_anchor_proxy` | the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor |
+      | `no_tm_source_run` | no transmembrane source ran (DeepTMHMM2 or Phobius), so helices after the signal peptide are not assessed |
+      | `deeptmhmm2_no_full_length_topology` | DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed |
+      | `deeploc_not_run` | DeepLoc did not run, so the GPI proxy was not read |
+      | `gpi_proxy_not_used` | the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum) |
+
+      `gpi_proxy_not_used` is three cases in one word. Where the run records exactly one case of the proxy not being used
+      (`metadata.reconciliation.secretion.gpi_proxy.genes_by_usability`, a `not used: <why>` sentence), the page words the reason with that
+      sentence, unchanged (`the GPI proxy is not used: the proxy was never measured against a reference set (no calibration record)`);
+      with none or several it keeps the generic sentence above, and the run's own sentences are listed under the proxy's reading.
+
     - *Peroxisome concordance (C08).* The annotator's summary gives, by locus tag, the genes with a PTS1 or PTS2 rule row only,
       with a DeepLoc `Peroxisome` call only, and with both (`peroxisomal_signals.concordance`; `null` for the DeepLoc side without
       DeepLoc).
@@ -2039,7 +2095,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
    with the DIAMOND of `funsuite-mibig-blast` (`FUNSUITE_MIBIG_BLAST_ENV`) in `third_party/tf_known_regulators`
    (`FUNSUITE_TF_KNOWN_REGULATORS_DIR`), whose manifest names the list's sha256. The pre-flight (`tf_known_regulators`,
-   `required_tools` of the annotator) verifies DIAMOND and that installation (the manifest, the files it records, the
+   `required_tools` of the annotator) verifies DIAMOND, that its version is the one the manifest records (T487, §17 item 2) and that installation (the manifest, the files it records, the
    pinned sequence keys); nothing is downloaded or built at run time. The search is `diamond blastp --very-sensitive
    --evalue 0.001 --max-target-seqs 0` (DIAMOND's wiki: the very-sensitive mode covers identities under 40 %, and
    `-k 0` reports every target, measured: 69 targets a query against a database holding each regulator three times),
@@ -2150,7 +2206,9 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     a protein with such a family) is true when every one of them is the Zn(2)Cys(6) domain (IPR001138, PF00172). The list's
     `entry_type` is now read (`TfListEntry.entry_type`). **The switch** `tf_superfamily_only_counts_as_dbd`
     (`TOOL_DEFAULTS["bgc_annotate"]`, **True**: today's behaviour, decision 42 kept all fourteen homologous superfamilies as
-    they are; **the PI decides**, so this card does not): with False, a DNA-binding family whose DNA-binding list entries are all
+    they are; **decided by the user on 2026-10-29, board decision 61 (card T523), option A, against the orchestrator's recommendation:
+    it stays true**, a DNA-binding family of homologous superfamilies counts by itself; nothing changes, and the switch remains for a
+    later decision): with False, a DNA-binding family whose DNA-binding list entries are all
     homologous superfamilies (IPR008917, IPR008967, IPR010919, IPR016032 and IPR025659 are the five that carry the role `dbd`)
     counts only beside another DNA-binding family that counts (two superfamilies count beside each other; a fungal-specific domain
     is such a family by the list's role); on its own it is held back to a conditional family: its row is E4 with `held_back`, the
@@ -2424,8 +2482,17 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    (`SetupStep.requires`): the fungal MIBiG scope is resolved with the pinned NCBI Taxonomy, installed first. The pre-flight (`refhits`, the
    annotator's `required_tools`; `required_tools_for_step("bgc_annotate")` lists `refhits` alone, never `taxdump`) verifies DIAMOND and that the
    manifest names this builder, these pins, the package's leakage list, the sha256 of the committed MIBiG content manifest and the sha256 of
-   the taxonomy archive the fungal entries were chosen with, and that every file has the recorded size; nothing runs and the taxonomy index
-   is not read.
+   the taxonomy archive the fungal entries were chosen with, and that every file has the recorded size; nothing is built and the taxonomy index
+   is not read. **The DIAMOND that searches is the DIAMOND that built the databases** (T487, annotation pack of 2026-10-28, comparison row A17):
+   the pre-flight runs `diamond version` in `funsuite-mibig-blast` and compares it with the manifest's `diamond_version`, and any difference (or a
+   manifest that records none) fails it, naming both versions and `funsuite setup --tools refhits`, which finds the installation not ready and
+   builds the databases again with the DIAMOND now installed (`diamond_build_problem` of `mibig_blast.py`; `check_refhits_health` reports
+   `diamond_version` and `diamond_version_at_build`). The runner's cache key already held the runtime version; until T487 two installs could
+   still search the same references with different releases. The same check guards the other DIAMOND databases of the same env, which record the
+   same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file still says `diamond>=2.1.21` (`workflow/envs/mibig_blast.yaml`;
+   the host here has 2.2.8): the exact pin `diamond==2.2.8` is **owed to T450** with the other env-file changes, because a comment-only edit of that file
+   renames Snakemake's env on every host; once it is made, a host whose env was built with another DIAMOND fails this check until `funsuite setup`
+   rebuilds its four databases (about 112 MB downloaded for `refhits`).
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
@@ -2657,7 +2724,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     MIBiG 4.0 (decision 56), which has no gliotoxin (BGC0000361 is retired there); item 12's database holds BGC0003307. Grouping a
     BGC's `ref_hit` rows of the `mibig` database by entry gives a BGC-level similarity with **no new search**: the *R. edulis* method
     (§19), DIAMOND hits, a one-to-one bipartite matching, then the label rule. `reference_homology` writes one
-    `mibig_entry_similarity` BGC row per BGC and entry with at least one pair (`Annotator.derives_bgc_rows`: made again from the
+    `mibig_entry_similarity` BGC row per BGC and entry whose matching pairs at least `mibig_entry_min_matched_genes` (2, T523, the
+    floor below) genes of the BGC (`Annotator.derives_bgc_rows`: made again from the
     annotator's own gene rows on every run, the cache included, never cached, so never older than the rows they come from; benchmark
     mode makes none; the cache key and `describe()` are unchanged, so no protein is searched again).
     - **A pair** is a `ref_hit` row of the `mibig` database on a gene of the BGC with identity of at least
@@ -2689,9 +2757,38 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
       method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
       Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
-    - **Size.** A row is written for every entry with a pair, as the card says: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of
-      them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB) and the report's `context_rows`
-      (13.3 to 19.7 MB with them), not in the dataset the web loads, and the server gives one BGC's at a time (T350).
+    - **The floor on matched genes (T523, board decision 61, the user's answer of 2026-10-29 on T480, option B).** T480 wrote a row for
+      every entry with a pair: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of them one matched gene, and the report grew by
+      6.4 MB for them (13.3 to 19.7 MB). A row is now kept only when the maximum one-to-one matching pairs at least
+      `mibig_entry_min_matched_genes` (`TOOL_DEFAULTS["bgc_annotate"]`, **2**, a plain constant: no option, no config key) genes of
+      the BGC with genes of the entry. The test is on the matching, not the hits: one gene that hits three reference genes is three
+      hits and one matched gene. A row of one matched gene could never be eligible, because T479's rule needs a reference of at
+      least `mibig_label_min_ref_genes` (3) genes with at least `mibig_label_min_similarity_one_to_one` (0.50) of them matched, which is 2 genes
+      at the smallest size (`TestTheFloorOnMatchedGenes`: a row of one matched gene is `false` for every reference size from 1 to 60 and BGCs of 1, 2, 4 and 10
+      genes, and for references of 3 to 20 genes at every matched count the floor removes no `true` or `borderline` row), so **no label and no chosen analogue depends on a row the floor drops**. The ranks count the rows kept. The entries it
+      leaves out are counted, not written: the annotator's summary (`metadata.annotator_summaries.reference_homology.mibig_entry_similarity`)
+      has `floor` with `rows_left_out`, `rows_before_floor`, `entries_left_out` (entries that are a row in no BGC),
+      `bgcs_with_rows_left_out` and `rows_left_out_by_bgc`, and `entries_with_a_pair` (before the floor) beside
+      `entries_with_a_row`; the rule record holds the floor. Nothing is searched again and the cache key is unchanged (the rows are
+      derived on every run). **Measured** (Af293, both trees cloned from the T484 tree, BGC Annotate on the cached rows with no
+      tool allowed to search, base `294ba217` against this branch): **392 rows** of the 1,980 are left (1,588 dropped, every one with
+      one matched gene; the 392 are exactly the base's rows with two or more matched genes, row for row but for the rank; 22 `true`
+      and 2 `borderline` stay, 0 of the dropped were eligible), 31 of the 52 BGCs that had a row keep one (the other 21 have none),
+      and 216 of the 400 entries remain a row (184 are a row in no BGC); the report is **15.7 MB** against 20.6 MB and
+      `evidence/reference_homology.bgc.tsv` 0.75 MB against 3.2 MB. The chosen `mibig_analogue` of all 53 BGCs is the same
+      (`status`, `analogue`, `alternatives`, `sources`, `eligible` and **`known_cluster`** equal in 53 of 53; BGC_044 still reports
+      BGC0003307 at 100 % of 12 genes), no gene summary differs, and the three exports are byte for byte the base's. **The dropped
+      entries are counted, not forgotten** (the user's decision was to drop the rows and count them, not to change what a BGC's
+      analogue says): `MibigAnalogue.judged_below_floor` (data dictionary §8.E1) holds, per source, the entries the source judged for
+      the BGC and did not write, taken from the summary's `floor.rows_left_out_by_bgc` (`below_floor_by_bgc`, handed by the runner to
+      `reconcile`), and they count as hits judged for `known_cluster`: the 18 BGCs that have no KnownClusterBlast hit and whose only
+      MIBiG 5 entries were one-gene ones keep `weak_similarity` (a `null` would read "not assessed" although the search ran). On
+      Af293 `judged` plus `judged_below_floor` equals the base's `judged` in every BGC and source (1,588 in all, in 52 BGCs).
+      `judged_below_floor` is `null` in a summary written before T523 (not recorded).
+    - **Size** (before the floor of T523). A row was written for every entry with a pair, as the card says: on Af293 1,980 rows for 53
+      BGCs (400 entries), 1,588 of them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB; 0.75 MB with the
+      floor) and the report's `context_rows` (13.3 to 19.7 MB with them; 15.7 MB with the floor, on the tree of T523), not in the dataset
+      the web loads, and the server gives one BGC's at a time (T350).
     - **Measured** (2026-10-29, *A. fumigatus* Af293, `GCF_000002655.1`; the T479 consolidation re-run with the T443 split on and off,
       BGC Annotate on the cached rows of a T491 run, no tool run). The gliotoxin BGC reports BGC0003307: BGC_044 of the unsplit
       consolidation pairs all 12 reference genes (12 of 37 genes of the BGC, identity 0.93 to 1.00), `similarity_one_to_one` 100,
@@ -2728,7 +2825,20 @@ its `kegg_ko` rows.
    checksum-verified" and goes on). Measured below: the download succeeded.
 2. **The environment** (`workflow/envs/eggnog.yaml`, conda env `funsuite-eggnog`, `FUNSUITE_EGGNOG_ENV`, a helper env
    without the funsuite package): Python 3.12.15 and DIAMOND 2.1.24, the interpreter and the DIAMOND of upstream's own
-   Apptainer image for the tag (`apptainer/eggnog-mapper.def`), plus biopython, psutil and xlsxwriter (`setup.cfg`'s
+   Apptainer image for the tag (`apptainer/eggnog-mapper.def`). **DIAMOND 2.1.24 is a justified exception to the newest-release rule**
+   (decisions 33 and 37; T487, annotation pack of 2026-10-28, comparison row A16): the newest DIAMOND is 2.2.8 (2026-09-20, read on
+   2026-10-29 from the GitHub API); the other annotators run `funsuite-mibig-blast`'s DIAMOND (2.2.8 on this host, §17) or, for `run_dbcan`, the
+   newest release with an osx-64 build (2.2.6, §19). The reason is upstream's own pin, read on 2026-10-29 from the tag's sources
+   (`https://github.com/eggnogdb/eggnog-mapper/blob/v3.0.0-beta6/apptainer/eggnog-mapper.def`, git blob `9181ad0`, the raw file's sha256
+   `dc8da6e8d55d...`): the `%arguments` block (line 8) sets `DIAMOND_VERSION=2.1.24` and the image downloads DIAMOND's release `v2.1.24` from
+   DIAMOND's own repository. The tag's README and `setup.cfg` state no DIAMOND version and its `eggnogmapper/common.py`
+   (`get_diamond_version`) only prints the one it finds, so the image is the only statement of the release upstream built the tag with. What is
+   **not** known is whether a later DIAMOND would change eggNOG-mapper's output: the 40-minute search of the 23 GB eggNOG database was not
+   repeated with one (for `run_dbcan`, DIAMOND 2.2.8 wrote the same bytes as the pinned 2.2.6 on 177 proteins, §19), so the exception rests on
+   upstream's pin and on nothing measured. The pre-flight keeps the pin exact (it fails on any other DIAMOND in the env) and every summary of
+   the annotator carries the exception (`eggnog_mapper.diamond_pin`: `exception_to`, `diamond_version`, `newest_diamond_when_recorded`,
+   `reason`, `source`, `source_detail`, `source_sha256`, `read_on`, `not_measured`; `eggnog.DIAMOND_PIN_EXCEPTION`). Revisiting it is a card: pin
+   a later DIAMOND, repeat the search on Af293 and compare the four output files. The env also holds biopython, psutil and xlsxwriter (`setup.cfg`'s
    `install_requires`), setuptools and wheel; `eggnog.post-deploy.sh` installs the tag's source archive
    (`archive/refs/tags/v3.0.0-beta6.tar.gz`, sha256 `dd01913f...`) with `pip install --no-deps --no-build-isolation
    --require-hashes`, then `pip check`. Cython is left out on purpose: upstream's `setup.py` then builds no extension and
@@ -2846,7 +2956,19 @@ its `kegg_ko` rows.
 6. **Coverage.** `metadata.annotator_summaries.eggnog_mapper`: the genes in scope, with a seed ortholog, with a row and
    dropped (per reason); per feature type the gene rows and the genes; genes per taxid of the primary group; genes per
    CAZy family (`cazy_families`, T395); genes per COG letter; the level hint; the columns not turned into rows; and `eggnog_mapper` (version, commit, data and database
-   release, DIAMOND's version, the options, proteins searched now and from the cache, wall time). One tool run,
+   release, DIAMOND's version and, since T487, `diamond_pin` (the exception of item 2), the options, proteins searched now and from the cache,
+   wall time). **Since T487 (comparison rows A21 and A16) the summary says the seed ortholog's identity beside every KEGG-ortholog and P4
+   statistic** (`seed_identity`, method `funsuite-heuristic:seed-identity-distribution`, bands `TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"]`
+   0.30, 0.50, 0.70, 0.90 and 0.99, the last the self-hit identity of A21): the Af293 statistics are best cases, most of its proteins being eggNOG seeds
+   themselves, and a count of KEGG orthologs reads very differently at identity 1.0 and at 0.4. Five distributions, each with `n`, `no_identity` (a row
+   with no recorded identity, counted apart and never as 0), `min`, `q1`, `median`, `q3`, `max`, `mean`, the genes or rows `bands` and the share at
+   or above the self-hit identity: `genes_with_row` (the baseline), `genes_with_kegg_ko` (beside `genes_with.kegg_ko`), `kegg_ko_rows` (beside
+   `rows_by_feature_type.kegg_ko`, one value per gene row), `genes_with_p4_kegg_ko` and `p4_kegg_ko_rows` (the same for the KEGG orthologs of
+   P4's primary-metabolism list, `primary_metabolism_kos.yaml`, `p4_kos_listed` of them: the pool P4 flags from; whether P4 then flags a gene or
+   moves its role also needs a KofamScan row and a BGC edge, so these are P4's candidates and not the genes it flagged, whose counts are
+   `metadata.reconciliation.ko_evidence`). The identity is read from the rows (every row of a protein carries its seed's), so the numbers need no
+   raw file and are made on every run, from the cache too: the cache key and the reading key do not change, and a cached tree runs and re-reads
+   nothing because of it. One tool run,
    `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
    database, its pinned release and sha256).
 7. **Cache and wiring.** The cache key holds the version, the options, DIAMOND's version, the data release, every data
@@ -2917,6 +3039,18 @@ its `kegg_ko` rows.
    also has `orthology_og` rows at E3, so none had the `S` as its only informing row. The 630 summaries count one informative
    row fewer ("7 support item(s) in 8 informative row(s)" for "8 in 9") and the 185 genes whose `evidence_ids` cited the `S`
    row cite the orthology rows instead.
+   *Card T487* (2026-10-29; the same Af293 tree as T484's, 1,066 genes, 1,065 proteins in one cached chunk; main's code and the branch's
+   both run on a clone with `eggnog_mapper`'s search forbidden: the chunk was re-read from its kept `.emapper.*` files by both, 44.5 s
+   and 42.4 s, 1.9 GB at most, and DIAMOND did not run): **the seed identity of the Af293 statistics is that of a best case.** Of the 1,026 genes
+   with an eggNOG row, the median seed identity is 1.0 (first quartile 1.0, minimum 0.406, mean 0.987) and 886 (86.4 %) are at 0.99 or
+   above, the bands of item 6 being `<0.3` 0, `0.3-0.5` 2, `0.5-0.7` 10, `0.7-0.9` 25, `0.9-0.99` 103, `>=0.99` 886. The 535 genes with a KEGG
+   ortholog: median 1.0, minimum 0.476, 459 (85.8 %) at 0.99 or above (the bands 0, 1, 8, 8, 59, 459), and the 801 KO rows 678 (84.6 %). P4's
+   pool, the genes with a KEGG ortholog of its list: 105 genes, median 1.0, minimum 0.659, 91 (86.7 %) at 0.99 or above (the bands 0, 0, 4,
+   1, 9, 91), 111 rows of which 97 (87.4 %); the comparison's "median seed identity of P4 KO rows is 1.0" is reproduced, and it is the
+   proteins' own entries (or near-identical copies), not a transfer from a relative, that make most of these KEGG orthologs. Nothing else moves: the genes (roles, levels,
+   classes, flags, conflicts, summaries), the BGC summaries, every evidence table, export and table are identical byte for byte, and the
+   two reports differ in `metadata.annotator_summaries.eggnog_mapper` (the new `seed_identity` and `diamond_pin`) and the wall times of the tool
+   runs only. A genome whose proteins are not in eggNOG's database is the check the comparison asks for (the held-out genomes of T441).
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
@@ -3144,8 +3278,9 @@ catalytic-integrity annotator's (T277, §16).
    `manifest.json` (the builder version, DIAMOND's version, the pins, parse counts, the units per catalytic type, the
    `non_peptidase_homologue_units` with the rule and their count per kind of family, the
    sha256 of the FASTA and the metadata, every file's size); everything lands only once all of it is built, and the
-   downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND and that the manifest
-   names this builder, this release and these pins and that every file has the recorded size; nothing runs. `current_release`
+   downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND, that its version is the one the
+   manifest records (T487, §17 item 2) and that the manifest names this builder, this release and these pins and that every file has the
+   recorded size; nothing is built. `current_release`
    is a moving directory: when MEROPS publishes another release the pins stop matching, setup fails saying so, and the
    upgrade is a card.
 3. **The search** (`TOOL_DEFAULTS["merops"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --sensitive --evalue
@@ -3315,9 +3450,9 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    `tcdb_benchmark.faa` / `.dmnd` and `benchmark_excluded.tsv` (item 6), then `manifest.json` (the builder version,
    DIAMOND's version, the pins with what was downloaded, parse counts, the proteins per class, the sha256 of the FASTA and
    the metadata, every file's size); everything lands only once all of it is built, and the downloads are deleted. The
-   pre-flight (`tcdb`, the annotator's `required_tools`) verifies DIAMOND and that the manifest names this builder, this
-   snapshot and these pins, that every file has the recorded size and that the benchmark copy was built from the package's
-   leakage list; nothing runs.
+   pre-flight (`tcdb`, the annotator's `required_tools`) verifies DIAMOND, that its version is the one the manifest records (T487,
+   §17 item 2) and that the manifest names this builder, this snapshot and these pins, that every file has the recorded size and that
+   the benchmark copy was built from the package's leakage list; nothing is built.
 3. **The search** (`TOOL_DEFAULTS["tcdb"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --more-sensitive
    --evalue 1e-5 --max-target-seqs 10 --max-hsps 1 --outfmt 6 qseqid sseqid pident length qlen slen qstart qend sstart send
    evalue bitscore qcovhsp scovhsp --threads <CPUs>` on chunks of 500 proteins named by sequence key, each chunk with every
@@ -3329,7 +3464,8 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    calibrated by T282), each level needing the ones before it: the **family** (`transporter_tc`, `feature_id` `2.A.1`,
    `feature_label` the family and its name) at identity >= 0.25 with query coverage >= 0.60 and, since T485 (decision 58,
    comparison row B13), target coverage >= 0.40 (`tcdb_family_min_t_coverage`: a hit to a piece of a long TCDB entry is no
-   family; `ROWS_VERSION` 2, so a cached tree searches TCDB again); the **subfamily**
+   family; `ROWS_VERSION` 2, so a cached tree searches TCDB again; 0.40 is the user's answer of 2026-10-29, decision 61, option A: kept as
+   **provisional until T282 calibrates it**); the **subfamily**
    (`transporter_tc`, `feature_id` `2.A.1.2`, labelled "2.A.1.2, a subfamily of 2.A.1 <name>") at identity >= 0.40 with
    query and target coverage >= 0.70, both level hint **E3** (§5: a TCDB family or subfamily without a verified site; E2
    is reconciliation's, with T277 `competent`); and the **substrates** of the hit's system, one `transporter_substrate` row
@@ -3422,7 +3558,8 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
 
 10. **Transporter calls: a subject-coverage floor, a capped call when no TM source ran, TCDB class 9 as putative** (card T485,
     board decision 58, comparison rows B13, B15, B16, B17; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0). (1) The family
-    needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject, T282 calibrates it) beside identity
+    needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject; kept by the user as provisional until T282
+    calibrates it, board decision 61, card T523) beside identity
     0.25 and query coverage 0.60 (item 4); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
     again (seconds: DIAMOND against 24,279 proteins; no other annotator is touched). (2) and (3) are reconciliation's, §6.2 P7 and
     §23: the family rows of a membrane class count at most E4 where no TM source ran (flag `tm_unchecked`) and the family rows of
@@ -3451,7 +3588,9 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     (the base and the branch give it the same row, `cytochrome_p450`, `tailoring`, one P7 conflict); the floor that would drop it
     is above 0.568, and the Af293 distribution says what each floor costs: a floor of 0.50 would drop 6 more family rows
     and 0.60 20 more (the 6 included), among them the 2.A.57 hits of the 11 P450s (0.465 to 0.578) but also real transporters (the 12-helix
-    MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); a choice for T282 and the user, not made here. B15's SDRs
+    MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); **the user chose (2026-10-29, decision 61, option A) to keep 0.40,
+    provisional until T282 calibrates it**, so `AFUA_6G09760` keeps its row and the card's first acceptance line stays unmet by his decision
+    (his new transporter rule is card T522's, not this one's). B15's SDRs
     (1.A.115) keep `short_chain_dehydrogenase`/`tailoring` with a TM source that saw no helix (a P7 conflict) and with none (the family
     is capped and flagged), pinned by `tests/test_annotation_reconcile.py::TestP7TransporterCaps`.
 
@@ -4129,6 +4268,11 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
     Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web does not read `mibig_analogue` yet: it words the consolidation's verdict on the BGC's top hit through `web/src/utils/knownCluster.ts` (T503).
+    Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
+    of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
+    left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count
+    as hits judged, so every `known_cluster` is what it was (`weak_similarity` for a BGC whose only entries were below the floor, 18 BGCs);
+    only `judged` falls, by exactly that count.
 15. **Predicted product names** (P18, card T476, decision 58 U3, comparison rows A15, A12 and B19; policies 1.19.0, class map 1.5.0). The rule, the rungs and the
     tables are §6.2 P18 and §29; the code is `bgc_annotate/product_names.py` (a pure function of one protein's rows, the classes and EC votes reconciliation
     decided and four package tables), called from `reconcile` through `naming.predict_product` for every gene, after the call. `ProteinCall.rows` and
@@ -4174,6 +4318,29 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     PsoF, UniProt Q4WAZ0 "Dual-functional monooxygenase/methyltransferase" of the pseurotin cluster (PMID:24939566): a
     characterized natural bifunctional enzyme, which the flag, by design, does not tell from a merge. A follow-up could let an E1
     characterized reference that covers both domains lift it; it is not done.
+17. **A protein DeepTMHMM2 gave no full-length topology has its transmembrane count not assessed** (T501, decision 58, comparison row C21's
+    second half; policies 1.22.0, vocabulary 1.13.0; `reconcile._tm_source`, `localization.topology_failures`). T482 made the check and T481 the
+    `tm_topology_check` row; this card makes reconciliation read it per protein. *The rule:* `tm_count_sources` names, for DeepTMHMM2, the
+    `not_assessed_feature_type` `tm_topology_check`; a protein with such a row skips DeepTMHMM2 as its TM source (when DeepTMHMM2's tool run is
+    done) and the next source counts (Phobius, when its tool run is done, `tm_count` is then its count and the summary says so); when none does,
+    `GeneAnnotation.tm_count` is `null` (**not assessed, never `0`**) and the gene carries the flag `tm_topology_not_assessed` (P7; the check row is its
+    evidence, and so are the segments of the partial prediction, a lower bound that is never the count). *What reads the source:* P7's mismatch
+    (`tm_count == 0`) cannot fire for such a protein; its TC family rows of a membrane class are capped at E4 and flagged `tm_unchecked` exactly like a
+    run with no TM source (the reason names DeepTMHMM2's missing topology), unless a segment of the partial prediction exists (that is a membrane
+    segment: the row is consistent); the classical-secretion class reads the same per-protein source and still counts a helix of the partial prediction
+    after the signal peptide as a reason against; the candidate table of `p450` (`tm_helices`) says `not assessed (no full-length DeepTMHMM2
+    topology)` instead of `0`. *Every protein, however many:* the run's record names the first 200 with their genes (`not_full_length`) and every other
+    failing protein apart (`not_full_length_rest`: `md5`, `length`, `problem`), because `interproscan_ingest` asks the checker for all of them
+    (`check_deeptmhmm2_topologies(listed=None)`) when it assembles the run of the scope from each chunk's kept `deeptmhmm2_predictions.json`;
+    `localization` makes a row for each (and the proteins' digest holds it). *The contract:* `models.py` (`AnnotationFlagName`, `tm_count`'s
+    comment), `bgc.ts`, `annotationRecord.ts` (`tmCount` is `value`, `not_run` or `not_assessed`, with the flag's reason after "Not assessed:"; a
+    count of `0` is a count), data dictionary §8, `dataIngestion.test.mjs`; a report written before the card loads unchanged (an integer stays a
+    count, a `null` is a `null`). *Measured on Af293* (`GCF_000002655.1`, 1,066 genes, the tree of T484 cloned twice, base `12812f3c` against this branch,
+    reconciled on the caches with no tool searching but the annotators allowed to re-read: 40 s): the cached chunks of `interproscan_ingest` were run
+    before T482, so the run's record says `not_recorded` (0 of 1,065 proteins checked): **how many Af293 proteins DeepTMHMM2 gave no full-length
+    topology is not known from this tree** and no row is made; every gene summary, evidence table, derived table and export is byte for byte the
+    base's (78 of 80 files; the other two are the report, which differs in the versions, the four reading keys of the annotators whose reading key
+    holds the vocabulary version and the new flag's zero count, and the run's record, which gains an empty `not_full_length_rest`).
 
 17. **P9 reads PF00135 (T504, split off T486, the annotation pack of 2026-10-28, board decision 58; policies 1.21.0).** P9's list of
     the hydrolase models, `hydrolase_integrity_pfams`, was `[PF00561, PF07859, PF12697]` (Abhydrolase_1, _3, _6). T486 gave PF00135
@@ -4463,8 +4630,22 @@ level or role (§5 rule 3).
    both stacks). So the pins are the current ones and no exception to the latest-release rule is taken. torch 2.6 and later read a
    Lightning checkpoint only with `torch.load(weights_only=False)`, which the driver passes for this one sha256-pinned file.
    Speed: conda-forge's osx-arm64 torch uses OpenBLAS (0.74 s per 1,023-residue window on 3 threads, a Mac under load) where the
-   authors' 1.13.1 wheel used Accelerate (0.17 s); `libblas=*=*accelerate` in the environment gives 0.17 s again with the same
-   probabilities, and linux-64 and osx-64 resolve to MKL builds. The spec stays one file for the three platforms.
+   authors' 1.13.1 wheel used Accelerate (0.17 s), and linux-64 and osx-64 resolve to MKL builds. **On macOS the environment is
+   created from `workflow/envs/hitec_macos.yaml`** (card T497, board decision 61, the user's option A; `CondaEnvSpec.macos_file`
+   of the `hitec` entry in `setup_envs.py`, as for the starfish toolkit): the same pins with `libblas=*=*accelerate`, so torch
+   links Apple's Accelerate framework. Measured 2026-10-29 on the same 150 proteins of the authors' external set, 3 threads, batch
+   8, each build twice in alternation on a Mac running other jobs (a window is one 1,024-position input whatever the protein's
+   length): osx-arm64 (native) OpenBLAS 101.1 s and 105.8 s (0.674 and 0.705 s a window), Accelerate 22.6 s and 21.3 s (0.150 and
+   0.142 s), **4.7 times faster**; osx-64 (Rosetta 2, no Intel Mac was available) MKL 153.1 s and 174.5 s (1.021 and 1.163 s),
+   Accelerate 98.5 s and 110.3 s (0.657 and 0.735 s), **1.55 times faster**, MKL running there on its SSE4.2 path because Rosetta
+   exposes no AVX (so a native Intel Mac may gain less). The probabilities hold: against the authors' stack the largest difference
+   over the 150 x 4,602 probabilities is 3.87e-6 (osx-arm64 OpenBLAS), 3.93e-6 (osx-arm64 Accelerate), 9.83e-6 (osx-64 MKL) and
+   6.88e-6 (osx-64 Accelerate); between Accelerate and the same platform's default build 3.81e-6 and 5.78e-6; in every pair 0 of
+   690,300 threshold decisions at 0.4 differ and the level-4 top-1 class is the same for 150 of 150. The pins are those of
+   `hitec.yaml` (a test keeps both files equal to `HITEC_PINNED_VERSIONS` and to each other but for the BLAS line), no Snakemake
+   rule names either file (so no Snakemake environment is renamed), and a Mac that already has `funsuite-hitec` keeps passing the
+   pre-flight (same package versions) until `funsuite setup --tools hitec` rebuilds it from the macOS spec (its recorded
+   fingerprint changed). linux-64 keeps `hitec.yaml` (MKL).
 4. **What the driver does** (`hitec_driver.py`, run as `python -I -B hitec_driver.py <request.json> <response.json>` with the
    environment's interpreter, one process per runner chunk). It imports upstream's `model.model.Model` unchanged, builds it with
    the configuration of `Demo.ipynb` (`ah` 2, `dr` 0.1, `beta` 0.59, `output_dims` [7, 72, 268, 4255]), loads the checkpoint's
@@ -4505,7 +4686,18 @@ level or role (§5 rule 3).
    `tools.bgc_annotate`, `bgc_annotate.hitec.enabled`, the `HitecAdapter` registered as `hitec`, `timeouts.hitec`, the `onstart` gate
    through `required_tools_for_step`) and the web runner (`hitec` JSON boolean, `metadata.parameters.bgc_annotate.ec_predictor_hitec`
    with `requested`, the version, commit, checkpoint sha256 and options; `launcher_tool_availability()["hitec"]`). Pre-flight
-   requires `hitec` (`required_tools_for_step`) unless the run leaves the annotator out.
+   requires `hitec` (`required_tools_for_step`) unless the run leaves the annotator out. **The launcher box** (card T497): *Predict
+   EC numbers with HIT-EC (on by default; runs locally on the CPU, sends nothing anywhere; a 445 MB model, minutes)*, in the
+   launcher's BGC Annotate options between the InterProScan status and the CUPP box, ticked by default, ticked again by *Defaults*
+   and by a replaced genome (PARAS's pattern, the server's default being on); the request carries `hitec: false` only when it is
+   unticked (a JSON boolean, never a path or a model) and carries no `hitec` key otherwise. Its status line is the server's:
+   `GET /api/tools/availability` carries `hitec: {ready, errors}` (`check_tool_health("hitec")`: the helper environment's packages
+   at their pinned versions, the checkpoint and the four code files at their pinned size and sha256, nothing loaded or
+   downloaded), the browser infers nothing, a ticked box that cannot run says that the job would stop at its pre-flight and blocks
+   *Start Pipeline* naming `funsuite setup --tools hitec`, and unticking it lifts the block. A job sent with the box unticked
+   records `ec_predictor_hitec: {requested: false}` and runs without the annotator; its BGC Annotate report lists the annotator
+   `not_requested` with the reason the runner records (`runner.not_requested_reason`), which the page, the tab and the cards word as "Not requested" with that
+   reason (decision 52).
 7. **Leakage.** HIT-EC was trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome whose proteins those hold
    (*A. fumigatus* Af293 is) is in-sample, as f-BGM's and FunBGCeX's is on their training data. T441's hold-out modes filter the
    *reference databases* the annotators search (§17.3, §21), not a model's training data, so no filter applies to these rows; the
@@ -4522,10 +4714,11 @@ level or role (§5 rule 3).
    reconciled with and without these rows under policy 1.7.0, and of 1,066 genes none changed role, level, class, integrity, flag or
    conflict (E1 72, E2 9, E3 948, E5 37 on both sides); the only text that differs is the gene summary's count of annotators that
    ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
-9. **Not done** (card T497): the EC consensus now reads these rows (T474, P17, built); the ENZYME status of the numbers is
-   checked by the runner (T489, built since T474); a launcher checkbox and a readiness notice for `hitec` (the backend answers `hitec` in
-   `launcher_tool_availability()` and takes the JSON boolean; no frontend reads either yet); a faster macOS build of the
-   environment (`libblas=*=*accelerate`).
+9. **Done since, and not done.** The EC consensus reads these rows (T474, P17, built); the ENZYME status of the numbers is checked
+   by the runner (T489, built since T474); the launcher box and its readiness notice (T497, item 6) and the macOS environment
+   with Accelerate (T497, item 3) are built. Not done: the release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's),
+   and the not-requested reason, which for a default annotator left out names the list and the CLI option but not the launcher's
+   box or `--no-hitec` (card T527).
 
 ## 27. The KofamScan annotator (`kofamscan`, T492)
 
@@ -4603,9 +4796,11 @@ scope). It writes evidence, never a role or a level (§3.3).
    KOfam directory publicly, with no registration and no agreement, so the terms do not rule out an academic user's download, and
    `funsuite setup` downloads it by default like the other databases of this step (§9). It does ask commercial users for an
    authorization the default download does not check: setup prints that sentence before it downloads, `NOTICE` and
-   `docs/third_party_licenses.md` record it, and it is **flagged for decision 13's review and for card T500**, which asks the user
-   whether the download stays a default of `funsuite setup` or becomes an opt-in from the user's own download (the pattern of
-   SignalP 6, decision 40). FunSuite never redistributes the files; the test fixture holds no KEGG data (invented KO names).
+   `docs/third_party_licenses.md` record it, and it stays **flagged for decision 13's public-release review**. **The user decided on
+   2026-10-29 (board decision 61, card T500, option A) that the download stays a default of `funsuite setup` with the notice printed
+   before it**, not an opt-in from the user's own download (the pattern of SignalP 6, decision 40, options B and C of the card, not
+   taken); a commercial user who runs setup is told and is responsible for KEGG's authorization. FunSuite never redistributes the
+   files; the test fixture holds no KEGG data (invented KO names).
 7. **Measured on A. fumigatus Af293** (`GCF_000002655.1`, the 1,065 distinct proteins of its consolidated BGCs, 2026-10-28, KOfam
    2026-09-01, the tree of the 23 October run with every other annotator served from its cache):
 
@@ -4813,10 +5008,14 @@ uninformative input that no rung names stays `hypothetical protein`.
    identifier removed, repeatedly and never down to nothing: the gene's own locus tag or protein id, or a token of `identifier_tokens`
    (a locus-tag-like word with an underscore and a digit, `AFUA_1G00910`, `ANI_1_1234`; a RefSeq protein accession, `XP_747123.1`; a GenBank
    protein accession with its version, `EAL12345.1`), each alone or in parentheses or square brackets. The list:
-   - **decided by the user:** `hypothetical protein`, `uncharacterized protein`;
-   - **proposed by the card, for the user to confirm or trim** (the file's `curation_status` is `proposed` until then): `conserved
+   - **decided by the user (decision 58 U3, 2026-10-28):** `hypothetical protein`, `uncharacterized protein`;
+   - **the six equivalents, which card T475 proposed "for the user to confirm or trim" and the user decided whole** (T523, board decision
+     61, 2026-10-29, option A; the file's `curation_status` is `decided` and its version 1.1.0, 1.0.0 having been `proposed`): `conserved
      hypothetical protein`, `putative uncharacterized protein`, `uncharacterised protein`, `predicted protein`, `unnamed protein product`,
-     `protein of unknown function`.
+     `protein of unknown function`. All eight names are listed under `names.decided` and `names.proposed` is empty; the loader accepts a
+     `curation_status` of `decided` or `proposed` only and requires `decided` exactly when no name is proposed, so a name added later is
+     listed under `proposed` and makes the file `proposed` until the user decides it. No product moves: on Af293 the six match none of the
+     271 uninformative products (all `uncharacterized protein`), and `reconciliation_version` changes only because the list's sha256 is part of it.
 
    Every other product is **informative**: `putative MFS transporter`, `DUF3328 domain-containing protein`, `protein of unknown function
    DUF1234`, `hypothetical protein, conserved`, `uncharacterized protein 2` (a bare number is no identifier) and `uncharacterized AFUA_1G00910
@@ -4904,13 +5103,13 @@ uninformative input that no rung names stays `hypothetical protein`.
     pathway-specific without a MIBiG stem ("5-dehydro-6-demethoxyfumagillol dioxygenase", "versiconal hemiacetal acetate reductase") were refused by
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
-11. **Not done.** The web does not show the names (card T509). T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
+11. **Not done.** T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
     `not_assessed` and takes the 0.80 row; card T512 re-measures with them. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
    DeepLoc for the one protein whose digest the merged policies changed): **795 genes keep an informative input product and 271 do not**
-   (all 271 are `uncharacterized protein`; the six proposed equivalents match none, so the user's decision on them changes nothing on
+   (all 271 are `uncharacterized protein`; the six equivalents (decided since decision 61) match none, so they change nothing on
    Af293); 218 genes have an input gene name. Base (`c56422fa`) against this branch on the same caches: no field of any gene summary
    outside the new ones differs (role, level, class, subclass, EC, flags, conflicts, evidence ids, summaries, the 53 BGC summaries);
    `reconciliation_version` is the only other change. The BGC table is byte for byte the base's; the GFF3 and the gene table equal the
@@ -4918,6 +5117,18 @@ uninformative input that no rung names stays `hypothetical protein`.
    byte for byte (the consolidation's own, no naming note, no `/inference`), 271 are `hypothetical protein` and differ from the base
    only in `/product` (265) and, for the 6 with accepted ECs (AFUA_3G01460, AFUA_4G12010, AFUA_5G12690, AFUA_5G15020, AFUA_6G00310,
    AFUA_6G09790), in one `/note` that names the EC; no `/gene` is added or changed.
+
+13. **The web shows the product, its source and the predicted name** (card T509; `web/src/utils/annotationRecord.ts` `geneProduct`, the one reader). The gene
+   table's Product cell prints the final `product` with its source under it (`Input annotation` for `input_annotation`, `Named by FunSuite: <rung label>` for
+   `funsuite:<rung>`, `No name found` for `none`: FunSuite's word, never the input's); the gene panel and the evidence drawer say the source in full (the
+   unchanged input product, a rung of §6.2 P18 with the naming-rule version, or no name), what became of an input label that was not kept (or that the input
+   gave none), the predicted name beside an input-kept product labelled a prediction (never the gene's product), the INSDC `/inference` values the cluster
+   GenBank cites for it, and the evidence rows it rests on, in the same table as the gene's other rows. A name's evidence is not a value of the gene, so
+   `evidence_ids` does not list it (on Af293, 294 of the 745 genes with a predicted name cite a row outside `evidence_ids`): the server's
+   `GET /api/results/annotation-evidence` (data dictionary §8.M) cites `predicted_product_evidence_ids` after `evidence_ids`. A gene whose summary records no
+   product (a dataset written before T475) shows the input's label as the views always did and nothing beside it. The searches (the gene table's, the BGC
+   Explorer's) find a gene by the input's label, the final product and the predicted name. The track's popover and arrow names carry the product and its
+   source.
 
 ## Status level (T452)
 

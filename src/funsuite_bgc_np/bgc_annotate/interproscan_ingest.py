@@ -1149,6 +1149,11 @@ def _json_header(json_file: Path) -> dict[str, str]:
     return dict(stream.header)
 
 
+#: How many proteins ``results.deeptmhmm2.not_full_length`` of the run's record names with their genes; the others are
+#: ``not_full_length_rest`` (T501), so the record holds every protein the check failed (``not_full_length_total`` counts them).
+TOPOLOGY_LISTED = 200
+
+
 def _assembled_topology(
     chunk_dirs: Sequence[Path],
     records: Sequence[Mapping[str, Any]],
@@ -1160,10 +1165,12 @@ def _assembled_topology(
     has a full-length DeepTMHMM2 topology, from the predictions each chunk kept
     (:data:`~funsuite_bgc_np.interproscan.DEEPTMHMM2_PREDICTIONS`) checked against the proteins this scope took from it
     (:func:`~funsuite_bgc_np.interproscan.check_deeptmhmm2_topologies`; a protein of a chunk that is no longer in the
-    scope is not judged). ``status``: ``full_length``; ``not_full_length`` (``not_full_length`` names the proteins and
-    their genes); ``partly_checked`` (some chunk kept no predictions); ``not_recorded`` (no chunk did: a chunk run before
-    card T482 keeps none, and its proteins read as before, which is not a pass); ``not_run`` (DeepTMHMM2 was not part of
-    the run). ``chunks`` says what each chunk gave."""
+    scope is not judged). ``status``: ``full_length``; ``not_full_length`` (``not_full_length`` names the first
+    :data:`TOPOLOGY_LISTED` proteins, longest first, with their genes, and ``not_full_length_rest`` the others: ``md5``,
+    ``length`` and ``problem`` only, so that ``localization`` makes a ``tm_topology_check`` row for every one, card T501);
+    ``partly_checked`` (some chunk kept no predictions); ``not_recorded`` (no chunk did: a chunk run before card T482 keeps
+    none, and its proteins read as before, which is not a pass); ``not_run`` (DeepTMHMM2 was not part of the run).
+    ``chunks`` says what each chunk gave."""
     chunk_states: list[dict[str, Any]] = []
     checked = unchecked = full_length = failing_total = 0
     failing: list[dict[str, Any]] = []
@@ -1198,7 +1205,9 @@ def _assembled_topology(
             genes = expected.setdefault(md5, (length, []))[1]
             genes.extend(scope[key].locus_tags)
         verdict = check_deeptmhmm2_topologies(
-            expected, {str(item["id"]): item for item in predictions if isinstance(item, Mapping) and "id" in item}
+            expected,
+            {str(item["id"]): item for item in predictions if isinstance(item, Mapping) and "id" in item},
+            listed=None,  # every failing protein: the record names the first TOPOLOGY_LISTED and keeps the rest apart (T501)
         )
         chunk_states.append({"chunk": directory.name, "state": "checked", "sequences": verdict["sequences"]})
         checked += verdict["sequences"]
@@ -1226,7 +1235,10 @@ def _assembled_topology(
         "unchecked_sequences": unchecked,
         "full_length": full_length,
         "not_full_length_total": failing_total,
-        "not_full_length": failing[:200],
+        "not_full_length": failing[:TOPOLOGY_LISTED],
+        "not_full_length_rest": [
+            {"md5": item["md5"], "length": item["length"], "problem": item["problem"]} for item in failing[TOPOLOGY_LISTED:]
+        ],
         "longest": longest,
         "chunks": chunk_states,
     }
