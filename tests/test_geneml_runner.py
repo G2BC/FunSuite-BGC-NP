@@ -656,9 +656,11 @@ class TestTheCommands:
         assert self.checked == ["geneml"]
         assert "Step 0/5 — Gene Prediction" in stdout and "geneML 1.3.2 proposed 2 transcript(s) in 2 gene(s)" in stdout
         assert "fixed 0.5 (<100 kb)" in stdout and "upstream:geneml@1.3.2" in stdout
-        assert "come with T551" in stderr  # the gate is not built: the command says that nothing is kept yet
+        assert "alone stops at its candidates" in stderr  # the standalone command gates nothing: it says so and names the command that does
         assert (out / "candidates" / "geneml.tsv").is_file() and (out / "raw" / "geneml" / "geneml.gff3").is_file()
         assert (tmp_path / "logs0").is_dir()  # the run logs go where --log-dir says
+        # the standalone command gates nothing (T551): no gene file and no report, and it names the command that does
+        assert not (out / "gene_prediction.json").exists() and not list(out.glob("*.gbk")) and "funsuite gene-prediction --strategy geneml" in stderr
 
     def test_gene_prediction_with_the_strategy_geneml_runs_the_same_predictor(self, capsys, tmp_path, fake):
         fake.scenario()
@@ -668,6 +670,28 @@ class TestTheCommands:
         assert code == 0 and self.checked == ["geneml"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "geneml.tsv").is_file()
 
+    def test_gene_prediction_with_the_strategy_geneml_gates_the_candidates_and_writes_the_genes_and_the_report(self, capsys, tmp_path, fake):
+        from Bio import SeqIO
+
+        from funsuite_bgc_np.consolidation.models import GenePredictionReport
+
+        fake.scenario()
+        out = tmp_path / "out"
+        sequence, genes = make_sequence()
+        source = _write_fasta(tmp_path, sequence, name="Sample7.fa")
+        code, stdout, stderr = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "geneml")
+        assert code == 0, stderr
+        assert "Tool 3/3: Intact-model gate, locus tags and outputs" in stdout
+        assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none); locus tags SYN000001.1_g<NNNNN>" in stdout
+        assert "Step 0/5 complete — Gene Prediction" in stdout
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
+        assert report.sample_id == "Sample7" and report.strategy == "geneml" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
+        assert report.step_status is not None and report.step_status.level == "complete" and report.metadata["command"] == "funsuite gene-prediction"
+        record = SeqIO.read(str(out / "Sample7.gbk"), "genbank")
+        proteins = [f.qualifiers["translation"][0] for f in record.features if f.type == "CDS"]
+        assert sorted(proteins) == sorted(gene.protein for gene in genes)  # the proteins the stand-in reported, derived here from the genes' coordinates
+
     def test_a_predictor_that_failed_fails_the_step_with_exit_1_and_the_reason(self, capsys, tmp_path, fake):
         fake.scenario(exit=2, console="geneML exploded\n")
         out = tmp_path / "out"
@@ -676,6 +700,10 @@ class TestTheCommands:
         assert code == 1 and "geneML failed" in stderr and "geneML exploded" in stderr
         assert "Step 0/5 failed — Gene Prediction" in stdout
         assert json.loads((out / "candidates" / "geneml.run.json").read_text())["run"]["state"] == "failed"
+        # the report says the step failed and why; no gene file is written (T551)
+        report = json.loads((out / "gene_prediction.json").read_text())
+        assert report["step_status"]["level"] == "failed" and report["genes"] == [] and report["flags"] == []
+        assert "geneML exploded" in json.dumps(report["predictors"][0]["reasons"]) and not list(out.glob("*.gbk"))
 
     def test_the_default_strategy_has_no_runner_yet_and_nothing_is_written(self, capsys, tmp_path, fake):
         out = tmp_path / "out"

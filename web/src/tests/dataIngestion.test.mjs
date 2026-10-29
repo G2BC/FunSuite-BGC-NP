@@ -3338,6 +3338,9 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         each(g.segments, 'GenePredictionSegment', `${name}.${g.locus_tag}.segments`);
         each(g.sources, 'PredictedGeneSource', `${name}.${g.locus_tag}.sources`);
         if (g.support !== null) exact(g.support, 'PredictedGeneSupport', `${name}.${g.locus_tag}.support`);
+        // T551 (T544 D2): every flag is a word of the vocabulary, and boundary_partial is set exactly when an end of the ORF is cut by the sequence's end
+        for (const flag of g.flags) assert.ok(tsWords('GenePredictionGeneFlag').includes(flag), `${name}.${g.locus_tag}: ${flag}`);
+        assert.strictEqual(g.flags.includes('boundary_partial'), g.partial_5 || g.partial_3, `${name}.${g.locus_tag}: boundary_partial follows partial_5 / partial_3`);
       }
       each(report.rejected, 'RejectedModel', `${name}.rejected`);
       each(report.deferred_lesion_loci, 'LesionLocus', `${name}.deferred_lesion_loci`);

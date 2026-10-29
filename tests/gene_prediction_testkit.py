@@ -38,8 +38,11 @@ from funsuite_bgc_np.consolidation.models import (
     StepStatusReason,
     UnsupportedCandidate,
 )
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.gene_prediction.report import finalize_report
 
+#: The Step 0 policy version the hand-built reports record: the defaults' (T551 bumped it to 1.1.0 with the gate).
+POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
 GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
 
 CREATED_AT = "2026-10-29T12:00:00+00:00"
@@ -104,7 +107,7 @@ def complete_report() -> GenePredictionReport:
     genes = [
         gene(
             "SYN000001.1_g00010", 1, 420, 1, "MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVTCDQRF", (1, 420, 1),
-            codon_start=2, partial_5=True, sources=sources[:1],
+            codon_start=2, partial_5=True, flags=["boundary_partial"], sources=sources[:1],
             support=PredictedGeneSupport(predictors_agreeing=1, protein_alignments_intact=0, protein_alignments_lesion=0),
         ),
         gene(
@@ -117,7 +120,7 @@ def complete_report() -> GenePredictionReport:
             support=PredictedGeneSupport(predictors_agreeing=2, protein_alignments_intact=1, protein_alignments_lesion=1),
         ),
         gene(
-            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, sources=sources[1:],
+            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, flags=["boundary_partial"], sources=sources[1:],
             support=PredictedGeneSupport(predictors_agreeing=1),
         ),
     ]
@@ -127,7 +130,7 @@ def complete_report() -> GenePredictionReport:
         input=input_block(),
         max_sequence_bp_used=1_192_580,
         strategy="combined",
-        policy_version="1.0.0",
+        policy_version=POLICY_VERSION,
         strategy_members=[
             member("geneml", "geneML"),
             member("tiberius", "Tiberius"),
@@ -195,7 +198,7 @@ def degraded_report() -> GenePredictionReport:
             input=input_block("SYN000002.1", 25_000),
             max_sequence_bp_used=1_192_580,
             strategy="combined",
-            policy_version="1.0.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("geneml", "geneML"), member("tiberius", "Tiberius")],
             predictors=[
                 run("geneml", "geneML", method="upstream:geneml@1.3.2", version="1.3.2", genes_called=1),
@@ -215,7 +218,7 @@ def zero_genes_report() -> GenePredictionReport:
             input=input_block("SYN000003.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="geneml",
-            policy_version="1.0.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("geneml", "geneML")],
             predictors=[run("geneml", "geneML", required=True, method="upstream:geneml@1.3.2", version="1.3.2", genes_called=0)],
         )
@@ -231,7 +234,7 @@ def failed_report() -> GenePredictionReport:
             input=input_block("SYN000004.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="tiberius",
-            policy_version="1.0.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("tiberius", "Tiberius")],
             predictors=[run("tiberius", "Tiberius", state="failed", required=True, version="2.0.9", reasons=failure("the model clamped the chunk length (a gzip input was expected)"))],
         )

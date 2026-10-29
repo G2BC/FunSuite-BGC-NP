@@ -5,8 +5,9 @@ strategies run one predictor and stop at its candidates: they exist for tests an
 default ``combined`` (T559) runs the predictors one after the other and combines them. :data:`PREDICTOR_RUNNERS` maps a predictor's id to its
 runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
 
-Until the intact-model gate (T551) exists a strategy ends with the candidates of its predictors: no GenBank and no ``gene_prediction.json``
-are written, and ``funsuite gene-prediction`` says so.
+A strategy ends with the candidates of its predictors; the step that follows is the same for every strategy (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`,
+T551): the intact-model gate, the locus tags, the GenBank, the GFF3, the proteins and ``gene_prediction.json``. The standalone ``funsuite geneml`` and
+``funsuite tiberius`` stop at the candidates.
 """
 
 from __future__ import annotations

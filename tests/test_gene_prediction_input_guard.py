@@ -58,7 +58,7 @@ class TestTheLimit:
     def test_the_default_is_one_and_a_half_times_the_largest_starship_rounded_up(self):
         """SSB002339.1, 795,053 bp, Starbase 0.4.0-pre: ceil(1.5 x 795,053) = ceil(1,192,579.5) (U3, the user's rule of 2026-10-29)."""
         assert DEFAULT_LIMIT == math.ceil(1.5 * 795_053) == 1_192_580
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.0.0"
+        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.1.0"  # 1.1.0: T551's gate and locus tags
         # a constant of the code until T552 adds the config keys: no config key reads the section yet
         assert "gene_prediction" in FIXED_SECTIONS
 
@@ -383,7 +383,7 @@ class TestTheCommand:
         assert code == 1
         assert "SYN000001.1" in out  # the guard accepted the input
         assert "'combined' cannot run" in err and "no runner yet" in err
-        for card in ("T551", "T559"):  # the cards that build what is missing (the runners of geneML, T549, and Tiberius, T550, are built)
+        for card in ("T559", "T555"):  # the cards that build what is missing (the runners of geneML, T549, and Tiberius, T550, and the gate, T551, are built)
             assert card in err
         assert "strategies that can run: geneml, tiberius" in err
         assert "Step 0/5 failed — Gene Prediction" in out

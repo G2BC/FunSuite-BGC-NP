@@ -4,20 +4,21 @@
 > (`docs/remediation/gene_prediction_pack_2026-10-29/gene_prediction_spec_draft.md`). The decisions are the user's answers
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
-> - **§1–§3 describe what exists** (T546, T549): the registry entry, the `funsuite gene-prediction` command and the input guard.
+> - **§1–§3 describe what exists** (T546, T549, T551): the registry entry, the `funsuite gene-prediction` command and the input guard.
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
 > - **§4.2 describes what exists** (T549, T550): the shape of a predictor runner, the runners of geneML and Tiberius,
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
-> - **§7 describes what exists since T547:** the report model, the step status and the data contract.
+> - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads. §5a is design.
+> - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
 >
-> What a run does today: `funsuite gene-prediction --strategy geneml` or `--strategy tiberius` (or `funsuite geneml`, `funsuite
-> tiberius`) checks the input with the guard, runs the predictor on the one sequence and writes its own files, its normalised
-> GFF3 and one **candidate** for every transcript it proposed. It keeps no gene yet: the intact-model gate, the locus tags, the GenBank and `gene_prediction.json` are T551's.
+> What a run does today: `funsuite gene-prediction --strategy geneml` or `--strategy tiberius` checks the input with the guard, runs the
+> predictor on the one sequence, gates the candidates it proposed (§5: one intact representative transcript per gene), gives the kept models their
+> locus tags and writes `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv` and `gene_prediction.json` (§6), beside the
+> predictor's own files and candidates. `funsuite geneml` and `funsuite tiberius` are the predictor alone: they stop at the candidates.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
-> stops, saying so. No command writes the report yet: the models, the status rule and the merge into the dataset are built and
-> tested on reports made by hand.
+> stops, saying so. BGC Mining does not read Step 0's output yet (T552).
 
 ## 1. Scope
 
@@ -119,14 +120,18 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
-    (`geneml` and `tiberius`) writes its candidates (§4.2) and exits 0, saying that no gene is kept yet (T551). A strategy
-    with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
-    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason.
+    (`geneml` and `tiberius`) writes its candidates (§4.2), then gates them, gives the kept models their locus tags and writes the files and
+    the report (§5, §6, T551), and ends with `✓ Step 0/5 complete — Gene Prediction: ... 24 intact gene model(s) kept.` (or `⚠ ... degraded`).
+    A strategy with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
+    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason: the report is
+    written (`step_status` `failed`, the reason in the predictor's record) and no gene file, and the files of an earlier run are removed first.
+  - The sample the report belongs to is the name of the sample folder, or the stem of the `--assembly` file (`SSB000004.1.gbk` is
+    `SSB000004.1`); the output files are named after it.
   - Exit 2 is a usage error: neither or both of the sample folder and `--assembly`, no `--output-dir` without `--check-input`,
     or a strategy name that is not one of the strategies.
 - Commands, as built (T549, T550): `funsuite geneml` and `funsuite tiberius (<sample_dir> | --assembly FILE) --output-dir DIR
-  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the single-predictor strategy of that name without the step
-  around it, with the same guard.
+  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the predictor alone, with the same guard. They stop at the candidates
+  (§4.2) and say which command gates them; they write no gene file and no report (T551).
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
   sha256 differs from the sample's input.
@@ -287,25 +292,82 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - **Validated** on the 6 kb synthetic fixture (a gene-free answer), a poly-A input (an answer with no gene), a 800 bp input (a failure), the 60 kb fragment (14 genes in 10 s) and a 50 kb slice, with the network denied by the
   operating system (`sandbox-exec`), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/tiberius_af293_chr1_frag60k.cds_structures.txt`).
 
-## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
+## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
-> **Not built yet.** T551.
+> **As built (T551).** The user's scope: only intact protein-coding models are written; pseudogenes and degraded models with an internal stop or a
+> frameshift are for a later module (D10). `apply_gate(candidates, sequence, params, lesions=())` judges every candidate on the one guarded
+> (upper-case) sequence and starts no tool, reads no file and writes none. `check_candidate` judges one.
 
-Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaults are the recommended options:
+Every value is `TOOL_DEFAULTS["gene_prediction"]["gate"]` (a constant of the code: no option sets it) and the Step 0 policy version that records
+them is 1.1.0 (T546 made 1.0.0 with the guard alone):
 
-1. Standard genetic code (`transl_table` 1).
-2. No internal stop codon, and no miniprot `Frameshift`/`StopCodon` in an evidence-derived model.
-3. A complete model starts with ATG, ends with a stop codon, and has a CDS length divisible by 3. A model is partial only
-   where its ORF runs off the sequence end: GenBank `<`/`>`, `/codon_start`, GFF3 `partial`, `start_range`/`end_range`.
-4. Every CDS intron is at least **20 nt** (the 0.5% quantile of 3,521 truth introns), with an accepted splice class:
-   GT–AG, GC–AG or AT–AC.
-5. One representative transcript per gene, and no same-strand CDS overlap between genes.
-6. IUPAC codons translate to `X`, flagged `ambiguous_residues`.
-7. Lesion signals:
-   - an intact-looking model under a consensus of lesion-flagged alignments is kept and flagged
-     `possible_truncation_at_lesion`;
-   - lesion loci without an intact model are listed as `deferred_lesion_loci` in the report, never as features.
-8. Every rejected candidate goes to `rejected_models.tsv` with its reason.
+| Value | Decision | Meaning |
+| --- | --- | --- |
+| `transl_table` 1, `start_codons` `["ATG"]` | D5 | the genetic code, and the start codon a complete model begins with; the stop codons are the code's (TAA, TAG, TGA) |
+| `min_intron_nt` 20 | D3 | the 0.5 % quantile of the 3,521 introns of truth set v3 |
+| `splice_classes` `["GT-AG", "GC-AG", "AT-AC"]` | D4 | read from the sequence, donor then acceptor in the transcript's orientation |
+| `keep_boundary_partial` true | D2 | a model cut by the sequence's end is kept as partial |
+| `allow_ambiguity_codes` true | D8 | an IUPAC codon is allowed and flagged |
+| `transcripts_per_gene` 1 | D1 | one representative transcript per gene (isoforms are not built; another value is a `ValueError`) |
+
+**The rules, in the order a candidate is judged.** Every rule that fails is recorded; the first is the `rule` of the rejection in
+`rejected_models.tsv` and the report, the others are named in its `reason` ("Also broken: ..."). `GATE_RULES` lists the ids.
+
+| Rule | Rejects a candidate when |
+| --- | --- |
+| `phase_mismatch` | the GFF3 phase a tool wrote for a CDS part is not the phase the lengths of the parts before it imply (a frameshift at an intron). A part whose phase the tool wrote as `.` is not judged. |
+| `no_start_codon` | the 5' end is complete (phase 0) and the first codon is not ATG, or the CDS begins inside a codon (phase 1 or 2), and in both cases the sequence is not cut there (see *partial*) |
+| `internal_stop` | a stop codon of the code lies before the last codon (the value names the first residue and how many) |
+| `no_stop_codon` | the CDS ends without a stop codon in frame and the sequence is not cut there |
+| `frame_not_multiple_of_3` | the CDS length after `codon_start` is not a multiple of three (the value gives the extra bases) and the sequence is not cut there |
+| `boundary_partial` | only when `keep_boundary_partial` is false: the model is cut by the sequence's end |
+| `intron_too_short` | an intron between two CDS parts is under `min_intron_nt` (the value is the shortest one and where). Parts with nothing between them are one stretch of CDS, not an intron. |
+| `splice_site_class` | an intron is not one of the accepted classes (the value is the first such class and where) |
+| `translation_failed` | the protein cannot be derived the way every later step derives it: `genome_io.derive_cds_translation` on the location the writers use, with `/codon_start` and `/transl_table` (fewer than one codon, a strand unknown, a protein of `X` alone) |
+
+Then, among the intact candidates:
+
+| Rule | Rejects |
+| --- | --- |
+| `non_representative_transcript` | a transcript of a gene whose representative is another: the **first-ranked intact** transcript of the gene, in the predictor's own order (below). The value is its rank (`rank 2 of 3`). |
+| `same_strand_overlap` | the model that shares a coding base on the same strand with a longer CDS (ties: the earlier start, then tool and candidate id). A gene inside an intron of another, or on the other strand, is no overlap. The reason names the model it lost to. |
+
+**A model is partial only where its ORF runs off the end of the sequence (D2).** A model is cut at its 5' end when the sequence has no room for
+the bases the model lacks: with phase 0 and no ATG, fewer than three bases lie before the CDS; with phase `p` (1 or 2), fewer than `3 - p` do. It
+is cut at its 3' end when the sequence has no room for the rest of the last codon (`3 - r` bases for `r` extra bases) or for a stop codon (three).
+Anywhere else the same shape is a rejection (`no_start_codon`, `no_stop_codon`, `frame_not_multiple_of_3`). A partial model has `partial_5` / `partial_3`
+in the report, `codon_start` 1, 2 or 3 and the flag `boundary_partial`, and its files mark it (§6). On the minus strand the 5' end is the high coordinate.
+
+**The representative transcript (D1).** geneML 1.3.2 orders the transcripts of a locus by the length of their CDS (longest first), then by score,
+and numbers them `<gene>_mRNA1`, `_mRNA2` ... in that order: `_mRNA1` is its `PRIMARY` (`geneml/produce_genes.py`, `assign_transcripts_to_genes`: "Ensure
+primary is first by sorting transcripts by CDS length (desc), then by score (desc)"; `geneml/types.py` `Gene.__post_init__`: "First transcript always denotes the
+primary splicing type"; read in the wheel of 1.3.2 on 2026-10-29). So the predictor's own first rank is the longest CDS, not the highest score. The
+gate takes, for each gene (the candidates that share a tool and a `gene_id`, in the order the tool wrote them), the **first transcript that is intact**.
+When that is not the first-ranked one (the primary is defective and another transcript is intact) the gene is kept with the intact one and the report
+counts it (`metadata.gate.representative_not_first_rank`, and the model's `rank` in the gate's result); a gene none of whose transcripts is intact is
+lost, each transcript with its reasons. Tiberius writes one transcript for each gene.
+
+**Ambiguity codes (D8).** A codon with a base other than A, C, G or T is allowed and the model is flagged `ambiguous_residues`. The residue is what
+Biopython's standard table gives, which is what every later step derives: `X`, or the one residue every resolution of the codon gives (`GCN` is alanine), or
+`B`, `Z` or `J` for a two-residue ambiguity. (The decision text says "translate to `X`"; the flag is set by the codon's bases, not by the residue.)
+
+**Lesions (D6, D7).** Protein alignments that flag a lesion (T558's miniprot) are an input of the gate, `LesionAlignment` objects (span, strand, and
+the sites they flagged). The alignments of a strand that overlap one another are one *consensus*. A kept model that a consensus spans, with a flagged site
+that lies outside the model's CDS span but inside the consensus (the model stops short of it), keeps its place and is flagged `possible_truncation_at_lesion`
+(D6, positional rule). A consensus on which no kept model of its strand lies is a *deferred lesion locus*, listed in the report's `deferred_lesion_loci` as
+"uncalled" and never written as a feature (D7). No tool feeds this input until T558; the rules are tested on synthetic alignments.
+
+**Measured on real predictor output** (recorded CDS structures of geneML 1.3.2 and Tiberius v2.0.9, 2026-10-29; `tests/test_gene_prediction_identity_roundtrip.py`):
+
+| Sequence | Predictor | Candidates | Genes | Kept | Rejected |
+| --- | --- | --- | --- | --- | --- |
+| *A. fumigatus* Af293 chromosome 1, 200,001-260,000 (60 kb) | geneML | 36 | 22 | 22 | 14 `non_representative_transcript` |
+| the same | Tiberius | 14 | 14 | 13 | 1 `intron_too_short` (g2_t1, minus strand, an intron of 19 nt at 11328-11346) |
+| Af293 chromosome 6, 2,330,001-2,390,000 (60 kb, the gliotoxin cluster) | geneML | 31 | 24 | 24 | 7 `non_representative_transcript` |
+| Starship SSB000004.1 (19,953 bp, *P. roqueforti*, Hephaestus) | geneML | 8 | 7 | 7 | 1 `non_representative_transcript` |
+| Starship SSB000002.1 (32,787 bp, *P. flavigenum*, Prometheus) | geneML | 7 | 7 | 7 | none |
+
+None of those models was partial, ambiguous or rejected for a stop, a frame, a splice class or an overlap.
 
 ## 5a. Host-model curation and rescue (`gene_prediction/curation.py`, `rescue.py`, pure) **[T561 N2, N3]**
 
@@ -336,29 +398,75 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 
 ## 6. Outputs (`results/<sample>/gene_prediction/`)
 
-> **Not built yet.** T551 (GenBank, GFF3, proteins, rejections), T564–T570 (host-model, domain and family tables). The report
-> (`gene_prediction.json`) has its model since T547 (§7). Built by T549: `input/`, `raw/geneml/` and `candidates/` (§4.2).
+> **As built (T551):** `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv`, `gene_prediction.json`, the locus tags and the identity
+> round trip. Built by T549 and T550: `input/`, `raw/<tool>/` and `candidates/`. **Not built yet:** T564-T570 (host-model, domain and family tables).
 
 | File | Content |
 | --- | --- |
-| `<sample>.gbk` | the input record plus one `gene`, one `mRNA` and one `CDS` per kept gene. Qualifiers: `/locus_tag` **[T544 D9]**, `/codon_start`, `/transl_table=1`, `/translation` (derived exactly as `Bio.SeqFeature.translate`, data dictionary §12), `/inference` (dropped by Step 1's identity cut, as designed) |
+| `<sample>.gbk` | the input record plus one `gene`, one `mRNA` and one `CDS` per kept gene (below) |
 | `<sample>.gff3` | the same models. The `CDS` lines of one protein share one `ID` (T409); `Name` is never written on `mRNA` or `CDS` lines (T402) |
-| `<sample>.faa` | the proteins with FunSuite's sequence key (sha256 of the normalised translation, `bgc_annotate.md` §1.5) |
+| `<sample>.faa` | the proteins, `>SSB000001.1_g00010 seq_key=<64 hex digits>`: FunSuite's sequence key (sha256 of the normalised translation, `bgc_annotate.md` §1.5), the translation without its stop |
 | `gene_prediction.json` | the report (§7) |
-| `rejected_models.tsv` | the gate's rejections |
-| `host_model_defects.tsv`, `host_model_conflicts.tsv` | host models that failed the gate, and conflicts kept as predictions (for feedback to Starbase) |
-| `unsupported_candidates.tsv` | candidates not annotated (rescue losers) |
-| `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class |
-| `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered |
+| `rejected_models.tsv` | the gate's rejections: `tool`, `candidate_id`, `start`, `end`, `strand`, `rule`, `value`, `reason`. The header is written even when nothing is rejected. |
+| `host_model_defects.tsv`, `host_model_conflicts.tsv` | host models that failed the gate, and conflicts kept as predictions (for feedback to Starbase) (T565) |
+| `unsupported_candidates.tsv` | candidates not annotated (rescue losers) (T559) |
+| `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class (T567) |
+| `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered (T569, T570) |
 | `raw/<tool>/` | each predictor's own files, unchanged, and `console.txt` (its standard output and error) (T549) |
 | `input/<record id>.fa` | the guard's uppercased sequence that the predictors read (T549) |
 | `candidates/<tool>.gff3`, `.tsv`, `.run.json` | the normalised copy of the tool's GFF3, one row per transcript it proposed, and its run record (T549, §4.2) |
 
+The sample name is the sample folder's, or the stem of the `--assembly` file (§3). A run removes the files of an earlier run (the five above) before it
+starts and writes none of them when no predictor answered, so a stale GenBank is never read as this run's.
+
+**Locus tags (T544 D9; `gene_prediction/locus_tags.py`).** `<record id>_g<NNNNN>`: the record's id (the VERSION id, `SSB000001.1`), `_g`, and an
+ordinal that grows by 10 in order of the gene's start position, with at least five digits: `SSB000001.1_g00010`, `SSB000001.1_g00020` ... They are
+assigned after the whole gate, so they depend on the final set of genes only; the steps of ten leave room for a model a later card finds. The scheme's
+numbers are `TOOL_DEFAULTS["gene_prediction"]["locus_tag"]` and the report records the pattern (`metadata.locus_tags`). A tag holds letters, digits, `.`, `_`
+and `-` (any other character of the record id becomes `_`); the pairs `-T` and `.t` of a record id lose their separator, because
+`create_records_from_fasta_gff` cuts a locus tag at them (it reads a transcript suffix off an NCBI gene id), and both routes must read the same tag. **The `.`
+stays in the tag:** the decision keeps the record id whole and falls back to `<record id with "." replaced by "_">` only if a tool of BGC Mining refuses a dot.
+`tests/test_gene_prediction_locus_tags_tools.py` (integration tier) runs the tools on a Step 0 GenBank of a record named `SSB000001.1`; see *the dot
+question* below for the result. `TOOL_DEFAULTS["gene_prediction"]["locus_tag"]["keep_dots"]` is the switch of the fallback.
+
+**The GenBank (`<sample>.gbk`).** The input record read back with Biopython and written with the genes added: its `LOCUS` name, `VERSION`, `DEFINITION`,
+`DBLINK`, `source` feature, structured `COMMENT` (parsed and written again by Biopython, whose line layout differs but whose parsed content is equal: checked on
+the Starbase exports SSB000004.1 and SSB000002.1) and sequence are the input's. A FASTA input gives a record made from the FASTA alone (its id and the text
+after it; molecule type DNA, linear; no `source` feature: nothing is invented). A record id of more than 16 characters widens the `LOCUS` line, as the 2018 GenBank
+standard allows, so that `LOCUS` and `VERSION` agree (`docs/bgc_mining.md` §4.1.1). Each kept gene is:
+
+| Feature | Location | Qualifiers |
+| --- | --- | --- |
+| `gene` | the CDS span | `/locus_tag` |
+| `mRNA` | the CDS parts (no UTR is predicted) | `/locus_tag` |
+| `CDS` | the CDS parts, `complement(join(...))` on the minus strand | `/locus_tag`, `/codon_start` (1, 2 or 3), `/transl_table=1`, `/inference="ab initio prediction:geneML:1.3.2"`, `/translation` (the gate's protein: the one `derive_cds_translation` derives from the location) |
+
+A model cut by the sequence's end has `<` on its low coordinate or `>` on its high one, on all three locations. Nothing functional is written (decision 34): no
+`/note`, `/product`, `/gene`, `/function`, `/EC_number`, `/db_xref`, `/pseudo`, and no `/protein_id`. `/inference` names the predictor, as INSDC asks for a prediction;
+the identity cut of the input readers drops it, as designed.
+
+**The GFF3 (`<sample>.gff3`).** `##gff-version 3` and `##sequence-region <id> 1 <length>`, source `FunSuite-GenePrediction`. A `gene` (`ID=<tag>`), an `mRNA`
+(`ID=<tag>_mRNA`, `Parent=<tag>`) and one `CDS` line for each part, all with `ID=<tag>_CDS` and `Parent=<tag>_mRNA` (one `ID` for the lines of a protein, T409), `locus_tag=<tag>`
+on every line, the GFF3 `phase` of each part counted from its 5' end in transcript order (the same as `/codon_start` and the parts' lengths imply), and on the `CDS`
+`inference=...`. No `Name`. A model cut by the sequence's end has `partial=true` and NCBI's `start_range=.,<start>` or `end_range=<end>,.` on the genomic side that is cut.
+Values are percent-encoded (`genome_io.gff3_attribute_value`).
+
+**The identity round trip (`tests/test_gene_prediction_identity_roundtrip.py`).** BGC Mining reads the same genes from both routes: the GenBank
+(`load_or_synthesize_genome_records` and `extract_gene_identity`) and the input FASTA with this GFF3 (`read_gff3_gene_models` and `create_records_from_fasta_gff`). "The
+same" is the locus tag, the coordinates, the strand, the CDS parts and the translation, and also the gate's own protein and the report's genes. The test checks it on
+synthetic genes (both strands, one to three exons, a model cut at each end, an ambiguity code, a record id with the pairs the FASTA + GFF3 reader cuts) and on the real
+fragment (35 genes of geneML and Tiberius), and on the two Starbase exports (7 genes each, run by hand: both routes equal). No `translation unavailable` note, no `/pseudo`
+and no transcript with more than one `ID` appears, and no exported CDS holds an internal `*`.
+
+**The dot question (T544 D9; integration test).** A Step 0 GenBank of a record named `SSB000001.1` (a 60 kb slice of Af293 chromosome 6 around the gliotoxin cluster, the
+24 genes geneML 1.3.2 predicts on it) was read by antiSMASH 8.0.4 (profile `full`, CASSIS included), FunBGCeX, `cassis.pl` and BiG-SCAPE through their `funsuite`
+commands. Results are in the card's Outcome; none of them needed the fallback.
+
 ## 7. Report, status and provenance
 
-> **As built (T547).** The models, the status rule, the end-of-step line and the merge into the dataset. No command writes the
-> report yet: T551 (outputs) is the first producer, and every later card adds its part (T562 `evidence`, T564 `host_models`,
-> T565 `curation`). The test reports are built by hand (`tests/gene_prediction_testkit.py`).
+> **As built (T547, T551).** The models, the status rule, the end-of-step line and the merge into the dataset (T547); `funsuite gene-prediction` writes the
+> report (T551, `gene_prediction/step.py` `finish_step`, which closes it last with `finalize_report`), and every later card adds its part (T562 `evidence`,
+> T564 `host_models`, T565 `curation`). The test reports of the web are built by hand (`tests/gene_prediction_testkit.py`).
 
 - **Report** (`GenePredictionReport`, `consolidation/models.py` → `web/src/types/bgc.ts` → `docs/data_dictionary.md` §14), written
   to `gene_prediction/gene_prediction.json` (`step_reports.GENE_PREDICTION_REPORT`):
@@ -370,10 +478,14 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
   - `predictors`: for each tool asked, a `GenePredictorRun`: its role, state (`answered`, `failed`, `not_requested`) with the
     recorded reasons, `required`, `method`, version, commit, model name and sha256, argv, the parameters that decide its output
     (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
-  - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments, `codon_start`, `partial_5`,
-    `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags);
+  - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
+    `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
+    `possible_truncation_at_lesion`). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T558;
   - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
   - `flags` and `step_status`.
+  - `metadata` (T551): `gate` (the method, the parameters used, the counts of candidates, genes, kept and rejected, `rejected_by_rule`,
+    `representative_not_first_rank`, and how many kept models are partial, ambiguous or truncated at a lesion), `locus_tags` (the pattern, prefix,
+    separator, digits, step and `keep_dots`), `outputs` (each file written, with its sha256: the report cannot hold its own), `cpus` and `command`.
 
   Step 0 writes no functional note: every model has `extra="forbid"`. The model checks what it can without a tool: the input is
   within the limit, locus tags are unique, every gene lies within the input and its segments span it, the members and their run
