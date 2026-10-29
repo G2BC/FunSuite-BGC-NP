@@ -87,6 +87,7 @@ from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
 from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
+from . import naming
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
@@ -98,6 +99,8 @@ CLASS_MAP_FILE = "annotation_class_map.yaml"
 KO_FILE = "primary_metabolism_kos.yaml"
 #: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
 KO_SPECIFICITY_FILE = "kegg/ko_specificity.tsv"
+#: The products the input annotated with nothing (card T475): the preservation rule of ``GeneAnnotation.product``.
+NAMING_FILE = naming.UNINFORMATIVE_PRODUCTS_FILE
 #: The switches and thresholds of ``TOOL_DEFAULTS["bgc_annotate"]`` this module reads (they enter the version).
 THRESHOLD_KEYS = (
     "gpi_proxy_min_ppv",
@@ -334,6 +337,8 @@ class Resources:
     gpi_calibration: GpiCalibration | None = None
     #: P17, the EC consensus (card T474).
     ec_rule: ec_con.EcRule | None = None
+    #: The input products FunSuite does not keep (card T475), ``resources/naming/uninformative_products.yaml``.
+    uninformative: naming.UninformativeProducts = field(default_factory=lambda: naming.load_uninformative_products())
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -451,9 +456,11 @@ def parse_resources(
     te_table_text: str | bytes,
     ko_specificity_text: str | bytes,
     gpi_calibration_text: str | bytes | None = None,
+    naming_text: str | bytes | None = None,
 ) -> Resources:
-    """The resources (the policies, the class map, P4's KO list, the TE table the class map names and the KO specificity
-    table), checked against the vocabulary and each other."""
+    """The resources (the policies, the class map, P4's KO list, the TE table the class map names, the KO specificity
+    table and the naming resource, the package's own when ``naming_text`` is not given), checked against the vocabulary and
+    each other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -692,6 +699,9 @@ def parse_resources(
         ko_specificity=ko_specificity,
         gpi_calibration=parse_calibration(gpi_calibration_text) if gpi_calibration_text is not None else None,
         ec_rule=ec_rule,
+        uninformative=(
+            naming.load_uninformative_products() if naming_text is None else naming.parse_uninformative_products(naming_text)
+        ),
     )
 
 
@@ -722,6 +732,7 @@ def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
         "thresholds": dict(values),
         "kos": res.ko_sha256,
         "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
+        "naming": res.uninformative.sha256,  # T475: the list decides which input product is kept, so it is part of the version
     }
     if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
         payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
@@ -735,7 +746,8 @@ def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
 
 def resource_databases(res: Resources) -> list[AnnotationDatabase]:
     """The resources as the databases of reconciliation's tool run (their own ``version`` and sha256): the policies, the class
-    map, the KO list and the KO specificity table, and the GPI proxy's calibration when there is one (T481)."""
+    map, the KO list, the KO specificity table and the list of uninformative products (T475), and the GPI proxy's calibration when
+    there is one (T481)."""
     specificity = res.ko_specificity
     databases = [
         AnnotationDatabase(name=POLICIES_FILE, version=res.versions["policies"], sha256=res.policies_sha256, version_source="live"),
@@ -749,6 +761,7 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
             sha256=specificity.sha256 if specificity is not None else None,
             version_source="live",
         ),
+        AnnotationDatabase(name=NAMING_FILE, version=res.uninformative.version, sha256=res.uninformative.sha256, version_source="live"),
     ]
     if res.gpi_calibration is not None:
         databases.append(
@@ -2031,6 +2044,11 @@ class GeneInput:
     bgc_ids: tuple[str, ...]
     seq_key: str | None
     no_key_reason: str | None
+    #: The input file's labels as the consolidation recorded them (``GeneFeature.gene_name`` / ``product``): identity, never
+    #: evidence (decisions 34 and 38). Only :func:`.naming.decide_product` reads them (card T475); nothing else in
+    #: reconciliation does.
+    gene_name: str | None = None
+    product: str | None = None
 
 
 @dataclass(frozen=True)
@@ -2184,8 +2202,20 @@ def reconcile(
     level_of: dict[str, str] = {}
     integrity_of: dict[str, str | None] = {}
     class_of: dict[str, str | None] = {}
+    decisions: dict[str, naming.ProductDecision] = {}
     for gene in sorted(genes, key=lambda g: g.locus_tag):
         call = call_of(gene.locus_tag)
+        # T475: the product (the input's verbatim when informative, else FunSuite's predicted name, else "hypothetical protein").
+        # It reads the input labels and the name P18 predicts (T476); it feeds no role, class, level, flag or conflict.
+        decision = naming.decide_product(
+            locus_tag=gene.locus_tag,
+            protein_id=gene.protein_id,
+            input_product=gene.product,
+            input_gene_name=gene.gene_name,
+            table=res.uninformative,
+            predicted=naming.predict_product(call, gene, res),
+        )
+        decisions[gene.locus_tag] = decision
         if call is None:
             reason = gene.no_key_reason if gene.seq_key is None else None
             flags = [AnnotationFlag(flag="no_usable_translation", reason=reason)] if gene.seq_key is None else []
@@ -2200,6 +2230,7 @@ def reconcile(
                 summary=_summary_text(None, gene, "unknown", flags, [], []),
                 method=ANNOTATION_RECONCILE_METHOD,
                 integrity=None,
+                **decision.fields(),
             )
             gene_summaries.append(summary)
             role_of[gene.locus_tag], level_of[gene.locus_tag] = "unknown", "E5"
@@ -2308,6 +2339,7 @@ def reconcile(
             tools_run=tools_run,
             summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words),
             method=ANNOTATION_RECONCILE_METHOD,
+            **decision.fields(),
         )
         gene_summaries.append(summary)
         role_of[gene.locus_tag], level_of[gene.locus_tag] = role, call.level
@@ -2367,7 +2399,9 @@ def reconcile(
             )
         )
 
-    summary = _run_summary(gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done)
+    summary = _run_summary(
+        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions
+    )
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
@@ -2635,6 +2669,45 @@ def _ec_summary(
     }
 
 
+def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions: Mapping[str, naming.ProductDecision]) -> dict[str, Any]:
+    """``metadata.reconciliation.product_names`` (card T475): how many genes keep the input's product, how many the input left
+    unnamed (and why: missing, blank, a locus tag, or which listed name) and what they got, and how many have an input gene
+    name. The input product is counted, never read for function."""
+    by_source: dict[str, int] = {}
+    reasons: dict[str, int] = {}
+    listed: dict[str, int] = {}
+    with_gene_name = predicted = 0
+    for gene in genes:
+        by_source[naming.source_kind(gene.product_source)] = by_source.get(naming.source_kind(gene.product_source), 0) + 1
+        with_gene_name += 1 if gene.gene_name else 0
+        predicted += 1 if gene.predicted_product else 0
+        decision = decisions.get(gene.locus_tag)
+        if decision is None:
+            continue
+        judgement = decision.judgement
+        reasons[judgement.reason] = reasons.get(judgement.reason, 0) + 1
+        if judgement.matched:
+            listed[judgement.matched] = listed.get(judgement.matched, 0) + 1
+    table = res.uninformative
+    return {
+        "method": naming.UNINFORMATIVE_PRODUCT_METHOD,
+        "list_version": table.version,
+        "list_curation_status": table.curation_status,
+        "genes": len(genes),
+        "informative_input": reasons.get(naming.REASON_INFORMATIVE, 0),
+        "uninformative_input": sum(count for reason, count in reasons.items() if reason != naming.REASON_INFORMATIVE),
+        "uninformative_by_reason": dict(sorted((r, c) for r, c in reasons.items() if r != naming.REASON_INFORMATIVE)),
+        "uninformative_by_listed_name": dict(sorted(listed.items())),
+        "by_product_source": dict(sorted(by_source.items())),
+        "genes_with_predicted_product": predicted,
+        "genes_with_input_gene_name": with_gene_name,
+        "note": (
+            "an input product that is not on the list is kept verbatim; FunSuite names only the rest "
+            + ("(policy P18 predicts no names yet, T476: they are 'hypothetical protein')" if not predicted else "")
+        ).strip(),
+    }
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
@@ -2642,10 +2715,11 @@ def _run_summary(
     version: str,
     calls: Sequence[tuple[GeneInput, ProteinCall | None]] = (),
     tools_done: frozenset[str] = frozenset(),
+    decisions: Mapping[str, naming.ProductDecision] | None = None,
 ) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
     list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
-    (card T347) and P8's CAZy consensus (card T395)."""
+    (card T347), P8's CAZy consensus (card T395) and the product names (card T475)."""
     vocab = vocabulary()
     flags = {name: sum(1 for gene in genes if name in gene.flag_names) for name in vocab.flags}
     conflicts: dict[str, int] = {}
@@ -2672,6 +2746,7 @@ def _run_summary(
                 "sha256": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
                 "curation_status": "proposed",
             },
+            NAMING_FILE: {"version": res.uninformative.version, "sha256": res.uninformative.sha256, "curation_status": res.uninformative.curation_status},
         },
         "thresholds": dict(values),
         "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},
@@ -2699,6 +2774,7 @@ def _run_summary(
         "secretion": _secretion_summary(res, values, genes, calls),
         "ko_evidence": _ko_summary(res, values, genes, calls),
         "ec_consensus": _ec_summary(res, values, calls, tools_done),
+        "product_names": _product_summary(res, genes, decisions or {}),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),

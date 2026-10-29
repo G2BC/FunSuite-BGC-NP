@@ -569,7 +569,10 @@ class TestTheRunnerWritesTheExports:
         assert disk == report
         genes = _tsv(sample / step_reports.BGC_ANNOTATE_EXPORTS_DIR / ANNOTATED_GENES_TSV)
         # a run with no annotator: every gene E5 / unknown, written as such, nothing invented
-        assert {(row[4], row[7], row[15]) for row in genes[1:]} == {("unknown", "E5", "")}
+        column = {name: index for index, name in enumerate(genes[0])}
+        assert {(row[column["role"]], row[column["level"]], row[column["localization_fraction_read"]]) for row in genes[1:]} == {
+            ("unknown", "E5", "")
+        }
         assert load_annotation_features(sample).report_status == "no_annotator_run"
 
     def test_no_summary_no_exports(self, sample: Path, monkeypatch):

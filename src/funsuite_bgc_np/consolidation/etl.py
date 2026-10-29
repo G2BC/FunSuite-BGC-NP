@@ -62,6 +62,7 @@ from .models import (
     detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
+    gene_product_export_facts,
 )
 from .ontology import standardize_scaffold_name
 from .parsers import (
@@ -405,8 +406,8 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
     """Write GFF3 feature track for genome browsers.
 
     A gene that carries BGC Annotate's summary (T280: the merged report BGC Annotate exports) has, on its ``CDS``
-    line, its input ``protein_id``, the ``GENE_ANNOTATION_EXPORT_FIELDS`` it holds and its template summary as ``Note``,
-    each value percent-escaped (:func:`gff3_attribute_value`); a gene without one writes the same bytes as before.
+    line, its input ``protein_id``, its ``product`` and ``product_source`` (T475), the ``GENE_ANNOTATION_EXPORT_FIELDS`` it holds
+    and its template summary as ``Note``, each value percent-escaped (:func:`gff3_attribute_value`); a gene without one writes the same bytes as before.
     """
     with open(output_file, "w", encoding="utf-8") as fh:
         fh.write("##gff-version 3\n")
@@ -460,6 +461,11 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 if g.annotation is not None:
                     if g.annotation.protein_id:
                         g_attrs.append(f"protein_id={gff3_attribute_value(g.annotation.protein_id)}")
+                    # the product (T475): the input's verbatim when it annotated the gene, else FunSuite's name or none
+                    g_attrs.extend(
+                        f"{name}={gff3_attribute_value(value)}"
+                        for name, value in gene_product_export_facts(g.annotation).items()
+                    )
                     g_attrs.extend(
                         f"{name}={gff3_attribute_value(value)}"
                         for name, value in gene_annotation_export_facts(g.annotation).items()

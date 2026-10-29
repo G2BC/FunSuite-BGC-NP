@@ -11,8 +11,11 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.16.0"  # 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase,
-# PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception
+version: "1.17.0"  # 1.17.0 (T475, decision 58 U3): GeneAnnotation.product and product_source: an input product that is not, as a whole, on
+# resources/naming/uninformative_products.yaml is kept verbatim and FunSuite names only the rest ("hypothetical protein" until policy P18 predicts names, T476);
+# the input product and gene name are identity labels (decisions 34 and 38) and no policy reads them, and the list is part of the reconciliation version;
+# 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase, PF08031 +
+# PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception
 # (exception_gene_sources: SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.15.0 (T474, decision 58
 # U2): P17, the EC consensus: GeneAnnotation.ec holds only the ECs at least two independent method families (orthology, characterised reference, learned
 # predictor, specialised family classifier) support, and every other EC stays a vote (ec_votes); 1.14.0 (T483, decision 58): go_term rows are checked against

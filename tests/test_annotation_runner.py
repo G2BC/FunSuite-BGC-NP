@@ -667,6 +667,7 @@ class TestReconciliationInTheRunner:
             "annotation_class_map.yaml",
             "primary_metabolism_kos.yaml",
             "kegg/ko_specificity.tsv",  # T493
+            "naming/uninformative_products.yaml",  # T475: the list of input products FunSuite does not keep, part of the version
             "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]

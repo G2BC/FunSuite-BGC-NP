@@ -52,6 +52,8 @@ from .models import (
     detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
+    gene_product_inferences,
+    gene_product_notes,
 )
 from .ontology import scaffold_version_stem
 
@@ -1248,10 +1250,26 @@ def add_gene_annotation_qualifiers(feature: SeqFeature, annotation: GeneAnnotati
     ``/fs_integrity``, ``/fs_method``) and its template summary as one more ``/note``. The qualifiers the feature
     carried stay as they were (a ``/note`` it had keeps its place, first). Every value is a new list: a feature cut
     from a record (``record[start:end]``) shares its qualifier lists with the record's feature, so appending to one
-    would write the note into the record, and into the next BGC cut from it, again."""
+    would write the note into the record, and into the next BGC cut from it, again.
+
+    **The product (T475, decision 58 U3).** A summary that records a product writes it as ``/product``: the input's product
+    verbatim when the input annotated the gene, else the name FunSuite predicted, else ``hypothetical protein``. A
+    FunSuite-named CDS also gets ``/note="product name: FunSuite <rule> (<rule version>)"`` and the INSDC ``/inference`` values
+    that cite the evidence; a CDS the input annotated gets nothing of the kind. ``/gene`` is the input's gene name and nothing
+    else: it is written only on a CDS that had none, from the input's ``gene_name``, and never changed. A summary written
+    before T475 records no product, and the CDS keeps the ``/product`` the input wrote."""
     for name, value in gene_annotation_export_facts(annotation).items():
         feature.qualifiers[name] = [value]
     feature.qualifiers["note"] = [*feature.qualifiers.get("note", []), gene_annotation_note(annotation)]
+    if annotation.product is None:
+        return
+    feature.qualifiers["product"] = [annotation.product]
+    if annotation.gene_name and not feature.qualifiers.get("gene"):
+        feature.qualifiers["gene"] = [annotation.gene_name]
+    feature.qualifiers["note"] = [*feature.qualifiers["note"], *gene_product_notes(annotation)]
+    inferences = gene_product_inferences(annotation)
+    if inferences:
+        feature.qualifiers["inference"] = [*feature.qualifiers.get("inference", []), *inferences]
 
 
 def annotate_cds_features(features: Iterable[SeqFeature], annotations: Mapping[str, GeneAnnotation]) -> list[str]:

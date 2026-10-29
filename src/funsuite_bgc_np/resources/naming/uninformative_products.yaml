@@ -1,0 +1,51 @@
+# Which input products BGC Annotate does NOT keep (T475, board decision 58 U3, comparison row A15; docs/bgc_annotate.md §29).
+# Read by src/funsuite_bgc_np/bgc_annotate/naming.py, which reconciliation calls once per gene.
+#
+# The rule (decision 58 U3, the user, 2026-10-28): "A product already annotated in the input (anything other than 'hypothetical
+# protein' / 'uncharacterized protein') keeps its original product and gene name." A product is INFORMATIVE, and is kept verbatim
+# (no cleaning, no case change, no rewording), unless the whole of it is on this list. A product that is not on the list is
+# informative whatever it says: "putative MFS transporter", "DUF3328 domain-containing protein", "protein of unknown function
+# DUF1234". The test decides PRESERVATION only. The input product is an identity label (decisions 34 and 38): it is never evidence
+# and never sets a role, a class, a level, a flag or a conflict, and it is never parsed for what the protein does.
+#
+# How a product is compared (all of it applies to the product and to every name below):
+#   1. whitespace is normalised (runs of whitespace are one space, the ends are trimmed) and case is folded;
+#   2. a TRAILING identifier is removed, repeatedly, never down to nothing: the gene's own locus tag or protein id (with or without
+#      the protein id's version), a token of `identifier_tokens`, each alone or in parentheses or square brackets
+#      ("uncharacterized protein AFUA_1G00910", "Hypothetical protein (XP_747123.1)");
+#   3. what is left is compared WHOLE with the names.
+# A product is also uninformative when it is missing or blank, or when it is the gene's own locus tag or protein id.
+#
+# A wrong "uninformative" replaces an annotation the user asked to keep, a wrong "informative" only keeps a poor name, so every
+# pattern below is tight: an identifier token has an underscore and a digit, or is a protein accession.
+
+version: "1.0.0"
+method: funsuite-heuristic:uninformative-product
+# `decided`: the user's two names (decision 58 U3). `proposed`: their equivalents, proposed by the card for the user to confirm or
+# trim; the file is `proposed` until he does.
+curation_status: proposed
+decision_card: T475
+
+names:
+  decided:
+    - hypothetical protein
+    - uncharacterized protein
+  proposed:
+    - conserved hypothetical protein
+    - putative uncharacterized protein
+    - uncharacterised protein
+    - predicted protein
+    - unnamed protein product
+    - protein of unknown function
+
+# Trailing identifiers besides the gene's own locus tag and protein id (case-insensitive, matched on the whole token).
+identifier_tokens:
+  - id: locus_tag_like
+    note: a locus tag or gene id written with an underscore and at least one digit (AFUA_1G00910, ANI_1_1234, BN1234_000123)
+    pattern: "[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*_[A-Za-z0-9]*[0-9][A-Za-z0-9]*"
+  - id: refseq_protein
+    note: a RefSeq protein accession (XP_747123.1, NP_012345, WP_012345678.1)
+    pattern: "[A-Za-z]{2}_[0-9]{6,}(?:\\.[0-9]+)?"
+  - id: genbank_protein
+    note: a GenBank protein accession with its version (EAL12345.1, KAF1234567.1)
+    pattern: "[A-Za-z]{3}[0-9]{5,}\\.[0-9]+"
