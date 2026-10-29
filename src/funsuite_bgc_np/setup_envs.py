@@ -67,6 +67,7 @@ from .dbcan import DBCAN_ENV_FILE, DBCAN_ENV_NAME, DBCAN_ENV_VAR
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
+from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
@@ -252,6 +253,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=HITEC_ENV_VAR,
         macos_file=HITEC_MACOS_ENV_FILE,
+    ),
+    # The runtime of the ConTP wrapper (T540): python 3.12, torch 2.5.1 and fair-esm 2.0.0 (PyPI, as in funsuite-deeploc2), numpy 2.1.3, which the ConTP batch
+    # driver imports upstream's model/ConTP.py in. BGC Annotate's contp annotator and `funsuite contp` run it from any funsuite environment. Every package has a
+    # native osx-arm64 build (torch's MPS backend is the Apple GPU), so no Rosetta.
+    CondaEnvSpec(
+        "contp",
+        CONTP_ENV_FILE,
+        CONTP_ENV_NAME,
+        carries_funsuite=False,
+        variable=CONTP_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

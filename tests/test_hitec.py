@@ -797,12 +797,12 @@ class TestTheWorkflow:
     def test_the_default_list_holds_it_and_the_off_switch_removes_it(self):
         assert ANNOTATOR in self._common({})["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]
         listed = self._common({})["_bgc_annotate_annotators"]()
-        assert listed[-1] == ANNOTATOR
+        assert listed[-2:] == [ANNOTATOR, "contp"]  # T540: contp is registered after it
         for off in (False, "false", "No", "off", "0"):
             names = self._common({"bgc_annotate": {"hitec": {"enabled": off}}})["_bgc_annotate_annotators"]()
-            assert ANNOTATOR not in names and names == listed[:-1], off
+            assert ANNOTATOR not in names and names == [n for n in listed if n != ANNOTATOR], off
         for on in (True, "true", None, "yes"):
-            assert self._common({"bgc_annotate": {"hitec": {"enabled": on}}})["_bgc_annotate_annotators"]()[-1] == ANNOTATOR, on
+            assert self._common({"bgc_annotate": {"hitec": {"enabled": on}}})["_bgc_annotate_annotators"]()[-2] == ANNOTATOR, on
 
     def test_naming_it_while_it_is_switched_off_stops_the_parse(self):
         from test_annotation_runner import _WorkflowError

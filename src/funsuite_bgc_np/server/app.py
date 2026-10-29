@@ -1058,6 +1058,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"hitec must be true or false, not {hitec!r}", status=400)
             return
 
+        # ConTP (T540, the user's answers of 2026-10-29): an explicit JSON boolean, ON unless sent as false. False leaves BGC Annotate's
+        # default-on contp annotator (ConTP 1.0.0, non-commercial licence, run locally: nothing is sent anywhere) out of the job; anything
+        # but true or false is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
+        contp = data.get("contp", True)
+        if not isinstance(contp, bool):
+            self.send_error_json(f"contp must be true or false, not {contp!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -1074,6 +1082,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             paras=paras,
             cupp=cupp,
             hitec=hitec,
+            contp=contp,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

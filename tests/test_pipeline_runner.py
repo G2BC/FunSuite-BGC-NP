@@ -2980,7 +2980,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -3007,7 +3007,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "merops", "tcdb", "p450")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3023,6 +3023,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "catalytic_integrity",
             "p450",
             "ec_predictor_hitec",
+            "contp",
         ],
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
@@ -3049,6 +3050,8 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
+            "contp_max_distance": 0.55,  # T540
+            "contp_substrate_min_probability": 0.034,
             "ko_support_min_score_ratio": 0.5,  # T493
             "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],  # T487
             "ec_consensus_min_families": 2,  # T474 (decision 58 U2): the EC consensus, policy P17
@@ -3443,7 +3446,7 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
@@ -3481,7 +3484,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
@@ -3527,7 +3530,7 @@ def test_a_job_that_asks_for_cupp_runs_the_opt_in_annotator_and_records_what_it_
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "merops", "tcdb", "p450")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3543,6 +3546,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "catalytic_integrity",
             "p450",
             "ec_predictor_hitec",
+            "contp",
         ],
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
@@ -3569,6 +3573,8 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
+            "contp_max_distance": 0.55,  # T540
+            "contp_substrate_min_probability": 0.034,
             "ko_support_min_score_ratio": 0.5,  # T493
             "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],  # T487
             "ec_consensus_min_families": 2,  # T474 (decision 58 U2): the EC consensus, policy P17
@@ -3719,6 +3725,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "catalytic_integrity",
         "p450",
         "ec_predictor_hitec",
+        "contp",
     ]
     # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267); the InterProScan
     # annotators need no BGC Mining tool since T316.
@@ -3736,10 +3743,11 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "catalytic_integrity",
         "p450",
         "ec_predictor_hitec",
+        "contp",
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == (
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec"
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp"
     )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser

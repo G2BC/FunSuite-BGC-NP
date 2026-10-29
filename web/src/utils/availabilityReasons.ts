@@ -34,5 +34,6 @@ export function briefAvailability(
     paras: { ...availability.paras, errors: brief(availability.paras.errors) },
     cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },
     hitec: { ...availability.hitec, errors: brief(availability.hitec.errors) },
+    contp: { ...availability.contp, errors: brief(availability.contp.errors) },
   };
 }

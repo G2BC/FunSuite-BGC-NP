@@ -37,11 +37,14 @@
 # 1.17.0 (T438, board decision 56, Q2): E1 no longer needs a positive integrity verdict, only that no catalytic domain is degraded (a truncated one blocks it only when
 # the truncation covers the catalytic position), so its name and definition say that; the flags `e1_without_integrity_check` (P16: an E1 gene no residue rule read)
 # and `e1_truncated_integrity` (P16: a truncated_model domain that still reaches every essential site); the new GeneAnnotation field `integrity_checked`.
+# 1.18.0 (T540, the user's answers of 2026-10-29): the annotator `contp` (ConTP 1.0.0, default) and its feature type `transporter_contp`, a protein's nearest TC
+# prototype when it lies within the cut-off (status called) or a protein ConTP did not assess (status not_assessed; E5): an ML prediction (E4) that never informs
+# a level and votes only in P7's rule for the role transport. ConTP has no non-transporter output, so the call is a FunSuite rule on the distance.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.17.0"
+version: "1.18.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -141,6 +144,9 @@ annotators:
     default: true
   ec_predictor_hitec:
     card: T471
+    default: true
+  contp:
+    card: T540
     default: true
   annotation_reconcile:
     card: T279
@@ -391,6 +397,11 @@ feature_types:
     emitters:
       - {card: T274, annotator: tcdb, evidence_class: sequence_similarity}
       - {card: T285, annotator: null, evidence_class: ml_prediction}
+  transporter_contp:
+    scope: [gene]
+    source: ConTP 1.0.0, the nearest TC prototype of a protein within the cut-off, or the mark of a protein it did not assess (a vote of P7's rule for the role transport; supporting evidence only, §5)
+    emitters:
+      - {card: T540, annotator: contp, evidence_class: ml_prediction}
   transporter_substrate:
     scope: [gene]
     source: substrate transfer

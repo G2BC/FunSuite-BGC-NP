@@ -35,7 +35,8 @@ include: "rules/merged_dataset.smk"
 # which read interproscan_ingest's run), those whose BGC Mining input
 # tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule:
 # antismash_harvest needs antismash). ec_predictor_hitec (T471, HIT-EC 2.0.0, the ML voter of the EC consensus) is in the
-# default list unless `bgc_annotate.hitec.enabled` is false. The opt-in cupp (T339, CUPP 4.0.0) joins the list when
+# default list unless `bgc_annotate.hitec.enabled` is false, and so is contp (T540, ConTP 1.0.0, a non-commercial licence)
+# unless `bgc_annotate.contp.enabled` is false. The opt-in cupp (T339, CUPP 4.0.0) joins the list when
 # `bgc_annotate.cupp.enabled` is true, and the onstart gate then verifies its installation.
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])

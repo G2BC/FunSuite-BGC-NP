@@ -1066,6 +1066,7 @@ class TestAnchorToolsLauncher:
             "paras": {"ready": True, "errors": []},
             "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp"]},
             "hitec": {"ready": True, "errors": []},
+            "contp": {"ready": True, "errors": []},
         }
         monkeypatch.setattr("funsuite_bgc_np.server.app.cached_launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
@@ -1236,6 +1237,25 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "hitec must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_contp_option_only_as_a_json_boolean(self, server, launched):
+        """T540: BGC Annotate's default-on ConTP annotator (a non-commercial licence) stays on unless the request sends false; nothing else
+        is coerced, and no path or environment is taken from the client."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["contp"] is True and launched[-1]["hitec"] is True
+        assert _request(start, payload={**base, "contp": False, "contp_dir": "/tmp/x"})[0] == 200
+        assert launched[-1]["contp"] is False and launched[-1]["hitec"] is True and "contp_dir" not in launched[-1]
+
+        count = len(launched)
+        for value in ("false", 1, 0, None, "no", [False], {}):
+            status, data = _request(start, payload={**base, "contp": value})
+            assert status == 400 and "contp must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
@@ -1297,6 +1317,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
         "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
+        "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
     }
     asked: list[str] = []
     scan_only: list[bool] = []
@@ -1325,9 +1346,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
         # HIT-EC (T471, BGC Annotate's default-on EC predictor): its checkpoint, code and helper environment, the pre-flight's own check.
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
+        # ConTP (T540, BGC Annotate's default-on transporter annotator): its files, ESM-2 650M and helper environment, the pre-flight's own check.
+        "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
     }
     assert scan_only == [True]
-    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "interproscan", "smips"} <= set(asked)
+    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
     health["smips"] = {"ready": True, "errors": []}
     assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}
