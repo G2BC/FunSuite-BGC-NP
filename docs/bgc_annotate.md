@@ -721,7 +721,12 @@ ingested at all since T370).
   on `vao_bbe_flavin_oxidase`, `tailoring`, E3), which gains a P8 conflict and its note; no role, level, class, flag or BGC
   summary changes.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
-  `dirigent_like_candidate` (a non-catalytic role is possible).
+  `dirigent_like_candidate` (a non-catalytic role is possible). *As built (T504, policies 1.21.0):* the hydrolase is a gene of the
+  `alpha_beta_hydrolase` class whose `integrity_status` label for one of `hydrolase_integrity_pfams` (PF00561, PF07859, PF12697 and,
+  since T504, PF00135, the COesterase family of T486, to which VdtD belongs) is `degraded`, **whichever essential site of the model's rule
+  is lost** (the nucleophile, the histidine and, for PF00135, the acid; §23 item 17 has the reasons); the partner is any other gene of
+  one of its BGCs of the class `multicopper_oxidase`. The flag cites the degraded row and the partner's rows; it changes no role, level,
+  class or integrity label.
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
   contradicts it (a conflict is recorded, nothing is overridden). CoreFinder `biosynthetic` is an independent vote: agreement
   is recorded as support; a core called only by CoreFinder stays a ≤ E4 candidate flagged `core_ml_only` (P3); an antiSMASH or
@@ -829,8 +834,9 @@ ingested at all since T370).
   homologue, 8.A.117, PF00135 only) goes from "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB
   class 8) (8.A.117)", integrity `not_assessed`, to "Tailoring (E3). Class: alpha/beta hydrolase", integrity `competent` (its
   Ser237, Glu367 and His476 are the triad); no other gene of the 1,066 changes in role, level, class, subclass, integrity,
-  flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) is unchanged: the card T504 asks whether a
-  `degraded` PF00135 protein beside a multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
+  flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) was left unchanged by this card, which put
+  PF00135 in the class and the rule; the card T504 added it (policies 1.21.0, §23 item 17), so a `degraded` PF00135 protein beside a
+  multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
 
 - **P17 EC numbers need independent agreement.** *(Card T474, the annotation pack of 2026-10-28, board decision 58 U2, comparison rows
   A10, A12 and A19; policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
@@ -4190,6 +4196,44 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     PsoF, UniProt Q4WAZ0 "Dual-functional monooxygenase/methyltransferase" of the pseurotin cluster (PMID:24939566): a
     characterized natural bifunctional enzyme, which the flag, by design, does not tell from a merge. A follow-up could let an E1
     characterized reference that covers both domains lift it; it is not done.
+
+17. **P9 reads PF00135 (T504, split off T486, the annotation pack of 2026-10-28, board decision 58; policies 1.21.0).** P9's list of
+    the hydrolase models, `hydrolase_integrity_pfams`, was `[PF00561, PF07859, PF12697]` (Abhydrolase_1, _3, _6). T486 gave PF00135
+    (COesterase, the type B carboxylesterase / cholinesterase family) the rule `carboxylesterase_triad` (§16) and the class
+    `alpha_beta_hydrolase`, but left the list alone, so a `degraded` PF00135 protein beside a multicopper oxidase was not flagged,
+    although it is the spec's own example (§4.4): VdtD of *Paecilomyces variotii* (UniProtKB A0A443HK52, "Inactive
+    carboxylesterase-like protein VdtD"; Hu, Li and Chooi, *J. Am. Chem. Soc.* 2019, PMID 31045362: "an α/β hydrolase-like protein
+    lacking the catalytic serine" that "acts like a dirigent protein to control the stereoselectivity of the coupling catalyzed by"
+    the multicopper oxidase VdtB; Urquhart et al., *Fungal Biol. Biotechnol.* 2019, PMID 31304040: the serine of the G-X-S-X-G
+    motif is an aspartate in VdtD, as the serine is absent from the neuroligins and thyroglobulin). The list is now
+    `[PF00561, PF07859, PF12697, PF00135]`. Nothing else in P9 moved: the class of the hydrolase (`alpha_beta_hydrolase`), the partner
+    class (`multicopper_oxidase`, Pfam PF00394 and the class map's other matches), the flag, its reason and the rows it cites.
+    **Decision: any lost essential site, not the nucleophile alone.** The flag reads the integrity label of the domain, as it does
+    for the other three models, and a label is `degraded` when any essential site of the model's rule is lost. For PF00135 the three
+    sites (the serine, the histidine and the acid) are each essential because each one, replaced by alanine, leaves the enzyme
+    without detectable activity in the two references that were mutated (human carboxylesterase 1, PMID 12022871; human
+    acetylcholinesterase, PMID 1517212; §16). The flag says that a hydrolase of the family is catalytically dead and sits beside an
+    oxidase, and it adds that a non-catalytic role is possible; a dead enzyme lacking the histidine or the acid is as dead as one
+    lacking the serine. The literature that names the nucleophile is the evidence for VdtD itself (UniProtKB's caution: "Lacks the
+    conserved active serine at position 228 and does not have carboxylesterase activity"; measured here, Asp at 228) and a
+    diagnostic for inactivity (the G-X-S-X-G motif), not a finding that a hydrolase which lost another site cannot act as a dirigent
+    protein, and no report of one was found: the two other fungal members that read `degraded` are aacG of *A. aculeatus* (the
+    aspkyncin diketopiperazine cluster, PMID 40137209; UniProtKB: "the function of aacG within the pathway has still to be
+    characterized") and FDB34 of *F. verticillioides* (the benzoxazolinone detoxification cluster FDB2, PMID 26808652), and the
+    entries read here describe no dirigent role for either. Requiring the nucleophile would also put PF00135 on a different footing from the three other models, whose `degraded`
+    is the loss of the nucleophile or of the histidine. No switch was added: the flag is a review pointer that changes no role, level or
+    class, and it cites the degraded `integrity_status` row, whose `lost_essential_sites` qualifier names the site, so a reviewer who
+    wants the narrower reading reads it there. *Measured, the real sequences* (the package's own `hmmalign` and labels on the
+    pinned PF00135 model, the three UniProtKB sequences): VdtD (583 residues) `degraded`, coverage 0.90, nucleophile substituted
+    (D228, the serine's state), histidine H479 and acid E361 present; aacG (A0A1L9X9H4) `degraded`, histidine substituted (S434);
+    FDB34 (W7MSI0) `degraded`, acid substituted (N339). *Measured, Af293* (`GCF_000002655.1`, 1,066 genes, the tree of 29 October
+    re-run on its caches with no tool searching, base `12812f3c` against this card): **no gene changed in any field, flag, conflict,
+    summary or evidence id**; `dirigent_like_candidate` stays at 0. There was no case to find: the genome has one PF00135 protein,
+    AFUA_7G01180 (BGC_048, `competent`), and its three multicopper oxidases (AFUA_2G17530, AFUA_2G17540, BGC_010; AFUA_4G14490,
+    BGC_026) share no BGC with any of its eight `alpha_beta_hydrolase` genes. The VdtD case is shown by unit tests
+    (`tests/test_annotation_reconcile.py::TestP9Dirigent`): a `degraded` PF00135 protein beside PF00394 is flagged, a `competent`,
+    `truncated_model` or unlabelled one and one with a P450 or a multicopper oxidase of another BGC is not, and the state before the card
+    (PF00135 in no list) does not flag.
 
 ## 24. The CUPP annotator (`cupp`, T339)
 
