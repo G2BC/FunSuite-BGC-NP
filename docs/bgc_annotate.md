@@ -95,10 +95,11 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
-     per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers and a
-     `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The consolidation's own exports
+     per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
+     `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
+     the input annotated the gene, byte for byte, and FunSuite's only for the rest (§29, T475). The consolidation's own exports
      (`consolidated/`) are never rewritten, and the summaries' BGC-level evidence rows are in no export (they are the
      evidence tables). No whole-genome GenBank is exported (a third copy of the genome, 67 to 105 MB on the host's
      genomes); the GFF3 carries the summaries at genome coordinates. **These are the annotated TSV, GFF3 and GenBank**
@@ -118,7 +119,10 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
      reference, P1), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
-     `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
+     `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1), and the names of the gene
+     (T475, §29): the input's `gene_name`, the final `product` with its `product_source` (`input_annotation`, `funsuite:<rule>` or
+     `none`) and the `predicted_product` FunSuite computes beside it (policy P18, T476); the input's product and gene name are identity
+     labels, never evidence;
    - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
      families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
      (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id, **in the report only** (T350,
@@ -4397,6 +4401,77 @@ over-propagation rules mark. It is the first card of the Orthology lane of the a
    One difference from the card's measure: `mycotoxin biosynthetic process` (15 rows) is tagged `go_compound_specific` because the
    *R. edulis* filter does not list it among its 13 class-level terms (it generalised it too); the card's 120 compound-specific rows
    leave it out. The list is data (`class_level_terms`): one line to add if the term should not be tagged.
+
+## 29. Product names: an informative input product is kept, FunSuite names only the rest (T475, decision 58 U3)
+
+Step 2 wrote no gene name before this card: `GeneAnnotation` had no product, the gene table and the GFF3 carried none, and the per-BGC
+GenBank copied the input's `/product` as given, "uncharacterized protein" included (comparison row A15 of the annotation pack of
+2026-10-28). The user's rule (decision 58 U3, 2026-10-28): **a product already annotated in the input (anything other than 'hypothetical
+protein' / 'uncharacterized protein') keeps its original product and gene name**; enzyme names come from a specialised enzyme database
+and the other products from a ranked scientific method (policy P18, card T476). T475 is the first half: the field, the rule that keeps an
+informative input product, its provenance and the exports. It adds no name of FunSuite's own: until T476 an uninformative input is
+`hypothetical protein`.
+
+1. **Decisions 34 and 38 stand.** The input `gene` and `product` are identity labels. They are never evidence, never set a role, a
+   class, a level, a flag or a conflict, and are never parsed for what the protein does. The only test applied to an input product is the
+   whole-name match of item 2, which decides **preservation**, not function ("polyketide synthase" as an input product does not make a
+   gene one; a P450 whose input product says "transcription factor" stays a P450). `tests/test_product_names.py` changes every input product
+   and checks that no role, class, level, flag, conflict, EC, evidence id or summary moves. FunSuite never assigns a gene symbol:
+   `gene_name` is the input's, or `null`.
+2. **The rule** (`bgc_annotate/naming.py`, data `resources/naming/uninformative_products.yaml`, `method`
+   `funsuite-heuristic:uninformative-product`). An input product is **uninformative** when it is missing or blank, when it is the gene's own
+   locus tag or protein id (with or without the protein id's version), or when the **whole** of it is a name of the list. It is compared after
+   its whitespace is normalised (runs of whitespace, no-break space included, are one space), its case folded and a **trailing**
+   identifier removed, repeatedly and never down to nothing: the gene's own locus tag or protein id, or a token of `identifier_tokens`
+   (a locus-tag-like word with an underscore and a digit, `AFUA_1G00910`, `ANI_1_1234`; a RefSeq protein accession, `XP_747123.1`; a GenBank
+   protein accession with its version, `EAL12345.1`), each alone or in parentheses or square brackets. The list:
+   - **decided by the user:** `hypothetical protein`, `uncharacterized protein`;
+   - **proposed by the card, for the user to confirm or trim** (the file's `curation_status` is `proposed` until then): `conserved
+     hypothetical protein`, `putative uncharacterized protein`, `uncharacterised protein`, `predicted protein`, `unnamed protein product`,
+     `protein of unknown function`.
+
+   Every other product is **informative**: `putative MFS transporter`, `DUF3328 domain-containing protein`, `protein of unknown function
+   DUF1234`, `hypothetical protein, conserved`, `uncharacterized protein 2` (a bare number is no identifier) and `uncharacterized AFUA_1G00910
+   protein` (an identifier inside a name is part of it). The patterns are tight on purpose: a wrong "uninformative" replaces an annotation the
+   user asked to keep, a wrong "informative" only keeps a poor name.
+3. **The fields** (data dictionary §8.B): `gene_name`; `product` and `product_source`; `predicted_product`, `predicted_product_source`,
+   `predicted_product_evidence_ids`, `predicted_product_rule_version` and `predicted_product_inferences`. For an **informative** input,
+   `product` is the input's product **verbatim** (no cleaning, no case change, no rewording; the consolidation records it without the
+   whitespace around it), `product_source` is `input_annotation` and `gene_name` is the input's. Otherwise `product` is `predicted_product`
+   (`product_source` `funsuite:<rule>`) if there is one, else `hypothetical protein` (`none`). `predicted_product` is computed for **every**
+   gene, informative-input genes included, and is shown beside the input product; it never replaces it. The input labels reach
+   reconciliation through the scope (`GeneInScope.gene_name` / `product`, read from the BGC Mining report's `GeneFeature`) and
+   `GeneInput`; a gene with no usable translation gets its product like any other (the rule reads no evidence). A report written before
+   T475 has `product` `null`: "not recorded", never inferred, and every export of it is as it was.
+4. **The exports** (data dictionary §8.K).
+   - Gene table: `gene_name`, `product`, `product_source`, `predicted_product`, `predicted_product_source`, right after `protein_id`.
+   - GFF3 `CDS` line: `product=` and `product_source=`, after `protein_id`.
+   - Cluster GenBank: `/product` is the product. For a FunSuite-named CDS (`funsuite:<rule>`): `/note="product name: FunSuite <rule> (<rule
+     version>)"` and one INSDC `/inference` per `predicted_product_inferences` (`similar to AA sequence:UniProtKB:P12345`, `protein
+     motif:InterPro:IPR001128`: the model accepts only an INSDC type, a colon and a basis). A CDS the input annotated gets **nothing of the
+     kind** (only the `fs_*` qualifiers and the summary note every annotated CDS has). `/gene` is the input's gene name and nothing else: a CDS
+     keeps its own `/gene`, one that has none gets the input's `gene_name`.
+   - **EC numbers of a hypothetical protein.** FunSuite writes no `/EC_number` (the accepted ECs are `/fs_ec`, T474). When the product is
+     `hypothetical protein` and the gene has accepted ECs, a `/note` names them and says why they are not an `/EC_number`: table2asn refuses
+     an EC number on a hypothetical protein (`SEQ_FEAT.BadProteinName`; the *R. edulis* annotation had 149 such CDS).
+5. **Version and run summary.** `annotation_policies.yaml` 1.17.0. The list's sha256 is part of `reconciliation_version`, the list is one
+   of the reconciliation tool run's databases, and `metadata.reconciliation.product_names` records the split (informative input kept,
+   uninformative by reason and by listed name, genes by `product_source`, genes with a predicted product, genes with an input gene
+   name; data dictionary §8.I).
+6. **What T476 fills.** `naming.predict_product(call, gene, res)` is the one seam and returns `None` for every gene today. T476
+   returns a `naming.PredictedProduct` (`name`, `source` `funsuite:<rung>`, `evidence_ids`, `rule_version`, `inferences`) and everything
+   downstream (`product`, the five fields, the gene table, the GFF3, the GenBank notes and inferences, the run summary) already reads it.
+   `go_product_evidence(rows)` (§28) is the function that gives the GO rows a name may rest on.
+7. **Measured on Af293** (`GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
+   DeepLoc for the one protein whose digest the merged policies changed): **795 genes keep an informative input product and 271 do not**
+   (all 271 are `uncharacterized protein`; the six proposed equivalents match none, so the user's decision on them changes nothing on
+   Af293); 218 genes have an input gene name. Base (`c56422fa`) against this branch on the same caches: no field of any gene summary
+   outside the new ones differs (role, level, class, subclass, EC, flags, conflicts, evidence ids, summaries, the 53 BGC summaries);
+   `reconciliation_version` is the only other change. The BGC table is byte for byte the base's; the GFF3 and the gene table equal the
+   base's once the new attributes and columns are removed; of the 1,066 CDS of the 53 cluster GenBanks 795 keep the input's `/product`
+   byte for byte (the consolidation's own, no naming note, no `/inference`), 271 are `hypothetical protein` and differ from the base
+   only in `/product` (265) and, for the 6 with accepted ECs (AFUA_3G01460, AFUA_4G12010, AFUA_5G12690, AFUA_5G15020, AFUA_6G00310,
+   AFUA_6G09790), in one `/note` that names the EC; no `/gene` is added or changed.
 
 ## Status level (T452)
 
