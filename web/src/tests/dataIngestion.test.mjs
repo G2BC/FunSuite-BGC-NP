@@ -916,7 +916,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
 
-    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'EcVoteSource', 'EcVote', 'GeneAnnotation', 'BgcAnnotationSummary']) {
+    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'EcVoteSource', 'EcVote', 'GeneAnnotation', 'MibigAnalogueHit', 'MibigAnalogue', 'BgcAnnotationSummary']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(
@@ -2585,6 +2585,40 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(section.includes(`\`${name}\``), `the dictionary must name ${name}`);
     }
     assert.doesNotMatch(types.slice(types.indexOf('known_cluster?:'), types.indexOf('known_cluster?:') + 90), /novel/i);
+  });
+
+  // T480: a BGC's MIBiG analogue and the rows of the BGC's similarity to the fungal entries of MIBiG 5.0rc1 are typed and documented in all
+  // three places, the three numbers are TOOL_DEFAULTS', the sources are the same words, and the annotated BGC table's columns are documented.
+  it('should type and document the MIBiG analogue and the MIBiG 5 entry similarity (T480)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
+    // the two sources are the same words in models.py and bgc.ts
+    const sources = [...models.match(/MIBIG_ANALOGUE_SOURCES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(sources, ['knownclusterblast', 'reference_homology']);
+    for (const source of sources) assert.ok(types.includes(`'${source}'`), `bgc.ts must name the source ${source}`);
+    for (const status of ['chosen', 'none_eligible', 'not_assessed']) {
+      assert.ok(types.includes(`'${status}'`) && dictionarySection(dictionary, 'MibigAnalogue').includes(`\`${status}\``), `${status} must be typed and documented`);
+    }
+    // the summary field is optional (a summary written before the card has none) and a view has to say "not recorded", never "no analogue"
+    assert.match(types, /\n {2}mibig_analogue\?: MibigAnalogue \| null;/);
+    assert.match(dictionarySection(dictionary, 'BgcAnnotationSummary'), /\| `mibig_analogue` \|[^\n]*`null` in a summary written before the card/);
+    // the three numbers and the feature type
+    for (const [name, value] of [['mibig_entry_min_identity', '0.30'], ['mibig_entry_min_query_coverage', '0.25'], ['mibig_entry_query_coverage_basis', '"envelope"']]) {
+      assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
+      assert.ok(dictionary.includes(`\`${name}\``), `the dictionary must name ${name}`);
+    }
+    assert.match(vocab, /\n {2}mibig_entry_similarity:\n {4}scope: \[bgc\]\n[^\n]*\n {4}emitters:\n {6}- \{card: T270, annotator: reference_homology, evidence_class: sequence_similarity\}/);
+    // the export columns of the annotated BGC table are the ones the dictionary names
+    const fields = models.slice(models.indexOf('BGC_ANNOTATION_EXPORT_FIELDS = ('), models.indexOf('def ec_support_words'));
+    for (const [, column] of fields.matchAll(/"(annotation_mibig\w*)"/g)) {
+      assert.ok(dictionary.includes(`\`${column}\``), `the dictionary must name the column ${column}`);
+    }
+    // no novelty claim anywhere in the typed contract of the analogue
+    const analogue = types.slice(types.indexOf('export interface MibigAnalogueHit'), types.indexOf('export interface BgcAnnotationSummary'));
+    assert.doesNotMatch(analogue.replace(/never (?:an identification or )?a novelty claim/g, ''), /novel/i);
   });
 
   it('should read MIBiG hit scores through the shared helper, never the raw field', () => {

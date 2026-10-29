@@ -97,13 +97,21 @@ class ProteinInput:
 @dataclass(frozen=True)
 class BgcInput:
     """One consolidated BGC of the scope (spec §1.1): its id, its consensus span (1-based inclusive) on its
-    scaffold, and its genes' locus tags in the BGC's order."""
+    scaffold, and its genes' locus tags in the BGC's order.
+
+    ``core_locus_tags`` are its genes the consolidated report marks ``is_core`` (the union of the BGC Mining tools' core
+    calls, the ``core_genes`` of the BGC table) and ``core_extent_locus_tags`` the genes of its core extent
+    (``ConsolidatedBGC.core``, T443 part b: ``()`` for a core that is empty, ``None`` when the report records none, never
+    inferred from the genes). Both are read by the BGC-level similarity to MIBiG 5 (T480), not part of the cache
+    fingerprint of the BGC rows (no annotator caches rows that read them)."""
 
     bgc_id: str
     scaffold: str
     start: int
     end: int
     locus_tags: tuple[str, ...]
+    core_locus_tags: tuple[str, ...] = ()
+    core_extent_locus_tags: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -239,7 +247,11 @@ class Annotator(ABC):
     over-propagation tags in the qualifiers, :func:`funsuite_bgc_np.go_ontology.stamp_rows`), and an annotator that declares
     some requires ``go``. ``go_bulk_transfer`` says the annotator transfers GO terms by orthology (eggNOG-mapper): a protein
     with more non-redundant terms from it than ``TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]`` has all of its
-    rows tagged ``go_bulk_transfer``.
+    rows tagged ``go_bulk_transfer``. ``derives_bgc_rows`` (T480) says the annotator also writes BGC rows that are a function of its own
+    gene rows and the scope (:meth:`derive_bgc_rows`: ``reference_homology``'s BGC-level similarity to the fungal entries of MIBiG 5.0rc1,
+    made from its ``ref_hit`` rows); the runner makes them again each time it assembles the annotator's rows, the cache included, and
+    never caches them, so a cached chunk, a new rule or a new scope can never leave BGC rows made from other rows than the ones in the
+    report. It is not ``bgc_rows``, whose rows are the annotator's own search of the BGCs (:meth:`annotate_bgcs`, cached by the BGC list).
     """
 
     name: ClassVar[str]
@@ -253,6 +265,7 @@ class Annotator(ABC):
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
+    derives_bgc_rows: ClassVar[bool] = False
     ec_fields: ClassVar[Mapping[str, tuple[str, ...]]] = {}
     go_terms: ClassVar[tuple[str, ...]] = ()
     go_bulk_transfer: ClassVar[bool] = False
@@ -283,6 +296,15 @@ class Annotator(ABC):
     def annotate_bgcs(self, bgcs: Sequence[BgcInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         """The BGC rows of ``bgcs``, by ``bgc_id`` (spec §3.2), for an annotator with ``bgc_rows``."""
         raise NotImplementedError(f"{self.name} writes no BGC rows")
+
+    def derive_bgc_rows(
+        self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext
+    ) -> RowsBySubject:
+        """The BGC rows of ``bgcs``, by ``bgc_id``, made from this annotator's own gene ``rows`` (by sequence key, every protein of the
+        scope, from this run's chunks and the cache alike) for an annotator with ``derives_bgc_rows`` (T480). Called once per run,
+        after every chunk succeeded and before :meth:`finish`; an exception fails the annotator's run. The fields of
+        :data:`ROW_FIELDS` only, a FunSuite rule's rows carrying ``funsuite-heuristic:`` methods."""
+        raise NotImplementedError(f"{self.name} derives no BGC rows")
 
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
@@ -321,6 +343,8 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
             raise ValueError(f"annotator {name} reads the rows of {read!r}, which is no annotator that writes evidence")
         if order.index(read) >= order.index(name):
             raise ValueError(f"annotator {name} reads the rows of {read}, which runs after it in the vocabulary's order")
+    if getattr(cls, "derives_bgc_rows", False) and getattr(cls, "bgc_rows", False):
+        raise ValueError(f"annotator {name} both searches the BGCs (bgc_rows) and derives BGC rows from its gene rows (derives_bgc_rows, T480)")
     ec_fields = getattr(cls, "ec_fields", {}) or {}
     if ec_fields:
         if "enzyme" not in cls.required_tools:

@@ -1117,10 +1117,11 @@ export function geneAnnotation(
 export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp'];
 
 /**
- * The annotators that write BGC-level evidence rows (`bgc_rows = True` in `bgc_annotate/`): the vocabulary's feature types of BGC scope are
- * theirs alone (`annotationRecord.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
+ * The annotators that write BGC-level evidence rows (`bgc_rows = True` or `derives_bgc_rows = True` in `bgc_annotate/`; `reference_homology` since
+ * T480, whose `mibig_entry_similarity` rows are made from its own gene rows): the vocabulary's feature types of BGC scope are theirs alone
+ * (`annotateStates.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
  */
-export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest'];
+export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest', 'reference_homology'];
 
 /** The words of a tool run's status, and of an annotator rolled up from its tool runs. */
 export const TOOL_RUN_WORDS = { done: 'Ran', failed: 'Failed', not_requested: 'Not requested' } as const;

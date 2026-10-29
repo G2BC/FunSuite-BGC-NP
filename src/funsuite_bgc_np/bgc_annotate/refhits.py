@@ -45,10 +45,12 @@ from .annotator import (
     Annotator,
     AnnotatorContext,
     AnnotatorDescription,
+    BgcInput,
     ProteinInput,
     RowsBySubject,
     register_annotator,
 )
+from . import mibig_entry_similarity as entry_similarity
 
 #: The annotator's id (spec §8) and the tool it runs.
 ANNOTATOR = "reference_homology"
@@ -254,6 +256,9 @@ class ReferenceHomology(Annotator):
     ec_fields = {"ref_hit": ("qualifiers.ec",)}  # T489: the reference's EC numbers as its source records them, checked against ENZYME by the runner
     chunk_size = 500
     cpus_per_chunk = None
+    #: T480: the BGC rows ``mibig_entry_similarity`` are a function of this annotator's own ``ref_hit`` rows and the scope: the
+    #: runner makes them again on every run (never cached), so they can never be older than the rows they are made from.
+    derives_bgc_rows = True
     #: The search (a test replaces it) and whether it reads the benchmark databases (benchmark mode, spec §5 rule 5;
     #: T282 drives it, the step itself never sets it).
     search_class = refdb.ReferenceSearch
@@ -266,6 +271,7 @@ class ReferenceHomology(Annotator):
         self._seconds = 0.0
         self._searched = 0
         self._hits = 0
+        self._entry_summary: dict[str, Any] | None = None
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         search = self.search_class(benchmark=self.benchmark)
@@ -336,6 +342,24 @@ class ReferenceHomology(Annotator):
             self._hits += hits
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
+    def derive_bgc_rows(
+        self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext
+    ) -> RowsBySubject:
+        """T480: each BGC's similarity to the fungal entries of MIBiG 5.0rc1, from the ``ref_hit`` rows of the ``mibig`` database
+        (:mod:`~funsuite_bgc_np.bgc_annotate.mibig_entry_similarity`; no search). Benchmark mode (the gold set's leakage proteins
+        are out of the databases) writes none: a BGC-level similarity over references with proteins removed is no similarity."""
+        if self.benchmark:
+            self._entry_summary = {
+                "derived": False,
+                "reason": "benchmark mode searches the databases without the gold set's leakage proteins and their neighbours: no BGC-level similarity is made from it",
+            }
+            return {}
+        derived, summary = entry_similarity.derive_rows(
+            bgcs, context.proteins, rows, entry_similarity.reference_gene_counts(), entry_similarity.EntryRule.from_defaults()
+        )
+        self._entry_summary = {"derived": True, **summary}
+        return derived
+
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
     ) -> AnnotatorDescription:
@@ -347,6 +371,8 @@ class ReferenceHomology(Annotator):
         # T490: the taxonomic scope each database was built for (the manifest's record), as the run read it.
         summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
         summary.update(mibig_release_record())
+        if self._entry_summary is not None:
+            summary["mibig_entry_similarity"] = self._entry_summary
         summary["diamond"] = {
             "version": self._version,
             "options": list(refdb.SEARCH_OPTIONS),
