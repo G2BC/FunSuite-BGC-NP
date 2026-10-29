@@ -2283,7 +2283,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Assign transporter classes with DIAMOND against the TCDB proteins `funsuite setup --tools tcdb` installs (TCDB "
         f"as it was on {TCDB_SNAPSHOT_DATE}: every protein with its TC number, the family names, the substrates and the class "
         "and subclass names): diamond blastp --more-sensitive --evalue 1e-5 --max-target-seqs 10 --max-hsps 1, offline. "
-        "Each protein's best hit gives its TC family at identity >= 0.25 and query coverage >= 0.60, its subfamily at "
+        "Each protein's best hit gives its TC family at identity >= 0.25, query coverage >= 0.60 and target coverage >= 0.40, its subfamily at "
         "identity >= 0.40 and both coverages >= 0.70 and its system's substrates at identity >= 0.60 and both coverages "
         ">= 0.80. Given a sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the "
         f"consolidated BGCs, as BGC Annotate's tcdb annotator does, and writes {TCDB_DIR}/ in the sample; given --fasta, "
