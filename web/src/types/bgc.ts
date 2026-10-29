@@ -418,6 +418,44 @@ export interface BgcAnnotateStates {
 }
 
 /**
+ * The part of the report's own `metadata.reconciliation` that the server's merge copies into the dataset (T505, data dictionary §8.O):
+ * `metadata.reconciliation.secretion`, reconciliation's record of the classical-secretion class (`docs/bgc_annotate.md` §14.10). The page quotes
+ * the GPI proxy's calibration, its minimum PPV, the run's sentence for each case of its use and the share of the protein under which a call is
+ * partial; `utils/annotationRecord.ts` (`secretionRecord`) is its one reader. Absent for a report written before T481 and for a dataset opened from a
+ * file written before T505.
+ */
+export interface SecretionRecord {
+  method: string;
+  level_hint: string;
+  sets_role: boolean;
+  genes_by_class: Record<string, number>;
+  genes_without_class: number;
+  genes_by_reason: Record<string, number>;
+  gpi_proxy: {
+    method: string;
+    rule: string;
+    minimum_ppv: number;
+    /** `null`: the proxy was never measured. */
+    calibration: {
+      sha256: string;
+      deeploc_model: string | null;
+      deeploc_version: string | null;
+      measured_on: string | null;
+      set: string | null;
+      positives: number | null;
+      negatives: number | null;
+      sensitivity: number | null;
+      ppv: number | null;
+    } | null;
+    /** The run's sentence for each case of the proxy's use (`used: ...` / `not used: ...`) and the genes it concerned. */
+    genes_by_usability: Record<string, number>;
+    readings: Record<string, number>;
+    note: string;
+  };
+  localization: { partial_sequence_min_fraction: number; partial_sequence_genes: number; plastid_only_genes: number };
+}
+
+/**
  * The types of BGC Mining detector (T443 part a, decision 56; data dictionary §3.A): `rule_hmm` antiSMASH,
  * `curated_homology` FunBGCeX, `learned` f-BGM, `promoter` CASSIS (`cassis.pl` and antiSMASH's `--cassis`) and `anchor`
  * icsbgc. CASSIS counts as a type for boundaries only: a tier folds `promoter` into `rule_hmm`

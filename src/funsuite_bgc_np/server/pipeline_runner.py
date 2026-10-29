@@ -744,6 +744,10 @@ def merge_step_reports(
             if not isinstance(metadata, dict):
                 metadata = data["metadata"] = {}
             metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
+            # T505: the report's own record of the classical-secretion class, so the page can quote the GPI proxy's calibration and minimum
+            secretion = secretion_record(annotate_report)
+            if secretion is not None:
+                metadata[RECONCILIATION_RECORD_KEY] = {"secretion": secretion}
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
 
@@ -820,6 +824,19 @@ def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[st
 
 #: The key of ``metadata`` that holds :class:`BgcAnnotateStates` in the dataset the web loads (T432).
 BGC_ANNOTATE_STATES_KEY = "bgc_annotate"
+
+#: The key of ``metadata`` that holds, in the dataset the web loads, the part of the report's ``metadata.reconciliation`` the page quotes (T505):
+#: ``secretion``, reconciliation's record of the classical-secretion class and of the GPI proxy's calibration and use.
+RECONCILIATION_RECORD_KEY = "reconciliation"
+
+
+def secretion_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.secretion`` (T481, ``docs/bgc_annotate.md`` §14.10), copied as written: the class counts,
+    the GPI proxy's calibration (PPV, reference set, DeepLoc model), its minimum and the run's sentence for each case of its use. A few hundred
+    bytes, bounded by the classes and reasons of the vocabulary. ``None`` for a report written before the card, and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    secretion = reconciliation.get("secretion") if isinstance(reconciliation, dict) else None
+    return secretion if isinstance(secretion, dict) else None
 
 
 def _place_annotation(bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport) -> tuple[list[str], list[str]]:

@@ -721,7 +721,12 @@ ingested at all since T370).
   on `vao_bbe_flavin_oxidase`, `tailoring`, E3), which gains a P8 conflict and its note; no role, level, class, flag or BGC
   summary changes.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
-  `dirigent_like_candidate` (a non-catalytic role is possible).
+  `dirigent_like_candidate` (a non-catalytic role is possible). *As built (T504, policies 1.21.0):* the hydrolase is a gene of the
+  `alpha_beta_hydrolase` class whose `integrity_status` label for one of `hydrolase_integrity_pfams` (PF00561, PF07859, PF12697 and,
+  since T504, PF00135, the COesterase family of T486, to which VdtD belongs) is `degraded`, **whichever essential site of the model's rule
+  is lost** (the nucleophile, the histidine and, for PF00135, the acid; §23 item 17 has the reasons); the partner is any other gene of
+  one of its BGCs of the class `multicopper_oxidase`. The flag cites the degraded row and the partner's rows; it changes no role, level,
+  class or integrity label.
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
   contradicts it (a conflict is recorded, nothing is overridden). CoreFinder `biosynthetic` is an independent vote: agreement
   is recorded as support; a core called only by CoreFinder stays a ≤ E4 candidate flagged `core_ml_only` (P3); an antiSMASH or
@@ -829,8 +834,9 @@ ingested at all since T370).
   homologue, 8.A.117, PF00135 only) goes from "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB
   class 8) (8.A.117)", integrity `not_assessed`, to "Tailoring (E3). Class: alpha/beta hydrolase", integrity `competent` (its
   Ser237, Glu367 and His476 are the triad); no other gene of the 1,066 changes in role, level, class, subclass, integrity,
-  flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) is unchanged: the card T504 asks whether a
-  `degraded` PF00135 protein beside a multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
+  flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) was left unchanged by this card, which put
+  PF00135 in the class and the rule; the card T504 added it (policies 1.21.0, §23 item 17), so a `degraded` PF00135 protein beside a
+  multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
 
 - **P17 EC numbers need independent agreement.** *(Card T474, the annotation pack of 2026-10-28, board decision 58 U2, comparison rows
   A10, A12 and A19; policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
@@ -1944,11 +1950,49 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
       | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
       | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
-      | `not_secreted` | neither |
+      | `not_secreted` | no SignalP signal peptide and no DeepLoc Extracellular call |
 
       A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
       named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
       reasons, the calibration read and one sentence per case of the proxy's use.
+    - *The web's words (T505, `web/src/utils/annotationRecord.ts`, checked against this section by `annotationRecord.test.mjs`).* The
+      BGC page's gene table (a Secretion column, drawn when some gene of the cluster has a class), evidence drawer and gene panel (the
+      Genes tab) say each class and reason as below, with the class's meaning from the table above, and never as a finding for a value that is
+      not there: a gene SignalP did not run on says the state the run recorded for SignalP (`Not requested`, `Failed`), and a report written
+      before vocabulary 1.9.0 says `Not recorded`. The server dumps such a report through the current model, so its genes carry the keys as
+      null and a gene SignalP did not run on cannot be told from one the report predates by the gene alone: the page tells them by the
+      vocabulary version, the last part of the report's `reconciliation_version`. The localization cell says the top label and, when more than
+      one label was called, the set (`Called: Cytoplasm; Nucleus`); a call under `localization_partial_min_fraction` of the sequence says
+      `From N% of the sequence` in words (N as the template summary rounds it: Python's `.0f`, an exact half to the even number), and the drawer
+      and the panel say `Read by DeepLoc: N% of the sequence` for every call. A call whose labels all do not apply to a fungus says the
+      recorded `none applicable (Plastid only)` and that no top label or set is recorded. The proxy's calibration, minimum PPV and the run's
+      own sentences on its use are read from the dataset's `metadata.reconciliation.secretion`, which the server's merge copies from the report
+      (data dictionary §8.O); where the dataset has none the page says so.
+
+      | Class | The page's words |
+      |---|---|
+      | `classical` | Classical secretion |
+      | `sp_retained` | Signal peptide retained |
+      | `topology_not_assessed` | Topology not assessed |
+      | `gpi_not_assessed` | GPI anchor not assessed |
+      | `deeploc_extracellular_only` | DeepLoc Extracellular only |
+      | `not_secreted` | Not secreted |
+
+      | Reason | The page's sentence |
+      |---|---|
+      | `tm_helix_after_signal_peptide` | a transmembrane helix starts after the signal peptide |
+      | `er_retention_signal` | the protein ends in an ER-retention signal, [HKR]DEL |
+      | `gpi_anchor_proxy` | the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor |
+      | `no_tm_source_run` | no transmembrane source ran (DeepTMHMM2 or Phobius), so helices after the signal peptide are not assessed |
+      | `deeptmhmm2_no_full_length_topology` | DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed |
+      | `deeploc_not_run` | DeepLoc did not run, so the GPI proxy was not read |
+      | `gpi_proxy_not_used` | the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum) |
+
+      `gpi_proxy_not_used` is three cases in one word. Where the run records exactly one case of the proxy not being used
+      (`metadata.reconciliation.secretion.gpi_proxy.genes_by_usability`, a `not used: <why>` sentence), the page words the reason with that
+      sentence, unchanged (`the GPI proxy is not used: the proxy was never measured against a reference set (no calibration record)`);
+      with none or several it keeps the generic sentence above, and the run's own sentences are listed under the proxy's reading.
+
     - *Peroxisome concordance (C08).* The annotator's summary gives, by locus tag, the genes with a PTS1 or PTS2 rule row only,
       with a DeepLoc `Peroxisome` call only, and with both (`peroxisomal_signals.concordance`; `null` for the DeepLoc side without
       DeepLoc).
@@ -4152,6 +4196,44 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     PsoF, UniProt Q4WAZ0 "Dual-functional monooxygenase/methyltransferase" of the pseurotin cluster (PMID:24939566): a
     characterized natural bifunctional enzyme, which the flag, by design, does not tell from a merge. A follow-up could let an E1
     characterized reference that covers both domains lift it; it is not done.
+
+17. **P9 reads PF00135 (T504, split off T486, the annotation pack of 2026-10-28, board decision 58; policies 1.21.0).** P9's list of
+    the hydrolase models, `hydrolase_integrity_pfams`, was `[PF00561, PF07859, PF12697]` (Abhydrolase_1, _3, _6). T486 gave PF00135
+    (COesterase, the type B carboxylesterase / cholinesterase family) the rule `carboxylesterase_triad` (§16) and the class
+    `alpha_beta_hydrolase`, but left the list alone, so a `degraded` PF00135 protein beside a multicopper oxidase was not flagged,
+    although it is the spec's own example (§4.4): VdtD of *Paecilomyces variotii* (UniProtKB A0A443HK52, "Inactive
+    carboxylesterase-like protein VdtD"; Hu, Li and Chooi, *J. Am. Chem. Soc.* 2019, PMID 31045362: "an α/β hydrolase-like protein
+    lacking the catalytic serine" that "acts like a dirigent protein to control the stereoselectivity of the coupling catalyzed by"
+    the multicopper oxidase VdtB; Urquhart et al., *Fungal Biol. Biotechnol.* 2019, PMID 31304040: the serine of the G-X-S-X-G
+    motif is an aspartate in VdtD, as the serine is absent from the neuroligins and thyroglobulin). The list is now
+    `[PF00561, PF07859, PF12697, PF00135]`. Nothing else in P9 moved: the class of the hydrolase (`alpha_beta_hydrolase`), the partner
+    class (`multicopper_oxidase`, Pfam PF00394 and the class map's other matches), the flag, its reason and the rows it cites.
+    **Decision: any lost essential site, not the nucleophile alone.** The flag reads the integrity label of the domain, as it does
+    for the other three models, and a label is `degraded` when any essential site of the model's rule is lost. For PF00135 the three
+    sites (the serine, the histidine and the acid) are each essential because each one, replaced by alanine, leaves the enzyme
+    without detectable activity in the two references that were mutated (human carboxylesterase 1, PMID 12022871; human
+    acetylcholinesterase, PMID 1517212; §16). The flag says that a hydrolase of the family is catalytically dead and sits beside an
+    oxidase, and it adds that a non-catalytic role is possible; a dead enzyme lacking the histidine or the acid is as dead as one
+    lacking the serine. The literature that names the nucleophile is the evidence for VdtD itself (UniProtKB's caution: "Lacks the
+    conserved active serine at position 228 and does not have carboxylesterase activity"; measured here, Asp at 228) and a
+    diagnostic for inactivity (the G-X-S-X-G motif), not a finding that a hydrolase which lost another site cannot act as a dirigent
+    protein, and no report of one was found: the two other fungal members that read `degraded` are aacG of *A. aculeatus* (the
+    aspkyncin diketopiperazine cluster, PMID 40137209; UniProtKB: "the function of aacG within the pathway has still to be
+    characterized") and FDB34 of *F. verticillioides* (the benzoxazolinone detoxification cluster FDB2, PMID 26808652), and the
+    entries read here describe no dirigent role for either. Requiring the nucleophile would also put PF00135 on a different footing from the three other models, whose `degraded`
+    is the loss of the nucleophile or of the histidine. No switch was added: the flag is a review pointer that changes no role, level or
+    class, and it cites the degraded `integrity_status` row, whose `lost_essential_sites` qualifier names the site, so a reviewer who
+    wants the narrower reading reads it there. *Measured, the real sequences* (the package's own `hmmalign` and labels on the
+    pinned PF00135 model, the three UniProtKB sequences): VdtD (583 residues) `degraded`, coverage 0.90, nucleophile substituted
+    (D228, the serine's state), histidine H479 and acid E361 present; aacG (A0A1L9X9H4) `degraded`, histidine substituted (S434);
+    FDB34 (W7MSI0) `degraded`, acid substituted (N339). *Measured, Af293* (`GCF_000002655.1`, 1,066 genes, the tree of 29 October
+    re-run on its caches with no tool searching, base `12812f3c` against this card): **no gene changed in any field, flag, conflict,
+    summary or evidence id**; `dirigent_like_candidate` stays at 0. There was no case to find: the genome has one PF00135 protein,
+    AFUA_7G01180 (BGC_048, `competent`), and its three multicopper oxidases (AFUA_2G17530, AFUA_2G17540, BGC_010; AFUA_4G14490,
+    BGC_026) share no BGC with any of its eight `alpha_beta_hydrolase` genes. The VdtD case is shown by unit tests
+    (`tests/test_annotation_reconcile.py::TestP9Dirigent`): a `degraded` PF00135 protein beside PF00394 is flagged, a `competent`,
+    `truncated_model` or unlabelled one and one with a P450 or a multicopper oxidase of another BGC is not, and the state before the card
+    (PF00135 in no list) does not flag.
 
 ## 24. The CUPP annotator (`cupp`, T339)
 

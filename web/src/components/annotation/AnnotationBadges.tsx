@@ -50,3 +50,38 @@ export const EvidenceLevelBadge: React.FC<{ level: string }> = ({ level }) => {
     </span>
   );
 };
+
+/**
+ * Each classical-secretion class's outline, fill and text in both themes (T505): the classical class is the strongest claim, a signal peptide
+ * that is retained is a caution, a part that was not assessed is dashed and neutral, and DeepLoc's Extracellular alone is dashed too (reported apart,
+ * never merged). The class is always its words; the tone is a second cue. The tones are the level badges' (contrast measured for them).
+ */
+const SECRETION_TONES: Readonly<Record<string, string>> = {
+  classical: 'border-emerald-700 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300',
+  sp_retained: 'border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200',
+  topology_not_assessed: 'border-dashed border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-950 text-slate-700 dark:text-slate-300',
+  gpi_not_assessed: 'border-dashed border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-950 text-slate-700 dark:text-slate-300',
+  deeploc_extracellular_only: 'border-dashed border-cyan-700 dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300',
+};
+
+/** A secretion class as a chip: its words, the tone only a second cue. `not_secreted` and a class this build does not know are plain text. */
+export const SecretionChip: React.FC<{ klass: string; word: string; meaning?: string | null }> = ({ klass, word, meaning = null }) => {
+  const tone = SECRETION_TONES[klass];
+  if (tone === undefined) {
+    return (
+      <span data-testid="secretion-class" data-class={klass} title={meaning ?? undefined} className="text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+        {word}
+      </span>
+    );
+  }
+  return (
+    <span
+      data-testid="secretion-class"
+      data-class={klass}
+      title={meaning ?? undefined}
+      className={`inline-block max-w-full px-2 py-0.5 rounded-md border text-caption font-semibold [overflow-wrap:anywhere] ${tone}`}
+    >
+      {word}
+    </span>
+  );
+};

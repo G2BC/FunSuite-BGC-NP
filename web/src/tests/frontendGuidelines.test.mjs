@@ -12708,7 +12708,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
     'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
-    // T481: the localization values and the secretion class are read nowhere in the web yet; when a view shows one it goes through the helper
+    // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
     'secretion_reasons',
     // T509: the product the summary records (the input file's `product` and `gene_name` are the T310 / T353 scan's); a view shows them through `geneProduct`
@@ -12756,6 +12756,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('components/Other.tsx', "export const f = (b) => b['context_rows'];"), "reads ['context_rows']");
     one(withFile('components/Other.tsx', 'export const f = ({ tools_run }) => tools_run;'), 'destructures tools_run');
     one(withFile('components/annotation/GeneRoleTable.tsx', `${base['components/annotation/GeneRoleTable.tsx']}\nexport const g = (a) => a.evidence_ids;`), 'reads .evidence_ids');
+    // T505: the cells that show the secretion class read it through the helper too
+    one(withFile('components/annotation/LocalizationSecretion.tsx', `${base['components/annotation/LocalizationSecretion.tsx']}\nexport const q = (g) => g.secretion_class;`), 'reads .secretion_class');
+    one(withFile('components/inspector/GeneFeatureTable.tsx', base['components/inspector/GeneFeatureTable.tsx'].replace('const role = geneRole(gene, bgc);', 'const role = geneRole(gene, bgc); const loc = role.localization_top;')), 'reads .localization_top');
     one(withFile('components/inspector/GeneFeatureTable.tsx', base['components/inspector/GeneFeatureTable.tsx'].replace('const role = geneRole(gene, bgc);', 'const role = geneRole(gene, bgc); const lvl = gene.annotation?.level;')), 'reads .annotation');
     one(withFile('components/visualizer/GenomicTrackCanvas.tsx', `${base['components/visualizer/GenomicTrackCanvas.tsx']}\nexport const h = (b) => b.annotation;`), 'reads .annotation');
     // T351: the step page and its table read the summaries through the helper too
@@ -12787,8 +12790,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     assert.match(panel, /<code className="font-mono text-slate-900 dark:text-slate-100 \[overflow-wrap:anywhere\]">\{BGC_ANNOTATE_COMMAND\}<\/code>/);
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
-    assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const \{ rows, retry \} = useBgcContextRows\(bgc, servedSampleId\);/);
-    assert.match(panel, /<BgcAnnotationCard summary=\{summary\} states=\{states\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);\s*const \{ rows, retry \} = useBgcContextRows\(bgc, servedSampleId\);/);
+    assert.match(panel, /<BgcAnnotationCard summary=\{summary\} states=\{states\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
   });
 
   function componentFindings(sources) {
@@ -12807,7 +12810,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       if (/\btext-white\b/.test(code)) found.push(`${name} writes white text: a chip takes its ink from readableTextColor`);
     }
     const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
-    if (!/role="region"\s+aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization and flags \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) {
+    if (!/role="region"\s+aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization, secretion and flags \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) {
       found.push('the gene role table is a labelled scroll region with the ring pair');
     }
     if (!/<caption className="sr-only">/.test(table)) found.push('the gene role table has a caption');
@@ -13046,10 +13049,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!hook.includes('if (answered) return { rows: answer.view, retry };') || !hook.includes('return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
     if (!hook.includes('}, [needed, bgc, bgcId, servedSampleId, attempt]);')) found.push('the effect depends on everything the request is for');
     if (!/const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(bgc, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
-    if (!/evidence=\{evidence\}\s+states=\{states\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
+    if (!/evidence=\{evidence\}\s+states=\{states\}\s+secretion=\{secretion\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
     if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
     if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
-    if (!/servedSampleId: string \| null;/.test(table) || !/<GeneRoleTable bgc=\{bgc\} states=\{states\} servedSampleId=\{servedSampleId\}/.test(panel)) found.push('the served sample reaches the gene table from the panel');
+    if (!/servedSampleId: string \| null;/.test(table) || !/<GeneRoleTable bgc=\{bgc\} states=\{states\} secretion=\{secretion\} servedSampleId=\{servedSampleId\}/.test(panel)) found.push('the served sample reaches the gene table from the panel');
     for (const [name, code] of Object.entries(sources)) {
       if (name !== 'services/api.ts' && /fetch\([^;]*annotation-evidence/.test(code)) found.push(`${name} asks the gene evidence endpoint itself: services/api.ts does`);
     }
@@ -13089,7 +13092,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
       ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
       ['the gene table reading the BGC-level rows again', mutate(TABLE, 'servedSampleId: string | null;', 'servedSampleId: string | null;\n  contextRows: ContextRowsView;')],
-      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} servedSampleId={null}')],
+      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={null}')],
       ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-evidence?sample=a&bgc=b');` }],
     ];
     for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
@@ -14897,7 +14900,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     mustNot(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /\bNONE\b/, 'a dash standing for nothing is drawn');
     must(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, /\{rows\.state === 'none' && <BgcLevelAnnotators states=\{states\} \/>\}/, 'a cluster with no BGC-level row names the annotators that write them');
     // the gene table: a column no gene has a value for is not drawn, and a gene with none in a drawn column says so in words
-    for (const [column, header] of [['proteinClass', 'Protein class'], ['integrity', 'Integrity'], ['localization', 'Localization'], ['flags', 'Flags']]) {
+    for (const [column, header] of [['proteinClass', 'Protein class'], ['integrity', 'Integrity'], ['localization', 'Localization'], ['secretion', 'Secretion'], ['flags', 'Flags']]) {
       must(`${ANNOTATION_DIR}/GeneRoleTable.tsx`, new RegExp(`\\{columns\\.${column}\\.shown && <th scope="col" className="py-2(?: pr-3)?">${header}</th>\\}`), `the ${header} column is drawn only when some gene has a value`);
       must(`${ANNOTATION_DIR}/GeneRoleTable.tsx`, new RegExp(`\\{columns\\.${column}\\.shown && \\(\\s*<td `), `the ${header} cells are drawn only with their column`);
     }
@@ -14933,7 +14936,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
   it('knows every component of the annotation folder: a new one is checked by the T281 scan and listed here', () => {
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
-      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'RowsStateNote.tsx',
+      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'RowsStateNote.tsx',
     ]);
     // GeneProductDetails.tsx (T509) draws nothing for a gene whose summary records no product (`geneProduct` is `not_recorded`: BGC Annotate has no
     // summary of the gene, or its report was written before T475), so a sample BGC Annotate did not run on shows the input's label as before
@@ -14970,7 +14973,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, 'const Count:', 'const NONE = 1;\nconst Count:'), 'a dash standing for nothing');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, "{rows.state === 'none' && <BgcLevelAnnotators states={states} />}", ''), 'names the annotators that write them');
     // the gene table with an empty column, or with the dash back
-    for (const [header, column] of [['Integrity', 'integrity'], ['Localization', 'localization'], ['Protein class', 'proteinClass'], ['Flags', 'flags']]) {
+    for (const [header, column] of [['Integrity', 'integrity'], ['Localization', 'localization'], ['Secretion', 'secretion'], ['Protein class', 'proteinClass'], ['Flags', 'flags']]) {
       catches(findings, mutated(`${ANNOTATION_DIR}/GeneRoleTable.tsx`, `{columns.${column}.shown && <th scope="col" className="py-2${header === 'Flags' ? '' : ' pr-3'}">${header}</th>}`, `<th scope="col" className="py-2${header === 'Flags' ? '' : ' pr-3'}">${header}</th>`), `the ${header} column is drawn only when some gene has a value`);
     }
     catches(findings, mutated(`${ANNOTATION_DIR}/GeneRoleTable.tsx`, 'data-testid="gene-role-hidden-columns"', 'data-testid="x"'), 'a column left out is said');
@@ -14984,6 +14987,178 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(findings, mutated('components/inspector/GeneFeatureTable.tsx', '{showLevel && <th scope="col" className="py-3 pr-3">Level</th>}', '<th scope="col" className="py-3 pr-3">Level</th>'), 'draws no column of "Not computed"');
     catches(findings, mutated('components/inspector/GeneFeatureTable.tsx', 'geneAbsenceNote(states, selectedAnnotation)', 'selectedAnnotation.note'), 'the gene panel says the recorded cause');
     catches(findings, mutated('components/visualizer/GenomicTrackCanvas.tsx', '({annotateAbsence})', '(no summary, or no annotator ran)'), 'an either/or the record decides');
+  });
+});
+
+describe('The localization call, the partial-sequence flag and the secretion class are shown in words from one helper, and nothing is drawn empty (T505)', () => {
+  // T505 (spec §14.10): the BGC page's gene table, evidence drawer and gene panel show what T481 added to every gene summary: the top label and
+  // the label set of DeepLoc's call, the share of the protein its Fast model read (and "From N% of the sequence" under half), and the classical-secretion
+  // class with its reasons and the GPI proxy's calibration. `utils/annotationRecord.ts` reads the values (the T281 scan above, which lists their
+  // names, and the scan below for `metadata.reconciliation`); `components/annotation/LocalizationSecretion.tsx` draws them. This block pins the
+  // components' shapes, with mutants, and `resultStates.test.mjs` renders them over real records.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const DIR = 'components/annotation';
+  const CELLS = `${DIR}/LocalizationSecretion.tsx`;
+  const TABLE = `${DIR}/GeneRoleTable.tsx`;
+  const DRAWER = `${DIR}/AnnotationEvidenceDrawer.tsx`;
+  const BADGES = `${DIR}/AnnotationBadges.tsx`;
+  const PANEL_PAGE = `${DIR}/BgcAnnotationPanel.tsx`;
+  const GENES_TAB = 'components/inspector/GeneFeatureTable.tsx';
+  const FILES = [HELPER, CELLS, TABLE, DRAWER, BADGES, PANEL_PAGE, GENES_TAB, 'types/bgc.ts'];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** Nobody but the helper reads the run's `metadata.reconciliation` (the secretion record): the views are `secretionRecord`'s. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      walk(sf, (node) => {
+        const at = `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+        if (ts.isPropertyAccessExpression(node) && node.name.text === 'reconciliation' && /metadata\??$/.test(node.expression.getText(sf))) found.push(`${at} reads metadata.reconciliation: ask ${HELPER} (secretionRecord)`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === 'reconciliation' && /metadata\??$/.test(node.expression.getText(sf))) found.push(`${at} reads metadata['reconciliation']: ask ${HELPER}`);
+        if (ts.isPropertyAccessExpression(node) && ['gpi_proxy', 'genes_by_usability', 'partial_sequence_min_fraction', 'minimum_ppv'].includes(node.name.text)) found.push(`${at} reads .${node.name.text}: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** What the components must do (the pinned shapes of the sources). */
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the cells: every value is the helper's view, in words
+    must(CELLS, /const view = geneLocalization\(gene, states\);\s*if \(view === null \|\| gene\.localization\.state !== 'value'\) return null;\s*if \(view\.state === 'not_recorded'\) return <>\{gene\.localization\.value\}<\/>;/, 'the localization cell draws the call as it was for a report that predates the values, and nothing for a gene with no call');
+    must(CELLS, /\{detail\.top \?\? detail\.value\}/, 'the localization cell says the top label (the recorded value for a call with none)');
+    must(CELLS, /\{detail\.labels\.length > 1 && \(\s*<span data-testid="localization-set"[^>]*>\s*Called: \{detail\.set\}/, 'the cell says the label set only when several labels were called');
+    must(CELLS, /\{detail\.partialWords !== null && \(\s*<span data-testid="localization-partial" className=\{`block text-caption \$\{WARN\}`\}>\s*\{detail\.partialWords\}/, 'a call from under half of the protein says "From N% of the sequence" in words');
+    must(CELLS, /\{detail\.plastidOnly && <span className=\{`block text-caption \$\{BODY\}`\}>\{LOCALIZATION_PLASTID_NOTE\}<\/span>\}/, 'a call that applies to no fungal cell says so');
+    must(CELLS, /const view = geneSecretion\(gene, states, record\);\s*if \(view\.state === 'not_recorded'\) return <span className=\{BODY\}>Not recorded<\/span>;\s*if \(view\.state === 'not_run'\) return <SecretionNotRun view=\{view\} states=\{states\} \/>;/, 'the secretion cell says "Not recorded" for a report that predates the class and the recorded state for a gene SignalP did not run on');
+    must(CELLS, /<SecretionChip klass=\{secretion\.klass\} word=\{secretion\.word\} meaning=\{secretion\.meaning\} \/>/, 'the class is a chip with its words and its meaning');
+    must(CELLS, /\{secretion\.reasons\.map\(\(reason\) => \(\s*<li key=\{reason\.reason\} data-reason=\{reason\.reason\}[^>]*>\s*\{reason\.words\}/, 'each reason is said in its words under the class');
+    must(CELLS, /const tool = view\.tool === null \? null : annotatorToolNotRun\(states, view\.annotator, view\.tool\);/, 'a gene with no class names the state the run recorded for SignalP');
+    must(CELLS, /<span className=\{`font-semibold \$\{tool\.status === 'failed' \? 'text-rose-800 dark:text-rose-300' : 'text-slate-900 dark:text-slate-100'\}`\}>\{tool\.word\}<\/span>/, 'the state is a word (Not requested, Failed), never a colour alone');
+    must(CELLS, /<AnnotatorNotRun states=\{states\} annotator=\{view\.annotator\} unit="gene" detail=\{detail\}/, 'a gene the annotator did not search says the annotator\'s recorded state');
+    // the detail of the drawer and the panel
+    if (((all[CELLS] ?? '').match(/\{view\.note\}/g) ?? []).length < 2) found.push(`${CELLS}: a report that predates the values says "Not recorded" with the vocabulary it was written under, in the localization block and in the secretion block`);
+    must(CELLS, /\{detail\.shareWords\}/, 'the share of the protein DeepLoc read is said for every call');
+    must(CELLS, /\{LOCALIZATION_FAST_MODEL_NOTE\}/, 'a partial call says how far the Fast model reads');
+    must(CELLS, /\{partialRuleWords\(record\) !== null \? ` \$\{partialRuleWords\(record\)\}` : ''\}/, 'the partial rule is the run\'s recorded number');
+    must(CELLS, /\{secretion\.reportedApart && <span className=\{`block text-caption \$\{BODY\}`\}>\{SECRETION_APART_NOTE\}<\/span>\}/, 'DeepLoc\'s Extracellular is said to be reported apart');
+    must(CELLS, /<span className=\{`block text-caption \$\{MUTED\}`\}>\{SECRETION_HINT_NOTE\}<\/span>/, 'the class is said to be a hint that sets no role and no level');
+    must(CELLS, /\{secretion\.gpiProxy !== null && \(\s*<span data-testid="secretion-gpi-proxy"/, 'the GPI proxy\'s reading is shown where the gene has one');
+    must(CELLS, /\{proxy\.calibration === null && <span className=\{`block text-caption \$\{BODY\}`\}>\{GPI_PROXY_NEVER_MEASURED\}<\/span>\}/, 'a proxy the report never measured says so');
+    must(CELLS, /<details className="text-caption">\s*<summary className=\{`\$\{DISCLOSURE\} min-h-6 w-fit py-0\.5`\}>How the GPI proxy was measured<\/summary>/, 'the calibration is behind a native disclosure');
+    must(CELLS, /const DISCLOSURE =\s*'[^']*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';/, 'the disclosure has the keyboard ring pair');
+    must(CELLS, /\{GPI_PROXY_OPTIMISM_NOTE\}/, 'the calibration says its PPV is optimistic');
+    must(CELLS, /The run recorded: \{entry\.sentence\}/, 'the run\'s own sentence on the proxy\'s use is quoted as recorded');
+    must(CELLS, /<GeneLocalizationSecretion|export const GeneLocalizationSecretion/, 'the gene panel has its block');
+    mustNot(CELLS, /(?<!dark:)text-slate-[45]00(?![0-9])|text-\[(?:[0-9]|10)px\]|text-white|<a\s|dangerouslySetInnerHTML|opacity-|animate-pulse|\bsticky\b/, 'a low-contrast class, a size under the floor, white text, a link, injected markup, a dimmed element or a sticky bar');
+    mustNot(CELLS, /\.annotation\b|\.localization_|\.secretion_|\.gpi_proxy/, 'a record read outside the helper');
+    // the chip: words first, a tone for each class in both themes
+    must(BADGES, /className=\{`inline-block max-w-full px-2 py-0\.5 rounded-md border text-caption font-semibold \[overflow-wrap:anywhere\] \$\{tone\}`\}\s*>\s*\{word\}\s*<\/span>/, 'the secretion chip says its class in words');
+    const tones = (all[BADGES] ?? '').slice((all[BADGES] ?? '').indexOf('const SECRETION_TONES'), (all[BADGES] ?? '').indexOf('};', (all[BADGES] ?? '').indexOf('const SECRETION_TONES')));
+    const toneLines = tones.split('\n').filter((line) => /^\s+\w+: '/.test(line));
+    if (toneLines.length !== 5) found.push(`${BADGES}: the secretion tones are five (the classes that are a chip), found ${toneLines.length}`);
+    for (const line of toneLines) if (!/dark:border-/.test(line) || !/dark:bg-/.test(line) || !/dark:text-/.test(line)) found.push(`${BADGES}: a secretion tone has no dark pair: ${line.trim().slice(0, 60)}`);
+    // the gene table: the column, drawn only with a value; the note when it is left out; the drawer gets the run's record
+    must(TABLE, /const columns = geneColumns\(bgc, states\);/, 'the columns are decided with the run\'s record');
+    must(TABLE, /\{columns\.secretion\.shown && <th scope="col" className="py-2 pr-3">Secretion<\/th>\}/, 'the Secretion column is drawn only when some gene has a class');
+    must(TABLE, /\{columns\.secretion\.shown && \(\s*<td [^>]*>\s*<SecretionCell gene=\{view\.gene\} states=\{states\} record=\{secretion\} \/>/, 'the Secretion cells are the helper\'s view, with the run\'s record for the proxy\'s reasons');
+    must(TABLE, /<LocalizationCell gene=\{view\.gene\} states=\{states\} \/>/, 'the Localization cell is the helper\'s view');
+    must(TABLE, /columnNote\('Secretion', columns\.secretion, states, /, 'a Secretion column left out is said, with its reason');
+    must(TABLE, /if \(column\.why === 'not_recorded'\) return <li key=\{label\}>\{label\}: \{column\.note\}<\/li>;/, 'a report that predates the class says so in the note');
+    must(TABLE, /if \(column\.tool !== undefined\) \{/, 'an annotator that ran without SignalP says the tool\'s state in the note');
+    must(TABLE, /columns\.localization, columns\.secretion, columns\.flags\]\.filter/, 'the empty row spans the Secretion column too');
+    must(TABLE, /secretion=\{secretion\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
+    must(TABLE, /aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization, secretion and flags/, 'the scroll region is named with the new column');
+    // the drawer and the gene panel
+    must(DRAWER, /\(\) => \(\s*<LocalizationDetail gene=\{gene\} states=\{states\} record=\{secretion\} \/>\s*\)/, 'the drawer\'s localization block is the detail');
+    must(DRAWER, /<div className="space-y-1" data-testid="annotation-gene-secretion">\s*<Term>Classical secretion<\/Term>\s*<Value>\s*<SecretionDetail gene=\{gene\} states=\{states\} record=\{secretion\} \/>/, 'the drawer has a block of the classical-secretion class');
+    must(GENES_TAB, /const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/, 'the Genes tab reads the run\'s secretion record through the helper');
+    must(GENES_TAB, /<GeneLocalizationSecretion gene=\{selectedAnnotation\.gene\} states=\{states\} record=\{secretion\} \/>/, 'the gene panel shows the localization and the secretion class of an annotated gene');
+    must(PANEL_PAGE, /const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/, 'the BGC Annotate tab reads the run\'s secretion record through the helper');
+    return found;
+  }
+
+  it('reads the run\'s secretion record in one place', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('draws the values in words, from the helper\'s views, in both themes, with the states of T432', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('runs both scans over mutated sources (the scans themselves)', () => {
+    const base = sources();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return { ...base, [file]: base[file].replace(from, to) };
+    };
+    const catches = (check, all, text) => {
+      const found = check(all);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    // a view that reads the run's record, or the proxy's numbers, itself
+    catches(readerFindings, { ...base, 'components/Other.tsx': 'export const f = (r) => r.metadata?.reconciliation?.secretion;' }, 'reads metadata.reconciliation');
+    catches(readerFindings, { ...base, 'components/Other.tsx': "export const f = (r) => r.metadata['reconciliation'];" }, "reads metadata['reconciliation']");
+    catches(readerFindings, { ...base, 'components/Other.tsx': 'export const f = (g) => g.gpi_proxy;' }, 'reads .gpi_proxy');
+    catches(readerFindings, { ...base, 'components/Other.tsx': 'export const f = (g) => g.genes_by_usability;' }, 'reads .genes_by_usability');
+    assert.deepStrictEqual(readerFindings({ 'components/Other.tsx': 'export const f = (s) => s.reconciliation.state;' }), [], 'the step states\' reconciliation is no metadata record');
+    // the cells, each rule dropped
+    catches(findings, mutated(CELLS, "if (view.state === 'not_recorded') return <>{gene.localization.value}</>;", ''), 'draws the call as it was');
+    catches(findings, mutated(CELLS, '{detail.top ?? detail.value}', '{detail.value}'), 'says the top label');
+    catches(findings, mutated(CELLS, '{detail.labels.length > 1 && (', '{true && ('), 'only when several labels were called');
+    catches(findings, mutated(CELLS, '{detail.partialWords !== null && (', '{false && ('), 'says "From N% of the sequence"');
+    catches(findings, mutated(CELLS, '{detail.partialWords}\n        </span>', '{detail.shareWords}\n        </span>'), 'says "From N% of the sequence"');
+    catches(findings, mutated(CELLS, "if (view.state === 'not_recorded') return <span className={BODY}>Not recorded</span>;", ''), 'says "Not recorded"');
+    catches(findings, mutated(CELLS, '<SecretionChip klass={secretion.klass} word={secretion.word} meaning={secretion.meaning} />', '<span>{secretion.klass}</span>'), 'a chip with its words');
+    catches(findings, mutated(CELLS, '{reason.words}', '{reason.reason}'), 'each reason is said in its words');
+    catches(findings, mutated(CELLS, 'annotatorToolNotRun(states, view.annotator, view.tool)', 'null'), 'names the state the run recorded for SignalP');
+    catches(findings, mutated(CELLS, '>{tool.word}</span>', '></span>'), 'the state is a word');
+    catches(findings, mutated(CELLS, '{view.note}', ''), 'with the vocabulary it was written under');
+    catches(findings, mutated(CELLS, '{detail.shareWords}\n          {detail.partial', '{detail.partial'), 'the share of the protein DeepLoc read');
+    catches(findings, mutated(CELLS, '{LOCALIZATION_FAST_MODEL_NOTE}', ''), 'how far the Fast model reads');
+    catches(findings, mutated(CELLS, '{secretion.reportedApart && <span className={`block text-caption ${BODY}`}>{SECRETION_APART_NOTE}</span>}', ''), 'reported apart');
+    catches(findings, mutated(CELLS, '{SECRETION_HINT_NOTE}', ''), 'a hint that sets no role');
+    catches(findings, mutated(CELLS, '{GPI_PROXY_OPTIMISM_NOTE}', ''), 'PPV is optimistic');
+    catches(findings, mutated(CELLS, '{proxy.calibration === null && <span className={`block text-caption ${BODY}`}>{GPI_PROXY_NEVER_MEASURED}</span>}', ''), 'never measured');
+    catches(findings, mutated(CELLS, 'The run recorded: {entry.sentence}', '{entry.sentence}'), 'quoted as recorded');
+    catches(findings, mutated(CELLS, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none\';', "';"), 'the keyboard ring pair');
+    catches(findings, mutated(CELLS, 'text-slate-600 dark:text-slate-400\';\nconst BODY', 'text-slate-400\';\nconst BODY'), 'a low-contrast class');
+    // the chip: a tone without its dark pair, words dropped
+    catches(findings, mutated(BADGES, "classical: 'border-emerald-700 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300',", "classical: 'border-emerald-700 bg-emerald-50 text-emerald-800',"), 'has no dark pair');
+    catches(findings, mutated(BADGES, '${tone}`}\n    >\n      {word}', '${tone}`}\n    >\n      {klass}'), 'says its class in words');
+    // the table
+    catches(findings, mutated(TABLE, 'const columns = geneColumns(bgc, states);', 'const columns = geneColumns(bgc);'), 'decided with the run\'s record');
+    catches(findings, mutated(TABLE, '{columns.secretion.shown && <th scope="col" className="py-2 pr-3">Secretion</th>}', '<th scope="col" className="py-2 pr-3">Secretion</th>'), 'drawn only when some gene has a class');
+    catches(findings, mutated(TABLE, '<SecretionCell gene={view.gene} states={states} record={secretion} />', ''), 'the helper\'s view');
+    catches(findings, mutated(TABLE, '<LocalizationCell gene={view.gene} states={states} />', '{view.gene.localization.state === \'value\' ? view.gene.localization.value : null}'), 'the Localization cell is the helper\'s view');
+    catches(findings, mutated(TABLE, "columnNote('Secretion', columns.secretion, states, 'No gene of this cluster has a secretion class.'),", ''), 'left out is said');
+    catches(findings, mutated(TABLE, "if (column.why === 'not_recorded') return <li key={label}>{label}: {column.note}</li>;", ''), 'predates the class');
+    catches(findings, mutated(TABLE, 'if (column.tool !== undefined) {', 'if (false) {'), 'without SignalP');
+    catches(findings, mutated(TABLE, 'columns.localization, columns.secretion, columns.flags].filter', 'columns.localization, columns.flags].filter'), 'spans the Secretion column');
+    catches(findings, mutated(TABLE, '          secretion={secretion}\n          onRetryEvidence', '          onRetryEvidence'), 'gets the run\'s secretion record');
+    // the drawer and the panel
+    catches(findings, mutated(DRAWER, '<LocalizationDetail gene={gene} states={states} record={secretion} />', '<span>{gene.localization.state}</span>'), 'the detail');
+    catches(findings, mutated(DRAWER, '<SecretionDetail gene={gene} states={states} record={secretion} />', ''), 'a block of the classical-secretion class');
+    catches(findings, mutated(GENES_TAB, '<GeneLocalizationSecretion gene={selectedAnnotation.gene} states={states} record={secretion} />', ''), 'shows the localization and the secretion class');
+    catches(findings, mutated(GENES_TAB, 'const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);', "const secretion = report.metadata?.['reconciliation'];"), 'through the helper');
+    catches(findings, mutated(PANEL_PAGE, 'const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);', 'const secretion = null;'), 'through the helper');
+    // the unchanged sources pass, so each mutant fails for what it changes
+    assert.deepStrictEqual(findings(base), []);
+    assert.deepStrictEqual(readerFindings(base), []);
   });
 });
 
@@ -15698,7 +15873,7 @@ describe('A gene\'s product shows where it comes from and the name FunSuite pred
       ['the source caption shown for every gene', () => mutate(TABLE, "{productView.state === 'recorded' && (\n                        <div data-testid=\"gene-product-source\"", "{productView.state !== 'x' && (\n                        <div data-testid=\"gene-product-source\"")],
       ['the cell truncating its name', () => mutate(TABLE, 'text-slate-800 dark:text-slate-200 text-xs [overflow-wrap:anywhere]">\n                      <div data-testid="gene-product-name">', 'text-slate-800 dark:text-slate-200 text-xs truncate">\n                      <div data-testid="gene-product-name">')],
       ['the row named by the input\'s label alone', () => mutate(TABLE, '${productView.labelText}`', '${gene.product}`')],
-      ['the helper\'s words spelled in the table', () => mutate(TABLE, 'geneProduct, geneProductMatches }', 'geneProduct, geneProductMatches, NO_PRODUCT_RECORDED }')],
+      ['the helper\'s words spelled in the table', () => mutate(TABLE, 'geneProduct, geneProductMatches', 'geneProduct, geneProductMatches, NO_PRODUCT_RECORDED')],
       ['the panel without its details', () => mutate(TABLE, '<GeneProductDetails\n                      view={selectedProduct}', '<GeneProductDetails\n                      view={null}')],
       ['the evidence button offered with no summary', () => mutate(TABLE, "selectedAnnotation?.state === 'annotated' ? () => onShowAnnotation(selectedGene) : undefined", '() => onShowAnnotation(selectedGene)')],
       ['the details drawn for a gene with no recorded product', () => mutate(DETAILS, "if (view.state !== 'recorded') return null;", '')],

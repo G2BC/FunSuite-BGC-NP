@@ -8,6 +8,7 @@ import {
   annotationAbsenceNote,
   bgcAnnotateStates,
   bgcAnnotation,
+  secretionRecord,
   type AnnotateStatesView,
   type BgcSummaryView,
 } from '../../utils/annotationRecord';
@@ -69,13 +70,14 @@ const AnnotatedPanel: React.FC<{
 }> = ({ bgc, summary, selectedGene, onSelectGene }) => {
   const { servedSampleId, report } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
+  const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
   const { exports: annotatedExports } = useAnnotationExports(servedSampleId);
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
       <BgcAnnotationCard summary={summary} states={states} />
-      <GeneRoleTable bgc={bgc} states={states} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+      <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>
   );
