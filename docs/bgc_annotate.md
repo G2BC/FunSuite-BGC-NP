@@ -363,7 +363,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10): reconciliation leaves the gene's `tm_count` null (Phobius's where Phobius ran) and sets the flag `tm_topology_not_assessed` (T501, vocabulary 1.13.0); listed in `never_informs_level` |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
-| `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
+| `catalytic_site` | T277 | rule_based_inference | residue checks on HMM alignments |
+| `integrity_status` | T277, T267 | rule_based_inference | residue checks on HMM alignments (T277), and (T534, vocabulary 1.19.0) the residue checks of antiSMASH's active-site finder `--asf` on the PKS-type domains, harvested by `antismash_harvest` with the method `upstream:antismash-asf@<version>` (§11 item 7) |
 | `cyp_clade`, `cyp_housekeeping`, `cyp_fusion` | T278 | sequence_model_match (clade), rule_based_inference (flags) | P450 grouping and flags: the PANTHER family, and subfamily when InterProScan assigns one (§22.2); the housekeeping classes CYP51 and CYP61 and the secondary-metabolism side of the split (§22.4); P450-reductase fusions (§22.5) |
 | `cyp_project_group` | T278 | sequence_similarity | MMseqs2 grouping of the sample's P450s at 40 % and 55 % identity, with stable ids (§22.3; vocabulary 1.2.0, T278: a grouping by identity is no model match and never a family or a CYP clade, so it is not `cyp_clade`) |
 | `fsm_family` | T283 | sequence_model_match | fungal SM family library (opt-in) |
@@ -436,7 +437,9 @@ for the family, or no alignment), `not_applicable` (not an enzyme family). `degr
 non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9). antiSMASH
 `--asf` already checks NRPS/PKS active sites (harvested by T267, §7); T277 does not repeat them. The one exception is the
 thioester reductase (R) domain (PF07993), which `--asf` does not check: the user's decision 43 (2026-10-21) gave it a rule
-(T365, §16).
+(T365, §16). Since T534 (board decision 56, Q2.5; §11 item 7) the finder's residue checks are `integrity_status` rows too, one
+per checked PKS-type domain (`PKS_KS:competent`, written by `antismash_harvest` with the method `upstream:antismash-asf@<version>`),
+read by reconciliation beside T277's: no NRPS domain is checked by the finder, so an NRPS gene keeps `not_assessed`.
 
 T277 (§16) labels each Pfam domain of a rule, one `integrity_status` row per domain; a gene's one label is reconciliation's
 (T279). Two precisions, measured: "the model" is the model's **extent**, the span of match states the rule's cited
@@ -568,6 +571,28 @@ ingested at all since T370).
   EC number or reference name is transferred from it (P1)."). The role votes of P1 are unchanged: a MIBiG category still gives its
   role vote from an E1 candidate, whatever its evidence method. The sentence the web shows beside such a gene is: The level is E1
   because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).
+  *T534 (board decision 56, Q2; policies 1.30.0): a gene with no protein class of its own takes one from its confirmed E1 reference.* The
+  class map names a family by the identifiers of its rows, so a reference to an enzyme of a family the map has no class for (GliT, Arp1,
+  the trypacidin enzymes ...) left the gene at E1 with the role `unknown_conserved`. Two routes, in this order, only for a gene whose rows
+  match no class (`policies.P1.class_from_reference`): **(1) the reference's EC numbers.** The EC numbers of a Swiss-Prot Fungi reference
+  that show an activity (`ec_transferable`, T468), as the pinned ENZYME release normalised them (T489: a dropped EC names nothing), each map
+  to the class whose `ec_defines` group is the longest to open them; the reference gives a class when every EC that some class defines names
+  the same one. `ec_defines` is a key of the class map (`curation_status: proposed`, with the rest of the file; T348's review applies), the EC
+  groups whose IUBMB name *is* the protein class: `2.1.1.` methyltransferase, `2.4.` glycosyltransferase, `2.5.1.18` glutathione
+  S-transferase, `2.7.8.7` phosphopantetheinyl transferase, `3.4.` peptidase. It is not `ec_prefixes`, which is the allow-list of the
+  consistency check and lists `3.` for the alpha/beta-hydrolase class and `4.2.3.` for the terpene cyclase (every hydrolase and every C-O lyase
+  would be named so); each group must lie inside its class's `ec_prefixes` and be claimed by one class (`reference_class.defining_prefixes`).
+  **(2) A signed row of the PI's table** `resources/refhits/reference_name_to_class.tsv` (header, `version` and `curation_status` in `#` lines;
+  columns `database accession entry_name reference_name ec protein_class status signed_by signed_on basis note`): the entry's UniProt accession,
+  a class of the class map and a `status`, `proposed` (a seed for the PI) or `signed` (with who and when). **No class comes from an unsigned
+  row.** The class must be consistent with the reference's EC numbers, as any class is (a signed row that is not is said in the summary and
+  skipped), and the entry need not show an activity (`name_table_needs_shown_activity: false`: the PI's signature on the entry is the evidence for the
+  class, not Swiss-Prot's claim category). The class gives its role through the class map like any class, at E1 (`Role from the class X (named by
+  the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are the entries the card names (gliK, gliT, ayg1,
+  arp1, tpcI, tpcK, tpcL, helE), all `proposed`: ayg1's Swiss-Prot SIMILARITY line ("AB hydrolase superfamily") proposes `alpha_beta_hydrolase`, the
+  others have no class in the class map that fits (or, for gliK, a family line that contradicts the EC) and an empty `protein_class`. The entries
+  that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry, with the genes it leaves
+  classless, whether it shows an activity, and the table's row for it), so the PI sees what is left to sign (§23 item 20).
 - **P2 Structural hits** (T287, opt-in) set a class only when no sequence class exists and the probability is ≥ 0.9; the level
   stays ≤ E4; never a reaction. (T287 is not built; the class map maps no structure hit, so until it does one sets no
   class: only its E4 cap is applied.)
@@ -938,6 +963,17 @@ ingested at all since T370).
   PF00135 in the class and the rule; the card T504 added it (policies 1.21.0, §23 item 17), so a `degraded` PF00135 protein beside a
   multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
 
+  *T534 (board decision 56, Q2.5; policies 1.30.0): antiSMASH's active-site finder is integrity evidence for the PKS-type domains.* The
+  `integrity_status` rows of `antismash_harvest` (`PKS_KS:competent`, `upstream:antismash-asf@<version>`, §11 item 7) are read beside T277's. A
+  domain of the finder counts toward the gene's `integrity` label, and blocks E1 when `degraded`, only when `policies.P16.asf.integrity_domains`
+  lists it: `PKS_KS` (the cysteine and the histidine pair), `PKS_AT` and `ACP` (the active serines) and `Thioesterase` (the serine), what the
+  chain-building domains need to work at all. A `PKS_KR` or `PKS_DH` that lost its catalytic triad changes the reduction of the product, not whether
+  the gene does what its reference shows (two characterized E1 PKSs of Af293, AFUA_8G00540 and AFUA_8G00370, have a DH the finder calls
+  degraded), and the finder's profiles (bacterial type I PKS, CLUSEAN) find no DH triad in 3 of 3 judged *A. fumigatus* domains: those rows stay
+  evidence and the gene's summary says "antiSMASH's active-site finder reads the PKS_DH domain(s) of the gene as degraded (DH catalytic triad
+  not found); P16 counts only PKS_KS, PKS_AT, ACP and Thioesterase toward the gene's integrity and E1". `GeneAnnotation.integrity` is also
+  set when only `antismash_harvest` ran on the gene (the model refuses it when neither it nor `catalytic_integrity` did); with `catalytic_integrity`
+  run and no counted row, the label is `not_assessed`, as before.
 - **P17 EC numbers need independent agreement.** *(Card T474, the annotation pack of 2026-10-28, board decision 58 U2, comparison rows
   A10, A12 and A19; policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
   item 13.)* `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` (2) independent **method families**
@@ -1038,8 +1074,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
-| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so) |
-| P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
+| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so). Since T534 the finder's residue checks are `integrity_status` rows of `antismash_harvest` (the PKS-type domains; §11 item 7), read by reconciliation beside T277's; the two never write a row for the same domain |
+| P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; the finder's sentence stays in the `antismash_active_site` row and is not an `integrity_status` row (T534: a second source for PF00067 would override T277's verdict by severity, `not_assessed` outranking `competent`); T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily when TreeGrafter assigns one, which it does since T343) so the P450's grouping is read in one place (§22.2) |
 | CYP51/CYP61 KEGG ortholog (T271 `kegg_ko`) and characterized CYP51/CYP61 references (T270 `ref_hit`) | `cyp_housekeeping` (T278) | the class row is made from those rows and names each by its evidence id (`supports`): one fact, counted once (P14); the class is evidence for P4 and P6, never a role by itself (§22.4) |
 | KEGG ortholog, eggNOG-mapper (T271: `kegg_ko`, the KOs of the seed ortholog's group) | KofamScan (T492: `kegg_ko`, a KOfam profile hit that reaches its KO's own threshold) | one fact, counted once (P14): a KO on a gene is one item listing both sources. KofamScan is the stricter source: a KO only eggNOG names has support when KofamScan assigns it or has a hit near its threshold (card T493, S1). The two agree on 292 of the 1,065 BGC proteins of Af293 for the same KOs, 29 for some and conflict on 15 (§27.7). KofamScan's hits below their thresholds (`kegg_ko_candidate`) are evidence of no fact |
@@ -1208,7 +1244,7 @@ predictions) and has one reader per module for the rest.
    | `cluster_hmmer` (`--clusterhmmer`), `full_hmmer` (`--fullhmmer`) | `antismash_pfam` | E3 | each Pfam hit, by accession without version; the two hmmer runs' hits of one accession and position are one row (`sources`) |
    | `tigrfam` (`--tigrfam`) | `antismash_tigrfam` | E3 | each TIGRFAM hit |
    | `pfam2go` (`--pfam2go`) | `antismash_go` | E3 | each GO term of a gene's Pfam rows, as antiSMASH's own `Pfam2GoResults.from_json` maps them (`pfam`: the accessions that carry it) |
-   | `active_site_finder` (`--asf`) | `antismash_active_site` | E3 | each checked domain with antiSMASH's findings as written (T277 does not repeat them, §4.4) |
+   | `active_site_finder` (`--asf`) | `antismash_active_site`; `integrity_status` | E3; E3 | each checked domain with antiSMASH's findings as written; and (T534, item 7 below) one integrity row for each domain with a residue check |
    | `terpene` (always) | `antismash_terpene_domain`; `antismash_bgc_prediction` (**BGC**) | E3; E4 | each terpene domain (subtypes, reactions); each predicted product (`terpene:<product>`) |
    | `t2pks` | `antismash_bgc_prediction` (**BGC**) | E4 | each protocluster prediction (snippet) |
    | `rrefinder` (`--rre`; not in `full` since T379) | `antismash_rre` | E4 | each RRE hit |
@@ -1272,6 +1308,41 @@ predictions) and has one reader per module for the rest.
    refuses `antismash_harvest` in `tools.bgc_annotate` without `antismash` in `tools.bgc_mining` when it parses the
    config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
    have, and `funsuite bgc-annotate` on such a tree records the annotator as failed, saying why.
+
+7. **The active-site finder as integrity evidence (T534, board decision 56 Q2.5; vocabulary 1.19.0, policies 1.30.0).**
+   `modules["antismash.modules.active_site_finder"]` (`--asf`; in the default profile `full`) holds, for each domain it checked, the
+   sentences of its twelve analyses (`antismash/modules/active_site_finder/analysis.py`, 8.0.4): `pairings` is `[domain_id, [sentence, ...]]`.
+   Every sentence stays whole in the domain's `antismash_active_site` row (T267). The harvest also reads each through
+   `bgc_annotate/antismash_asf_messages.yaml` (package data, `curation_status: proposed`, written from that source file: one entry per format string with
+   the domain it is written on, `bgc_annotate/antismash_asf.py`), which says what it means:
+
+   | domain | sentence (`{x}` is `True` or `False`) | meaning | state |
+   | --- | --- | --- | --- |
+   | `PKS_KS` | `found active site cysteine: {x}, scaffold matched GSSS: {y}` | check: the KS cysteine | `{x}`: `competent` / `degraded`; `{y}` is the qualifier `scaffold_matched`, never part of the state |
+   | `PKS_KS` | `found active site histidines: {x}` | check: the KS C-terminal histidine pair | `competent` / `degraded` |
+   | `PKS_AT` | `found active site serine: {x}, scaffold matched GHGE: {y}` | check: the AT serine | `competent` / `degraded`; `{y}` as for the KS |
+   | `ACP` | `found active site serine: {x}` | check: the phosphopantetheinylation serine | `competent` / `degraded` |
+   | `PKS_DH`, `PKS_KR` | `catalytic triad H,G,P found: {x}`, `catalytic triad S,Y,N found: {x}` | check: the triad | `competent` / `degraded` |
+   | `PKS_DH`, `PKS_KR` | `catalytic triad H,G,P inconclusive`, `catalytic triad S,Y,N inconclusive` | the alignment does not carry the scaffold the check needs | `not_assessed` |
+   | `Thioesterase` | `active site serine present: {x}`; `active site serine inconclusive` | check; inconclusive | `competent` / `degraded`; `not_assessed` |
+   | `PKS_AT` | `Malonyl-CoA specific`, `Methylmalonyl-CoA specific`, `Neither malonyl-CoA or methylmalonyl-CoA specific`, `(Methyl)Malonyl-CoA specificity inconclusive` | prediction (AT substrate) | none |
+   | `PKS_KR`, `PKS_ER` | `KR domain putatively catalyzing {D,L}-configuration product formation`, `ER domain putatively catalyzing {2S,2R}-configuration product formation`, `ER configuration inconclusive` | prediction (stereochemistry); the finder checks no ER residue | none |
+   | `ACP` | `beta-branching ACP`, `non-beta-branching ACP` | prediction | none |
+   | `p450` | `active site cysteine present: {x}`, `active site cysteine inconclusive` | recognised, not ingested: `catalytic_integrity` reads PF00067 itself (§16), and a second `integrity_status` row of the same Pfam would override its verdict by severity (`not_assessed` outranks `competent`) | none |
+
+   A domain's state is the most severe of its checks (`degraded`, then `not_assessed`, then `competent`, the order of `integrity.severity`); a domain
+   with predictions only gets no row. One `integrity_status` row per domain with a state: `feature_id` `<aSDomain>:<state>`, `tool` `antiSMASH`, `method`
+   `upstream:antismash-asf@<antiSMASH version>`, evidence class `rule_based_inference`, level hint E3, `q_start` / `q_end` the domain's span on the protein, and in the
+   qualifiers the sentences read (with their analysis, `site` and state), `lost_essential_sites`, `scaffold_motif` / `scaffold_matched`, the antiSMASH
+   version and the table's file, version and sha256. **A sentence the table does not list for its domain stops the harvest** with
+   `UnrecognisedActiveSiteMessage` (the annotator fails, saying the sentence, the domain, the antiSMASH version and the table): antiSMASH has changed the
+   finder, and a silent skip would hide a lost catalytic residue. The check covers every pairing of the JSON, for a gene of a consolidated BGC or not. The
+   finder has no NRPS analysis: an A, C or T domain gets no row and an NRPS gene stays `not_assessed`. The summary's `active_site_finder` says the table
+   (file, version, sha256), the domains checked, the sentences by meaning, the domains by type and state, and the sentences recognised and not
+   ingested; the cache key holds the table's sha256 and `HARVEST_VERSION` (5). Measured: all 117 pairings of the Af293 JSON read (53 PKS-type domains and 64
+   P450 pairings, 20 distinct sentences: 55 checks, 9 inconclusive, 29 predictions, 64 not ingested), and the Rickiella edulis, `GCF_000585535.1` and
+   `GCF_000219625.1` JSONs of the author's host add no sentence (`tests/test_annotation_asf_integrity.py`; with `FUNSUITE_ANTISMASH_ENV` an
+   integration test compares the table with the installed `analysis.py`).
 
 ## 12. The InterProScan run (`interproscan_ingest`, T268, T316)
 
@@ -1807,7 +1878,7 @@ outputs consolidation recorded.
    5 of 19, 5 of 31; sartorypyrone A: 6 of 17, 6 of 31), none of the 12 that fail is lost to the coverage alone, and no BGC has an empty core. With the split (61
    BGCs) the 29 hits are 14 `true`, 1 `borderline` and 14 `false`. Chemical Classification gives no `mibig_chemical_class` from a hit with `label_eligible`
    `false` (`chemical_classification.mibig_class_of_hit`), the web words every BGC by its status (`web/src/utils/knownCluster.ts`) and the consolidation's
-   exports say it in `mibig_known_cluster`.
+   exports say it in `mibig_known_cluster`. Chemical Structure's gate G3 (an iterative-NRPS signature, `chemical_structure_routing.md` §5.1) matches no hit with `label_eligible` `false` either (T524, the user's decision of 2026-10-29; `borderline` passes), so a hit that names nothing nominates nothing; on Af293 (53 BGCs, 61 with the split) no route changes.
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -2394,7 +2465,9 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    reductase (R) domain (PF07993), which antiSMASH 8.0.4's `--asf` does not check (its profiles are KS, AT, ACP, KR, DH,
    ER, thioesterase and P450): the user's decision 43 (2026-10-21, against the recommendation of no rule) gave it
    `thioester_reductase_tyr_lys`, and the test allows that one rule alone. It labels the R domain of every NRPS-like
-   reductase (A-T-R) and of every PKS or NRPS whose terminal reductase PF07993 models.
+   reductase (A-T-R) and of every PKS or NRPS whose terminal reductase PF07993 models. Since T534 the finder's residue checks are
+   `integrity_status` rows too, written by `antismash_harvest` and not by this annotator (§11 item 7): one per checked PKS-type domain,
+   keyed by the `aSDomain` name (`PKS_KS:competent`), read by reconciliation beside this annotator's (P16 `asf`).
 2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 28 models
    come from the Pfam release of the installed InterProScan, the release of the run this annotator reads (decision 41):
    setup copies them byte for byte from `data/pfam/38.2/pfam_a.hmm` of the InterProScan 6.0.3.0 install (2.2 GB, read
@@ -4248,8 +4321,8 @@ summary, and a BGC's counts, are decided (§6.1; `method` `funsuite-heuristic:an
 BGC Annotate run, on the rows of the annotators that finished in that run (never a table an earlier run left), runs no
 tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P18 as data), `annotation_class_map.yaml`
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
-that name it, whether it is an enzyme family and the EC numbers a characterized reference of it may state;
-`curation_status: proposed`, card T348 asks the user to review the choices it embodies) and
+that name it, whether it is an enzyme family, the EC numbers a characterized reference of it may state and, for five classes, the EC groups
+that define it (`ec_defines`, T534); `curation_status: proposed`, card T348 asks the user to review the choices it embodies) and
 `primary_metabolism_kos.yaml` (P4's KEGG orthologs: the 2,900 orthologs of 49 named KEGG maps, decision 42, card T346,
 §6.2 P4). It is not an annotator a run lists (`--annotators`,
 `tools.bgc_annotate`): it always runs, and records its own tool run (`annotator` `annotation_reconcile`, `tool`
@@ -4651,7 +4724,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     the BGC rows of the annotators that finished and reads no number of its own (eligibility is in the rows); a summary written before
     has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
-    Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web does not read `mibig_analogue` yet: it words the consolidation's verdict on the BGC's top hit through `web/src/utils/knownCluster.ts` (T503).
+    Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web reads it since T524, in ONE place, `web/src/utils/annotationRecord.ts` `mibigAnalogue()` (the T281 and T503 one-reader scans keep `.annotation` and `mibig_analogue` there and the consolidation's top hit out of that file); `web/src/utils/knownCluster.ts` `bgcKnownCluster()` joins it to the verdict on the top hit: a chosen analogue makes the BGC a curated match named by it, and the cell, the dashboard's top-hits table, the Explorer, the network's drawer and the BGC Annotate tab say which reference names the BGC, which source said so (KnownClusterBlast, or the similarity to the fungal MIBiG entries) and the MIBiG release the hit records (`5.0rc1 (pre-release)`; since T536 KnownClusterBlast itself may be 5.0rc1); the top hit stays beside it as evidence. An analogue that is `none_eligible` or `not_assessed` changes no status and is said in the wording. Similarity of gene content, never an identification or a novelty claim.
     Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
     of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
     left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count
@@ -4790,10 +4863,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       (`EC 1.-.-.-` stays); the summary says each cut (`The reaction class of ... is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not
       assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438).`). T437 gave the relation through `reference_relation()`, the one function that
       changed, and an own-species record (R0, identity 0.98 or more) transfers four fields again (`reference_ec_depth` words the relation's row). A MITE reaction is not an EC and is not cut.
-    - **Not done, split off (card T534):** the antiSMASH active-site finder as integrity evidence for PKS-type domains (spec Q2.5; `antismash_harvest`
-      reads `antismash.modules.active_site_finder` from the JSON), and a class for an E1 Swiss-Prot activity reference the class map has none for
-      (first through its EC, then a PI-signed `reference_name_to_class.tsv`): 79 of the 181 genes that enter E1 have no protein class and keep
-      the role their other evidence gives (68 of the 181 are `unknown_conserved`).
+    - **Split off, done by card T534 (items 19 and 20 below):** the antiSMASH active-site finder as integrity evidence for PKS-type domains (spec Q2.5;
+      `antismash_harvest` reads `antismash.modules.active_site_finder` from the JSON), and a class for an E1 Swiss-Prot reference the class map has
+      none for (first through its EC, then a PI-signed `reference_name_to_class.tsv`): 79 of the 181 genes that enter E1 had no protein class and kept
+      the role their other evidence gave (68 of the 181 were `unknown_conserved`).
     - **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes; base main `6d5bba36` against this branch, both on a copy of
       the same tree with every other annotator read from its cache, no tool run). Gene levels, base to branch: **E1 77 to 258**, E2 9, E3 943 to
       762, E5 37 (181 genes enter E1 from E3; none leaves). Of the 200 genes whose summary says a characterized reference was "not E1", 177 were
@@ -4809,6 +4882,38 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       names (P18, rung N3 reads the confirmed E1 Swiss-Prot hit): 35 genes change, all of them among the 181 (22 `N4_family_name`, 9 none, 5
       `N6_interpro_name` and 2 `N5_ko_definition` give way to `N3_reference_name`, e.g. `AFUA_2G17580` "scytalone dehydratase",
       `AFUA_2G17960` "chanoclavine-I aldehyde reductase").
+
+19. **antiSMASH's active-site finder is integrity evidence for the PKS-type domains (T534, board decision 56 Q2.5, development plan §7 Q2; vocabulary
+    1.19.0, policies 1.30.0).** The finder's residue checks were only text in an `antismash_active_site` row, so the PKS and NRPS genes of a BGC were
+    `not_assessed` whatever antiSMASH found. `antismash_harvest` now reads every sentence through `antismash_asf_messages.yaml` and writes one
+    `integrity_status` row per checked domain (§11 item 7: the table of sentences and what each means, the method `upstream:antismash-asf@<version>`,
+    the scaffold half of a KS or AT sentence as a qualifier, an unrecognised sentence stopping the harvest). Reconciliation reads the rows beside T277's
+    (§4.4, P16 `asf`): `integrity_domains` (`PKS_KS`, `PKS_AT`, `ACP`, `Thioesterase`) decide which domain counts toward the gene's label and blocks E1
+    when degraded; a degraded `PKS_KR` or `PKS_DH` is evidence and a note of the summary. `GeneAnnotation.integrity` is also set when `antismash_harvest` is
+    the only integrity source on the gene. **Measured** (2026-10-29, the Af293 tree of `GCF_000002655.1`, 1,066 genes; base main `1797e4c6` against this
+    branch, on a copy of the same tree, every other annotator read from its cache, no tool run): 117 pairings read without an unrecognised sentence (53
+    PKS-type domains, 64 P450); **14 genes gain an integrity of `competent`** from `not_assessed` (13 PKS genes and gliP `AFUA_6G09660`, whose ACP serine is
+    found), 9 of 53 BGCs change `integrity_fraction`, and `e1_without_integrity_check` falls from 167 to 157 genes (9 E1 PKS genes and gliP are now read
+    by a residue check). **No level, role, class, EC or conflict changes** (E1 244, E2 10, E3 775, E5 37 before and after); five genes carry the note that a
+    domain the policy does not count is degraded: `AFUA_8G00540` (the pseurotin PKS-NRPS, E1), `AFUA_8G00370` (the fumagillin PKS, E1), `AFUA_6G13930` (E1)
+    and `AFUA_1G17740`, `AFUA_3G01410` (E3), the reason for P16's list: counted as degraded, a DH in which the bacterial profiles find no triad (3 of 3 judged)
+    would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`), and the
+    list of counted domains is the PI's to review (T571).
+20. **A class for an E1 reference the class map has none for (T534, board decision 56 Q2; policies 1.30.0, class map 1.7.0).** P1 (§6.2) names a class for a gene
+    with none from its confirmed E1 Swiss-Prot Fungi reference: by the reference's transferable EC numbers lying in an EC group a class `ec_defines`, then by a
+    **signed** row of `resources/refhits/reference_name_to_class.tsv` (`reference_class.py`). `ec_defines` is a key of the class map, five groups (`2.1.1.`,
+    `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table has the eight seeds the card names, all `proposed`, so **no class comes from the table until the PI
+    signs a row**. The unmapped entries are in `metadata.reconciliation.reference_class` (data dictionary §8). **Measured** (same trees): 244 genes are E1;
+    **72 have no protein class** (the card counted 79 of 181 on its tree), of which 61 have the role `unknown_conserved`. **2 gain a class by the EC route**,
+    both at E1 with a shown activity and the role their class gives: `AFUA_5G00130` (afumC, Swiss-Prot B0Y567, EC 2.4.1.-) `glycosyltransferase`, role
+    `unknown_conserved` to `tailoring`, and `AFUA_8G00360` (cwhA, Q4WAY2, EC 3.4.-.-) `peptidase`, role `unknown_conserved` to `other_enzymatic`; the other 70
+    stay without one and are the 68 unmapped entries (27 show an activity), 8 of them the seeds (gliK, gliT, ayg1, arp1, tpcI, tpcK, tpcL, helE, 8 genes).
+    Seven seeds propose no class because no class of the class map fits their family (a pyridine nucleotide-disulfide oxidoreductase, a scytalone
+    dehydratase, a questin oxidase, an EthD-domain protein, an anthrone oxygenase, a FAD-dependent 3-oxosteroid dehydrogenase) or, for gliK, Swiss-Prot's family
+    line contradicts the EC; ayg1 proposes `alpha_beta_hydrolase` (Swiss-Prot: "AB hydrolase superfamily"), which the report counts as the 1 gene the table
+    would name once signed (`proposed_would_give`). The classes the table can name are the class map's: a family it has no class for needs the class first (T348).
+    The EC route reaches few genes because the EC groups that *define* a protein class are few (most oxidoreductase ECs, 1.-, belong to many classes
+    and to none); a larger list is a PI decision (T571).
 
 ## 24. The CUPP annotator (`cupp`, T339)
 

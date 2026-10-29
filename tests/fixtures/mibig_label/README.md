@@ -15,3 +15,5 @@ for the measurement only.
 T503 additions: `af293_top_hits.json` also holds each BGC's `core_extent_genes` (the genes of its core extent, T443 part b; the denominator of the
 query-coverage floor since board decision 61), written by `build_fixture.py` from a tree consolidated with the T503 code. `build_web_records.py`
 builds `web/src/tests/knownCluster.records.json` (the records the web reader of the verdict is tested on) from a consolidation with the split on.
+
+T524 addition: `build_analogue_records.py` builds `web/src/tests/mibigAnalogue.records.json` (the records the web readers of BGC Annotate's `mibig_analogue` are tested on) from the datasets the server served for two Af293 trees of 61 BGCs, KnownClusterBlast on MIBiG 4.0 and on MIBiG 5.0rc1, each with a BGC Annotate run on the cached rows.

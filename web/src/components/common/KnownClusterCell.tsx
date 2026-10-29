@@ -2,8 +2,9 @@ import React from 'react';
 import type { ConsolidatedBGC, ConsolidatedSampleReport } from '../../types/bgc';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import {
+  bgcKnownCluster,
   coverageWords,
-  knownCluster,
+  type BgcKnownClusterView,
   type KnownClusterStatus,
   type KnownClusterView,
 } from '../../utils/knownCluster';
@@ -15,6 +16,11 @@ import { FunbgcsEntryChip } from './FunbgcsEntry';
  * `utils/knownCluster.ts` is the one place that reads the record; these components only draw its view. A hit that may not name the BGC
  * (weak similarity) is shown by its accession as evidence, never by its compound's name, and its similarity is a number in words, not a bar:
  * a bar would draw a weak hit as a good one. A BGC with no hit says what the report can say of the search, never "novel".
+ *
+ * Since T524 the cell draws the BGC's level (`bgcKnownCluster`): a curated match says which reference names it and which source said so, with the
+ * MIBiG release it records (KnownClusterBlast, or BGC Annotate's similarity to the fungal MIBiG entries; 5.0rc1 is a pre-release), and when BGC
+ * Annotate's analogue is another reference than the consolidation's top hit, the top hit is evidence beside it. The synteny tab keeps the top hit's
+ * own level (`knownCluster`): its figure is that hit's.
  */
 
 /** The tone of each status (a dual-theme chip with a 3:1 border and 4.5:1 text; the word is always written, colour is only a hint). */
@@ -32,7 +38,7 @@ export const KNOWN_CLUSTER_TONES: Readonly<Record<KnownClusterStatus, string>> =
     'bg-slate-50 dark:bg-dark-900 border-dashed border-slate-500 dark:border-slate-500 text-slate-800 dark:text-slate-200',
 };
 
-export const KnownClusterChip: React.FC<{ view: KnownClusterView; describedBy?: string }> = ({ view, describedBy }) => (
+export const KnownClusterChip: React.FC<{ view: Pick<KnownClusterView, 'status' | 'word' | 'wording'>; describedBy?: string }> = ({ view, describedBy }) => (
   <span
     data-testid="known-cluster-chip"
     data-status={view.status}
@@ -56,6 +62,17 @@ export const KnownClusterNote: React.FC<{ view: KnownClusterView }> = ({ view })
   );
 };
 
+/**
+ * BGC Annotate's analogue in one sentence, for a tab whose figure is the consolidation's top hit (T524): it says nothing unless BGC Annotate
+ * summarised the BGC and named a reference, so a synteny figure of a weak hit is not read as the BGC's whole answer.
+ */
+export const MibigAnalogueNote: React.FC<{ known: BgcKnownClusterView }> = ({ known }) =>
+  known.analogue === null || known.analogue.state === 'not_recorded' ? null : (
+    <p data-testid="mibig-analogue-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+      {known.analogue.note}
+    </p>
+  );
+
 const barWidth = (value: number) => `${Math.min(100, Math.max(0, value))}%`;
 
 interface KnownClusterCellProps {
@@ -67,40 +84,58 @@ interface KnownClusterCellProps {
   showFunbgcs?: boolean;
 }
 
-/** The "Top MIBiG hit" cell of the dashboard's table and the BGC Explorer (T503): the status, and the hit as evidence beneath it. */
+/** The "Top MIBiG hit" cell of the dashboard's table and the BGC Explorer (T503, T524): the BGC's status, the reference that names it and who said so, and the hit as evidence. */
 export const KnownClusterCell: React.FC<KnownClusterCellProps> = ({ bgc, report, pointToPage = true, showFunbgcs = true }) => {
-  const view = knownCluster(bgc, mibigSearchContext(report));
+  const known = bgcKnownCluster(bgc, mibigSearchContext(report));
+  const view = known.hit;
+  const named = known.named;
   const funbgcs = funbgcsEntryOf(bgc);
-  const pointsAtPage = pointToPage && view.status === 'not_assessed' && view.hit === null;
+  const pointsAtPage = pointToPage && known.status === 'not_assessed' && view.hit === null;
   const hit = view.hit;
-  const title = [view.wording, coverageWords(view.basis), view.failed.length > 0 ? `Checks not met: ${view.failed.join('; ')}.` : null]
+  const title = [
+    known.wording,
+    named?.via === 'consolidation' ? coverageWords(view.basis) : null,
+    named?.via === 'consolidation' && view.failed.length > 0 ? `Checks not met: ${view.failed.join('; ')}.` : null,
+  ]
     .filter(Boolean)
     .join(' ');
   return (
-    <div className="flex flex-col items-start gap-1" data-testid="known-cluster-cell" data-status={view.status}>
-      <KnownClusterChip view={view} describedBy={pointsAtPage ? miningRowId('mibig_blast') : undefined} />
-      {view.cause && <span className="text-caption text-slate-700 dark:text-slate-300">{view.cause}</span>}
-      {hit !== null &&
-        (view.mayName ? (
-          <div className="inline-flex items-center gap-2 cursor-help" title={`${view.compound ?? view.accession} (${view.accession}) • ${title}`}>
-            {view.score !== null ? (
+    <div className="flex flex-col items-start gap-1" data-testid="known-cluster-cell" data-status={known.status}>
+      <KnownClusterChip view={known} describedBy={pointsAtPage ? miningRowId('mibig_blast') : undefined} />
+      {named === null && view.cause && <span className="text-caption text-slate-700 dark:text-slate-300">{view.cause}</span>}
+      {named !== null ? (
+        <>
+          <div className="inline-flex items-center gap-2 cursor-help" title={`${named.name ?? named.accession} (${named.accession}) • ${title}`}>
+            {named.oneToOne !== null ? (
               <>
                 <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                  <div className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full" style={{ width: barWidth(view.score.value) }} />
+                  <div className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full" style={{ width: barWidth(named.oneToOne) }} />
                 </div>
-                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{view.score.value}%</span>
+                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{named.oneToOne}%</span>
               </>
             ) : (
-              <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{view.accession} · score not reported</span>
+              <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{named.accession} · score not reported</span>
             )}
           </div>
-        ) : (
+          <span data-testid="known-cluster-named-by" className="text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+            {named.accession} · {named.sourceShort} · {named.releaseWords}
+            {named.sameStrainOrSpecies === true ? ' · same strain or species as the genome' : ''}
+          </span>
+        </>
+      ) : (
+        hit !== null && (
           <span className="font-mono text-xs text-slate-700 dark:text-slate-300 cursor-help" title={title}>
             {view.status === 'weak_similarity' ? 'Evidence only: ' : 'Hit: '}
             {view.accession}
             {view.score !== null ? ` · ${view.score.value}%` : ''}
           </span>
-        ))}
+        )
+      )}
+      {known.otherHit !== null && (
+        <span data-testid="known-cluster-other-hit" className="text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+          Top KnownClusterBlast hit: {known.otherHit.accession} · {known.otherHit.word}
+        </span>
+      )}
       {showFunbgcs && funbgcs && <FunbgcsEntryChip view={funbgcs} />}
     </div>
   );

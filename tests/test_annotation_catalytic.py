@@ -803,9 +803,9 @@ class TestTheRows:
                 assert row["q_start"] == row["q_end"] and re.fullmatch(r"[a-z0-9_]+:[a-z0-9_]+", row["feature_id"])
                 position = int(row["q_start"])
                 assert _proteins()[row["locus_tag"]][position - 1] == row["qualifiers"]["observed"]
-        # the vocabulary gives both feature types to this annotator
-        for feature_type in ("catalytic_site", "integrity_status"):
-            assert [e.annotator for e in vocabulary().feature_types[feature_type].emitters] == [ANNOTATOR]
+        # the vocabulary gives both feature types to this annotator; antiSMASH's active-site finder (antismash_harvest, T534) is the second emitter of integrity_status
+        assert [e.annotator for e in vocabulary().feature_types["catalytic_site"].emitters] == [ANNOTATOR]
+        assert [e.annotator for e in vocabulary().feature_types["integrity_status"].emitters] == [ANNOTATOR, "antismash_harvest"]
 
     def test_a_supporting_site_is_a_row_that_decides_nothing(self, annotated):
         sample, _ = annotated

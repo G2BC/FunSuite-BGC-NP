@@ -40,11 +40,13 @@
 # 1.18.0 (T540, the user's answers of 2026-10-29): the annotator `contp` (ConTP 1.0.0, default) and its feature type `transporter_contp`, a protein's nearest TC
 # prototype when it lies within the cut-off (status called) or a protein ConTP did not assess (status not_assessed; E5): an ML prediction (E4) that never informs
 # a level and votes only in P7's rule for the role transport. ConTP has no non-transporter output, so the call is a FunSuite rule on the distance.
+# 1.19.0 (T534): `integrity_status` gains `antismash_harvest` as its second emitter: the residue checks of antiSMASH's active-site finder (`--asf`)
+# on the PKS-type domains, `upstream:antismash-asf@<version>`, one row per checked domain (`<aSDomain>:<state>`), beside the Pfam-keyed rows of `catalytic_integrity`.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.18.0"
+version: "1.19.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -465,9 +467,10 @@ feature_types:
       - {card: T277, annotator: catalytic_integrity, evidence_class: rule_based_inference}
   integrity_status:
     scope: [gene]
-    source: residue checks on HMM alignments
+    source: residue checks on HMM alignments (T277) and antiSMASH's active-site finder (T534)
     emitters:
       - {card: T277, annotator: catalytic_integrity, evidence_class: rule_based_inference}
+      - {card: T267, annotator: antismash_harvest, evidence_class: rule_based_inference}  # T534: the active-site finder's residue checks
   cyp_clade:
     scope: [gene]
     source: P450 grouping

@@ -279,7 +279,7 @@ describe('The reader can fail: mutated copies of utils/knownCluster.ts disagree 
     ['the weak wording claims a name', "so it is kept as evidence and names nothing.", "so it names this BGC."],
     ['the note that denies novelty is dropped', "'Absence of a match is not evidence of novelty: the reference sets hold only the clusters curated so far, and KnownClusterBlast compares gene content, not chemistry.'", "''"],
     ['the release is not named', "const mibigName = (release: string | null): string => (release ? `MIBiG ${release}` : 'MIBiG (release not recorded)');", "const mibigName = (release: string | null): string => 'MIBiG';"],
-    ['the counts skip a status', "for (const bgc of bgcs) counts[knownCluster(bgc, context).status] += 1;", "for (const bgc of bgcs) if (knownCluster(bgc, context).status !== 'weak_similarity') counts[knownCluster(bgc, context).status] += 1;"],
+    ['the counts skip a status', "for (const bgc of bgcs) counts[bgcKnownCluster(bgc, context).status] += 1;", "for (const bgc of bgcs) if (bgcKnownCluster(bgc, context).status !== 'weak_similarity') counts[bgcKnownCluster(bgc, context).status] += 1;"],
     ['the coverage hides the envelope', "basis.basis === 'core' && basis.envelope.genes !== null && basis.envelope.paired !== null", "false"],
   ];
   for (const [name, from, to] of MUTANTS) {
