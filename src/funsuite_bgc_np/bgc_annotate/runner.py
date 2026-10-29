@@ -272,7 +272,22 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             bgc_ids.setdefault(gene.locus_tag, set()).add(bgc.consolidated_id)
             if gene.locus_tag not in tags:
                 tags.append(gene.locus_tag)
-        bgcs.append(BgcInput(bgc.consolidated_id, bgc.scaffold, bgc.max_start, bgc.max_end, tuple(tags)))
+        core_extent = (
+            None
+            if bgc.core is None
+            else tuple(dict.fromkeys(tag for run in bgc.core.runs for tag in run.genes))
+        )
+        bgcs.append(
+            BgcInput(
+                bgc.consolidated_id,
+                bgc.scaffold,
+                bgc.max_start,
+                bgc.max_end,
+                tuple(tags),
+                core_locus_tags=tuple(dict.fromkeys(gene.locus_tag for gene in bgc.genes if gene.is_core)),
+                core_extent_locus_tags=core_extent,
+            )
+        )
 
     # The consolidation writes fungi_bgc_consolidated.gbk beside fungi_bgc_consolidated.json (BGC_MINING_GENBANK).
     genbank = path.with_suffix(BGC_MINING_GENBANK.suffix)
@@ -822,6 +837,16 @@ class _AnnotatorRun:
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
             shutil.rmtree(self.cache_dir, ignore_errors=True)
             return self._failed(description, f"its cache held a row that breaks the contract and was removed: {exc}", started, cache)
+        if self.annotator.derives_bgc_rows:
+            # T480: BGC rows that are a function of the annotator's own gene rows are made again on every run, never cached.
+            try:
+                subjects = tuple(bgc.bgc_id for bgc in self.scope.bgcs)
+                derived = self._checked(
+                    self.annotator.derive_bgc_rows(self._rows_by_key(chunks), self.scope.bgcs, self.context), subjects, self._bgc_identity
+                )
+                bgc_rows = self._expand_bgcs(_Chunk(subjects, derived, None))
+            except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
+                return self._failed(description, f"its BGC rows could not be derived from its gene rows: {type(exc).__name__}: {exc}", started, cache)
         try:
             # The annotator's account of the run, now that every row is known (``Annotator.finish``): its notes, its
             # summary and its tool runs; the cache key was taken before any chunk.

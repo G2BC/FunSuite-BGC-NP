@@ -171,11 +171,11 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
     const split = splitNotRun(states('failed'), ['cupp', 'merops', 'dbcan', 'tcdb', 'unlisted_one']);
     assert.deepStrictEqual(split, { failed: ['merops'], notRequested: ['dbcan'], optIn: ['cupp'], notSearched: ['tcdb'], unlisted: ['unlisted_one'] });
     const level = bgcLevelStates(states('failed'));
-    assert.deepStrictEqual(level.map((e) => [e.annotator, e.word]), [['antismash_harvest', 'Not requested'], ['context_ingest', 'Ran']]);
+    assert.deepStrictEqual(level.map((e) => [e.annotator, e.word]), [['antismash_harvest', 'Not requested'], ['context_ingest', 'Ran'], ['reference_homology', 'Not requested']]);
     assert.strictEqual(bgcLevelStates(states('norecord')), null);
   });
 
-  it('keeps the orders and the mirrors of the producer: the vocabulary\'s annotators, cupp the only opt-in one, two annotators with BGC rows', () => {
+  it('keeps the orders and the mirrors of the producer: the vocabulary\'s annotators, cupp the only opt-in one, three annotators with BGC rows (T480: reference_homology derives some)', () => {
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
     const block = vocab.slice(vocab.indexOf('\nannotators:'), vocab.indexOf('\nfeature_types:'));
     const entries = [...block.matchAll(/^  (\w+):\n(?:    [^\n]*\n)+/gm)].map((m) => ({ name: m[1], optIn: /default: false/.test(m[0]), reconcile: /reconciliation: true/.test(m[0]) }));

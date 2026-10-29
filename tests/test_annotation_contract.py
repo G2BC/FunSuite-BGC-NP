@@ -860,7 +860,8 @@ class TestARetiredFeatureType:
         # 1.7.0 ec_prediction and the ec_predictor_hitec annotator (T471)
         # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)
         # 1.9.0 er_retention_signal and tm_topology_check (T481)
-        assert vocab.version == "1.9.0"
+        # 1.11.0 mibig_entry_similarity (T480; 1.10.0 is T475's)
+        assert vocab.version == "1.11.0"
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))

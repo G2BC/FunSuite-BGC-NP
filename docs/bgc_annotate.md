@@ -333,6 +333,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
 | `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
+| `mibig_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one fungal entry of MIBiG 5.0rc1 (a pre-release; T480, decision 58 U4; vocabulary 1.11.0), made by `reference_homology` from its own `ref_hit` rows of the `mibig` database: the pairs, the one-to-one similarity and the label eligibility of §17 item 13, hinted **E4** like `mibig_hit` (`funsuite-heuristic:mibig-entry-coverage`); similarity, never an identification or a novelty claim |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -2484,6 +2485,61 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     - **Refresh.** When MIBiG 5.0 final publishes a protein FASTA, re-pin `refhits_db.MIBIG_*` to it (a data bump: the builder version
       moves) and drop route 2 for every entry the FASTA covers; run `build_mibig5_manifest.py` again.
 
+13. **BGC-level similarity to the fungal entries of MIBiG 5.0rc1, from the rows above (T480, board decision 58 U4, comparison rows
+    C15 and C17; `bgc_annotate/mibig_entry_similarity.py`; vocabulary 1.11.0).** KnownClusterBlast stays on antiSMASH's bundled
+    MIBiG 4.0 (decision 56), which has no gliotoxin (BGC0000361 is retired there); item 12's database holds BGC0003307. Grouping a
+    BGC's `ref_hit` rows of the `mibig` database by entry gives a BGC-level similarity with **no new search**: the *R. edulis* method
+    (§19), DIAMOND hits, a one-to-one bipartite matching, then the label rule. `reference_homology` writes one
+    `mibig_entry_similarity` BGC row per BGC and entry with at least one pair (`Annotator.derives_bgc_rows`: made again from the
+    annotator's own gene rows on every run, the cache included, never cached, so never older than the rows they come from; benchmark
+    mode makes none; the cache key and `describe()` are unchanged, so no protein is searched again).
+    - **A pair** is a `ref_hit` row of the `mibig` database on a gene of the BGC with identity of at least
+      `mibig_entry_min_identity` (0.30) and query coverage of at least `mibig_entry_min_query_coverage` (0.25, the *R. edulis*
+      number). The search already keeps only hits with both coverages of 0.50 or more (`--query-cover 50 --subject-cover 50`) and at
+      most 25 targets per query and database, so the coverage floor adds nothing the search has not done and **a pair to an entry
+      outside a protein's 25 best MIBiG hits is not seen**; both are recorded (`search_limits` in the summary). Nothing is searched
+      again.
+    - **Similarity** (`funsuite-heuristic:mibig-entry-coverage`): `similarity_one_to_one` is the whole percent of the entry's
+      reference genes a maximum one-to-one matching of the pairs covers
+      (`consolidation.mibig_label.one_to_one_matching`, `scipy.sparse.csgraph.maximum_bipartite_matching`, as T479), over the entry's
+      gene count: its proteins in the committed content manifest `resources/refhits/mibig_5.0rc1_fungi.tsv` (the set setup builds
+      and refuses to differ from). `ref_genes_hit` is the any-hit count, `overcount` the points it gains over the one-to-one one. A
+      synthetic 4-gene entry matched by 3 BGC genes, one hitting two reference genes, is 4 of 4 any-hit and 3 of 4 one-to-one.
+    - **Eligibility**: T479's rule and numbers unchanged (item 9 of §13: at least 3 reference genes, a core gene of the BGC paired,
+      the paired genes at least 0.20 of the BGC's genes, one-to-one similarity at least 0.50, `borderline` exactly at it). The core
+      genes are the BGC's genes the consolidated report marks `is_core` (the union of the BGC Mining tools' calls). **The
+      query-coverage denominator** is the BGC's genes, the envelope, as T479 reads it for a KnownClusterBlast hit; the one constant
+      `mibig_entry_query_coverage_basis` (`envelope` | `core`) makes it the genes of the core extent (T443 part b), the one-to-one
+      similarity unchanged. Which one is the principal investigator's (card T503); the constant moves the entry rows only until
+      T503 wires T479's rule to it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
+      the reference table nor the content manifest records, so `entry_class` is `null` and a RiPP entry whose precursor no gene paired is
+      `core_gene_not_hit` (card T510; MIBiG 5.0rc1 has six fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
+      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin; asperipin 2a is
+      3 of 4 genes on Af293 BGC_053 and fails on this alone).
+    - **Row**: `feature_id` `mibig:<entry>`, `db_name` `mibig`, `db_version` `5.0rc1 (pre-release)` (the release is written wherever the
+      version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
+      `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
+      eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
+      method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
+      Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
+    - **Size.** A row is written for every entry with a pair, as the card says: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of
+      them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB) and the report's `context_rows`
+      (13.3 to 19.7 MB with them), not in the dataset the web loads, and the server gives one BGC's at a time (T350).
+    - **Measured** (2026-10-29, *A. fumigatus* Af293, `GCF_000002655.1`; the T479 consolidation re-run with the T443 split on and off,
+      BGC Annotate on the cached rows of a T491 run, no tool run). The gliotoxin BGC reports BGC0003307: BGC_044 of the unsplit
+      consolidation pairs all 12 reference genes (12 of 37 genes of the BGC, identity 0.93 to 1.00), `similarity_one_to_one` 100,
+      core gene paired, eligible (KnownClusterBlast gave it sesterfisherol, 2 genes, ineligible); BGC_044a of the split one is the
+      same (12 of 31 genes). The 27 BGCs with a KnownClusterBlast hit: 11 are eligible (T479); 12 BGCs have an eligible MIBiG 5 entry
+      (10 of them also the KnownClusterBlast one), two have only MIBiG 5 (BGC_002 fungisporin BGC0003248, 71 % of 21 genes, and BGC_044
+      gliotoxin) and one only KnownClusterBlast (BGC_053 asperipin 2a, above); the analogue is KnownClusterBlast's in 11 BGCs and
+      MIBiG 5's in 2, never different from the eligible KnownClusterBlast hit where one exists. The split consolidation (61 BGCs): 16
+      BGCs with an eligible MIBiG 5 entry and 6 analogues from MIBiG 5 (BGC_002b fungisporin, 044a gliotoxin, 044b betaestacin,
+      047a neosartoricin B, 047b fumionoceroid C, 050c pseurotin); in BGC_047a it is chosen over an eligible KnownClusterBlast hit
+      (hancockinone A, 83 % of 6 genes) because it is 100 % of 5. On the `core` basis the unsplit tree has 16 BGCs with an eligible
+      MIBiG 5 entry and six reached only from MIBiG 5 (nidulanin A in BGC_002, scytalone in BGC_010, gliotoxin, fumiquinazoline A in
+      BGC_045, neosartoricin B in BGC_047, sartorypyrone A in BGC_052): three of the four references the envelope floor drops from
+      KnownClusterBlast (card T503) are reached from the MIBiG 5 side.
+
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
 The annotator `eggnog_mapper` (`src/funsuite_bgc_np/bgc_annotate/eggnog.py`) is a default one (decision 38): it transfers
@@ -3820,6 +3876,21 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or `not_assessed` with `n`
     below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
     0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
+
+14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
+    `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
+    reference among the eligible BGC rows of two sources: the `mibig_hit` rows of `context_ingest` (KnownClusterBlast on MIBiG 4.0, all
+    taxa; item 9 of §13) and the `mibig_entry_similarity` rows of `reference_homology` (MIBiG 5.0rc1, fungal entries; §17 item 13).
+    Order: the highest `similarity_one_to_one`, then the larger reference, then KnownClusterBlast (a final release) before
+    `reference_homology` (a pre-release), then the accession. The record carries the hit's source, release (`4.0`, `5.0rc1
+    (pre-release)`), release status, similarity, genes and evidence id, the other eligible hits as `alternatives`, which sources ran
+    in this run and how many hits each judged and found eligible. `status` is `chosen`, `none_eligible` (a source ran and no hit may
+    name the BGC) or `not_assessed` (neither ran); `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim
+    (`no_reference_match` stays `context_ingest`'s, which knows whether the MIBiG search ran). It is made in the BGC summary loop from
+    the BGC rows of the annotators that finished and reads no number of its own (eligibility is in the rows); a summary written before
+    has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
+    `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
+    Chemical Structure keeps T479's `analog_hit` from the consolidated report). No web view reads it yet (card T503's web part).
 
 ## 24. The CUPP annotator (`cupp`, T339)
 
