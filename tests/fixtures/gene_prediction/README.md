@@ -31,5 +31,8 @@ Real data and the logs of real runs, unlike the synthetic files above. `tests/te
 | `tiberius_real_60kb_log.txt` | the log Tiberius v2.0.9 wrote for that fragment through the runner (2026-10-29; the run's directories replaced by `/run` and `/assets/tiberius`) |
 | `geneml_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of geneML's 36 transcripts (22 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2: the regression golden. Record it again with `python tests/test_gene_prediction_regression.py --record geneml`. `tiberius_af293_chr1_frag60k.cds_structures.txt` is the same for Tiberius (14 transcripts in 14 genes, T550) |
 
-`.gitignore` ignores `*.fasta`: the fragment is tracked with `git add -f`.
+| `af293_chr6_gliotoxin60k.fasta` | 60,000 bp of *Aspergillus fumigatus* Af293 chromosome 6 (RefSeq NC_007199.1, 1-based 2,330,001-2,390,000), around the gliotoxin cluster (2,346,986-2,373,250); one record `Af293_chr6_2330001_2390000`. Made by slicing the RefSeq record; the sequence is public (T551). |
+| `geneml_af293_chr6_gliotoxin60k.cds_structures.txt` | the CDS structures of geneML's 31 transcripts (24 genes) for that slice, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` (T551). `tests/test_gene_prediction_locus_tags_tools.py` (integration tier) turns them into a Step 0 GenBank of a record named `SSB000001.1` and runs antiSMASH, FunBGCeX, CASSIS and BiG-SCAPE on it (the `.`-in-a-locus-tag question of T544 D9), so no predictor runs there |
+
+`.gitignore` ignores `*.fasta`: the fragments are tracked with `git add -f`.
 

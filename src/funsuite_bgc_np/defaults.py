@@ -510,23 +510,44 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
-    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it. A constant of
-    # the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and the Snakemake config key
-    # (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default strategy's
-    # name is `gene_prediction.DEFAULT_STRATEGY`.
+    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
+    # 1.2.0: T551's intact-model gate and locus tags). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # the Snakemake config key (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default
+    # strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
     # T562 (policy 1.1.0): the protein evidence sets. `orthodb_stream_attempts` is how often the 39.2 GB OrthoDB archive is streamed again
     # when the connection breaks (a stream cannot resume; `--keep-source` stores the archive and resumes). `orthodb_min_free_bytes` is the
     # free space under which a build stops and deletes its part; `orthodb_free_space_margin_bytes` is the margin the check before a
     # download adds to the partition (8.27 GB) and the MetaEuk database (`metaeuk_database_bytes_estimate`, measured in T562 on the
     # built database). `metaeuk_createdb_options` are the options of `metaeuk createdb` over the light set and the partition.
+    #
+    # T551 (policy 1.2.0): `gate` is the intact-model gate (`gene_prediction/gate.py`, `docs/gene_prediction.md` §5), the user's approval of T544
+    # (2026-10-29, options D1-D10 all A): the genetic code (table 1) and the start codons a complete model begins with (D5: ATG); the shortest
+    # CDS intron in nt (D3: 20, the 0.5 % quantile of the 3,521 introns of truth set v3) and the splice classes an intron may have (D4: GT-AG,
+    # GC-AG, AT-AC, read from the sequence); `keep_boundary_partial` (D2: a model cut by the end of the sequence is kept as a partial one,
+    # flagged `boundary_partial`); `allow_ambiguity_codes` (D8: an IUPAC codon is allowed and flagged `ambiguous_residues`);
+    # `transcripts_per_gene` (D1: one representative transcript per gene, the predictor's own first rank among the intact ones). Pseudogenes
+    # and models with an internal stop are never kept (D10). `locus_tag` is the scheme of the genes' identity (D9): `<record id>_g<NNNNN>`, an
+    # ordinal that grows by `step` in order of start position, written with at least `digits` digits; `keep_dots` is False only if a tool of
+    # BGC Mining refuses a `.` in a locus tag (the fallback B of D9, which replaces the record id's dots by `_`; tested in
+    # tests/test_gene_prediction_locus_tags_tools.py).
     "gene_prediction": {
-        "policy_version": "1.1.0",
+        "policy_version": "1.2.0",
         "max_sequence_bp": 1192580,
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
         "orthodb_free_space_margin_bytes": 5 * 1024**3,
         "metaeuk_database_bytes_estimate": 10_000_000_000,  # measured 9,483,113,338 bytes (T562, 2026-10-29)
+        "gate": {
+            "transl_table": 1,
+            "start_codons": ["ATG"],
+            "min_intron_nt": 20,
+            "splice_classes": ["GT-AG", "GC-AG", "AT-AC"],
+            "keep_boundary_partial": True,
+            "allow_ambiguity_codes": True,
+            "transcripts_per_gene": 1,
+        },
+        "locus_tag": {"separator": "_g", "digits": 5, "step": 10, "keep_dots": True},
     },
 }
 

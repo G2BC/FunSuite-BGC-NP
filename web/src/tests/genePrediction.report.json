@@ -71,7 +71,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.1.0",
+    "policy_version": "1.2.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -209,7 +209,9 @@
           "protein_alignments_intact": 0,
           "protein_alignments_lesion": 0
         },
-        "flags": []
+        "flags": [
+          "boundary_partial"
+        ]
       },
       {
         "locus_tag": "SYN000001.1_g00020",
@@ -319,7 +321,9 @@
           "protein_alignments_intact": null,
           "protein_alignments_lesion": null
         },
-        "flags": []
+        "flags": [
+          "boundary_partial"
+        ]
       }
     ],
     "rejected": [
@@ -578,7 +582,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.1.0",
+    "policy_version": "1.2.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -736,7 +740,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.1.0",
+    "policy_version": "1.2.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -824,7 +828,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.1.0",
+    "policy_version": "1.2.0",
     "predictors": [
       {
         "tool": "tiberius",

@@ -8,8 +8,10 @@ level and the summary the dataset carries; the models are ``consolidation.models
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
 (:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); since T562, the protein
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
-database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563). The intact-model gate, the other predictors and the outputs come with the cards the
-specification names (T551, T555-T559, T562-T570).
+database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563); and, since T551, the intact-model gate
+(:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
+and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report). The other predictors and the combination come with the cards the
+specification names (T555-T559, T563-T570).
 """
 
 from __future__ import annotations
@@ -21,9 +23,10 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 #: ``funsuite gene-prediction --strategy`` and, with T552, by the config key ``gene_prediction.strategy``.
 DEFAULT_STRATEGY = "combined"
 
-#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the other
-#: single-predictor strategy, the gate and the outputs, and the default strategy. (The runners of geneML, T549, and Tiberius, T550, are built.)
-STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
+#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the default strategy
+#: ``combined`` (T559) and, with it, the other predictors (T555-T557). (The runners of geneML, T549, and Tiberius, T550, and the gate and the
+#: outputs, T551, are built.)
+STRATEGY_CARDS = "T559 (default strategy 'combined'; the other predictors are T555-T557)"
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far

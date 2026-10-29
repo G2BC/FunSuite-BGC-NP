@@ -144,7 +144,7 @@ class TestAGeneModel:
     def test_a_codon_start_other_than_one_is_only_for_a_model_cut_at_its_5_prime_end(self) -> None:
         with pytest.raises(ValidationError, match="only for a model cut at its 5' end"):
             self._gene(codon_start=2)
-        assert self._gene(codon_start=3, partial_5=True).codon_start == 3
+        assert self._gene(codon_start=3, partial_5=True, flags=["boundary_partial"]).codon_start == 3
 
     def test_the_key_is_the_sequence_key_a_locus_tag_has_no_whitespace_and_a_flag_is_listed_once(self) -> None:
         with pytest.raises(ValidationError, match="64 lower-case hexadecimal"):
@@ -186,8 +186,6 @@ class TestTheReport:
         assert report.step_status is not None and report.step_status.level == "complete" and report.flags == []
 
     def test_the_policy_version_is_the_one_of_the_defaults(self) -> None:
-        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-
         assert complete_report().policy_version == TOOL_DEFAULTS["gene_prediction"]["policy_version"]
 
     def test_the_input_must_be_within_the_limit_the_report_says_was_applied(self) -> None:

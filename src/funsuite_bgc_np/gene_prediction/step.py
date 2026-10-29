@@ -1,0 +1,149 @@
+"""The end of Step 0: the gate, the locus tags, the files and the report, from the candidates a strategy produced (T551, ``docs/gene_prediction.md`` §5-§7).
+
+:func:`finish_step` is what every strategy ends with: the single-predictor strategies of T549 and T550 call it with their one predictor's
+result, and the combination (T559) will call it with the candidates it chose. It judges the candidates (:mod:`.gate`), gives the kept models
+their locus tags (:mod:`.locus_tags`), writes the GenBank, the GFF3, the proteins and the rejections (:mod:`.outputs`), builds the report
+(``consolidation.models.GenePredictionReport``) and closes it last (:func:`~funsuite_bgc_np.gene_prediction.report.finalize_report`: the status
+level and the ``no_gene_predicted`` flag), then writes ``gene_prediction.json``. A step in which no predictor answered writes the report and no
+gene file: nothing was predicted, and the files of an earlier run are removed first, so no later step can read them as this run's.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from ..consolidation.models import (
+    GenePredictionMember,
+    GenePredictionReport,
+    GenePredictionSegment,
+    GenePredictorRun,
+    PredictedGene,
+    PredictedGeneSource,
+    PredictedGeneSupport,
+)
+from ..defaults import TOOL_DEFAULTS
+from .candidates import GeneCandidate
+from .gate import GateModel, GateParameters, GateResult, LesionAlignment, apply_gate, implied_phases
+from .input_guard import GuardResult
+from .locus_tags import LocusTagScheme, assign_locus_tags, locus_tag_prefix
+from .outputs import (
+    file_sha256,
+    output_files,
+    remove_previous_outputs,
+    write_genbank,
+    write_gff3,
+    write_proteins,
+    write_rejected,
+)
+from .report import finalize_report, input_block
+
+
+@dataclass(frozen=True)
+class StepOutcome:
+    """What :func:`finish_step` made: the closed report, the files it wrote by role, the gate's answer and the kept models with their tags."""
+
+    report: GenePredictionReport
+    files: Mapping[str, Path]
+    gate: GateResult
+    tagged: tuple[tuple[str, GateModel], ...] = field(default_factory=tuple)
+
+    @property
+    def failed(self) -> bool:
+        return self.report.step_status is not None and self.report.step_status.level == "failed"
+
+
+def predicted_gene(tag: str, model: GateModel) -> PredictedGene:
+    """The report's :class:`PredictedGene` for a kept model: its tag, span, segments (each with the GFF3 phase it has in the GenBank and the GFF3),
+    ``codon_start``, partial ends, sequence key, the tool that proposed it and the flags. ``support.predictors_agreeing`` is 1 (this model's own
+    proposal); no other count is made until the evidence cards (T558)."""
+    candidate = model.candidate
+    transcript_order = list(model.segments) if model.strand == 1 else list(reversed(model.segments))
+    lengths = [end - start + 1 for start, end in transcript_order]
+    phases = dict(zip(transcript_order, implied_phases(lengths, model.codon_start - 1), strict=True))
+    return PredictedGene(
+        locus_tag=tag,
+        start=model.start,
+        end=model.end,
+        strand=model.strand,
+        segments=[GenePredictionSegment(start=start, end=end, phase=phases[(start, end)]) for start, end in model.segments],
+        codon_start=model.codon_start,
+        partial_5=model.partial_5,
+        partial_3=model.partial_3,
+        protein_key=model.protein_key,
+        sources=[PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)],
+        support=PredictedGeneSupport(predictors_agreeing=1),
+        flags=list(model.flags),
+    )
+
+
+def finish_step(
+    guard: GuardResult,
+    output_dir: Path,
+    *,
+    sample_id: str,
+    strategy: str,
+    members: Sequence[GenePredictionMember],
+    runs: Sequence[GenePredictorRun],
+    candidates: Sequence[GeneCandidate],
+    labels: Mapping[str, str],
+    lesions: Sequence[LesionAlignment] = (),
+    metadata: Mapping[str, Any] | None = None,
+) -> StepOutcome:
+    """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
+
+    ``guard`` is the accepted input; ``labels`` maps a predictor's id to the name a reader knows (the ``/inference`` text); ``metadata`` is merged
+    into the report's free-form ``metadata`` (the caller's facts, e.g. the CPUs). The rule parameters are ``TOOL_DEFAULTS["gene_prediction"]`` and
+    the policy version recorded is its ``policy_version``. A step in which no predictor answered writes the report and no gene file.
+    """
+    if not guard.accepted or guard.sequence is None or guard.record_id is None:
+        raise ValueError("only an input the guard accepted is gated")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    remove_previous_outputs(output_dir, sample_id)
+    params = GateParameters.from_defaults()
+    scheme = LocusTagScheme.from_defaults()
+    gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
+    tagged = tuple(assign_locus_tags(gate.kept, guard.record_id, scheme))
+    files = output_files(output_dir, sample_id)
+    written: dict[str, Path] = {}
+    if any(run.state == "answered" for run in runs):
+        written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table)
+        written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels)
+        written["proteins"] = write_proteins(tagged, files["proteins"])
+        written["rejected"] = write_rejected(gate.rejected, files["rejected"])
+    prefix = locus_tag_prefix(guard.record_id, scheme)
+    report = GenePredictionReport(
+        sample_id=sample_id,
+        created_at=datetime.now(timezone.utc).isoformat(),
+        input=input_block(guard),
+        max_sequence_bp_used=guard.max_sequence_bp,
+        strategy=strategy,
+        strategy_members=list(members),
+        policy_version=TOOL_DEFAULTS["gene_prediction"]["policy_version"],
+        predictors=list(runs),
+        genes=[predicted_gene(tag, model) for tag, model in tagged],
+        rejected=list(gate.rejected),
+        deferred_lesion_loci=list(gate.deferred_lesion_loci),
+        metadata={
+            **dict(metadata or {}),
+            "gate": gate.as_record(),
+            "locus_tags": {
+                "scheme": scheme.describe(prefix),
+                "prefix": prefix,
+                "separator": scheme.separator,
+                "digits": scheme.digits,
+                "step": scheme.step,
+                "keep_dots": scheme.keep_dots,
+                "ordered_by": "start position",
+            },
+            "outputs": {role: {"file": path.name, "sha256": file_sha256(path)} for role, path in written.items()},
+        },
+    )
+    report = finalize_report(report)  # last: the status level and the no_gene_predicted flag
+    files["report"].write_text(json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    written["report"] = files["report"]
+    return StepOutcome(report=report, files=written, gate=gate, tagged=tagged)

@@ -1,0 +1,248 @@
+"""The files Step 0 writes for the genes it kept (T551, ``docs/gene_prediction.md`` §6): the annotated GenBank, the GFF3, the proteins and the
+gate's rejections. BGC Mining reads the GenBank (or the input FASTA and this GFF3); both routes give the same genes (the identity round trip,
+``tests/test_gene_prediction_identity_roundtrip.py``).
+
+Decision 34: the identity of a gene is its locus tag, its coordinates, its gene model and its translation, and Step 0 writes nothing else of it.
+No ``/note``, ``/product``, ``/gene``, ``/function``, ``/EC_number``, ``/db_xref`` or ``Name``: functional annotation is BGC Annotate's.
+``/inference`` (and the GFF3 ``inference`` attribute of the ``CDS``) names the predictor, as INSDC asks for a prediction; the identity cut
+of the input readers drops it, as designed. A kept model is never ``/pseudo``, and every ``/translation`` is the protein
+:func:`~funsuite_bgc_np.consolidation.genome_io.derive_cds_translation` derives from the location, ``/codon_start`` and ``/transl_table`` (a
+test reads each one back and compares).
+
+**The GenBank** is the input record read back and written with the genes added: its ``LOCUS`` / ``VERSION``, ``source`` feature, other
+features, structured comment and sequence are the input's. For a FASTA input the record is made from the FASTA alone (id, description and
+sequence; molecule type DNA, linear); nothing is taken from the header. Each gene is a ``gene``, an ``mRNA`` and a ``CDS`` feature with the
+same ``/locus_tag``; the ``mRNA`` has the CDS's location (no UTR is predicted). A model cut by the end of the sequence has ``<`` / ``>`` on
+its locations and ``/codon_start`` 1, 2 or 3.
+
+**The GFF3** has a ``gene``, an ``mRNA`` and one ``CDS`` line per segment with one ``ID`` for all the lines of a protein (T409), a
+``locus_tag`` on every line, ``phase`` in transcript order and no ``Name`` on the ``mRNA`` or the ``CDS`` (T402). A partial model has
+``partial=true`` and NCBI's ``start_range=.,<start>`` / ``end_range=<end>,.`` on the genomic side that is cut. Values are percent-encoded
+(:func:`~funsuite_bgc_np.consolidation.genome_io.gff3_attribute_value`).
+
+Every conversion of a 1-based inclusive coordinate to Biopython's is in ``consolidation.genome_io`` (:func:`segments_location`).
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import warnings
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from Bio import BiopythonWarning, SeqIO
+from Bio.SeqFeature import SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from ..consolidation.genome_io import gff3_attribute_value, segments_location
+from ..consolidation.models import RejectedModel
+from .gate import GateModel, implied_phases
+from .input_guard import GuardResult
+
+#: GFF3 column 2 of every line Step 0 writes.
+GFF3_SOURCE = "FunSuite-GenePrediction"
+#: The INSDC ``/inference`` type of a model a predictor proposed from the sequence alone.
+INFERENCE_AB_INITIO = "ab initio prediction"
+#: The width of a FASTA line in ``<sample>.faa``.
+PROTEIN_LINE_WIDTH = 60
+#: The columns of ``rejected_models.tsv``, in order (spec §6).
+REJECTED_COLUMNS = ("tool", "candidate_id", "start", "end", "strand", "rule", "value", "reason")
+
+TaggedModel = tuple[str, GateModel]
+
+
+def output_files(output_dir: Path, sample_id: str) -> dict[str, Path]:
+    """The files of the step by role, in ``output_dir``: ``genbank``, ``gff3``, ``proteins``, ``rejected`` and ``report``."""
+    return {
+        "genbank": output_dir / f"{sample_id}.gbk",
+        "gff3": output_dir / f"{sample_id}.gff3",
+        "proteins": output_dir / f"{sample_id}.faa",
+        "rejected": output_dir / "rejected_models.tsv",
+        "report": output_dir / "gene_prediction.json",
+    }
+
+
+def remove_previous_outputs(output_dir: Path, sample_id: str) -> None:
+    """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own."""
+    for path in output_files(output_dir, sample_id).values():
+        path.unlink(missing_ok=True)
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------------------------
+# The records
+# ---------------------------------------------------------------------------------------------
+
+
+def _version_of(method: str) -> str:
+    """``1.3.2`` from ``upstream:geneml@1.3.2`` (``unknown`` for a method that names no version)."""
+    return method.rsplit("@", 1)[1] if "@" in method else "unknown"
+
+
+def inference_value(model: GateModel, labels: Mapping[str, str]) -> str:
+    """The INSDC ``/inference`` of a model: ``ab initio prediction:geneML:1.3.2``, the predictor's label (else its id) and version."""
+    tool = model.candidate.tool
+    return f"{INFERENCE_AB_INITIO}:{labels.get(tool, tool)}:{_version_of(model.candidate.method)}"
+
+
+def _partial_sides(model: GateModel) -> tuple[bool, bool]:
+    """``(partial_low, partial_high)``: which genomic end of the model is cut by the sequence's end (the 5' end is the low coordinate on ``+``)."""
+    if model.strand == 1:
+        return model.partial_5, model.partial_3
+    return model.partial_3, model.partial_5
+
+
+def gene_features(tag: str, model: GateModel, *, labels: Mapping[str, str], transl_table: int) -> list[SeqFeature]:
+    """The ``gene``, ``mRNA`` and ``CDS`` features of one kept model: nothing but identity, the translation and the prediction's provenance."""
+    low, high = _partial_sides(model)
+    cds_location = segments_location(model.segments, model.strand, partial_low=low, partial_high=high)
+    gene_location = segments_location([(model.start, model.end)], model.strand, partial_low=low, partial_high=high)
+    return [
+        SeqFeature(gene_location, type="gene", qualifiers={"locus_tag": [tag]}),
+        SeqFeature(cds_location, type="mRNA", qualifiers={"locus_tag": [tag]}),
+        SeqFeature(
+            cds_location,
+            type="CDS",
+            qualifiers={
+                "locus_tag": [tag],
+                "codon_start": [str(model.codon_start)],
+                "transl_table": [str(transl_table)],
+                "inference": [inference_value(model, labels)],
+                "translation": [model.protein],
+            },
+        ),
+    ]
+
+
+def input_record(guard: GuardResult) -> SeqRecord:
+    """The input record as Biopython reads it (a GenBank file whole, a FASTA record with nothing taken from its header but the id and the text after it)."""
+    if not guard.accepted or guard.sequence_file is None or guard.file_format is None:
+        raise ValueError("only an input the guard accepted is written back with genes")
+    record = SeqIO.read(str(guard.sequence_file), guard.file_format)
+    if guard.file_format == "fasta":
+        record.description = record.description.removeprefix(record.id).strip()
+        record.name = record.id
+        record.annotations["topology"] = "linear"
+    record.annotations["molecule_type"] = record.annotations.get("molecule_type") or "DNA"
+    return record
+
+
+def write_genbank(
+    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str], transl_table: int
+) -> Path:
+    """Write ``<sample>.gbk``: the input record with the genes of ``tagged`` (module docstring). Returns ``path``."""
+    record = input_record(guard)
+    for tag, model in tagged:
+        record.features.extend(gene_features(tag, model, labels=labels, transl_table=transl_table))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with warnings.catch_warnings():
+        # A record id longer than 16 characters widens the LOCUS line (the 2018 GenBank standard allows an identifier of any length): the name stays
+        # the id, so LOCUS and VERSION agree for every tool of BGC Mining (docs/bgc_mining.md §4.1.1). Biopython says so with a warning; it is expected.
+        warnings.filterwarnings("ignore", message="Increasing length of locus line", category=BiopythonWarning)
+        SeqIO.write([record], str(path), "genbank")
+    return path
+
+
+# ---------------------------------------------------------------------------------------------
+# GFF3, proteins, rejections
+# ---------------------------------------------------------------------------------------------
+
+
+def _partial_attributes(model: GateModel) -> list[str]:
+    """NCBI's attributes for a feature cut by the sequence's end: ``partial=true`` and ``start_range=.,N`` / ``end_range=N,.`` on the genomic side that is cut."""
+    low, high = _partial_sides(model)
+    attributes = []
+    if low or high:
+        attributes.append("partial=true")
+    if low:
+        attributes.append(f"start_range=.,{model.start}")
+    if high:
+        attributes.append(f"end_range={model.end},.")
+    return attributes
+
+
+def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[str, str]) -> list[str]:
+    """The GFF3 lines of one kept model (module docstring): ``gene``, ``mRNA``, then one ``CDS`` line for each segment, ascending."""
+    seqid = gff3_attribute_value(record_id)
+    strand = "+" if model.strand == 1 else "-"
+    mrna_id, cds_id = f"{tag}_mRNA", f"{tag}_CDS"
+    escaped_tag = gff3_attribute_value(tag)
+    partial = _partial_attributes(model)
+
+    def row(feature: str, start: int, end: int, phase: str, attributes: list[str]) -> str:
+        return "\t".join([seqid, GFF3_SOURCE, feature, str(start), str(end), ".", strand, phase, ";".join(attributes)])
+
+    lines = [
+        row("gene", model.start, model.end, ".", [f"ID={escaped_tag}", f"locus_tag={escaped_tag}", *partial]),
+        row(
+            "mRNA", model.start, model.end, ".",
+            [f"ID={gff3_attribute_value(mrna_id)}", f"Parent={escaped_tag}", f"locus_tag={escaped_tag}", *partial],
+        ),
+    ]
+    transcript_order = list(model.segments) if model.strand == 1 else list(reversed(model.segments))
+    phases = implied_phases([end - start + 1 for start, end in transcript_order], model.codon_start - 1)
+    phase_of = dict(zip(transcript_order, phases, strict=True))
+    inference = gff3_attribute_value(inference_value(model, labels))
+    for start, end in model.segments:
+        lines.append(
+            row(
+                "CDS", start, end, str(phase_of[(start, end)]),
+                [
+                    f"ID={gff3_attribute_value(cds_id)}",
+                    f"Parent={gff3_attribute_value(mrna_id)}",
+                    f"locus_tag={escaped_tag}",
+                    f"inference={inference}",
+                    *partial,
+                ],
+            )
+        )
+    return lines
+
+
+def write_gff3(
+    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str]
+) -> Path:
+    """Write ``<sample>.gff3`` (module docstring). Returns ``path``."""
+    record_id = guard.record_id or ""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write("##gff-version 3\n")
+        handle.write(f"##sequence-region {gff3_attribute_value(record_id)} 1 {guard.length}\n")
+        for tag, model in tagged:
+            for line in gff3_lines(tag, model, record_id, labels=labels):
+                handle.write(line + "\n")
+    return path
+
+
+def protein_fasta(tag: str, model: GateModel) -> str:
+    """One FASTA record of ``<sample>.faa``: the header is the locus tag and the FunSuite sequence key, the sequence the protein without a stop."""
+    body = "\n".join(model.protein[i : i + PROTEIN_LINE_WIDTH] for i in range(0, len(model.protein), PROTEIN_LINE_WIDTH))
+    return f">{tag} seq_key={model.protein_key}\n{body}\n"
+
+
+def write_proteins(tagged: Sequence[TaggedModel], path: Path) -> Path:
+    """Write ``<sample>.faa``: every kept protein, with FunSuite's sequence key in its header."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(protein_fasta(tag, model) for tag, model in tagged), encoding="utf-8")
+    return path
+
+
+def write_rejected(rejected: Sequence[RejectedModel], path: Path) -> Path:
+    """Write ``rejected_models.tsv`` (:data:`REJECTED_COLUMNS`): one row for each candidate the gate rejected, with the rule and the value."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(REJECTED_COLUMNS)
+        for item in rejected:
+            writer.writerow(
+                [item.tool, item.candidate_id or "", item.start, item.end, "+" if item.strand == 1 else "-", item.rule, item.value or "", item.reason]
+            )
+    return path

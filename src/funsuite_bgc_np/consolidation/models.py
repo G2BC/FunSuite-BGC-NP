@@ -3920,10 +3920,11 @@ GenePredictorState = Literal["answered", "failed", "not_requested"]
 #: The formats of the input the guard reads.
 GenePredictionInputFormat = Literal["genbank", "fasta"]
 
-#: The flags a kept gene model can carry (spec §5, the intact-model gate): ``ambiguous_residues`` (an IUPAC codon translates to
-#: ``X``), ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments).
-GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("ambiguous_residues", "possible_truncation_at_lesion")
-GenePredictionGeneFlag = Literal["ambiguous_residues", "possible_truncation_at_lesion"]
+#: The flags a kept gene model can carry (spec §5, the intact-model gate): ``boundary_partial`` (the ORF runs off the end of the sequence at one end
+#: or both: T544 D2, T551; the model's ``partial_5`` / ``partial_3`` say which), ``ambiguous_residues`` (a codon holds an IUPAC ambiguity code),
+#: ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments).
+GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion")
+GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion"]
 
 #: The flag of a report with zero kept genes that is a result, not a failure (spec §7).
 GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"
@@ -4146,6 +4147,8 @@ class PredictedGene(BaseModel):
             raise ValueError(f"{self.locus_tag}: codon_start {self.codon_start} is only for a model cut at its 5' end (partial_5)")
         if len(set(self.flags)) != len(self.flags):
             raise ValueError(f"{self.locus_tag}: a flag is listed once")
+        if ("boundary_partial" in self.flags) != (self.partial_5 or self.partial_3):
+            raise ValueError(f"{self.locus_tag}: the flag boundary_partial is set exactly when partial_5 or partial_3 is")
         return self
 
 
