@@ -750,7 +750,7 @@ ingested at all since T370).
   TCDB subclass 5.B names no solute transport system (only 1.A, 1.B, 2.A, 3.A do) (P7, card T539); the row stays evidence." A TC family row that only the tcdb
   annotator's identity waiver of its coverage floors gave (`family_floors_waived`) and whose hit casts no vote is no evidence at all here. `membrane_tc_classes`
   stays the list of TCDB classes the data judges; T485's `tcdb_putative_transport_system` matches nothing while the data lists no putative class
-  (`putative_classes: []`). *Measured* @@AF293@@
+  (`putative_classes: []`). *Measured* (Af293 as in item 12: `transport` 102 -> 94 genes, P7 conflicts 66 -> 14.)
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -3944,14 +3944,30 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     89.8 % identity over 33 % of itself and 21 % of its entry, `P50537` at 94.1 % over 39 % and 8 %): waiving one floor only gains +5 (target coverage) or +3 (query coverage)
     against +13. The waiver mints a TC
     family row for any hit at that identity, so **reconciliation ignores a waived row whose hit casts no transport vote** (a toxin, a group translocator, a listed
-    entry: on Af293 the waiver at 0.30 adds a family row to 38 genes and only 11 of them are transport calls), and the summary says so; a waived row that votes is the evidence
+    entry: on Af293 the waiver at 0.30 adds a family row to 38 genes and only 8 of them are transport calls), and the summary says so; a waived row that votes is the evidence
     it is (E3). **Where each part lives.** Reconciliation asks the data once per protein (`TransportRules.verdict`, written on its own view of each `transporter_tc` row as
     `tcdb_transport_vote`, `tcdb_transport_basis`, `tcdb_transport_reason`; the evidence rows are unchanged, so a change of the list needs no search and moves
     `reconciliation_version`), and everything reads that one vote: the class map's `tcdb_transport_system`, `mfs_transporter`, `abc_transporter` and `p_type_atpase`
     (and their `subclass`), P7's mismatch check, caps and the TCDB vote of `transport_role.votes`, which T540's "ConTP and TCDB together with the topology unknown" rule uses
     too, and the BGC summary's TC families. A row that casts no vote stays evidence (it keeps its level) and gives no transport class, no vote, no P7 mismatch and no cap; the
     summary says "TC family 5.B.1 gives no transport class or vote: TCDB subclass 5.B (Transmembrane Electron Carriers) names no solute transport system (only 1.A, 1.B,
-    2.A, 3.A do) (P7, card T539)". **Af293** @@AF293@@ **Not verified**: the target clade's labels are keyword- and GO-based (a stratum), Swiss-Prot's `FT TRANSMEM` and
+    2.A, 3.A do) (P7, card T539)". **Af293** (`GCF_000002655.1`, 1,066 genes, 53 BGCs; the cached tree of T540 and T437 re-run against current main `64d8d4a3` (policies 1.28.0) with only the
+    reference homology (main's cache key moved), p450 and tcdb searched again, no other annotator touched; base main, branch this card): `transport` genes **102 -> 94** (nine lose it,
+    one gains it; `unknown_conserved` 509 -> 517), **P7 conflicts 66 -> 14**, genes with a TC family row 193 -> 231 (the waiver's 38 genes, of which 8 are transport calls and
+    30 are ignored by reconciliation), 77 genes change something. *The three false roles T538 found lose it*: `AFUA_2G01270` and `AFUA_5G10060` (5.B.1, electron carriers:
+    the class `tcdb_transport_system` and the subclass go, the E3 row stays) and `AFUA_2G17610` (the sulfatase, 2.A.127: the list). Six more lose it: `AFUA_1G17270` (5.B.1, the
+    ferric reductase component B), `AFUA_3G13650` (5.B.2), `AFUA_5G14940` (5.B.1) and the three class 9 genes that reached a TC subfamily and kept the role under T485,
+    `AFUA_3G02585` (9.B.36.14), `AFUA_5G10250` (9.B.230.1) and `AFUA_6G09550` (9.A.26.1), whose class `tcdb_putative_transport_system` goes with class 9 (the other ten genes of
+    that class lose only the class name; they had no role). *One gains it*: `AFUA_2G17475` (9 helices; 31.3 % identical over 49.8 % of itself and 33.1 % of a `1.A.131`
+    "putative TRP-like channel" entry: it rests on the waiver, and is not verified as a transporter). *The MFS transporters the waiver was for keep the role*:
+    `AFUA_5G10140` (70.9 % over 80.3 % of itself and 34.6 % of `2.A.1.3.68`) and `AFUA_8G00140` (32.1 %, 11 helices) have `transport` on main already, through T540's Pfam and
+    ConTP votes; the waiver gives each its own TCDB family row (`2.A.1`, so the subclass `2.A.1` and a TCDB call). Two genes go from E3 to E1 (`AFUA_1G17270`, `AFUA_8G00590`: their
+    characterized reference was class-inconsistent with the wrong transport class, P1 and P17 conflicts, and is E1 again; `e1_without_integrity_check` +3). The waiver's voting rows on
+    five soluble proteins (`AFUA_4G11250`, `AFUA_4G14740`, `AFUA_4G14760`, `AFUA_5G02580`, `AFUA_6G08570`) are new P7 conflicts (a transport family on a protein with no helix) and change no
+    role or level. *ConTP and the subclass restriction*: ConTP called 154 Af293 proteins; 20 have a nearest prototype of TCDB class 1 to 5 in a non-solute subclass (4.C x7, 1.I x3, 3.D x2,
+    4.D x2, 4.F x2, 5.B, 1.C, 1.F, 1.Q: adenylate-forming enzymes, glycosyltransferases, UbiA prenyltransferases, nuclear pore proteins), and none of them has the role `transport` or
+    a transport flag (ConTP creates no role; the one gene whose summary names ConTP as a vote, `AFUA_3G15300`, is a 2.A.1.2 prototype), so restricting ConTP's vote to the
+    solute subclasses would change no Af293 gene; it is not changed here (the user's call).  **Not verified**: the target clade's labels are keyword- and GO-based (a stratum), Swiss-Prot's `FT TRANSMEM` and
     DeepTMHMM2 stand for each other, the list is measured on the same negatives it is derived from (the cross-validation above is the out-of-sample number), and the gene-level
     effect is one genome; no web render (nothing in the web changed). Re-run: `python tests/benchmark/tcdb_transport_calls.py --swissprot uniprot_sprot_fungi.dat.gz --go-obo go-basic.obo
     --work <dir> --af293-tree <results tree> --write-record` with `FUNSUITE_MIBIG_BLAST_ENV` and `FUNSUITE_TCDB_DIR` set (it needs T538's record, the same gold set); after a TCDB snapshot
