@@ -462,12 +462,92 @@ class AnnotationConflict(BaseModel):
     @model_validator(mode="after")
     def _check_conflict(self) -> AnnotationConflict:
         if not POLICY_PATTERN.match(self.policy):
-            raise ValueError(f"policy {self.policy!r} is not one of P1 to P16 (spec §6.2)")
+            raise ValueError(f"policy {self.policy!r} is not one of P1 to P17 (spec §6.2)")
         if not self.evidence_ids:
             raise ValueError("a conflict names the evidence rows that disagree")
         _require_ids(self.evidence_ids, "conflict evidence_ids", EVIDENCE_ID_PATTERN)
         if not self.note:
             raise ValueError("a conflict carries a note")
+        return self
+
+
+#: An EC number as ``GeneAnnotation.ec`` and ``EcVote.ec`` write it: ``EC:`` and four fields, ``-`` for a level not given and an
+#: ``n`` serial for a preliminary EC (``EC:3.2.1.4``, ``EC:2.3.1.-``, ``EC:1.1.1.n1``). A partial EC is ``-`` from some field on.
+EC_VOTE_PATTERN = re.compile(r"^EC:(?:0|[1-9]\d*)\.(?:(?:0|[1-9]\d*)|-)\.(?:(?:0|[1-9]\d*)|-)\.(?:n[1-9]\d*|0|[1-9]\d*|-)$")
+#: The statuses of an EC vote (policy P17, T474): ``accepted`` (at least ``ec_consensus_min_families`` independent method families
+#: support the EC: it is in ``GeneAnnotation.ec``), ``single_family`` (fewer families than that, one at the default of two: a
+#: vote, never in ``ec``) and ``rejected``
+#: (an EC the consensus would not accept, with the reason: deleted or unknown in ENZYME, inconsistent with the gene's class,
+#: a degraded catalytic domain, or resting only on a pathway-specific KEGG ortholog nothing supports).
+EC_VOTE_STATUSES = ("accepted", "single_family", "rejected")
+#: The method label of the EC consensus (the rule of ``GeneAnnotation.ec_rule_version``).
+EC_CONSENSUS_METHOD = "funsuite-heuristic:ec-consensus"
+
+
+def _ec_depth(ec: str) -> int:
+    """How many fields of an ``EC:...`` string are given (``EC:2.3.1.-`` is 3)."""
+    return sum(1 for part in ec.removeprefix("EC:").split(".") if part != "-")
+
+
+class EcVoteSource(BaseModel):
+    """One evidence row behind an EC vote (``EcVote.sources``): the method family it votes for, the annotator that wrote it,
+    its evidence id, the EC it proposed after ENZYME's normalisation (a Swiss-Prot reference's EC is cut to the depth its
+    identity allows, so this can be the vote's EC or one of its descendants) and what is worth saying about it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    family: str = Field(pattern=r"^[A-Z]{2,8}$")
+    annotator: str
+    evidence_id: str
+    ec: str
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _check_source(self) -> EcVoteSource:
+        if not EC_VOTE_PATTERN.match(self.ec):
+            raise ValueError(f"source ec {self.ec!r} is not an EC number (EC:x.x.x.x)")
+        if not EVIDENCE_ID_PATTERN.match(self.evidence_id):
+            raise ValueError(f"source evidence id {self.evidence_id!r} is not a valid id")
+        _require_annotators([self.annotator], "source annotator")
+        return self
+
+
+class EcVote(BaseModel):
+    """What the EC consensus (policy P17, T474) found for one EC of one gene: ``GeneAnnotation.ec_votes``.
+
+    ``ec`` is a complete EC or a partial one of at least ``ec_consensus_min_depth`` fields (``depth``); ``families`` are the
+    independent method families that support it (a family supports an EC when it proposes the EC or a descendant of it), each
+    once, in the policy's order; ``sources`` the rows behind them. ``status`` ``accepted`` means ``ec`` is in
+    ``GeneAnnotation.ec``; ``single_family`` an EC that fewer families than the minimum support (one family at the default of two),
+    which stays visible and is never in ``ec``;
+    ``rejected`` an EC that cannot count, with its ``reason``. ``enzyme_name`` is ENZYME's accepted name of a complete EC
+    (the class name of a partial one) in the pinned release, ``null`` for an EC ENZYME holds no name for.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ec: str
+    depth: int = Field(ge=1, le=4)
+    families: list[str]
+    sources: list[EcVoteSource] = Field(default_factory=list)
+    status: Literal["accepted", "single_family", "rejected"]
+    reason: str | None = None
+    enzyme_name: str | None = None
+
+    @model_validator(mode="after")
+    def _check_vote(self) -> EcVote:
+        if not EC_VOTE_PATTERN.match(self.ec):
+            raise ValueError(f"vote ec {self.ec!r} is not an EC number (EC:x.x.x.x)")
+        if self.depth != _ec_depth(self.ec):
+            raise ValueError(f"vote {self.ec} has depth {_ec_depth(self.ec)}, not {self.depth}")
+        if not self.families or len(set(self.families)) != len(self.families):
+            raise ValueError("a vote names the families that support it, each once")
+        if not self.sources:
+            raise ValueError("a vote names the evidence rows behind it")
+        if self.status == "accepted" and len(self.families) < 2:
+            raise ValueError("an accepted EC is supported by at least two independent families (P17)")
+        if self.status == "rejected" and not self.reason:
+            raise ValueError("a rejected EC carries the reason (P17)")
         return self
 
 
@@ -489,7 +569,14 @@ class GeneAnnotation(BaseModel):
     protein_class: str | None = None
     subclass: str | None = None
     reaction_class: str | None = None
+    #: The ACCEPTED EC numbers only (policy P17, T474, decision 58 U2): an EC at least two independent method families support.
+    #: A report written before T474 holds the union of eggNOG-mapper's ECs instead (``ec_rule_version`` ``null``).
     ec: list[str] = Field(default_factory=list)
+    #: The EC consensus behind ``ec`` (T474): every EC node the families proposed, accepted, single-family or rejected.
+    ec_votes: list[EcVote] = Field(default_factory=list)
+    #: The version of the P17 rule that decided ``ec`` and ``ec_votes``; ``null`` for a gene the consensus did not run on and
+    #: for a report written before T474.
+    ec_rule_version: str | None = None
     level: EvidenceLevel
     integrity: IntegrityStatus | None = None
     localization: str | None = None
@@ -530,6 +617,15 @@ class GeneAnnotation(BaseModel):
         _require_annotators(self.tools_run, "tools_run")
         if any(not value for value in self.ec):
             raise ValueError("ec must hold non-empty EC numbers")
+        if self.ec_rule_version is None:
+            if self.ec_votes:
+                raise ValueError("ec_votes come with the ec_rule_version that decided them (P17)")
+        else:
+            accepted = sorted(vote.ec for vote in self.ec_votes if vote.status == "accepted")
+            if sorted(self.ec) != accepted:
+                raise ValueError("ec holds exactly the accepted EC votes (P17, decision 58 U2)")
+            if len({vote.ec for vote in self.ec_votes}) != len(self.ec_votes):
+                raise ValueError("an EC is voted on once")
         if not self.summary:
             raise ValueError("a gene summary carries its template text (spec §6.1)")
         if not self.method.startswith("funsuite-heuristic:"):
@@ -1373,7 +1469,16 @@ class AnnotationExports(BaseModel):
 # summary, or a value the summary does not hold (no class, integrity not assessed by the annotator), writes nothing.
 
 #: The names of a gene's summary in the GFF3 (``CDS`` line) and the GenBank (CDS qualifier), in this order.
-GENE_ANNOTATION_EXPORT_FIELDS = ("fs_role", "fs_class", "fs_subclass", "fs_level", "fs_integrity", "fs_method")
+GENE_ANNOTATION_EXPORT_FIELDS = (
+    "fs_role",
+    "fs_class",
+    "fs_subclass",
+    "fs_level",
+    "fs_integrity",
+    "fs_ec",
+    "fs_ec_support",
+    "fs_method",
+)
 #: What starts the ``Note`` (GFF3) / ``/note`` (GenBank) that carries a gene's template summary.
 GENE_ANNOTATION_NOTE_PREFIX = "BGC Annotate: "
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
@@ -1389,6 +1494,13 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_tc_families",
     "annotation_method",
 )
+
+
+def ec_support_words(annotation: GeneAnnotation) -> list[str]:
+    """The accepted ECs of a gene with the method families that support each, in ``ec`` order: ``EC:1.14.14.-[ORTH+ML]`` (policy
+    P17, T474). ``[]`` for a gene with no accepted EC and for a summary written before the consensus."""
+    accepted = {vote.ec: vote for vote in annotation.ec_votes if vote.status == "accepted"}
+    return [f"{ec}[{'+'.join(accepted[ec].families)}]" for ec in annotation.ec if ec in accepted]
 
 
 def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
@@ -1408,6 +1520,13 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     facts["fs_level"] = annotation.level
     if annotation.integrity is not None:
         facts["fs_integrity"] = annotation.integrity
+    if annotation.ec and annotation.ec_rule_version is not None:
+        # The accepted ECs, comma-separated (GFF3's separator for several values), and the families behind each (T474). A summary
+        # written before the consensus holds the union of eggNOG's ECs, which no export calls accepted: it writes none.
+        facts["fs_ec"] = ",".join(annotation.ec)
+        support = ec_support_words(annotation)
+        if support:
+            facts["fs_ec_support"] = ",".join(support)
     facts["fs_method"] = annotation.method
     return facts
 

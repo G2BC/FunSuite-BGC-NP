@@ -89,7 +89,7 @@ Commit: `chore(bgc-annotate): low-severity items from the R. edulis comparison (
 
 ## Outcome
 
-Branch `t488-low-severity-annotation-bundle`, based on the local `t483-go-hygiene-overpropagation` (`3040f138`). Policies are **1.15.0**
+Branch `t488-low-severity-annotation-bundle`, based on the local `t483-go-hygiene-overpropagation` (`3040f138`). Policies are **1.16.0** (renumbered at merge from the 1.15.0 the card wrote: T474 merged first and holds 1.15.0)
 (T474, the EC consensus, runs in parallel with a version of its own; the orchestrator renumbers at merge). Nine of the ten items are
 done; **item 8 (C11) waits for T450** (below). The bundle is nine source files and the tests, so it was not split; T508 is unused.
 

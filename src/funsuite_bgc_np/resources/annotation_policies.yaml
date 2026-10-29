@@ -1,4 +1,4 @@
-# The policies of BGC Annotate's reconciliation (docs/bgc_annotate.md §5, §6.2 P1-P16, §7; T279), as data (§6.1 rule 2).
+# The policies of BGC Annotate's reconciliation (docs/bgc_annotate.md §5, §6.2 P1-P17, §7; T279), as data (§6.1 rule 2).
 # Read by src/funsuite_bgc_np/bgc_annotate/reconcile.py, which applies them to every evidence row of a sample and decides one
 # role, one level, the flags, the conflicts and a template summary per gene, and one summary per BGC.
 #
@@ -11,12 +11,17 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.15.0"  # 1.15.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase, PF08031 + PF01565) and
-# cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception (exception_gene_sources: SignalP, then
-# DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.14.0 (T483, decision 58): go_term rows are checked against one pinned Gene Ontology release by the runner (go_primary_id, go_status, go_release, go_tags);
-# an obsolete or do-not-annotate term never informs a level, P14 counts a GO term on its go_primary_id, a gene's summary says how many of its GO terms are excluded or tagged
-# (go_bulk_transfer, go_compound_specific, go_symbiont_interaction) and cites none of them as product evidence; 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
-# (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
+version: "1.16.0"  # 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase,
+# PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception
+# (exception_gene_sources: SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.15.0 (T474, decision 58
+# U2): P17, the EC consensus: GeneAnnotation.ec holds only the ECs at least two independent method families (orthology, characterised reference, learned
+# predictor, specialised family classifier) support, and every other EC stays a vote (ec_votes); 1.14.0 (T483, decision 58): go_term rows are checked against
+# one pinned Gene Ontology release by the runner (go_primary_id, go_status, go_release, go_tags); an obsolete or do-not-annotate term never informs a level, P14
+# counts a GO term on its go_primary_id, a gene's summary says how many of its GO terms are excluded or tagged (go_bulk_transfer, go_compound_specific,
+# go_symbiont_interaction) and cites none of them as product evidence; 1.13.0 (T481, decision 58): localization_top / localization_set /
+# localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class (the classical-secretion class, a section of its own
+# below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO
+# specificity table flags (R1-R4) and that no KofamScan
 # row supports (S1) informs no level (ko_evidence), and P4 moves an edge gene's role to housekeeping_likely only for a supported KO (require_ko_support: a gene with an
 # uncorroborated eggNOG KO keeps its role and gets the flag); 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
 # reads the KOs KofamScan assigns as it reads eggNOG's, and a KEGG ortholog on a gene is one P14 item whichever of eggNOG-mapper and KofamScan gave it; 1.10.0 (T471, decision 58): ec_prediction (HIT-EC) is in never_informs_level; 1.9.0 (T489, decision 58): GeneAnnotation.ec is each eggNOG
@@ -385,6 +390,61 @@ policies:
         by_feature_id: {S08: [PF00082], S09: [PF00326], S10: [PF00450]}
         qualifier: {non_peptidase_homologue: [false]}
       transporter_tc: {tc_level: subfamily, by_prefix: {"3.A.1": [PF00005]}}
+  # T474 (decision 58 U2, comparison rows A10, A12, A19; spec §6.2 P17 and §23.12): EC numbers need independent agreement. The
+  # families, their members and the vetoes are data here, every number is TOOL_DEFAULTS["bgc_annotate"] (named below) and
+  # bgc_annotate/ec_consensus.py applies the rule. A member's `ec_places` are the places of its rows that hold ECs, the ones the
+  # annotator declares in `Annotator.ec_fields` (the runner stamps them against the pinned ENZYME release, T489; a test keeps the
+  # two equal). `kind` says how a family's rows become proposals: `orthology` (every EC; a member with `ko_check` leaves out an EC
+  # that rests only on a pathway-specific KEGG ortholog nothing supports, T493), `reference` (the best hit of `database` with both
+  # coverages at `ref_min_coverage`, each EC cut to the fields `depth_table` gives for its taxon relation and identity),
+  # `prediction` (rows whose score reaches `min_score`) and `family` (every EC).
+  P17:
+    rule: >-
+      An EC number is reported (GeneAnnotation.ec) only when at least min_families independent method families support it. A
+      family votes once, whatever the number of its members: ORTH (orthology: eggNOG-mapper's EC numbers and the ECs of the KEGG
+      definition of a KO KofamScan assigns), REF (the best characterised Swiss-Prot Fungi hit with both coverages at the floor, its
+      ECs cut to the fields decision 56's table gives for the hit's taxon relation and identity; the relation is not assessed until
+      T437 and takes the default relation's row, the most conservative), ML (HIT-EC) and FAM (the ECs of CUPP groups and dbCAN-sub
+      subfamilies, CAZymes only). After ENZYME's normalisation (T489) a family supports an EC node (a depth from min_depth to 4)
+      when it proposes the node or a descendant of it. The result is the accepted complete ECs and the accepted partial ECs that have
+      no accepted EC below them; an EC only one family proposes stays a vote (single_family). An accepted EC is rejected, with its
+      reason and out of GeneAnnotation.ec, when (a) its class prefix is consistent with no class the gene's rows reach at E3 or
+      stronger (a P17 conflict), (b) T277 reads the catalytic domain of every class that carries the prefix as degraded, or (c)
+      ENZYME lists the number as deleted, an ambiguous transfer or unknown. An EC never raises a level and never gives a role (§5
+      rule 3); reaction_class stays P1's E1 claim.
+    method: funsuite-heuristic:ec-consensus
+    rule_version: 1
+    min_families: ec_consensus_min_families
+    min_depth: ec_consensus_min_depth
+    block_on_degraded: ec_consensus_block_on_degraded
+    ref_min_coverage: ec_ref_min_coverage
+    depth_table: ec_depth_by_relation
+    default_relation: ec_depth_default_relation
+    vetoes:
+      class_level: E3
+    families:
+      ORTH:
+        label: orthology
+        kind: orthology
+        members:
+          - {annotator: eggnog_mapper, feature_type: ec_number, ec_places: [feature_id], ko_check: true}
+          - {annotator: kofamscan, feature_type: kegg_ko, ec_places: ["qualifiers.ec_from_definition"]}
+      REF:
+        label: characterised reference
+        kind: reference
+        members:
+          - {annotator: reference_homology, feature_type: ref_hit, ec_places: ["qualifiers.ec"], database: swissprot_fungi}
+      ML:
+        label: learned predictor
+        kind: prediction
+        members:
+          - {annotator: ec_predictor_hitec, feature_type: ec_prediction, ec_places: [feature_id], min_score: ec_ml_min_probability}
+      FAM:
+        label: specialised family classifier
+        kind: family
+        members:
+          - {annotator: cupp, feature_type: cupp_group, ec_places: ["qualifiers.ec_best", "qualifiers.ec_full"]}
+          - {annotator: dbcan, feature_type: cazy_subfamily, ec_places: ["qualifiers.ec"]}
 
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
 # not_applicable for a class that is no enzyme family, not_assessed otherwise.

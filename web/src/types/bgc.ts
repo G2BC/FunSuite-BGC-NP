@@ -162,11 +162,37 @@ export interface AnnotationFlag {
   evidence_ids: string[];
 }
 
-/** Two sources that disagree, recorded by the policy (P1-P16) that met them, never resolved silently. */
+/** Two sources that disagree, recorded by the policy (P1-P17) that met them, never resolved silently. */
 export interface AnnotationConflict {
   policy: string;
   evidence_ids: string[];
   note: string;
+}
+
+/** The statuses of an EC vote (policy P17, T474): `accepted` is in `GeneAnnotation.ec`; `single_family` has fewer families than the minimum; `rejected` carries its reason. */
+export type EcVoteStatus = 'accepted' | 'single_family' | 'rejected';
+
+/** One evidence row behind an EC vote: the method family it votes for (`ORTH`, `REF`, `ML`, `FAM`), its annotator and evidence id, the EC it proposed after ENZYME's normalisation and a note. */
+export interface EcVoteSource {
+  family: string;
+  annotator: string;
+  evidence_id: string;
+  ec: string;
+  note: string | null;
+}
+
+/**
+ * What the EC consensus (policy P17, T474) found for one EC of one gene: `GeneAnnotation.ec_votes`. `families` are the
+ * independent method families that support `ec`; `enzyme_name` is ENZYME's name for it in the pinned release.
+ */
+export interface EcVote {
+  ec: string;
+  depth: number;
+  families: string[];
+  sources: EcVoteSource[];
+  status: EcVoteStatus;
+  reason: string | null;
+  enzyme_name: string | null;
 }
 
 /**
@@ -182,7 +208,12 @@ export interface GeneAnnotation {
   protein_class: string | null;
   subclass: string | null;
   reaction_class: string | null;
+  /** The ACCEPTED EC numbers (P17, T474): an EC at least two independent method families support. A report written before the consensus holds eggNOG-mapper's unfiltered union (`ec_rule_version` null or absent). */
   ec: string[];
+  /** The EC consensus behind `ec` (T474); absent or `[]` in a report written before it. */
+  ec_votes?: EcVote[];
+  /** The P17 rule that decided `ec` and `ec_votes` (`"1"`); null or absent before T474. */
+  ec_rule_version?: string | null;
   level: EvidenceLevel;
   integrity: IntegrityStatus | null;
   localization: string | null;

@@ -1334,6 +1334,20 @@ def _export(
     return report.model_copy(update={"metadata": {**report.metadata, "exports": exports}, "bgc_annotate_warnings": warnings})
 
 
+def _ec_names(runs: Sequence[AnnotationToolRun], say: Callable[[str], None]) -> ec_nomenclature.Nomenclature | None:
+    """The pinned ENZYME release that names the ECs of the EC consensus (P17, T474), when an annotator that carries ECs finished in
+    this step run (the pre-flight verified the release before it ran); ``None`` otherwise, and the votes then carry no name. A
+    release that cannot be read now is said and costs the names only, never the step."""
+    done = {run.annotator for run in runs if run.status == "done"}
+    if not any(ANNOTATORS[name].ec_fields for name in done if name in ANNOTATORS):
+        return None
+    try:
+        return ec_nomenclature.open_installed()
+    except ec_nomenclature.EnzymeError as exc:
+        say(f"EC names not written: {exc}")
+        return None
+
+
 @dataclass
 class _Reconciled:
     """Reconciliation's account of a step run: its tool run, its result (``None`` when it failed) and the warning."""
@@ -1370,6 +1384,7 @@ def _reconcile(
             runs,
             bgc_searchers=bgc_searchers,
             res=resources_,
+            nomenclature=_ec_names(runs, say),
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

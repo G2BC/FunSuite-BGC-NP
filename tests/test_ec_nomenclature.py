@@ -394,16 +394,29 @@ class TestTheGeneEcs:
         stamped, _ = ecn.stamp_row({"feature_type": "ec_number", "feature_id": written, "qualifiers": {}}, ("feature_id",), nomenclature)
         return self._row(written, **stamped["qualifiers"])
 
-    def test_the_normalised_form_is_written_and_a_dropped_ec_is_left_out_with_a_note(self, nomenclature: Nomenclature) -> None:
+    def test_the_normalised_form_is_proposed_and_a_dropped_ec_is_a_rejected_vote_with_its_reason(self, nomenclature: Nomenclature) -> None:
+        """T474 moved this reading from ``reconcile._gene_ecs`` to the EC consensus: a family proposes the normalised EC, and an EC
+        the release deletes, transfers to several ECs or does not hold is a rejected vote that says why (rows are never removed)."""
+        from funsuite_bgc_np.bgc_annotate import ec_consensus as ec_con
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
         rows = [self._stamped(nomenclature, w) for w in ("EC:1.1.1.1", "EC:1.1.1.32", "EC:1.1.1.5", "EC:1.1.1.74", "EC:2.4.1.0", "EC:3.5.1.n3")]
-        ecs, notes = reconcile._gene_ecs(rows)
-        assert ecs == ["EC:1.1.1.1", "EC:3.5.1.n3"]  # the transfer lands on the active EC the gene already has: one entry
-        assert [n.split(" (")[0] for n in notes] == ["EC:1.1.1.5", "EC:1.1.1.74", "EC:2.4.1.0"]
-        assert "ambiguous transfer" in notes[0] and "deleted" in notes[1] and "unknown" in notes[2]
-        assert all(f"ENZYME release {RELEASE}" in n and "T489" in n for n in notes)
+        checks = {row.feature_id: ec_con.row_checks(row, ("feature_id",))[0] for row in rows}
+        assert [(w, c.normalised) for w, c in checks.items()] == [
+            ("EC:1.1.1.1", "1.1.1.1"), ("EC:1.1.1.32", "1.1.1.1"), ("EC:1.1.1.5", None), ("EC:1.1.1.74", None), ("EC:2.4.1.0", None), ("EC:3.5.1.n3", "3.5.1.n3"),
+        ]
+        decision = ec_con.decide(rows, reconcile.load_resources().ec_rule, TOOL_DEFAULTS["bgc_annotate"])
+        by_ec = {vote.ec: vote for vote in decision.votes}
+        assert {ec for ec, vote in by_ec.items() if vote.status == "rejected"} == {"EC:1.1.1.5", "EC:1.1.1.74", "EC:2.4.1.0"}
+        assert {ec for ec, vote in by_ec.items() if vote.status == "single_family"} == {"EC:1.1.1.1", "EC:3.5.1.n3"}  # the transfer lands on the EC the gene has
+        assert "ambiguous transfer" in by_ec["EC:1.1.1.5"].reason and "deleted" in by_ec["EC:1.1.1.74"].reason and "unknown" in by_ec["EC:2.4.1.0"].reason
+        assert all(f"ENZYME release {RELEASE}" in vote.reason and "T489" in vote.reason for vote in by_ec.values() if vote.status == "rejected")
 
     def test_a_row_written_before_the_check_keeps_its_ec_as_written(self) -> None:
-        assert reconcile._gene_ecs([self._row("EC:1.1.1.1", value="ec:1.1.1.1")]) == (["EC:1.1.1.1"], [])
+        from funsuite_bgc_np.bgc_annotate import ec_consensus as ec_con
+
+        (check,) = ec_con.row_checks(self._row("EC:1.1.1.1", value="ec:1.1.1.1"), ("feature_id",))
+        assert (check.written, check.normalised, check.status) == ("1.1.1.1", "1.1.1.1", "unchecked")
 
     def test_the_gene_keeps_its_evidence_rows_for_a_dropped_ec(self, nomenclature: Nomenclature) -> None:
         # reconciliation drops the EC from `ec` only: the row is still cited as evidence (rows are never deleted)
@@ -593,7 +606,7 @@ class TestSetup:
 # The annotators that carry ECs declare it, and the vocabulary agrees
 
 class TestTheAnnotatorsThatCarryEcs:
-    def test_the_five_sources_declare_where_their_ecs_are_and_require_the_tool(self) -> None:
+    def test_the_six_sources_declare_where_their_ecs_are_and_require_the_tool(self) -> None:
         from funsuite_bgc_np.bgc_annotate import ANNOTATORS
 
         declared = {name: dict(cls.ec_fields) for name, cls in ANNOTATORS.items() if cls.ec_fields}
@@ -603,6 +616,7 @@ class TestTheAnnotatorsThatCarryEcs:
             "cupp": {"cupp_group": ("qualifiers.ec_best", "qualifiers.ec_full")},
             "reference_homology": {"ref_hit": ("qualifiers.ec",)},
             "kofamscan": {"kegg_ko": ("qualifiers.ec_from_definition",)},  # T492: the EC numbers of an assigned KO's definition
+            "ec_predictor_hitec": {"ec_prediction": ("feature_id",)},  # T474: HIT-EC's rows, each one EC (complete or partial)
         }
         assert all("enzyme" in ANNOTATORS[name].required_tools for name in declared)
 

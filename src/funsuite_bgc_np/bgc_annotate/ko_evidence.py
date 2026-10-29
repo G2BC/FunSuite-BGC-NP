@@ -62,6 +62,19 @@ SUPPORT_NONE = "none"
 SUPPORT_VALUES: tuple[str, ...] = (SUPPORT_ASSIGNED, SUPPORT_RATIO, SUPPORT_NONE)
 
 _KO = re.compile(r"K\d{5}")
+#: The ``[EC:...]`` of a KEGG definition: one or more numbers, space-separated, each possibly incomplete (``1.1.1.-``).
+_DEFINITION_EC = re.compile(r"\[EC:([^\]]+)\]")
+
+
+def definition_ecs(definition: str | None) -> tuple[str, ...]:
+    """The EC numbers a KEGG definition writes in its ``[EC:...]`` brackets, as KEGG writes them, each once and in order
+    (``"lovastatin nonaketide synthase [EC:2.3.1.161]"`` gives ``("2.3.1.161",)``): what ties an EC to a KEGG ortholog (P17's
+    orthology vote, T474). A definition with no bracket names none."""
+    seen: dict[str, None] = {}
+    for found in _DEFINITION_EC.finditer(definition or ""):
+        for token in found.group(1).split():
+            seen.setdefault(token.strip(), None)
+    return tuple(seen)
 
 
 class KoEvidenceError(ValueError):
@@ -87,6 +100,11 @@ class SpecificityTable:
     def flags_of(self, ko: str) -> tuple[str, ...]:
         """The flags of ``ko`` (``R1`` .. ``R4``, in that order); empty for a KO the table does not list."""
         return self.flags.get(ko, ())
+
+    def ecs_of(self, ko: str) -> tuple[str, ...]:
+        """The EC numbers in the KEGG definition of ``ko`` (``definition_ecs``); empty for a KO the table does not list (it holds
+        the flagged KOs only) and for one whose definition names none."""
+        return definition_ecs(self.definitions.get(ko))
 
 
 def parse_specificity(text: str | bytes) -> SpecificityTable:

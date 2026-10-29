@@ -1,6 +1,6 @@
 """BGC Annotate (Step 2): reconciliation, one role, level and summary per gene and per BGC (T279).
 
-``docs/bgc_annotate.md`` §5 (levels), §6 (policies P1-P16), §7 (declared overlaps) and §2.2 (the summary blocks) are the
+``docs/bgc_annotate.md`` §5 (levels), §6 (policies P1-P17), §7 (declared overlaps) and §2.2 (the summary blocks) are the
 specification. Every annotator emits evidence rows and never a role or a final level (§3.3); this module is the one place
 a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summary`` are decided, and a BGC's counts
 (``method`` ``funsuite-heuristic:annotation-reconcile``). It runs no tool and reads no file but three package resources:
@@ -16,6 +16,11 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
 - ``resources/kegg/ko_specificity.tsv``: the KEGG orthologs that are specific to one pathway or compound (flags R1-R4, card
   T493, written once by ``resources/kegg/build_ko_specificity.py``; ``curation_status: proposed``). With the policies'
   ``ko_evidence`` rule and KofamScan's rows it decides which eggNOG-mapper KEGG orthologs are used (:mod:`.ko_evidence`).
+
+The EC numbers of a gene (``GeneAnnotation.ec``) are decided by P17, the EC consensus of :mod:`.ec_consensus` (card T474): an EC is
+reported when at least two independent method families (orthology, characterised reference, learned predictor, specialised family
+classifier) support it, and every other EC stays a vote (``ec_votes``). It reads the rows, the classes and the integrity labels
+decided here, sets no level and no role.
 
 How one gene is decided (§6.1):
 
@@ -76,10 +81,11 @@ from ..consolidation.models import (
     SecretionClass,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..ec_nomenclature import REASON_QUALIFIER, RELEASE_QUALIFIER, STATUS_QUALIFIER, kept_ec
+from ..ec_nomenclature import Nomenclature
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
+from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 
@@ -106,6 +112,13 @@ THRESHOLD_KEYS = (
     "reconcile_ignored_annotators",
     "reconcile_ignored_interproscan_members",
     "ko_support_min_score_ratio",
+    "ec_consensus_min_families",
+    "ec_consensus_min_depth",
+    "ec_consensus_block_on_degraded",
+    "ec_ml_min_probability",
+    "ec_ref_min_coverage",
+    "ec_depth_default_relation",
+    "ec_depth_by_relation",
 )
 #: The secretion class's method (T481) and the hint its class carries: a FunSuite rule over DeepLoc's and SignalP's answers, E4,
 #: never a role or a level.
@@ -319,6 +332,8 @@ class Resources:
     ko_specificity: ko_ev.SpecificityTable | None = None
     #: The measurement of the GPI proxy under DeepLoc's Fast model (T481), or ``None`` when it was never made.
     gpi_calibration: GpiCalibration | None = None
+    #: P17, the EC consensus (card T474).
+    ec_rule: ec_con.EcRule | None = None
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -452,7 +467,7 @@ def parse_resources(
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
-    _require(named == {f"P{n}" for n in range(1, 17)}, f"{POLICIES_FILE}: every policy P1-P16 is data, once ({sorted(named)})")
+    _require(named == {f"P{n}" for n in range(1, 18)}, f"{POLICIES_FILE}: every policy P1-P17 is data, once ({sorted(named)})")
     for name, entry in policies["policies"].items():
         _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
     _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
@@ -612,6 +627,10 @@ def parse_resources(
         ko_rule.feature_type == policies["policies"]["P4"]["feature_type"],
         "ko_evidence and P4 read the same feature type (kegg_ko)",
     )
+    try:
+        ec_rule = ec_con.parse_rule(policies["policies"]["P17"], vocab, TOOL_DEFAULTS["bgc_annotate"])
+    except ec_con.EcConsensusError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
 
     # T481: the localization additions and the secretion section name thresholds that exist, features of the vocabulary and
     # the classes the model knows.
@@ -672,6 +691,7 @@ def parse_resources(
         ko_rule=ko_rule,
         ko_specificity=ko_specificity,
         gpi_calibration=parse_calibration(gpi_calibration_text) if gpi_calibration_text is not None else None,
+        ec_rule=ec_rule,
     )
 
 
@@ -979,6 +999,13 @@ class ProteinCall:
     gpi_usability: tuple[bool, str] | None = None
     secretion_class: str | None = None
     secretion_reasons: list[str] = field(default_factory=list)
+    #: The EC consensus (P17, card T474): the votes behind ``ec``, the ECs below ``ec_consensus_min_depth`` fields no vote lists and
+    #: the ECs the orthology vote left out because they rest only on a withheld KEGG ortholog (EC, KO).
+    ec_votes: list[Any] = field(default_factory=list)
+    ec_below_min_depth: int = 0
+    ec_orth_withheld: list[tuple[str, str]] = field(default_factory=list)
+    ec_not_an_ec: int = 0
+    ec_rejection_kinds: dict[str, str] = field(default_factory=dict)
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1225,8 +1252,10 @@ def call_protein(
     values: Mapping[str, Any],
     tools_done: frozenset[str],
     tool_runs_done: frozenset[tuple[str, str]],
+    nomenclature: Nomenclature | None = None,
 ) -> ProteinCall:
-    """Decide what one protein's rows say (spec §5, §6.2 except the BGC-level P4, P9 and P13)."""
+    """Decide what one protein's rows say (spec §5, §6.2 except the BGC-level P4, P9 and P13). ``nomenclature`` is the pinned
+    ENZYME release the EC consensus (P17) takes the names of its ECs from (``None``: the votes carry no name)."""
     ignored_annotators = set(values.get("reconcile_ignored_annotators") or ())
     ignored_databases = set(values.get("reconcile_ignored_reference_databases") or ())
     ignored_members = frozenset(values.get("reconcile_ignored_interproscan_members") or ())
@@ -1620,9 +1649,31 @@ def call_protein(
         e1_reference = max(e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
         reaction_class = _reaction_class(e1_reference, res)
         evidence.add(e1_reference.evidence_id)
-    ec_rows = [row for row in rows if row.feature_type == "ec_number"]
-    ecs, ec_dropped = _gene_ecs(ec_rows)
-    notes.extend(ec_dropped)
+    # P17 (card T474): the EC consensus, on the classes and integrity decided above.
+    assert res.ec_rule is not None
+    ec_decision = ec_con.decide(
+        rows,
+        res.ec_rule,
+        values,
+        classes=[
+            ec_con.ClassView(
+                id=m.klass.id,
+                label=m.klass.label,
+                enzyme=m.klass.enzyme,
+                ec_prefixes=m.klass.ec_prefixes,
+                level=m.level,
+                pfams=frozenset(r.feature_id for r in m.rows if r.feature_id in by_pfam),
+                evidence_ids=tuple(r.evidence_id for r in m.rows),
+            )
+            for m in matches
+        ],
+        integrity_by_pfam=by_pfam,
+        ko_assessments=ko_assessments,
+        ko_table=res.ko_specificity,
+        nomenclature=nomenclature,
+    )
+    notes.extend(ec_decision.words)
+    conflicts.extend(ec_decision.conflicts)
     loc = _localization(rows, res, values)
     secretion = _secretion(rows, res, values, tool_runs_done)
     if loc.partial:
@@ -1636,7 +1687,8 @@ def call_protein(
             + (f" ({', '.join(secretion.reasons)})" if secretion.reasons else "")
             + f" ({SECRETION_METHOD}, hint {SECRETION_LEVEL_HINT}; it sets no role)."
         )
-    evidence.update(row.evidence_id for row in [*ec_rows, *loc.rows, *tm_rows, *secretion.rows, *e2_rows])
+    evidence.update(ec_decision.evidence_ids)
+    evidence.update(row.evidence_id for row in [*loc.rows, *tm_rows, *secretion.rows, *e2_rows])
     evidence.update(ko_withheld)
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
     if chosen is not None:
@@ -1661,7 +1713,7 @@ def call_protein(
         integrity=integrity,
         integrity_by_pfam=by_pfam,
         reaction_class=reaction_class,
-        ec=ecs,
+        ec=ec_decision.ec,
         localization=loc.value,
         tm_count=tm_count,
         flags=flags,
@@ -1688,6 +1740,11 @@ def call_protein(
         gpi_usability=secretion.usability,
         secretion_class=secretion.klass,
         secretion_reasons=secretion.reasons,
+        ec_votes=ec_decision.votes,
+        ec_below_min_depth=ec_decision.below_min_depth,
+        ec_orth_withheld=ec_decision.orth_withheld,
+        ec_not_an_ec=ec_decision.not_an_ec,
+        ec_rejection_kinds=ec_decision.rejection_kinds,
     )
 
 
@@ -1717,30 +1774,6 @@ def _go_notes(rows: Sequence[Row], res: Resources) -> list[str]:
     if not words:
         return []
     return [f"GO terms: {' and '.join(words)} (card T483)."]
-
-
-def _gene_ecs(ec_rows: Sequence[Row]) -> tuple[list[str], list[str]]:
-    """The EC numbers of a gene (``GeneAnnotation.ec``, ``EC:<number>``) and one note for each EC left out (T489, interim until
-    the EC consensus of T474): each ``ec_number`` row's EC as the pinned ENZYME release normalised it (a transfer followed to its
-    single target, the row's own EC when it is active, preliminary or partial), and none for an EC the release deleted, a transfer
-    to several ECs (or to a deleted or unknown one) or an EC it does not hold. A row written before the check (no ``ec_status``)
-    keeps its EC as written. Rows are never removed: a dropped EC stays an evidence row, and its note says why it is not in ``ec``."""
-    kept: set[str] = set()
-    notes: list[str] = []
-    for row in sorted(ec_rows, key=lambda r: (r.feature_id, r.evidence_id)):
-        ec, checked = kept_ec(row.qualifiers, row.feature_id)
-        if not checked:
-            if ec:
-                kept.add(ec)
-        elif ec:
-            kept.add(f"EC:{ec}")
-        else:
-            reason = str(row.qualifiers.get(REASON_QUALIFIER) or row.qualifiers.get(STATUS_QUALIFIER) or "not normalised").replace("_", " ")
-            notes.append(
-                f"{row.feature_id} ({row.annotator}) is left out of the EC numbers: ENZYME release "
-                f"{row.qualifiers.get(RELEASE_QUALIFIER) or 'unrecorded'} lists it as {reason} (card T489)."
-            )
-    return sorted(kept), notes
 
 
 def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row | None, e2: Sequence[Row]) -> list[Row]:
@@ -2106,12 +2139,14 @@ def reconcile(
     *,
     bgc_searchers: Iterable[str] = (),
     res: Resources | None = None,
+    nomenclature: Nomenclature | None = None,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
     ``gene_rows`` are the gene rows by sequence key (one locus tag stands for every tag of the key), ``bgc_rows`` the BGC
     rows by ``bgc_id``; ``tool_runs`` the step's tool runs (an annotator is done when one of its runs is); ``bgc_searchers``
-    the done annotators that search BGCs (their BGC rows). Raises nothing for a gene: a gene with no row is E5/unknown."""
+    the done annotators that search BGCs (their BGC rows). ``nomenclature`` is the pinned ENZYME release that names the ECs of
+    the EC consensus (P17). Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = res or load_resources()
     values = thresholds()
     version = reconciliation_version(res, values)
@@ -2125,7 +2160,7 @@ def reconcile(
     calls: dict[str, ProteinCall] = {}
     for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
         rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
-        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done)
+        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature)
 
     by_tag = {gene.locus_tag: gene for gene in genes}
     bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
@@ -2254,6 +2289,8 @@ def reconcile(
             subclass=call.subclass if call.klass else None,
             reaction_class=call.reaction_class,
             ec=call.ec,
+            ec_votes=call.ec_votes,
+            ec_rule_version=res.ec_rule.rule_version if res.ec_rule is not None else None,
             level=call.level,
             integrity=call.integrity,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
@@ -2330,7 +2367,7 @@ def reconcile(
             )
         )
 
-    summary = _run_summary(gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes])
+    summary = _run_summary(gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done)
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
@@ -2512,12 +2549,99 @@ def _ko_summary(
     }
 
 
+def _ec_summary(
+    res: Resources,
+    values: Mapping[str, Any],
+    calls: Sequence[tuple[GeneInput, ProteinCall | None]],
+    tools_done: frozenset[str],
+) -> dict[str, Any]:
+    """``metadata.reconciliation.ec_consensus`` (card T474): P17's rule as applied and what it found, as *R. edulis* Table S-F3
+    tabulated it: the accepted ECs by the combination of families that support them, the single-family ECs by family, the
+    rejected ECs by the reason, the ECs the orthology vote left out, and which families could vote in this step run."""
+    rule = res.ec_rule
+    if rule is None:
+        return {"status": "not_stated", "note": "the policies state no EC consensus"}
+    minimum = int(values[rule.min_families_key])
+    families = [
+        {
+            "id": family.id,
+            "label": family.label,
+            "kind": family.kind,
+            "annotators": sorted({member.annotator for member in family.members}),
+            "ran": sorted({member.annotator for member in family.members} & tools_done),
+        }
+        for family in rule.families
+    ]
+    able = [entry["id"] for entry in families if entry["ran"]]
+    accepted: dict[str, int] = {}
+    single: dict[str, int] = {}
+    rejected: dict[str, int] = {}
+    genes_with_votes = genes_with_ec = genes_single_only = below = not_an_ec = 0
+    distinct_accepted: set[str] = set()
+    withheld: dict[tuple[str, str], set[str]] = {}
+    for gene, call in calls:
+        if call is None:
+            continue
+        below += call.ec_below_min_depth
+        not_an_ec += call.ec_not_an_ec
+        for ec, ko in call.ec_orth_withheld:
+            withheld.setdefault((ec, ko), set()).add(gene.locus_tag)
+        if not call.ec_votes:
+            continue
+        genes_with_votes += 1
+        genes_with_ec += 1 if call.ec else 0
+        if not call.ec and any(v.status == "single_family" for v in call.ec_votes):
+            genes_single_only += 1
+        for vote in call.ec_votes:
+            if vote.status == "accepted":
+                accepted[ec_con.family_pattern(vote)] = accepted.get(ec_con.family_pattern(vote), 0) + 1
+                distinct_accepted.add(vote.ec)
+            elif vote.status == "single_family":
+                single[vote.families[0]] = single.get(vote.families[0], 0) + 1
+            else:
+                kind = call.ec_rejection_kinds.get(vote.ec, "enzyme")
+                rejected[kind] = rejected.get(kind, 0) + 1
+    note = (
+        f"{len(able)} of {len(rule.families)} method families could vote in this step run ({', '.join(able) or 'none'}): "
+        f"at least {minimum} are needed, so no EC can be accepted"
+        if len(able) < minimum
+        else f"an EC is reported when at least {minimum} of {len(rule.families)} independent method families support it"
+    )
+    return {
+        "method": rule.method,
+        "rule_version": rule.rule_version,
+        "min_families": minimum,
+        "min_depth": int(values[rule.min_depth_key]),
+        "block_on_degraded": bool(values[rule.block_on_degraded_key]),
+        "ml_min_probability": float(values["ec_ml_min_probability"]),
+        "ref_min_coverage": float(values[rule.ref_min_coverage_key]),
+        "taxon_relation": f"{ec_con.RELATION_NOT_ASSESSED} (T437 is not built): the {values[rule.default_relation_key]} row of the depth table applies",
+        "depth_by_relation": {relation: [list(row) for row in rows] for relation, rows in values[rule.depth_table_key].items()},
+        "families": families,
+        "genes_with_votes": genes_with_votes,
+        "genes_with_ec": genes_with_ec,
+        "genes_with_single_family_votes_only": genes_single_only,
+        "accepted_votes": sum(accepted.values()),
+        "accepted_distinct_ecs": len(distinct_accepted),
+        "accepted_by_families": dict(sorted(accepted.items(), key=lambda item: (-item[1], item[0]))),
+        "single_family_by_family": dict(sorted(single.items())),
+        "rejected_by_reason": dict(sorted(rejected.items())),
+        "orthology_ecs_left_out_for_withheld_ko": sorted(
+            ({"ec": ec, "ko": ko, "genes": len(tags)} for (ec, ko), tags in withheld.items()), key=lambda item: (item["ko"], item["ec"])
+        ),
+        "proposals_under_min_depth": below,
+        "not_an_ec_number": not_an_ec,
+        "note": note,
+    }
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
     values: Mapping[str, Any],
     version: str,
     calls: Sequence[tuple[GeneInput, ProteinCall | None]] = (),
+    tools_done: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
     list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
@@ -2574,6 +2698,7 @@ def _run_summary(
         "cazy_consensus": _cazy_summary(res, calls),
         "secretion": _secretion_summary(res, values, genes, calls),
         "ko_evidence": _ko_summary(res, values, genes, calls),
+        "ec_consensus": _ec_summary(res, values, calls, tools_done),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),

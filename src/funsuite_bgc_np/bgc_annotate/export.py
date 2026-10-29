@@ -55,6 +55,7 @@ from ..consolidation.models import (
     BgcAnnotationSummary,
     ConsolidatedSampleReport,
     GeneAnnotation,
+    ec_support_words,
 )
 from ..step_reports import (
     BGC_ANNOTATE_EXPORTS_DIR,
@@ -89,6 +90,7 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "integrity",
     "reaction_class",
     "ec",
+    "ec_support",
     "localization",
     "localization_top",
     "localization_set",
@@ -118,7 +120,8 @@ class AnnotationReportError(ReportInputError):
 class AnnotationFeature:
     """One gene of one consolidated BGC with its BGC Annotate summary: a row of the gene table.
 
-    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``flags`` the names of the
+    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``ec`` the accepted EC numbers and
+    ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
     hit" (listed, no row) from "not run" (not listed); ``evidence_ids`` are the rows of ``evidence/`` behind the values.
     A gene that two BGCs list has one row in each, the same but for ``bgc_id``.
@@ -135,6 +138,7 @@ class AnnotationFeature:
     integrity: str | None
     reaction_class: str | None
     ec: tuple[str, ...]
+    ec_support: tuple[str, ...]
     localization: str | None
     localization_top: str | None
     localization_set: str | None
@@ -165,6 +169,7 @@ class AnnotationFeature:
             integrity=gene.integrity,
             reaction_class=gene.reaction_class,
             ec=tuple(gene.ec),
+            ec_support=tuple(ec_support_words(gene)),
             localization=gene.localization,
             localization_top=gene.localization_top,
             localization_set=gene.localization_set,
