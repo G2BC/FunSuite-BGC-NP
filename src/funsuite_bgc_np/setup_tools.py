@@ -96,6 +96,15 @@ from .hitec import bootstrap_hitec, check_hitec_health
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.geneml import bootstrap_geneml, check_geneml_health, geneml_deep_problems
 from .gene_prediction.tiberius import bootstrap_tiberius, check_tiberius_health, tiberius_deep_problems
+from .gene_prediction.evidence_sets import (
+    bootstrap_gene_evidence,
+    bootstrap_orthodb_pezizomycotina,
+    check_gene_evidence_health,
+    check_orthodb_health,
+    evidence_deep_problems,
+    orthodb_deep_problems,
+)
+from .gene_prediction.metaeuk import check_metaeuk_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -424,6 +433,15 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # for the weight file is not stated: setup prints the notice) with the tag's model configuration and licence, each pinned by size and
     # sha256, in third_party/tiberius (FUNSUITE_TIBERIUS_DIR). Every run names those local weights, so Tiberius never downloads.
     SetupStep("tiberius", helpers=("tiberius",)),
+    # Step 0's protein evidence (T562, T561 N4 and N5): MetaEuk 7.bba0d80 (GPL-3.0, run only as its own process) in its helper environment
+    # funsuite-metaeuk (FUNSUITE_METAEUK_ENV), which holds no database; the OrthoDB v13.0 Pezizomycotina partition (8.27 GB, CC-BY-4.0), selected
+    # in ONE streamed pass from the official odb13v0_aa_fasta.gz (39.2 GB, never stored unless `--keep-source`) with the pinned organism list, or
+    # registered from an existing file (`--from-file`), in third_party/orthodb (FUNSUITE_ORTHODB_DIR); and the light set (Swiss-Prot Fungi +
+    # the MIBiG 5.0rc1 proteins of Ascomycota, exported from the refhits databases) with the MetaEuk database over it and the partition, in
+    # third_party/gene_evidence (FUNSUITE_GENE_EVIDENCE_DIR). Opt-in governs running, never installing.
+    SetupStep("metaeuk", helpers=("metaeuk",)),
+    SetupStep("orthodb_pezizomycotina"),
+    SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -482,6 +500,9 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "contp",
         "geneml",
         "tiberius",
+        "metaeuk",
+        "orthodb_pezizomycotina",
+        "gene_evidence",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -1393,6 +1414,20 @@ def check_tool_health(
         # and the `fungi` weights, model files and tag files (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_tiberius_health()
 
+    elif name == "metaeuk":
+        # MetaEuk of Step 0 (T562): its helper environment, `metaeuk` in its bin/ and the pinned version; nothing runs but `metaeuk version`.
+        return check_metaeuk_health()
+
+    elif name == "orthodb_pezizomycotina":
+        # The OrthoDB v13.0 Pezizomycotina partition of Step 0 (T562): its manifest, the organism list it was selected with and the file's size
+        # (setup and --check-only compare the md5 and sha256 too, verify_tool); nothing is read but those and nothing is downloaded.
+        return check_orthodb_health()
+
+    elif name == "gene_evidence":
+        # The light set and the MetaEuk target database of Step 0 (T562): sizes of the files, the manifest against the installed partition,
+        # refhits databases and MetaEuk version (setup and --check-only compare every sha256 too, verify_tool).
+        return check_gene_evidence_health()
+
     elif name == "contp":
         # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
         # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -1767,6 +1802,8 @@ def bootstrap_tool(
     reporter: PipelineReporter | None = None,
     force: bool = False,
     package: str | Path | None = None,
+    orthodb_from_file: str | Path | None = None,
+    keep_source: bool = False,
 ) -> bool:
     """Bootstrap assets and databases for a tool during installation.
 
@@ -1776,8 +1813,11 @@ def bootstrap_tool(
     ``package`` is read by the licensed tools only (:data:`~funsuite_bgc_np.licensed_tools.LICENSED_TOOLS`,
     T293): the directory of the user's own copy (``--licensed-package``; else ``FUNSUITE_<TOOL>_PACKAGE``),
     copied into the tool's asset root. Without one the copy already installed is verified.
+
+    ``orthodb_from_file`` and ``keep_source`` are read by ``orthodb_pezizomycotina`` only (T562): ``--from-file`` registers an existing
+    partition after its md5 check and downloads nothing; ``--keep-source`` stores the 39.2 GB archive (resumable) instead of streaming it.
     """
-    name = tool_name.lower().strip()
+    name = tool_name.lower().strip().replace("-", "_")
     if reporter:
         reporter.initialization(f"Installing and configuring tool assets: {name}")
 
@@ -1857,6 +1897,15 @@ def bootstrap_tool(
         return True
     elif name == "tiberius":
         bootstrap_tiberius(reporter=reporter)
+        return True
+    elif name == "metaeuk":
+        # MetaEuk (T562): nothing to download, the helper environment holds the program and no database.
+        return True
+    elif name == "orthodb_pezizomycotina":
+        bootstrap_orthodb_pezizomycotina(reporter=reporter, from_file=orthodb_from_file, keep_source=keep_source)
+        return True
+    elif name == "gene_evidence":
+        bootstrap_gene_evidence(reporter=reporter)
         return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
@@ -2145,7 +2194,9 @@ OPTIONAL = NOT_INSTALLED
 
 
 def _expand_setup_name(name: str) -> list[str]:
-    """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps."""
+    """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps. A dash is an underscore
+    (``orthodb-pezizomycotina``, the spelling of T562's card, is ``orthodb_pezizomycotina``)."""
+    name = name.replace("-", "_")
     if name in ("bgc_mac", "bgc_map"):
         return ["bgc_mac_map"]
     if name == CHEMICAL_STRUCTURE:
@@ -2267,6 +2318,8 @@ class SetupReport:
 DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "geneml": geneml_deep_problems,
     "tiberius": tiberius_deep_problems,
+    "orthodb_pezizomycotina": orthodb_deep_problems,
+    "gene_evidence": evidence_deep_problems,
 }
 
 
@@ -2436,11 +2489,13 @@ def _install_assets(
     reporter: PipelineReporter | None,
     forced: frozenset[str] = frozenset(),
     packages: Mapping[str, Path] | None = None,
+    orthodb: Mapping[str, Any] | None = None,
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
     that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
     that ``--tools`` names) is installed even when its assets are complete; a licensed tool of
-    ``packages`` is installed from the user's copy that names (T293)."""
+    ``packages`` is installed from the user's copy that names (T293); ``orthodb`` (``from_file``,
+    ``keep_source``) is what the OrthoDB partition's installation reads (T562)."""
     for step in plan:
         outcome = report.outcomes[step.tool]
         print(f"\n[Install: {step.tool}]")
@@ -2457,6 +2512,13 @@ def _install_assets(
                 bootstrap_tool(step.tool, reporter=reporter, force=True)
             elif packages and step.tool in packages:
                 bootstrap_tool(step.tool, reporter=reporter, package=packages[step.tool])
+            elif step.tool == "orthodb_pezizomycotina" and orthodb and (orthodb.get("from_file") or orthodb.get("keep_source")):
+                bootstrap_tool(
+                    step.tool,
+                    reporter=reporter,
+                    orthodb_from_file=orthodb.get("from_file"),
+                    keep_source=bool(orthodb.get("keep_source")),
+                )
             else:
                 bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
@@ -2615,6 +2677,8 @@ def setup_all_tools(
     tools: Sequence[str] | None = None,
     snakemake_envs: bool = True,
     licensed_packages: Mapping[str, str | Path] | None = None,
+    orthodb_from_file: str | Path | None = None,
+    keep_source: bool = False,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -2646,10 +2710,20 @@ def setup_all_tools(
     is reported "not installed (licensed, optional)" and skipped in every phase, its environment
     included; the report stays ``ok`` (decision 39). ``licensed_packages`` with ``check_only`` is a
     ``ValueError``: an audit installs nothing.
+
+    ``orthodb_from_file`` (``--from-file``) registers an existing OrthoDB Pezizomycotina partition after its md5 check, downloading
+    nothing; ``keep_source`` (``--keep-source``) stores the 39.2 GB OrthoDB archive instead of streaming it (T562). Both are read by the
+    ``orthodb_pezizomycotina`` step only, and both are a ``ValueError`` with ``check_only``.
     """
     plan = setup_plan(tools)
     if check_only and licensed_packages:
         raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
+    if check_only and (orthodb_from_file or keep_source):
+        raise ValueError("--from-file and --keep-source install the OrthoDB partition: they cannot be combined with --check-only")
+    if (orthodb_from_file or keep_source) and "orthodb_pezizomycotina" not in {step.tool for step in plan}:
+        raise ValueError("--from-file and --keep-source belong to the 'orthodb_pezizomycotina' tool, which --tools does not select")
+    if orthodb_from_file and keep_source:
+        raise ValueError("--from-file downloads nothing, so --keep-source has nothing to keep: use one of them")
     sources = {} if check_only else licensed_sources(plan, licensed_packages)
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
     for step in plan:
@@ -2673,7 +2747,14 @@ def setup_all_tools(
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
         report.env_problems = _setup_tool_envs(active, reporter)
         _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
-        _install_assets(active, report, reporter, forced=_forced_tools(tools), packages=sources)
+        _install_assets(
+            active,
+            report,
+            reporter,
+            forced=_forced_tools(tools),
+            packages=sources,
+            orthodb={"from_file": orthodb_from_file, "keep_source": keep_source},
+        )
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")
             report.rule_env_problems = _prebuild_rule_envs(active, reporter)

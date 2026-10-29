@@ -349,6 +349,26 @@ licences. FunSuite's licence does not change any of these terms.
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
   0.68.0 BSD-2-Clause; enlighten 1.14.1 MPL-2.0; helperlibs 0.2.2 GPL-3.0. They run inside the two helper
   environments and are not part of this package.
+- OrthoDB v13.0, the database of orthologs (T562, Step 0 · Gene Prediction, board decision 65;
+  https://data.orthodb.org/v13/download/odb_data_dump/; Tegenfeldt F, Kuznetsov D, Manni M, Berkeley M,
+  Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with wider sampling of
+  genomes. Nucleic Acids Research 53(D1):D516-D522 (2025), online 2024, DOI 10.1093/nar/gkae987):
+  CC-BY-4.0. `funsuite setup --tools orthodb_pezizomycotina` streams the official odb13v0_aa_fasta.gz
+  (39.2 GB, md5 pinned) and keeps only the proteins of the 1,425 Pezizomycotina organisms of
+  src/funsuite_bgc_np/resources/gene_prediction/ (16,547,483 proteins, 8.27 GB) in third_party/orthodb,
+  which is Step 0's protein evidence. FunSuite ships no OrthoDB sequence; the package carries only the
+  identifiers of those organisms and their NCBI lineage (public). Attribution as above whenever the
+  partition or a result drawn from it is redistributed.
+- Step 0's light set (T562): UniProtKB/Swiss-Prot Fungi release 2026_03 (CC-BY-4.0) and the MIBiG 5.0rc1
+  proteins of Ascomycota (MIBiG's licence as recorded for the refhits build above), exported at setup from
+  the refhits databases; nothing is shipped.
+- MetaEuk 7-bba0d80 (T562; https://github.com/soedinglab/metaeuk, commit
+  bba0d801c0959d70de6735f0d6b8fff6dd4cab0a; Levy Karin E, Mirdita M, Soding J. MetaEuk - sensitive,
+  high-throughput gene discovery, and annotation for large-scale eukaryotic metagenomics. Microbiome 8:48
+  (2020), DOI 10.1186/s40168-020-00808-x), installed by `funsuite setup --tools metaeuk` from bioconda
+  (7.bba0d80, build 2) in its own conda environment and run only as its own process by Step 0: GPL-3.0
+  (LICENCE.md of the release and the bioconda recipe). FunSuite imports none of it, so the GPL-3.0 does
+  not reach the package.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
@@ -426,6 +446,11 @@ authors' public repository, at the pinned commit, for the user.
   but no licence is stated for the weights (see section 3); it is downloaded by `funsuite setup` (size and
   sha256 pinned) and loaded by Tiberius in its own process. A question to the authors is drafted (section
   7.5 of docs/third_party_licenses.md), not sent.
+- tomasbruna/orthodb-clades (selectClade.py, commit 3163c23f98417e20cddc5da42ce6e92ba0d18dc3, T562): the
+  repository states no licence (no LICENSE file at the commit, GitHub API `license: null`, checked
+  2026-10-29). FunSuite copies and ships none of it: the partition's selection RULE (keep a record when the
+  second whitespace-separated field of its header is in the organism list; copy the lines verbatim) is
+  implemented in gene_prediction/evidence_sets.py and tested against the script's logic.
 
 Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up (remediation
 card T132, decision 24): a licence request to the maintainers of each of the four repositories
