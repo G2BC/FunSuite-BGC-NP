@@ -3043,6 +3043,19 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
             "ko_support_min_score_ratio": 0.5,  # T493
+            "ec_consensus_min_families": 2,  # T474 (decision 58 U2): the EC consensus, policy P17
+            "ec_consensus_min_depth": 3,
+            "ec_consensus_block_on_degraded": True,
+            "ec_ml_min_probability": 0.4,
+            "ec_ref_min_coverage": 0.80,
+            "ec_depth_default_relation": "R4",
+            "ec_depth_by_relation": {
+                "R0": [[0.98, 4]],
+                "R1": [[0.80, 4], [0.60, 3]],
+                "R2": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R4": [[0.60, 3], [0.40, 2]],
+            },
             "mibig_label_min_ref_genes": 3,  # T479, decisions 56 and 58
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,
@@ -3525,6 +3538,19 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
             "ko_support_min_score_ratio": 0.5,  # T493
+            "ec_consensus_min_families": 2,  # T474 (decision 58 U2): the EC consensus, policy P17
+            "ec_consensus_min_depth": 3,
+            "ec_consensus_block_on_degraded": True,
+            "ec_ml_min_probability": 0.4,
+            "ec_ref_min_coverage": 0.80,
+            "ec_depth_default_relation": "R4",
+            "ec_depth_by_relation": {
+                "R0": [[0.98, 4]],
+                "R1": [[0.80, 4], [0.60, 3]],
+                "R2": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
+                "R4": [[0.60, 3], [0.40, 2]],
+            },
             "mibig_label_min_ref_genes": 3,  # T479, decisions 56 and 58
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,

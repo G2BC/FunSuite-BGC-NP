@@ -239,7 +239,19 @@ export const POLICY_TITLES: Readonly<Record<string, string>> = {
   P14: 'Declared overlaps are counted once',
   P15: 'Bacterial-only outputs never set a role (fixed)',
   P16: 'Levels exactly as §5',
+  P17: 'EC numbers need independent agreement',
 };
+
+/** The method families of the EC consensus (P17, T474), as `resources/annotation_policies.yaml` labels them (`P17.families.<id>.label`). */
+export const EC_FAMILY_WORDS: Readonly<Record<string, string>> = {
+  ORTH: 'orthology',
+  REF: 'characterised reference',
+  ML: 'learned predictor',
+  FAM: 'specialised family classifier',
+};
+
+/** A family's words, or the id as recorded for one this build does not know. */
+export const ecFamilyWord = (family: string): string => EC_FAMILY_WORDS[family] ?? family;
 
 /** A protein class's words: `label` of each class of `resources/annotation_class_map.yaml` (`protein_class` is its `id`). */
 export const CLASS_LABELS: Readonly<Record<string, string>> = {
@@ -907,6 +919,19 @@ export interface ConflictView {
 /** A value only one annotator sets: not run on the gene, recorded as none, or the value. */
 export type OneAnnotatorValue<T> = { state: 'not_run'; annotator: string } | { state: 'none' } | { state: 'value'; value: T };
 
+/** One EC vote of the EC consensus (P17, T474): the families that support it, its status, the reason and ENZYME's name. */
+export interface EcVoteView {
+  ec: string;
+  /** `accepted`, `single_family` or `rejected`, as recorded. */
+  status: string;
+  families: string[];
+  familyWords: string[];
+  reason: string | null;
+  enzymeName: string | null;
+  /** The evidence rows behind the vote. */
+  sources: { family: string; annotator: string; evidenceId: string; ec: string; note: string | null }[];
+}
+
 export interface GeneSummaryView {
   locusTag: string;
   proteinId: string | null;
@@ -921,7 +946,12 @@ export interface GeneSummaryView {
   classWord: string | null;
   subclass: string | null;
   reactionClass: string | null;
+  /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
+  /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
+  ecConsensus: boolean;
+  /** The votes behind `ec`: accepted first, then the ECs fewer families than the minimum support, then the rejected ones. */
+  ecVotes: EcVoteView[];
   integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean }>;
   localization: OneAnnotatorValue<string>;
   tmCount: OneAnnotatorValue<number>;
@@ -945,6 +975,32 @@ export type GeneAnnotationView =
   | { state: 'no_annotator'; note: string }
   | { state: 'not_in_summary'; note: string }
   | { state: 'annotated'; gene: GeneSummaryView };
+
+function ecVoteViews(value: unknown): EcVoteView[] {
+  return (Array.isArray(value) ? value : []).filter(isObject).flatMap((entry) => {
+    const ec = text(entry.ec);
+    const status = text(entry.status);
+    if (ec === null || status === null) return [];
+    const families = strings(entry.families);
+    return [
+      {
+        ec,
+        status,
+        families,
+        familyWords: families.map(ecFamilyWord),
+        reason: text(entry.reason),
+        enzymeName: text(entry.enzyme_name),
+        sources: (Array.isArray(entry.sources) ? entry.sources : []).filter(isObject).map((source) => ({
+          family: text(source.family) ?? '',
+          annotator: text(source.annotator) ?? '',
+          evidenceId: text(source.evidence_id) ?? '',
+          ec: text(source.ec) ?? '',
+          note: text(source.note),
+        })),
+      },
+    ];
+  });
+}
 
 function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): GeneSummaryView {
   const searched = strings(raw.tools_run);
@@ -1007,6 +1063,8 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     ec: strings(raw.ec),
+    ecConsensus: text(raw.ec_rule_version) !== null,
+    ecVotes: ecVoteViews(raw.ec_votes),
     integrity,
     localization,
     tmCount,

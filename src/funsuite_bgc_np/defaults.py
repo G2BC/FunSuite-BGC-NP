@@ -149,6 +149,37 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
         # level; P4 moves a role only for a supported KO) and by the KofamScan summary's bands. T282 calibrates it.
         "ko_support_min_score_ratio": 0.5,
+        # The EC consensus (policy P17, T474, board decision 58 U2, spec §6.2 and §23.12; PROVISIONAL, T441 and T282 calibrate every
+        # number here). `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` independent METHOD FAMILIES
+        # (orthology, characterised reference, learned predictor, specialised family classifier: each votes once whatever its
+        # members) support it, a family supporting an EC node when it proposes the node or one of its descendants. The R. edulis
+        # annotation (Table S-F3) required 2 of its 3 votes. `ec_consensus_min_depth`: an EC node of fewer fields is never reported
+        # (3.2.-.- says little; a depth-3 partial EC is reported only when no accepted complete EC lies below it).
+        # `ec_consensus_block_on_degraded`: an accepted EC is rejected when T277 reads the catalytic domain of the class that
+        # carries its prefix as `degraded` (homology and ML cannot see a destroyed active site, EnzymARC, Sartori et al. 2026).
+        "ec_consensus_min_families": 2,
+        "ec_consensus_min_depth": 3,
+        "ec_consensus_block_on_degraded": True,
+        # The ML family's floor: a HIT-EC row votes when its probability reaches it (HIT-EC's own rows already start at
+        # `hitec_min_probability`; raising this keeps the rows and narrows the vote: the sweep 0.4, 0.5, 0.7, 0.9 of T441).
+        "ec_ml_min_probability": 0.4,
+        # The REF family's vote: the best Swiss-Prot Fungi hit with BOTH coverages at least this (decision 56's "both coverages 0.80
+        # or more"), each of its ECs cut to the depth `ec_depth_by_relation` gives for the hit's taxon relation and identity.
+        "ec_ref_min_coverage": 0.80,
+        # Decision 56 (development plan §7 Q2, T438): EC digits by the reference's taxon relation (T437) and the hit's identity, as
+        # [minimum identity, digits] rows from the strictest down (the first row the identity reaches decides; an identity under
+        # every row gives no EC, decision 56's "any | below 0.40 | none"). R2 and R3 share their rows. The family-specific rows
+        # stay empty until T441 and T282 calibrate them. T437 (the taxon relation of a reference hit) is not built: a hit's
+        # relation is `not_assessed` and `ec_depth_default_relation` says which row it takes, R4, the most conservative; so
+        # does a relation this table does not list (decision 56 gives R5 no row).
+        "ec_depth_default_relation": "R4",
+        "ec_depth_by_relation": {
+            "R0": [[0.98, 4]],
+            "R1": [[0.80, 4], [0.60, 3]],
+            "R2": [[0.70, 4], [0.50, 3], [0.40, 2]],
+            "R3": [[0.70, 4], [0.50, 3], [0.40, 2]],
+            "R4": [[0.60, 3], [0.40, 2]],
+        },
         # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
         # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
         # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the

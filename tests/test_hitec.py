@@ -289,8 +289,8 @@ class TestThePins:
         assert ANNOTATOR in ANNOTATORS and ANNOTATOR in default_annotator_names()
         entry = vocab.feature_types["ec_prediction"]
         assert [(e.card, e.annotator, e.evidence_class) for e in entry.emitters] == [("T471", ANNOTATOR, "ml_prediction")]
-        assert required_tools_for_step("bgc_annotate", annotators=[ANNOTATOR]) == ["hitec"]
-        assert annotator_tools([ANNOTATOR]) == ["hitec"]
+        assert required_tools_for_step("bgc_annotate", annotators=[ANNOTATOR]) == ["hitec", "enzyme"]  # T474: its ECs are checked against ENZYME
+        assert annotator_tools([ANNOTATOR]) == ["hitec", "enzyme"]
         assert [a.name for a in resolve_annotators(["context_ingest", ANNOTATOR])] == ["context_ingest", ANNOTATOR]
 
     def test_an_ec_prediction_never_informs_a_level(self):

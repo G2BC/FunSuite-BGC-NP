@@ -327,7 +327,7 @@ def _defaults(monkeypatch):
 class TestTheResources:
     def test_every_policy_is_data_and_every_class_names_a_role_of_the_spec(self):
         res = rc.load_resources()
-        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 17)}
+        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 18)}
         assert all(entry["rule"] for entry in res.policies["policies"].values())
         roles = set(vocabulary().roles)
         assert set(rc.ROLE_WORDS) == roles  # every role has its words in a summary
@@ -434,7 +434,7 @@ class TestTheResources:
     @pytest.mark.parametrize(
         "edit, says",
         [
-            (("  P16:\n", "  P17:\n"), "every policy P1-P16"),
+            (("  P17:\n", "  P18:\n"), "every policy P1-P17"),
             (("role_giving_max_level: E3", "role_giving_max_level: E9"), "role_giving_max_level"),
             (("family_level_switch: reconcile_p7_family_level", "family_level_switch: nothing"), "P7 names no switch"),
             (('"3.A.1.205": NBD-TMD', '"3.A.1.205": NBD_TMD'), "P7 abc_domain_order '3.A.1.205'"),
@@ -556,7 +556,8 @@ class TestLevels:
             gene = gene_of(result, tag)
             assert (gene.role, gene.level) == ("unknown", "E5")
         assert gene_of(result).localization == "Cytoplasm" and gene_of(result).tm_count == 2  # said, never a level (§5 rule 1)
-        assert gene_of(result).ec == ["EC:1.1.1.1"]  # supporting evidence only (§5 rule 3)
+        assert gene_of(result).ec == []  # supporting evidence only (§5 rule 3); one family alone is no consensus (P17, T474)
+        assert [(v.ec, v.status, v.families) for v in gene_of(result).ec_votes] == [("EC:1.1.1.1", "single_family", ["ORTH"])]
         assert gene_of(result, "G2").tm_count == 0 and gene_of(result, "G2").localization is None
 
     def test_family_evidence_with_no_role_giving_class_is_unknown_conserved(self):
@@ -763,7 +764,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.14.0"  # T483 (T481 is 1.13.0, T493 1.12.0)
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"  # T474 (T483 is 1.14.0, T481 1.13.0, T493 1.12.0)
 
 
 class TestP4KeepsAClassRole:
