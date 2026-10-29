@@ -22,6 +22,15 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   - ``tf_subtype``: for a Zn(2)Cys(6) protein (PF00172 / IPR001138), the cysteine spacing, the fungal-specific domain
     (PF04082 / PF11951), the position of the DNA-binding domain and the coiled coils COILS found.
 
+  Since T484 (annotation pack of 2026-10-28, comparison rows B23, B24 and B27) the ``tf_candidate`` row also says on what its
+  call rests: ``tf_basis`` (``dbd``, ``homologous_superfamily``, ``tf_specific_non_dbd``, ``coregulator`` or ``conditional``),
+  ``dbd_detected`` (a DNA-binding family of the list counts and is not one of the fungal-specific TF domains the list flags
+  ``tf_specific_non_dbd``, which are TF-specific and not DNA-binding) and ``zn2cys6_only_dbd``. They are evidence for
+  reconciliation's review flags (policy P12) and change no call: a protein is ``tf`` as it was, and a switch,
+  ``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (True, today's behaviour; the PI decides), is the only
+  thing that can: with False a family whose list entries are all homologous superfamilies counts only beside another
+  DNA-binding family.
+
 * **DIAMOND** against the known regulators ``funsuite setup --tools tf_known_regulators`` installed
   (:mod:`funsuite_bgc_np.tf_known_regulators`): ``tf_known_ortholog`` rows, the best match of each known regulator at
   identity >= 0.40 and query and target coverage >= 0.60 (``TOOL_DEFAULTS["bgc_annotate"]``), level hint E3, never E2
@@ -90,7 +99,7 @@ ANNOTATOR = "transcription_factors"
 TOOL = "funsuite"
 DIAMOND_TOOL = "DIAMOND"
 #: The version of this module's rules: it is in the cache key, so a change annotates every protein again.
-TF_VERSION = "1"
+TF_VERSION = "2"  # 2 (T484): tf_candidate says its basis (tf_basis, dbd_detected, zn2cys6_only_dbd) and the superfamily switch
 
 # --------------------------------------------------------------------------------------------------------------------
 # The PI's list and the other resources (package data, ``resources/tf/``)
@@ -140,6 +149,11 @@ SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "PI": "(Shelest, 201
 #: The list's flags the rules read.
 TE_CONFUSABLE = "te_confusable"
 BACTERIAL_TYPE = "bacterial_type"
+#: The list's flag of the two fungal-specific TF domains (PF04082, PF11951): TF-specific, not DNA-binding (T484, row B23).
+TF_SPECIFIC_NON_DBD = "tf_specific_non_dbd"
+#: InterPro's type of an entry that is a homologous superfamily (the list's ``entry_type``, T484, row B24).
+HOMOLOGOUS_SUPERFAMILY = "Homologous_superfamily"
+SUPERFAMILY_SWITCH = "tf_superfamily_only_counts_as_dbd"
 BACTERIAL_REVIEW = (
     "a bacterial-type DNA-binding domain in a gene of a fungal BGC: check for horizontal gene transfer or contamination "
     "(spec §9)"
@@ -162,6 +176,20 @@ CANDIDATE_RULE = (
     "tf: at least one dbd family of the PI's list (a te_confusable one does not count when the protein also matches a "
     "transposable-element family of te_domains.tsv; it then counts as conditional); tf_coregulator: else at least one "
     "coregulator family; conditional_only: else only conditional families"
+)
+#: The values of ``tf_basis`` on a ``tf_candidate`` row (T484): what the call rests on. ``dbd``: a DNA-binding family of the list
+#: that is not a fungal-specific TF domain; ``homologous_superfamily``: such families, all of them InterPro homologous
+#: superfamilies; ``tf_specific_non_dbd``: only the fungal-specific TF domains (PF04082, PF11951), which the list flags as
+#: TF-specific and not DNA-binding; ``coregulator`` and ``conditional``: the other two classes.
+TF_BASIS_DBD = "dbd"
+TF_BASIS_SUPERFAMILY = "homologous_superfamily"
+TF_BASIS_NON_DBD = TF_SPECIFIC_NON_DBD
+TF_BASIS_COREGULATOR = "coregulator"
+TF_BASIS_CONDITIONAL = "conditional"
+#: Why a superfamily-only DNA-binding family is held back when the switch is off (a ``tf_dbd_family`` row's ``held_back``).
+SUPERFAMILY_HELD_BACK = (
+    "every list entry of this DNA-binding family is an InterPro homologous superfamily and the protein matches no other "
+    "DNA-binding family of the list; tf_superfamily_only_counts_as_dbd is off, so the family does not count toward a TF call"
 )
 #: Level hints (spec §5): a TF call from a dbd domain is E3; the coregulator and conditional classes, a discounted DBD,
 #: the subtype heuristic E4; a known-ortholog match E3, never E2 (P12).
@@ -217,6 +245,8 @@ class TfListEntry:
     integrated_in: str
     match_accessions: tuple[str, ...]
     interpro_release: str
+    #: InterPro's type of the entry (``Homologous_superfamily``, ``Domain``, ``Family`` ...), empty for a deleted entry (T484).
+    entry_type: str = ""
 
     @property
     def name(self) -> str:
@@ -245,6 +275,7 @@ def load_tf_list() -> tuple[TfListEntry, ...]:
                 integrated_in=row["integrated_in"],
                 match_accessions=tuple(accession for accession in row["match_accessions"].split(";") if accession),
                 interpro_release=row["interpro_release"],
+                entry_type=row["entry_type"],
             )
         )
     return tuple(entries)
@@ -505,12 +536,36 @@ class _Family:
     role: str
     locations: tuple[_Location, ...]
     discounted: bool
+    #: T484: every DNA-binding list entry of the family is an InterPro homologous superfamily (row B24).
+    superfamily_only: bool = False
+    #: T484: the switch is off and this superfamily-only DNA-binding family has no other DNA-binding family beside it: held back.
+    held: bool = False
+    #: T484: every DNA-binding list entry of the family is flagged ``tf_specific_non_dbd`` (PF04082, PF11951; row B23).
+    non_dbd: bool = False
+    #: T484: a DNA-binding list entry of the family is the Zn(2)Cys(6) domain (IPR001138, PF00172; row B27).
+    zn2cys6: bool = False
+
+    @property
+    def counts(self) -> bool:
+        """Whether the family is a DNA-binding family that counts toward a ``tf`` call."""
+        return self.role == DBD and not self.discounted and not self.held
+
+
+def superfamily_counts_as_dbd() -> bool:
+    """``TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"]`` (T484, row B24; the PI decides, True is today's)."""
+    return bool(TOOL_DEFAULTS["bgc_annotate"][SUPERFAMILY_SWITCH])
 
 
 def protein_families(
-    hits: _ProteinHits, tf_list: Sequence[TfListEntry], families: Sequence[Sequence[TfListEntry]]
+    hits: _ProteinHits,
+    tf_list: Sequence[TfListEntry],
+    families: Sequence[Sequence[TfListEntry]],
+    superfamily_counts: bool | None = None,
 ) -> list[_Family]:
-    """The families of the list one protein matches, in the list's order."""
+    """The families of the list one protein matches, in the list's order. ``superfamily_counts`` is the switch of row B24
+    (``None``: the code's default): with False a family whose DNA-binding entries are all homologous superfamilies counts only
+    beside another DNA-binding family that counts."""
+    counts_alone = superfamily_counts_as_dbd() if superfamily_counts is None else superfamily_counts
     position_of = {entry.accession: i for i, entry in enumerate(tf_list)}
     out = []
     for members in families:
@@ -521,7 +576,23 @@ def protein_families(
         locations = tuple(_unique(loc for entry in matched for loc in hits.entries[position_of[entry.accession]]))
         dbds = [entry for entry in matched if entry.tf_role == DBD]
         discounted = bool(dbds) and bool(hits.te) and all(TE_CONFUSABLE in entry.flags for entry in dbds)
-        out.append(_Family(members[0].accession, members[0].name, tuple(matched), role, locations, discounted))
+        out.append(
+            _Family(
+                members[0].accession,
+                members[0].name,
+                tuple(matched),
+                role,
+                locations,
+                discounted,
+                superfamily_only=bool(dbds) and all(entry.entry_type == HOMOLOGOUS_SUPERFAMILY for entry in dbds),
+                non_dbd=bool(dbds) and all(TF_SPECIFIC_NON_DBD in entry.flags for entry in dbds),
+                zn2cys6=any(entry.accession in ZN2CYS6_ENTRIES for entry in dbds),
+            )
+        )
+    if not counts_alone:
+        counting = [family for family in out if family.counts]
+        if len(counting) == 1 and counting[0].superfamily_only:
+            out = [replace(family, held=True) if family is counting[0] else family for family in out]
     return out
 
 
@@ -554,6 +625,10 @@ def family_rows(families: Sequence[_Family], te: Sequence[_Location]) -> list[di
             qualifiers["te_domains"] = sorted({f"{loc.library}:{loc.signature}" for loc in te})
         if BACTERIAL_TYPE in flags:
             qualifiers["review"] = BACTERIAL_REVIEW
+        if family.superfamily_only:
+            qualifiers["homologous_superfamily_only"] = True
+        if family.held:
+            qualifiers["held_back"] = SUPERFAMILY_HELD_BACK
         rows.append(
             _rule_row(
                 TF_DBD_FAMILY,
@@ -562,7 +637,7 @@ def family_rows(families: Sequence[_Family], te: Sequence[_Location]) -> list[di
                 feature_label=family.label,
                 q_start=min(loc.start for loc in family.locations),
                 q_end=max(loc.end for loc in family.locations),
-                level_hint=DBD_LEVEL if family.role == DBD and not family.discounted else HEURISTIC_LEVEL,
+                level_hint=DBD_LEVEL if family.counts else HEURISTIC_LEVEL,
                 qualifiers=qualifiers,
             )
         )
@@ -573,21 +648,39 @@ def candidate_row(families: Sequence[_Family], te: Sequence[_Location]) -> dict[
     """The ``tf_candidate`` row of a protein with at least one family (spec P12)."""
     if not families:
         return None
-    dbd = [f.key for f in families if f.role == DBD and not f.discounted]
+    counting = [f for f in families if f.counts]
+    dbd = [f.key for f in counting]
     coregulator = [f.key for f in families if f.role == COREGULATOR]
-    conditional = [f.key for f in families if f.role == CONDITIONAL or (f.role == DBD and f.discounted)]
+    conditional = [f.key for f in families if f.role == CONDITIONAL or (f.role == DBD and (f.discounted or f.held))]
     if dbd:
         candidate, label, level = CANDIDATE_TF, "transcription factor: a DNA-binding domain of the PI's list", DBD_LEVEL
     elif coregulator:
         candidate, label, level = CANDIDATE_COREGULATOR, "co-regulator: a co-regulator domain of the PI's list, no DNA-binding domain", HEURISTIC_LEVEL
     else:
         candidate, label, level = CANDIDATE_CONDITIONAL, "conditional domains of the PI's list only: not a TF call", HEURISTIC_LEVEL
+    # T484 (rows B23, B24, B27): what the call rests on. A "real" DNA-binding family is a counting one that is not a fungal-specific
+    # TF domain (the list flags those tf_specific_non_dbd: TF-specific, not DNA-binding).
+    real = [f for f in counting if not f.non_dbd]
+    if dbd:
+        basis = TF_BASIS_NON_DBD if not real else TF_BASIS_SUPERFAMILY if all(f.superfamily_only for f in real) else TF_BASIS_DBD
+    else:
+        basis = TF_BASIS_COREGULATOR if coregulator else TF_BASIS_CONDITIONAL
     qualifiers: dict[str, Any] = {
         "rule": CANDIDATE_RULE,
         "dbd_families": dbd,
         "coregulator_families": coregulator,
         "conditional_families": conditional,
+        "tf_basis": basis,
+        "dbd_detected": bool(real),
     }
+    if real:
+        qualifiers["zn2cys6_only_dbd"] = all(f.zn2cys6 for f in real)
+    superfamily_only = sorted(f.key for f in families if f.superfamily_only)
+    if superfamily_only:
+        qualifiers["homologous_superfamily_families"] = superfamily_only
+    held = sorted(f.key for f in families if f.held)
+    if held:
+        qualifiers["held_back_dbd_families"] = held
     discounted = [f.key for f in families if f.discounted]
     if discounted:
         qualifiers["discounted_dbd_families"] = discounted
@@ -640,9 +733,16 @@ def subtype_row(families: Sequence[_Family], hits: _ProteinHits, translation: st
     return _rule_row(TF_SUBTYPE, SUBTYPE_METHOD, feature_id=feature_id, feature_label=label, q_start=start, q_end=end, qualifiers=qualifiers)
 
 
-def rule_rows(hits: _ProteinHits, translation: str, tf_list: Sequence[TfListEntry], families: Sequence[Sequence[TfListEntry]]) -> list[dict[str, Any]]:
-    """Every rule row of one protein: its families, its candidate class and its Zn(2)Cys(6) subtype."""
-    matched = protein_families(hits, tf_list, families)
+def rule_rows(
+    hits: _ProteinHits,
+    translation: str,
+    tf_list: Sequence[TfListEntry],
+    families: Sequence[Sequence[TfListEntry]],
+    superfamily_counts: bool | None = None,
+) -> list[dict[str, Any]]:
+    """Every rule row of one protein: its families, its candidate class and its Zn(2)Cys(6) subtype. ``superfamily_counts`` is
+    the switch of row B24 (``None``: ``TOOL_DEFAULTS``')."""
+    matched = protein_families(hits, tf_list, families, superfamily_counts)
     rows = family_rows(matched, hits.te)
     candidate = candidate_row(matched, hits.te)
     if candidate is not None:
@@ -852,6 +952,8 @@ class TranscriptionFactors(Annotator):
                 "diamond": {"version": version, "options": [known.DIAMOND_SENSITIVITY, "--evalue", known.DIAMOND_EVALUE, "--max-target-seqs", known.DIAMOND_MAX_TARGETS]},
                 "thresholds": thresholds,
                 "rules": {"candidate": CANDIDATE_RULE, "zn2cys6_spacing": ZN2CYS6_SPACING_TEXT, "position": POSITION_RULE},
+                # T484 (row B24): the switch changes which families count, so it is part of the cache key.
+                SUPERFAMILY_SWITCH: superfamily_counts_as_dbd(),
                 "tf_version": TF_VERSION,
                 "funsuite_version": FUNSUITE_VERSION,
             },
@@ -886,10 +988,11 @@ class TranscriptionFactors(Annotator):
         assert reading is not None and search is not None, "annotate() before describe()"
         tf_list = load_tf_list()
         families = tf_families(tf_list)
+        superfamily_counts = superfamily_counts_as_dbd()
         rows: dict[str, list[dict[str, Any]]] = {}
         for protein in proteins:
             hits = reading.hits_by_key.get(protein.seq_key) or _ProteinHits(length=len(protein.translation))
-            rows[protein.seq_key] = rule_rows(hits, protein.translation, tf_list, families)
+            rows[protein.seq_key] = rule_rows(hits, protein.translation, tf_list, families, superfamily_counts)
         if proteins:
             with tempfile.TemporaryDirectory() as tmp:
                 query = Path(tmp) / "query.faa"
@@ -957,6 +1060,7 @@ class TranscriptionFactors(Annotator):
         by_type: dict[str, dict[str, Any]] = {}
         genes_by_type: dict[str, set[str]] = {}
         candidates: dict[str, set[str]] = {}
+        basis: dict[str, set[str]] = {}
         evidence: dict[str, set[str]] = {}
         subtypes: dict[str, set[str]] = {}
         regulators: dict[str, set[str]] = {}
@@ -971,6 +1075,8 @@ class TranscriptionFactors(Annotator):
                 qualifiers = row.get("qualifiers") or {}
                 if feature_type == TF_CANDIDATE:
                     candidates.setdefault(row["feature_id"], set()).update(tags)
+                    if row["feature_id"] == CANDIDATE_TF:
+                        basis.setdefault(str(qualifiers.get("tf_basis") or "not recorded"), set()).update(tags)
                     if qualifiers.get("bacterial_type_families"):
                         bacterial.update(tags)
                     if qualifiers.get("discounted_dbd_families"):
@@ -1008,6 +1114,9 @@ class TranscriptionFactors(Annotator):
             },
             "candidates": {name: len(tags) for name, tags in sorted(candidates.items())},
             "candidate_genes": {name: sorted(tags) for name, tags in sorted(candidates.items())},
+            # T484 (rows B23, B24, B27): the genes of each `tf` call by what it rests on, and the switch in force
+            "tf_basis": {name: sorted(tags) for name, tags in sorted(basis.items())},
+            "superfamily_only_counts_as_dbd": superfamily_counts_as_dbd(),
             "evidence": {name: len(tags) for name, tags in sorted(evidence.items())},
             "subtypes": {name: sorted(tags) for name, tags in sorted(subtypes.items())},
             "known_regulators": {

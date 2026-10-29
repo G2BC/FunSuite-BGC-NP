@@ -233,9 +233,10 @@ def run(
     res: rc.Resources | None = None,
     captain: CaptainProximity | None = None,
     module: ModuleType | None = None,
+    strands: dict[str, int] | None = None,
 ):
     """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order); with ``module``, by
-    that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`)."""
+    that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`); ``strands`` gives genes a strand (T484)."""
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     bgcs = bgcs or {BGC: genes}
     member_of: dict[str, list[str]] = {}
@@ -246,7 +247,7 @@ def run(
     for row in rows:
         by_key.setdefault(str(row.seq_key), []).append(row)
     result = (module.reconcile if module is not None else reconcile)(
-        [GeneInput(tag, None, tuple(sorted(member_of[tag])), key(tag), None) for tag in genes],
+        [GeneInput(tag, None, tuple(sorted(member_of[tag])), key(tag), None, strand=(strands or {}).get(tag)) for tag in genes],
         [BgcContext(bgc_id, tuple(tags), captain) for bgc_id, tags in bgcs.items()],
         by_key,
         bgc_rows or {},
@@ -2312,6 +2313,395 @@ class TestP12TranscriptionFactors:
     def test_a_reference_s_regulation_category_alone_is_no_regulation(self):
         gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:T", category=["Regulation"])]))
         assert gene.role == "unknown_conserved" and "(P12)" in gene.summary
+
+
+# --------------------------------------------------------------------------- T484: review flags, no level change
+
+ZN2CYS6_PATTERN = "C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C"
+
+
+def tf_call(
+    gene: str = "G1",
+    *,
+    basis: str | None = "dbd",
+    families: tuple[str, ...] = ("IPR001138",),
+    zn2cys6_only: bool | None = None,
+    **extra: Any,
+) -> list[AnnotationEvidence]:
+    """The ``transcription_factors`` rows of a protein with a ``tf`` call as T484 writes them: the candidate (with ``tf_basis``,
+    ``dbd_detected`` and, for a protein with a real DNA-binding family, ``zn2cys6_only_dbd``) and one family row each."""
+    qualifiers: dict[str, Any] = {"dbd_families": list(families), **extra}
+    if basis is not None:
+        qualifiers.update(tf_basis=basis, dbd_detected=basis not in ("tf_specific_non_dbd",))
+    if zn2cys6_only is not None:
+        qualifiers["zn2cys6_only_dbd"] = zn2cys6_only
+    return [
+        ev("transcription_factors", "tf_candidate", "tf", gene, heuristic=True, qualifiers=qualifiers),
+        *(ev("transcription_factors", "tf_dbd_family", family, gene, heuristic=True) for family in families),
+    ]
+
+
+def zn2cys6_subtype(gene: str = "G1", *, canonical: bool = True, with_mhr: bool = False) -> AnnotationEvidence:
+    suffix = "fungal_specific_domain" if with_mhr else "no_fungal_specific_domain"
+    return ev(
+        "transcription_factors",
+        "tf_subtype",
+        f"Zn2Cys6:N-terminal:{suffix}",
+        gene,
+        level_hint="E4",
+        heuristic=True,
+        qualifiers={
+            "cysteine_spacing": {"pattern": ZN2CYS6_PATTERN, "canonical": canonical, "motifs": []},
+            "fungal_specific_domain": [{"signature": "Pfam:PF04082"}] if with_mhr else [],
+        },
+    )
+
+
+def mhr_only(gene: str = "G1") -> list[AnnotationEvidence]:
+    return tf_call(gene, basis="tf_specific_non_dbd", families=("PF04082",))
+
+
+def zn2cys6_gene(gene: str, *, with_mhr: bool = False) -> list[AnnotationEvidence]:
+    return [*tf_call(gene, zn2cys6_only=True), zn2cys6_subtype(gene, with_mhr=with_mhr)]
+
+
+class TestP12ReviewFlags:
+    """T484 (decision 58 U7, comparison rows B23 and B27): review flags on a TF call; they change no role, level or class."""
+
+    def test_a_tf_call_that_rests_on_the_fungal_specific_domain_alone_is_flagged_and_keeps_its_level(self):
+        rows = mhr_only()
+        gene = gene_of(run(rows))
+        assert (gene.role, gene.level, gene.protein_class, gene.subclass) == ("regulation", "E3", "transcription_factor", "PF04082")
+        (flag,) = gene.flags
+        assert flag.flag == "tf_without_dbd_check_gene_model"
+        assert flag.evidence_ids == sorted(row.evidence_id for row in rows)
+        assert "fungal-specific TF domain PF04082 alone" in flag.reason and "check the gene model" in flag.reason
+        assert "Flags: tf_without_dbd_check_gene_model." in gene.summary
+        assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)
+
+    def test_nothing_changes_but_the_flag(self):
+        flagged = gene_of(run(mhr_only()))
+        plain = gene_of(run(tf_call(basis="dbd", families=("PF04082",))))  # the same rows, the basis not MHR-only
+        for field in ("role", "level", "protein_class", "subclass", "integrity", "reaction_class", "ec", "conflicts"):
+            assert getattr(flagged, field) == getattr(plain, field), field
+        assert not plain.flags and flagged.flag_names == {"tf_without_dbd_check_gene_model"}
+
+    @pytest.mark.parametrize("basis", ["dbd", "homologous_superfamily", None])
+    def test_a_dna_binding_basis_or_a_report_that_records_none_is_not_flagged(self, basis):
+        assert not gene_of(run(tf_call(basis=basis, families=("IPR001138",)))).flags
+
+    def test_the_known_ortholog_does_not_hide_the_missing_domain(self):
+        ortholog = ev("transcription_factors", "tf_known_ortholog", "UniProt:Q4WMK0", identity=1.0, q_coverage=1.0, t_coverage=1.0)
+        assert gene_of(run([*mhr_only(), ortholog])).flag_names == {"tf_without_dbd_check_gene_model"}
+
+    def test_the_flag_is_in_the_run_summary_count(self):
+        result = run([*mhr_only("G1"), *zn2cys6_gene("G2")])
+        assert result.summary["flags"]["tf_without_dbd_check_gene_model"] == 1 and result.summary["flags"]["possible_split_tf"] == 0
+
+    # -- possible_split_tf
+
+    def test_an_adjacent_same_strand_zn2cys6_gene_without_a_fungal_specific_domain_marks_a_possible_split(self):
+        """The R. edulis pair REDUTMP_056730 (Zn2Cys6, no MHR) / 056740 (MHR only) as synthetic genes."""
+        rows = [*zn2cys6_gene("G1"), *mhr_only("G2")]
+        result = run(rows, ["G1", "G2"], strands={"G1": 1, "G2": 1})
+        gene = gene_of(result, "G2")
+        assert gene.flag_names == {"tf_without_dbd_check_gene_model", "possible_split_tf"}
+        flag = next(f for f in gene.flags if f.flag == "possible_split_tf")
+        assert "the preceding gene G1" in flag.reason and BGC in flag.reason and "may be one gene split" in flag.reason
+        subtype = next(r for r in rows if r.feature_type == "tf_subtype")
+        assert subtype.evidence_id in flag.evidence_ids
+        assert (gene.role, gene.level) == ("regulation", "E3")
+        # the Zn2Cys6 gene itself is not flagged, and its call is unchanged
+        neighbour = gene_of(result, "G1")
+        assert not neighbour.flags and (neighbour.role, neighbour.level) == ("regulation", "E3")
+
+    def test_the_neighbour_may_follow(self):
+        rows = [*mhr_only("G1"), *zn2cys6_gene("G2")]
+        gene = gene_of(run(rows, ["G1", "G2"], strands={"G1": -1, "G2": -1}), "G1")
+        assert "possible_split_tf" in gene.flag_names
+        assert "the following gene G2" in next(f for f in gene.flags if f.flag == "possible_split_tf").reason
+
+    @pytest.mark.parametrize(
+        "strands",
+        [{"G1": 1, "G2": -1}, {"G1": -1, "G2": 1}, {"G1": 1}, {"G2": 1}, {}, {"G1": 0, "G2": 0}],
+        ids=["opposite", "opposite-2", "neighbour-unrecorded", "gene-unrecorded", "none-recorded", "both-zero"],
+    )
+    def test_another_strand_or_an_unrecorded_one_is_never_the_same_strand(self, strands):
+        rows = [*zn2cys6_gene("G1"), *mhr_only("G2")]
+        assert gene_of(run(rows, ["G1", "G2"], strands=strands), "G2").flag_names == {"tf_without_dbd_check_gene_model"}
+
+    def test_only_the_adjacent_gene_counts(self):
+        rows = [*zn2cys6_gene("G1"), pfam("PF00067", "G3"), *mhr_only("G2")]
+        gene = gene_of(run(rows, ["G1", "G3", "G2"], strands={"G1": 1, "G3": 1, "G2": 1}), "G2")
+        assert gene.flag_names == {"tf_without_dbd_check_gene_model"}
+
+    def test_a_neighbour_with_a_fungal_specific_domain_or_without_a_zn2cys6_domain_is_no_split(self):
+        strands = {"G1": 1, "G2": 1}
+        with_mhr = [*zn2cys6_gene("G1", with_mhr=True), *mhr_only("G2")]
+        assert gene_of(run(with_mhr, ["G1", "G2"], strands=strands), "G2").flag_names == {"tf_without_dbd_check_gene_model"}
+        bzip = [*tf_call("G1", families=("IPR004827",), zn2cys6_only=False), *mhr_only("G2")]
+        assert gene_of(run(bzip, ["G1", "G2"], strands=strands), "G2").flag_names == {"tf_without_dbd_check_gene_model"}
+        enzyme = [pfam("PF00067", "G1"), *mhr_only("G2")]
+        assert gene_of(run(enzyme, ["G1", "G2"], strands=strands), "G2").flag_names == {"tf_without_dbd_check_gene_model"}
+
+    def test_a_gene_with_a_dna_binding_domain_is_never_a_possible_split(self):
+        rows = [*zn2cys6_gene("G1"), *zn2cys6_gene("G2", with_mhr=True)]
+        assert not gene_of(run(rows, ["G1", "G2"], strands={"G1": 1, "G2": 1}), "G2").flags
+
+    def test_adjacency_is_within_a_bgc(self):
+        rows = [*zn2cys6_gene("G1"), *mhr_only("G2")]
+        apart = run(rows, ["G1", "G2"], bgcs={"BGC_A": ["G1"], "BGC_B": ["G2"]}, strands={"G1": 1, "G2": 1})
+        assert gene_of(apart, "G2").flag_names == {"tf_without_dbd_check_gene_model"}
+        shared = run(rows, ["G1", "G2"], bgcs={"BGC_A": ["G1", "G2"], "BGC_B": ["G2"]}, strands={"G1": 1, "G2": 1})
+        assert "possible_split_tf" in gene_of(shared, "G2").flag_names
+
+    # -- dbd_motif_noncanonical
+
+    def _odd_zn2cys6(self, canonical: bool = False, only: bool = True) -> list[AnnotationEvidence]:
+        return [*tf_call(zn2cys6_only=only), zn2cys6_subtype(canonical=canonical)]
+
+    def test_a_noncanonical_zn2cys6_only_call_whose_domain_is_not_competent_is_flagged(self):
+        for status in ("degraded", "truncated_model", "not_assessed"):
+            rows = [*self._odd_zn2cys6(), pfam("PF00172"), integrity("PF00172", status)]
+            gene = gene_of(run(rows))
+            assert (gene.role, gene.level, gene.protein_class) == ("regulation", "E3", "transcription_factor"), status
+            (flag,) = gene.flags
+            assert flag.flag == "dbd_motif_noncanonical" and f"integrity of the domain (PF00172) is {status}" in flag.reason, status
+            assert ZN2CYS6_PATTERN in flag.reason
+            assert integrity("PF00172", status).evidence_id in flag.evidence_ids
+
+    def test_a_competent_domain_canonical_spacing_or_another_dna_binding_domain_is_not_flagged(self):
+        assert not gene_of(run([*self._odd_zn2cys6(), pfam("PF00172"), integrity("PF00172", "competent")])).flags
+        assert not gene_of(run([*self._odd_zn2cys6(canonical=True), pfam("PF00172"), integrity("PF00172", "degraded")])).flags
+        assert not gene_of(run([*self._odd_zn2cys6(only=False), pfam("PF00172"), integrity("PF00172", "degraded")])).flags
+
+    def test_a_domain_the_integrity_annotator_never_assessed_counts_as_not_competent(self):
+        """Af293: AFUA_6G03430's Zn2Cys6 domain is matched by CDD and PROSITE only, so PF00172 has no integrity row."""
+        gene = gene_of(run(self._odd_zn2cys6()))
+        (flag,) = gene.flags
+        assert flag.flag == "dbd_motif_noncanonical"
+        assert "not recorded: catalytic_integrity assessed no PF00172 domain of this protein" in flag.reason
+        # ... and without catalytic_integrity in the run, the reason says that instead
+        without = [r for r in ALL_DONE if r.annotator != "catalytic_integrity"]
+        (flag,) = gene_of(run(self._odd_zn2cys6(), tool_runs=without)).flags
+        assert "not recorded: catalytic_integrity did not run" in flag.reason
+
+    def test_a_report_without_the_basis_qualifiers_is_not_flagged(self):
+        rows = [*tf_call(basis=None, zn2cys6_only=None), zn2cys6_subtype(canonical=False)]
+        assert not gene_of(run(rows)).flags
+
+    def test_both_review_flags_on_one_gene_cannot_both_hold(self):
+        """A call that rests on the MHR alone has no Zn2Cys6 as its only DNA-binding domain: the two flags exclude each other."""
+        rows = [*mhr_only(), zn2cys6_subtype(canonical=False)]
+        assert gene_of(run(rows)).flag_names == {"tf_without_dbd_check_gene_model"}
+
+    def test_the_flags_are_data_and_in_the_vocabulary(self):
+        res = rc.load_resources()
+        review = res.policy("P12")["review"]
+        flags = vocabulary().flags
+        assert [review["without_dbd_flag"], review["split_flag"], review["zn2cys6_flag"]] == [
+            "tf_without_dbd_check_gene_model",
+            "possible_split_tf",
+            "dbd_motif_noncanonical",
+        ]
+        assert all(flags[name] == "P12" for name in (review["without_dbd_flag"], review["split_flag"], review["zn2cys6_flag"]))
+        assert flags["possible_fused_gene_model"] == "§6.1"
+        assert list(res.policies["flags"]) == list(flags)
+
+    @pytest.mark.parametrize(
+        ("old", "new", "message"),
+        [
+            ("      without_dbd_flag: tf_without_dbd_check_gene_model\n", "      without_dbd_flag: no_such_flag\n", "without_dbd_flag is no flag"),
+            ("      split_flag: possible_split_tf\n", "      split_flag: no_such_flag\n", "split_flag is no flag"),
+            ("      subtype_feature_type: tf_subtype\n", "      subtype_feature_type: no_such_type\n", "subtype_feature_type is no feature type"),
+            ("      zn2cys6_integrity_pfam: PF00172\n", "      zn2cys6_integrity_pfam: ''\n", "zn2cys6_integrity_pfam is a non-empty string"),
+        ],
+    )
+    def test_a_review_entry_that_names_nothing_is_refused(self, old, new, message):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count(old) == 1
+        with pytest.raises(rc.ReconciliationResourceError, match=message):
+            resources_with(policies=text.replace(old, new))
+
+
+class TestPossibleFusedGeneModels:
+    """T484 (decision 58 U7, comparison row B21): two enzyme or transport classes on domains that do not overlap are a possible
+    merged gene model. The flag changes no role, level or class; the cited natural fusions are not flagged."""
+
+    def test_a_p450_with_an_mfs_domain_on_another_span_is_flagged_and_stays_a_p450(self):
+        """The shape of REDUTMP_060920: MFS_1 + p450 in one gene model."""
+        rows = [pfam("PF00067", start=20, end=520), pfam("PF07690", start=560, end=900)]
+        gene = gene_of(run(rows))
+        assert (gene.protein_class, gene.role, gene.level) == ("cytochrome_p450", "tailoring", "E3")
+        (flag,) = gene.flags
+        assert flag.flag == "possible_fused_gene_model"
+        assert "cytochrome P450 (PF00067 20-520) and major facilitator superfamily transporter (PF07690 560-900)" in flag.reason
+        assert flag.evidence_ids == sorted(row.evidence_id for row in rows)
+        assert "Flags: possible_fused_gene_model." in gene.summary and "Other classes in its evidence: major facilitator" in gene.summary
+        # the same protein without the second domain differs by the flag only
+        alone = gene_of(run(rows[:1]))
+        assert (alone.protein_class, alone.role, alone.level) == (gene.protein_class, gene.role, gene.level) and not alone.flags
+
+    def test_a_p450_with_a_flavin_oxidase_domain_is_flagged(self):
+        """The shape of REDUTMP_044840: FAD_binding_4 + p450."""
+        gene = gene_of(run([pfam("PF00067", start=20, end=450), pfam("PF01565", start=470, end=640)]))
+        assert gene.protein_class == "cytochrome_p450" and gene.flag_names == {"possible_fused_gene_model"}
+
+    def test_domains_that_overlap_are_one_region_and_not_flagged(self):
+        assert not gene_of(run([pfam("PF00067", start=20, end=520), pfam("PF07690", start=500, end=900)])).flags
+        # sharing no residue is enough: an end next to a start
+        assert gene_of(run([pfam("PF00067", start=20, end=520), pfam("PF07690", start=521, end=900)])).flag_names == {"possible_fused_gene_model"}
+
+    def test_a_class_of_one_span_is_not_a_fusion(self):
+        assert not gene_of(run([pfam("PF00067", start=20, end=520), pfam("PF00067", start=700, end=900)])).flags
+
+    def test_the_p450_reductase_fusion_is_a_cited_natural_fusion(self):
+        """REDUTMP_053340: FAD_binding_1 + Flavodoxin_1 + NAD_binding_1 beside the p450, which p450 flags as cyp_fusion."""
+        rows = [
+            pfam("PF00067", start=20, end=480),
+            pfam("PF00258", start=520, end=650),
+            pfam("PF00667", start=670, end=860),
+            pfam("PF00175", start=880, end=1000),
+            ev("p450", "cyp_fusion", "PF00067-PF00258-PF00667-PF00175", heuristic=True),
+        ]
+        assert not gene_of(run(rows)).flags
+
+    def test_the_partner_domains_are_left_out_even_where_the_class_map_names_them(self):
+        """The p450-peroxidase fusion (PpoA): PF03098 excluded by the policy, though a class map that named it would give a class."""
+        class_map = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        old = "pfam: [PF07690, PF00083]"
+        assert class_map.count(old) == 1
+        naming_it = resources_with(class_map=class_map.replace(old, "pfam: [PF07690, PF00083, PF03098]"))
+        rows = [pfam("PF00067", start=20, end=480), pfam("PF03098", start=520, end=900)]
+        assert not gene_of(run(rows, res=naming_it)).flags
+        # without the exclusion that same class map flags it: the exclusion is what keeps the cited fusion out
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert policies.count("cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]") == 1
+        without = resources_with(
+            policies=policies.replace("cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]", "cited_partner_pfams: [PF00258, PF00667, PF00175]"),
+            class_map=class_map.replace(old, "pfam: [PF07690, PF00083, PF03098]"),
+        )
+        assert gene_of(run(rows, res=without)).flag_names == {"possible_fused_gene_model"}
+
+    def test_a_pks_or_nrps_module_is_not_a_fusion(self):
+        """A PKS carries methyltransferase and reductase domains of its own (Af293 AFUA_2G01290, AFUA_3G14700)."""
+        rows = [
+            pfam("PF00109", start=10, end=300),
+            pfam("PF08242", start=1493, end=1603),
+            pfam("PF08240", start=1912, end=1975),
+        ]
+        gene = gene_of(run(rows))
+        assert gene.protein_class == "polyketide_synthase" and not gene.flags
+        # the same two tailoring classes without the PKS domain are flagged: the scaffold class is what exempts it
+        assert gene_of(run(rows[1:])).flag_names == {"possible_fused_gene_model"}
+
+    def test_a_transporter_and_an_enzyme_class_is_flagged(self):
+        gene = gene_of(run([pfam("PF07690", start=10, end=400), pfam("PF00743", start=450, end=700)]))
+        assert gene.flag_names == {"possible_fused_gene_model"}
+
+    def test_only_interproscan_domain_rows_with_a_position_give_a_span(self):
+        antismash = ev("antismash_harvest", "antismash_pfam", "PF07690", q_start=560, q_end=900)
+        assert not gene_of(run([pfam("PF00067", start=20, end=520), antismash])).flags
+        assert not gene_of(run([pfam("PF00067", start=20, end=520), tc("2.A.1", tc_class="2")])).flags
+
+    def test_a_class_without_an_enzyme_or_transport_role_is_not_a_part(self):
+        # a transcription factor beside a P450 is no fusion of the flag's kind (regulation is not an enzyme or transport role)
+        assert not gene_of(run([pfam("PF00067", start=20, end=520), *tf_call(basis="dbd", families=("IPR001138",))])).flags
+
+    def test_the_section_is_data(self):
+        res = rc.load_resources()
+        section = res.policies["fused_gene_models"]
+        assert section["flag"] == "possible_fused_gene_model" and "scaffold_biosynthesis" in section["exempt_roles"]
+        assert not set(section["roles"]) & set(section["exempt_roles"])
+        assert {"PF00258", "PF00667", "PF00175"} == set(rc_p450_partners()) <= set(section["cited_partner_pfams"])
+
+    @pytest.mark.parametrize(
+        ("old", "new", "message"),
+        [
+            ("  exempt_roles: [scaffold_biosynthesis, starship_machinery, te_derived]\n", "  exempt_roles: [starship_machinery]\n", "hold scaffold_biosynthesis"),
+            ("  roles: [tailoring, precursor_biosynthesis, activation_processing, other_enzymatic, transport]\n", "  roles: [tailoring, scaffold_biosynthesis]\n", "share none"),
+            ("  flag: possible_fused_gene_model\n", "  flag: no_such_flag\n", "flag is no flag"),
+            ("  cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]\n", "  cited_partner_pfams: [IPR000001]\n", "lists Pfam accessions"),
+        ],
+    )
+    def test_a_section_that_breaks_its_rules_is_refused(self, old, new, message):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count(old) == 1
+        with pytest.raises(rc.ReconciliationResourceError, match=message):
+            resources_with(policies=text.replace(old, new))
+
+
+class TestT484Mutants:
+    """Each mutant of reconcile.py changes at least one decision of the review flags above (the package's module is untouched)."""
+
+    MUTANTS = {
+        "any strand is the same strand": ("neighbour.strand != gene.strand", "False"),
+        "a gene of an unrecorded strand may be split": ("    if gene.strand not in (1, -1):\n        return None\n    candidate", "    candidate"),
+        "an MHR neighbour is a split": ('if subtype is None or subtype.qualifiers.get(review["fungal_specific_qualifier"]):', "if subtype is None:"),
+        "the neighbour need not be adjacent": ('((-1, "preceding"), (1, "following"))', '((-2, "preceding"), (2, "following"))'),
+        "an unassessed domain is competent": ('and status != "competent":', 'and status not in (None, "competent"):'),
+        "a canonical spacing is flagged": ('spacing.get(review["canonical_key"]) is False', 'spacing.get(review["canonical_key"]) is not None'),
+        "a Zn2Cys6 beside another DBD is flagged": ('if candidate.qualifiers.get(review["zn2cys6_only_qualifier"]) is True:', "if True:"),
+        "every basis is flagged": ('if candidate.qualifiers.get(review["basis_qualifier"]) == review["non_dbd_basis"]:', "if True:"),
+        "a PKS is assessed": ('if any(match.klass.role in set(section["exempt_roles"]) for match in matches):', "if False:"),
+        "overlapping spans are two": ("min(a.q_end or 0, b.q_end or 0) - max(a.q_start or 0, b.q_start or 0) + 1 > 0", "False"),
+        "a cited partner domain is a span": ('and not (row.qualifiers.get("member") == "Pfam" and row.feature_id in partners)', ""),
+    }
+
+    @staticmethod
+    def observations(module=None) -> list[object]:
+        pair = [*zn2cys6_gene("G1"), *mhr_only("G2")]
+        odd = [*tf_call(zn2cys6_only=True), zn2cys6_subtype(canonical=False)]
+        peroxidase = [pfam("PF00067", start=20, end=480), pfam("PF03098", start=520, end=900)]
+        class_map = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace("pfam: [PF07690, PF00083]", "pfam: [PF07690, PF00083, PF03098]")
+        genes = ["G1", "G2"]
+        return [
+            gene_of(run(pair, genes, strands={"G1": 1, "G2": 1}, module=module), "G2").flag_names,
+            gene_of(run(pair, genes, strands={"G1": 1, "G2": -1}, module=module), "G2").flag_names,
+            gene_of(run(pair, genes, strands={"G1": 1}, module=module), "G2").flag_names,
+            gene_of(run(pair, genes, strands={}, module=module), "G2").flag_names,
+            gene_of(run([*zn2cys6_gene("G1", with_mhr=True), *mhr_only("G2")], genes, strands={"G1": 1, "G2": 1}, module=module), "G2").flag_names,
+            gene_of(run([*pair, pfam("PF00067", "G3")], ["G1", "G3", "G2"], strands={"G1": 1, "G3": 1, "G2": 1}, module=module), "G2").flag_names,
+            gene_of(run([*odd, pfam("PF00172"), integrity("PF00172", "competent")], module=module)).flag_names,
+            gene_of(run(odd, module=module)).flag_names,
+            gene_of(run([*tf_call(zn2cys6_only=False), zn2cys6_subtype(canonical=False)], module=module)).flag_names,
+            gene_of(run([*tf_call(zn2cys6_only=True), zn2cys6_subtype(canonical=True)], module=module)).flag_names,
+            gene_of(run(tf_call(basis="dbd"), module=module)).flag_names,
+            gene_of(run([pfam("PF00109", start=10, end=300), pfam("PF08242", start=400, end=500), pfam("PF08240", start=600, end=700)], module=module)).flag_names,
+            gene_of(run([pfam("PF00067", start=20, end=520), pfam("PF07690", start=500, end=900)], module=module)).flag_names,
+            gene_of(run(peroxidase, res=resources_with(class_map=class_map), module=module)).flag_names,
+        ]
+
+    def test_the_unmutated_module_gives_the_expected_observations(self):
+        none = frozenset()
+        assert self.observations() == [
+            {"tf_without_dbd_check_gene_model", "possible_split_tf"},
+            {"tf_without_dbd_check_gene_model"},
+            {"tf_without_dbd_check_gene_model"},
+            {"tf_without_dbd_check_gene_model"},
+            {"tf_without_dbd_check_gene_model"},
+            {"tf_without_dbd_check_gene_model"},
+            none,
+            {"dbd_motif_noncanonical"},
+            none,
+            none,
+            none,
+            none,
+            none,
+            none,
+        ]
+
+    @pytest.mark.parametrize("mutant", sorted(MUTANTS))
+    def test_each_mutant_is_caught(self, mutant, monkeypatch):
+        module = mutant_reconcile(monkeypatch, *self.MUTANTS[mutant])
+        assert self.observations(module) != self.observations(), f"the mutant {mutant!r} changed no decision"
+
+
+def rc_p450_partners() -> tuple[str, ...]:
+    """The reductase partner domains p450 flags a ``cyp_fusion`` for: the policy must exclude the same ones."""
+    from funsuite_bgc_np.bgc_annotate.p450 import REDUCTASE_PARTNERS
+
+    return tuple(REDUCTASE_PARTNERS)
 
 
 class TestP13Membership:

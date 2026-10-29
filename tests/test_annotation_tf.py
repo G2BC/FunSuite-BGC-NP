@@ -344,6 +344,7 @@ class TestTheList:
         assert TOOL_DEFAULTS["bgc_annotate"] == {
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
+            "tf_superfamily_only_counts_as_dbd": True,  # T484
             "integrity_min_model_coverage": 0.70,  # T277
             "ref_hit_e1_min_identity": 0.50,  # T270
             "ref_hit_e1_min_coverage": 0.80,
@@ -558,6 +559,163 @@ class TestTheRows:
         subtype = next(r for r in tf.rule_rows(hits, sequence, entries, tf_families(entries)) if r["feature_type"] == "tf_subtype")
         assert subtype["feature_id"] == "Zn2Cys6:C-terminal:no_fungal_specific_domain"
         assert subtype["qualifiers"]["cysteine_spacing"]["motifs"] == [{"motif": motif, "start": 401, "end": 427}]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# T484 (annotation pack of 2026-10-28, decision 58 U7; comparison rows B23, B24, B27): what a TF call rests on
+
+
+def _hits_for(*accessions: str, length: int = 400, te: bool = False) -> tf._ProteinHits:
+    """The matches of a synthetic protein: each accession of the list at its own span (Pfam signatures for Pfam entries, the
+    entry itself for an InterPro one), the list's positions as ``read_run`` would give them."""
+    entries = list(load_tf_list())
+    hits = tf._ProteinHits(length=length)
+    for i, accession in enumerate(accessions):
+        position = next(n for n, entry in enumerate(entries) if entry.accession == accession)
+        library = "Pfam" if accession.startswith("PF") else "CDD"
+        hits.entries[position] = [tf._Location(library, accession, accession if accession.startswith("IPR") else None, 10 + 60 * i, 60 + 60 * i, None)]
+    if te:
+        hits.te.append(tf._Location("Pfam", "PF03221", None, 300, 380, None))
+    return hits
+
+
+def _candidate(*accessions: str, switch: bool | None = None, **kwargs: Any) -> dict[str, Any]:
+    entries = list(load_tf_list())
+    rows = tf.rule_rows(_hits_for(*accessions, **kwargs), "A" * 400, entries, tf_families(entries), switch)
+    (candidate,) = [row for row in rows if row["feature_type"] == "tf_candidate"]
+    return candidate
+
+
+class TestWhatATfCallRestsOn:
+    def test_the_list_knows_the_type_of_each_interpro_entry(self):
+        entries = {entry.accession: entry for entry in load_tf_list()}
+        superfamilies = sorted(
+            entry.accession for entry in entries.values() if entry.tf_role == "dbd" and entry.entry_type == tf.HOMOLOGOUS_SUPERFAMILY
+        )
+        assert superfamilies == ["IPR008917", "IPR008967", "IPR010919", "IPR016032", "IPR025659"]
+        assert entries["IPR001138"].entry_type == "Domain" and entries["PF00172"].entry_type == "Domain"
+        assert tf.TF_SPECIFIC_NON_DBD in entries["PF04082"].flags and tf.TF_SPECIFIC_NON_DBD in entries["PF11951"].flags
+        assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == ["PF04082", "PF11951"]
+
+    @pytest.mark.parametrize("fungal_specific", ["PF04082", "PF11951"])
+    def test_a_fungal_specific_tf_domain_alone_is_a_tf_call_without_a_dna_binding_domain(self, fungal_specific):
+        candidate = _candidate(fungal_specific)
+        # the call is what it was: tf at E3 (decision 58 U7: D3 not done)
+        assert candidate["feature_id"] == "tf" and candidate["level_hint"] == "E3"
+        assert candidate["qualifiers"]["tf_basis"] == "tf_specific_non_dbd" and candidate["qualifiers"]["dbd_detected"] is False
+        assert candidate["qualifiers"]["dbd_families"] == [fungal_specific] and "zn2cys6_only_dbd" not in candidate["qualifiers"]
+
+    def test_both_fungal_specific_domains_together_are_still_without_a_dna_binding_domain(self):
+        candidate = _candidate("PF04082", "PF11951")
+        assert candidate["qualifiers"]["tf_basis"] == "tf_specific_non_dbd" and candidate["qualifiers"]["dbd_detected"] is False
+
+    def test_a_dna_binding_domain_beside_the_fungal_specific_domain_is_a_dbd_basis(self):
+        candidate = _candidate("IPR001138", "PF04082")
+        assert candidate["qualifiers"]["tf_basis"] == "dbd" and candidate["qualifiers"]["dbd_detected"] is True
+        assert candidate["qualifiers"]["zn2cys6_only_dbd"] is True  # the MHR is not a DNA-binding domain: Zn2Cys6 is the only one
+
+    def test_zn2cys6_only_dbd_is_false_beside_another_dna_binding_family(self):
+        assert _candidate("IPR001138")["qualifiers"]["zn2cys6_only_dbd"] is True
+        assert _candidate("PF00172")["qualifiers"]["zn2cys6_only_dbd"] is True
+        assert _candidate("IPR001138", "IPR004827")["qualifiers"]["zn2cys6_only_dbd"] is False  # a bZIP beside it
+        assert _candidate("IPR004827")["qualifiers"]["zn2cys6_only_dbd"] is False
+
+    def test_the_other_classes_say_so_and_have_no_dna_binding_domain(self):
+        coregulator = _candidate("PF00176")
+        assert coregulator["feature_id"] == "tf_coregulator"
+        assert (coregulator["qualifiers"]["tf_basis"], coregulator["qualifiers"]["dbd_detected"]) == ("coregulator", False)
+        conditional = _candidate("PF12874")
+        assert conditional["feature_id"] == "conditional_only"
+        assert (conditional["qualifiers"]["tf_basis"], conditional["qualifiers"]["dbd_detected"]) == ("conditional", False)
+
+    def test_a_discounted_dbd_is_no_detected_dbd(self):
+        candidate = _candidate("IPR007889", te=True)  # a te_confusable Psq domain beside a transposon domain
+        assert candidate["feature_id"] == "conditional_only"
+        assert (candidate["qualifiers"]["tf_basis"], candidate["qualifiers"]["dbd_detected"]) == ("conditional", False)
+
+    def test_the_candidate_class_and_level_still_follow_the_roles_of_the_list(self):
+        """The basis is evidence about the call: the class and level are the roles' (E3 for tf, E4 for the others)."""
+        for accessions in (("PF04082",), ("IPR001138", "PF04082"), ("PF00176",), ("PF12874",), ("IPR008967",), ("IPR004827",)):
+            candidate = _candidate(*accessions)
+            assert candidate["feature_id"] in ("tf", "tf_coregulator", "conditional_only")
+            assert candidate["level_hint"] == ("E3" if candidate["feature_id"] == "tf" else "E4")
+
+    def test_the_real_fixture_proteins(self, annotated):
+        sample, _ = annotated
+        (mhr_only,) = _rows(sample, "AFUA_6G00400", "tf_candidate")  # PF11951 alone
+        assert mhr_only["feature_id"] == "tf" and mhr_only["qualifiers"]["tf_basis"] == "tf_specific_non_dbd"
+        assert mhr_only["qualifiers"]["dbd_detected"] is False
+        (zn2cys6,) = _rows(sample, "AFUA_6G09630", "tf_candidate")  # GliZ
+        assert zn2cys6["qualifiers"]["tf_basis"] == "dbd" and zn2cys6["qualifiers"]["zn2cys6_only_dbd"] is True
+        (with_mhr,) = _rows(sample, "AFUA_6G07230", "tf_candidate")
+        assert with_mhr["qualifiers"]["tf_basis"] == "dbd" and with_mhr["qualifiers"]["zn2cys6_only_dbd"] is True
+        (bzip,) = _rows(sample, "AFUA_6G12150", "tf_candidate")
+        assert bzip["qualifiers"]["tf_basis"] == "dbd" and bzip["qualifiers"]["zn2cys6_only_dbd"] is False
+        # the Zn2Cys6 protein whose six cysteines are not at the canonical spacing is a Zn2Cys6-only call all the same
+        (odd,) = _rows(sample, "AFUA_6G03430", "tf_candidate")
+        assert odd["qualifiers"]["zn2cys6_only_dbd"] is True
+        (conditional,) = _rows(sample, "AFUA_6G08450", "tf_candidate")
+        assert conditional["qualifiers"]["tf_basis"] == "conditional"
+
+    def test_the_summary_lists_the_genes_of_each_basis_and_the_switch(self, annotated):
+        _, report = annotated
+        summary = _summary(report)
+        assert summary["superfamily_only_counts_as_dbd"] is True
+        assert summary["tf_basis"]["tf_specific_non_dbd"] == ["AFUA_6G00400"]
+        assert sum(len(genes) for genes in summary["tf_basis"].values()) == summary["candidates"]["tf"]
+
+
+class TestTheSuperfamilySwitch:
+    """B24: a DNA-binding family whose list entries are all homologous superfamilies counts alone (the switch is True, today's
+    behaviour, decision 42) or only beside another DNA-binding family (False). The PI decides, so the default stays True."""
+
+    def test_the_default_is_todays_behaviour(self):
+        assert TOOL_DEFAULTS["bgc_annotate"]["tf_superfamily_only_counts_as_dbd"] is True
+        assert tf.superfamily_counts_as_dbd() is True
+
+    @pytest.mark.parametrize("superfamily", ["IPR008967", "IPR025659", "IPR008917", "IPR010919", "IPR016032"])
+    def test_with_the_switch_on_a_superfamily_alone_is_a_tf_call(self, superfamily):
+        candidate = _candidate(superfamily, switch=True)
+        assert candidate["feature_id"] == "tf" and candidate["level_hint"] == "E3"
+        assert candidate["qualifiers"]["tf_basis"] == "homologous_superfamily" and candidate["qualifiers"]["dbd_detected"] is True
+        assert candidate["qualifiers"]["homologous_superfamily_families"] == [superfamily]
+        assert "held_back_dbd_families" not in candidate["qualifiers"]
+
+    @pytest.mark.parametrize("superfamily", ["IPR008967", "IPR025659"])
+    def test_with_the_switch_off_a_superfamily_alone_is_held_back_to_a_conditional_family(self, superfamily):
+        entries = list(load_tf_list())
+        rows = tf.rule_rows(_hits_for(superfamily), "A" * 400, entries, tf_families(entries), False)
+        candidate = next(r for r in rows if r["feature_type"] == "tf_candidate")
+        assert candidate["feature_id"] == "conditional_only" and candidate["level_hint"] == "E4"
+        assert candidate["qualifiers"]["held_back_dbd_families"] == [superfamily]
+        assert candidate["qualifiers"]["conditional_families"] == [superfamily] and candidate["qualifiers"]["dbd_families"] == []
+        assert (candidate["qualifiers"]["tf_basis"], candidate["qualifiers"]["dbd_detected"]) == ("conditional", False)
+        family = next(r for r in rows if r["feature_type"] == "tf_dbd_family")
+        assert family["level_hint"] == "E4" and family["qualifiers"]["held_back"] == tf.SUPERFAMILY_HELD_BACK
+        assert family["qualifiers"]["homologous_superfamily_only"] is True
+
+    def test_with_the_switch_off_it_counts_beside_another_dna_binding_family(self):
+        candidate = _candidate("IPR008967", "IPR001138", switch=False)
+        assert candidate["feature_id"] == "tf" and candidate["qualifiers"]["dbd_families"] == ["IPR001138", "IPR008967"]
+        assert "held_back_dbd_families" not in candidate["qualifiers"]
+        # two superfamilies are each beside another DNA-binding family
+        assert _candidate("IPR008967", "IPR025659", switch=False)["feature_id"] == "tf"
+
+    def test_with_the_switch_off_only_a_superfamily_only_family_is_held_back(self):
+        # the Zn2Cys6 domain and the fungal-specific domains are domains, not superfamilies: they count alone, switch off too
+        assert _candidate("IPR001138", switch=False)["feature_id"] == "tf"
+        assert _candidate("PF04082", switch=False)["feature_id"] == "tf"
+        # the list gives a fungal-specific domain the role dbd, so it is "another DNA-binding family" of a superfamily; the basis
+        # then says what the DNA-binding evidence is (the superfamily), not the MHR
+        beside_mhr = _candidate("IPR008967", "PF04082", switch=False)
+        assert beside_mhr["feature_id"] == "tf" and beside_mhr["qualifiers"]["tf_basis"] == "homologous_superfamily"
+
+    def test_the_switch_is_part_of_the_cache_key(self, tmp_path, fixture_search, monkeypatch):
+        sample = _tree(tmp_path)
+        first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "tf_superfamily_only_counts_as_dbd", False)
+        second = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        assert first != second
 
 
 # --------------------------------------------------------------------------------------------------------------------

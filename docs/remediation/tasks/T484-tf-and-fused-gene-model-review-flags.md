@@ -1,6 +1,6 @@
 # T484 · Transcription-factor and fused-gene-model review flags (no level change)
 
-**Status:** todo
+**Status:** done (branch t484-tf-fused-gene-model-review-flags, this commit; the four review flags built and tested; Af293 A/B on the cached tree: 0 of 1,066 genes changed role, level, class or any field but the flags; the web gates and the browser render are in the Outcome; the switch of B24 left at True for the PI)
 
 **Feature:** BGC Annotate · `transcription_factors` (T276), reconciliation flags · annotation pack 2026-10-28, lane Families, position 1
 
@@ -72,3 +72,61 @@ python -m pytest tests/test_transcription_factors.py tests/test_annotation_recon
 - The Outcome counts each new flag on Af293.
 
 Commit: `feat(bgc-annotate): TF and fused-gene-model review flags (T484)`
+
+## Outcome
+
+Built on `round14-tip` (`8352b730`). Policies 1.21.0, vocabulary 1.14.0 (both renumbered by the orchestrator at merge).
+
+**What changed**
+
+- `tf.py`: the `tf_candidate` row says what its call rests on (`tf_basis`: `dbd`, `homologous_superfamily`, `tf_specific_non_dbd`,
+  `coregulator`, `conditional`; `dbd_detected`; `zn2cys6_only_dbd`) and the list's `entry_type` is read. B24's switch
+  `tf_superfamily_only_counts_as_dbd` (`TOOL_DEFAULTS["bgc_annotate"]`, **True**, today's behaviour; not decided here): with False a
+  family of homologous superfamilies only counts beside another DNA-binding family, else it is held back to a conditional family
+  (E4, `held_back`). `TF_VERSION` 2; the switch is in the cache key and the summary.
+- `reconcile.py` and the policies: P12's `review` data and three flags (`tf_without_dbd_check_gene_model`, `possible_split_tf`,
+  `dbd_motif_noncanonical`), and the `fused_gene_models` section with `possible_fused_gene_model` (classes of an enzyme or transport
+  role on non-overlapping InterProScan domain spans; scaffold, captain and TE classes exempt; the domains of the cited natural
+  fusions P450-reductase PF00258/PF00667/PF00175, PMID:8830036, and P450-peroxidase PF03098, PMID:19286665, are no span).
+  `GeneInput.strand` (from `runner.load_scope`) feeds `possible_split_tf`; an unrecorded strand is never the same strand.
+- Contract: `models.py` `AnnotationFlagName`, `annotation_vocab.yaml`, `types/bgc.ts`, `annotationRecord.ts`, the dictionary
+  (flags, J2, thresholds, vocabulary line) and the spec (§4.5, §6.1, P12, §15 item 12, §23 item 15). Old reports load: a row without
+  the new qualifiers sets no TF review flag.
+
+**Af293 A/B** (`GCF_000002655.1`, 1,066 genes, 53 BGCs; the T485 final tree cloned twice, base = `round14-tip` code, branch = this
+code; only `transcription_factors` was allowed to run its DIAMOND search, every other annotator read its cache; 51 s and 38 s,
+peak 1.6 and 2.0 GB):
+
+| new flag | genes |
+|---|---|
+| `tf_without_dbd_check_gene_model` | 10 (AFUA_1G17240, 2G17895, 3G03515, 3G14600, 3G14750, 4G14680, 4G14712, 5G01662, 6G00400, 6G12020) |
+| `possible_split_tf` | 0 (no MHR-only gene has a Zn2Cys6 neighbour) |
+| `dbd_motif_noncanonical` | 3 (AFUA_4G14660, 5G00290, 6G03430; PF00172 has no integrity row for any of them) |
+| `possible_fused_gene_model` | 1 (AFUA_8G00440 = PsoF, UniProt Q4WAZ0, a characterized dual-functional monooxygenase/methyltransferase) |
+
+0 of 1,066 genes differ in role, level, class, subclass, integrity, EC, localization or conflicts; the pre-existing flags are
+identical; by role, level and class are equal; 14 summaries differ, all on a gene with a new flag and all by the `Flags:` sentence
+alone; the `evidence_ids` of those 14 genes grow by the rows the flags cite. Without the PKS/NRPS exemption the fused flag had 3
+genes: the methyltransferase and reductase domains of the modules of AFUA_2G01290 and AFUA_3G14700. The switch at False on the
+same tree changes no gene (no BGC gene matches a DNA-binding homologous-superfamily family).
+
+**Verified**
+
+- `python -m pytest -m "not integration" -q`: 7,406 passed, 0 failed (the full run was before the last wording edit of one flag reason;
+  the 735 tests of the four affected files were run again after it: all pass). `ruff check src workflow tests`: 0 findings.
+  New tests: `TestWhatATfCallRestsOn`, `TestTheSuperfamilySwitch` (tf), `TestP12ReviewFlags`, `TestPossibleFusedGeneModels` and
+  `TestT484Mutants` (11 mutants of the new logic, each changes an observation) in `tests/test_annotation_reconcile.py`.
+- `npm --prefix web test`: 1,864 pass, 0 fail, 18 skipped; `npm --prefix web run build`: built.
+- Headless Chrome on the served Af293 branch tree (`funsuite view`, the BGC page's BGC Annotate tab, the gene table and the
+  evidence drawer): `tf_without_dbd_check_gene_model` on AFUA_1G17240 (light, 1280 px), `possible_fused_gene_model` on AFUA_8G00440
+  (dark, 1280 px) and `dbd_motif_noncanonical` on AFUA_6G03430 (dark, 390 px) are listed in the flags column and in the drawer with
+  their reasons and their rule ("set by P12: Transcription factors (fixed)", "set by §6.1"); no sideways scroll
+  (`scrollWidth` equals `clientWidth` at 1,274 and 390 px) and no console error.
+
+**Stayed open**
+
+- The fused flag cannot tell a natural bifunctional enzyme (PsoF) from a merged gene model; letting an E1 characterized reference
+  that covers both domains lift the flag is a follow-up, not done.
+- "Non-overlapping" is strict (one shared residue overlaps); a tolerance for boundary overlaps of neighbouring domains is T282's to
+  calibrate and was not measured.
+- The *R. edulis* architectures are tested as synthetic proteins; no *R. edulis* data was used (decision 58 U7: D6 not done).

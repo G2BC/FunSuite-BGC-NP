@@ -93,7 +93,11 @@ export type AnnotationFlagName =
   | 'core_ml_only'
   | 'core_disagreement'
   | 'membership_support_weak'
-  | 'tm_unchecked';
+  | 'tm_unchecked'
+  | 'tf_without_dbd_check_gene_model'
+  | 'possible_split_tf'
+  | 'dbd_motif_noncanonical'
+  | 'possible_fused_gene_model';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),

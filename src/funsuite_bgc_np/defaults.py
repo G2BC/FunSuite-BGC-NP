@@ -125,6 +125,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "bgc_annotate": {
         "tf_known_ortholog_min_identity": 0.40,
         "tf_known_ortholog_min_coverage": 0.60,
+        # T484 (annotation pack of 2026-10-28, comparison row B24): whether a DNA-binding family whose list entries are all
+        # InterPro homologous superfamilies counts as a DNA-binding domain by itself (True, today's behaviour, decision 42 kept all
+        # fourteen superfamilies as they are). False: such a family counts only beside another DNA-binding family of the list; on
+        # its own it is held back to a conditional family (E4, no `tf` call). The PI decides, so the switch stays at True. It changes
+        # the transcription_factors rows, so it is in that annotator's cache key.
+        "tf_superfamily_only_counts_as_dbd": True,
         "integrity_min_model_coverage": 0.70,
         "ref_hit_e1_min_identity": 0.50,
         "ref_hit_e1_min_coverage": 0.80,

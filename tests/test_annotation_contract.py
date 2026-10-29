@@ -187,6 +187,10 @@ class TestTheVocabularyIsTheSpec:
             "core_disagreement": "P10",
             "membership_support_weak": "P13",
             "tm_unchecked": "P7",
+            "tf_without_dbd_check_gene_model": "P12",  # T484
+            "possible_split_tf": "P12",
+            "dbd_motif_noncanonical": "P12",
+            "possible_fused_gene_model": "§6.1",
         }
 
     @pytest.mark.parametrize(
