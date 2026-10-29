@@ -429,6 +429,7 @@ TIMEOUT_CONFIG_KEYS = (
     "cazy",
     "cupp",
     "hitec",
+    "contp",
     "merops",
     "tcdb",
 )
@@ -450,11 +451,12 @@ CONSOLIDATION_CONFIG_KEYS = (
 )
 #: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads, the opt-in switch
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
-#: (`bgc_annotate.hitec.enabled: false`, T471).
+#: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
     "hitec",
+    "contp",
     "threads",
     "mem_mb",
     "time_min",
@@ -463,6 +465,8 @@ BGC_ANNOTATE_CONFIG_KEYS = (
 BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
 #: Keys of the `bgc_annotate.hitec:` section: the switch of the default-on EC predictor (T471).
 BGC_ANNOTATE_HITEC_KEYS = ("enabled",)
+#: Keys of the `bgc_annotate.contp:` section: the switch of the default-on transporter annotator (T540).
+BGC_ANNOTATE_CONTP_KEYS = ("enabled",)
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -518,6 +522,7 @@ CONFIG_SECTION_KEYS = {
     "bgc_annotate": BGC_ANNOTATE_CONFIG_KEYS,
     "bgc_annotate.cupp": BGC_ANNOTATE_CUPP_KEYS,
     "bgc_annotate.hitec": BGC_ANNOTATE_HITEC_KEYS,
+    "bgc_annotate.contp": BGC_ANNOTATE_CONTP_KEYS,
     "chemical_structure": (
         "engine",
         "maspr_env",
@@ -889,7 +894,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
 #: reference_homology, T271 eggnog_mapper, T492 kofamscan, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
 #: transcription_factors, T277 catalytic_integrity, T278 p450, T339 the opt-in cupp and T471 ec_predictor_hitec (HIT-EC
-#: 2.0.0, default, `bgc_annotate.hitec.enabled: false` turns it off). Reconciliation (T279) is
+#: 2.0.0, default, `bgc_annotate.hitec.enabled: false` turns it off) and T540 contp (ConTP 1.0.0, a non-commercial licence, default,
+#: `bgc_annotate.contp.enabled: false` turns it off). Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
@@ -907,6 +913,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "catalytic_integrity",
     "p450",
     "ec_predictor_hitec",
+    "contp",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
 #: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
@@ -917,7 +924,8 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: profiles on the BGC proteins), dbcan (T272:
 #: run_dbcan on the BGC proteins), merops (T273: DIAMOND against the MEROPS units on the BGC proteins) or
 #: tcdb (T274: DIAMOND against the TCDB proteins on the BGC proteins) or ec_predictor_hitec (T471: HIT-EC 2.0.0 on the
-#: BGC proteins, off with `bgc_annotate.hitec.enabled: false`);
+#: BGC proteins, off with `bgc_annotate.hitec.enabled: false`) or contp (T540: ConTP 1.0.0 on the BGC proteins, off with
+#: `bgc_annotate.contp.enabled: false`);
 #: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
 #: with MMseqs2, housekeeping classes and reductase fusions) read its run, so a list that names one of
 #: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
@@ -938,6 +946,7 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "catalytic_integrity",
     "p450",
     "ec_predictor_hitec",
+    "contp",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
 #: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
@@ -969,6 +978,14 @@ def _hitec_switched_off():
     section = config.get("bgc_annotate") or {}
     hitec = section.get("hitec") if isinstance(section, dict) else None
     return isinstance(hitec, dict) and _switched_off(hitec.get("enabled"))
+
+
+def _contp_switched_off():
+    """Whether `bgc_annotate.contp.enabled` turns the ConTP annotator off (T540; a section that is not a mapping was
+    refused by `_check_config_keys`)."""
+    section = config.get("bgc_annotate") or {}
+    contp = section.get("contp") if isinstance(section, dict) else None
+    return isinstance(contp, dict) and _switched_off(contp.get("enabled"))
 
 
 def _opt_in_enabled(value):
@@ -1011,6 +1028,8 @@ def _bgc_annotate_annotators():
             )
             # T471: the default-on HIT-EC annotator leaves the default list when bgc_annotate.hitec.enabled is false
             and not (name == "ec_predictor_hitec" and _hitec_switched_off())
+            # T540: the default-on ConTP annotator leaves the default list when bgc_annotate.contp.enabled is false
+            and not (name == "contp" and _contp_switched_off())
         ]
     if not isinstance(listed, list):
         return listed  # `_check_bgc_annotate` refuses it
@@ -1071,6 +1090,11 @@ def _check_bgc_annotate():
     if "ec_predictor_hitec" in annotators and _hitec_switched_off():
         raise WorkflowError(
             "'tools.bgc_annotate' names ec_predictor_hitec while 'bgc_annotate.hitec.enabled' is false: drop one of "
+            "the two (config/README.md)."
+        )
+    if "contp" in annotators and _contp_switched_off():
+        raise WorkflowError(
+            "'tools.bgc_annotate' names contp while 'bgc_annotate.contp.enabled' is false: drop one of "
             "the two (config/README.md)."
         )
     for name in annotators:

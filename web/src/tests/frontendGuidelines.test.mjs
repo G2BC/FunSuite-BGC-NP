@@ -2134,6 +2134,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     paras: { ready: false, errors: [long] },
     cupp: { ready: false, errors: [long] },
     hitec: { ready: false, errors: [long] },
+    contp: { ready: false, errors: [long] },
   };
 
   it('cuts every error to its first sentence and points at the banner', () => {
@@ -2151,6 +2152,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.paras.errors, [brief]);
     assert.deepStrictEqual(out.cupp.errors, [brief]);
     assert.deepStrictEqual(out.hitec.errors, [brief]);
+    assert.deepStrictEqual(out.contp.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
     assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
   });

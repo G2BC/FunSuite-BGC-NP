@@ -19,6 +19,7 @@ from .eggnog import EggnogAdapter
 from .fbgm import FbgmAdapter
 from .kofamscan import KofamscanAdapter
 from .funbgcex import FunBgcExAdapter
+from .contp import ContpAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
@@ -51,6 +52,7 @@ __all__ = [
     "FbgmAdapter",
     "KofamscanAdapter",
     "FunBgcExAdapter",
+    "ContpAdapter",
     "HitecAdapter",
     "IcsBgcAdapter",
     "InterProScanAdapter",

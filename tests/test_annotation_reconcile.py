@@ -211,6 +211,24 @@ def tc(feature_id: str, gene: str = "G1", *, level: str = "family", tc_class: st
     )
 
 
+def contp(distance: float = 0.3, tcid: str = "2.A.1.2", gene: str = "G1", *, status: str = "called", reason: str | None = None) -> AnnotationEvidence:
+    """A ``transporter_contp`` row as T540 writes it: ConTP's nearest TC prototype within the cut-off (``status`` ``called``), or the mark of a
+    protein it did not assess (``not_assessed``, never read as "no vote")."""
+    if status == "not_assessed":
+        return ev("contp", "transporter_contp", "not_assessed", gene, tool="contp", level_hint="E5", qualifiers={"status": status, "reason": reason or "too long"})
+    return ev(
+        "contp",
+        "transporter_contp",
+        tcid,
+        gene,
+        tool="contp",
+        level_hint="E4",
+        score=distance,
+        score_kind="distance",
+        qualifiers={"status": "called", "tc_class": tcid.split(".")[0], "tc_family": ".".join(tcid.split(".")[:3]), "distance": distance},
+    )
+
+
 def done(annotator: str, tool: str = "tool") -> AnnotationToolRun:
     return AnnotationToolRun(
         annotator=annotator, tool=tool, tool_version="1", version_source="live", keys_searched=1, keys_with_rows=1, status="done"
@@ -232,6 +250,7 @@ ALL_DONE = [
         "transcription_factors",
         "catalytic_integrity",
         "p450",
+        "contp",
     )
 ] + [done("localization", "DeepTMHMM2"), done("localization", "DeepLoc"), done("localization", "funsuite")]
 
@@ -1876,42 +1895,70 @@ class TestP7TransporterCaps:
         assert read(mutant_reconcile(monkeypatch, old, new)) != expected, f"the mutant {mutant!r} changed no decision"
 
 
-class TestTransportRoleNeedsTcdbAndTm:
-    """T522 (board decision 61, the user's rule of 2026-10-29: "Transporters must be covered by TCDB AND contain transmembrane"):
-    the role transport needs a TCDB call (a TC family or subfamily row of a membrane transport class) and a transmembrane segment
-    from a TM source that assessed the protein. With a half missing the class stays, the role does not, and the flag
-    ``transport_role_withheld`` names the half. His answer for a TC subfamily whose topology is unknown: "keep the role, flagged"."""
+class TestTransportRoleVotes:
+    """T522 (board decision 61: "Transporters must be covered by TCDB AND contain transmembrane") as T540 changed it (the user's answers of
+    2026-10-29): the role transport needs a transmembrane segment from a TM source that assessed the protein and ONE of three votes (P7
+    ``transport_role.votes``, data): a TCDB call, a ConTP call (the nearest TC prototype within the cut-off, TCDB class 1 to 5) or a Pfam
+    transporter family. With the topology not assessed the role is kept, flagged, for a TC subfamily and for ConTP and TCDB together; a protein
+    a TM source found soluble stays withheld. ``transport_role_withheld`` names what is missing."""
 
     FLAG = "transport_role_withheld"
     NO_TM_SOURCE = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
     NO_TCDB = "no TCDB call covers the protein (no TC family or subfamily of a membrane transport class)"
+    NO_CONTP = "no ConTP call covers the protein (its nearest TC prototype is beyond the cut-off or of a class that is no transport system)"
+    NO_PFAM = "no Pfam transporter family matches the protein (none of the listed Pfam accessions is among its InterProScan matches)"
+    NO_VOTE = f"{NO_TCDB}; {NO_CONTP}; {NO_PFAM}"
+
+    #: P16's flags (T438) on a gene whose E1 reference no residue rule read: not this rule's, so the transport assertions leave them out
+    P16_FLAGS = frozenset({"e1_without_integrity_check", "e1_truncated_integrity"})
+
+    def flags(self, gene):
+        return frozenset(gene.flag_names) - self.P16_FLAGS
 
     def flag_of(self, gene):
         return next(f for f in gene.flags if f.flag == self.FLAG)
 
-    def test_a_transport_class_with_no_tcdb_row_keeps_its_class_but_not_the_role(self, monkeypatch):
-        domain = pfam("PF07690")
-        gene = gene_of(run([domain, *tm(n=12)]))
-        assert (gene.protein_class, gene.level, gene.role, gene.tm_count) == ("mfs_transporter", "E3", "unknown_conserved", 12)
-        assert gene.flag_names == {self.FLAG} and not gene.conflicts
-        flag = self.flag_of(gene)
-        assert flag.reason == (
-            f"the class major facilitator superfamily transporter would give the role transport, which needs both a TCDB call and a "
-            f"transmembrane segment: {self.NO_TCDB} (P7)"
-        )
-        assert domain.evidence_id in flag.evidence_ids and domain.evidence_id in gene.evidence_ids
-        assert f"The role transport that the class major facilitator superfamily transporter would give is withheld: {self.NO_TCDB} (P7, decision 61, card T522)." in gene.summary
-        assert "Role from no role-giving class: the class major facilitator superfamily transporter would give transport, withheld" in gene.summary
-        # the MFS class, the P-type ATPase, the ABC class and the secondary-transporter class all behave alike
-        for accession, klass in (("PF00122", "p_type_atpase"), ("PF00664", "abc_transporter"), ("PF13520", "secondary_transporter")):
-            other = gene_of(run([pfam(accession), *tm(n=8)]))
-            assert (other.protein_class, other.role, other.flag_names) == (klass, "unknown_conserved", {self.FLAG})
-        # the switch off: the class gives the role alone, as before the rule
-        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
-        gene = gene_of(run([domain, *tm(n=12)]))
-        assert (gene.role, gene.flag_names) == ("transport", frozenset())
+    def transport_reference(self):
+        """A role vote for transport that is no vote of the rule: a characterized reference's category."""
+        return ref(database="MIBiG", accession="BGC1:T", category=["Transport"])
 
-    def test_the_tcdb_call_and_the_membrane_segment_together_give_the_role(self):
+    def test_a_transport_vote_with_no_tcdb_contp_or_pfam_call_keeps_its_class_but_not_the_role(self, monkeypatch):
+        reference = self.transport_reference()
+        gene = gene_of(run([reference, *tm(n=12)]))
+        assert (gene.role, gene.tm_count) == ("unknown_conserved", 12)
+        assert self.flags(gene) == {self.FLAG} and not gene.conflicts
+        flag = self.flag_of(gene)
+        assert flag.reason.endswith(f"which needs a transmembrane segment and one of a TCDB call or a ConTP call or a Pfam transporter family: {self.NO_VOTE} (P7)")
+        assert reference.evidence_id in flag.evidence_ids and reference.evidence_id in gene.evidence_ids
+        assert f"is withheld: {self.NO_VOTE} (P7, decision 61, cards T522 and T540)." in gene.summary
+        # the switch off: the vote gives the role alone, as before T522
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
+        gene = gene_of(run([reference, *tm(n=12)]))
+        assert (gene.role, self.flags(gene)) == ("transport", frozenset())
+
+    def test_a_pfam_transporter_family_and_a_segment_give_the_role_and_the_summary_says_what_it_rests_on(self):
+        for accession, klass in (("PF07690", "mfs_transporter"), ("PF00122", "p_type_atpase"), ("PF00664", "abc_transporter"), ("PF13520", "secondary_transporter")):
+            domain = pfam(accession)
+            gene = gene_of(run([domain, *tm(n=8)]))
+            assert (gene.protein_class, gene.role, gene.level, gene.tm_count) == (klass, "transport", "E3", 8)
+            assert not gene.flags and not gene.conflicts
+            assert f"The role transport rests on the Pfam family {accession} and a transmembrane segment: no TCDB call covers the protein (P7, card T540)." in gene.summary
+            assert domain.evidence_id in gene.evidence_ids
+        # the Pfam family alone, with no segment, is no role
+        gene = gene_of(run([pfam("PF07690"), *tm(n=0)]))
+        assert (gene.role, self.flags(gene)) == ("unknown_conserved", {self.FLAG})
+
+    def test_a_contp_call_and_a_segment_unlock_a_transport_vote(self):
+        reference, call = self.transport_reference(), contp(0.307, "2.A.1.2")
+        gene = gene_of(run([reference, call, *tm(n=12)]))
+        assert (gene.role, self.flags(gene)) == ("transport", frozenset())
+        assert "The role transport rests on ConTP's nearest TC prototype 2.A.1.2 at distance 0.307 and a transmembrane segment: no TCDB call covers the protein (P7, card T540)." in gene.summary
+        assert call.evidence_id in gene.evidence_ids
+        # ConTP alone creates no role: a class or a reference has to propose it
+        gene = gene_of(run([call, *tm(n=12)]))
+        assert gene.role == "unknown" and not gene.flags
+
+    def test_a_tcdb_call_still_gives_the_role_and_the_summary_stays_as_before(self):
         for rows in (
             [pfam("PF07690"), tc("2.A.1"), *tm(n=12)],
             [tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1"), pfam("PF07690"), *tm(n=12)],
@@ -1919,123 +1966,172 @@ class TestTransportRoleNeedsTcdbAndTm:
         ):
             gene = gene_of(run(rows))
             assert gene.role == "transport" and not gene.flags and not gene.conflicts and gene.level == "E3"
-            assert "withheld" not in gene.summary
+            assert "withheld" not in gene.summary and "card T540" not in gene.summary
 
-    def test_a_tcdb_row_with_no_membrane_segment_withholds_the_role_and_says_so(self):
-        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), *tm(n=0)]))
+    def test_a_contp_row_of_class_8_or_9_is_no_vote_and_a_not_assessed_row_is_said(self):
+        reference = self.transport_reference()
+        for tcid in ("8.A.11.1", "9.B.313.1"):
+            gene = gene_of(run([reference, contp(0.2, tcid), *tm(n=12)]))
+            assert (gene.role, self.flags(gene)) == ("unknown_conserved", {self.FLAG})
+            assert self.NO_CONTP in self.flag_of(gene).reason
+        gene = gene_of(run([reference, contp(status="not_assessed", reason="the protein has 2500 residues, more than the ceiling of 2000"), *tm(n=12)]))
+        assert gene.role == "unknown_conserved"
+        reason = self.flag_of(gene).reason
+        assert "ConTP did not assess the protein (the protein has 2500 residues, more than the ceiling of 2000), so no ConTP call covers the protein" in reason
+        assert self.NO_TCDB in reason and self.NO_PFAM in reason
+
+    def test_a_vote_whose_annotator_did_not_run_is_said(self):
+        no_contp = [r for r in ALL_DONE if r.annotator != "contp"]
+        no_tcdb = [r for r in ALL_DONE if r.annotator != "tcdb"]
+        gene = gene_of(run([self.transport_reference(), *tm(n=12)], tool_runs=no_contp))
+        assert "contp did not run, so no ConTP call covers the protein" in self.flag_of(gene).reason
+        gene = gene_of(run([self.transport_reference(), *tm(n=12)], tool_runs=no_tcdb))
+        assert "tcdb did not run, so no TCDB call covers the protein" in self.flag_of(gene).reason
+
+    def test_a_protein_a_tm_source_found_soluble_stays_withheld_whatever_the_votes(self):
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.2), *tm(n=0)]))
         assert (gene.protein_class, gene.role, gene.tm_count) == ("mfs_transporter", "unknown_conserved", 0)
-        assert [c.policy for c in gene.conflicts] == ["P7"] and gene.flag_names == {self.FLAG}
-        assert self.flag_of(gene).reason.endswith("transmembrane segment: the protein has no transmembrane segment (P7)")
-        assert "TCDB" not in self.flag_of(gene).reason.split("segment:")[1]  # only the membrane half is missing
+        assert [c.policy for c in gene.conflicts] == ["P7"] and self.flags(gene) == {self.FLAG}
+        assert self.flag_of(gene).reason.endswith("one of a TCDB call or a ConTP call or a Pfam transporter family: the protein has no transmembrane segment (P7)")
 
     def test_both_halves_missing_are_both_said(self):
-        gene = gene_of(run([pfam("PF07690")]))
-        assert gene.flag_names == {self.FLAG}
-        assert self.flag_of(gene).reason.endswith(f"{self.NO_TCDB}; the protein has no transmembrane segment (P7)")
+        gene = gene_of(run([self.transport_reference()]))
+        assert self.flags(gene) == {self.FLAG}
+        assert self.flag_of(gene).reason.endswith(f"{self.NO_VOTE}; the protein has no transmembrane segment (P7)")
 
-    def test_a_class_8_accessory_row_is_no_tcdb_call_and_tcdb_not_run_is_said(self):
-        gene = gene_of(run([pfam("PF07690"), tc("8.A.11", tc_class="8"), *tm(n=12)]))
-        assert (gene.protein_class, gene.role) == ("mfs_transporter", "unknown_conserved")
-        assert self.NO_TCDB in self.flag_of(gene).reason
-        no_tcdb = [r for r in ALL_DONE if r.annotator != "tcdb"]
-        gene = gene_of(run([pfam("PF07690"), *tm(n=12)], tool_runs=no_tcdb))
-        assert "tcdb did not run, so no TCDB call covers the protein" in self.flag_of(gene).reason
+    def test_a_class_8_accessory_row_is_no_tcdb_call(self):
+        gene = gene_of(run([self.transport_reference(), tc("8.A.11", tc_class="8"), *tm(n=12)]))
+        assert gene.role == "unknown_conserved" and self.NO_TCDB in self.flag_of(gene).reason
 
     def test_a_subfamily_with_an_unknown_topology_keeps_the_role_flagged(self):
         """The user's answer (2026-10-29): "Keep the role, flagged". No TM source ran, or DeepTMHMM2 gave no full-length topology and
         nothing else answered: the TC subfamily keeps the transport role with T485's / T501's flags, exactly as before T522."""
         subfamily = [tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")]
         gene = gene_of(run(subfamily, tool_runs=self.NO_TM_SOURCE))
-        assert (gene.role, gene.protein_class, gene.tm_count, gene.flag_names) == ("transport", "abc_transporter", None, {"tm_unchecked"})
-        # ... also with a domain class beside the subfamily
+        assert (gene.role, gene.protein_class, gene.tm_count, self.flags(gene)) == ("transport", "abc_transporter", None, {"tm_unchecked"})
         gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
-        assert (gene.role, gene.protein_class, gene.flag_names) == ("transport", "mfs_transporter", {"tm_unchecked"})
-        # DeepTMHMM2 ran and gave the protein no full-length topology (T501), nothing else answered
+        assert (gene.role, gene.protein_class, self.flags(gene)) == ("transport", "mfs_transporter", {"tm_unchecked"})
         gene = gene_of(run([*subfamily, tm_check()]))
-        assert (gene.role, gene.tm_count, gene.flag_names) == ("transport", None, {"tm_unchecked", "tm_topology_not_assessed"})
+        assert (gene.role, gene.tm_count, self.flags(gene)) == ("transport", None, {"tm_unchecked", "tm_topology_not_assessed"})
+
+    def test_contp_and_tcdb_together_keep_the_role_when_the_topology_is_unknown(self):
+        """T540, decision 3: "ConTP + TCDB without a segment" counts only where no TM source assessed the protein; the gene keeps transport
+        with tm_unchecked (the TCDB family row is the unchecked one)."""
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.3)], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.protein_class, gene.role, self.flags(gene)) == ("mfs_transporter", "transport", {"tm_unchecked"})
+        # either alone is not enough: the topology is not known, and a TC family alone stays under T485's cap
+        for rows in ([pfam("PF07690"), tc("2.A.1")], [pfam("PF07690"), contp(0.3)], [pfam("PF07690")], [self.transport_reference(), contp(0.3)]):
+            gene = gene_of(run(rows, tool_runs=self.NO_TM_SOURCE))
+            assert gene.role == "unknown_conserved" and self.FLAG in self.flags(gene)
+            assert "only a TC subfamily, or a ConTP call and a TCDB call together, keep the role while they are" in self.flag_of(gene).reason
+        # DeepTMHMM2 ran and gave no full-length topology (T501), nothing else answered: the same
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.3), tm_check()]))
+        assert (gene.role, gene.tm_count) == ("transport", None)
 
     def test_a_family_only_with_an_unknown_topology_stays_under_the_cap_and_gives_no_role(self):
         gene = gene_of(run([tc("2.A.57", tc_class="2")], tool_runs=self.NO_TM_SOURCE))  # T485's cap: E4, no role, no class vote
-        assert (gene.role, gene.level, gene.flag_names) == ("unknown_conserved", "E4", {"tm_unchecked"})
-        # a domain class would give the role at E3; with a TC family alone and the topology unknown, T522 withholds it
-        gene = gene_of(run([tc("2.A.1"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
-        assert (gene.protein_class, gene.role, gene.flag_names) == ("mfs_transporter", "unknown_conserved", {"tm_unchecked", self.FLAG})
-        assert "only a TC subfamily keeps the role while they are" in self.flag_of(gene).reason
-        # no TCDB row at all and an unknown topology: the missing TCDB call is said, and the topology too
-        gene = gene_of(run([pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
-        assert gene.flag_names == {self.FLAG} and self.NO_TCDB in self.flag_of(gene).reason
+        assert (gene.role, gene.level, self.flags(gene)) == ("unknown_conserved", "E4", {"tm_unchecked"})
+        gene = gene_of(run([self.transport_reference()], tool_runs=self.NO_TM_SOURCE))
+        assert self.flags(gene) == {self.FLAG} and self.NO_VOTE in self.flag_of(gene).reason
         assert "not assessed" in self.flag_of(gene).reason
 
     def test_a_segment_of_a_partial_prediction_is_a_membrane_segment(self):
         partial = tm(n=1)  # DeepTMHMM2 wrote a partial prediction (a segment) for a protein with no full-length topology
         gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), tm_check(), *partial]))
-        assert (gene.role, gene.tm_count) == ("transport", None) and gene.flag_names == {"tm_topology_not_assessed"}
+        assert (gene.role, gene.tm_count) == ("transport", None) and self.flags(gene) == {"tm_topology_not_assessed"}
 
-    def test_a_characterized_reference_s_transport_category_needs_the_same_two_halves(self):
-        reference = ref(database="MIBiG", accession="BGC1:T", category=["Transport"])
-        gene = gene_of(run([pfam("PF07690"), reference, *tm(n=12)]))
-        assert (gene.role, gene.flag_names) == ("unknown_conserved", {self.FLAG})
+    def test_a_characterized_reference_s_transport_category_needs_a_vote_and_a_segment(self):
+        reference = self.transport_reference()
+        gene = gene_of(run([reference, *tm(n=12)]))
+        assert (gene.role, self.flags(gene)) == ("unknown_conserved", {self.FLAG})
         assert "the characterized reference" in self.flag_of(gene).reason
-        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), reference, *tm(n=12)]))
-        assert (gene.role, gene.flag_names) == ("transport", frozenset())
+        for vote in (tc("2.A.1"), pfam("PF07690"), contp(0.3)):
+            gene = gene_of(run([reference, vote, *tm(n=12)]))
+            assert (gene.role, self.flags(gene)) == ("transport", frozenset())
         # a withheld vote of one kind leaves the others: a tailoring reference still decides the role
-        other = gene_of(run([pfam("PF07690"), ref(database="MIBiG", accession="BGC1:U", category=["Tailoring"]), *tm(n=12)]))
+        other = gene_of(run([self.transport_reference(), ref(database="MIBiG", accession="BGC1:U", category=["Tailoring"]), *tm(n=12)]))
         assert other.role == "tailoring" and self.FLAG in other.flag_names
 
     def test_the_role_is_withheld_from_the_p4_edge_class_vote_too(self):
-        rows = [pfam("PF07690"), *assigned_ko("K00001"), *tm(n=12)]
+        rows = [self.transport_reference(), *assigned_ko("K00001"), *tm(n=12)]
         gene = gene_of(run(rows))
-        assert gene.flag_names >= {self.FLAG}
+        assert self.flags(gene) >= {self.FLAG}
 
     def test_the_bgc_summary_counts_the_withheld_gene_as_unknown_conserved(self):
-        result = run([pfam("PF07690", "G1"), *tm("G1", n=12), pfam("PF07690", "G2"), tc("2.A.1", "G2"), *tm("G2", n=12)], ["G1", "G2"])
+        result = run(
+            [self.transport_reference(), *tm("G1", n=12), self.transport_reference_for("G2"), tc("2.A.1", "G2"), *tm("G2", n=12)],
+            ["G1", "G2"],
+        )
         (bgc,) = result.bgcs
         assert {k: v for k, v in bgc.role_counts.items() if v} == {"transport": 1, "unknown_conserved": 1}
-        assert bgc.tc_families == ["2.A.1"]
         assert result.summary["flags"][self.FLAG] == 1
+
+    def transport_reference_for(self, gene):
+        return ref(gene, database="MIBiG", accession="BGC1:T", category=["Transport"])
 
     def test_the_switch_and_the_policy_are_checked_and_reported(self):
         res = rc.load_resources()
         rule = res.policy("P7")["transport_role"]
-        assert rule == {
+        assert [vote["id"] for vote in rule["votes"]] == ["tcdb", "contp", "pfam_family"]
+        assert {key: rule[key] for key in ("switch", "role", "flag", "with_segment", "unknown_topology")} == {
             "switch": "reconcile_transport_requires_tcdb_and_tm",
             "role": "transport",
             "flag": "transport_role_withheld",
-            "tcdb_annotator": "tcdb",
-            "tcdb_levels": ["family", "subfamily"],
+            "with_segment": {"min_votes": 1},
+            "unknown_topology": {"subfamily_of": "tcdb", "all_of": ["contp", "tcdb"]},
         }
         assert vocabulary().flags[self.FLAG] == "P7" and self.FLAG in res.policies["flags"]
         assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_transport_requires_tcdb_and_tm"] is True
-        assert run([pfam("PF07690")]).summary["switches"]["reconcile_transport_requires_tcdb_and_tm"] == {"value": True, "card": "T522"}
+        assert run([self.transport_reference()]).summary["switches"]["reconcile_transport_requires_tcdb_and_tm"] == {"value": True, "card": "T522"}
         text = (RESOURCES / rc.POLICIES_FILE).read_text()
         for old, new, says in (
             ("      flag: transport_role_withheld\n", "      flag: no_such_flag\n", "transport_role flag is no flag"),
             ("      switch: reconcile_transport_requires_tcdb_and_tm\n", "      switch: no_such_switch\n", "transport_role names no switch"),
             ("      role: transport\n", "      role: no_such_role\n", "transport_role role is no role"),
-            ("      tcdb_annotator: tcdb\n", "      tcdb_annotator: no_such_annotator\n", "tcdb_annotator is no annotator"),
-            ("      tcdb_levels: [family, subfamily]\n", "      tcdb_levels: [class]\n", "tcdb_levels are TC levels"),
+            ("          annotator: contp\n", "          annotator: no_such_annotator\n", "annotator is no annotator"),
+            ("          feature_type: transporter_contp\n", "          feature_type: no_such_type\n", "feature_type is no feature type"),
+            ("          tc_levels: [family, subfamily]\n", "          tc_levels: [class]\n", "tc_levels are TC levels"),
+            ('          tc_classes: ["1", "2", "3", "4", "5"]\n', '          tc_classes: ["1", "7"]\n', "tc_classes are membrane classes"),
+            ("            PF07690: Major Facilitator Superfamily (MFS_1)\n", "            XX07690: Major Facilitator Superfamily (MFS_1)\n", "accessions are Pfam accessions"),
+            ("        min_votes: 1\n", "        min_votes: 4\n", "min_votes is a count of the votes"),
+            ("        subfamily_of: tcdb\n", "        subfamily_of: nobody\n", "subfamily_of is a vote id"),
+            ("        all_of: [contp, tcdb]\n", "        all_of: [contp, nobody]\n", "all_of lists vote ids"),
         ):
             assert text.count(old) == 1, old
             with pytest.raises(rc.ReconciliationResourceError, match=says):
                 resources_with(policies=text.replace(old, new))
 
+    def test_the_pfam_vote_list_stays_inside_the_class_map_s_transport_classes_and_is_proposed(self):
+        res = rc.load_resources()
+        vote = next(v for v in res.policy("P7")["transport_role"]["votes"] if v["id"] == "pfam_family")
+        assert vote["curation_status"] == "proposed"
+        class_map = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        named = set()
+        for klass in ("mfs_transporter", "abc_transporter", "secondary_transporter", "p_type_atpase"):
+            block = class_map[class_map.index(f"- id: {klass}\n"):]
+            block = block[: block.index("\n  - id:", 1)] if "\n  - id:" in block[1:] else block
+            named |= set(re.findall(r"PF\d{5}", block.split("match:")[1]))
+        # every accession of the vote is one the class map's transport classes name, or the ABC-2 TMD of P7's own abc_tmd_pfam
+        assert set(vote["accessions"]) - named <= set(res.policy("P7")["abc_tmd_pfam"])
+        assert named <= set(vote["accessions"])
+
     MUTANTS = {
         "a class vote is cast whatever the gate says": (
             '        if cast.role == gate.role and gate.withholds:\n            withheld_votes.append(cast)',
             '        if False:\n            withheld_votes.append(cast)',
-            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+            lambda module: gene_of(run([pfam("PF07690"), *tm(n=0)], module=module)).role,
             "unknown_conserved",
         ),
         "a reference vote is cast whatever the gate says": (
             '        if role == gate.role and gate.withholds:\n            withheld_votes.append(vote)',
             '        if False:\n            withheld_votes.append(vote)',
-            lambda module: gene_of(run([pfam("PF07690"), ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
+            lambda module: gene_of(run([ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
             "unknown_conserved",
         ),
-        "the TCDB half is not required": (
-            '    tcdb_missing = None\n    if not tcdb:',
-            '    tcdb_missing = None\n    if False:',
-            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+        "no vote is required": (
+            '    if len(cast) < min_votes:',
+            '    if False:',
+            lambda module: gene_of(run([ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
             "unknown_conserved",
         ),
         "no membrane segment is not a failure": (
@@ -2045,27 +2141,37 @@ class TestTransportRoleNeedsTcdbAndTm:
             "unknown_conserved",
         ),
         "an unknown topology never keeps the role": (
-            '    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):',
+            '    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in cast.get(unknown["subfamily_of"], ())) or all(\n        vote_id in cast for vote_id in unknown["all_of"]\n    ):',
             '    elif False:',
-            lambda module: gene_of(run([tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")], tool_runs=TestTransportRoleNeedsTcdbAndTm.NO_TM_SOURCE, module=module)).role,
+            lambda module: gene_of(run([tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")], tool_runs=TestTransportRoleVotes.NO_TM_SOURCE, module=module)).role,
             "transport",
         ),
         "a family keeps the role while the topology is unknown": (
-            '    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):',
-            '    elif tcdb:',
-            lambda module: gene_of(run([tc("2.A.1"), pfam("PF07690")], tool_runs=TestTransportRoleNeedsTcdbAndTm.NO_TM_SOURCE, module=module)).role,
+            'any(row.qualifiers.get("tc_level") == "subfamily" for row in cast.get(',
+            'any(True for row in cast.get(',
+            lambda module: gene_of(run([tc("2.A.1"), pfam("PF07690")], tool_runs=TestTransportRoleVotes.NO_TM_SOURCE, module=module)).role,
             "unknown_conserved",
+        ),
+        "ConTP and TCDB together never keep the role while the topology is unknown": (
+            ' or all(\n        vote_id in cast for vote_id in unknown["all_of"]\n    ):',
+            ' or False:',
+            lambda module: gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.3)], tool_runs=TestTransportRoleVotes.NO_TM_SOURCE, module=module)).role,
+            "transport",
         ),
         "the flag is not set": (
             '    if withheld_votes and not captain_rows:',
             '    if False:',
-            lambda module: sorted(gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).flag_names),
+            lambda module: sorted(
+                flag
+                for flag in gene_of(run([ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).flag_names
+                if flag not in {"e1_without_integrity_check", "e1_truncated_integrity"}  # P16's (T438), not this rule's
+            ),
             ["transport_role_withheld"],
         ),
         "the switch is ignored": (
             '    if not values.get(rule["switch"]):\n        return TransportGate(role=rule["role"], enforced=False)',
             '    if False:\n        return TransportGate(role=rule["role"], enforced=False)',
-            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+            lambda module: gene_of(run([ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
             "transport",
         ),
     }

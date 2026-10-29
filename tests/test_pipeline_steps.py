@@ -106,7 +106,7 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # that checks them (T489); the annotators whose rows carry GO terms (interproscan_ingest, eggnog_mapper) the pinned Gene Ontology
     # release that checks them (T483); reference_homology also needs the pinned NCBI taxonomy index that gives each hit its taxon relation (T437)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"
+        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"
     ]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):

@@ -367,6 +367,8 @@ class TestTheList:
             "p450_project_group_min_coverage": 0.80,
             "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],  # T487
             "hitec_min_probability": 0.4,  # T471, decision 58
+            "contp_max_distance": 0.55,  # T540 (the user's answers of 2026-10-29), provisional until T282 / T538
+            "contp_substrate_min_probability": 0.034,  # T540: upstream's multi-label threshold
             "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
             "ec_consensus_min_families": 2,
             "ec_consensus_min_depth": 3,
