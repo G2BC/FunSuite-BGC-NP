@@ -116,7 +116,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
    `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
-     reference, P1), `ec` (supporting evidence only, never a level on its own), `level` (§5), `integrity` (§4.4),
+     reference, P1), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
    - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
@@ -341,8 +341,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `kegg_ko` | T271, T492 | orthology_transfer (T271), sequence_model_match (T492) | KEGG ortholog: eggNOG-mapper's transfer, and (T492, decision 58; vocabulary 1.8.0) a KofamScan hit that reaches its KO's own score threshold, E3 (§27) |
 | `kegg_ko_candidate` | T492 | sequence_model_match | KofamScan (T492, decision 58; vocabulary 1.8.0): a KOfam profile hit below its KO's score threshold, or of a KO that has none; hint **E4**, listed in `never_informs_level` (§5, §6.2 P4): it informs no level and no policy, and is the support the KO corroboration of T493 reads (§27.3) |
 | `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
-| `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25) |
-| `ec_prediction` | T471 | ml_prediction | an EC number HIT-EC 2.0.0 predicts from the sequence alone, complete or partial (supporting evidence only, §5; it votes only in the EC consensus, §26) |
+| `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25; a vote of the ORTH family of the EC consensus, P17) |
+| `ec_prediction` | T471 | ml_prediction | an EC number HIT-EC 2.0.0 predicts from the sequence alone, complete or partial (supporting evidence only, §5; it votes only in the EC consensus, the ML family of P17, §26) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
@@ -469,7 +469,7 @@ Rules:
    them E4 (an ML predictor alone), and E5 a call that does not apply to a fungal cell (a plastid, §14).
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15) and the MEROPS
    unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
-3. An EC number alone never raises a level: EC numbers are supporting evidence only. Nor does eggNOG 7's COG `S`: it says
+3. An EC number alone never raises a level: EC numbers are supporting evidence only, and `GeneAnnotation.ec` holds only the ones at least two independent method families support (P17, card T474). Nor does eggNOG 7's COG `S`: it says
    that eggNOG mapped the group to no COG, not what the protein does (`never_informs_level` `qualifiers`, card T478, §18 item 5).
    Nor does a GO term that GO itself says is no longer valid or not to be used for direct annotation: a `go_term` row whose
    `go_status` is `obsolete`, `obsolete_replaced_by:<id>` or `do_not_annotate` (the runner's check against the pinned release,
@@ -778,6 +778,57 @@ ingested at all since T370).
   Ser237, Glu367 and His476 are the triad); no other gene of the 1,066 changes in role, level, class, subclass, integrity,
   flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) is unchanged: the card T504 asks whether a
   `degraded` PF00135 protein beside a multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
+
+- **P17 EC numbers need independent agreement.** *(Card T474, the annotation pack of 2026-10-28, board decision 58 U2, comparison rows
+  A10, A12 and A19; policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
+  item 13.)* `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` (2) independent **method families**
+  support it, as the *R. edulis* annotation required (its §12 and Table S-F3: 2 of 3 votes, orthology counted once). Before this card
+  `ec` was the union of eggNOG-mapper's ECs, so a compound-specific or wrong EC reached every export (four HR-PKS carried 2.3.1.161,
+  lovastatin nonaketide synthase; gliI carried 4.4.1.14, ACC synthase), and EC transfer is unreliable at moderate identity (Rost 2002,
+  doi:10.1016/S0022-2836(02)00016-5; Tian & Skolnick 2003, doi:10.1016/j.jmb.2003.08.057), while homology and learned predictors alike
+  assign ECs to proteins whose active site is destroyed (EnzymARC, Sartori et al. 2026, doi:10.64898/2026.08.21.746242).
+  *The families* (`ec_places` of each member are the `ec_fields` the annotator declares; a family votes once whatever its members):
+
+  | Family | Members | What it proposes |
+  |---|---|---|
+  | `ORTH` orthology | eggNOG-mapper `ec_number`; KofamScan `kegg_ko` (`ec_from_definition`) | their ECs, less an eggNOG EC that rests only on a withheld KEGG ortholog (below) |
+  | `REF` characterised reference | the best Swiss-Prot Fungi `ref_hit` with both coverages >= `ec_ref_min_coverage` (0.80) | its ECs, each cut to the fields `ec_depth_by_relation` gives |
+  | `ML` learned | HIT-EC `ec_prediction` with probability >= `ec_ml_min_probability` (0.4) | complete ECs and the partial ECs the annotator writes |
+  | `FAM` specialised family | CUPP `cupp_group` (`ec_best`, `ec_full`); dbCAN-sub `cazy_subfamily` (`ec`) | their ECs (CAZymes only) |
+
+  *REF's depth* is decision 56's table (development plan §7 Q2; `TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, rows
+  `[minimum identity, fields]`, family rows empty until T441 and T282 calibrate them): R0 >= 0.98 gives 4 fields; R1 >= 0.80 gives 4 and
+  0.60 to 0.80 gives 3; R2 and R3 >= 0.70 give 4, 0.50 to 0.70 give 3 and 0.40 to 0.50 give 2; R4 >= 0.60 gives 3 and 0.40 to 0.60 gives 2;
+  below 0.40 no EC. **T437 (the taxon relation of a reference hit) is not built**: a hit's relation is `not_assessed` and takes the R4 row
+  (`ec_depth_default_relation`, the most conservative; so does a relation the table does not list, R5), so a self-hit at identity 1.0
+  proposes three fields, not four, until T437 lands; `reference_relation()` is the one function it replaces. *Support:* after ENZYME's
+  normalisation (T489: a transfer is followed to its single target) a family supports the EC node X, of 3 or 4 fields
+  (`ec_consensus_min_depth`; a node of fewer fields is never reported), when it proposes X or a **descendant** of X (a proposal of an
+  ancestor does not support X). A node is **accepted** when `ec_consensus_min_families` families support it. `ec` receives the accepted
+  complete ECs and the accepted partial ECs that have no accepted EC below them; every other proposed EC stays a vote (`ec_votes`,
+  data dictionary §8.B1). Example: ORTH proposes 2.3.1.161, ML 2.3.1.86 and REF (identity 0.65, R4) 2.3.1.85 cut to 2.3.1.-: the accepted EC is
+  2.3.1.- (ORTH+REF+ML), and 2.3.1.161 and 2.3.1.86 are single-family votes. *Vetoes*, on an accepted EC, which becomes `rejected` with the
+  reason and leaves `ec`: **(a)** its class prefix agrees with no class the gene's rows reach at E3 or stronger (`ec_prefixes` of the
+  class map; a multi-domain synthase counts each of its classes, so a PKS keeps a KR-domain EC through its short-chain dehydrogenase
+  class; a class that states no prefix and is an enzyme family cannot contradict; a class that is no enzyme family contradicts every EC),
+  also recorded as a P17 conflict; **(b)** T277 reads the catalytic domain of every class that carries the prefix as `degraded`
+  (`ec_consensus_block_on_degraded`: homology and a learned predictor cannot see a destroyed active site); **(c)** ENZYME lists the
+  number as deleted, an ambiguous transfer or unknown (such an EC is never a proposal; it is a rejected vote whatever the number of
+  families that name it). *The tie of an eggNOG EC to a KEGG ortholog (card T493, `ko_evidence`).* eggNOG-mapper writes its `EC` and
+  `KEGG_ko` columns from the same orthologs and says nothing of which KO an EC came from, so the tie is read from KEGG's own
+  definition and never guessed: an eggNOG EC *rests on* a **withheld** KO (a KO the specificity table flags and no KofamScan row
+  supports) exactly when that KO's definition (`resources/kegg/ko_specificity.tsv`, or `ec_from_definition` of a KofamScan row of the KO
+  on the protein) lists the EC, and it rests *only* on it when no other KO the protein is asserted to have (a KO that is not withheld)
+  lists it in a definition that is known. Such an EC is left out of `ORTH` (a rejected vote, or, when another family also proposes the
+  node, a note on that vote); a KO whose definition is not known neither ties nor excludes an EC. An EC never raises a level and never
+  gives a role (§5 rule 3); `reaction_class` stays P1's E1 claim. The summary says the accepted ECs with their families, the
+  single-family ones as "Not accepted (one family)" and the rejected with their reasons. `metadata.reconciliation.ec_consensus`
+  tabulates the accepted ECs by the families that agree (Table S-F3), the single-family ones by family and the rejected by reason.
+  *The numbers are provisional* (`ec_consensus_min_families`, `ec_consensus_min_depth`, `ec_consensus_block_on_degraded`,
+  `ec_ml_min_probability`, `ec_ref_min_coverage`, the depth table): T441 (leave-own-species-out, by identity bin 0.30 / 0.50 / 0.70 and
+  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed" below the minimum n of T460) and T282 calibrate them; the
+  code path that sets the family, the depth and the threshold is data, and the per-family votes are in `ec_votes`, so the
+  measurement needs no new field (T441 is not built; the card T507 holds what remains).
 
 ## 7. Declared overlaps
 
@@ -3383,7 +3434,7 @@ optional, so an annotator that is not in the list is said not read, never read f
 `src/funsuite_bgc_np/bgc_annotate/reconcile.py` is the one place a gene's role, level, integrity, flags, conflicts and
 summary, and a BGC's counts, are decided (§6.1; `method` `funsuite-heuristic:annotation-reconcile`). It runs last in every
 BGC Annotate run, on the rows of the annotators that finished in that run (never a table an earlier run left), runs no
-tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P16 as data), `annotation_class_map.yaml`
+tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P17 as data), `annotation_class_map.yaml`
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
 that name it, whether it is an enzyme family and the EC numbers a characterized reference of it may state;
 `curation_status: proposed`, card T348 asks the user to review the choices it embodies) and
@@ -3725,6 +3776,51 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `low` confidence values of the card's second question stay as built: every value votes, its tier recorded, read by no
     rule (not put to the user).
 
+13. **The EC consensus** (P17, card T474, decision 58 U2, comparison rows A10, A12 and A19; policies 1.15.0). The rule, the families, the
+    vetoes and the tie to a KEGG ortholog are §6.2 P17; the code is `bgc_annotate/ec_consensus.py` (a pure function of one protein's
+    rows, the classes and integrity labels reconciliation chose, T493's assessments and the settings), called from `call_protein`
+    where `_gene_ecs` was; `ec_calibration.py` is the calibration path (below). `GeneAnnotation.ec` is the accepted ECs, `ec_votes` the
+    votes (`EcVote`, `EcVoteSource`, data dictionary §8.B1, §8.B2), `ec_rule_version` `"1"`; the gene table adds `ec_support`, the GFF3 and
+    GenBank `fs_ec` and `fs_ec_support`; the summary says the accepted ECs with their families ("EC numbers (P17 consensus): EC:2.3.1.-
+    (ORTH+REF)."), the single-family ones ("Not accepted (one family): ...") and the rejected ones with their reasons; the veto of a
+    class prefix is also a P17 conflict. The runner opens the pinned ENZYME release to name the votes (`_ec_names`: `enzyme_name`, the
+    accepted name of a complete EC, the class name of a partial one) and `ec_predictor_hitec` declares `ec_fields` and requires `enzyme`
+    since T474, so its ECs are checked like the others. `metadata.reconciliation.ec_consensus` is the account (data dictionary §8, the
+    report's `metadata`). **Measured on Af293** (`GCF_000002655.1`, the 1,066 genes of its 53 BGCs; the tree of T493 with the caches of
+    T491's `reference_homology` (builder 4), T471's `ec_predictor_hitec` and T477's `merops`, every annotator served from its cache
+    except `antismash_harvest`, `context_ingest`, `catalytic_integrity`, `merops` and `p450`, which a guard allowed to run (in
+    process or in seconds) while it refused every other annotator's tool, so InterProScan could not run; the base is the same tree reconciled by `round14-base`'s code, policies 1.12.0;
+    32 s and 2.05 GB each, `--cupp`, 4 CPUs): **genes with an EC 332 to 173** (188 lose every EC, 29 gain one, 144 keep one; EC
+    assignments 445 to 178, distinct ECs 274 to 107). **No gene's role, level, class, subclass, reaction class, integrity, localization,
+    flags or conflicts but P17's changed** (the 643 summaries that mention an EC changed in words; 3 genes gained a P17 conflict).
+    Accepted ECs by the families that support them, as *R. edulis* Table S-F3 tabulates them: `ORTH+ML` 102, `ORTH+REF` 36,
+    `ORTH+REF+ML` 19, `ORTH+ML+FAM` 8, `REF+ML` 7, `ORTH+FAM` 5, `ML+FAM` 1 (178 accepted votes, 100 of 3 fields and 78 complete);
+    single-family votes: `ORTH` 390, `ML` 338, `REF` 61, `FAM` 4; rejected: 18 eggNOG ECs left out of the orthology vote for a
+    withheld KO (13 distinct (EC, KO) pairs, among them 2.3.1.161 / K20981 on 4 genes, 1.14.14.119 / K17826 on 3), 3 by a class
+    prefix (veto a), 1 by a degraded catalytic domain (veto b) and 3 by ENZYME (veto c: CUPP's `2.4.1.0` twice and `1.10.3.0`, a `0`
+    serial that is no EC), 631 proposals of fewer than 3 fields never listed. **No gene carries an EC one family alone proposed** (every
+    accepted vote has at least two families; the model refuses one with fewer). The genes the card names: the four HR-PKS
+    AFUA_1G01010, AFUA_2G01290, AFUA_3G01410 and AFUA_3G02530 carried 2.3.1.161 (with 2.3.1.179 and 2.3.1.85); **2.3.1.161 is on none of
+    them**: eggNOG-mapper names it through K20981 (LovB), a KO the specificity table flags (R1, R2, R4) and KOfam gives no threshold,
+    so it is unsupported and the EC is left out of the orthology vote, and no other family proposes it; AFUA_1G01010 ends with `EC:2.3.1.-`
+    (ORTH from the FAS ECs 2.3.1.85 and 2.3.1.179, REF from its Swiss-Prot hit), the other three with no EC (2.3.1.85 and 2.3.1.179 stay
+    ORTH votes). gliI (AFUA_6G09640) loses 4.4.1.14 (ACC synthase, ORTH alone) and carries `EC:2.6.1.-` (ORTH+REF), the aminotransferase class
+    (on this tree its level is E3 and it has no reaction class). pyr3 (AFUA_6G13940) loses 1.11.1.7 (ORTH alone), psoA (AFUA_8G00540, E1) 2.3.1.179 and 2.3.1.85 for `EC:2.3.1.-` (ORTH+REF),
+    fsqF (AFUA_6G03480) loses 6.2.1.3 (ORTH alone), and GliA (AFUA_6G09710) and the three other genes with 6.3.5.3 (three of the four are MFS
+    transporters) lose it (ORTH alone). Observations. (1) **The R4 row costs the complete ECs of characterised proteins**: until T437 a
+    reference proposes three fields even at identity 1.0, so a complete EC needs two other families (ORTH+ML, ORTH+FAM, ML+FAM) and
+    `REF+ML` accepts the parent (7 accepted votes); T437 and T438 lift it. (2) Two of the three class vetoes are oxidoreductases (1.16.1.-,
+    1.14.19.18) on proteins whose only class is `tcdb_transport_system` from a TCDB class 5 row (redox carriers): its `ec_prefixes`
+    (`7.`) leave no room for them, so the veto is right by the class map and probably wrong about the protein (curation of the class map,
+    card T348). (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
+    record, the consensus needs a second family. (4) `bgc_annotate.json` grows from 12.56 to 13.34 MB (the votes with their sources).
+    **Not measured**: precision and recall by identity bin and EC depth (T441's leave-own-species-out on Swiss-Prot Fungi's experimental
+    ECs, T445's rule, T460's minimum n) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: neither T441 nor T460 is built. `ec_calibration.py` is
+    the path and the report structure: `calibrate(decisions, truth, min_n=...)` gives, for the consensus and for each family, the
+    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or `not_assessed` with `n`
+    below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
+    0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
+
 ## 24. The CUPP annotator (`cupp`, T339)
 
 The annotator `cupp` (`src/funsuite_bgc_np/bgc_annotate/cupp_groups.py`; the release, setup, pre-flight and run in
@@ -3916,10 +4012,12 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    change. A value that is no EC number is reported `unknown`, never skipped. The annotator's summary (`ec_nomenclature`, data
    dictionary §8.I, `metadata.annotator_summaries`) records the release, the sha256 of `enzyme.dat`, the distinct ECs by status and the ones changed or dropped.
    A run whose ENZYME release is missing fails the annotator naming `funsuite setup --tools enzyme`, and leaves its cache as it was.
-4. **Reconciliation (interim, until the EC consensus of T474).** `GeneAnnotation.ec` is each `ec_number` row's `ec_normalised` as
-   `EC:<number>`; an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or does not hold is left out,
-   with a note in the gene's summary, and its row stays among the gene's evidence (policies 1.6.1). The EC still never raises a
-   level (§5 rule 3), and P1's class-consistency check still reads a reference's ECs as the reference wrote them.
+4. **Reconciliation.** The EC consensus of T474 (P17, §6.2, §23 item 13) reads the stamps: a family proposes a row's `ec_normalised`
+   (a transfer followed to its single target), and an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or
+   does not hold is a rejected vote that says so, never a proposal (policies 1.15.0; between T489 and T474, policies 1.6.1 to 1.14.0,
+   `GeneAnnotation.ec` was each `ec_number` row's `ec_normalised`). `ec_predictor_hitec` declares its `ec_prediction` rows' `feature_id` since
+   T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3), and P1's
+   class-consistency check still reads a reference's ECs as the reference wrote them.
 5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
    0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
    `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
@@ -4032,8 +4130,8 @@ level or role (§5 rule 3).
    reconciled with and without these rows under policy 1.7.0, and of 1,066 genes none changed role, level, class, integrity, flag or
    conflict (E1 72, E2 9, E3 948, E5 37 on both sides); the only text that differs is the gene summary's count of annotators that
    ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
-9. **Not done** (card T497 and the EC lane): the EC consensus that reads these rows (T474, P17); the ENZYME status of the
-   numbers (T489); a launcher checkbox and a readiness notice for `hitec` (the backend answers `hitec` in
+9. **Not done** (card T497): the EC consensus now reads these rows (T474, P17, built); the ENZYME status of the numbers is
+   checked by the runner (T489, built since T474); a launcher checkbox and a readiness notice for `hitec` (the backend answers `hitec` in
    `launcher_tool_availability()` and takes the JSON boolean; no frontend reads either yet); a faster macOS build of the
    environment (`libblas=*=*accelerate`).
 
@@ -4161,7 +4259,7 @@ scope). It writes evidence, never a role or a level (§3.3).
 8. **The EC numbers of the definitions.** `ec_from_definition` keeps the numbers as KEGG writes them, and the runner checks each
    against the pinned ENZYME release (T489, §25): the annotator declares `ec_fields = {"kegg_ko": ("qualifiers.ec_from_definition",)}`
    and requires the `enzyme` tool, so a `kegg_ko` row gets `ec_status`, `ec_normalised` and `enzyme_release` beside them. A
-   `kegg_ko_candidate` row, which informs nothing, is not checked. **Not done.** The orthology vote of P17 is T474's. A
+   `kegg_ko_candidate` row, which informs nothing, is not checked. The orthology vote of P17 (T474) reads the ECs of an assigned KO's definition; a `kegg_ko_candidate` proposes none. A
    `kegg_ko_candidate` row has no use for the rows below half of a threshold (the bulk of them); decision 58 keeps them, and a
    floor would be a setting for a later card. The KO specificity flags and the `ko_support` qualifier (S1) are item 9.
 9. **KO specificity and KO support (T493, decisions 58 and 59, comparison rows A08 and A09; policies 1.12.0).** The second source of

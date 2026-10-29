@@ -27,6 +27,7 @@ const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8
 const vocabText = read('src', 'funsuite_bgc_np', 'annotation_vocab.yaml');
 const reconcileText = read('src', 'funsuite_bgc_np', 'bgc_annotate', 'reconcile.py');
 const classMapText = read('src', 'funsuite_bgc_np', 'resources', 'annotation_class_map.yaml');
+const policiesText = read('src', 'funsuite_bgc_np', 'resources', 'annotation_policies.yaml');
 const spec = read('docs', 'bgc_annotate.md');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'annotationRecord.records.json'), 'utf-8'));
 const GENE_FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'annotationGeneEvidence.records.json'), 'utf-8'));
@@ -153,7 +154,7 @@ const MIRRORS = [
     for (const [flag, entry] of flags) assert.strictEqual(m.FLAG_SET_BY[flag], entry.set_by, `${flag} set by`);
     const policies = specBetween('### 6.2 The policies', '## 7. Declared overlaps');
     const titles = [...policies.matchAll(/- \*\*(P\d+) ([^*]+?)\.?\*\*/g)].map((x) => [x[1], x[2]]);
-    assert.strictEqual(titles.length, 16, 'spec §6.2 lists P1 to P16');
+    assert.strictEqual(titles.length, 17, 'spec §6.2 lists P1 to P17');
     assert.deepStrictEqual(Object.entries(m.POLICY_TITLES), titles);
   }],
   ['the evidence classes and ECO terms, the annotators and reconciliation are the vocabulary\'s', (m) => {
@@ -164,6 +165,42 @@ const MIRRORS = [
     const reconcilers = [...annotators].filter(([, entry]) => entry.reconciliation === true).map(([name]) => name);
     assert.deepStrictEqual(reconcilers, [m.RECONCILE_ANNOTATOR]);
     assert.deepStrictEqual([...m.ANNOTATORS], [...annotators.keys()].filter((name) => name !== m.RECONCILE_ANNOTATOR));
+  }],
+  ['the EC consensus families are the policies\' P17 families, in their order, with the labels the policies give (T474)', (m) => {
+    const block = policiesText.slice(policiesText.indexOf('\n  P17:\n'), policiesText.indexOf('\n# What fills GeneAnnotation.integrity'));
+    assert.ok(block.length > 100, 'the policies have a P17 block');
+    const families = [...block.matchAll(/^ {6}([A-Z]{2,8}):\n {8}label: (.+)$/gm)].map((x) => [x[1], x[2].trim()]);
+    assert.deepStrictEqual(Object.entries(m.EC_FAMILY_WORDS), families);
+    assert.strictEqual(m.ecFamilyWord('ORTH'), 'orthology');
+    assert.strictEqual(m.ecFamilyWord('XYZ'), 'XYZ', 'a family this build does not know is printed as recorded');
+  }],
+  ['a gene summary carries the EC consensus as the report recorded it, and a report written before it says so (T474)', (m) => {
+    const b1 = bgcOf('BGC_001_NC_007199.1');
+    const gene = geneOf(b1, 'AFUA_6G00300');
+    const old = m.geneAnnotation(gene, b1).gene;
+    assert.deepStrictEqual([old.ecConsensus, old.ecVotes, old.ec], [false, [], ['EC:2.3.1.50']], 'a summary with no ec_rule_version is the old unfiltered union');
+    const source = (family, annotator, evidence_id, ec, note = null) => ({ family, annotator, evidence_id, ec, note });
+    gene.annotation.ec = ['EC:2.3.1.-'];
+    gene.annotation.ec_rule_version = '1';
+    gene.annotation.ec_votes = [
+      { ec: 'EC:2.3.1.-', depth: 3, families: ['ORTH', 'REF'], sources: [source('ORTH', 'eggnog_mapper', 'a'.repeat(20), 'EC:2.3.1.50'), source('REF', 'reference_homology', 'b'.repeat(20), 'EC:2.3.1.-', 'cut')], status: 'accepted', reason: null, enzyme_name: 'Transferring groups other than amino-acyl groups' },
+      { ec: 'EC:2.3.1.50', depth: 4, families: ['ORTH'], sources: [source('ORTH', 'eggnog_mapper', 'a'.repeat(20), 'EC:2.3.1.50')], status: 'single_family', reason: null, enzyme_name: null },
+      { ec: 'EC:2.3.1.99', depth: 4, families: ['ORTH', 'ML'], sources: [source('ORTH', 'eggnog_mapper', 'c'.repeat(20), 'EC:2.3.1.99')], status: 'rejected', reason: 'ENZYME lists it as deleted', enzyme_name: null },
+    ];
+    const view = m.geneAnnotation(gene, b1).gene;
+    assert.strictEqual(view.ecConsensus, true);
+    assert.deepStrictEqual(view.ec, ['EC:2.3.1.-']);
+    assert.deepStrictEqual(view.ecVotes.map((v) => [v.ec, v.status, v.families, v.familyWords, v.reason, v.enzymeName]), [
+      ['EC:2.3.1.-', 'accepted', ['ORTH', 'REF'], ['orthology', 'characterised reference'], null, 'Transferring groups other than amino-acyl groups'],
+      ['EC:2.3.1.50', 'single_family', ['ORTH'], ['orthology'], null, null],
+      ['EC:2.3.1.99', 'rejected', ['ORTH', 'ML'], ['orthology', 'learned predictor'], 'ENZYME lists it as deleted', null],
+    ]);
+    assert.deepStrictEqual(view.ecVotes[0].sources.map((s) => [s.family, s.annotator, s.evidenceId, s.ec, s.note]), [
+      ['ORTH', 'eggnog_mapper', 'a'.repeat(20), 'EC:2.3.1.50', null],
+      ['REF', 'reference_homology', 'b'.repeat(20), 'EC:2.3.1.-', 'cut'],
+    ]);
+    gene.annotation.ec_votes = [{ status: 'accepted' }, 'text', { ec: 'EC:1.1.1.1', status: 'accepted', families: 'ORTH' }];
+    assert.deepStrictEqual(m.geneAnnotation(gene, b1).gene.ecVotes.map((v) => [v.ec, v.families]), [['EC:1.1.1.1', []]], 'a vote with no ec or status is dropped; nothing is made up');
   }],
   ['the protein class labels are the class map\'s, every class and nothing else', (m) => {
     const classes = [...classMapText.matchAll(/^ {2}- id: (\S+)\n {4}label: (.+)$/gm)].map((x) => [x[1], x[2].trim()]);

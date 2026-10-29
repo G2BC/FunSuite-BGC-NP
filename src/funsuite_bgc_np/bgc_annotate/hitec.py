@@ -40,6 +40,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .. import ec_nomenclature as ecn
 from .. import hitec as ht
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, heuristic_method
@@ -198,7 +199,8 @@ class EcPredictorHitec(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = (ht.TOOL,)  # the checkpoint and code of funsuite setup --tools hitec and its helper environment
+    required_tools = (ht.TOOL, ecn.TOOL)  # the checkpoint and code of funsuite setup --tools hitec and its helper environment; the ENZYME release that checks its ECs
+    ec_fields = {EC_PREDICTION: ("feature_id",)}  # T474: each row is one EC (complete or partial), checked against ENZYME by the runner like the other EC sources
     chunk_size = 250
     cpus_per_chunk = None
     #: The launcher of the driver (a test replaces it).

@@ -1,6 +1,6 @@
 # T474 · EC consensus across independent method families (policy P17)
 
-**Status:** todo
+**Status:** done (t474-ec-consensus-p17, this commit; unit tier 6,987 passed, ruff 0, web 1,863 passed, Snakemake dry run planned; Af293 A/B on the real cached tree: 332 genes with an EC to 173, no role, level, class or integrity changed; the leave-own-species-out precision and recall (task 6) are built as a code path and not measured: T441 and T460 do not exist; card T507 holds the rest)
 
 **Feature:** BGC Annotate · reconciliation · annotation pack 2026-10-28, lane EC, position 6 (the EC deliverable)
 
@@ -125,3 +125,39 @@ funsuite bgc-annotate <Af293 run dir>   # reconcile on cached rows; diff exports
 - The data dictionary states the new meaning of `ec`.
 
 Commit: `feat(bgc-annotate): EC consensus across method families, policy P17 (T474)`
+
+## Outcome
+
+Built on 2026-10-29 on `t474-ec-consensus-p17`, off the local branch `round14-base` (`origin/main` `1a05542e` + T493 + T479; policies 1.12.0). The spec is
+`docs/bgc_annotate.md` §6.2 P17 and §23 item 13 (with the Af293 tables); the data dictionary is §8.B (`ec`, `ec_votes`, `ec_rule_version`), §8.B1 (`EcVote`),
+§8.B2 (`EcVoteSource`), §8.K (`ec_support`, `fs_ec`, `fs_ec_support`) and §1.C (the settings). Policies **1.15.0** (renumbered at merge from the 1.16.0 the card wrote; merged after T483, before T488).
+
+**What was built.**
+
+- `bgc_annotate/ec_consensus.py` (pure; `decide`, `parse_rule`, `reference_digits`, `prefix_consistent`) applies P17: four method families (ORTH, REF, ML, FAM)
+  voting once each; support through a node or a descendant; at least `ec_consensus_min_families` (2) families and `ec_consensus_min_depth` (3) fields; vetoes (a) class
+  prefix, (b) degraded domain, (c) ENZYME status. The families, members and vetoes are data in `annotation_policies.yaml` P17; the numbers are
+  `TOOL_DEFAULTS["bgc_annotate"]["ec_*"]` (seven new keys, all in `THRESHOLD_KEYS`, so they enter `reconciliation_version`).
+- **The REF depth table is decision 56's, created here** (`ec_depth_by_relation`, rows `[minimum identity, fields]`, R0 to R4, the family rows empty) with
+  `ec_depth_default_relation` `R4`: T437 is not built, so a hit's relation is `not_assessed` and the R4 row applies (`reference_relation()` is the one function T437 replaces).
+  T438 reads the table from `TOOL_DEFAULTS`.
+- **How an eggNOG `ec_number` row is tied to its KO (T493), decided here:** eggNOG-mapper writes `EC` and `KEGG_ko` from the same orthologs and says nothing of which
+  KO an EC came from, so the tie is KEGG's own definition: an EC rests on a withheld KO exactly when that KO's definition (the specificity table, or a KofamScan row of the KO)
+  lists it, and *only* on it when no other asserted (not withheld) KO lists it in a definition that is known. A KO whose definition is unknown neither ties nor excludes.
+  It is left out of ORTH (a rejected vote, or a note on the node's vote when another family also proposes it).
+- Contract: `EcVote`, `EcVoteSource`, `GeneAnnotation.ec_votes`, `ec_rule_version` (models.py, `web/src/types/bgc.ts`, dictionary, `dataIngestion.test.mjs`); the model checks
+  that `ec` equals the accepted votes; `P17` is a valid conflict policy. Older reports load unchanged (no `ec_rule_version`: `ec` is the old union and no export calls it accepted).
+- Runner: opens the pinned ENZYME release to name the votes (`enzyme_name`); `ec_predictor_hitec` now declares `ec_fields` and requires `enzyme` (T489's check for HIT-EC).
+- Exports: gene table `ec` (accepted) and `ec_support` (`EC:1.14.14.-[ORTH+ML]`); GFF3 and GenBank `fs_ec` and `fs_ec_support` (the module's `fs_` naming, not the bare `ec=` the card wrote);
+  the report JSON carries `ec_votes`; the summary names accepted, single-family and rejected ECs.
+- Web: types, `annotationRecord.ts` (`ecVotes`, `ecConsensus`, `EC_FAMILY_WORDS` kept equal to the policies' labels, P17 in `POLICY_TITLES`) and the evidence drawer (accepted ECs with
+  their families and ENZYME name, "Not accepted", "Rejected" with the reason; an old report says its ECs are eggNOG's unfiltered ones). Rendered in headless Chrome on the real tree (light and dark, 1280 and 390 px: no horizontal overflow).
+- `ec_calibration.py` (task 6): `calibrate` and `sweep` produce precision and recall per method and identity bin and EC depth, or `not_assessed` below `min_n`.
+
+**Af293 acceptance** (`GCF_000002655.1`, 1,066 genes; see §23 item 13 for the full account): genes with an EC **332 (base) to 173**; EC assignments 445 to 178; accepted ECs by families
+`ORTH+ML` 102, `ORTH+REF` 36, `ORTH+REF+ML` 19, `ORTH+ML+FAM` 8, `REF+ML` 7, `ORTH+FAM` 5, `ML+FAM` 1; no accepted EC has fewer than two families; no gene's role, level, class, subclass, reaction class, integrity,
+flags or other conflicts changed (3 genes gained a P17 conflict). 2.3.1.161 is on none of the four HR-PKS (K20981 withheld, no other family names it); gliI loses 4.4.1.14 and carries 2.6.1.-; pyr3, fsqF and the
+four 6.3.5.3 genes (GliA among them) lose their single-family ECs; psoA keeps 2.3.1.- (ORTH+REF).
+
+**Not done, and why.** The leave-own-species-out precision and recall and the HIT-EC sweep (T441, T460 and T445's held-out sets do not exist). The REF vote reads every EC of the best hit (the evidence codes are recorded
+in each source's note, no switch restricts it to experimental ECs): a decision for T441. See card T507.

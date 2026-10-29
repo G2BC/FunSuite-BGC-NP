@@ -661,3 +661,61 @@ def test_clinker_reads_the_genbank_exports(sample: Path, tmp_path: Path):
     log = io.StringIO(done.stdout + done.stderr).read()
     assert all(path.name in log for path in files)
     assert f"{BGC_1} vs {BGC_2}" in (tmp_path / "alignments.txt").read_text()
+
+
+# --------------------------------------------------------------------------- the EC consensus in the exports (T474)
+
+
+class TestTheEcConsensusInTheExports:
+    """P17 (T474): the gene table's ``ec`` holds the accepted ECs and ``ec_support`` the families behind each; the GFF3 and the
+    GenBank carry ``fs_ec`` and ``fs_ec_support`` for a gene whose summary holds a consensus; a summary written before it exports
+    no EC attribute (its ``ec`` is the unfiltered union)."""
+
+    @staticmethod
+    def _with_consensus() -> BgcAnnotateReport:
+        from funsuite_bgc_np.consolidation.models import EcVote, EcVoteSource
+
+        def source(family: str, annotator: str, number: int, ec: str) -> EcVoteSource:
+            return EcVoteSource(family=family, annotator=annotator, evidence_id=EVIDENCE[number], ec=ec)
+
+        votes = [
+            EcVote(ec="EC:1.14.14.-", depth=3, families=["ORTH", "ML"], sources=[source("ORTH", "eggnog_mapper", 0, "EC:1.14.14.1"), source("ML", "ec_predictor_hitec", 1, "EC:1.14.14.-")], status="accepted"),
+            EcVote(ec="EC:3.2.1.4", depth=4, families=["FAM", "REF"], sources=[source("REF", "reference_homology", 1, "EC:3.2.1.-"), source("FAM", "dbcan", 0, "EC:3.2.1.4")], status="accepted"),
+            EcVote(ec="EC:1.14.14.1", depth=4, families=["ORTH"], sources=[source("ORTH", "eggnog_mapper", 0, "EC:1.14.14.1")], status="single_family"),
+        ]
+        genes = _genes()
+        genes[0] = GeneAnnotation.model_validate(
+            {**genes[0].model_dump(), "ec": ["EC:1.14.14.-", "EC:3.2.1.4"], "ec_votes": [v.model_dump() for v in votes], "ec_rule_version": "1"}
+        )
+        return _report(genes)
+
+    def test_the_gene_table_has_the_accepted_ecs_and_their_families(self, sample: Path):
+        exports, _ = _export(sample, self._with_consensus())
+        rows = _tsv(exports / ANNOTATED_GENES_TSV)
+        first = dict(zip(rows[0], rows[1], strict=True))
+        assert first["ec"] == "EC:1.14.14.-;EC:3.2.1.4" and first["ec_support"] == "EC:1.14.14.-[ORTH+ML];EC:3.2.1.4[FAM+REF]"
+        assert "EC:1.14.14.1" not in first["ec"]  # the single-family vote stays out of the table's ec
+        assert rows[0].index("ec_support") == rows[0].index("ec") + 1
+        second = dict(zip(rows[0], rows[2], strict=True))
+        assert second["ec"] == "" and second["ec_support"] == ""
+
+    def test_the_gff3_and_the_genbank_carry_the_accepted_ecs_only(self, sample: Path, tmp_path: Path):
+        from urllib.parse import unquote
+
+        exports, _ = _export(sample, self._with_consensus())
+        lines = (exports / ANNOTATED_GFF3).read_text(encoding="utf-8").splitlines()
+        cds = {_gff3_attributes(line)["ID"]: _gff3_attributes(line) for line in lines if "\tCDS\t" in line}
+        first = cds[f"{BGC_1}_TST_0001"]
+        assert unquote(first["fs_ec"]) == "EC:1.14.14.-,EC:3.2.1.4" and unquote(first["fs_ec_support"]) == "EC:1.14.14.-[ORTH+ML],EC:3.2.1.4[FAM+REF]"
+        assert "fs_ec" not in cds[f"{BGC_1}_TST_0002"]
+        genbank = next(SeqIO.parse(str(exports / "clusters" / f"{BGC_1}.gbk"), "genbank"))
+        qualifiers = {f.qualifiers["protein_id"][0]: f.qualifiers for f in genbank.features if f.type == "CDS" and "protein_id" in f.qualifiers}
+        assert qualifiers["XP_1.1"]["fs_ec"] == ["EC:1.14.14.-,EC:3.2.1.4"]
+
+    def test_a_summary_written_before_the_consensus_exports_no_ec_attribute(self, sample: Path):
+        exports, _ = _export(sample)  # TST_0001 has ec EC:1.14.14.1 and no ec_rule_version: the old union
+        lines = (exports / ANNOTATED_GFF3).read_text(encoding="utf-8").splitlines()
+        assert not any("fs_ec" in line for line in lines)
+        rows = _tsv(exports / ANNOTATED_GENES_TSV)
+        first = dict(zip(rows[0], rows[1], strict=True))
+        assert first["ec"] == "EC:1.14.14.1" and first["ec_support"] == ""
