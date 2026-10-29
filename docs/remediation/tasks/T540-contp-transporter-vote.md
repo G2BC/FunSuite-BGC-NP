@@ -1,6 +1,6 @@
 # T540 · ConTP as a second transporter vote in BGC Annotate (the user, 2026-10-29)
 
-**Status:** todo (decision needed: step 1, the facts, found that ConTP has no "is this a transporter" output, a non-commercial licence and a vote that would rest on a FunSuite cut-off; nothing was built; the four questions of "Decisions needed" decide whether, and how, the build below goes ahead. A real run of ConTP on the Af293 BGC proteins is in `docs/remediation/references/T540_contp_probe/results.txt`)
+**Status:** in-progress (branch `t540-contp-transporter-vote`; the user answered the four decisions on 2026-10-29, all as recommended; the build follows the Task section)
 
 **Feature:** BGC Annotate · reconciliation P7 (T279, T342, T485, T501, T522) · annotation pack, lane Families (transport)
 
@@ -16,6 +16,23 @@ spec `docs/bgc_annotate.md` §6.2 P7, §21, §23
   ConTP and TCDB both call it a transporter even with no segment. T522's exception stays (a TC subfamily with an unknown topology keeps `transport`,
   flagged `tm_unchecked`). The votes are data in the policies (so curated families or KEGG transporter KOs can be added later without code);
   `transport_role_withheld` says which half is missing; a gene whose role comes from ConTP says so in its summary.
+
+## Decided (the user, 2026-10-29: his answers to the four questions of "Decisions needed", to be recorded on the board as part of decision 62)
+
+1. **Licence: default + notice.** `funsuite setup` downloads ConTP by default (pinned commit `943033b4`, every file pinned by size and sha256) and prints the
+   non-commercial licence notice; `--no-contp`, `bgc_annotate.contp.enabled: false` or a web job's JSON boolean `contp` turn it off. It goes in `NOTICE`
+   and `docs/third_party_licenses.md`, flagged for decision 13's review (the KOfam precedent, T492 / T500).
+2. **Cut-off 0.55.** A ConTP vote = the nearest TC prototype is in a membrane transport class (TCDB 1-5) and its distance is at most 0.55. It is a
+   `funsuite-heuristic` constant of `TOOL_DEFAULTS`, provisional until T282 / T538 calibrate it. The row keeps the distance, the TC family and the substrate.
+3. **The no-segment branch applies only when the topology is unknown.** "ConTP + TCDB without a segment" counts only where no TM source assessed the protein:
+   such a gene keeps `transport` with `tm_unchecked`, as T522 does for an unknown topology; a protein a TM tool found soluble stays withheld.
+4. **A Pfam/InterPro transporter-family vote is added.** The families are data in the policies (`curation_status: proposed`, for the PI's review). The rule
+   becomes: a TM segment found by a TM source that assessed the protein plus any one of TCDB (a family or subfamily row of a membrane transport class),
+   ConTP (at the cut-off) or a Pfam/InterPro transporter family. Otherwise `transport_role_withheld`, whose reason names what is missing. T522's switch
+   (`reconcile_transport_requires_tcdb_and_tm`) keeps working: off restores the behaviour before T522.
+
+Also asked by the coordinator: the device is the Apple GPU when present, else the CPU, recorded in the run record, and the calls (vote yes or no at 0.55)
+are shown to be the same on CPU and GPU on a sample; a protein over the length ceiling is `not_assessed`, never "no vote".
 
 ## Why this card exists
 
