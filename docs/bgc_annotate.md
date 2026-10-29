@@ -2740,8 +2740,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     - **Selection.** Status `active` and the entry's `taxonomy.ncbiTaxId` with Fungi in its lineage in the pinned NCBI
       Taxonomy (`taxdump`, merged taxids resolved). Of 3,173 entries: 2,598 active, 452 active and fungal (427 Ascomycota, 25 other
       fungi), 60 pending and 125 retired fungal (left out and counted; **T439 will index the retired ones with their status as
-      `weak_similarity` only**, decision 56) and 2,536 of other taxa. The KnownClusterBlast route (antiSMASH's bundled MIBiG 4.0, all
-      taxa) is unchanged.
+      `weak_similarity` only**, decision 56) and 2,536 of other taxa. The KnownClusterBlast route (all taxa) was unchanged by this card and
+      reads MIBiG 5.0rc1 too since T536 (`docs/bgc_mining.md` §5.2).
     - **Proteins, route 1: the 4.0 FASTA.** An entry whose loci (accession.version and coordinates, in order) equal the ones
       MIBiG 4.0 recorded takes its proteins from `mibig_prot_seqs_4.0.fasta` (423 entries, 3,999 proteins; BGC0002224 has none in that
       FASTA). **Route 2: NCBI nuccore** (29 entries, 274 proteins): the 26 entries new in 5.0rc1 and the 3 whose locus changed

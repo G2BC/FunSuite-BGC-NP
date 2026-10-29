@@ -435,13 +435,18 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
 
 
 def kcb_data_version(clusters_file: Path) -> str | None:
-    """KnownClusterBlast database version (antiSMASH's ``data_version``), e.g. ``"4.0"``."""
-    name = Path(clusters_file).parent.name
+    """KnownClusterBlast database version, e.g. ``"4.0"`` (antiSMASH's own, the name of its directory) or, for the data
+    ``funsuite setup --tools kcb_mibig5`` builds from MIBiG 5.0rc1 (T536), the release its manifest says,
+    ``"5.0rc1 (pre-release)"``: the directory is named ``5.0`` because antiSMASH reads only numbers, and the label is never
+    guessed from that number."""
+    directory = Path(clusters_file).parent
     try:
-        tuple(map(float, name.split(".")))
+        tuple(map(float, directory.name.split(".")))
     except ValueError:
         return None
-    return name
+    from .kcb_mibig5 import release_label
+
+    return release_label(directory) or directory.name
 
 
 def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:

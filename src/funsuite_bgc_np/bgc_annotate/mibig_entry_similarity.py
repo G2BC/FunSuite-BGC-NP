@@ -2,7 +2,7 @@
 ``reference_homology`` already writes, and the BGC's MIBiG analogue across both MIBiG sources (T480; board decision 58 U4;
 spec ``docs/bgc_annotate.md`` §17 item 13 and §23 item 14, comparison rows C15 and C17).
 
-KnownClusterBlast stays on antiSMASH's bundled MIBiG 4.0 (decision 56), which has no gliotoxin: the entry of Af293's gliotoxin
+KnownClusterBlast was on antiSMASH's bundled MIBiG 4.0 (decision 56) until T536 built its data from 5.0rc1 too (``kcb_mibig5``); 4.0 has no gliotoxin: the entry of Af293's gliotoxin
 cluster, BGC0000361, is retired there, and BGC0003307 is active in MIBiG 5.0rc1. ``reference_homology`` searches every BGC protein
 against that release's fungal entries (T491), so grouping its hits by entry gives a BGC-level similarity with **no new search**.
 This is the *R. edulis* method (§19): DIAMOND hits, then a one-to-one bipartite matching, then the label rule.
@@ -43,7 +43,7 @@ never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:
 and the label are FunSuite rules.
 
 **The analogue** (``funsuite-heuristic:mibig-analogue``, :func:`choose_analogue`): among the eligible ``mibig_hit`` rows
-(KnownClusterBlast on MIBiG 4.0, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
+(KnownClusterBlast on the installed MIBiG release, 5.0rc1 since T536, 4.0 before and for antiSMASH's own data, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
 ``mibig_entry_similarity`` rows (MIBiG 5.0rc1, fungi), the highest one-to-one similarity, then the larger reference, then
 KnownClusterBlast (a final release) before the pre-release, then the accession. It records its source and release.
 """
@@ -103,13 +103,13 @@ ENTRY_CLASS_NOTE = (
 )
 #: How a source is named in a sentence.
 SOURCE_WORDS = {
-    "knownclusterblast": "KnownClusterBlast (antiSMASH's bundled MIBiG, all taxa)",
+    "knownclusterblast": "KnownClusterBlast (the MIBiG release of antiSMASH's KnownClusterBlast data, all taxa)",
     "reference_homology": "reference_homology (MIBiG 5.0rc1, fungal entries)",
 }
 #: Ties between sources are broken in this order: KnownClusterBlast's release is final, the 5.0rc1 one is a pre-release.
 SOURCE_ORDER = {name: index for index, name in enumerate(MIBIG_ANALOGUE_SOURCES)}
 ANALOGUE_RULE = (
-    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0, all taxa) and mibig_entry_similarity rows (reference_homology, "
+    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa) and mibig_entry_similarity rows (reference_homology, "
     "MIBiG 5.0rc1, fungal entries) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
     "(a final release) before reference_homology (a pre-release), then the accession. A hit is eligible under T479's rule "
     "(consolidation.mibig_label). Entries judged and left out below mibig_entry_min_matched_genes are counted in judged_below_floor "

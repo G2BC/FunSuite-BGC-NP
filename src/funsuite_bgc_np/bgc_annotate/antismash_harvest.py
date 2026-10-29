@@ -1204,6 +1204,11 @@ class _Reader:
             part = {"knowncluster": "knownclusterblast", "general": "clusterblast", "subcluster": "subclusterblast"}[search]
             kind, level = self.map.part(name, part)
             if search == "knowncluster":
+                # T536: the release the KnownClusterBlast directory says it is (MIBiG 5.0rc1, a pre-release, for the build
+                # `funsuite setup --tools kcb_mibig5` installs; antiSMASH's own 4.0 otherwise), never the directory's number.
+                from ..kcb_mibig5 import data_version_label
+
+                block = {**block, "data_version": data_version_label(block.get("data_version"))}
                 database = self.harvest.database("MIBiG", block.get("data_version"))
             elif search == "general":
                 database = self.harvest.database("antiSMASH ClusterBlast", block.get("data_version"))

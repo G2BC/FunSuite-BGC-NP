@@ -1399,7 +1399,7 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
-#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's bundled MIBiG (all taxa; the ``mibig_hit`` rows of
+#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's KnownClusterBlast data (MIBiG 4.0, or 5.0rc1 since T536; all taxa; the ``mibig_hit`` rows of
 #: ``context_ingest``) and FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (the ``mibig_entry_similarity`` rows of
 #: ``reference_homology``).
 MIBIG_ANALOGUE_SOURCES = ("knownclusterblast", "reference_homology")

@@ -233,12 +233,23 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # Its default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
     # (T257), given through --executable-paths: the MEME env is one of its helpers.
     SetupStep("antismash", helpers=("antismash", "meme"), rule_envs=("antismash.yaml",)),
+    # The MIBiG search reads antiSMASH's newest KnownClusterBlast data, which since T536 must be the MIBiG 5.0rc1 build of the
+    # `kcb_mibig5` step (its pre-flight refuses antiSMASH's own 4.0 by default): when both are selected (every default setup) that
+    # step is installed first (`after`); `--tools mibig_blast` alone does not build it and is reported not ready until it is.
     SetupStep(
         "mibig_blast",
         requires=("antismash",),
+        after=("kcb_mibig5",),
         helpers=("mibig_blast",),
         rule_envs=("mibig_blast.yaml",),
     ),
+    # The KnownClusterBlast data of MIBiG 5.0rc1 (T536): antiSMASH's own generate_knownclusterblast.py (pinned commit) run in its
+    # helper environment funsuite-kcb (FUNSUITE_KCB_ENV, python-mibig at its pinned commit) on the 5.0rc1 entries, with the
+    # GenBank files of MIBiG 4.0 and NCBI nuccore, and proteins.dmnd made by the DIAMOND of funsuite-antismash. It installs
+    # <antiSMASH databases>/knownclusterblast/5.0 (FUNSUITE_ANTISMASH_DIR) beside antiSMASH's own 4.0, which antiSMASH, the MIBiG
+    # search and the label rule then read as the newest. It requires antismash (the database root and the DIAMOND) and fetches the
+    # nuccore records of the entries MIBiG 4.0 has no GenBank file for (at most 3 requests a second): setup only.
+    SetupStep("kcb_mibig5", requires=("antismash",), helpers=("kcb", "antismash")),
     SetupStep("bigscape", requires=("antismash",), helpers=("bigscape",), rule_envs=("bigscape.yaml",)),
     SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
     # The FunBGCeX launcher and the CoreFinder driver run with their environment's interpreter
@@ -424,6 +435,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "kcb_mibig5",
         "stachelhaus_nn",
         "maspr",
         "paras",
@@ -917,6 +929,16 @@ def check_tool_health(
                 "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
                 + asset_root_hint("antismash")
             )
+        else:
+            # T536: antiSMASH reads the newest KnownClusterBlast directory; it must be the MIBiG 5.0rc1 build, never antiSMASH's
+            # own 4.0 by default.
+            from .kcb_mibig5 import newest_database_problem
+
+            kcb_problem = newest_database_problem()
+            status["assets"]["knownclusterblast_mibig5"] = kcb_problem is None
+            if kcb_problem:
+                status["ready"] = False
+                status["errors"].append(kcb_problem)
 
         # The default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
         # (T257), given to antiSMASH through --executable-paths: verified, and its versions recorded.
@@ -1258,6 +1280,16 @@ def check_tool_health(
             dmnd, _, clusters = find_mibig_database()
             status["assets"]["mibig_dmnd"] = dmnd.is_file()
             status["assets"]["clusters_txt"] = clusters.is_file()
+            if not (os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")):
+                # T536: without a directory named by the user, the search reads antiSMASH's newest KnownClusterBlast data, which must
+                # be the MIBiG 5.0rc1 build (an explicit directory is the user's own data and is used alone).
+                from .kcb_mibig5 import resolved_database_problem
+
+                kcb_problem = resolved_database_problem(clusters)
+                status["assets"]["knownclusterblast_mibig5"] = kcb_problem is None
+                if kcb_problem:
+                    status["ready"] = False
+                    status["errors"].append(kcb_problem)
         except FileNotFoundError as err:
             # The lookup's own message names what was searched, including an explicit
             # --mibig-dir / FUNSUITE_MIBIG_DIR / mibig_blast.database_dir that lacks it (T73).
@@ -1297,6 +1329,13 @@ def check_tool_health(
         from .catalytic_rules import check_catalytic_integrity_health
 
         return check_catalytic_integrity_health()
+
+    elif name == "kcb_mibig5":
+        # The KnownClusterBlast data of MIBiG 5.0rc1 (T536): the newest directory of the antiSMASH database root is the 5.0 build
+        # these pins make, with its manifest and every file intact; nothing is downloaded or run.
+        from .kcb_mibig5 import check_kcb_mibig5_health
+
+        return check_kcb_mibig5_health()
 
     elif name == "mmseqs2":
         # MMseqs2 of BGC Annotate's p450 annotator (T278): its helper env, `mmseqs` in its bin/ and the pinned version
@@ -1729,12 +1768,18 @@ def bootstrap_tool(
     elif name == "bigscape":
         bootstrap_bigscape(reporter=reporter)
         return True
+    elif name == "kcb_mibig5":
+        from .kcb_mibig5 import bootstrap_kcb_mibig5
+
+        bootstrap_kcb_mibig5(reporter=reporter)
+        return True
     elif name == "mibig_blast":
-        # KnownClusterBlast's proteins.dmnd and clusters.txt are antiSMASH database files: the
-        # `antismash` step (a requirement of this one) downloaded them. Nothing else to fetch.
+        # KnownClusterBlast's proteins.dmnd and clusters.txt are antiSMASH database files: the MIBiG 5.0rc1 build of the
+        # `kcb_mibig5` step (installed before this one when both are selected, T536) over antiSMASH's own 4.0 of the `antismash` step.
+        # Nothing else to fetch.
         _say(
-            "mibig_blast: the KnownClusterBlast MIBiG data comes from download-antismash-databases "
-            "(antismash step); nothing else to download",
+            "mibig_blast: the KnownClusterBlast data is the MIBiG 5.0rc1 build of the kcb_mibig5 step "
+            "(over antiSMASH's own 4.0, from the antismash step); nothing else to download",
             reporter,
         )
         return True
