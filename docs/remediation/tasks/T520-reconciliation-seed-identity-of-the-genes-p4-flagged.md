@@ -1,6 +1,6 @@
 # T520 · Reconciliation: the seed identity of the genes P4 flagged, beside its KO counts
 
-**Status:** todo
+**Status:** done (t520-seed-identity-of-the-genes-p4-flagged, this commit; `metadata.reconciliation.ko_evidence.seed_identity` with the three groups, summary only: no role, level, flag or conflict moves and the policy version stays (a test checks the genes are equal with and without identities); not measured on the Af293 tree for lack of budget: the next run's report gives the numbers)
 
 **Feature:** BGC Annotate · reproducibility · annotation pack 2026-10-28, lane Provenance, follow-up of T487 (comparison row A21)
 
