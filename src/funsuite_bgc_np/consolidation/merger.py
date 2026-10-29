@@ -44,7 +44,7 @@ from .ontology import (
     version_alias_matches,
 )
 from .parsers.base import RawBGC
-from .split import SplitParameters, anchors_of_part, part_ids, plan_split, split_rule_version
+from .split import SplitParameters, anchors_of_part, holds_anchor, part_class, part_ids, plan_split, split_rule_version
 
 
 def merge_reference_family(predictions: Sequence[RawBGC]) -> ReferenceFamily | None:
@@ -128,6 +128,38 @@ def part_reference_family(
     return family, sorted(unplaced - held)
 
 
+def part_funbgcs_similar(
+    predictions: Sequence[RawBGC],
+    anchors: Sequence[BgcAnchor],
+    component_anchors: Sequence[BgcAnchor],
+    component_genes: Sequence[GeneFeature],
+) -> tuple[FunbgcsSimilarBgc | None, str | None]:
+    """``(FunBGCeX's "Similar BGC", where it came from)`` for a part of a split BGC (T473).
+
+    The entry is the one of a FunBGCeX cluster that **holds an anchor of the part** (:func:`~funsuite_bgc_np.consolidation.split.holds_anchor`),
+    the highest similarity when several do; a cluster that only overlaps the part, and holds none of its anchors, says nothing about it.
+    FunBGCeX gives no per-gene pairing, so a cluster that holds the anchors of several parts cannot be told per part: every one of them
+    takes its entry and the second item is ``<tool>:<original id>`` of that cluster (``metadata.funbgcs_similar_bgc_from``, the other
+    parts share it); it is ``None`` when the cluster holds this part's anchors alone.
+    """
+    by_tag = {gene.locus_tag: gene for gene in component_genes}
+    best: RawBGC | None = None
+    best_entry: FunbgcsSimilarBgc | None = None
+    for prediction in predictions:
+        entry = prediction.funbgcs_similar_bgc
+        if entry is None or not any(a.locus_tag in by_tag and holds_anchor(prediction, a, by_tag[a.locus_tag]) for a in anchors):
+            continue
+        if best_entry is None or (entry.similarity or 0.0) > (best_entry.similarity or 0.0):
+            best, best_entry = prediction, entry
+    if best is None:
+        return None, None
+    own = {a.locus_tag for a in anchors}
+    shared = any(
+        a.locus_tag not in own and a.locus_tag in by_tag and holds_anchor(best, a, by_tag[a.locus_tag]) for a in component_anchors
+    )
+    return best_entry, (f"{best.tool_name}:{best.original_id}" if shared else None)
+
+
 def core_extent_genes_of(core: CoreExtent | None) -> frozenset[str] | None:
     """The locus tags of a BGC's core extent (the genes of all its runs), ``frozenset()`` for an empty core and ``None`` for a BGC
     that records none (a report written before T443 part b): the denominator of the MIBiG label rule's query-coverage floor (T503)."""
@@ -177,6 +209,66 @@ def judge_mibig_hits(
             continue  # every pair lies on another part of a split BGC: it stays in the evidence above, but is no hit of THIS BGC
         firsts.append(judged_first)
     chosen = choose_analogue(firsts)
+    return dict(chosen) if chosen is not None else None
+
+
+def part_ranked_hits(prediction: RawBGC) -> list[dict[str, Any]]:
+    """Every ranked MIBiG hit of a tool prediction, in the tool's ranking order (T473): the whole of antiSMASH's KnownClusterBlast
+    ranking of a region (``AntismashDonor.hit`` of the entries that paired a gene; rank 1 alone is ``RawBGC.mibig_top_hit``), else the
+    ranking FunSuite's search kept (``metadata["mibig_hits"]``), else the rank-1 hit alone. A part of a split BGC chooses among them
+    because the rank-1 hit of a prediction that spans the cut names one of the parts."""
+    structure = prediction.antismash_structure
+    hits = [donor.hit for donor in structure.donors if donor.hit] if structure is not None else []
+    if not hits:
+        kept = prediction.metadata.get("mibig_hits")
+        hits = [hit for hit in kept if isinstance(hit, dict)] if isinstance(kept, list) else []
+    if not hits and prediction.mibig_top_hit:
+        hits = [prediction.mibig_top_hit]
+    return hits
+
+
+def _cut_to_genes(hit: dict[str, Any], genes: Collection[str]) -> dict[str, Any]:
+    """``hit`` with ``synteny_genes`` cut to the pairs whose query gene is one of ``genes`` (``pairs_outside_bgc`` counts the others)."""
+    pairs = hit.get("synteny_genes")
+    if not isinstance(pairs, list):
+        return hit
+    return {**hit, "synteny_genes": [pair for pair in pairs if not isinstance(pair, dict) or pair.get("source_locus") in genes]}
+
+
+def judge_part_mibig_hits(
+    predictions: Sequence[RawBGC],
+    evidences: Sequence[ToolEvidence],
+    genes: Sequence[GeneFeature],
+    core_extent_genes: Collection[str] | None = None,
+) -> dict[str, Any] | None:
+    """The MIBiG hit of one **part of a split BGC**, and the hits kept in its tool predictions' evidence (T473).
+
+    :func:`judge_mibig_hits` reads the rank-1 hit of each prediction, which for an antiSMASH region or a FunBGCeX cluster that spans the
+    cut names one of the parts and leaves the others none. Here every ranked hit of every prediction (:func:`part_ranked_hits`: the
+    whole KnownClusterBlast ranking of an antiSMASH region) is judged for the part by the same functions
+    (:func:`~funsuite_bgc_np.consolidation.mibig_label.annotate_hit`: its pairs on the part's genes only, the query-coverage floor over
+    the part's core extent), a hit that paired no gene of the part is left out, and the part's hit is
+    :func:`~funsuite_bgc_np.consolidation.mibig_label.choose_analogue` over what is left: a hit that may name the part first, then
+    the highest KnownClusterBlast score. Every record keeps ``synteny_genes`` cut to the part's genes (``pairs_outside_bgc`` counts the
+    pairs that lay in another part), and a prediction's evidence holds the hits that paired a gene of the part, in its ranking order.
+    """
+    rule = LabelRule.from_defaults()
+    bgc_genes = {gene.locus_tag for gene in genes}
+    judged_all: list[dict[str, Any]] = []
+    for prediction, evidence in zip(predictions, evidences, strict=True):
+        core = set(prediction.core_genes or [])
+        judged: list[dict[str, Any]] = []
+        for hit in part_ranked_hits(prediction):
+            one = annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
+            if not one.get("query_genes_hit"):
+                continue  # no pair lies on a gene of the part (every one is on another part, or none is recorded): it is no hit of this part
+            judged.append(_cut_to_genes(one, bgc_genes))
+        if judged:
+            evidence.metadata["mibig_hits"] = judged
+        else:
+            evidence.metadata.pop("mibig_hits", None)  # the prediction's own ranking is another part's: none of it is this part's evidence
+        judged_all.extend(judged)
+    chosen = choose_analogue(judged_all)
     return dict(chosen) if chosen is not None else None
 
 
@@ -357,6 +449,7 @@ class ConsensusMerger:
                 self._build_bgc(
                     ids[k], scaffold, overlapping or predictions, part_genes, start, end, captains, assembly_record, unplaced_bgcs,
                     anchors=anchors_of_part(plan.anchors, part_genes), split_from=whole_id, split_version=version,
+                    component_anchors=plan.anchors, component_genes=genes,
                 )
             )
         decision = plan.decision.model_copy(update={"parts": ids})  # type: ignore[union-attr]
@@ -378,6 +471,8 @@ class ConsensusMerger:
         anchors: list[BgcAnchor],
         split_from: str | None,
         split_version: str,
+        component_anchors: Sequence[BgcAnchor] = (),
+        component_genes: Sequence[GeneFeature] = (),
     ) -> ConsolidatedBGC:
         # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33). Since T369
         # an anchor has one such record, its cluster with the most genes (``parsers/cassis.py``), so a second record
@@ -402,9 +497,14 @@ class ConsensusMerger:
         tool_count = len(unique_tools)
         consensus_tier = compute_consensus_tier(tool_count)
 
-        # Consensus Class
+        # Consensus Class. A part of a split BGC is the synthesis of the classes of its own anchors, not of the predictions that overlap
+        # it (an antiSMASH region or a FunBGCeX cluster that spans the cut names every part's class), and records how (T473).
         classes = [p.raw_class for p in predictions]
-        consensus_class = synthesize_consensus_class(classes)
+        class_basis: dict[str, Any] | None = None
+        if split_from:
+            consensus_class, class_basis = part_class(anchors)
+        else:
+            consensus_class = synthesize_consensus_class(classes)
 
         # Lossless tool predictions (Zero Data Loss)
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
@@ -429,21 +529,34 @@ class ConsensusMerger:
         # KnownClusterBlast score, else the best hit by the same key as evidence only (``label_eligible`` false). Every
         # ``mibig_top_hit`` is a MIBiG hit (antiSMASH's KnownClusterBlast or FunSuite's search): FunBGCeX's own FunBGCs entry is
         # carried apart, below, and never takes part in this comparison (T134).
-        top_mibig = judge_mibig_hits(predictions, tool_evidences, genes, core_extent_genes_of(core.core))
+        # A part of a split BGC chooses among every ranked hit of its predictions, the whole KnownClusterBlast ranking of the region
+        # included, the pairs on its own genes alone (T473).
+        if split_from:
+            top_mibig = judge_part_mibig_hits(predictions, tool_evidences, genes, core_extent_genes_of(core.core))
+        else:
+            top_mibig = judge_mibig_hits(predictions, tool_evidences, genes, core_extent_genes_of(core.core))
 
         # FunBGCeX's "Similar BGC" (an entry of the FunBGCs database, not MIBiG): the record with
-        # the highest similarity when several FunBGCeX predictions were merged into this BGC.
+        # the highest similarity when several FunBGCeX predictions were merged into this BGC. A part of a split BGC takes the
+        # entry of the FunBGCeX cluster that holds one of its anchors (T473).
         funbgcs_entry: FunbgcsSimilarBgc | None = None
-        for p in predictions:
-            entry = p.funbgcs_similar_bgc
-            if entry is not None and (
-                funbgcs_entry is None or (entry.similarity or 0.0) > (funbgcs_entry.similarity or 0.0)
-            ):
-                funbgcs_entry = entry
+        funbgcs_from: str | None = None
+        if split_from:
+            funbgcs_entry, funbgcs_from = part_funbgcs_similar(predictions, anchors, component_anchors, component_genes)
+        else:
+            for p in predictions:
+                entry = p.funbgcs_similar_bgc
+                if entry is not None and (
+                    funbgcs_entry is None or (entry.similarity or 0.0) > (funbgcs_entry.similarity or 0.0)
+                ):
+                    funbgcs_entry = entry
 
         # Check GCF ID assigned from BiG-SCAPE. A part of a split BGC (T443 part c) takes the family of its own records first; a record
         # that spans the cut belongs to every part it spans, so its family is the part's only when no own record has one, and the BGC says so.
         own, spanning = part_predictions(predictions, max_start, max_end) if split_from else (list(predictions), [])
+        if split_from:  # a spanning record names the part's family only when it holds one of the part's own anchors (T473)
+            by_tag = {gene.locus_tag: gene for gene in component_genes}
+            spanning = [p for p in spanning if any(a.locus_tag in by_tag and holds_anchor(p, a, by_tag[a.locus_tag]) for a in anchors)]
         assigned_gcf: str | None = None
         gcf_from: str | None = None
         for p in [*own, *spanning]:
@@ -504,6 +617,10 @@ class ConsensusMerger:
             meta_dict["gcf_id_from"] = gcf_from
         if reference_family_left_out:  # entries reached only through a record spanning the cut that no pairing places in this part
             meta_dict["reference_family_unplaced"] = reference_family_left_out
+        if class_basis is not None:  # how a part's consensus_class was made (T473)
+            meta_dict["class_basis"] = class_basis
+        if funbgcs_from:  # a part whose FunBGCs entry is that of a FunBGCeX cluster that holds the anchors of other parts too (T473)
+            meta_dict["funbgcs_similar_bgc_from"] = funbgcs_from
 
         return ConsolidatedBGC(
             consolidated_id=bgc_id,
