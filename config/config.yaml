@@ -107,7 +107,10 @@ containers:
 # voter of the EC consensus, on the same proteins: a complete EC for each level-4 class above 0.4, else a
 # partial EC from the deepest level above it; it never sets a level or a role; it needs no BGC Mining tool,
 # the env and the files `funsuite setup --tools hitec` installs; `bgc_annotate.hitec.enabled: false` below turns
-# it off); card T279 adds reconciliation. The opt-in `cupp` (T339:
+# it off), `contp` (T540, the user's answers of 2026-10-29: ConTP 1.0.0, under a NON-COMMERCIAL licence (NOTICE), on the same proteins: the
+# nearest TC prototype and the substrates of each, a vote of the role transport when the protein lies within 0.55 of a prototype (a FunSuite
+# rule, provisional); it never sets a level; it needs no BGC Mining tool, the env, the files and ESM-2 650M `funsuite setup --tools contp`
+# installs; `bgc_annotate.contp.enabled: false` below turns it off); card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
 # (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory.
@@ -150,6 +153,7 @@ tools:
     - "catalytic_integrity"
     - "p450"
     - "ec_predictor_hitec"
+    - "contp"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:
@@ -204,6 +208,7 @@ timeouts:
   kofamscan: 1440 # standalone `funsuite kofamscan` (KofamScan 1.3.0 with the KOfam profiles, T492); inside `funsuite bgc-annotate` (the kofamscan annotator) it runs under bgc_annotate
   cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
   hitec: 1440 # standalone `funsuite hitec` (HIT-EC 2.0.0, T471); inside `funsuite bgc-annotate` (the ec_predictor_hitec annotator) it runs under bgc_annotate
+  contp: 1440 # standalone `funsuite contp` (ConTP 1.0.0, T540); inside `funsuite bgc-annotate` (the contp annotator) it runs under bgc_annotate
   cupp: 1440 # standalone `funsuite cupp` (CUPP 4.0.0 with its 2023.1 library, T339); inside `funsuite bgc-annotate` (the opt-in cupp annotator) it runs under bgc_annotate
   merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units, T273); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
   tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
@@ -430,6 +435,13 @@ bgc_annotate:
   # `tools.bgc_annotate` (`funsuite bgc-annotate --no-hitec`); naming it in `tools.bgc_annotate` with `false` stops
   # the workflow when it is parsed. With it on, the onstart gate verifies the files `funsuite setup --tools hitec` installs.
   hitec:
+    enabled: true
+  # The default-on contp annotator (T540, the user's answers of 2026-10-29): ConTP 1.0.0 under a NON-COMMERCIAL licence (commercial use is not
+  # permitted without the copyright holder's authorisation: NOTICE, `funsuite setup --tools contp` prints the notice) on the BGC proteins,
+  # embedded by ESM-2 650M on the GPU when there is one (Apple's MPS, CUDA), else the CPU, offline. `false` removes it from the default
+  # `tools.bgc_annotate` (`funsuite bgc-annotate --no-contp`) and reconciliation's rule for the role transport then has no ConTP vote; naming it in
+  # `tools.bgc_annotate` with `false` stops the workflow when it is parsed. With it on, the onstart gate verifies what `funsuite setup --tools contp` installs.
+  contp:
     enabled: true
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)

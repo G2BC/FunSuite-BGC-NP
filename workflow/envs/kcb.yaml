@@ -1,0 +1,33 @@
+# Helper environment of the KnownClusterBlast build from MIBiG 5.0rc1 (T536): the runtime of antiSMASH's own database
+# builder, `knownclusterblast/generate_knownclusterblast.py` of https://github.com/antismash/generate-databases (commit
+# e1331dd, the last commit of that repository; AGPL-3.0-or-later per its LICENSE.txt) and of `python-mibig`
+# (https://github.com/mibig-secmet/python-mibig, commit df047fe of 2026-09-18, AGPL-3.0-or-later), which the builder imports
+# to read each MIBiG entry. antiSMASH released KnownClusterBlast data only for MIBiG 3.1 and 4.0 (releases/knownclusterblast);
+# nothing for MIBiG 5, so `funsuite setup --tools kcb_mibig5` runs the builder on the 5.0rc1 entries.
+# Not a rule environment and a spec WITHOUT the funsuite package: the setup step runs the builder with this environment's
+# interpreter (FUNSUITE_KCB_ENV) and builds proteins.dmnd with the DIAMOND of funsuite-antismash (the DIAMOND antiSMASH
+# uses, so antiSMASH never rebuilds it), which is why this environment carries none. Nothing is downloaded at run time.
+# By hand:
+#   conda env create -f workflow/envs/kcb.yaml
+#   sh workflow/envs/kcb.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_KCB_ENV="$(conda env list | awk '$1=="funsuite-kcb"{print $NF}')"
+#
+# Why these pins (2026-10-29):
+# - python 3.11 and biopython 1.81: the pair of funsuite-antismash (antiSMASH 8.0.4's own stack), python-mibig needs
+#   python >= 3.11 (typing.Self, enum.StrEnum).
+# - helperlibs 0.2.1: python-mibig's one install_requires (bioconda, noarch; the version antiSMASH 8.0.4 pins).
+# - setuptools 71.0.4 (the newest conda-forge build below 72) and wheel: python-mibig is installed by
+#   kcb.post-deploy.sh without build isolation, and its setup.py imports `setuptools.command.test`, which setuptools 72.0
+#   removed.
+# Platforms: every package is noarch or has an osx-arm64, linux-64 and osx-64 build, so no Rosetta.
+name: funsuite-kcb
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - biopython=1.81
+  - helperlibs=0.2.1
+  - setuptools=71.0.4
+  - wheel=0.45.1
+  - pip

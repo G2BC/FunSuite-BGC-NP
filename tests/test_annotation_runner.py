@@ -250,6 +250,7 @@ class TestNoAnnotator:
             "catalytic_integrity",
             "p450",
             "ec_predictor_hitec",
+            "contp",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
         assert opt_in_annotator_names() == ["cupp"]
@@ -260,12 +261,12 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "go", "refhits", "enzyme", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips", "go"]  # T483: its GO terms are checked against the Gene Ontology
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme"]  # T489: its ECs are checked against ENZYME
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme", "taxdump"]  # T489: its ECs are checked against ENZYME; T437: the taxon relation of each hit reads the NCBI taxonomy index
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog", "enzyme", "go"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["kofamscan"]) == ["kofamscan", "enzyme"]  # T492: the ECs of a KO's definition
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
@@ -290,6 +291,7 @@ class TestNoAnnotator:
             "catalytic_integrity",
             "p450",
             "ec_predictor_hitec",
+            "contp",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
@@ -1657,6 +1659,7 @@ class TestTheWorkflow:
                     "catalytic_integrity",
                     "p450",
                     "ec_predictor_hitec",
+                    "contp",
                 ],
             ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
@@ -1734,6 +1737,7 @@ class TestTheWorkflow:
                 "catalytic_integrity",
                 "p450",
                 "ec_predictor_hitec",
+                "contp",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]

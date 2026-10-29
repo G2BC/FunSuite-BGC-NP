@@ -34,6 +34,7 @@ from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_a
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
+from .bgc_annotate.contp import Contp, run_contp
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
@@ -120,6 +121,7 @@ from .dbcan import CAZY_DIR, DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from .dbcan import DBCAN_VERSION
 from .cupp import CUPP_DIR, CUPP_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
 from .hitec import HITEC_COMMIT, HITEC_VERSION, SAMPLE_DIR as HITEC_SAMPLE_DIR, bootstrap_hitec
+from .contp import CONTP_COMMIT, CONTP_VERSION, LICENCE_NOTICE as CONTP_LICENCE_NOTICE, SAMPLE_DIR as CONTP_SAMPLE_DIR, bootstrap_contp
 from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
@@ -445,6 +447,8 @@ LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_CUPP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``hitec`` (T471) takes the same input too.
 LOGS_BESIDE_HITEC_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``contp`` (T540) takes the same input too.
+LOGS_BESIDE_CONTP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``merops`` (T273) takes the same input too.
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``tcdb`` (T274) takes the same input too.
@@ -1682,7 +1686,10 @@ def build_parser() -> argparse.ArgumentParser:
         "fusions; writes tables/p450.candidates.tsv; needs 'funsuite setup --tools mmseqs2') and "
         f"ec_predictor_hitec (HIT-EC {HITEC_VERSION}, the ML voter of the EC consensus: a complete EC for each level-4 class above "
         "its threshold, else a partial EC from the deepest level above it; never sets a level or a role; needs 'funsuite setup "
-        "--tools hitec'; --no-hitec turns it off). "
+        "--tools hitec'; --no-hitec turns it off) and "
+        f"contp (ConTP {CONTP_VERSION}, a non-commercial licence: the nearest TC prototype and the substrates of each protein, called a transporter "
+        "within a distance cut-off, a FunSuite rule; a vote of the role transport, never a level; needs 'funsuite setup --tools contp'; "
+        "--no-contp turns it off). "
         "Reconciliation then gives each gene one role, level and summary, and the exports carry them: "
         "exports/fungi_bgc_annotated.tsv (the BGC table), .gff3, fungi_bgc_annotated_genes.tsv (the gene table) and "
         "one GenBank per BGC in exports/clusters/ (for clinker and BiG-SCAPE). "
@@ -1717,7 +1724,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -1737,6 +1744,14 @@ def build_parser() -> argparse.ArgumentParser:
         f"config/config.yaml): HIT-EC {HITEC_VERSION}, the ML voter of the EC consensus, and its checkpoint, code and "
         "helper environment (`funsuite setup --tools hitec`) are then not required. Removed from the default annotators; "
         "naming ec_predictor_hitec in --annotators together with it is an error.",
+    )
+    annotate_parser.add_argument(
+        "--no-contp",
+        action="store_true",
+        help=f"Do not run the contp annotator (T540; default on, as bgc_annotate.contp.enabled: true in config/config.yaml): ConTP "
+        f"{CONTP_VERSION}, under a non-commercial licence ({CONTP_LICENCE_NOTICE[:150]}...), its transporter vote for the role transport, and its "
+        "files, ESM-2 650M and helper environment (`funsuite setup --tools contp`) are then not required. Removed from the default annotators; "
+        "naming contp in --annotators together with it is an error.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2243,6 +2258,45 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(hitec_parser, LOGS_BESIDE_HITEC_INPUT)
 
+    # ConTP (T540): the TC prototype and substrates of a protein, standalone; BGC Annotate's contp annotator scores every protein of the
+    # consolidated BGCs the same way.
+    contp_parser = subparsers.add_parser(
+        "contp",
+        help=f"Name the nearest TC family prototype and the substrates of proteins with ConTP {CONTP_VERSION} (Feng, He, ..., Gao, Commun. Biol. 2026; tag "
+        f"v1.0.0, commit {CONTP_COMMIT[:10]}; a NON-COMMERCIAL licence: {CONTP_LICENCE_NOTICE[:120]}...), the released checkpoints `funsuite setup "
+        "--tools contp` installs, run in funsuite-contp on ESM-2 650M's mean embedding: the GPU when there is one (CUDA, Apple's MPS), else the CPU. ConTP "
+        "has no non-transporter output: every protein gets a nearest prototype, and the table says whether its distance is within the cut-off (0.55, a "
+        "FunSuite rule); a protein of more than 2,000 residues is not assessed. Given a sample directory (or its fungi_bgc_consolidated.json) it scores the "
+        f"proteins of the consolidated BGCs, as BGC Annotate's contp annotator does, and writes {CONTP_SAMPLE_DIR}/ in the sample; given --fasta, the "
+        "proteins of the FASTA. Writes contp.tsv (one line per protein), contp.json and the driver's whole answer (raw/).",
+    )
+    contp_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are scored.",
+    )
+    contp_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to score instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    contp_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{CONTP_SAMPLE_DIR}/.",
+    )
+    contp_parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "mps", "cuda"),
+        default=None,
+        help="Where ESM-2 runs: auto (default: CUDA when there is one, else Apple's MPS, else the CPU), or one of them; the record says which ran.",
+    )
+    _add_log_dir_option(contp_parser, LOGS_BESIDE_CONTP_INPUT)
+
     # MEROPS (T273): peptidase families, standalone; BGC Annotate's merops annotator runs the same search on every protein of
     # the consolidated BGCs.
     merops_parser = subparsers.add_parser(
@@ -2323,6 +2377,14 @@ def build_parser() -> argparse.ArgumentParser:
         "sha256 (installation only; the environment comes from `funsuite setup --tools paras`).",
     )
     _add_log_dir_option(bootstrap_paras_parser, LOGS_IN_CWD)
+
+    bootstrap_contp_parser = subparsers.add_parser(
+        "bootstrap-contp",
+        help="Download the ten files of ConTP v1.0.0 (two 5.7 MB checkpoints, the class prototypes, the label maps, upstream's model class and the licence) into "
+        "third_party/contp and ESM-2 650M into torch's hub cache, each verified against its pinned size and sha256, and print ConTP's non-commercial "
+        "licence notice (installation only; the environment comes from `funsuite setup --tools contp`).",
+    )
+    _add_log_dir_option(bootstrap_contp_parser, LOGS_IN_CWD)
 
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
@@ -3015,6 +3077,7 @@ def build_parser() -> argparse.ArgumentParser:
         (cazy_parser, "cazy", "the run_dbcan run"),
         (cupp_parser, "cupp", "the CUPP run"),
         (hitec_parser, "hitec", "the HIT-EC driver run"),
+        (contp_parser, "contp", "the ConTP driver run"),
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
     ):
@@ -3047,6 +3110,7 @@ def build_parser() -> argparse.ArgumentParser:
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
         (cupp_parser, "for CUPP's --nproc"),
         (hitec_parser, "for the HIT-EC driver's torch pools"),
+        (contp_parser, "for the ConTP driver's torch pools"),
         (merops_parser, "for DIAMOND's --threads"),
         (tcdb_parser, "for DIAMOND's --threads"),
     ):
@@ -3783,11 +3847,17 @@ def _main(argv: list[str] | None = None) -> int:
         names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
         # an opt-in annotator asked for by its own flag (decision 38, following decision 15) joins the list (T339)
         names = with_opt_in(names, ["cupp"] if args.cupp else [])
+        explicit_names = names
         # the HIT-EC EC predictor is a default annotator that --no-hitec turns off (T471, decision 58)
         if args.no_hitec:
-            if names is not None and EcPredictorHitec.name in names:
+            if explicit_names is not None and EcPredictorHitec.name in explicit_names:
                 parser.error(f"--no-hitec: --annotators names {EcPredictorHitec.name}, which it turns off; drop one of the two")
             names = [name for name in (default_annotator_names() if names is None else names) if name != EcPredictorHitec.name]
+        # the ConTP transporter annotator is a default annotator that --no-contp turns off (T540, the user's answers of 2026-10-29)
+        if args.no_contp:
+            if explicit_names is not None and Contp.name in explicit_names:
+                parser.error(f"--no-contp: --annotators names {Contp.name}, which it turns off; drop one of the two")
+            names = [name for name in (default_annotator_names() if names is None else names) if name != Contp.name]
         try:
             annotators = resolve_annotators(names)
         except ValueError as exc:
@@ -5104,6 +5174,63 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.close()
 
+    elif args.command == "contp":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        contp_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        contp_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                contp_proteins, contp_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(contp_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, contp_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(CONTP_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            contp_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            contp_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else contp_dir
+            what = f"{len(contp_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("contp", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"ConTP {CONTP_VERSION}"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Scoring {what} with ConTP...", log_file=log)
+        reporter.progress(CONTP_LICENCE_NOTICE, log_file=log)
+        for line in contp_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_contp(
+            contp_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("contp", args.timeout_min, tool="ConTP (funsuite contp)"),
+            identities=contp_identities,
+            device=args.device,
+        )
+        print(
+            f"contp: {record['queries_within_cutoff']} of {record['queries']} protein(s) within {record['max_distance']:g} of a TC prototype, "
+            f"{record['queries_not_assessed']} not assessed (ConTP {record['tool_version']}; device {record['driver'].get('device')}, {record['wall_time_s']} s)"
+        )
+        reporter.progress(f"Saved the ConTP predictions to: {out_dir}", log_file=log)
+        reporter.complete_tool(
+            BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_within_cutoff']} protein(s) within the cut-off, {record['wall_time_s']} s"
+        )
+        reporter.close()
+
     elif args.command == "merops":
         if bool(args.sample_dir_or_json) == bool(args.fasta):
             parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
@@ -5220,6 +5347,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_paras(reporter=reporter)
         reporter.progress("PARAS / PARASECT models verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-contp":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap ConTP Assets")
+        reporter.progress("Downloading the ConTP v1.0.0 files and ESM-2 650M (non-commercial licence: the notice follows)...", log_file=log)
+        bootstrap_contp(reporter=reporter)
+        reporter.progress("ConTP files and ESM-2 650M verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap ConTP Assets")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":

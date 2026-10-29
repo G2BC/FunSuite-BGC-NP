@@ -86,6 +86,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # The KnownClusterBlast data built from MIBiG 5.0rc1 (T536, `kcb_mibig5`; a constant of the code, see FIXED_SECTIONS, read only
+    # by `funsuite setup --tools kcb_mibig5`). `max_entry_genes`: an entry whose GenBank file comes from NCBI and holds more proteins
+    # than this is not a biosynthetic gene cluster but a record that is a genome (MIBiG 5.0rc1's BGC0003249, `AP025668` with no
+    # coordinates, is a Streptomyces chromosome of 7,536 proteins; a reference of that size collects hits from every query and
+    # outranks the real references, measured on Af293); it is left out and said so in the manifest. The largest entry of
+    # antiSMASH's released 4.0 data has 115 proteins and the largest other NCBI-route entry of 5.0rc1 has 84.
+    "kcb_mibig5": {"max_entry_genes": 250},
     # Step 2 substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
     # Constants of the code, not options (see FIXED_SECTIONS), PROVISIONAL until T441's precision-against-vote-fraction curve
     # replaces `paras_vote_fraction_floor` (the lowest bin whose precision is 0.80 or more); `version` changes whenever a number
@@ -206,6 +213,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
+        # The transporter annotator (T540, spec §30, the user's answers of 2026-10-29): ConTP has NO "not a transporter" output (it names the nearest
+        # of its 1,064 TC prototypes for every protein), so a ConTP "call" is a rule of FunSuite's (`funsuite-heuristic:contp-distance-cutoff`):
+        # the distance from the protein's projected embedding to its nearest TC prototype (the Euclidean distance between L2-normalised vectors, 0 to
+        # 2) is at most this value. PROVISIONAL until T282 / T538 calibrate it on held-out genomes: 0.55 is the 99th percentile of the distance of
+        # ConTP's own held-out test transporters to their prototype (500 sampled from its TC test split), and on Af293 it calls 85 % of the genes
+        # TCDB and a transmembrane segment make transporters and 6 % of the enzymes and transcription factors (card T540, Outcome). A row exists for
+        # a protein within it; every protein's distance is kept in the chunk, so changing the value re-reads the kept answers and runs no model.
+        "contp_max_distance": 0.55,
+        # Upstream's multi-label rule for the substrate head (script/predict.py, the paper's supplement: "softmax >= 0.034 with an argmax
+        # fallback"): a substrate is listed when its probability under softmax(-distance) is at least this value, the top one otherwise.
+        "contp_substrate_min_probability": 0.034,
         # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
         # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis
         # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
@@ -231,9 +249,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Decision 56 (development plan §7 Q2, T438): EC digits by the reference's taxon relation (T437) and the hit's identity, as
         # [minimum identity, digits] rows from the strictest down (the first row the identity reaches decides; an identity under
         # every row gives no EC, decision 56's "any | below 0.40 | none"). R2 and R3 share their rows. The family-specific rows
-        # stay empty until T441 and T282 calibrate them. T437 (the taxon relation of a reference hit) is not built: a hit's
-        # relation is `not_assessed` and `ec_depth_default_relation` says which row it takes, R4, the most conservative; so
-        # does a relation this table does not list (decision 56 gives R5 no row).
+        # stay empty until T441 and T282 calibrate them. The relation is the `taxon_relation` qualifier of a `ref_hit` row (T437,
+        # `taxon_relation`); a hit whose relation is `not_assessed` (the genome records no taxon, or the reference's taxon does not
+        # resolve) takes the row `ec_depth_default_relation` says, R4, the most conservative; so does a relation this table does
+        # not list (decision 56 gives R5 no row).
         "ec_depth_default_relation": "R4",
         "ec_depth_by_relation": {
             "R0": [[0.98, 4]],
@@ -245,8 +264,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Predicted product names (policy P18, T476, board decision 58 U3, spec section 29; PROVISIONAL, T441 and T282 calibrate every
         # number here). Rung N3 names a gene from its confirmed E1 Swiss-Prot Fungi reference only when the hit's identity reaches the
         # floor of the hit's taxon relation (decision 56's four-digit identities, `product_ref_min_identity_by_relation`: R0 and R1
-        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; T437, the taxon relation of a reference hit, is
-        # not built, so a hit is `not_assessed` and takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
+        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; a hit whose relation is `not_assessed` (T437:
+        # the genome's taxon is not recorded, or the reference's does not resolve) takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
         # specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the gene's own record: identity
         # at least `product_own_record_min_identity` and both coverages at least `product_own_record_min_coverage`. Rung N6 names a
         # gene after an InterPro Family entry when the member signatures of the entry cover at least `product_family_min_coverage`
@@ -259,6 +278,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "product_family_min_coverage": 0.60,
         "product_enzyme_max_ecs": 2,
         "product_max_inferences": 4,
+        # The taxon relation of a reference hit to the genome (T437, board decisions 56 and 57, audit C03; `taxon_relation`,
+        # PROVISIONAL, the principal investigator may revise a number without a code change). R0 (the genome's own record) is the
+        # same strain-level taxid with the hit's identity at least `taxon_own_record_min_identity` and BOTH coverages at least
+        # `taxon_own_record_min_coverage` (plan §7 Q4). `reference_non_independent_relations`: the relations whose hits count by
+        # default but are flagged `non_independent` (decision 56: same strain and same species), and that reconciliation leaves out of
+        # the second reading it makes for `level_independent` ("E1: 72 (29 with non-self donors)").
+        "taxon_own_record_min_identity": 0.98,
+        "taxon_own_record_min_coverage": 0.95,
+        "reference_non_independent_relations": ["R0", "R1", "R2"],
         # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
         # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
         # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the
@@ -446,6 +474,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "stride": 512,
         "batch_size": 8,
     },
+    # BGC Annotate's ConTP annotator (T540, spec docs/bgc_annotate.md §30): the constants of every `contp` run, a constant of the code (see
+    # FIXED_SECTIONS). `max_residues`: a protein longer than this is `not_assessed` (never scored, never given a distance: ESM-2's attention
+    # grows with the square of the length, ConTP's training sequences have at most 1,049 residues and the longest BGC transporters measured
+    # on Af293 have 1,467; 2,000 is a ceiling of memory and of what the head was fitted on, provisional). `batch_tokens`: the padded residues
+    # embedded together (a performance setting). `device`: `auto` is CUDA when present, else Apple's MPS, else the CPU, recorded in the run
+    # record (the vote is the same on the CPU and the GPU: card T540, Outcome). `top_substrates` / `top_tc`: how many of each head's nearest
+    # classes the driver keeps in the chunk's answer.
+    "contp": {
+        "max_residues": 2000,
+        "batch_tokens": 6000,
+        "device": "auto",
+        "top_substrates": 5,
+        "top_tc": 2,
+    },
     # BGC Annotate's MEROPS annotator (T273, spec docs/bgc_annotate.md §20): the DIAMOND options of every search of the
     # MEROPS peptidase units, a constant of the code (see FIXED_SECTIONS): the card's `diamond blastp --sensitive --evalue
     # 1e-5 --max-target-seqs 5 --max-hsps 1` (MEROPS's own batch BLAST called an E-value of 1e-4 or less significant).
@@ -473,6 +515,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 FIXED_SECTIONS: frozenset[str] = frozenset(
     {
         "structure_routing",
+        "kcb_mibig5",
         "substrate_selection",
         "core_extent",
         "split_rule",
@@ -482,6 +525,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "dbcan",
         "cupp",
         "hitec",
+        "contp",
         "merops",
         "tcdb",
     }
@@ -551,6 +595,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite hitec` (T471): HIT-EC on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the ec_predictor_hitec
     # annotator) it runs under bgc_annotate.
     "hitec": 1440,
+    # `funsuite contp` (T540): ConTP on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the contp annotator) it runs under
+    # bgc_annotate.
+    "contp": 1440,
     # `funsuite merops` (T273): DIAMOND against the MEROPS peptidase units on a sample's BGC proteins or a FASTA; inside
     # `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate.
     "merops": 1440,

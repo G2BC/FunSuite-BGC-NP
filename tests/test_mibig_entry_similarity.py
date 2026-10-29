@@ -75,10 +75,14 @@ def _ref_row(tag: str, reference: str, *, entry: str = ENTRY, identity: float = 
     }
 
 
-def _rows(pairs: list[tuple[str, str]], **kwargs: Any) -> dict[str, list[dict[str, Any]]]:
+def _rows(pairs: list[tuple[str, str]], relation: str | None = None, **kwargs: Any) -> dict[str, list[dict[str, Any]]]:
+    """The ``ref_hit`` rows of ``pairs``; ``relation`` (T437) is the ``taxon_relation`` ``reference_homology`` writes on each (with
+    ``non_independent`` for R0-R2 and the entry's ``ref_taxid``); ``None``: rows written before the card."""
     out: dict[str, list[dict[str, Any]]] = {}
     for tag, reference in pairs:
         key, row = _ref_row(tag, reference, **kwargs)
+        if relation is not None:
+            row["qualifiers"].update(taxon_relation=relation, non_independent=relation in ("R0", "R1", "R2"), ref_taxid=330879)
         out.setdefault(key, []).append(row)
     return out
 
@@ -157,6 +161,32 @@ class TestTheSimilarity:
         assert len({reference for _, reference in matched}) == 3  # no reference gene is used twice
         assert q["pairs_considered"] == 4
         assert q["label_eligible"] is True and q["label_reason"] == "eligible" and q["known_cluster"] == "curated_match"
+
+    def test_the_entry_is_flagged_non_independent_when_it_is_of_the_genomes_strain_or_species_t437(self):
+        """T437 (decision 56): the entry's organism relates to the genome as its proteins' ``ref_hit`` rows say; the row counts either way and says
+        so (BGC0003307 is Af293's own gliotoxin cluster). The most specific relation of the matched pairs is the entry's."""
+        pairs = [("g1", "r1"), ("g2", "r2"), ("g3", "r3")]
+        own = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(pairs, "R0"), {ENTRY: 4}, RULE))
+        assert (own["taxon_relation"], own["taxon_relation_name"], own["non_independent"], own["entry_taxid"]) == ("R0", "own_record", True, 330879)
+        species = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(pairs, "R2"), {ENTRY: 4}, RULE))
+        assert (species["taxon_relation"], species["non_independent"]) == ("R2", True)
+        far = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(pairs, "R5"), {ENTRY: 4}, RULE))
+        assert (far["taxon_relation"], far["non_independent"]) == ("R5", False)
+        assert far["label_eligible"] is True and species["label_eligible"] is True  # it counts: the relation changes no label
+        unassessed = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(pairs, "not_assessed"), {ENTRY: 4}, RULE))
+        assert (unassessed["taxon_relation"], unassessed["non_independent"]) == (None, None)
+        before = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(pairs), {ENTRY: 4}, RULE))  # rows written before T437
+        assert (before["taxon_relation"], before["non_independent"], before["entry_taxid"]) == (None, None, None)
+        # the pairs differ only in identity: the own-record tier (R0) needs it, so the most specific relation wins
+        mixed = _merge(_rows(pairs[:1], "R0"), _rows(pairs[1:], "R1"))
+        assert _one(mes.entry_rows(_bgc(), _tag_to_key(), mixed, {ENTRY: 4}, RULE))["taxon_relation"] == "R0"
+
+    def test_the_analogue_carries_the_relation_of_the_entry_t437(self):
+        rows = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")], "R0")
+        (row,) = mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4}, RULE)
+        evidence = AnnotationEvidence.create(**row, bgc_id="BGC_001", bgc_ids=["BGC_001"], annotator="reference_homology")
+        analogue = mes.choose_analogue([evidence], {"knownclusterblast": False, "reference_homology": True}).analogue
+        assert analogue is not None and (analogue.taxon_relation, analogue.non_independent) == ("R0", True)
 
     def test_the_row_is_a_funsuite_rule_over_diamond_pairs_hinted_e4(self):
         rows = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")])
@@ -527,7 +557,8 @@ class TestTheRunner:
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
         assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "core"
-        assert "T510" in summary["entry_class"] and "T437" in summary["non_independent"]
+        assert "T510" in summary["entry_class"] and "T437" in summary["non_independent"]["rule"]
+        assert summary["non_independent"]["rows_by_independence"] == {"non_independent": 0, "independent": 0, "not_assessed": len(rows)}  # the test tree's genome records no taxon
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
         again = _run(sample)
         assert fixture_search.calls == searched and again.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]["rows"] == len(rows)

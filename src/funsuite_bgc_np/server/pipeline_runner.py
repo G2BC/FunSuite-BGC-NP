@@ -44,6 +44,7 @@ from ..bgc_annotate.annotator import (
     with_opt_in,
 )
 from ..bgc_annotate.hitec import EcPredictorHitec
+from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -76,6 +77,7 @@ from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
 from ..cupp import ARCHIVE as CUPP_ARCHIVE
 from ..cupp import CUPP_VERSION, LIBRARY_VERSION as CUPP_LIBRARY_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
 from ..hitec import HITEC_CHECKPOINT, HITEC_COMMIT, HITEC_VERSION
+from ..contp import CONTP_COMMIT, CONTP_FILES, CONTP_VERSION, CHECKPOINT_FILES as CONTP_CHECKPOINT_FILES
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..mmseqs2 import MMSEQS2_VERSION
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
@@ -1421,6 +1423,7 @@ def job_parameters(
     paras: bool = True,
     cupp: bool = False,
     hitec: bool = True,
+    contp: bool = True,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1490,7 +1493,14 @@ def job_parameters(
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
     # ``hitec`` (the job's HIT-EC switch, T471, decision 58; ON unless false) keeps the default-on ec_predictor_hitec annotator
     # in the defaults; false leaves it out.
-    defaults_list = None if hitec else [name for name in default_annotator_names() if name != EcPredictorHitec.name]
+    # ``contp`` (the job's ConTP switch, T540, the user's answers of 2026-10-29; ON unless false) keeps the default-on contp annotator.
+    defaults_list = [
+        name
+        for name in default_annotator_names()
+        if not (name == EcPredictorHitec.name and not hitec) and not (name == Contp.name and not contp)
+    ]
+    if hitec and contp:
+        defaults_list = None
     annotators = annotators_for_bgc_mining(mining_tools, with_opt_in(defaults_list, ["cupp"] if cupp else []))
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
@@ -1581,6 +1591,21 @@ def job_parameters(
                 "options": defaults("hitec"),
             }
             if EcPredictorHitec.name in annotators
+            else {}
+        ),
+    }
+    # ConTP (default-on, T540): asked or not and, asked, the pinned release, its checkpoints and the options of every run (a constant of the
+    # code, copied from the table); the cut-off is the `contp_max_distance` entry of `thresholds` above (a FunSuite rule, provisional).
+    bgc_annotate["contp"] = {
+        "requested": Contp.name in annotators,
+        **(
+            {
+                "version": CONTP_VERSION,
+                "commit": CONTP_COMMIT,
+                "checkpoint_sha256": {task: CONTP_FILES[path][1] for task, path in CONTP_CHECKPOINT_FILES.items()},
+                "options": defaults("contp"),
+            }
+            if Contp.name in annotators
             else {}
         ),
     }
@@ -2104,6 +2129,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     paras = check_tool_health("paras")
     cupp = check_tool_health("cupp")
     hitec = check_tool_health("hitec")
+    contp = check_tool_health("contp")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
@@ -2122,6 +2148,7 @@ def launcher_tool_availability() -> dict[str, Any]:
         "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
         "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
         "hitec": {"ready": bool(hitec["ready"]), "errors": list(hitec["errors"])},
+        "contp": {"ready": bool(contp["ready"]), "errors": list(contp["errors"])},
     }
 
 
@@ -2553,6 +2580,7 @@ def run_pipeline_worker(
     paras: bool = True,
     cupp: bool = False,
     hitec: bool = True,
+    contp: bool = True,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
@@ -2578,7 +2606,9 @@ def run_pipeline_worker(
     (``--no-paras``) its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
     (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
     it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
-    default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so.
+    default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so. ``contp``
+    (the job's ConTP switch, ON unless false; T540, the user's answers of 2026-10-29) does the same for the default-on contp annotator
+    (ConTP 1.0.0, a non-commercial licence, local).
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
     in force are logged once the pre-flight has passed and written into the dataset Step 1
@@ -2649,6 +2679,7 @@ def run_pipeline_worker(
             paras=paras,
             cupp=cupp,
             hitec=hitec,
+            contp=contp,
         )
         bgc_mining_required = [
             *(
@@ -3043,6 +3074,7 @@ def launch_pipeline_async(
     paras: bool = True,
     cupp: bool = False,
     hitec: bool = True,
+    contp: bool = True,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -3082,6 +3114,7 @@ def launch_pipeline_async(
             "paras": paras,
             "cupp": cupp,
             "hitec": hitec,
+            "contp": contp,
             "job_manager": job_manager,
         },
         daemon=True,

@@ -681,6 +681,7 @@ class InferenceRule:
 
 
 _PLACEHOLDER = re.compile(r"\{(feature_id|q\.[a-z_]+)\}")
+_SIMILAR_TO_AA = "similar to AA sequence"
 
 
 @dataclass(frozen=True)
@@ -794,7 +795,13 @@ def render_inference(policy: ProductPolicy, row: Any) -> str | None:
         return str(value).strip()
 
     text = _PLACEHOLDER.sub(fill, rule.template)
-    return None if missing else text
+    if missing:
+        return None
+    # INSDC's own qualifier for evidence from the same species (T437: a reference hit flagged non_independent, relations R0-R2 of the taxon
+    # relation; a same-strain donor is a same-species donor): "similar to AA sequence (same species):UniProtKB:P12345"
+    if row.feature_type == "ref_hit" and row.qualifiers.get("non_independent") is True and text.startswith(_SIMILAR_TO_AA):
+        text = _SIMILAR_TO_AA + " (same species)" + text[len(_SIMILAR_TO_AA) :]
+    return text
 
 
 @dataclass

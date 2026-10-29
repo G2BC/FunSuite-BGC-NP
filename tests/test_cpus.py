@@ -173,6 +173,7 @@ CPU_COMMANDS = {
     "cazy": "cpus",
     "cupp": "cpus",
     "hitec": "cpus",
+    "contp": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
 }
@@ -421,6 +422,7 @@ class TestAdaptersAndStrategies:
         "cazy": ({}, "--cpus"),
         "cupp": ({}, "--cpus"),
         "hitec": ({}, "--cpus"),
+        "contp": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
     }

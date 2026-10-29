@@ -93,6 +93,7 @@ from .licensed_tools import (
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
+from .contp import bootstrap_contp, check_contp_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -233,12 +234,23 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # Its default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
     # (T257), given through --executable-paths: the MEME env is one of its helpers.
     SetupStep("antismash", helpers=("antismash", "meme"), rule_envs=("antismash.yaml",)),
+    # The MIBiG search reads antiSMASH's newest KnownClusterBlast data, which since T536 must be the MIBiG 5.0rc1 build of the
+    # `kcb_mibig5` step (its pre-flight refuses antiSMASH's own 4.0 by default): when both are selected (every default setup) that
+    # step is installed first (`after`); `--tools mibig_blast` alone does not build it and is reported not ready until it is.
     SetupStep(
         "mibig_blast",
         requires=("antismash",),
+        after=("kcb_mibig5",),
         helpers=("mibig_blast",),
         rule_envs=("mibig_blast.yaml",),
     ),
+    # The KnownClusterBlast data of MIBiG 5.0rc1 (T536): antiSMASH's own generate_knownclusterblast.py (pinned commit) run in its
+    # helper environment funsuite-kcb (FUNSUITE_KCB_ENV, python-mibig at its pinned commit) on the 5.0rc1 entries, with the
+    # GenBank files of MIBiG 4.0 and NCBI nuccore, and proteins.dmnd made by the DIAMOND of funsuite-antismash. It installs
+    # <antiSMASH databases>/knownclusterblast/5.0 (FUNSUITE_ANTISMASH_DIR) beside antiSMASH's own 4.0, which antiSMASH, the MIBiG
+    # search and the label rule then read as the newest. It requires antismash (the database root and the DIAMOND) and fetches the
+    # nuccore records of the entries MIBiG 4.0 has no GenBank file for (at most 3 requests a second): setup only.
+    SetupStep("kcb_mibig5", requires=("antismash",), helpers=("kcb", "antismash")),
     SetupStep("bigscape", requires=("antismash",), helpers=("bigscape",), rule_envs=("bigscape.yaml",)),
     SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
     # The FunBGCeX launcher and the CoreFinder driver run with their environment's interpreter
@@ -377,11 +389,18 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # size and sha256, in third_party/hitec (FUNSUITE_HITEC_DIR). The bgc_annotate rule runs in the root environment and reaches it
     # through the variable.
     SetupStep("hitec", helpers=("hitec",)),
+    # BGC Annotate's transporter annotator (T540, the user's answers of 2026-10-29): ConTP v1.0.0 (a non-commercial licence: setup prints the notice; the KOfam
+    # precedent, T492 / T500) in its helper environment funsuite-contp (FUNSUITE_CONTP_ENV: python 3.12, torch 2.5.1, fair-esm 2.0.0), on ten files of the
+    # pinned commit (two 5.7 MB checkpoints, the class prototypes, the label maps, upstream's model class and the licence), each pinned by size and sha256, in
+    # third_party/contp (FUNSUITE_CONTP_DIR), and ESM-2 650M in torch's hub cache (the file MASPR and BGC-MAC/BGC-MAP read, 2.6 GB, installed first when they
+    # are selected). The bgc_annotate rule runs in the root environment and reaches it through the variable.
+    SetupStep("contp", after=("bgc_mac_map", "maspr"), helpers=("contp",)),
     # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
     # environment and no helper: the standard library reads it. The refhits setup step requires it (T491: it scopes MIBiG to Fungi
-    # while it builds); no step reads it at run time yet (required_tools_for_step does not list it, T437 and T444 will).
+    # while it builds); BGC Annotate's reference_homology reads it at run time since T437 (the taxon relation of each reference hit), so
+    # required_tools_for_step lists it for that annotator; T444 will read it for the MIBiG search.
     SetupStep("taxdump"),
     # The EC nomenclature of BGC Annotate's EC checks (T489, lane EC of the annotation pack of 2026-10-28): ExPASy ENZYME's
     # enzyme.dat and enzclass.txt (9.6 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/enzyme
@@ -424,6 +443,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "kcb_mibig5",
         "stachelhaus_nn",
         "maspr",
         "paras",
@@ -447,6 +467,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "catalytic_integrity",
         "mmseqs2",
         "hitec",
+        "contp",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -497,8 +518,9 @@ def required_tools_for_step(
     annotator is a ``ValueError`` saying why. ``reference_homology`` lists ``refhits`` alone (T491): its
     pre-flight (``check_refhits_health``) verifies DIAMOND (its version must be the one that built the databases, T487), the four databases at their recorded sizes, the committed
     MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
-    fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``), not a
-    tool of the step: no run reads the taxonomy index before T437 and T444 do.
+    fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``) and, since T437, a tool of the
+    step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
+    it (``refhits``, ``enzyme``, ``taxdump``).
     """
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
@@ -917,6 +939,16 @@ def check_tool_health(
                 "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
                 + asset_root_hint("antismash")
             )
+        else:
+            # T536: antiSMASH reads the newest KnownClusterBlast directory; it must be the MIBiG 5.0rc1 build, never antiSMASH's
+            # own 4.0 by default.
+            from .kcb_mibig5 import newest_database_problem
+
+            kcb_problem = newest_database_problem()
+            status["assets"]["knownclusterblast_mibig5"] = kcb_problem is None
+            if kcb_problem:
+                status["ready"] = False
+                status["errors"].append(kcb_problem)
 
         # The default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
         # (T257), given to antiSMASH through --executable-paths: verified, and its versions recorded.
@@ -1258,6 +1290,16 @@ def check_tool_health(
             dmnd, _, clusters = find_mibig_database()
             status["assets"]["mibig_dmnd"] = dmnd.is_file()
             status["assets"]["clusters_txt"] = clusters.is_file()
+            if not (os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")):
+                # T536: without a directory named by the user, the search reads antiSMASH's newest KnownClusterBlast data, which must
+                # be the MIBiG 5.0rc1 build (an explicit directory is the user's own data and is used alone).
+                from .kcb_mibig5 import resolved_database_problem
+
+                kcb_problem = resolved_database_problem(clusters)
+                status["assets"]["knownclusterblast_mibig5"] = kcb_problem is None
+                if kcb_problem:
+                    status["ready"] = False
+                    status["errors"].append(kcb_problem)
         except FileNotFoundError as err:
             # The lookup's own message names what was searched, including an explicit
             # --mibig-dir / FUNSUITE_MIBIG_DIR / mibig_blast.database_dir that lacks it (T73).
@@ -1298,6 +1340,13 @@ def check_tool_health(
 
         return check_catalytic_integrity_health()
 
+    elif name == "kcb_mibig5":
+        # The KnownClusterBlast data of MIBiG 5.0rc1 (T536): the newest directory of the antiSMASH database root is the 5.0 build
+        # these pins make, with its manifest and every file intact; nothing is downloaded or run.
+        from .kcb_mibig5 import check_kcb_mibig5_health
+
+        return check_kcb_mibig5_health()
+
     elif name == "mmseqs2":
         # MMseqs2 of BGC Annotate's p450 annotator (T278): its helper env, `mmseqs` in its bin/ and the pinned version
         # (`mmseqs version`); nothing is downloaded.
@@ -1309,6 +1358,11 @@ def check_tool_health(
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
         return check_hitec_health()
+
+    elif name == "contp":
+        # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
+        # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
+        return check_contp_health()
 
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast, at the
@@ -1371,7 +1425,7 @@ def check_tool_health(
     elif name == "taxdump":
         # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
         # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
-        # in required_tools_for_step before T437; the refhits setup step requires it (T491).
+        # in required_tools_for_step for reference_homology since T437; the refhits setup step requires it too (T491).
         from .taxdump_db import check_taxdump_health
 
         return check_taxdump_health()
@@ -1729,12 +1783,18 @@ def bootstrap_tool(
     elif name == "bigscape":
         bootstrap_bigscape(reporter=reporter)
         return True
+    elif name == "kcb_mibig5":
+        from .kcb_mibig5 import bootstrap_kcb_mibig5
+
+        bootstrap_kcb_mibig5(reporter=reporter)
+        return True
     elif name == "mibig_blast":
-        # KnownClusterBlast's proteins.dmnd and clusters.txt are antiSMASH database files: the
-        # `antismash` step (a requirement of this one) downloaded them. Nothing else to fetch.
+        # KnownClusterBlast's proteins.dmnd and clusters.txt are antiSMASH database files: the MIBiG 5.0rc1 build of the
+        # `kcb_mibig5` step (installed before this one when both are selected, T536) over antiSMASH's own 4.0 of the `antismash` step.
+        # Nothing else to fetch.
         _say(
-            "mibig_blast: the KnownClusterBlast MIBiG data comes from download-antismash-databases "
-            "(antismash step); nothing else to download",
+            "mibig_blast: the KnownClusterBlast data is the MIBiG 5.0rc1 build of the kcb_mibig5 step "
+            "(over antiSMASH's own 4.0, from the antismash step); nothing else to download",
             reporter,
         )
         return True
@@ -1754,6 +1814,9 @@ def bootstrap_tool(
         return True
     elif name == "hitec":
         bootstrap_hitec(reporter=reporter)
+        return True
+    elif name == "contp":
+        bootstrap_contp(reporter=reporter)
         return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))

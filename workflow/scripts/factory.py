@@ -29,6 +29,7 @@ try:
         FbgmAdapter,
         FunBgcExAdapter,
         KofamscanAdapter,
+        ContpAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -75,6 +76,7 @@ except (ImportError, ValueError):
         FbgmAdapter,
         FunBgcExAdapter,
         KofamscanAdapter,
+        ContpAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -191,6 +193,10 @@ class ToolAdapterFactory:
         # installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same scoring as its
         # ec_predictor_hitec annotator (on by default; bgc_annotate.hitec.enabled: false turns it off).
         "hitec": HitecAdapter,
+        # ConTP (T540): `funsuite contp`, ConTP 1.0.0 (funsuite-contp, a non-commercial licence) with the files `funsuite setup --tools contp`
+        # installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same scoring as its contp
+        # annotator (on by default; bgc_annotate.contp.enabled: false turns it off).
+        "contp": ContpAdapter,
         # MEROPS (T273): `funsuite merops`, DIAMOND (funsuite-mibig-blast) against the MEROPS peptidase and inhibitor units
         # `funsuite setup --tools merops` builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate
         # rule runs the same search as its merops annotator.

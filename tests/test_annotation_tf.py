@@ -369,6 +369,8 @@ class TestTheList:
             "p450_project_group_min_coverage": 0.80,
             "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],  # T487
             "hitec_min_probability": 0.4,  # T471, decision 58
+            "contp_max_distance": 0.55,  # T540 (the user's answers of 2026-10-29), provisional until T282 / T538
+            "contp_substrate_min_probability": 0.034,  # T540: upstream's multi-label threshold
             "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
             "ec_consensus_min_families": 2,
             "ec_consensus_min_depth": 3,
@@ -390,6 +392,9 @@ class TestTheList:
             "product_family_min_coverage": 0.60,
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
+            "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
+            "taxon_own_record_min_coverage": 0.95,
+            "reference_non_independent_relations": ["R0", "R1", "R2"],
             # T479 (decisions 56 and 58): the rule that lets a MIBiG KnownClusterBlast hit name its BGC (consolidation.mibig_label)
             "mibig_label_min_ref_genes": 3,
             "mibig_label_require_core_match": True,

@@ -1,0 +1,7 @@
+locus_tag	length	tc_prototype	distance	within_0_55	first_substrate
+AFUA_5G10140	234	2.A.1.3	0.2295	true	amino acid:amino acid
+AFUA_6G00440	521	2.A.4.5	0.2106	true	cation:cobalt
+AFUA_8G00140	420	2.A.1.2	0.3071	true	others:others
+AFUA_3G15300	224	2.A.1.2	0.3457	true	others:others
+AFUA_4G00260	513	2.A.1.53	0.7099	false	anion:others
+AFUA_6G09420	151	8.A.67.1	0.8978	false	nucleic acid:nucleotide

@@ -2,7 +2,7 @@
 ``reference_homology`` already writes, and the BGC's MIBiG analogue across both MIBiG sources (T480; board decision 58 U4;
 spec ``docs/bgc_annotate.md`` §17 item 13 and §23 item 14, comparison rows C15 and C17).
 
-KnownClusterBlast stays on antiSMASH's bundled MIBiG 4.0 (decision 56), which has no gliotoxin: the entry of Af293's gliotoxin
+KnownClusterBlast was on antiSMASH's bundled MIBiG 4.0 (decision 56) until T536 built its data from 5.0rc1 too (``kcb_mibig5``); 4.0 has no gliotoxin: the entry of Af293's gliotoxin
 cluster, BGC0000361, is retired there, and BGC0003307 is active in MIBiG 5.0rc1. ``reference_homology`` searches every BGC protein
 against that release's fungal entries (T491), so grouping its hits by entry gives a BGC-level similarity with **no new search**.
 This is the *R. edulis* method (§19): DIAMOND hits, then a one-to-one bipartite matching, then the label rule.
@@ -43,7 +43,7 @@ never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:
 and the label are FunSuite rules.
 
 **The analogue** (``funsuite-heuristic:mibig-analogue``, :func:`choose_analogue`): among the eligible ``mibig_hit`` rows
-(KnownClusterBlast on MIBiG 4.0, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
+(KnownClusterBlast on the installed MIBiG release, 5.0rc1 since T536, 4.0 before and for antiSMASH's own data, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
 ``mibig_entry_similarity`` rows (MIBiG 5.0rc1, fungi), the highest one-to-one similarity, then the larger reference, then
 KnownClusterBlast (a final release) before the pre-release, then the accession. It records its source and release.
 """
@@ -57,6 +57,7 @@ from typing import Any
 
 from .. import __version__ as FUNSUITE_VERSION
 from .. import refhits_db as refdb
+from .. import taxon_relation as taxrel
 from ..annotation_contract import vocabulary
 from ..consolidation.mibig_label import (
     BORDERLINE,
@@ -96,20 +97,24 @@ COVERAGE_BASES = {
     "core": "the genes of the BGC's core extent (T443 part b); a BGC whose report records no core, or an empty one, cannot be judged",
 }
 LEVEL_HINT = "E4"
-NON_INDEPENDENT_REASON = "not assessed: the taxon relation of a reference hit (self, conspecific) is card T437"
+NON_INDEPENDENT_REASON = (
+    "the taxon relation of the entry's organism to the genome (T437, decision 56): a row is non_independent when the entry is of the same strain or "
+    "species as the genome (R0, R1, R2: BGC0003307 is Af293's own gliotoxin cluster), null when the relation is not assessed (the genome records no "
+    "taxon, or the entry's taxon does not resolve)"
+)
 ENTRY_CLASS_NOTE = (
     "the entry's biosynthetic class is not in MIBiG 5.0rc1's reference table or its content manifest, so T479's RiPP "
     "adaptation (a RiPP entry whose precursor no gene paired) cannot be applied (card T510)"
 )
 #: How a source is named in a sentence.
 SOURCE_WORDS = {
-    "knownclusterblast": "KnownClusterBlast (antiSMASH's bundled MIBiG, all taxa)",
+    "knownclusterblast": "KnownClusterBlast (the MIBiG release of antiSMASH's KnownClusterBlast data, all taxa)",
     "reference_homology": "reference_homology (MIBiG 5.0rc1, fungal entries)",
 }
 #: Ties between sources are broken in this order: KnownClusterBlast's release is final, the 5.0rc1 one is a pre-release.
 SOURCE_ORDER = {name: index for index, name in enumerate(MIBIG_ANALOGUE_SOURCES)}
 ANALOGUE_RULE = (
-    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0, all taxa) and mibig_entry_similarity rows (reference_homology, "
+    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa) and mibig_entry_similarity rows (reference_homology, "
     "MIBiG 5.0rc1, fungal entries) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
     "(a final release) before reference_homology (a pre-release), then the accession. A hit is eligible under T479's rule "
     "(consolidation.mibig_label). Entries judged and left out below mibig_entry_min_matched_genes are counted in judged_below_floor "
@@ -235,6 +240,7 @@ def entry_pairs(
                 "bitscore": _number(row.get("score")),
                 "_method": row.get("method"),
                 "_db_version": row.get("db_version"),
+                "_taxon": {"relation": q.get("taxon_relation"), "non_independent": q.get("non_independent"), "taxid": q.get("ref_taxid")},
                 "_entry": {
                     "compounds": (q.get("source_details") or {}).get("compounds") or [],
                     "organism": q.get("organism"),
@@ -290,6 +296,16 @@ def _judge(
     return metrics, decision, one_to_one_matching(pairs)
 
 
+def _entry_relation(taxa: Sequence[Mapping[str, Any]]) -> tuple[str | None, bool | None]:
+    """The relation of one entry's organism to the genome and whether it is non-independent (T437), from the relations of its matched pairs'
+    ``ref_hit`` rows (every protein of an entry has the entry's taxon; the own-record tier depends on the pair's identity, so the most specific
+    relation of the pairs is the entry's). ``(None, None)``: no pair's relation was assessed."""
+    found = [str(t["relation"]) for t in taxa if t.get("relation") in taxrel.RELATIONS]
+    if not found:
+        return None, None
+    return min(found, key=taxrel.RELATIONS.index), any(t.get("non_independent") is True for t in taxa)
+
+
 def _entry_label(entry: str, info: Mapping[str, Any]) -> str:
     compounds = [str(c) for c in info.get("compounds") or [] if c]
     name = "; ".join(compounds) if compounds else entry
@@ -342,6 +358,7 @@ def entry_rows_with_left_out(
         first = next(iter(pairs.values()))
         info = first["_entry"]
         matched_set = set(matched)
+        relation, non_independent = _entry_relation([pair["_taxon"] for key_, pair in pairs.items() if key_ in matched_set])
         detail = decision.pop("label_detail", None)
         eligible = decision["label_eligible"]
         qualifiers: dict[str, Any] = {
@@ -375,7 +392,10 @@ def entry_rows_with_left_out(
                 if (tag, reference) in matched_set
             ],
             "pairs_method": first["_method"],
-            "non_independent": None,
+            "taxon_relation": relation,
+            "taxon_relation_name": taxrel.RELATION_NAMES[relation] if relation else None,
+            "entry_taxid": first["_taxon"]["taxid"],
+            "non_independent": non_independent,
             "derived_by": {
                 "pairs": first["_method"],
                 "coverage": ENTRY_METHOD,
@@ -422,6 +442,7 @@ def derive_rows(
     entries_left_out: set[str] = set()
     left_out_by_bgc: dict[str, int] = {}
     unknown_size: set[str] = set()
+    independence = {"non_independent": 0, "independent": 0, "not_assessed": 0}  # T437: rows by whether the entry is of the genome's strain or species
     for bgc in bgcs:
         rows, left_out = entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule)
         out[bgc.bgc_id] = rows
@@ -435,6 +456,8 @@ def derive_rows(
             status["borderline" if label == BORDERLINE else "true" if label is True else "false" if label is False else "not_assessable"] += 1
             if q["ref_genes_total"] is None:
                 unknown_size.add(q["mibig_accession"])
+            flag = q["non_independent"]
+            independence["not_assessed" if flag is None else "non_independent" if flag else "independent"] += 1
     summary = {
         "method": ENTRY_METHOD,
         "release": refdb.MIBIG_RELEASE_LABEL,
@@ -463,7 +486,7 @@ def derive_rows(
         "rows_by_eligibility": status,
         "entries_without_a_recorded_size": sorted(unknown_size),
         "entry_class": ENTRY_CLASS_NOTE,
-        "non_independent": NON_INDEPENDENT_REASON,
+        "non_independent": {"rule": NON_INDEPENDENT_REASON, "rows_by_independence": independence},
         "note": (
             "A row is a BGC's similarity to one MIBiG 5.0rc1 fungal entry from the ref_hit rows of this run (no new search): "
             "similarity, never an identification or a novelty claim. A pair outside a protein's 25 best MIBiG hits is not seen."
@@ -511,6 +534,8 @@ def _candidate(row: AnnotationEvidence) -> tuple[str, MibigAnalogueHit | None] |
         ref_genes_total=_whole(q.get("ref_genes_total")),
         ref_genes_matched=_whole(q.get("ref_genes_matched")),
         label_eligible=label,
+        taxon_relation=q.get("taxon_relation") if q.get("taxon_relation") in taxrel.RELATIONS else None,
+        non_independent=q.get("non_independent") if isinstance(q.get("non_independent"), bool) else None,
         evidence_id=row.evidence_id,
     )
 

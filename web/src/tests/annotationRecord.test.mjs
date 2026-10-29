@@ -190,6 +190,22 @@ const MIRRORS = [
     gene.annotation.function_withheld = '';
     assert.strictEqual(m.geneAnnotation(gene, b1).gene.functionWithheld, null, 'an empty reason is no reason');
   }],
+  ['the level without same-strain and same-species donors is read where the report records it and nowhere else (T437, decision 56)', (m) => {
+    const b1 = bgcOf('BGC_001_NC_007199.1');
+    const gene = geneOf(b1, 'AFUA_6G00300');
+    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'a report written before T437 records none: nothing is inferred');
+    gene.annotation.level = 'E1';
+    gene.annotation.level_independent = 'E3';
+    const lowered = m.geneAnnotation(gene, b1).gene.levelIndependent;
+    assert.deepStrictEqual([lowered.level, lowered.lowered, lowered.words], ['E3', true, `${m.LEVEL_INDEPENDENT_LOWERED} E3`]);
+    gene.annotation.level_independent = 'E1';
+    const same = m.geneAnnotation(gene, b1).gene.levelIndependent;
+    assert.deepStrictEqual([same.level, same.lowered, same.words], ['E1', false, m.LEVEL_INDEPENDENT_SAME]);
+    gene.annotation.level_independent = null;
+    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'null is not assessed');
+    gene.annotation.level_independent = 'E9';
+    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'a value that is no level is not shown');
+  }],
   ['the EC consensus families are the policies\' P17 families, in their order, with the labels the policies give (T474)', (m) => {
     const block = policiesText.slice(policiesText.indexOf('\n  P17:\n'), policiesText.indexOf('\n# What fills GeneAnnotation.integrity'));
     assert.ok(block.length > 100, 'the policies have a P17 block');
@@ -303,7 +319,7 @@ const REAL = [
     assert.deepStrictEqual(s.annotatorsRun, ALL_ANNOTATORS);
     // T339: the opt-in cupp was not asked for in the run the records come from, so the cluster says it did not run; T471, T492: the tree
     // predates the HIT-EC and KofamScan annotators: it lists no run of them, so the cluster says they did not run either
-    assert.deepStrictEqual(s.annotatorsNotRun, ['kofamscan', 'cupp', 'ec_predictor_hitec']);
+    assert.deepStrictEqual(s.annotatorsNotRun, ['kofamscan', 'cupp', 'ec_predictor_hitec', 'contp']);
     assert.strictEqual(s.method, 'funsuite-heuristic:annotation-reconcile');
     // T350: the dataset carries no BGC-level row, so the page asks (`inlineContextRows` null) and the rows are the server's answer
     assert.strictEqual(s.inlineContextRows, null);
@@ -372,12 +388,12 @@ const REAL = [
     const g = e1.gene;
     assert.deepStrictEqual(
       [g.role, g.roleWord, g.level, g.levelName, g.classId, g.classWord, g.reactionClass, g.ec],
-      ['other_enzymatic', 'Other enzymatic', 'E1', 'Characterized reference, integrity competent', 'plp_dependent_enzyme', "pyridoxal 5'-phosphate-dependent enzyme", 'EC 2.3.1.50', ['EC:2.3.1.50']],
+      ['other_enzymatic', 'Other enzymatic', 'E1', 'Characterized reference, no catalytic site lost', 'plp_dependent_enzyme', "pyridoxal 5'-phosphate-dependent enzyme", 'EC 2.3.1.50', ['EC:2.3.1.50']],
     );
     assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false } });
     assert.deepStrictEqual(g.localization, { state: 'value', value: 'Endoplasmic reticulum' });
     assert.deepStrictEqual(g.tmCount, { state: 'value', value: 0 });
-    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['kofamscan', 'cupp', 'ec_predictor_hitec']]);
+    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['kofamscan', 'cupp', 'ec_predictor_hitec', 'contp']]);
     assert.strictEqual(g.proteinId, geneOf(b1, 'AFUA_6G00300').annotation.protein_id);
 
     const e5 = m.geneAnnotation(geneOf(b1, 'AFUA_6G00380'), b1).gene;
@@ -493,7 +509,7 @@ const EDGES = [
     assert.deepStrictEqual(s.tfFamilies, { state: 'not_run', annotator: 'transcription_factors' });
     assert.deepStrictEqual(s.tcFamilies, { state: 'not_run', annotator: 'tcdb' });
     assert.deepStrictEqual(s.integrity, { state: 'not_run' });
-    assert.deepStrictEqual(s.annotatorsNotRun, ['kofamscan', 'cupp', 'tcdb', 'transcription_factors', 'catalytic_integrity', 'ec_predictor_hitec']);
+    assert.deepStrictEqual(s.annotatorsNotRun, ['kofamscan', 'cupp', 'tcdb', 'transcription_factors', 'catalytic_integrity', 'ec_predictor_hitec', 'contp']);
     const assessed = bgcOf('BGC_005_NC_007199.1');
     assessed.annotation.integrity_fraction = null;
     assert.deepStrictEqual(m.bgcAnnotation(assessed).summary.integrity, { state: 'none_assessed' });
@@ -531,7 +547,7 @@ const EDGES = [
     assert.deepStrictEqual(g.localization, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.notSearched, ['catalytic_integrity', 'localization']);
-    assert.deepStrictEqual(g.notRun, ['kofamscan', 'cupp', 'ec_predictor_hitec']);
+    assert.deepStrictEqual(g.notRun, ['kofamscan', 'cupp', 'ec_predictor_hitec', 'contp']);
   }],
   ['a transmembrane count is a number (zero included), "not assessed" when null, and the flag\'s recorded reason says why (T501)', (m) => {
     // BGC_002's first gene, DERIVED: the real records hold no gene DeepTMHMM2 gave no full-length topology (Af293 has none), so the count and flag are set on it
@@ -556,6 +572,24 @@ const EDGES = [
     assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.strictEqual(m.TM_NOT_ASSESSED_CAPTION, 'TM segments: not assessed');
     assert.ok(m.TM_NOT_ASSESSED_UNRECORDED_WORDS.startsWith('Not assessed: '));
+  }],
+  ['an E1 gene no residue rule read carries its flag with the recorded reason, set by P16 (T438)', (m) => {
+    // BGC_002's first gene, DERIVED: the real tree of the card holds the flagged genes only in a run made after it
+    const bgc = bgcOf('BGC_002_NC_007199.1');
+    const gene = bgc.genes[0];
+    const unread = 'no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)';
+    const truncated = 'a catalytic domain is truncated (PF00067, alignment 55% of the model\'s extent) but the alignment reaches every essential site, so E1 stays (P16)';
+    gene.annotation.flags = [
+      { flag: 'e1_without_integrity_check', reason: unread, evidence_ids: [] },
+      { flag: 'e1_truncated_integrity', reason: truncated, evidence_ids: [] },
+    ];
+    const view = m.geneAnnotation(gene, bgc).gene;
+    assert.deepStrictEqual(view.flags.map((f) => [f.flag, f.setBy, f.reason]), [
+      ['e1_without_integrity_check', 'P16', unread],
+      ['e1_truncated_integrity', 'P16', truncated],
+    ]);
+    assert.ok(m.FLAG_NAMES.includes('e1_without_integrity_check') && m.FLAG_NAMES.includes('e1_truncated_integrity'));
+    assert.strictEqual(m.LEVEL_NAMES.E1, 'Characterized reference, no catalytic site lost');
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
@@ -1529,7 +1563,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['an integrity value means something else', "truncated_model: 'the alignment covers less than 70 % of the model',", "truncated_model: 'a partial alignment',"],
     ['a policy has another title', "P13: 'Membership support',", "P13: 'Weak membership',"],
     ['a class has another label', "cytochrome_p450: 'cytochrome P450',", "cytochrome_p450: 'P450',"],
-    ['an annotator is left out', "  'ec_predictor_hitec',\n];", '];'],
+    ['an annotator is left out', "  'contp',\n];", '];'],
     ['a run with no annotator reads as annotated', 'if (run.length === 0) return {', 'if (false) return {'],
     ['rows absent from the dataset read as none', "if (!isObject(summary) || !('context_rows' in summary)) return null;", "if (!isObject(summary) || !('context_rows' in summary)) return { state: 'none', note: CONTEXT_ROWS_NONE };"],
     ['rows recorded as none read as absent', 'return isObject(raw) ? rowsView(raw) : null;', 'return isObject(raw) && Object.keys(raw).length > 0 ? rowsView(raw) : null;'],

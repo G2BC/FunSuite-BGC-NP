@@ -408,9 +408,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /Not requested: catalytic_integrity/);
     assert.match(t, /Not requested: transcription_factors/);
     assert.doesNotMatch(t, /did not run on this cluster/, 'the "(not requested, or failed: the report says which)" alternative is gone');
-    // the six trees of the scenarios were made before T471 and T492, so none lists a HIT-EC or a KofamScan run: the two annotators "not recorded"
-    assert.match(t, /Not run: kofamscan, ec_predictor_hitec/);
-    assert.doesNotMatch(t.replaceAll('Not run: kofamscan, ec_predictor_hitec', ''), /Not run:/);
+    // the six trees of the scenarios were made before T471, T492 and T540, so none lists a HIT-EC, a KofamScan or a ConTP run: the three annotators "not recorded"
+    assert.match(t, /Not run: kofamscan, ec_predictor_hitec, contp/);
+    assert.doesNotMatch(t.replaceAll('Not run: kofamscan, ec_predictor_hitec, contp', ''), /Not run:/);
   });
 
   it('leaves the old words where the dataset records no state for an annotator', async () => {
@@ -512,6 +512,24 @@ export const BgcDataProvider = ({ children }) => children;`;
     const zeroOpen = await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: zero, selectedGene: zero.genes[0], onSelectGene: () => {} }, contextOf('normal'));
     assert.match(text(zeroOpen), /0 transmembrane segments/);
     assert.doesNotMatch(text(zeroOpen), /Not assessed|TM segments: not assessed/);
+  });
+
+  it('says the lower level a gene has without the hits to references of its own strain or species, and nothing where it is not assessed (T437)', async () => {
+    // DERIVED: `normal`'s first gene of BGC_004 with the two values reconciliation records since T437 (the real tree is from before them)
+    const lowered = structuredClone(bgcOf('normal', 'BGC_004'));
+    lowered.genes[0].annotation.level = 'E1';
+    lowered.genes[0].annotation.level_independent = 'E3';
+    const table = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: lowered, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.ok(table.includes('Without hits to references of the same strain or species: E3'), 'the gene table says the lower level');
+    const drawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: lowered, selectedGene: lowered.genes[0], onSelectGene: () => {} }, contextOf('normal')));
+    assert.ok(drawer.includes('Without hits to references of the same strain or species: E3'), 'the drawer says it too');
+    // a gene whose level does not move says so in the drawer only; a report that records none (the real tree) says nothing
+    const same = structuredClone(lowered);
+    same.genes[0].annotation.level_independent = 'E1';
+    const sameTable = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: same, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.doesNotMatch(sameTable, /without hits to references/i);
+    const none = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: bgcOf('normal', 'BGC_004'), states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
+    assert.doesNotMatch(none, /without hits to references/i);
   });
 
   it('says why a cluster\'s BGC-level rows are none, with the two annotators that write them', async () => {

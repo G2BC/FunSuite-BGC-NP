@@ -109,6 +109,7 @@ def test_a_unit_test_starts_without_any_host_variable(unprefixed_host_variables)
         asset_dir_variable("starfish"),
         asset_dir_variable("enzyme"),
         asset_dir_variable("go"),
+        asset_dir_variable("taxdump"),  # the synthetic NCBI taxonomy (T437): reference_homology reads it in every unit test
     }
     leaked = [n for n in os.environ if n.startswith("FUNSUITE_") and n not in set_by_fixtures]
     leaked += [n for n in unprefixed_host_variables if n in os.environ]

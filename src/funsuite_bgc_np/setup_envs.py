@@ -67,8 +67,10 @@ from .dbcan import DBCAN_ENV_FILE, DBCAN_ENV_NAME, DBCAN_ENV_VAR
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
+from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
@@ -220,6 +222,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=DBCAN_ENV_VAR,
     ),
+    # The runtime of antiSMASH's own KnownClusterBlast builder (T536): python 3.11, biopython, helperlibs and python-mibig (installed
+    # from its pinned commit by kcb.post-deploy.sh). `funsuite setup --tools kcb_mibig5` runs generate_knownclusterblast.py with its
+    # interpreter on the MIBiG 5.0rc1 entries. No funsuite package, no database; every package is noarch or built for osx-arm64.
+    CondaEnvSpec(
+        "kcb",
+        KCB_ENV_FILE,
+        KCB_ENV_NAME,
+        carries_funsuite=False,
+        variable=KCB_ENV_VAR,
+    ),
     # MMseqs2 18.8cc5c (T278): bioconda's mmseqs2, nothing else. BGC Annotate's p450 annotator starts its `mmseqs` from any
     # funsuite environment to group the P450s of a sample. bioconda builds it for osx-arm64, so no Rosetta.
     CondaEnvSpec(
@@ -241,6 +253,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=HITEC_ENV_VAR,
         macos_file=HITEC_MACOS_ENV_FILE,
+    ),
+    # The runtime of the ConTP wrapper (T540): python 3.12, torch 2.5.1 and fair-esm 2.0.0 (PyPI, as in funsuite-deeploc2), numpy 2.1.3, which the ConTP batch
+    # driver imports upstream's model/ConTP.py in. BGC Annotate's contp annotator and `funsuite contp` run it from any funsuite environment. Every package has a
+    # native osx-arm64 build (torch's MPS backend is the Apple GPU), so no Rosetta.
+    CondaEnvSpec(
+        "contp",
+        CONTP_ENV_FILE,
+        CONTP_ENV_NAME,
+        carries_funsuite=False,
+        variable=CONTP_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

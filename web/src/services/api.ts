@@ -57,6 +57,9 @@ export interface PipelineStartOptions {
   // anywhere). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a model, environment
   // or path.
   hitec?: boolean;
+  // ConTP (T540, the user's answers of 2026-10-29): BGC Annotate's `contp` annotator (ConTP 1.0.0, a non-commercial licence, run locally:
+  // nothing is sent anywhere). ON when absent; a JSON boolean only, never a model, environment or path. The launcher has no box for it yet.
+  contp?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -90,6 +93,11 @@ export interface LauncherToolAvailability {
    * versions and the checkpoint and code files at their pinned size and sha256); nothing is downloaded or sent anywhere.
    */
   hitec: { ready: boolean; errors: string[] };
+  /**
+   * ConTP's local checks (T540: BGC Annotate's `contp` annotator; its helper environment's packages at their pinned versions, the ten
+   * files at their pinned size and sha256 and ESM-2 650M's two files in torch's hub cache); nothing is downloaded or sent anywhere.
+   */
+  contp: { ready: boolean; errors: string[] };
 }
 
 export interface PipelineStartResult {
