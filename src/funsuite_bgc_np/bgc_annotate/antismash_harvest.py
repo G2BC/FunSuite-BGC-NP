@@ -55,6 +55,7 @@ from ..consolidation.parsers.antismash import (
 )
 from ..consolidation.parsers.base import read_json_report
 from ..step_reports import ReportInputError, read_report
+from . import antismash_asf as asf
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -79,8 +80,9 @@ SNIPPET_CHARS = 2048
 #: The version of this module's reading of the map: it is in the cache key, so a change re-harvests every protein.
 #: 2 (T370): the TFBS finder's hits are counted, not written as ``antismash_tfbs`` rows. 3 (T479): every KnownClusterBlast
 #: row carries the coverage metrics, the one-to-one similarity and the label eligibility for the BGC it is written on.
-#: 4 (T503): the query-coverage floor of that eligibility is read over the genes of the BGC's core extent.
-HARVEST_VERSION = "4"
+#: 4 (T503): the query-coverage floor of that eligibility is read over the genes of the BGC's core extent. 5 (T534): the active-site
+#: finder's residue checks are also ``integrity_status`` rows, read through ``antismash_asf_messages.yaml``.
+HARVEST_VERSION = "5"
 #: The level an ``antismash_other`` row carries: content the harvest has no reader for never informs a level.
 OTHER_LEVEL = "E5"
 #: The qualifiers two copies of one fact (one feature, same positions) merge as sorted unions.
@@ -204,6 +206,8 @@ class Fact:
     identity: float | None = None
     database: tuple[str, str] | None = None  # (db_name, db_version)
     qualifiers: dict[str, Any] = field(default_factory=dict)
+    #: The tool name of the row's ``method`` when it is not antiSMASH's whole run (``antismash-asf`` for the active-site finder, T534).
+    method_tool: str | None = None
 
     @property
     def key(self) -> tuple[str, str, int | None, int | None]:
@@ -231,7 +235,7 @@ class Fact:
         return {
             "tool": TOOL,
             "tool_version": version,
-            "method": upstream_method(TOOL, version),
+            "method": upstream_method(self.method_tool or TOOL, version),
             "db_name": db_name,
             "db_version": db_version,
             "feature_type": self.feature_type,
@@ -368,6 +372,8 @@ class Harvest:
     counts: dict[str, ModuleCount] = field(default_factory=dict)
     keys: dict[str, dict[str, Any]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    #: Every domain the active-site finder checked in the JSON (in scope or not), as the message table read it (T534).
+    asf_readings: list[asf.DomainReading] = field(default_factory=list)
 
     def database(self, name: str, version: Any) -> tuple[str, str]:
         """Record a database antiSMASH searched (spec §3.4) and return ``(name, version)`` for a row. With no version in
@@ -1034,9 +1040,14 @@ class _Reader:
                     self.add_gene(cds, Fact(kind, str(go_id), level, name, feature_label=str(description), qualifiers={"pfam": [fact.feature_id]}))
 
     def _active_site_finder(self, record: _Record, module: Any, path: str, *, table: Any, **_: Any) -> None:
-        """``--asf``: antiSMASH's findings on each checked domain (catalytic residues, scaffold motifs), as written."""
+        """``--asf``: antiSMASH's findings on each checked domain (catalytic residues, scaffold motifs), as written, and (T534) the
+        integrity state they give a PKS-type domain, read through ``antismash_asf_messages.yaml``. A sentence the table does not list
+        stops the harvest (:class:`~funsuite_bgc_np.bgc_annotate.antismash_asf.UnrecognisedActiveSiteMessage`), for a gene of a
+        consolidated BGC or not."""
         name = "antismash.modules.active_site_finder"
         kind, level = self.map.part(name, "checked_domain")
+        integrity_kind, integrity_level = self.map.part(name, "integrity")
+        messages = asf.load_table()
         for pairing in (module or {}).get("pairings") or []:
             domain_id = str(pairing[0]) if isinstance(pairing, (list, tuple)) and pairing else ""
             findings = table.checks.get(domain_id)
@@ -1044,11 +1055,22 @@ class _Reader:
             if findings is None or domain is None:
                 self.harvest.count(name).unlinked += 1
                 continue
+            reading = asf.read_domain(
+                messages, domain.name, findings, where=f"{path}.pairings[{domain_id}]", antismash_version=self.harvest.version
+            )
+            self.harvest.asf_readings.append(reading)
             self.add_gene(
                 domain.cds,
                 Fact(kind, domain.name, level, name, feature_label="; ".join(findings), q_start=domain.q_start, q_end=domain.q_end,
                      qualifiers={"domain_id": domain_id, "findings": list(findings)}),
             )
+            if reading.state is not None:
+                self.add_gene(
+                    domain.cds,
+                    Fact(integrity_kind, f"{domain.name}:{reading.state}", integrity_level, name,
+                         feature_label=f"antiSMASH active-site finder, {domain.name}: {reading.state}", q_start=domain.q_start, q_end=domain.q_end,
+                         qualifiers=asf.integrity_qualifiers(reading, messages, self.harvest.version, domain_id), method_tool=messages.method_name),
+                )
 
     def _terpene(self, record: _Record, module: Any, path: str, **_: Any) -> None:
         name = "antismash.modules.terpene"
@@ -1398,6 +1420,7 @@ class AntismashHarvest(Annotator):
             parameters={
                 "antismash_reports": reports,
                 "harvest_map": {"map_version": harvest_map().map_version, "sha256": harvest_map().sha256},
+                "active_site_messages": {"version": asf.load_table().version, "sha256": asf.load_table().sha256},
                 "harvest_version": HARVEST_VERSION,
                 "scope_sha256": _scope_fingerprint(context.proteins, links, context.bgcs),
             },
@@ -1455,6 +1478,7 @@ class AntismashHarvest(Annotator):
                 for section, entries in sorted(harvest.keys.items())
             },
             "modules": {name: harvest.counts.get(name, ModuleCount()).as_dict() for name in sorted(harvest.counts)},
+            "active_site_finder": asf.summarise(asf.load_table(), harvest.asf_readings),
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "rows": {
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),

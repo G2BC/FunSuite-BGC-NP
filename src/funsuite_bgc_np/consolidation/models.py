@@ -229,6 +229,8 @@ ANNOTATION_RECONCILE_METHOD = heuristic_method("annotation-reconcile")
 #: The annotator whose run fills ``GeneAnnotation.integrity`` (spec §4.4) and the one that fills
 #: ``localization`` / ``tm_count`` (T275).
 INTEGRITY_ANNOTATOR = "catalytic_integrity"
+#: The annotator whose rows of antiSMASH's active-site finder are integrity evidence too (T534): a gene may have an ``integrity`` from them alone.
+ASF_INTEGRITY_ANNOTATOR = "antismash_harvest"
 LOCALIZATION_ANNOTATOR = "localization"
 
 
@@ -778,8 +780,10 @@ class GeneAnnotation(BaseModel):
             raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16, T438)")
         if self.level == "E2" and self.integrity != "competent":
             raise ValueError("E2 needs integrity competent (spec §5)")
-        if (self.integrity is not None) != (INTEGRITY_ANNOTATOR in self.tools_run):
-            raise ValueError(f"integrity is set exactly when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
+        if INTEGRITY_ANNOTATOR in self.tools_run and self.integrity is None:
+            raise ValueError(f"integrity is set when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
+        if self.integrity is not None and INTEGRITY_ANNOTATOR not in self.tools_run and ASF_INTEGRITY_ANNOTATOR not in self.tools_run:
+            raise ValueError(f"integrity is set only when {INTEGRITY_ANNOTATOR} or {ASF_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4, T534)")
         if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
             raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator (T275)")
         localized = (
