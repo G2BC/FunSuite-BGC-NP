@@ -3032,10 +3032,11 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "ref_hit_e1_min_identity": 0.50,
             "ref_hit_e1_min_coverage": 0.80,
             "ref_hit_e3_min_identity": 0.30,
-            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype", "localisation", "other"],  # T468 (decision 61)
+            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype"],  # T468 (decision 61), T526: no localisation, no other
             "ref_hit_activity_claim_categories": ["activity"],
             "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
-            "ec_ref_require_shown_activity": True,
+            "ref_hit_ec_own_evidence_transfers": False,  # T526
+            "ec_ref_require_shown_activity": False,  # T526 (decision 61)
             "tcdb_family_min_identity": 0.25,
             "tcdb_family_min_q_coverage": 0.60,
             "tcdb_family_min_t_coverage": 0.40,  # T485
@@ -3089,6 +3090,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_p7_require_tm_source": True,  # T485
+            "reconcile_transport_requires_tcdb_and_tm": True,  # T522 (decision 61)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332
@@ -3547,10 +3549,11 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "ref_hit_e1_min_identity": 0.50,
             "ref_hit_e1_min_coverage": 0.80,
             "ref_hit_e3_min_identity": 0.30,
-            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype", "localisation", "other"],  # T468 (decision 61)
+            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype"],  # T468 (decision 61), T526: no localisation, no other
             "ref_hit_activity_claim_categories": ["activity"],
             "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
-            "ec_ref_require_shown_activity": True,
+            "ref_hit_ec_own_evidence_transfers": False,  # T526
+            "ec_ref_require_shown_activity": False,  # T526 (decision 61)
             "tcdb_family_min_identity": 0.25,
             "tcdb_family_min_q_coverage": 0.60,
             "tcdb_family_min_t_coverage": 0.40,  # T485
@@ -3604,6 +3607,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_p7_require_tm_source": True,  # T485
+            "reconcile_transport_requires_tcdb_and_tm": True,  # T522 (decision 61)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332

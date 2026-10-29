@@ -23,9 +23,10 @@ reads no file and writes nothing; the policies (``resources/annotation_policies.
   ECs, each cut to the number of fields decision 56's table (``ec_depth_by_relation``) gives for the hit's taxon relation and
   identity. The taxon relation (T437) is not built: it is ``not_assessed`` and takes the row ``ec_depth_default_relation`` (R4, the most
   conservative), so a self-hit at identity 1.0 gives three fields, not four. **Since T468 (board decision 61) only the ECs that
-  transfer**: the hit's ``ec_transferable`` qualifier lists them (all the ECs of a reference with a shown activity, else those whose own
-  evidence is experimental), so a reference that gives the level E1 on a phenotype or a pathway claim, or whose ECs rest on similarity,
-  proposes none (``ec_ref_require_shown_activity``; false: every EC of the best hit proposes, as T474 built it).
+  transfer**: the hit's ``ec_transferable`` qualifier lists them (all the ECs of a reference with a shown activity), so a reference
+  that gives the level E1 on a phenotype or a pathway claim, or whose ECs rest on similarity, proposes none
+  (``ec_ref_require_shown_activity``; **false since T526**, the user's answer of 2026-10-29 "Any experimental entry": every EC of the best
+  hit proposes, as T474 built it, and the qualifier is only recorded).
 * ``ML`` (learned): HIT-EC's ``ec_prediction`` rows whose probability reaches ``ec_ml_min_probability``.
 * ``FAM`` (specialised family classifier): the EC qualifiers of CUPP groups and dbCAN-sub subfamilies (CAZymes only).
 

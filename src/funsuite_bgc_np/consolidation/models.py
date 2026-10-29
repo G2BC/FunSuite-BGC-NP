@@ -178,6 +178,7 @@ AnnotationFlagName = Literal[
     "dbd_motif_noncanonical",
     "possible_fused_gene_model",
     "tm_topology_not_assessed",
+    "transport_role_withheld",
     "e1_without_integrity_check",
     "e1_truncated_integrity",
 ]

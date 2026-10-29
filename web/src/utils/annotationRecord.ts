@@ -140,7 +140,7 @@ export const LEVEL_NAMES: Readonly<Record<EvidenceLevel, string>> = {
 
 /** A level's definition: `levels.<level>.definition` of `annotation_vocab.yaml`. */
 export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
-  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, and no catalytic domain of the gene degraded (since T438 an integrity that is not assessed or not applicable does not block it). The only path to a reaction_class, which transfers only from a shown activity (a phenotype, pathway or localisation experiment gives the level and no reaction class, EC number or name).',
+  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, and no catalytic domain of the gene degraded (since T438 an integrity that is not assessed or not applicable does not block it). The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).',
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
   E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).",
@@ -176,7 +176,7 @@ export const DEGRADED_NOTE =
 export const FUNCTION_WITHHELD_NOTE =
   'The level is E1 because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).';
 
-/** The twelve flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The thirteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -190,6 +190,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'dbd_motif_noncanonical',
   'possible_fused_gene_model',
   'tm_topology_not_assessed',
+  'transport_role_withheld',
   'e1_without_integrity_check',
   'e1_truncated_integrity',
 ];
@@ -208,6 +209,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   dbd_motif_noncanonical: 'P12',
   possible_fused_gene_model: '§6.1',
   tm_topology_not_assessed: 'P7',
+  transport_role_withheld: 'P7',
   e1_without_integrity_check: 'P16',
   e1_truncated_integrity: 'P16',
 };
