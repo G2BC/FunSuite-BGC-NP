@@ -359,7 +359,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
-| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
+| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10): reconciliation leaves the gene's `tm_count` null (Phobius's where Phobius ran) and sets the flag `tm_topology_not_assessed` (T501, vocabulary 1.13.0); listed in `never_informs_level` |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
@@ -450,8 +450,10 @@ reading departs from the decided wording; card T335 asks the user to confirm it 
 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
 (P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
-`tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484) and
-`possible_fused_gene_model` (§6.1 rule 3, T484); the last four are review flags that change no role, level or class. A
+`tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484),
+`possible_fused_gene_model` (§6.1 rule 3, T484) and `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
+full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed); the four of T484 are review
+flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -636,7 +638,7 @@ ingested at all since T370).
 - **P7 Transporter consistency.** The TC subfamily, the TM count (T275) and the ABC domain order must agree; a mismatch is a
   conflict. *As built (T279, T342):* a TC subfamily or family row of a membrane transport class on a protein with no
   transmembrane segment (DeepTMHMM2's helices and beta strands, Phobius's when DeepTMHMM2 did not run; no check when
-  neither ran) is a P7 conflict, and a class that such rows alone name is not the protein's, so **a TCDB family counts as
+  neither ran, or since T501 when neither assessed this protein, below) is a P7 conflict, and a class that such rows alone name is not the protein's, so **a TCDB family counts as
   transport only with a membrane segment** (decision 42, card T342's option A: the switch
   `TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]` is `true`; `false` checks subfamily rows only and takes no
   class away, as T279 built it). The membrane transport classes are every TCDB class the class map counts as transport
@@ -653,6 +655,17 @@ ingested at all since T370).
   (`role_giving_max_level` is E3), so a gene whose transport call rests on TCDB alone is `unknown_conserved` with the class named; a gene
   another class makes a transporter (an MFS_1 domain) keeps its role and carries the flag. The summary says "TC family 2.A.57 counts at
   most E4: no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)."
+  *The TM source is the protein's own (T501, decision 58).* DeepTMHMM2 writes a record only for the proteins it calls membrane
+  proteins, so a protein it gave no full-length topology (T482's check; a `tm_topology_check` row of `localization`) would read as
+  a protein with no transmembrane segment. For such a protein DeepTMHMM2 is skipped as the TM source (`tm_count_sources`,
+  `not_assessed_feature_type`) and the next source counts, Phobius when its tool run is done: its `GeneAnnotation.tm_count` is that
+  source's count (the summary says so) or, when none answers, **`null` (not assessed), never `0`**, and the gene carries the flag
+  **`tm_topology_not_assessed`** (reason: DeepTMHMM2's problem; the check row is the evidence). The mismatch above cannot be made of it
+  (`tm_count == 0` is false), and its TC family rows of a membrane class are capped at E4 and flagged `tm_unchecked` exactly like a
+  run with no TM source (the reason then says "DeepTMHMM2 gave the protein no full-length topology and no other transmembrane
+  source answered", not that no source ran), unless a segment of its partial prediction exists: that is a membrane segment, so
+  the family is consistent and not capped (the segments are a lower bound, never the count). The classical-secretion class (§14.10) reads the same source. A protein the check does
+  not name, and every protein of a run whose proteins all have a full-length topology, is unchanged.
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -1526,10 +1539,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      The result is `results.deeptmhmm2` of the run's record, with the longest protein and its verdict; the assembled run
      of the scope judges the scope's proteins from each chunk's kept file (`status` `full_length`, `not_full_length`,
      `partly_checked`, `not_recorded` for a chunk made before the card, `not_run`). A protein with no full-length topology
-     is named (with its genes) in the summary of `localization` and in a note of the report, and the run goes on. **Not done:
-     setting the gene's `tm_count` to "not assessed" with a flag** (reconciliation reads a protein with no DeepTMHMM2 row as
-     having no transmembrane segment): it needs a feature type for the check and a flag in the vocabulary, which reaches the
-     models, the web types, reconciliation's P7 and its policy version, so it is card T501.
+     is named (with its genes) in the summary of `localization` and in a note of the report, and the run goes on. The run's
+     record names every such protein (`not_full_length`, the first 200 with their genes, and `not_full_length_rest`, the others:
+     `md5`, `length`, `problem`), and card T501 made the gene's `tm_count` "not assessed" with a flag (§14, item 10, and §6.2 P7).
    - *SignalP mode (C02).* The model mode is `TOOL_DEFAULTS["bgc_annotate"]["signalp6_mode"]` (`fast`, the distilled model;
      `slow-sequential`, the full model run sequentially, needs `ensemble_model_signalp6.pt` in the licensed copy; `slow`
      is not offered, more than 14 GB of RAM). `funsuite setup` writes it into `licensed.conf`, the pre-flight compares that file
@@ -1861,8 +1873,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    with no full-length topology, or a check that could not be made in a run of this card, are a note of the report
    (`bgc_annotate_warnings`); a run made before the card is `not_recorded` and warns nothing. The rows are DeepTMHMM2's own
    matches, unchanged, plus (T481, item 10) one `tm_topology_check` row for each protein the check names, which the
-   secretion class reads as "not assessed"; `tm_count` is still reconciliation's count of DeepTMHMM2's rows: the proteins
-   the check names read as having no transmembrane segment there until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
+   secretion class and `tm_count` read as "not assessed" (T501, §6.2 P7). On Af293's cached tree (cloned;
    1,065 proteins, 998 with InterProScan rows) the annotator re-reads its caches in 37 s with no InterProScan, `smips.pl` or DeepLoc
    run, the evidence tables and the cache directories byte-identical to the base's.
 
@@ -1892,9 +1903,14 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       with the run's rows: they are in the protein's digest (item 4) and in no cache key, so a tree annotated before the card gets
       them by annotating again only the proteins that have one, DeepLoc included.
     - *A topology DeepTMHMM2 did not give (T482's check, `tm_topology_check`).* One row (`funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY`,
-      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2.not_full_length` names (at
-      most 200; a longer list is a note and card T501 reads the rest from the kept predictions). It is not a prediction: it says the
-      protein's transmembrane segments are not assessed.
+      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2` names, however many
+      (`not_full_length` holds the first 200 with their genes and, since T501, `not_full_length_rest` the others, found by
+      checking every chunk's kept `deeptmhmm2_predictions.json` with the same checker; a record made before T501 names 200 at
+      most, and a longer list is a note). It is not a prediction: it says the protein's transmembrane segments are not assessed.
+      Reconciliation reads it per protein (T501): DeepTMHMM2 is skipped as the TM source of a protein that has the row, so its
+      `tm_count` is Phobius's where Phobius ran and `null` (not assessed, never `0`) otherwise, the gene carries the flag
+      `tm_topology_not_assessed` with the row as evidence, P7 makes no "no transmembrane segment" mismatch of it, and its TC
+      family rows of a membrane class are capped like those of a run with no TM source (§6.2 P7).
     - *GPI proxy (C06), `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`.* No GPI predictor is available (NetGPI is a web
       service only). The proxy is a SignalP Sec/SPI signal peptide and DeepLoc's membrane type "Lipid anchor". In the *R. edulis*
       comparison the DeepLoc half matched NetGPI with sensitivity 0.90 and PPV 0.93 on 896 SignalP-positive proteins, under the
@@ -1941,7 +1957,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       |---|---|
       | `classical` | a SignalP Sec/SPI signal peptide, no `TM_HELIX` of the TM source (the one `tm_count` uses) starting after the signal peptide's end, no ER-retention `[HKR]DEL`, no GPI proxy, and each of these assessed |
       | `sp_retained` | a signal peptide and a reason: `tm_helix_after_signal_peptide`, `er_retention_signal`, `gpi_anchor_proxy` (the proxy usable and positive) |
-      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
+      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row and no other TM source answering the protein, T501) or `no_tm_source_run` |
       | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
       | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
       | `not_secreted` | neither |
@@ -4152,6 +4168,29 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     PsoF, UniProt Q4WAZ0 "Dual-functional monooxygenase/methyltransferase" of the pseurotin cluster (PMID:24939566): a
     characterized natural bifunctional enzyme, which the flag, by design, does not tell from a merge. A follow-up could let an E1
     characterized reference that covers both domains lift it; it is not done.
+17. **A protein DeepTMHMM2 gave no full-length topology has its transmembrane count not assessed** (T501, decision 58, comparison row C21's
+    second half; policies 1.23.0, vocabulary 1.13.0; `reconcile._tm_source`, `localization.topology_failures`). T482 made the check and T481 the
+    `tm_topology_check` row; this card makes reconciliation read it per protein. *The rule:* `tm_count_sources` names, for DeepTMHMM2, the
+    `not_assessed_feature_type` `tm_topology_check`; a protein with such a row skips DeepTMHMM2 as its TM source (when DeepTMHMM2's tool run is
+    done) and the next source counts (Phobius, when its tool run is done, `tm_count` is then its count and the summary says so); when none does,
+    `GeneAnnotation.tm_count` is `null` (**not assessed, never `0`**) and the gene carries the flag `tm_topology_not_assessed` (P7; the check row is its
+    evidence, and so are the segments of the partial prediction, a lower bound that is never the count). *What reads the source:* P7's mismatch
+    (`tm_count == 0`) cannot fire for such a protein; its TC family rows of a membrane class are capped at E4 and flagged `tm_unchecked` exactly like a
+    run with no TM source (the reason names DeepTMHMM2's missing topology), unless a segment of the partial prediction exists (that is a membrane
+    segment: the row is consistent); the classical-secretion class reads the same per-protein source and still counts a helix of the partial prediction
+    after the signal peptide as a reason against; the candidate table of `p450` (`tm_helices`) says `not assessed (no full-length DeepTMHMM2
+    topology)` instead of `0`. *Every protein, however many:* the run's record names the first 200 with their genes (`not_full_length`) and every other
+    failing protein apart (`not_full_length_rest`: `md5`, `length`, `problem`), because `interproscan_ingest` asks the checker for all of them
+    (`check_deeptmhmm2_topologies(listed=None)`) when it assembles the run of the scope from each chunk's kept `deeptmhmm2_predictions.json`;
+    `localization` makes a row for each (and the proteins' digest holds it). *The contract:* `models.py` (`AnnotationFlagName`, `tm_count`'s
+    comment), `bgc.ts`, `annotationRecord.ts` (`tmCount` is `value`, `not_run` or `not_assessed`, with the flag's reason after "Not assessed:"; a
+    count of `0` is a count), data dictionary §8, `dataIngestion.test.mjs`; a report written before the card loads unchanged (an integer stays a
+    count, a `null` is a `null`). *Measured on Af293* (`GCF_000002655.1`, 1,066 genes, the tree of T484 cloned twice, base `12812f3c` against this branch,
+    reconciled on the caches with no tool searching but the annotators allowed to re-read: 40 s): the cached chunks of `interproscan_ingest` were run
+    before T482, so the run's record says `not_recorded` (0 of 1,065 proteins checked): **how many Af293 proteins DeepTMHMM2 gave no full-length
+    topology is not known from this tree** and no row is made; every gene summary, evidence table, derived table and export is byte for byte the
+    base's (78 of 80 files; the other two are the report, which differs in the versions, the four reading keys of the annotators whose reading key
+    holds the vocabulary version and the new flag's zero count, and the run's record, which gains an empty `not_full_length_rest`).
 
 ## 24. The CUPP annotator (`cupp`, T339)
 

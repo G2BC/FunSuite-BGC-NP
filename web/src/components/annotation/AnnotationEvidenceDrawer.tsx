@@ -5,11 +5,13 @@ import {
   GENE_EVIDENCE_NOT_FOUND,
   GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
+  TM_NOT_ASSESSED_UNRECORDED_WORDS,
   geneEvidenceOf,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
   type GeneSummaryView,
   type OneAnnotatorValue,
+  type TmCountView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
@@ -34,7 +36,20 @@ const Value: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
 );
 
-function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.ReactNode, none: string, states: AnnotateStatesView): React.ReactNode {
+function oneAnnotator<T>(
+  view: OneAnnotatorValue<T> | Extract<TmCountView, { state: 'not_assessed' }>,
+  show: (value: T) => React.ReactNode,
+  none: string | null,
+  states: AnnotateStatesView,
+): React.ReactNode {
+  // T501: a count that was never made (`tm_count` null) is "not assessed", in the flag's recorded reason where the gene carries it
+  if (view.state === 'not_assessed') {
+    return (
+      <span className="text-slate-700 dark:text-slate-300">
+        {view.flagged || states.state === 'recorded' ? view.words : TM_NOT_ASSESSED_UNRECORDED_WORDS}
+      </span>
+    );
+  }
   if (view.state === 'not_run') {
     return (
       <AnnotatorNotRun
@@ -50,7 +65,7 @@ function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.R
       />
     );
   }
-  if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none}</span>;
+  if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none ?? 'None recorded.'}</span>;
   return show(view.value);
 }
 
@@ -251,17 +266,16 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             </span>
             {/* the two come from one annotator: when it did not search the gene, it is said once */}
             {!(gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run') && (
-              <span className="block">
-                {oneAnnotator(
-                  gene.tmCount,
-                  (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`,
-                  states.state === 'recorded' ? 'No transmembrane count recorded.' : 'No transmembrane count: neither DeepTMHMM2 nor Phobius ran on this gene.',
-                  states,
-                )}
+              <span className="block" data-testid="annotation-tm-count">
+                {/* T501: a count of zero and a count that was never made are different words; a null count is "not assessed", never "0 segments" */}
+                {oneAnnotator(gene.tmCount, (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`, null, states)}
               </span>
             )}
-            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432) */}
-            {(gene.localization.state === 'none' || gene.tmCount.state === 'none') && <AnnotatorToolStates states={states} annotator="localization" />}
+            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432); a gene
+                DeepTMHMM2 gave no full-length topology (the flag) is not in this case: the tool ran, and its record names the protein */}
+            {(gene.localization.state === 'none' || (gene.tmCount.state === 'not_assessed' && !gene.tmCount.flagged)) && (
+              <AnnotatorToolStates states={states} annotator="localization" />
+            )}
           </Value>
         </div>
       </dl>

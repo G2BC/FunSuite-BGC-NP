@@ -97,7 +97,8 @@ export type AnnotationFlagName =
   | 'tf_without_dbd_check_gene_model'
   | 'possible_split_tf'
   | 'dbd_motif_noncanonical'
-  | 'possible_fused_gene_model';
+  | 'possible_fused_gene_model'
+  | 'tm_topology_not_assessed';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
@@ -232,6 +233,11 @@ export interface GeneAnnotation {
   localization_set?: string | null;
   localization_fraction_read?: number | null;
   localization_partial_sequence?: boolean | null;
+  /**
+   * The transmembrane segments of the first TM source that assessed the protein. `null` is NOT ASSESSED, never zero helices: no TM source
+   * ran, or (T501, flag `tm_topology_not_assessed`) DeepTMHMM2 gave the protein no full-length topology and no other source did. An
+   * integer is a count, `0` included. Read only through `utils/annotationRecord.ts`.
+   */
   tm_count: number | null;
   gpi_proxy?: GpiProxyReading | null;
   secretion_class?: SecretionClass | null;

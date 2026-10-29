@@ -28,6 +28,7 @@ import csv
 import json
 import re
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -844,6 +845,22 @@ class TestTheRun:
         assert table["AFUA_6G09730"]["integrity"] == "truncated_model"
         assert table["AFUA_6G09670"]["characterized_reference"].startswith("swissprot_fungi:E9RCR4 Cytochrome P450 monooxygenase gliC")
         assert table["AFUA_6G13940"]["secondary_metabolism"] == "BGC0000129;FBGC00001;FBGC00195"
+
+    def test_a_protein_with_no_full_length_topology_has_its_helices_not_assessed_never_zero(self, tmp_path, registry, mmseqs, monkeypatch):
+        """T501: DeepTMHMM2 writes a record only for the proteins it calls membrane proteins, so a protein the full-length check
+        names (a ``tm_topology_check`` row of localization) has no helix recorded and is not a protein with none."""
+        from funsuite_bgc_np.bgc_annotate.localization import topology_check_row
+
+        rows = copy.deepcopy(ROWS)
+        sequence = _proteins()["AFUA_6G09730"]
+        rows["AFUA_6G09730"]["localization"] = [*rows["AFUA_6G09730"].get("localization", []), topology_check_row("DeepTMHMM2 wrote no prediction for it", len(sequence), "A" * 32)]
+        monkeypatch.setattr(sys.modules[__name__], "ROWS", rows)
+        sample = _tree(tmp_path)
+        _run(sample)
+        table = _candidates_table(sample)
+        assert table["AFUA_6G09730"]["tm_helices"] == p450.TM_NOT_ASSESSED == "not assessed (no full-length DeepTMHMM2 topology)"
+        assert table["AFUA_6G09730"]["first_tm_helix"] == ""
+        assert table["AFUA_6G08460"]["tm_helices"] == "1" and table["AFUA_6G08460"]["first_tm_helix"] == "35-49"  # a predicted protein is unchanged
 
     def test_the_subfamilies_fill_in_through_the_runner(self, tmp_path, registry, mmseqs):
         sample = _tree(tmp_path)

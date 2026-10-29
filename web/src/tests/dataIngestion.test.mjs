@@ -1053,6 +1053,15 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary GeneAnnotation ${field} must name ${word}`);
     }
 
+    // T501: `tm_count` is an integer or null in the three places, null is "not assessed" (never zero helices) where the dictionary documents it, and the
+    // flag that says why a protein has none is in the models' Literal, the TypeScript union and the dictionary's row of the field
+    assert.match(models, /tm_count: int \| None = Field\(default=None, ge=0\)/, 'models.py tm_count is an integer or None');
+    assert.match(types, /tm_count: number \| null;/, 'bgc.ts tm_count is a number or null');
+    const tmRow = geneSection.split('\n').find((line) => line.startsWith('| `tm_count` |'));
+    assert.ok(tmRow, 'data dictionary GeneAnnotation must document tm_count');
+    assert.ok(/NOT ASSESSED, never zero/.test(tmRow) && tmRow.includes('`tm_topology_not_assessed`'), 'the dictionary says a null tm_count is not assessed and names its flag');
+    assert.ok(pyLiteral('AnnotationFlagName').includes('tm_topology_not_assessed') && tsUnion('AnnotationFlagName').includes('tm_topology_not_assessed'));
+
     // The dictionary's §8 lists every term of the file: the feature types (each in a row of its own), the annotators,
     // the roles, the flags, the integrity values and each evidence class with its ECO id.
     const vocabulary = dictionary.slice(dictionary.indexOf('### J. Vocabulary: `annotation_vocab.yaml`'));

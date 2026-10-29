@@ -163,7 +163,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
 
-/** The eleven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The twelve flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -176,6 +176,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'possible_split_tf',
   'dbd_motif_noncanonical',
   'possible_fused_gene_model',
+  'tm_topology_not_assessed',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -191,6 +192,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   possible_split_tf: 'P12',
   dbd_motif_noncanonical: 'P12',
   possible_fused_gene_model: '§6.1',
+  tm_topology_not_assessed: 'P7',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */
@@ -944,6 +946,29 @@ export interface EcVoteView {
   sources: { family: string; annotator: string; evidenceId: string; ec: string; note: string | null }[];
 }
 
+/**
+ * The transmembrane count of a gene (T501): a number (`0` is a count), "not run" where `localization` did not search the gene, or NOT ASSESSED
+ * where it did and recorded no count (`tm_count` null: no TM source assessed the protein; never read as zero helices). `flagged` is the gene
+ * carrying `tm_topology_not_assessed` (DeepTMHMM2 gave the protein no full-length topology and no other source answered); `words` are then
+ * the flag's recorded reason, unchanged, after `TM_NOT_ASSESSED_LEAD`, else the fixed sentence `TM_NOT_ASSESSED_WORDS`.
+ */
+export type TmCountView =
+  | { state: 'not_run'; annotator: string }
+  | { state: 'not_assessed'; flagged: boolean; words: string }
+  | { state: 'value'; value: number };
+
+/** What leads the flag's recorded reason where the drawer shows a count that was never made (the reason follows unchanged). */
+export const TM_NOT_ASSESSED_LEAD = 'Not assessed:';
+
+/** A null `tm_count` with no `tm_topology_not_assessed` flag: the report records no transmembrane count for a gene `localization` searched. */
+export const TM_NOT_ASSESSED_WORDS = 'Not assessed: no transmembrane count is recorded for this protein.';
+
+/** The same, in a dataset that records no tool run of the annotator, where nothing says which source did not assess the protein. */
+export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane count; neither DeepTMHMM2 nor Phobius ran on this gene.';
+
+/** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
+export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
+
 export interface GeneSummaryView {
   locusTag: string;
   proteinId: string | null;
@@ -966,7 +991,7 @@ export interface GeneSummaryView {
   ecVotes: EcVoteView[];
   integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean }>;
   localization: OneAnnotatorValue<string>;
-  tmCount: OneAnnotatorValue<number>;
+  tmCount: TmCountView;
   flags: FlagView[];
   conflicts: ConflictView[];
   /** The reason of the `no_usable_translation` flag: no annotator ran on the gene. */
@@ -1057,8 +1082,17 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
         ? { state: 'none' }
         : { state: 'not_run', annotator: 'localization' };
   const tm = count(raw.tm_count);
+  const notAssessedFlag = flags.find((flag) => flag.flag === 'tm_topology_not_assessed');
   const tmCount: GeneSummaryView['tmCount'] =
-    tm !== null ? { state: 'value', value: tm } : searched.includes('localization') ? { state: 'none' } : { state: 'not_run', annotator: 'localization' };
+    tm !== null
+      ? { state: 'value', value: tm }
+      : searched.includes('localization')
+        ? {
+            state: 'not_assessed',
+            flagged: notAssessedFlag !== undefined,
+            words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS,
+          }
+        : { state: 'not_run', annotator: 'localization' };
 
   return {
     locusTag: text(raw.locus_tag) ?? '',
