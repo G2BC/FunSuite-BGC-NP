@@ -30,11 +30,13 @@
 # means: a ref_hit to a reference with experimental evidence of its function of any kind, whose reaction class, EC number and name transfer only from
 # a shown activity (the level and the function that transfers are two things); the new GeneAnnotation field `function_withheld` says why an E1 gene
 # has no reaction class.
+# 1.15.0 (T522, decision 61): the flag `transport_role_withheld` (P7: a class or a reference would give the role transport, and either the
+# TCDB call or the transmembrane segment the rule needs is missing; the class stays the protein's and its reason names the missing half).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.14.0"
+version: "1.15.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -608,4 +610,6 @@ flags:
   possible_fused_gene_model:
     set_by: "§6.1"
   tm_topology_not_assessed:
+    set_by: P7
+  transport_role_withheld:
     set_by: P7

@@ -407,6 +407,7 @@ class TestTheList:
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decision 42
             "reconcile_p7_require_tm_source": True,  # T485
+            "reconcile_transport_requires_tcdb_and_tm": True,  # T522 (decision 61)
             "reconcile_ignored_reference_databases": [],
             "reconcile_ignored_annotators": [],
             "reconcile_ignored_interproscan_members": [],

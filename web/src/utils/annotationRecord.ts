@@ -176,7 +176,7 @@ export const DEGRADED_NOTE =
 export const FUNCTION_WITHHELD_NOTE =
   'The level is E1 because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).';
 
-/** The twelve flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The thirteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -190,6 +190,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'dbd_motif_noncanonical',
   'possible_fused_gene_model',
   'tm_topology_not_assessed',
+  'transport_role_withheld',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -206,6 +207,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   dbd_motif_noncanonical: 'P12',
   possible_fused_gene_model: '§6.1',
   tm_topology_not_assessed: 'P7',
+  transport_role_withheld: 'P7',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */

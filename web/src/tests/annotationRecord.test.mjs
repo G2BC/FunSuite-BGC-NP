@@ -1613,6 +1613,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the not-assessed flag\'s reason is replaced by the fixed words', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: TM_NOT_ASSESSED_WORDS'],
     ['the not-assessed flag\'s reason is reworded', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason.toLowerCase()}` : TM_NOT_ASSESSED_WORDS'],
     ['the not-assessed flag is not set by P7', "  tm_topology_not_assessed: 'P7',", "  tm_topology_not_assessed: 'P12',"],
+    ['the withheld-transport flag is not set by P7', "  transport_role_withheld: 'P7',", "  transport_role_withheld: 'P12',"],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
     // T505: the localization call, the partial-sequence flag and the secretion class
