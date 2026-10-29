@@ -3041,6 +3041,8 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "tcdb_family_min_identity": 0.20,  # T538
             "tcdb_family_min_q_coverage": 0.40,  # T538
             "tcdb_family_min_t_coverage": 0.40,  # T485
+            "tcdb_family_coverage_waiver": True,  # T539
+            "tcdb_family_coverage_waiver_min_identity": 0.30,  # T539
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
@@ -3564,6 +3566,8 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "tcdb_family_min_identity": 0.20,  # T538
             "tcdb_family_min_q_coverage": 0.40,  # T538
             "tcdb_family_min_t_coverage": 0.40,  # T485
+            "tcdb_family_coverage_waiver": True,  # T539
+            "tcdb_family_coverage_waiver_min_identity": 0.30,  # T539
             "tcdb_subfamily_min_identity": 0.40,
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
@@ -3693,6 +3697,8 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "tcdb_family_min_identity": 0.20,  # T538
         "tcdb_family_min_q_coverage": 0.40,  # T538
         "tcdb_family_min_t_coverage": 0.40,  # T485
+        "tcdb_family_coverage_waiver": True,  # T539
+        "tcdb_family_coverage_waiver_min_identity": 0.30,  # T539
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
         "tcdb_substrate_min_identity": 0.60,

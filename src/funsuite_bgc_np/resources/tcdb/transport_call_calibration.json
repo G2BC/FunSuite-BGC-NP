@@ -1,0 +1,7405 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:tcdb-transport-calls",
+ "measured_on": "2026-10-29",
+ "script": "tests/benchmark/tcdb_transport_calls.py",
+ "decision": "the user's answer of 2026-10-29 to card T539: options A and B together",
+ "floors": {
+  "chosen": {
+   "identity": 0.2,
+   "q_coverage": 0.4,
+   "t_coverage": 0.4
+  },
+  "record": "resources/tcdb/floor_calibration.json",
+  "record_sha256": "43b8116dd1bcd7740c875144eced978e9bd584fc280b7c02f20606740978ee00"
+ },
+ "rule": {
+  "solute_subclasses": [
+   "1.A",
+   "1.B",
+   "2.A",
+   "3.A"
+  ],
+  "transport_classes": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ],
+  "putative_classes": [],
+  "list": {
+   "text": "A unit (a TCDB entry or family of a solute subclass) is listed when at least min_false_calls of the held-out gold proteins its best hits call are gold negatives and at least min_false_share of the proteins it calls are; a family only when its false calls come from at least family_min_systems of its systems, else the entries alone; families whose TCDB name says protein or RNA machinery are listed by that name.",
+   "min_false_calls": 5,
+   "min_false_share": 0.75,
+   "family_min_systems": 2,
+   "enzyme_named": {
+    "text": "A family of a solute subclass is listed when at least min_share of its TCDB entries have a name that ends an enzyme name and says no transport and at most max_transport_share say transport, with at least min_entries entries (TCDB's own tables, not the gold set).",
+    "min_share": 0.5,
+    "max_transport_share": 0.1,
+    "min_entries": 5
+   }
+  },
+  "waiver": {
+   "text": "Among the identities whose end-to-end precision (a TC call AND a transmembrane helix, over the gold set) is within precision_tie of the precision without the waiver, the one that calls the most transporters, then the highest; no waiver when none calls more.",
+   "precision_tie": 0.005,
+   "grid": [
+    0.2,
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.5,
+    0.55,
+    0.6,
+    0.7,
+    0.8
+   ],
+   "applies_to": "a best hit whose TC number casts a transport vote (the calls counted here): reconciliation ignores a waived TC family row of any other hit, so the waiver mints no evidence for a protein that is no transporter."
+  }
+ },
+ "tcdb": {
+  "diamond_version": "diamond version 2.2.8",
+  "options": [
+   "--more-sensitive",
+   "--evalue",
+   "1e-05",
+   "--max-target-seqs",
+   "50",
+   "--max-hsps",
+   "1"
+  ],
+  "snapshot_date": "2026-10-22",
+  "fasta_sha256": "2fecdc8e9c4ad4b099f3fbff6ff33d8b3a825e843ab09ee8f02e9349fc445211",
+  "entries": 24279,
+  "annotator_options": [
+   "--more-sensitive",
+   "--evalue",
+   "1e-05",
+   "--max-target-seqs",
+   "10",
+   "--max-hsps",
+   "1"
+  ]
+ },
+ "sources": {
+  "swissprot_fungi": {
+   "file": "uniprot_sprot_fungi.dat.gz",
+   "release": "2026_03",
+   "size": 62662468,
+   "sha256": "f48c375043e2fd0aeab3003ec23fe41c42b3f6a7d5fc00d091f62f6cff0c481f",
+   "url": "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/taxonomic_divisions/uniprot_sprot_fungi.dat.gz",
+   "licence": "CC BY 4.0 (https://ftp.uniprot.org/pub/databases/uniprot/LICENSE; the entries' copyright lines)"
+  },
+  "gene_ontology": {
+   "file": "go-basic.obo",
+   "release": "2026-08-05",
+   "size": 32227785,
+   "sha256": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc",
+   "url": "https://release.geneontology.org/2026-08-05/ontology/go-basic.obo",
+   "licence": "CC BY 4.0: 'Gene Ontology Consortium data and data products are licensed under the Creative Commons Attribution 4.0 Unported License' (https://geneontology.org/docs/go-citation-policy/, read 2026-10-29) and the header of go-basic.obo (property_value: terms:license http://creativecommons.org/licenses/by/4.0/)."
+  }
+ },
+ "gold": {
+  "counts": {
+   "positives": 622,
+   "negatives": 5290,
+   "target_clade_transporters_with_a_helix": 543,
+   "target_clade_transporters_with_a_helix_tcdb_listed": 35,
+   "by_role": {
+    "curated_similarity": 484,
+    "go_experimental": 178,
+    "negative": 5290,
+    "tcdb_listed": 444,
+    "tcdb_machinery": 143
+   }
+  },
+  "list_sha256": "c14a16f06cd53a2754f57416bc09c7a28dbab64af4420faf482048c58c34dccf",
+  "same_gold_set_as": "resources/tcdb/floor_calibration.json",
+  "holdout": "near95"
+ },
+ "units": [
+  {
+   "scope": "entry",
+   "id": "1.A.115.1.1|P40471",
+   "family": "1.A.115",
+   "name": "NADPH-dependent 1-acyldihydroxyacetone phosphate reductase, Saccharomyces cerevisiae (strain ATCC 204508 / S288c)",
+   "false": 3,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.115.1.2|RZD32576",
+   "family": "1.A.115",
+   "name": "NAD-binding protein, Euryarchaeota archaeon",
+   "false": 13,
+   "false_tm": 6,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.115.1.3|WP_106247303.1",
+   "family": "1.A.115",
+   "name": "SDR family NAD(P)-dependent oxidoreductase, Allonocardiopsis opalescens",
+   "false": 1,
+   "false_tm": 0,
+   "real": 1,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.115.1.5|WP_062382148.1",
+   "family": "1.A.115",
+   "name": "SDR family oxidoreductase, Pseudomonas abietaniphila",
+   "false": 41,
+   "false_tm": 2,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.12.2.2|Q8F2Y8",
+   "family": "1.A.12",
+   "name": "Glutathione transferase, Leptospira interrogans serogroup Icterohaemorrhagiae serovar Lai (strain 56601)",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.129.1.1|P30405",
+   "family": "1.A.129",
+   "name": "Peptidyl-prolyl cis-trans isomerase F, mitochondrial, Homo sapiens",
+   "false": 3,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.33.1.2|P0A6Y8",
+   "family": "1.A.33",
+   "name": "Chaperone protein dnaK - Escherichia coli.",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.51.2.4|P60484",
+   "family": "1.A.51",
+   "name": "Phosphatidylinositol 3,4,5-trisphosphate 3-phosphatase and dual-specificity protein phosphatase PTEN, Homo sapiens",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.54.3.4|A7KX19",
+   "family": "1.A.54",
+   "name": "Signal peptide peptidase, Drosophila melanogaster",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "1.A.9.1.24|P09958",
+   "family": "1.A.9",
+   "name": "Furin, Homo sapiens",
+   "false": 2,
+   "false_tm": 2,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.1.86.5|D0J5M8",
+   "family": "2.A.1",
+   "name": "Polyamine aminopropyltransferase, Comamonas testosteroni (strain CNB-2)",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.108.1.1|P38993",
+   "family": "2.A.108",
+   "name": "IRON TRANSPORT MULTICOPPER OXIDASE FET3 PRECURSOR (EC 1.-.-.-) - Saccharomyces cerevisiae (Baker's yeast).",
+   "false": 6,
+   "false_tm": 0,
+   "real": 4,
+   "real_tm": 4,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.108.1.5|Q09920",
+   "family": "2.A.108",
+   "name": "Iron transport multicopper oxidase fio1 precursor (EC 1.-.-.-) - Schizosaccharomyces pombe (Fission yeast).",
+   "false": 4,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.108.1.7|Q1P9T1",
+   "family": "2.A.108",
+   "name": "Fet3 protein - Phanerochaete chrysosporium (White-rot fungus) (Sporotrichum pruinosum).",
+   "false": 7,
+   "false_tm": 0,
+   "real": 1,
+   "real_tm": 1,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.25.1.6|B0SM05",
+   "family": "2.A.25",
+   "name": "Bifunctional protein: Sodium:alanine symporter/Phosphatidylserine decarboxylase proenzyme putative membrane protein, Leptospira biflexa serovar Patoc (strain Patoc 1 / ATCC 23582 / Paris)",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.50.2.8|NP_001255544.1",
+   "family": "2.A.50",
+   "name": "Membrane Bound O-Acyl transferase, MBOAT, Caenorhabditis elegans",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.50.4.5|RDW71083.1",
+   "family": "2.A.50",
+   "name": "hypothetical protein BP6252_07646, Coleophoma cylindrospora",
+   "false": 2,
+   "false_tm": 2,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.51.1.10|KAE9125137.1",
+   "family": "2.A.51",
+   "name": "hypothetical protein PF010_g5737, Phytophthora fragariae",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.57.3.3|OXN28687",
+   "family": "2.A.57",
+   "name": "hypothetical protein CDV57_01388, Aspergillus fumigatus",
+   "false": 101,
+   "false_tm": 88,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.6.6.5|P04035",
+   "family": "2.A.6",
+   "name": "3-HYDROXY-3-METHYLGLUTARYL-COENZYME A REDUCTASE (EC 1.1.1.34) (HMG-COA REDUCTASE) - Homo sapiens (Human).",
+   "false": 3,
+   "false_tm": 3,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.7.2.4|K9FTF6",
+   "family": "2.A.7",
+   "name": "Pyridoxamine phosphate oxidase, putative, Penicillium digitatum (strain PHI26 / CECT 20796)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "2.A.90.3.2|B0WGJ0",
+   "family": "2.A.90",
+   "name": "Synaptic glycoprotein SC2, Culex quinquefasciatus",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.1.121.11|Q9UG63",
+   "family": "3.A.1",
+   "name": "ATP-binding cassette sub-family F member 2, Homo sapiens",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.1.121.7|Q389P2",
+   "family": "3.A.1",
+   "name": "ATP-binding cassette protein, putative, Trypanosoma brucei brucei (strain 927/4 GUTat10.1)",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.1.132.3|A0L4L0",
+   "family": "3.A.1",
+   "name": "Putative uncharacterized protein - Magnetococcus sp. (strain MC-1).",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.1.17.3|P44658",
+   "family": "3.A.1",
+   "name": "Putative thiamine biosynthesis protein HI0357 - Haemophilus influenzae.",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.1.17.6|Q9CLH1",
+   "family": "3.A.1",
+   "name": "Putative uncharacterized protein, Pasteurella multocida",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.11.1.4|G2JTB4",
+   "family": "3.A.11",
+   "name": "ComE operon protein 2, Listeria monocytogenes J0161",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.1|P55072",
+   "family": "3.A.16",
+   "name": "Transitional endoplasmic reticulum ATPase (TER ATPase) (15S Mg(2+)- ATPase p97 subunit) (Valosin-containing protein) (VCP) - Homo sapiens (Human).",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.2|E7LWL7",
+   "family": "3.A.16",
+   "name": "Uba1p, Saccharomyces cerevisiae (strain VIN 13)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.3|Q8I553",
+   "family": "3.A.16",
+   "name": "Ubiquitin-activating enzyme, putative, Plasmodium falciparum (isolate 3D7)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.3|Q8I5F9",
+   "family": "3.A.16",
+   "name": "Ubiquitin-activating enzyme E1, putative, Plasmodium falciparum (isolate 3D7)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.3|Q8I607",
+   "family": "3.A.16",
+   "name": "Ubiquitin conjugating enzyme E2, putative, Plasmodium falciparum (isolate 3D7)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.5|Q9FG93",
+   "family": "3.A.16",
+   "name": "Alpha-mannosidase I MNS4, Arabidopsis thaliana",
+   "false": 2,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.5|Q9FGY9",
+   "family": "3.A.16",
+   "name": "Peptide-N(4)-(N-acetyl-beta-glucosaminyl)asparagine amidase, Arabidopsis thaliana",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.5|Q9LF41",
+   "family": "3.A.16",
+   "name": "Probable ubiquitin conjugation factor E4, Arabidopsis thaliana",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.5|Q9SXC9",
+   "family": "3.A.16",
+   "name": "Alpha-mannosidase I MNS5, Arabidopsis thaliana",
+   "false": 3,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.16.1.6|P10591",
+   "family": "3.A.16",
+   "name": "Heat shock protein SSA1, Saccharomyces cerevisiae (strain ATCC 204508 / S288c)",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.18.1.1|P38919",
+   "family": "3.A.18",
+   "name": "Eukaryotic initiation factor 4A-III - Homo sapiens (Human).",
+   "false": 3,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.2.2.3|P17255",
+   "family": "3.A.2",
+   "name": "Vacuolar ATP synthase catalytic subunit A (EC 3.6.3.14) (V-ATPase A subunit) [Contains: Endonuclease PI-SceI (EC 3.1.-.-) (VMA1-derived endonuclease) (VDE) (Sce VMA intein)] - Saccharomyces cerevisiae (Baker's yeast).",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.20.1.1|P29340",
+   "family": "3.A.20",
+   "name": "Ubiquitin-conjugating enzyme E2-21 kDa, Saccharomyces cerevisiae",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.23.6.1|B3ET62",
+   "family": "3.A.23",
+   "name": "Glyceraldehyde-3-phosphate dehydrogenase, Amoebophilus asiaticus (strain 5a2)",
+   "false": 6,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.29.1.7|Q9WZ49",
+   "family": "3.A.29",
+   "name": "ATP-dependent zinc metalloprotease FtsH, Thermotoga maritima (strain ATCC 43589 / DSM 3109 / JCM 10099 / NBRC 100826 / MSB8)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.31.1.1|P32571",
+   "family": "3.A.31",
+   "name": "Ubiquitin carboxyl-terminal hydrolase 4, Saccharomyces cerevisiae (strain ATCC 204508 / S288c)",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.7.7.1|Q07711",
+   "family": "3.A.7",
+   "name": "DNA topoisomerase I (EC 5.99.1.2) (Omega-protein) (Relaxing enzyme) (Untwisting enzyme) (Swivelase) - Staphylococcus aureus.",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.9.1.1|Q9MUK5",
+   "family": "3.A.9",
+   "name": "Toc64 - Pisum sativum (Garden pea).",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "entry",
+   "id": "3.A.9.1.2|Q9FI56",
+   "family": "3.A.9",
+   "name": "Chaperone protein ClpC1, chloroplastic, Arabidopsis thaliana",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.115",
+   "family": "1.A.115",
+   "name": "The Pore-forming NADPH-dependent 1-Acyldihydroxyacetone Phosphate Reductase (Ayr1) Family",
+   "false": 58,
+   "false_tm": 8,
+   "real": 1,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 4
+  },
+  {
+   "scope": "family",
+   "id": "1.A.12",
+   "family": "1.A.12",
+   "name": "The Intracellular Chloride Channel (CLIC) Family",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.129",
+   "family": "1.A.129",
+   "name": "The Mitochondrial Permeability Transition Pore (mPTP) Family",
+   "false": 3,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.33",
+   "family": "1.A.33",
+   "name": "The Cation Channel-forming Heat Shock Protein-70 (Hsp70) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 1,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.51",
+   "family": "1.A.51",
+   "name": "The Voltage-gated Proton Channel (VPC) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.54",
+   "family": "1.A.54",
+   "name": "The Presenilin ER Ca2+ Leak Channel (Presenilin) Family",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "1.A.9",
+   "family": "1.A.9",
+   "name": "The Neurotransmitter Receptor, Cys loop, Ligand-gated Ion Channel (LIC) Family",
+   "false": 2,
+   "false_tm": 2,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.1",
+   "family": "2.A.1",
+   "name": "The Major Facilitator Superfamily (MFS)",
+   "false": 2,
+   "false_tm": 0,
+   "real": 356,
+   "real_tm": 356,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.108",
+   "family": "2.A.108",
+   "name": "The Iron/Lead Transporter (ILT) Family",
+   "false": 17,
+   "false_tm": 1,
+   "real": 11,
+   "real_tm": 11,
+   "machinery": 0,
+   "systems_with_false_calls": 3
+  },
+  {
+   "scope": "family",
+   "id": "2.A.25",
+   "family": "2.A.25",
+   "name": "The Alanine or Glycine:Cation Symporter (AGCS) Family",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.50",
+   "family": "2.A.50",
+   "name": "The Glycerol Uptake (GUP) or Membrane-bound Acyl Transferase (MBOAT) Family",
+   "false": 3,
+   "false_tm": 3,
+   "real": 1,
+   "real_tm": 1,
+   "machinery": 0,
+   "systems_with_false_calls": 2
+  },
+  {
+   "scope": "family",
+   "id": "2.A.51",
+   "family": "2.A.51",
+   "name": "The Chromate Ion Transporter (CHR) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.57",
+   "family": "2.A.57",
+   "name": "The Equilibrative Nucleoside Transporter (ENT) Family",
+   "false": 101,
+   "false_tm": 88,
+   "real": 7,
+   "real_tm": 7,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.6",
+   "family": "2.A.6",
+   "name": "The Resistance-Nodulation-Cell Division (RND) Superfamily",
+   "false": 3,
+   "false_tm": 3,
+   "real": 1,
+   "real_tm": 1,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.7",
+   "family": "2.A.7",
+   "name": "The Drug/Metabolite Transporter (DMT) Superfamily",
+   "false": 1,
+   "false_tm": 0,
+   "real": 33,
+   "real_tm": 33,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "2.A.90",
+   "family": "2.A.90",
+   "name": "The Vitamin A Receptor/Transporter (STRA6) Family",
+   "false": 1,
+   "false_tm": 1,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.1",
+   "family": "3.A.1",
+   "name": "The ATP-binding Cassette (ABC) Superfamily",
+   "false": 8,
+   "false_tm": 0,
+   "real": 133,
+   "real_tm": 133,
+   "machinery": 0,
+   "systems_with_false_calls": 5
+  },
+  {
+   "scope": "family",
+   "id": "3.A.11",
+   "family": "3.A.11",
+   "name": "The Bacterial Competence-related DNA Transformation Transporter (DNA-T) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.16",
+   "family": "3.A.16",
+   "name": "The Endoplasmic Reticular Retrotranslocon (ER-RT) Family",
+   "false": 15,
+   "false_tm": 2,
+   "real": 1,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 5
+  },
+  {
+   "scope": "family",
+   "id": "3.A.18",
+   "family": "3.A.18",
+   "name": "The Nuclear mRNA Exporter (mRNA-E) Family",
+   "false": 3,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.2",
+   "family": "3.A.2",
+   "name": "The H+- or Na+-translocating F-type, V-type and A-type ATPase (F-ATPase) Superfamily",
+   "false": 1,
+   "false_tm": 0,
+   "real": 38,
+   "real_tm": 21,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.20",
+   "family": "3.A.20",
+   "name": "The Peroxisomal Protein Importer (PPI) Family",
+   "false": 2,
+   "false_tm": 0,
+   "real": 1,
+   "real_tm": 1,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.23",
+   "family": "3.A.23",
+   "name": "The Type VI Symbiosis/Virulence Secretory System (T6SS) Family",
+   "false": 6,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.29",
+   "family": "3.A.29",
+   "name": "The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.31",
+   "family": "3.A.31",
+   "name": "The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.7",
+   "family": "3.A.7",
+   "name": "The Type IV (Conjugal DNA-Protein Transfer or VirB) Secretory Pathway (IVSP) Family",
+   "false": 1,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 1
+  },
+  {
+   "scope": "family",
+   "id": "3.A.9",
+   "family": "3.A.9",
+   "name": "The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family",
+   "false": 2,
+   "false_tm": 0,
+   "real": 0,
+   "real_tm": 0,
+   "machinery": 0,
+   "systems_with_false_calls": 2
+  }
+ ],
+ "machinery_families": [
+  {
+   "family": "1.A.101",
+   "name": "The Peroxisomal Pore-forming Pex11 (Pex11) Family",
+   "calls": {
+    "machinery": 2
+   }
+  },
+  {
+   "family": "1.A.136",
+   "name": "The Type 10 Protein Secretion System (T10SS) Family",
+   "calls": {}
+  },
+  {
+   "family": "1.B.33",
+   "name": "The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family",
+   "calls": {
+    "real": 1,
+    "machinery": 2
+   }
+  },
+  {
+   "family": "1.B.46",
+   "name": "The Outer Membrane LolAB Lipoprotein Insertion Apparatus (LolAB) Family",
+   "calls": {}
+  },
+  {
+   "family": "1.B.73",
+   "name": "The Capsule Biogenesis/Assembly (CBA) Family",
+   "calls": {}
+  },
+  {
+   "family": "2.A.9",
+   "name": "The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family",
+   "calls": {
+    "machinery": 3
+   }
+  },
+  {
+   "family": "3.A.16",
+   "name": "The Endoplasmic Reticular Retrotranslocon (ER-RT) Family",
+   "calls": {
+    "false": 15,
+    "real": 1,
+    "machinery": 5
+   }
+  },
+  {
+   "family": "3.A.18",
+   "name": "The Nuclear mRNA Exporter (mRNA-E) Family",
+   "calls": {
+    "false": 3,
+    "machinery": 2
+   }
+  },
+  {
+   "family": "3.A.19",
+   "name": "The Guided Entry of Tail Anchored Protein (GET) Family",
+   "calls": {
+    "machinery": 2
+   }
+  },
+  {
+   "family": "3.A.20",
+   "name": "The Peroxisomal Protein Importer (PPI) Family",
+   "calls": {
+    "false": 2,
+    "real": 1,
+    "machinery": 10
+   }
+  },
+  {
+   "family": "3.A.21",
+   "name": "The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family",
+   "calls": {}
+  },
+  {
+   "family": "3.A.22",
+   "name": "The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family",
+   "calls": {
+    "machinery": 1
+   }
+  },
+  {
+   "family": "3.A.24",
+   "name": "The Type VII or ESX Protein Secretion System (T7SS) Family",
+   "calls": {}
+  },
+  {
+   "family": "3.A.27",
+   "name": "The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family",
+   "calls": {
+    "machinery": 2
+   }
+  },
+  {
+   "family": "3.A.29",
+   "name": "The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family",
+   "calls": {
+    "false": 1,
+    "machinery": 3
+   }
+  },
+  {
+   "family": "3.A.30",
+   "name": "The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family",
+   "calls": {}
+  },
+  {
+   "family": "3.A.31",
+   "name": "The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family",
+   "calls": {
+    "false": 1,
+    "machinery": 13
+   }
+  },
+  {
+   "family": "3.A.5",
+   "name": "The General Secretory Pathway (Sec) Family",
+   "calls": {
+    "real": 2,
+    "machinery": 6
+   }
+  },
+  {
+   "family": "3.A.8",
+   "name": "The Mitochondrial Protein Translocase (MPT) Family",
+   "calls": {
+    "real": 6,
+    "machinery": 4
+   }
+  },
+  {
+   "family": "3.A.9",
+   "name": "The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family",
+   "calls": {
+    "false": 2
+   }
+  }
+ ],
+ "enzyme_named_families": [
+  {
+   "family": "1.A.10",
+   "name": "The Glutamate-gated Ion Channel (GIC) Family of Neurotransmitter Receptors",
+   "entries": 45,
+   "transport_named": 4,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.100",
+   "name": "The Rhabdoviridae Putative Viroporin, U5 (RV-U5) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.101",
+   "name": "The Peroxisomal Pore-forming Pex11 (Pex11) Family",
+   "entries": 32,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.102",
+   "name": "The Influenza A viroporin PB1-F2 (PB1-F2) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.103",
+   "name": "The Simian Virus 5 (Parainfluenza Virus 5) SH (SV5-SH) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.104",
+   "name": "The Proposed Flagellar Biosynthesis Na+ Channel, FlhA (FlhA) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.105",
+   "name": "The Mixed Lineage Kinase Domain-like (MLKL) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 3,
+   "examples": [
+    "Mixed lineage kinase domain-like protein",
+    "PREDICTED: LOW QUALITY PROTEIN: mixed lineage kinase domain-",
+    "mixed lineage kinase domain-like protein isoform X1"
+   ]
+  },
+  {
+   "family": "1.A.106",
+   "name": "The Calcium Load-activated Calcium Channel (CLAC) Family",
+   "entries": 17,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.107",
+   "name": "The Pore-forming Globin (Globin) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.108",
+   "name": "The Fibroblast Growth Factor 2 (FGF2) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.109",
+   "name": "The Interleukin 1 (IL1) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.110",
+   "name": "The Channel-forming Otopetrin (OTOP) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.111",
+   "name": "The Reactive Oxygen Species Modulator 1 (Romo1) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.113",
+   "name": "The Small Integral Membrane Protein (SIMP) Family",
+   "entries": 22,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.115",
+   "name": "The Pore-forming NADPH-dependent 1-Acyldihydroxyacetone Phosphate Reductase (Ayr1) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 3,
+   "examples": [
+    "NADPH-dependent 1-acyldihydroxyacetone phosphate reductase",
+    "SDR family NAD(P)-dependent oxidoreductase",
+    "SDR family oxidoreductase"
+   ]
+  },
+  {
+   "family": "1.A.116",
+   "name": "The Pore-forming Porcine Reproductive and Respiratory Syndrome Virus Viroporin (PRRSV) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.117",
+   "name": "The Coronavirus Membrane Matrix-Protein (M-Protein) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.118",
+   "name": "The Plant Cycltide (Cyclotide) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.119",
+   "name": "The Stress-inducible Transmembrane Protein (TMPIT) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.120",
+   "name": "The Coronaviral Double Membrane Pore Complex (CoV-DMPC) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.121",
+   "name": "The Anterior Pharynx-defective Water Channel (APH-WC) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 4,
+   "examples": [
+    "Gamma-secretase subunit APH-1B",
+    "Gamma-secretase subunit APH-1A",
+    "gamma-secretase subunit APH1-like"
+   ]
+  },
+  {
+   "family": "1.A.122",
+   "name": "The Avian Encephalomyelitis Virus protein 3A (AEV-3A) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.124",
+   "name": "The Small Mitochondrial Integral Membrane Protein (SMIM) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.125",
+   "name": "The Calicivirus NS1-2 Viroporin (NS1-2 VP) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "phospholipase A and acyltransferase 3-like",
+    "lecithin retinol acyltransferase family protein"
+   ]
+  },
+  {
+   "family": "1.A.126",
+   "name": "The Mpv17/Pmp22 4 TMS Putative Channel (Mpv17) Family",
+   "entries": 12,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Mitogen-activated protein kinase kinase 1"
+   ]
+  },
+  {
+   "family": "1.A.127",
+   "name": "The SARS-CoV-2 ORF7b Viroporin (ORF7b Viroporin) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.128",
+   "name": "The SARS-CoV-2 ORF10 Viroporin (ORF10 Viroporin) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.129",
+   "name": "The Mitochondrial Permeability Transition Pore (mPTP) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Peptidyl-prolyl cis-trans isomerase F, mitochondrial"
+   ]
+  },
+  {
+   "family": "1.A.130",
+   "name": "The Mildew-resistance Locus O (MLO) Family",
+   "entries": 25,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Receptor-like protein kinase FERONIA"
+   ]
+  },
+  {
+   "family": "1.A.132",
+   "name": "The Azolectin:Cytochrome C Pore (ACCP) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.133",
+   "name": "The Bacterial Csx28 Pore-forming (Csx28) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.135",
+   "name": "The African Swine Fever Virus B117L Viroporin (B117L Viroporin) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.136",
+   "name": "The Type 10 Protein Secretion System (T10SS) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Putative exochitinase"
+   ]
+  },
+  {
+   "family": "1.A.137",
+   "name": "1.A.137. The Ductin Channel  Complex (Ductin) Family",
+   "entries": 2,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Vacuolar ATP synthase 16 kDa proteolipid subunit (EC 3.6.3.1"
+   ]
+  },
+  {
+   "family": "1.A.138",
+   "name": "The Unnexin (Unx) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.139",
+   "name": "The Chromogranin B/Secretogranin-1 (CB/S1) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.14",
+   "name": "The Calcium Transporter A (CaTA) Family (formerly the Testis-Enhanced Gene Transfer (TEGT) Family)",
+   "entries": 35,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.140",
+   "name": "The Stimulator of Interferon Genes Protein (STING) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.141",
+   "name": "The Cyclic Oligonucleotide-based Antiphage Signaling System  Cl- Channel Effector (CBASS-CCE) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.142",
+   "name": "The C20.5L Viroporin (C20.5L-VP) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.143",
+   "name": "The A15.5L Viroporin (A15.5L-VP) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.144",
+   "name": "The A15.5L Viroporin (A15.5L-VP) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.145",
+   "name": "The gp120 Viroporin (gp120-VP) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.147",
+   "name": "The CRISPR Effector, an Ion Channel Protein, Cam1 (Cam1) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.148",
+   "name": "The Toxoplasm Pore-forming Peptide (TPP) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.149",
+   "name": "The ORF3 Protein of Hepititis E Virus (ORF3-HEV) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.15",
+   "name": "The Non-selective Cation Channel-2 (NSCC2) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.150",
+   "name": "The Virulence-associated Protein (plasmid) (VapA/B) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.151",
+   "name": "The Ubiquitous Insect Chemoreceptor (UICR or 7TMIC) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.152",
+   "name": "The Putative Ion Channel-Receptor (PICR) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.153",
+   "name": "The Putative Chemoreceptor (PCR) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.154",
+   "name": "The Tentonin or TMEM150 (TMEM150) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.155",
+   "name": "The Globular Ferritin Nanopore Sensor (GFNS) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.17",
+   "name": "The Calcium-dependent Chloride Channel (Ca-ClC) Family",
+   "entries": 116,
+   "transport_named": 23,
+   "enzyme_named": 1,
+   "examples": [
+    "tRNA (GuanineN(7))methyltransferase putative"
+   ]
+  },
+  {
+   "family": "1.A.18",
+   "name": "The Chloroplast Envelope Anion Channel-forming Tic110 (Tic110) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.19",
+   "name": "The Type A Influenza Virus Matrix-2 Channel (M2-C) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.20",
+   "name": "The BCL2/Adenovirus E1B-interacting Protein 3 (BNip3) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.21",
+   "name": "The Bcl-2 (Bcl-2) Family",
+   "entries": 18,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.24",
+   "name": "The Gap Junction-forming Connexin (Connexin) Family",
+   "entries": 23,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.25",
+   "name": "The Gap Junction-forming Innexin (Innexin) Family",
+   "entries": 33,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Disease resistance RPP13-like protein 4"
+   ]
+  },
+  {
+   "family": "1.A.29",
+   "name": "The Urea/Amide Channel (UAC) Family",
+   "entries": 6,
+   "transport_named": 4,
+   "enzyme_named": 2,
+   "examples": [
+    "UREASE ACCESSORY PROTEIN UREI - Helicobacter pylori (Campylo",
+    "Urease accessory protein UreI - Helicobacter hepaticus."
+   ]
+  },
+  {
+   "family": "1.A.31",
+   "name": "The Annexin (Annexin) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.32",
+   "name": "The Type B Influenza Virus NB Channel (NB-C) Family",
+   "entries": 3,
+   "transport_named": 1,
+   "enzyme_named": 2,
+   "examples": [
+    "Neuraminidase (Fragment)",
+    "Neuraminidase"
+   ]
+  },
+  {
+   "family": "1.A.33",
+   "name": "The Cation Channel-forming Heat Shock Protein-70 (Hsp70) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.34",
+   "name": "The Bacillus Gap Junction-like Channel-forming Complex (GJ-CC) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "Putative peptidase",
+    "Peptidase, M23 family"
+   ]
+  },
+  {
+   "family": "1.A.37",
+   "name": "The CD20 Ca2+ Channel (CD20) Family",
+   "entries": 15,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.38",
+   "name": "The Golgi pH Regulator (GPHR) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.39",
+   "name": "The Type C Influenza Virus CM2 Channel (CM2-C) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.40",
+   "name": "The Human Immunodeficiency Virus Type I, HIV-1 (Retrovirdiac) Vpu Channel (Vpu-C) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.41",
+   "name": "The Avian Reovirus p10 Viroporin/Glutamine Dumper 1 (p10 Viroporin/GDU1) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.42",
+   "name": "The HIV Viral Protein R (Vpr) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.46",
+   "name": "The Anion Channel-forming Bestrophin (Bestrophin) Family",
+   "entries": 20,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.48",
+   "name": "The Anion Channel Tweety (Tweety) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.49",
+   "name": "The Human Coronavirus ns12.9 Viroporin (ns12.9) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.5",
+   "name": "The Polycystin Cation Channel (PCC) Family",
+   "entries": 21,
+   "transport_named": 0,
+   "enzyme_named": 7,
+   "examples": [
+    "POLYCYSTIN PRECURSOR (AUTOSOMAL DOMINANT POLYCYSTIC KIDNEY D",
+    "Polycystic kidney disease protein 1-like 3",
+    "Polycystic kidney disease protein 1-like 1"
+   ]
+  },
+  {
+   "family": "1.A.50",
+   "name": "The Phospholamban (Ca2+-channel and Ca2+-ATPase Regulator) (PLB) Family",
+   "entries": 26,
+   "transport_named": 4,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.51",
+   "name": "The Voltage-gated Proton Channel (VPC) Family",
+   "entries": 11,
+   "transport_named": 5,
+   "enzyme_named": 4,
+   "examples": [
+    "Voltage-sensor containing phosphatase",
+    "PREDICTED: voltage-sensitive phosphatase 2 isoform X1",
+    "phosphatidylinositol 3,4,5-trisphosphate 3-phosphatase TPTE2"
+   ]
+  },
+  {
+   "family": "1.A.52",
+   "name": "The Ca2+ Release-activated Ca2+ (CRAC) Channel (CRAC-C) Family",
+   "entries": 11,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.53",
+   "name": "The Hepatitis C Virus P7 Viroporin Cation-selective Channel (HCV-P7) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.54",
+   "name": "The Presenilin ER Ca2+ Leak Channel (Presenilin) Family",
+   "entries": 19,
+   "transport_named": 0,
+   "enzyme_named": 11,
+   "examples": [
+    "Signal peptide peptidase-like 2A",
+    "Signal peptide peptidase-like 2A",
+    "Signal peptide peptidase"
+   ]
+  },
+  {
+   "family": "1.A.57",
+   "name": "The Human SARS Coronavirus Viroporin (SARS-VP) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.58",
+   "name": "The Type B Influenza Virus Matrix Protein 2 (BM2-C) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.59",
+   "name": "The Bursal Disease Virus Pore-Forming Peptide, Pep46 (Pep46) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Structural polyprotein - Avian infectious bursal disease vir"
+   ]
+  },
+  {
+   "family": "1.A.60",
+   "name": "The Mammalian Reovirus Pre-forming Peptide, Mu-1 (Mu-1) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.61",
+   "name": "The Insect Nodavirus Channel-forming Chain F (Gamma-Peptide) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.62",
+   "name": "The Homotrimeric Cation Channel (TRIC) Family",
+   "entries": 14,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.63",
+   "name": "The Ignicoccus Outer Membrane \u03b1-helical Porin (I-OMP) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.64",
+   "name": "The Plasmolipin (Plasmolipin) Family",
+   "entries": 22,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.65",
+   "name": "The Coronavirus Viroporin E Protein (Viroporin E) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.66",
+   "name": "The Pardaxin (Pardaxin) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.67",
+   "name": "The Membrane Mg2+ Transporter (MMgT) Family",
+   "entries": 16,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.68",
+   "name": "The Viral Small Hydrophobic Viroporin (V-SH) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.69",
+   "name": "The Heteromeric Odorant Receptor Channel (HORC) Family",
+   "entries": 59,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.7",
+   "name": "The ATP-gated P2X Receptor Cation Channel (P2X Receptor) Family",
+   "entries": 27,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.70",
+   "name": "The Molecule Against Microbes A (MamA) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.71",
+   "name": "The Brain Acid-soluble Protein Channel (BASP1 Channel) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.73",
+   "name": "The Colicin Lysis Protein (CLP) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.74",
+   "name": "The Mitsugumin 23 (MG23) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.76",
+   "name": "The Magnesium Transporter1 (MagT1) Family",
+   "entries": 24,
+   "transport_named": 3,
+   "enzyme_named": 5,
+   "examples": [
+    "Dolichyl-diphosphooligosaccharide--protein glycosyltransfera",
+    "Dolichyl-diphosphooligosaccharide--protein glycosyltransfera",
+    "Oligosaccharyltransferase complex subunit"
+   ]
+  },
+  {
+   "family": "1.A.77",
+   "name": "The Mg2+/Ca2+ Uniporter (MCU) Family",
+   "entries": 91,
+   "transport_named": 8,
+   "enzyme_named": 30,
+   "examples": [
+    "ATP synthase-associated magnesium import membrane protein At",
+    "ATP synthase protein I",
+    "FoF1 ATP synthase, subunit I"
+   ]
+  },
+  {
+   "family": "1.A.78",
+   "name": "The K+-selective Channel in Endosomes and Lysosomes (KEL) Family",
+   "entries": 14,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.79",
+   "name": "The Cholesterol Uptake Protein (ChUP) or Double Stranded RNA Uptake Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 3,
+   "examples": [
+    "ceramidase domain-containing protein",
+    "ceramidase domain-containing protein",
+    "Alkaline phytoceramidase"
+   ]
+  },
+  {
+   "family": "1.A.81",
+   "name": "The Low Affinity Ca2+ Channel (LACC) Family",
+   "entries": 5,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.82",
+   "name": "The LHFPL Tetraspan Protein (LTSP) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.83",
+   "name": "The SV40 Virus Viroporin VP2 (SV40 VP2) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.84",
+   "name": "The Calcium Homeostasis Modulator Ca2+ Channel (CALHM-C) Family",
+   "entries": 28,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.85",
+   "name": "The Poliovirus 2B Viroporin (2B Viroporin) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.86",
+   "name": "The Human Papilloma Virus type 16 (HPV16) L2 Viroporin (L2 Viroporin) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.87",
+   "name": "The Mechanosensitive Calcium Channel (MCA) Family",
+   "entries": 42,
+   "transport_named": 0,
+   "enzyme_named": 12,
+   "examples": [
+    "serine/threonine protein kinase",
+    "LRR receptor-like serine/threonine-protein kinase ERECTA",
+    "Receptor protein kinase TMK1"
+   ]
+  },
+  {
+   "family": "1.A.88",
+   "name": "The Fungal Potassium Channel (F-Kch) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.89",
+   "name": "The Human Coronavirus 229E Viroporin (229E Viroporin) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.9",
+   "name": "The Neurotransmitter Receptor, Cys loop, Ligand-gated Ion Channel (LIC) Family",
+   "entries": 103,
+   "transport_named": 18,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.90",
+   "name": "The Human Metapneumovirus (HMPV) Viroporin (HMPV-Viroporin) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.91",
+   "name": "The Cytoadherence-linked Asexual Protein 3.2 of Plasmodium falciparum (Clag3) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.92",
+   "name": "The Reovirus Viroporin VP10 (RVP10) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.93",
+   "name": "The Bluetongue Virus Non-Structural Protein 3 Viroporin (NS3) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.94",
+   "name": "The Rotavirus Non-structural Glycoprotein 4 Viroporin (NSP4) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.95",
+   "name": "The Ephemerovirus Viroporin (EVVP) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.96",
+   "name": "The Human Polyoma Virus Viroporin (PVVP) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.97",
+   "name": "The Human Papillomavirus type 16 E5 Viroporin (HPV-E5) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.98",
+   "name": "The Human T-Lymphotropic Virus 1 P13 protein (HTLV1-P13) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.A.99",
+   "name": "The Infectious Bronchitis Virus Envelope Small Membrane Protein E (IBV-E) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.11",
+   "name": "The Outer Membrane Fimbrial Usher Porin (FUP) Family",
+   "entries": 23,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.13",
+   "name": "The Alginate Export Porin (AEP) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.14",
+   "name": "The Outer Membrane Receptor (OMR) Family",
+   "entries": 139,
+   "transport_named": 9,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.162",
+   "name": "",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.164",
+   "name": "",
+   "entries": 8,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "restriction endonuclease fold toxin-2 domain-containing prot"
+   ]
+  },
+  {
+   "family": "1.B.165",
+   "name": "",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.167",
+   "name": "",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Transmembrane serine/threonine-protein kinase"
+   ]
+  },
+  {
+   "family": "1.B.18",
+   "name": "The Outer Membrane Auxiliary (OMA) Protein Family",
+   "entries": 15,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.2",
+   "name": "The Chlamydial Porin (CP) Family",
+   "entries": 10,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.20",
+   "name": "The Two-Partner Secretion (TPS) Family",
+   "entries": 24,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.21",
+   "name": "The OmpG Porin (OmpG) Family",
+   "entries": 12,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.22",
+   "name": "The Outer Bacterial Membrane Secretin (Secretin) Family",
+   "entries": 20,
+   "transport_named": 4,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.26",
+   "name": "The Cyclodextrin Porin (CDP) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.27",
+   "name": "The Helicobacter Outer Membrane Porin (HOP) Family",
+   "entries": 17,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.31",
+   "name": "The Campylobacter jejuni Major Outer Membrane Porin (MomP) Family",
+   "entries": 7,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Pyruvate ferredoxin oxidoreductase, alpha subunit"
+   ]
+  },
+  {
+   "family": "1.B.33",
+   "name": "The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family",
+   "entries": 49,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.36",
+   "name": "The Borrelia Porin p13 (BP-p13) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Putative uncharacterized protein - Borrelia burgdorferi (Lym"
+   ]
+  },
+  {
+   "family": "1.B.37",
+   "name": "The Leptospira Porin OmpL1 (LP-OmpL1) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.38",
+   "name": "The Treponema Porin Major Surface Protein (TP-MSP) Family",
+   "entries": 22,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.39",
+   "name": "The Bacterial Porin, OmpW (OmpW) Family",
+   "entries": 12,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.4",
+   "name": "The Brucella-Rhizobium Porin (BRP) Family",
+   "entries": 21,
+   "transport_named": 4,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.41",
+   "name": "The Corynebacterial Porin B (PorB) Family",
+   "entries": 6,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.42",
+   "name": "The Outer Membrane Lipopolysaccharide Export Porin (LPS-EP) Family",
+   "entries": 23,
+   "transport_named": 4,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.43",
+   "name": "The Coxiella Porin P1 (CPP1) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.44",
+   "name": "The Probable Protein Translocating Porphyromonas gingivalis Porin (PorT) Family",
+   "entries": 23,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.45",
+   "name": "The Treponema Porin (T-Por) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.49",
+   "name": "The Anaplasma P44 (A-P44) Porin Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.50",
+   "name": "The Acid-fast Bacterial, Outer Membrane Porin (AFB-OMP) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.51",
+   "name": "The Oms66 Porin (Oms66P) Family",
+   "entries": 1,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "P66 protein - Borrelia burgdorferi (Lyme disease spirochete)"
+   ]
+  },
+  {
+   "family": "1.B.53",
+   "name": "The Filamentous Phage g3p Channel-Forming Protein (FP-g3p) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.54",
+   "name": "The Intimin/Invasin (Int/Inv) or Autotransporter-3 (AT-3) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.55",
+   "name": "The Poly Acetyl Glucosamine Porin (PgaA) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Cellulose synthase operon protein C"
+   ]
+  },
+  {
+   "family": "1.B.56",
+   "name": "The Spirochaete Outer Membrane Porin (S-OMP) Family",
+   "entries": 8,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.57",
+   "name": "The Legionella Major-Outer Membrane Protein (LM-OMP) Family",
+   "entries": 15,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.58",
+   "name": "The Nocardial Hetero-oligomeric Cell Wall Channel (NfpA/B) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.59",
+   "name": "The Outer Membrane Porin, PorH (PorH) Family",
+   "entries": 21,
+   "transport_named": 2,
+   "enzyme_named": 1,
+   "examples": [
+    "aminotransferase"
+   ]
+  },
+  {
+   "family": "1.B.6",
+   "name": "The OmpA-OmpF Porin (OOP) Family",
+   "entries": 101,
+   "transport_named": 14,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.60",
+   "name": "The Omp50 Porin (Omp50 Porin) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.62",
+   "name": "The Putative Bacterial Porin (PBP) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.63",
+   "name": "The Imipenum resistance-associated porin, CarO (CarO) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.65",
+   "name": "The Outer Membrane Porin OpcA (OpcA) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.66",
+   "name": "The Putative Beta-Barrel Porin-2 (BBP2) Family",
+   "entries": 16,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.67",
+   "name": "The Putative Beta Barrel Porin-4 (BBP4) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.68",
+   "name": "The Putative Beta Barrel Porin-5 (BBP5) Superfamily",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.69",
+   "name": "The Peroxysomal Membrane Porin 4 (PxMP4) Family",
+   "entries": 13,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.71",
+   "name": "The Proteobacterial/Verrucomicrobial Porin (PVP) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.72",
+   "name": "The Protochlamydial Outer Membrane Porin (PomS/T) Family",
+   "entries": 11,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.73",
+   "name": "The Capsule Biogenesis/Assembly (CBA) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.74",
+   "name": "The Outer Membrane Beta Barrel L32 Protein (OmpL32) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.75",
+   "name": "The DUF481 Putative Beta Barrel Porin (DUF481) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.76",
+   "name": "The Copper Resistance Putative Porin (CopB) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Blue copper oxidase CueO"
+   ]
+  },
+  {
+   "family": "1.B.77",
+   "name": "The Chloroplast Outer Membrane Porin (Oep23) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.78",
+   "name": "The DUF3374 Electron Transport-associated Porin (ETPorin) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.79",
+   "name": "The Porin-Sphingomyelinase Fusion Protein, SpmT (SpmT) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Endonuclease/exonuclease/phosphatase family protein"
+   ]
+  },
+  {
+   "family": "1.B.80",
+   "name": "The Putative Trans-Outer Membrane Electron Flow Porin (TOM-EF) Family",
+   "entries": 10,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.81",
+   "name": "The DUF2490 Putative Beta Barrel Porin (DUF2490) Family",
+   "entries": 18,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.82",
+   "name": "The Chloroplast Trigalactosyldiacylglycerol-4 Porin (TGD4) Family.",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.84",
+   "name": "The Outer Membrane Porin/Phospholipase A (OMPLA) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 5,
+   "examples": [
+    "Phospholipase A1/Outer membrane phospholipase A",
+    "Outer membrane phospholipase A-like protein",
+    "Phospholipase A"
+   ]
+  },
+  {
+   "family": "1.B.85",
+   "name": "The Pellicle Polysaccharide Export Porin (PelB) Family",
+   "entries": 6,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.89",
+   "name": "The Gordonia Outer Membrane Porin (GjpA) Family",
+   "entries": 28,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.90",
+   "name": "The Putative Trichomonas Porin-1 (T-Porin-1) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.91",
+   "name": "The Putative Trichomonas Porin-2 (T-Porin-2) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.92",
+   "name": "The Proteobacterial Outer Membrane Porin, NilB (NilB) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.93",
+   "name": "The MipA-interacting Protein (MipA) Family",
+   "entries": 26,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.94",
+   "name": "The Pro-Pro-Glu Outer Membrane Porin (PPE) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.95",
+   "name": "The Outer Membrane Protein YaiO (YaiO) Family",
+   "entries": 19,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "1.B.96",
+   "name": "The Chloroplast Outer Envelope Porin 40 (OEP40) Family",
+   "entries": 6,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.103",
+   "name": "The Bacterial Murein Precursor Exporter (MPE) Family",
+   "entries": 12,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.104",
+   "name": "The L-Alanine Exporter (AlaE) Family",
+   "entries": 5,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.106",
+   "name": "The Ca2+:H+ Antiporter-2 (CaCA2) Family",
+   "entries": 16,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.109",
+   "name": "The Tellurium Ion Resistance (TerC) Family",
+   "entries": 12,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.111",
+   "name": "The Na+/H+ Antiporter-E (NhaE) Family",
+   "entries": 5,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.112",
+   "name": "The KX Blood-group Antigen (KXA) Family",
+   "entries": 24,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.114",
+   "name": "The Putative Peptide Transporter Carbon Starvation CstA (CstA) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.115",
+   "name": "The Novobiocin Exporter (NbcE) Family",
+   "entries": 23,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Brp/Blh family beta-carotene 15,15'-monooxygenase"
+   ]
+  },
+  {
+   "family": "2.A.116",
+   "name": "The Peptidoglycolipid Addressing Protein (GAP) Family",
+   "entries": 13,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.117",
+   "name": "The Chlorhexadine Exporter (CHX) Family",
+   "entries": 17,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.120",
+   "name": "The Proline/Amino Acid Permease (PAAP) Family",
+   "entries": 14,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Metallo-beta-lactamase domain protein"
+   ]
+  },
+  {
+   "family": "2.A.121",
+   "name": "The Sulfate Transporter (CysZ) Family",
+   "entries": 28,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.122",
+   "name": "The LrgB/CidB Holin-like Glycolate/Glycerate Transporter (LrgB/CidB/GGT) Family",
+   "entries": 15,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Putative murein hydrolase export regulator LrgB"
+   ]
+  },
+  {
+   "family": "2.A.124",
+   "name": "The Lysine Exporter (LysO) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.126",
+   "name": "The Fatty Acid Exporter (FAX) Family",
+   "entries": 24,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "Protein kinase"
+   ]
+  },
+  {
+   "family": "2.A.127",
+   "name": "The Enterobacterial Cardiolipin Transporter (CLT) Family",
+   "entries": 17,
+   "transport_named": 0,
+   "enzyme_named": 10,
+   "examples": [
+    "phosphatase PAP2 family protein",
+    "LTA synthase family protein",
+    "phosphatase PAP2 family protein"
+   ]
+  },
+  {
+   "family": "2.A.128",
+   "name": "The Multidrug Resistance Exporter VanZ (VanZ) Family",
+   "entries": 28,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "UDP-N-acetylmuramoyl-L-alanyl-D-glutamate--2,6-diaminopimela"
+   ]
+  },
+  {
+   "family": "2.A.130",
+   "name": "The Type 9 Secretory System (T9SS) Family",
+   "entries": 34,
+   "transport_named": 0,
+   "enzyme_named": 3,
+   "examples": [
+    "RNA polymerase sigma-70 factor, ECF subfamily",
+    "Peptidyl-prolyl cis-trans isomerase",
+    "type IX secretion system sortase PorU"
+   ]
+  },
+  {
+   "family": "2.A.132",
+   "name": "The Ferrous Iron Transporter (IroT/MavN) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.133",
+   "name": "The RDD Na+(Li+)(K+)/H+ Antiporter (RDD) Family",
+   "entries": 17,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "Serine/Threonine protein kinase",
+    "signal peptidase I"
+   ]
+  },
+  {
+   "family": "2.A.134",
+   "name": "The 3 TMS Na+/H+ antiporter, NhaM (NhaM) Family",
+   "entries": 18,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.135",
+   "name": "The Inorganic Cation (H+/Na+,Li+,K+) Antiporter (ICA) Family",
+   "entries": 10,
+   "transport_named": 2,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.43",
+   "name": "The Lysosomal Cystine Transporter (LCT) Family",
+   "entries": 32,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.50",
+   "name": "The Glycerol Uptake (GUP) or Membrane-bound Acyl Transferase (MBOAT) Family",
+   "entries": 30,
+   "transport_named": 1,
+   "enzyme_named": 17,
+   "examples": [
+    "Protein-cysteine N-palmitoyltransferase HHAT-like protein",
+    "Protein-cysteine N-palmitoyltransferase HHAT",
+    "Protein-cysteine N-palmitoyltransferase HHAT"
+   ]
+  },
+  {
+   "family": "2.A.54",
+   "name": "The Sideroflexin (SFXN) Family (formerly the Mitochondrial Tricarboxylate Carrier (MTC) Family)",
+   "entries": 16,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.74",
+   "name": "The 4 TMS Multidrug Endosomal Transporter (MET) Family",
+   "entries": 17,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.79",
+   "name": "The Threonine/Serine Exporter (ThrE) Family",
+   "entries": 14,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.83",
+   "name": "The Na+-dependent Bicarbonate Transporter (SBT) Family",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.85",
+   "name": "The Aromatic Acid Exporter (ArAE) Family",
+   "entries": 52,
+   "transport_named": 7,
+   "enzyme_named": 1,
+   "examples": [
+    "HAD hydrolase, family IIB"
+   ]
+  },
+  {
+   "family": "2.A.9",
+   "name": "The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family",
+   "entries": 21,
+   "transport_named": 0,
+   "enzyme_named": 7,
+   "examples": [
+    "CYTOCHROME OXIDASE BIOGENESIS PROTEIN OXA1, MITOCHONDRIAL PR",
+    "Membrane protein insertase YidC",
+    "membrane protein insertase YidC"
+   ]
+  },
+  {
+   "family": "2.A.90",
+   "name": "The Vitamin A Receptor/Transporter (STRA6) Family",
+   "entries": 15,
+   "transport_named": 0,
+   "enzyme_named": 3,
+   "examples": [
+    "Trans-2,3-enoyl-CoA reductase",
+    "Steroid 5-alpha reductase, putative",
+    "3-oxo-5-alpha-steroid 4-dehydrogenase 2"
+   ]
+  },
+  {
+   "family": "2.A.91",
+   "name": "The Mitochondrial tRNA Import Complex (M-RIC) Family (Formerly 9.C.8)",
+   "entries": 2,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "ATP synthase subunit alpha - Leishmania major."
+   ]
+  },
+  {
+   "family": "2.A.94",
+   "name": "The Phosphate Permease (Pho1) Family",
+   "entries": 7,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.97",
+   "name": "The Mitochondrial Inner Membrane K+/H+ and Ca2+/H+ Exchanger (LetM1) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.98",
+   "name": "The Putative Sulfate Exporter (PSE) Family",
+   "entries": 14,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "2.A.99",
+   "name": "The 6TMS Ni2+ uptake transporter (HupE-UreJ) Family",
+   "entries": 8,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "Putative transmembrane hydrogenase-related protein",
+    "Urease accessory protein; UreJ"
+   ]
+  },
+  {
+   "family": "3.A.10",
+   "name": "The H+, Na+-translocating Pyrophosphatase (M+-PPase) Family",
+   "entries": 32,
+   "transport_named": 20,
+   "enzyme_named": 11,
+   "examples": [
+    "H-translocating inorganic pyrophosphatase TV P,putative",
+    "H+-translocating pyrophosphatase",
+    "H(+)-exporting diphosphatase"
+   ]
+  },
+  {
+   "family": "3.A.11",
+   "name": "The Bacterial Competence-related DNA Transformation Transporter (DNA-T) Family",
+   "entries": 51,
+   "transport_named": 1,
+   "enzyme_named": 5,
+   "examples": [
+    "Leader peptidase PilD",
+    "putative ATP-dependent DNA helicase",
+    "Holliday junction ATP-dependent DNA helicase RuvA"
+   ]
+  },
+  {
+   "family": "3.A.13",
+   "name": "The Filamentous Phage Exporter (FPhE) Family",
+   "entries": 3,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.14",
+   "name": "The Fimbrilin/Protein Exporter (FPE) Family",
+   "entries": 9,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.15",
+   "name": "The Outer Membrane Protein Secreting Main Terminal Branch (MTB) Family",
+   "entries": 49,
+   "transport_named": 4,
+   "enzyme_named": 14,
+   "examples": [
+    "General secretion pathway protein C (Pullulanase secretion e",
+    "General secretion pathway protein F (Pullulanase secretion p",
+    "General secretion pathway protein G precursor (Pullulanase s"
+   ]
+  },
+  {
+   "family": "3.A.16",
+   "name": "The Endoplasmic Reticular Retrotranslocon (ER-RT) Family",
+   "entries": 92,
+   "transport_named": 2,
+   "enzyme_named": 17,
+   "examples": [
+    "ERAD-associated E3 ubiquitin-protein ligase DOA10",
+    "Ubiquitin thioesterase OTU1",
+    "ERAD-associated E3 ubiquitin-protein ligase component HRD3"
+   ]
+  },
+  {
+   "family": "3.A.17",
+   "name": "The Phage T7 Injectisome (T7 Injectisome) Family",
+   "entries": 5,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "TPA: Cytosine specific methyltransferase"
+   ]
+  },
+  {
+   "family": "3.A.18",
+   "name": "The Nuclear mRNA Exporter (mRNA-E) Family",
+   "entries": 15,
+   "transport_named": 1,
+   "enzyme_named": 2,
+   "examples": [
+    "Histone deacetylase complex subunit SAP18 - Homo sapiens (Hu",
+    "Spliceosome RNA helicase BAT1 - Homo sapiens (Human)."
+   ]
+  },
+  {
+   "family": "3.A.2",
+   "name": "The H+- or Na+-translocating F-type, V-type and A-type ATPase (F-ATPase) Superfamily",
+   "entries": 315,
+   "transport_named": 137,
+   "enzyme_named": 154,
+   "examples": [
+    "ATP synthase subunit alpha",
+    "ATP synthase subunit beta",
+    "mitochondrial F1F0 ATP synthase associated 14 kDa protein"
+   ]
+  },
+  {
+   "family": "3.A.20",
+   "name": "The Peroxisomal Protein Importer (PPI) Family",
+   "entries": 70,
+   "transport_named": 3,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.21",
+   "name": "The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family",
+   "entries": 6,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.22",
+   "name": "The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family",
+   "entries": 29,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "ATP-dependent RNA helicase SUB2",
+    "ATP-dependent RNA helicase DDX39A"
+   ]
+  },
+  {
+   "family": "3.A.23",
+   "name": "The Type VI Symbiosis/Virulence Secretory System (T6SS) Family",
+   "entries": 86,
+   "transport_named": 2,
+   "enzyme_named": 2,
+   "examples": [
+    "Transposase IS4 family protein",
+    "Glyceraldehyde-3-phosphate dehydrogenase"
+   ]
+  },
+  {
+   "family": "3.A.24",
+   "name": "The Type VII or ESX Protein Secretion System (T7SS) Family",
+   "entries": 37,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Subtilase family protein"
+   ]
+  },
+  {
+   "family": "3.A.25",
+   "name": "The Symbiont-specific ERAD-like Machinery (SELMA) Family",
+   "entries": 15,
+   "transport_named": 1,
+   "enzyme_named": 1,
+   "examples": [
+    "Ubiquitin-protein ligase 1"
+   ]
+  },
+  {
+   "family": "3.A.26",
+   "name": "The Plasmodium Translocon of Exported proteins (PTEX) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "ATP-dependent Clp protease proteolytic subunit",
+    "ATP-dependent CLP protease, putative"
+   ]
+  },
+  {
+   "family": "3.A.27",
+   "name": "The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family",
+   "entries": 18,
+   "transport_named": 1,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.29",
+   "name": "The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family",
+   "entries": 11,
+   "transport_named": 0,
+   "enzyme_named": 7,
+   "examples": [
+    "Mitochondrial inner membrane i-AAA protease supercomplex sub",
+    "ATP-dependent zinc metalloprotease YME1 homolog",
+    "ATP-dependent zinc metalloprotease FtsH"
+   ]
+  },
+  {
+   "family": "3.A.30",
+   "name": "The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family",
+   "entries": 7,
+   "transport_named": 0,
+   "enzyme_named": 1,
+   "examples": [
+    "ADP-ribosylation factor GTPase-activating protein effector p"
+   ]
+  },
+  {
+   "family": "3.A.31",
+   "name": "The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family",
+   "entries": 57,
+   "transport_named": 2,
+   "enzyme_named": 2,
+   "examples": [
+    "Ubiquitin carboxyl-terminal hydrolase 4",
+    "E3 ubiquitin-protein ligase RSP5"
+   ]
+  },
+  {
+   "family": "3.A.33",
+   "name": "The BBSome Complex (BBSome) Family",
+   "entries": 18,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.34",
+   "name": "The Sorting Nexins of the ESCRT Complexes (SN-ESCRT)",
+   "entries": 33,
+   "transport_named": 0,
+   "enzyme_named": 2,
+   "examples": [
+    "Rho GTPase-activating protein 33",
+    "NADPH oxidase organizer 1"
+   ]
+  },
+  {
+   "family": "3.A.35",
+   "name": "The Trypanosoma Archaic Translocase of the Outer Membrane (T-ATOM) Family",
+   "entries": 4,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  },
+  {
+   "family": "3.A.6",
+   "name": "The Type III (Virulence-related) Secretory Pathway (IIISP) Family",
+   "entries": 67,
+   "transport_named": 2,
+   "enzyme_named": 5,
+   "examples": [
+    "Probable ATP synthase SpaL/MxiB",
+    "Probable ATP synthase SpaL",
+    "FLAGELLUM-SPECIFIC ATP SYNTHASE (EC 3.6.1.34) - Salmonella t"
+   ]
+  },
+  {
+   "family": "3.A.7",
+   "name": "The Type IV (Conjugal DNA-Protein Transfer or VirB) Secretory Pathway (IVSP) Family",
+   "entries": 316,
+   "transport_named": 5,
+   "enzyme_named": 5,
+   "examples": [
+    "ICEBs1 excisionase",
+    "ICEBs1 integrase",
+    "Putative exodeoxyribonuclease V"
+   ]
+  },
+  {
+   "family": "3.A.9",
+   "name": "The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family",
+   "entries": 42,
+   "transport_named": 0,
+   "enzyme_named": 0,
+   "examples": []
+  }
+ ],
+ "evaluation": {
+  "t538": {
+   "description": "T538's call: any TC family of a class the class map counted as transport (1 to 5 and 9)",
+   "counts": {
+    "tp": 563,
+    "fn": 59,
+    "fp": 540,
+    "tn": 4750,
+    "tp_tm": 530,
+    "fn_tm": 32,
+    "fp_tm": 199,
+    "tn_tm": 490,
+    "target_tp": 539,
+    "target_fn": 4,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "sensitivity_with_tm": 0.9431,
+   "ppv_with_tm": 0.727,
+   "specificity": 0.8979,
+   "target_recall": 0.9926,
+   "listed_target_recall": 0.9714,
+   "intervals_95": {
+    "sensitivity_with_tm": {
+     "low": 0.9182,
+     "median": 0.9433,
+     "high": 0.9624
+    },
+    "ppv_with_tm": {
+     "low": 0.6617,
+     "median": 0.7266,
+     "high": 0.7815
+    },
+    "specificity": {
+     "low": 0.8802,
+     "median": 0.8983,
+     "high": 0.9142
+    },
+    "target_recall": {
+     "low": 0.9838,
+     "median": 0.9929,
+     "high": 0.9985
+    },
+    "listed_target_recall": {
+     "low": 0.8966,
+     "median": 0.9737,
+     "high": 1.0
+    }
+   }
+  },
+  "a_subclasses": {
+   "description": "A: the solute subclasses 1.A, 1.B, 2.A, 3.A only (class 9 out), no list",
+   "counts": {
+    "tp": 546,
+    "fn": 76,
+    "fp": 239,
+    "tn": 5051,
+    "tp_tm": 522,
+    "fn_tm": 40,
+    "fp_tm": 110,
+    "tn_tm": 579,
+    "target_tp": 479,
+    "target_fn": 64,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "sensitivity_with_tm": 0.9288,
+   "ppv_with_tm": 0.8259,
+   "specificity": 0.9548,
+   "target_recall": 0.8821,
+   "listed_target_recall": 0.9714,
+   "intervals_95": {
+    "sensitivity_with_tm": {
+     "low": 0.9013,
+     "median": 0.9288,
+     "high": 0.9507
+    },
+    "ppv_with_tm": {
+     "low": 0.7625,
+     "median": 0.8269,
+     "high": 0.8786
+    },
+    "specificity": {
+     "low": 0.9429,
+     "median": 0.955,
+     "high": 0.9649
+    },
+    "target_recall": {
+     "low": 0.7966,
+     "median": 0.8839,
+     "high": 0.9422
+    },
+    "listed_target_recall": {
+     "low": 0.8966,
+     "median": 0.9737,
+     "high": 1.0
+    }
+   }
+  },
+  "a_subclasses_class9": {
+   "description": "A with TCDB class 9 kept as T485's putative class, no list",
+   "counts": {
+    "tp": 552,
+    "fn": 70,
+    "fp": 342,
+    "tn": 4948,
+    "tp_tm": 524,
+    "fn_tm": 38,
+    "fp_tm": 167,
+    "tn_tm": 522,
+    "target_tp": 492,
+    "target_fn": 51,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "sensitivity_with_tm": 0.9324,
+   "ppv_with_tm": 0.7583,
+   "specificity": 0.9353,
+   "target_recall": 0.9061,
+   "listed_target_recall": 0.9714,
+   "intervals_95": {
+    "sensitivity_with_tm": {
+     "low": 0.9056,
+     "median": 0.9324,
+     "high": 0.953
+    },
+    "ppv_with_tm": {
+     "low": 0.6941,
+     "median": 0.7586,
+     "high": 0.8132
+    },
+    "specificity": {
+     "low": 0.9223,
+     "median": 0.9355,
+     "high": 0.9465
+    },
+    "target_recall": {
+     "low": 0.8321,
+     "median": 0.9066,
+     "high": 0.9601
+    },
+    "listed_target_recall": {
+     "low": 0.8966,
+     "median": 0.9737,
+     "high": 1.0
+    }
+   }
+  },
+  "a_and_list": {
+   "description": "A with the list of families and entries (the data)",
+   "counts": {
+    "tp": 541,
+    "fn": 81,
+    "fp": 39,
+    "tn": 5251,
+    "tp_tm": 520,
+    "fn_tm": 42,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "sensitivity_with_tm": 0.9253,
+   "ppv_with_tm": 0.9848,
+   "specificity": 0.9926,
+   "target_recall": 0.8656,
+   "listed_target_recall": 0.9714,
+   "intervals_95": {
+    "sensitivity_with_tm": {
+     "low": 0.8972,
+     "median": 0.9255,
+     "high": 0.9478
+    },
+    "ppv_with_tm": {
+     "low": 0.9691,
+     "median": 0.9853,
+     "high": 0.9965
+    },
+    "specificity": {
+     "low": 0.9882,
+     "median": 0.9928,
+     "high": 0.9961
+    },
+    "target_recall": {
+     "low": 0.7786,
+     "median": 0.8672,
+     "high": 0.928
+    },
+    "listed_target_recall": {
+     "low": 0.8966,
+     "median": 0.9737,
+     "high": 1.0
+    }
+   }
+  },
+  "differences_95": {
+   "a_and_list_minus_t538": {
+    "sensitivity_with_tm": {
+     "low": -0.0302,
+     "median": -0.0176,
+     "high": -0.0083
+    },
+    "ppv_with_tm": {
+     "low": 0.2038,
+     "median": 0.2592,
+     "high": 0.3213
+    },
+    "target_recall": {
+     "low": -0.2142,
+     "median": -0.1263,
+     "high": -0.0642
+    },
+    "listed_target_recall": {
+     "low": 0.0,
+     "median": 0.0,
+     "high": 0.0
+    }
+   },
+   "a_and_list_minus_a_subclasses": {
+    "sensitivity_with_tm": {
+     "low": -0.0092,
+     "median": -0.0035,
+     "high": 0.0
+    },
+    "ppv_with_tm": {
+     "low": 0.1067,
+     "median": 0.1583,
+     "high": 0.2206
+    },
+    "target_recall": {
+     "low": -0.0323,
+     "median": -0.0158,
+     "high": -0.0049
+    },
+    "listed_target_recall": {
+     "low": 0.0,
+     "median": 0.0,
+     "high": 0.0
+    }
+   }
+  }
+ },
+ "lost_to_decision_a": {
+  "text": "known transporters of T538's target set that T538's call counted and the decision does not, by the best hit's subclass",
+  "by_subclass": {
+   "3.D (not a solute subclass)": 46,
+   "9.A (not a solute subclass)": 13,
+   "4.C (not a solute subclass)": 1,
+   "3.A (excluded entry or family)": 9
+  },
+  "examples": {
+   "3.D (not a solute subclass)": [
+    "P07056 Cytochrome b-c1 complex subunit Rieske, ",
+    "P07142 Cytochrome c1, heme protein, mitochondri",
+    "Q35128 Cytochrome b",
+    "O48334 Cytochrome b"
+   ],
+   "9.A (not a solute subclass)": [
+    "A1CU77 Autophagy-related protein 9",
+    "A1DNW0 Autophagy-related protein 9",
+    "A2QLJ9 Autophagy-related protein 9",
+    "A6RJQ7 Maintenance of mitochondrial morphology "
+   ],
+   "4.C (not a solute subclass)": [
+    "O42633 Very long-chain fatty acid transport pro"
+   ],
+   "3.A (excluded entry or family)": [
+    "P35848 Mitochondrial import receptor subunit to",
+    "P59670 Mitochondrial import inner membrane tran",
+    "Q2UAP8 Mitochondrial import inner membrane tran",
+    "Q4WI16 Mitochondrial import inner membrane tran"
+   ]
+  }
+ },
+ "waiver": {
+  "grid": [
+   {
+    "identity": null,
+    "counts": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9253,
+    "ppv_with_tm": 0.9848,
+    "specificity": 0.9926,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   {
+    "identity": 0.2,
+    "counts": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 78,
+     "tn": 5212,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 13,
+     "tn_tm": 676,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "sensitivity_with_tm": 0.9591,
+    "ppv_with_tm": 0.9764,
+    "specificity": 0.9853,
+    "target_recall": 0.8692,
+    "listed_target_recall": 1.0,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0194,
+      "median": 0.0337,
+      "high": 0.0516
+     },
+     "ppv_with_tm": {
+      "low": -0.02,
+      "median": -0.0079,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0035,
+      "high": 0.0103
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0263,
+      "high": 0.1034
+     }
+    },
+    "target_coverage_only": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 59,
+     "tn": 5231,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 11,
+     "tn_tm": 678,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "query_coverage_only": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.25,
+    "counts": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 73,
+     "tn": 5217,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 12,
+     "tn_tm": 677,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "sensitivity_with_tm": 0.9591,
+    "ppv_with_tm": 0.9782,
+    "specificity": 0.9862,
+    "target_recall": 0.8692,
+    "listed_target_recall": 1.0,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0194,
+      "median": 0.0337,
+      "high": 0.0516
+     },
+     "ppv_with_tm": {
+      "low": -0.0163,
+      "median": -0.0062,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0035,
+      "high": 0.0103
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0263,
+      "high": 0.1034
+     }
+    },
+    "target_coverage_only": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 56,
+     "tn": 5234,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "query_coverage_only": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.3,
+    "counts": {
+     "tp": 554,
+     "fn": 68,
+     "fp": 57,
+     "tn": 5233,
+     "tp_tm": 533,
+     "fn_tm": 29,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9484,
+    "ppv_with_tm": 0.9816,
+    "specificity": 0.9892,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0111,
+      "median": 0.0229,
+      "high": 0.0369
+     },
+     "ppv_with_tm": {
+      "low": -0.0089,
+      "median": -0.0031,
+      "high": 0.0004
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 546,
+     "fn": 76,
+     "fp": 48,
+     "tn": 5242,
+     "tp_tm": 525,
+     "fn_tm": 37,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.35,
+    "counts": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 49,
+     "tn": 5241,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9395,
+    "ppv_with_tm": 0.9832,
+    "specificity": 0.9907,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0051,
+      "median": 0.0141,
+      "high": 0.0254
+     },
+     "ppv_with_tm": {
+      "low": -0.0055,
+      "median": -0.0015,
+      "high": 0.0003
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 44,
+     "tn": 5246,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.4,
+    "counts": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 45,
+     "tn": 5245,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9324,
+    "ppv_with_tm": 0.9831,
+    "specificity": 0.9915,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0015,
+      "median": 0.0071,
+      "high": 0.0149
+     },
+     "ppv_with_tm": {
+      "low": -0.0058,
+      "median": -0.0017,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.45,
+    "counts": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 43,
+     "tn": 5247,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9306,
+    "ppv_with_tm": 0.9831,
+    "specificity": 0.9919,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0052,
+      "high": 0.0121
+     },
+     "ppv_with_tm": {
+      "low": -0.0058,
+      "median": -0.0017,
+      "high": 0.0001
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.5,
+    "counts": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9306,
+    "ppv_with_tm": 0.9831,
+    "specificity": 0.9921,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0052,
+      "high": 0.0121
+     },
+     "ppv_with_tm": {
+      "low": -0.0058,
+      "median": -0.0017,
+      "high": 0.0001
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.55,
+    "counts": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9306,
+    "ppv_with_tm": 0.9831,
+    "specificity": 0.9921,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0052,
+      "high": 0.0121
+     },
+     "ppv_with_tm": {
+      "low": -0.0058,
+      "median": -0.0017,
+      "high": 0.0001
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.6,
+    "counts": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9288,
+    "ppv_with_tm": 0.9849,
+    "specificity": 0.9924,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0035,
+      "high": 0.009
+     },
+     "ppv_with_tm": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.7,
+    "counts": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9288,
+    "ppv_with_tm": 0.9849,
+    "specificity": 0.9926,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0035,
+      "high": 0.009
+     },
+     "ppv_with_tm": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   },
+   {
+    "identity": 0.8,
+    "counts": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "sensitivity_with_tm": 0.9288,
+    "ppv_with_tm": 0.9849,
+    "specificity": 0.9926,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714,
+    "difference_to_no_waiver_95": {
+     "sensitivity_with_tm": {
+      "low": 0.0,
+      "median": 0.0035,
+      "high": 0.009
+     },
+     "ppv_with_tm": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0002
+     },
+     "target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     },
+     "listed_target_recall": {
+      "low": 0.0,
+      "median": 0.0,
+      "high": 0.0
+     }
+    },
+    "target_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "query_coverage_only": {
+     "tp": 541,
+     "fn": 81,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 520,
+     "fn_tm": 42,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   }
+  ],
+  "chosen_identity": 0.3,
+  "rule_in_every_resample": {
+   "none": 0.0055,
+   "0.25": 0.387,
+   "0.3": 0.3675,
+   "0.35": 0.201,
+   "0.4": 0.003,
+   "0.55": 0.002,
+   "0.8": 0.034
+  },
+  "gainers_at_chosen": [
+   {
+    "accession": "A0A2I1BSX0",
+    "role": "negative",
+    "clade": "Pezizomycotina",
+    "helix": false,
+    "tc": "1.A.7.2.9",
+    "identity": 0.313,
+    "q_coverage": 0.518,
+    "t_coverage": 0.116
+   },
+   {
+    "accession": "B8N0E7",
+    "role": "negative",
+    "clade": "Pezizomycotina",
+    "helix": false,
+    "tc": "1.A.7.2.9",
+    "identity": 0.309,
+    "q_coverage": 0.842,
+    "t_coverage": 0.19
+   },
+   {
+    "accession": "O14329",
+    "role": "go_experimental",
+    "clade": "Taphrinomycotina",
+    "helix": true,
+    "tc": "2.A.4.4.1",
+    "identity": 0.32,
+    "q_coverage": 0.427,
+    "t_coverage": 0.288
+   },
+   {
+    "accession": "O59790",
+    "role": "negative",
+    "clade": "Taphrinomycotina",
+    "helix": false,
+    "tc": "1.A.9.1.23",
+    "identity": 0.58,
+    "q_coverage": 0.744,
+    "t_coverage": 0.349
+   },
+   {
+    "accession": "O74198",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.130.1.3",
+    "identity": 0.611,
+    "q_coverage": 0.096,
+    "t_coverage": 0.076
+   },
+   {
+    "accession": "P0CD90",
+    "role": "go_experimental",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.A.8.6.1",
+    "identity": 0.898,
+    "q_coverage": 0.329,
+    "t_coverage": 0.209
+   },
+   {
+    "accession": "P0CY24",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.10.1.31",
+    "identity": 0.364,
+    "q_coverage": 0.157,
+    "t_coverage": 0.086
+   },
+   {
+    "accession": "P12684",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "2.A.6.6.5",
+    "identity": 0.595,
+    "q_coverage": 0.394,
+    "t_coverage": 0.464
+   },
+   {
+    "accession": "P21825",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.A.15.1.6",
+    "identity": 0.359,
+    "q_coverage": 0.456,
+    "t_coverage": 0.306
+   },
+   {
+    "accession": "P25351",
+    "role": "go_experimental",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "2.A.1.2.96",
+    "identity": 0.315,
+    "q_coverage": 0.327,
+    "t_coverage": 0.401
+   },
+   {
+    "accession": "P27514",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "3.A.1.201.38",
+    "identity": 0.405,
+    "q_coverage": 0.999,
+    "t_coverage": 0.371
+   },
+   {
+    "accession": "P27636",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.9.1.23",
+    "identity": 0.312,
+    "q_coverage": 0.282,
+    "t_coverage": 0.37
+   },
+   {
+    "accession": "P32353",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.B.93.2.8",
+    "identity": 0.318,
+    "q_coverage": 0.181,
+    "t_coverage": 0.093
+   },
+   {
+    "accession": "P34240",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "2.A.5.5.4",
+    "identity": 0.301,
+    "q_coverage": 0.237,
+    "t_coverage": 0.303
+   },
+   {
+    "accession": "P35724",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.A.35.2.3",
+    "identity": 0.386,
+    "q_coverage": 0.465,
+    "t_coverage": 0.356
+   },
+   {
+    "accession": "P38691",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.9.1.23",
+    "identity": 0.332,
+    "q_coverage": 0.191,
+    "t_coverage": 0.251
+   },
+   {
+    "accession": "P38820",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "3.A.25.2.1",
+    "identity": 0.355,
+    "q_coverage": 0.52,
+    "t_coverage": 0.394
+   },
+   {
+    "accession": "P38991",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.9.1.23",
+    "identity": 0.496,
+    "q_coverage": 0.736,
+    "t_coverage": 0.359
+   },
+   {
+    "accession": "P39676",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.107.1.4",
+    "identity": 0.403,
+    "q_coverage": 0.168,
+    "t_coverage": 0.444
+   },
+   {
+    "accession": "P49573",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.A.56.2.2",
+    "identity": 0.32,
+    "q_coverage": 0.362,
+    "t_coverage": 0.645
+   },
+   {
+    "accession": "P50537",
+    "role": "tcdb_listed",
+    "clade": "Taphrinomycotina",
+    "helix": true,
+    "tc": "2.A.16.2.2",
+    "identity": 0.941,
+    "q_coverage": 0.386,
+    "t_coverage": 0.08
+   },
+   {
+    "accession": "P53233",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "1.A.9.1.23",
+    "identity": 0.316,
+    "q_coverage": 0.577,
+    "t_coverage": 0.254
+   },
+   {
+    "accession": "P53615",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "2.A.53.3.16",
+    "identity": 0.356,
+    "q_coverage": 0.91,
+    "t_coverage": 0.33
+   },
+   {
+    "accession": "Q07798",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "1.A.17.5.6",
+    "identity": 0.307,
+    "q_coverage": 0.378,
+    "t_coverage": 0.329
+   },
+   {
+    "accession": "Q08218",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "2.A.121.2.2",
+    "identity": 0.386,
+    "q_coverage": 0.244,
+    "t_coverage": 0.249
+   },
+   {
+    "accession": "Q12482",
+    "role": "tcdb_listed",
+    "clade": "Saccharomycotina",
+    "helix": true,
+    "tc": "2.A.29.14.10",
+    "identity": 0.566,
+    "q_coverage": 0.323,
+    "t_coverage": 0.4
+   },
+   {
+    "accession": "Q12701",
+    "role": "negative",
+    "clade": "Taphrinomycotina",
+    "helix": false,
+    "tc": "1.A.10.1.31",
+    "identity": 0.34,
+    "q_coverage": 0.468,
+    "t_coverage": 0.117
+   },
+   {
+    "accession": "Q5AJ71",
+    "role": "negative",
+    "clade": "Saccharomycotina",
+    "helix": false,
+    "tc": "2.A.53.3.16",
+    "identity": 0.422,
+    "q_coverage": 0.712,
+    "t_coverage": 0.342
+   },
+   {
+    "accession": "Q9HGQ3",
+    "role": "go_experimental",
+    "clade": "Taphrinomycotina",
+    "helix": true,
+    "tc": "2.A.4.4.3",
+    "identity": 0.381,
+    "q_coverage": 0.484,
+    "t_coverage": 0.38
+   },
+   {
+    "accession": "Q9P7H1",
+    "role": "negative",
+    "clade": "Taphrinomycotina",
+    "helix": false,
+    "tc": "1.A.51.2.4",
+    "identity": 0.379,
+    "q_coverage": 0.147,
+    "t_coverage": 0.216
+   },
+   {
+    "accession": "S0E2Y4",
+    "role": "negative",
+    "clade": "Pezizomycotina",
+    "helix": false,
+    "tc": "1.A.7.2.9",
+    "identity": 0.308,
+    "q_coverage": 0.377,
+    "t_coverage": 0.096
+   }
+  ]
+ },
+ "cross_validation": {
+  "folds": 5,
+  "seed": 539,
+  "the_rule": {
+   "min_false_calls": 5,
+   "min_false_share": 0.75,
+   "list_sizes_by_fold": [
+    2,
+    3,
+    3,
+    3,
+    3
+   ],
+   "without_the_list": {
+    "fp_tm": 96,
+    "tn_tm": 593,
+    "tp_tm": 521,
+    "target_tp": 470,
+    "listed_tp": 34,
+    "fn_tm": 41,
+    "target_fn": 73,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.927,
+    "ppv_with_tm": 0.8444,
+    "specificity": null,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   "with_the_list": {
+    "tn_tm": 681,
+    "tp_tm": 518,
+    "fp_tm": 8,
+    "target_tp": 467,
+    "listed_tp": 34,
+    "fn_tm": 44,
+    "target_fn": 76,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.9217,
+    "ppv_with_tm": 0.9848,
+    "specificity": null,
+    "target_recall": 0.86,
+    "listed_target_recall": 0.9714
+   }
+  }
+ },
+ "threshold_sensitivity": [
+  {
+   "min_false_calls": 3,
+   "min_false_share": 0.75,
+   "listed_units": 6,
+   "in_sample": {
+    "tp": 541,
+    "fn": 81,
+    "fp": 29,
+    "tn": 5261,
+    "tp_tm": 520,
+    "fn_tm": 42,
+    "fp_tm": 4,
+    "tn_tm": 685,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.9253,
+    "ppv_with_tm": 0.9924,
+    "specificity": 0.9945,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   "cross_validated": {
+    "min_false_calls": 3,
+    "min_false_share": 0.75,
+    "list_sizes_by_fold": [
+     4,
+     5,
+     4,
+     6,
+     5
+    ],
+    "without_the_list": {
+     "fp_tm": 96,
+     "tn_tm": 593,
+     "tp_tm": 521,
+     "target_tp": 470,
+     "listed_tp": 34,
+     "fn_tm": 41,
+     "target_fn": 73,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.927,
+     "ppv_with_tm": 0.8444,
+     "specificity": null,
+     "target_recall": 0.8656,
+     "listed_target_recall": 0.9714
+    },
+    "with_the_list": {
+     "tn_tm": 681,
+     "tp_tm": 518,
+     "fp_tm": 8,
+     "target_tp": 467,
+     "listed_tp": 34,
+     "fn_tm": 44,
+     "target_fn": 76,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.9217,
+     "ppv_with_tm": 0.9848,
+     "specificity": null,
+     "target_recall": 0.86,
+     "listed_target_recall": 0.9714
+    }
+   }
+  },
+  {
+   "min_false_calls": 5,
+   "min_false_share": 0.5,
+   "listed_units": 3,
+   "in_sample": {
+    "tp": 536,
+    "fn": 86,
+    "fp": 29,
+    "tn": 5261,
+    "tp_tm": 515,
+    "fn_tm": 47,
+    "fp_tm": 7,
+    "tn_tm": 682,
+    "target_tp": 465,
+    "target_fn": 78,
+    "listed_tp": 34,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.9164,
+    "ppv_with_tm": 0.9866,
+    "specificity": 0.9945,
+    "target_recall": 0.8564,
+    "listed_target_recall": 0.9714
+   },
+   "cross_validated": {
+    "min_false_calls": 5,
+    "min_false_share": 0.5,
+    "list_sizes_by_fold": [
+     2,
+     3,
+     3,
+     3,
+     3
+    ],
+    "without_the_list": {
+     "fp_tm": 96,
+     "tn_tm": 593,
+     "tp_tm": 521,
+     "target_tp": 470,
+     "listed_tp": 34,
+     "fn_tm": 41,
+     "target_fn": 73,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.927,
+     "ppv_with_tm": 0.8444,
+     "specificity": null,
+     "target_recall": 0.8656,
+     "listed_target_recall": 0.9714
+    },
+    "with_the_list": {
+     "tn_tm": 681,
+     "tp_tm": 515,
+     "fp_tm": 8,
+     "target_tp": 465,
+     "listed_tp": 34,
+     "fn_tm": 47,
+     "target_fn": 78,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.9164,
+     "ppv_with_tm": 0.9847,
+     "specificity": null,
+     "target_recall": 0.8564,
+     "listed_target_recall": 0.9714
+    }
+   }
+  },
+  {
+   "min_false_calls": 5,
+   "min_false_share": 0.75,
+   "listed_units": 3,
+   "in_sample": {
+    "tp": 541,
+    "fn": 81,
+    "fp": 39,
+    "tn": 5251,
+    "tp_tm": 520,
+    "fn_tm": 42,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.9253,
+    "ppv_with_tm": 0.9848,
+    "specificity": 0.9926,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   "cross_validated": {
+    "min_false_calls": 5,
+    "min_false_share": 0.75,
+    "list_sizes_by_fold": [
+     2,
+     3,
+     3,
+     3,
+     3
+    ],
+    "without_the_list": {
+     "fp_tm": 96,
+     "tn_tm": 593,
+     "tp_tm": 521,
+     "target_tp": 470,
+     "listed_tp": 34,
+     "fn_tm": 41,
+     "target_fn": 73,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.927,
+     "ppv_with_tm": 0.8444,
+     "specificity": null,
+     "target_recall": 0.8656,
+     "listed_target_recall": 0.9714
+    },
+    "with_the_list": {
+     "tn_tm": 681,
+     "tp_tm": 518,
+     "fp_tm": 8,
+     "target_tp": 467,
+     "listed_tp": 34,
+     "fn_tm": 44,
+     "target_fn": 76,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.9217,
+     "ppv_with_tm": 0.9848,
+     "specificity": null,
+     "target_recall": 0.86,
+     "listed_target_recall": 0.9714
+    }
+   }
+  },
+  {
+   "min_false_calls": 5,
+   "min_false_share": 0.9,
+   "listed_units": 2,
+   "in_sample": {
+    "tp": 542,
+    "fn": 80,
+    "fp": 46,
+    "tn": 5244,
+    "tp_tm": 521,
+    "fn_tm": 41,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.927,
+    "ppv_with_tm": 0.9849,
+    "specificity": 0.9913,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   "cross_validated": {
+    "min_false_calls": 5,
+    "min_false_share": 0.9,
+    "list_sizes_by_fold": [
+     1,
+     2,
+     4,
+     2,
+     2
+    ],
+    "without_the_list": {
+     "fp_tm": 96,
+     "tn_tm": 593,
+     "tp_tm": 521,
+     "target_tp": 470,
+     "listed_tp": 34,
+     "fn_tm": 41,
+     "target_fn": 73,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.927,
+     "ppv_with_tm": 0.8444,
+     "specificity": null,
+     "target_recall": 0.8656,
+     "listed_target_recall": 0.9714
+    },
+    "with_the_list": {
+     "tn_tm": 681,
+     "tp_tm": 519,
+     "fp_tm": 8,
+     "target_tp": 467,
+     "listed_tp": 34,
+     "fn_tm": 43,
+     "target_fn": 76,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.9235,
+     "ppv_with_tm": 0.9848,
+     "specificity": null,
+     "target_recall": 0.86,
+     "listed_target_recall": 0.9714
+    }
+   }
+  },
+  {
+   "min_false_calls": 8,
+   "min_false_share": 0.75,
+   "listed_units": 1,
+   "in_sample": {
+    "tp": 542,
+    "fn": 80,
+    "fp": 52,
+    "tn": 5238,
+    "tp_tm": 521,
+    "fn_tm": 41,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1,
+    "sensitivity_with_tm": 0.927,
+    "ppv_with_tm": 0.9849,
+    "specificity": 0.9902,
+    "target_recall": 0.8656,
+    "listed_target_recall": 0.9714
+   },
+   "cross_validated": {
+    "min_false_calls": 8,
+    "min_false_share": 0.75,
+    "list_sizes_by_fold": [
+     1,
+     1,
+     2,
+     1,
+     1
+    ],
+    "without_the_list": {
+     "fp_tm": 96,
+     "tn_tm": 593,
+     "tp_tm": 521,
+     "target_tp": 470,
+     "listed_tp": 34,
+     "fn_tm": 41,
+     "target_fn": 73,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.927,
+     "ppv_with_tm": 0.8444,
+     "specificity": null,
+     "target_recall": 0.8656,
+     "listed_target_recall": 0.9714
+    },
+    "with_the_list": {
+     "tn_tm": 681,
+     "tp_tm": 518,
+     "fp_tm": 8,
+     "target_tp": 467,
+     "listed_tp": 34,
+     "fn_tm": 44,
+     "target_fn": 76,
+     "listed_fn": 1,
+     "sensitivity_with_tm": 0.9217,
+     "ppv_with_tm": 0.9848,
+     "specificity": null,
+     "target_recall": 0.86,
+     "listed_target_recall": 0.9714
+    }
+   }
+  }
+ ],
+ "robustness_holdouts": {
+  "near95": {
+   "t538": {
+    "tp": 563,
+    "fn": 59,
+    "fp": 540,
+    "tn": 4750,
+    "tp_tm": 530,
+    "fn_tm": 32,
+    "fp_tm": 199,
+    "tn_tm": 490,
+    "target_tp": 539,
+    "target_fn": 4,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "a_and_list": {
+    "tp": 541,
+    "fn": 81,
+    "fp": 39,
+    "tn": 5251,
+    "tp_tm": 520,
+    "fn_tm": 42,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "waiver": {
+    "0.2": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 78,
+     "tn": 5212,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 13,
+     "tn_tm": 676,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.25": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 73,
+     "tn": 5217,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 12,
+     "tn_tm": 677,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.3": {
+     "tp": 554,
+     "fn": 68,
+     "fp": 57,
+     "tn": 5233,
+     "tp_tm": 533,
+     "fn_tm": 29,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.35": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 49,
+     "tn": 5241,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.4": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 45,
+     "tn": 5245,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.45": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 43,
+     "tn": 5247,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.5": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.55": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.6": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.7": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.8": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   }
+  },
+  "own": {
+   "t538": {
+    "tp": 563,
+    "fn": 59,
+    "fp": 542,
+    "tn": 4748,
+    "tp_tm": 530,
+    "fn_tm": 32,
+    "fp_tm": 201,
+    "tn_tm": 488,
+    "target_tp": 539,
+    "target_fn": 4,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "a_and_list": {
+    "tp": 541,
+    "fn": 81,
+    "fp": 40,
+    "tn": 5250,
+    "tp_tm": 520,
+    "fn_tm": 42,
+    "fp_tm": 9,
+    "tn_tm": 680,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "waiver": {
+    "0.2": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 80,
+     "tn": 5210,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 14,
+     "tn_tm": 675,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.25": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 75,
+     "tn": 5215,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 13,
+     "tn_tm": 676,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.3": {
+     "tp": 554,
+     "fn": 68,
+     "fp": 59,
+     "tn": 5231,
+     "tp_tm": 533,
+     "fn_tm": 29,
+     "fp_tm": 11,
+     "tn_tm": 678,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.35": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 51,
+     "tn": 5239,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.4": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 47,
+     "tn": 5243,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.45": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 45,
+     "tn": 5245,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.5": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 44,
+     "tn": 5246,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.55": {
+     "tp": 544,
+     "fn": 78,
+     "fp": 44,
+     "tn": 5246,
+     "tp_tm": 523,
+     "fn_tm": 39,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.6": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.7": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.8": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 41,
+     "tn": 5249,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   }
+  },
+  "near80": {
+   "t538": {
+    "tp": 564,
+    "fn": 58,
+    "fp": 540,
+    "tn": 4750,
+    "tp_tm": 531,
+    "fn_tm": 31,
+    "fp_tm": 199,
+    "tn_tm": 490,
+    "target_tp": 539,
+    "target_fn": 4,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "a_and_list": {
+    "tp": 542,
+    "fn": 80,
+    "fp": 39,
+    "tn": 5251,
+    "tp_tm": 521,
+    "fn_tm": 41,
+    "fp_tm": 8,
+    "tn_tm": 681,
+    "target_tp": 470,
+    "target_fn": 73,
+    "listed_tp": 34,
+    "listed_fn": 1
+   },
+   "waiver": {
+    "0.2": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 78,
+     "tn": 5212,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 13,
+     "tn_tm": 676,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.25": {
+     "tp": 560,
+     "fn": 62,
+     "fp": 73,
+     "tn": 5217,
+     "tp_tm": 539,
+     "fn_tm": 23,
+     "fp_tm": 12,
+     "tn_tm": 677,
+     "target_tp": 472,
+     "target_fn": 71,
+     "listed_tp": 35,
+     "listed_fn": 0
+    },
+    "0.3": {
+     "tp": 554,
+     "fn": 68,
+     "fp": 57,
+     "tn": 5233,
+     "tp_tm": 533,
+     "fn_tm": 29,
+     "fp_tm": 10,
+     "tn_tm": 679,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.35": {
+     "tp": 549,
+     "fn": 73,
+     "fp": 49,
+     "tn": 5241,
+     "tp_tm": 528,
+     "fn_tm": 34,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.4": {
+     "tp": 545,
+     "fn": 77,
+     "fp": 45,
+     "tn": 5245,
+     "tp_tm": 524,
+     "fn_tm": 38,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.45": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 43,
+     "tn": 5247,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.5": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.55": {
+     "tp": 543,
+     "fn": 79,
+     "fp": 42,
+     "tn": 5248,
+     "tp_tm": 522,
+     "fn_tm": 40,
+     "fp_tm": 9,
+     "tn_tm": 680,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.6": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 40,
+     "tn": 5250,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.7": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    },
+    "0.8": {
+     "tp": 542,
+     "fn": 80,
+     "fp": 39,
+     "tn": 5251,
+     "tp_tm": 521,
+     "fn_tm": 41,
+     "fp_tm": 8,
+     "tn_tm": 681,
+     "target_tp": 470,
+     "target_fn": 73,
+     "listed_tp": 34,
+     "listed_fn": 1
+    }
+   }
+  }
+ },
+ "caveats": [
+  "The list is derived from, and measured on, the same gold negatives: the cross-validation derives it without a fold and applies it to the fold, and its numbers are the honest ones for a protein from a new genome.",
+  "T538's target set counts 46 respiratory-complex subunits (3.D) and 13 proteins of the autophagy and ER-mitochondria tethers (9.A) among the known transporters of the target clade; the decision puts those classes out, so the target recall falls by their share (lost_to_decision_a); listed_target_recall (TCDB-listed solute transporters of the target clade) is the measure the decision leaves unchanged by construction.",
+  "Transmembrane helices are Swiss-Prot's FT TRANSMEM features, a stand-in for the TM check of reconciliation (DeepTMHMM2), as in T538.",
+  "The waiver is measured on hits to TCDB entries a hold-out leaves; a gold protein with a near copy in TCDB (>= 95 % identity) loses it, so a very high identity at a low coverage is rare in the gold set and the waiver's gain is a lower bound of what a new genome's proteins find."
+ ],
+ "af293": {
+  "tree": "an Af293 (GCF_000002655.1) BGC Annotate tree: the DIAMOND tables the annotator kept and the gene table of its exports (class, role and transmembrane count are the tree's own)",
+  "genes_in_tree": 1066,
+  "genes_with_a_family_row_at_the_floors": 193,
+  "family_rows_that_do_not_vote": [
+   {
+    "locus_tag": "AFUA_5G04130",
+    "best_hit": "1.I.1.1.3|P06493",
+    "identity": 0.544,
+    "q_coverage": 0.735,
+    "t_coverage": 0.966,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_5G02410",
+    "best_hit": "3.A.18.1.1|P38919",
+    "identity": 0.817,
+    "q_coverage": 0.756,
+    "t_coverage": 0.929,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G13790",
+    "best_hit": "9.B.470.1.1|Q99518",
+    "identity": 0.247,
+    "q_coverage": 0.631,
+    "t_coverage": 0.621,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "fad_monooxygenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G00310",
+    "best_hit": "9.B.470.1.1|Q99518",
+    "identity": 0.255,
+    "q_coverage": 0.539,
+    "t_coverage": 0.611,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G12060",
+    "best_hit": "9.A.3.1.1|Q4G0F5",
+    "identity": 0.603,
+    "q_coverage": 0.842,
+    "t_coverage": 0.878,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_5G02650",
+    "best_hit": "9.A.55.2.1|E4ZKA3",
+    "identity": 0.324,
+    "q_coverage": 0.903,
+    "t_coverage": 0.919,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "4",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G17650",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.271,
+    "q_coverage": 0.973,
+    "t_coverage": 0.956,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_1G10400",
+    "best_hit": "1.I.1.1.2|G0S0E7",
+    "identity": 0.294,
+    "q_coverage": 0.998,
+    "t_coverage": 0.994,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G17610",
+    "best_hit": "2.A.127.1.8|WP_084264158.1",
+    "identity": 0.239,
+    "q_coverage": 0.439,
+    "t_coverage": 0.546,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "5",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_5G10060",
+    "best_hit": "5.B.1.2.11|P00387",
+    "identity": 0.423,
+    "q_coverage": 0.456,
+    "t_coverage": 0.794,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "2",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_4G14790",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.283,
+    "q_coverage": 0.793,
+    "t_coverage": 0.547,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_4G14830",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.282,
+    "q_coverage": 0.681,
+    "t_coverage": 0.465,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G14940",
+    "best_hit": "5.B.1.5.4|G2X8Y4",
+    "identity": 0.264,
+    "q_coverage": 0.726,
+    "t_coverage": 0.675,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "8",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_3G12850",
+    "best_hit": "3.A.20.1.1|P62837",
+    "identity": 0.448,
+    "q_coverage": 0.803,
+    "t_coverage": 0.946,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G13110",
+    "best_hit": "4.C.1.1.7|Q42524",
+    "identity": 0.374,
+    "q_coverage": 0.9,
+    "t_coverage": 0.881,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "adenylate_forming_enzyme",
+    "role": "other_enzymatic"
+   },
+   {
+    "locus_tag": "AFUA_3G13610",
+    "best_hit": "9.B.87.5.7|CAF3382096.1",
+    "identity": 0.283,
+    "q_coverage": 0.731,
+    "t_coverage": 0.526,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "medium_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G02460",
+    "best_hit": "1.I.1.1.3|P06493",
+    "identity": 0.24,
+    "q_coverage": 0.838,
+    "t_coverage": 0.96,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G10270",
+    "best_hit": "8.A.5.1.6|P77735",
+    "identity": 0.262,
+    "q_coverage": 0.907,
+    "t_coverage": 0.883,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "aldo_keto_reductase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_4G12080",
+    "best_hit": "3.A.16.1.3|Q8I607",
+    "identity": 0.33,
+    "q_coverage": 0.712,
+    "t_coverage": 0.633,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G15350",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.325,
+    "q_coverage": 0.807,
+    "t_coverage": 0.708,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G12830",
+    "best_hit": "9.A.26.1.1|P53047",
+    "identity": 0.23,
+    "q_coverage": 0.826,
+    "t_coverage": 0.921,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G14970",
+    "best_hit": "3.A.30.1.1|P38116",
+    "identity": 0.418,
+    "q_coverage": 0.912,
+    "t_coverage": 0.902,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G14990",
+    "best_hit": "1.I.1.1.3|O00571",
+    "identity": 0.361,
+    "q_coverage": 0.431,
+    "t_coverage": 0.565,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G15100",
+    "best_hit": "9.B.313.1.1|OTA03124",
+    "identity": 0.392,
+    "q_coverage": 0.718,
+    "t_coverage": 0.675,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G13195",
+    "best_hit": "8.A.156.1.1|Q96VH5",
+    "identity": 0.508,
+    "q_coverage": 0.648,
+    "t_coverage": 0.608,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "2",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G18000",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.248,
+    "q_coverage": 0.969,
+    "t_coverage": 0.956,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_7G00290",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.42,
+    "q_coverage": 0.963,
+    "t_coverage": 0.575,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "0",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_1G13100",
+    "best_hit": "1.I.1.1.2|G0SFH5",
+    "identity": 0.288,
+    "q_coverage": 0.988,
+    "t_coverage": 0.985,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G01560",
+    "best_hit": "8.A.5.1.6|P77735",
+    "identity": 0.305,
+    "q_coverage": 0.859,
+    "t_coverage": 0.867,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "aldo_keto_reductase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_2G17870",
+    "best_hit": "1.A.115.1.2|RZD32576",
+    "identity": 0.276,
+    "q_coverage": 0.73,
+    "t_coverage": 0.716,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_2G17890",
+    "best_hit": "9.A.26.1.2|Q08417",
+    "identity": 0.324,
+    "q_coverage": 0.877,
+    "t_coverage": 0.777,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00190",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.286,
+    "q_coverage": 0.71,
+    "t_coverage": 0.555,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "3",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G02750",
+    "best_hit": "3.D.4.8.1|P00427",
+    "identity": 0.627,
+    "q_coverage": 0.696,
+    "t_coverage": 0.743,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "housekeeping_likely"
+   },
+   {
+    "locus_tag": "AFUA_1G10130",
+    "best_hit": "8.A.151.1.1|O43865",
+    "identity": 0.509,
+    "q_coverage": 0.978,
+    "t_coverage": 0.792,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G17700",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.271,
+    "q_coverage": 0.984,
+    "t_coverage": 0.984,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G03520",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.34,
+    "q_coverage": 0.917,
+    "t_coverage": 0.984,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G02500",
+    "best_hit": "1.I.1.1.3|P06493",
+    "identity": 0.25,
+    "q_coverage": 0.75,
+    "t_coverage": 0.96,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G09550",
+    "best_hit": "9.A.26.1.3|P40100",
+    "identity": 0.403,
+    "q_coverage": 0.796,
+    "t_coverage": 0.706,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_5G15070",
+    "best_hit": "8.A.147.1.3|P30041",
+    "identity": 0.414,
+    "q_coverage": 0.834,
+    "t_coverage": 0.795,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G01430",
+    "best_hit": "9.A.24.1.1|Q6ICF9",
+    "identity": 0.361,
+    "q_coverage": 0.872,
+    "t_coverage": 0.899,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "5",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G03310",
+    "best_hit": "9.A.26.1.1|P53047",
+    "identity": 0.373,
+    "q_coverage": 0.888,
+    "t_coverage": 0.858,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G13650",
+    "best_hit": "5.B.2.3.3|EQK99033.1",
+    "identity": 0.313,
+    "q_coverage": 0.838,
+    "t_coverage": 0.674,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "5",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_7G01230",
+    "best_hit": "3.A.30.1.1|P40564",
+    "identity": 0.39,
+    "q_coverage": 0.95,
+    "t_coverage": 0.993,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G14640",
+    "best_hit": "9.A.9.1.1|P40988",
+    "identity": 0.33,
+    "q_coverage": 0.878,
+    "t_coverage": 0.966,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "8",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G01550",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.276,
+    "q_coverage": 0.976,
+    "t_coverage": 0.956,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G12820",
+    "best_hit": "9.B.391.1.1|P28627",
+    "identity": 0.361,
+    "q_coverage": 0.81,
+    "t_coverage": 0.874,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "1",
+    "protein_class": "peptidase",
+    "role": "other_enzymatic"
+   },
+   {
+    "locus_tag": "AFUA_3G15190",
+    "best_hit": "3.D.1.9.2|P07658",
+    "identity": 0.305,
+    "q_coverage": 0.734,
+    "t_coverage": 0.912,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G13220",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.24,
+    "q_coverage": 0.78,
+    "t_coverage": 0.516,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_1G17140",
+    "best_hit": "8.A.5.1.3|P63144",
+    "identity": 0.467,
+    "q_coverage": 0.96,
+    "t_coverage": 0.693,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "aldo_keto_reductase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G08510",
+    "best_hit": "9.B.464.1.2|A1CF25",
+    "identity": 0.333,
+    "q_coverage": 0.54,
+    "t_coverage": 0.498,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "carbohydrate_active_enzyme",
+    "role": "other_enzymatic"
+   },
+   {
+    "locus_tag": "AFUA_5G04050",
+    "best_hit": "9.A.36.1.2|P47140",
+    "identity": 0.374,
+    "q_coverage": 0.575,
+    "t_coverage": 0.786,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G17490",
+    "best_hit": "9.B.470.1.3|I3LIW4",
+    "identity": 0.288,
+    "q_coverage": 0.411,
+    "t_coverage": 0.438,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "1",
+    "protein_class": "fad_monooxygenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_2G17560",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.327,
+    "q_coverage": 0.897,
+    "t_coverage": 0.936,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G10270",
+    "best_hit": "8.A.172.2.1|WP_077485219.1",
+    "identity": 0.422,
+    "q_coverage": 0.577,
+    "t_coverage": 0.748,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G01270",
+    "best_hit": "5.B.1.5.4|G2X8Y4",
+    "identity": 0.398,
+    "q_coverage": 0.531,
+    "t_coverage": 0.497,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "3",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_3G13810",
+    "best_hit": "9.B.313.1.7|Q9Y786",
+    "identity": 0.284,
+    "q_coverage": 0.71,
+    "t_coverage": 0.409,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G14780",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.275,
+    "q_coverage": 0.688,
+    "t_coverage": 0.547,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "2",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_4G11260",
+    "best_hit": "8.A.5.1.6|P77735",
+    "identity": 0.424,
+    "q_coverage": 0.96,
+    "t_coverage": 0.978,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "aldo_keto_reductase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G08590",
+    "best_hit": "1.C.24.1.17|P38679",
+    "identity": 0.322,
+    "q_coverage": 0.458,
+    "t_coverage": 0.557,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_5G02760",
+    "best_hit": "8.A.221.1.7|KAH8773178.1",
+    "identity": 0.68,
+    "q_coverage": 0.997,
+    "t_coverage": 0.989,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "housekeeping_likely"
+   },
+   {
+    "locus_tag": "AFUA_1G17190",
+    "best_hit": "4.C.1.1.4|P69451",
+    "identity": 0.296,
+    "q_coverage": 0.825,
+    "t_coverage": 0.859,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "adenylate_forming_enzyme",
+    "role": "other_enzymatic"
+   },
+   {
+    "locus_tag": "AFUA_3G14760",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.254,
+    "q_coverage": 0.657,
+    "t_coverage": 0.465,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "2",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G12920",
+    "best_hit": "4.C.1.1.19|G4N137",
+    "identity": 0.247,
+    "q_coverage": 0.431,
+    "t_coverage": 0.578,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "nonribosomal_peptide_synthetase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_7G01180",
+    "best_hit": "8.A.117.1.3|Q8N0W4",
+    "identity": 0.282,
+    "q_coverage": 0.831,
+    "t_coverage": 0.634,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "1",
+    "protein_class": "alpha_beta_hydrolase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G03450",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.265,
+    "q_coverage": 0.828,
+    "t_coverage": 0.564,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G13830",
+    "best_hit": "1.A.115.1.5|WP_062382148.1",
+    "identity": 0.295,
+    "q_coverage": 0.935,
+    "t_coverage": 0.98,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G04060",
+    "best_hit": "3.A.16.1.2|C8ZEM9",
+    "identity": 0.614,
+    "q_coverage": 1.0,
+    "t_coverage": 1.0,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G01400",
+    "best_hit": "1.A.115.1.2|RZD32576",
+    "identity": 0.326,
+    "q_coverage": 0.676,
+    "t_coverage": 0.713,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_5G10250",
+    "best_hit": "9.B.230.1.2|G3XN47",
+    "identity": 0.571,
+    "q_coverage": 0.767,
+    "t_coverage": 0.967,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "2",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_1G13140",
+    "best_hit": "8.A.92.1.5|P29992",
+    "identity": 0.509,
+    "q_coverage": 0.986,
+    "t_coverage": 0.969,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_7G00250",
+    "best_hit": "8.A.173.1.2|Q9H4B7",
+    "identity": 0.691,
+    "q_coverage": 0.998,
+    "t_coverage": 0.991,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G02400",
+    "best_hit": "5.B.14.1.1|Q8Y433",
+    "identity": 0.25,
+    "q_coverage": 0.655,
+    "t_coverage": 0.73,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyprenyl_diphosphate_synthase",
+    "role": "precursor_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_3G14610",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.277,
+    "q_coverage": 0.842,
+    "t_coverage": 0.578,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_4G14810",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.261,
+    "q_coverage": 0.785,
+    "t_coverage": 0.547,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_1G13160",
+    "best_hit": "5.B.14.1.1|Q8Y433",
+    "identity": 0.237,
+    "q_coverage": 0.599,
+    "t_coverage": 0.721,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyprenyl_diphosphate_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_1G13180",
+    "best_hit": "1.B.33.3.12|G2QAT9",
+    "identity": 0.388,
+    "q_coverage": 0.902,
+    "t_coverage": 0.919,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G12170",
+    "best_hit": "8.A.11.1.2|P62942",
+    "identity": 0.59,
+    "q_coverage": 0.938,
+    "t_coverage": 0.972,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G09590",
+    "best_hit": "9.B.87.5.7|CAF3382096.1",
+    "identity": 0.242,
+    "q_coverage": 0.804,
+    "t_coverage": 0.582,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "medium_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G08620",
+    "best_hit": "9.A.48.1.1|Q99JX3",
+    "identity": 0.337,
+    "q_coverage": 0.697,
+    "t_coverage": 0.525,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G15170",
+    "best_hit": "8.A.176.1.1|NP_001019389.1",
+    "identity": 0.329,
+    "q_coverage": 0.705,
+    "t_coverage": 0.401,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G02585",
+    "best_hit": "9.B.36.14.2|KAB8204040.1",
+    "identity": 0.406,
+    "q_coverage": 0.802,
+    "t_coverage": 0.835,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "6",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_1G17270",
+    "best_hit": "5.B.1.5.4|G2X8Y4",
+    "identity": 0.285,
+    "q_coverage": 0.642,
+    "t_coverage": 0.759,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "7",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport"
+   },
+   {
+    "locus_tag": "AFUA_8G00500",
+    "best_hit": "4.C.1.1.7|Q42524",
+    "identity": 0.212,
+    "q_coverage": 0.816,
+    "t_coverage": 0.897,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "adenylate_forming_enzyme",
+    "role": "other_enzymatic"
+   },
+   {
+    "locus_tag": "AFUA_3G13580",
+    "best_hit": "1.I.1.1.3|P20592",
+    "identity": 0.254,
+    "q_coverage": 0.701,
+    "t_coverage": 0.636,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G00320",
+    "best_hit": "9.B.238.3.7|Q9C5U0",
+    "identity": 0.217,
+    "q_coverage": 0.566,
+    "t_coverage": 0.598,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00590",
+    "best_hit": "9.A.76.1.12|RLT34927.1",
+    "identity": 0.299,
+    "q_coverage": 0.609,
+    "t_coverage": 0.915,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "6",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G01630",
+    "best_hit": "5.B.14.1.1|Q8Y435",
+    "identity": 0.273,
+    "q_coverage": 0.7,
+    "t_coverage": 0.475,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G01410",
+    "best_hit": "8.A.5.1.6|P77735",
+    "identity": 0.476,
+    "q_coverage": 0.994,
+    "t_coverage": 0.994,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "aldo_keto_reductase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_2G01210",
+    "best_hit": "1.I.1.1.3|Q9UMR2",
+    "identity": 0.485,
+    "q_coverage": 0.863,
+    "t_coverage": 0.856,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_5G12670",
+    "best_hit": "1.I.1.1.2|G0S4T0",
+    "identity": 0.322,
+    "q_coverage": 0.997,
+    "t_coverage": 0.996,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G03480",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.25,
+    "q_coverage": 0.834,
+    "t_coverage": 0.571,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "1",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_1G00990",
+    "best_hit": "1.A.115.1.2|RZD32576",
+    "identity": 0.284,
+    "q_coverage": 0.67,
+    "t_coverage": 0.613,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": "short_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G09760",
+    "best_hit": "2.A.57.3.3|OXN28687",
+    "identity": 0.307,
+    "q_coverage": 0.935,
+    "t_coverage": 0.568,
+    "votes_for_transport": false,
+    "basis": "excluded_entry",
+    "tm_count": "0",
+    "protein_class": "cytochrome_p450",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_6G06750",
+    "best_hit": "8.A.98.1.10|P62258",
+    "identity": 0.745,
+    "q_coverage": 0.868,
+    "t_coverage": 0.937,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "tcdb_accessory_factor",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G13800",
+    "best_hit": "9.B.313.1.1|OTA03124",
+    "identity": 0.32,
+    "q_coverage": 0.632,
+    "t_coverage": 0.688,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "7",
+    "protein_class": "tcdb_putative_transport_system",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G15050",
+    "best_hit": "3.A.16.1.4|Q9Y4L1",
+    "identity": 0.296,
+    "q_coverage": 0.767,
+    "t_coverage": 0.804,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G13920",
+    "best_hit": "4.C.1.1.7|Q42524",
+    "identity": 0.296,
+    "q_coverage": 0.692,
+    "t_coverage": 0.686,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "adenylate_forming_enzyme",
+    "role": "other_enzymatic"
+   }
+  ],
+  "genes_the_waiver_adds": [
+   {
+    "locus_tag": "AFUA_3G13060",
+    "best_hit": "8.A.217.1.1|Q9NR09",
+    "identity": 0.43,
+    "q_coverage": 0.14,
+    "t_coverage": 0.032,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_7G00160",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.333,
+    "q_coverage": 0.208,
+    "t_coverage": 0.236,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_4G11250",
+    "best_hit": "2.A.53.3.16|ACA34723.1",
+    "identity": 0.643,
+    "q_coverage": 0.78,
+    "t_coverage": 0.383,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G08570",
+    "best_hit": "1.A.126.1.11|CAD7625038.1",
+    "identity": 0.361,
+    "q_coverage": 0.093,
+    "t_coverage": 0.261,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00370",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.313,
+    "q_coverage": 0.184,
+    "t_coverage": 0.268,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_1G17070",
+    "best_hit": "8.A.136.1.8|XP_003287819.1",
+    "identity": 0.377,
+    "q_coverage": 0.24,
+    "t_coverage": 0.105,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G17740",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.309,
+    "q_coverage": 0.146,
+    "t_coverage": 0.234,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_6G06720",
+    "best_hit": "8.A.104.1.3|XP_020500033.1",
+    "identity": 0.345,
+    "q_coverage": 0.347,
+    "t_coverage": 0.252,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_5G02580",
+    "best_hit": "2.A.1.82.2|Q010B9",
+    "identity": 0.431,
+    "q_coverage": 0.478,
+    "t_coverage": 0.187,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G10295",
+    "best_hit": "9.A.34.1.10|EED84750.1",
+    "identity": 0.525,
+    "q_coverage": 0.068,
+    "t_coverage": 0.124,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00680",
+    "best_hit": "4.D.3.1.12|Q9RBJ2",
+    "identity": 0.304,
+    "q_coverage": 0.498,
+    "t_coverage": 0.2,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "9",
+    "protein_class": "glycosyltransferase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_3G12820",
+    "best_hit": "1.P.1.1.1|P33176",
+    "identity": 0.306,
+    "q_coverage": 0.258,
+    "t_coverage": 0.192,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G13640",
+    "best_hit": "8.A.128.5.2|PUU76581.1",
+    "identity": 0.358,
+    "q_coverage": 0.452,
+    "t_coverage": 0.365,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G08580",
+    "best_hit": "8.A.11.1.2|P62942",
+    "identity": 0.495,
+    "q_coverage": 0.182,
+    "t_coverage": 0.843,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G17260",
+    "best_hit": "8.A.128.3.5|KAF1365453.1",
+    "identity": 0.424,
+    "q_coverage": 0.392,
+    "t_coverage": 0.485,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "1",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G09500",
+    "best_hit": "8.A.192.1.5|WP_224341048.1",
+    "identity": 0.437,
+    "q_coverage": 0.295,
+    "t_coverage": 0.212,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_2G17600",
+    "best_hit": "4.C.1.1.19|G4N137",
+    "identity": 0.315,
+    "q_coverage": 0.176,
+    "t_coverage": 0.231,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_3G14700",
+    "best_hit": "4.C.1.1.19|G4N137",
+    "identity": 0.314,
+    "q_coverage": 0.152,
+    "t_coverage": 0.237,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_1G01010",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.303,
+    "q_coverage": 0.2,
+    "t_coverage": 0.265,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_4G08330",
+    "best_hit": "4.H.1.1.15|WP_121250785",
+    "identity": 0.327,
+    "q_coverage": 0.143,
+    "t_coverage": 0.108,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_1G10220",
+    "best_hit": "1.Q.1.1.1|V5IRI4",
+    "identity": 0.488,
+    "q_coverage": 0.109,
+    "t_coverage": 0.151,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "6",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00440",
+    "best_hit": "9.B.470.1.1|Q99518",
+    "identity": 0.316,
+    "q_coverage": 0.233,
+    "t_coverage": 0.422,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "fad_monooxygenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_4G14740",
+    "best_hit": "1.A.9.1.23|KAE9548426",
+    "identity": 0.55,
+    "q_coverage": 0.669,
+    "t_coverage": 0.32,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G14760",
+    "best_hit": "3.A.1.201.27|Q9HGT5",
+    "identity": 0.323,
+    "q_coverage": 0.516,
+    "t_coverage": 0.068,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G08630",
+    "best_hit": "8.A.156.2.1|P50087",
+    "identity": 0.366,
+    "q_coverage": 0.377,
+    "t_coverage": 0.391,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "2",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G15230",
+    "best_hit": "3.A.9.1.1|Q9MUK5",
+    "identity": 0.314,
+    "q_coverage": 0.289,
+    "t_coverage": 0.29,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_3G13700",
+    "best_hit": "4.C.1.1.13|Q9Y2P5",
+    "identity": 0.303,
+    "q_coverage": 0.11,
+    "t_coverage": 0.141,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "nrps_like",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_6G09660",
+    "best_hit": "4.C.1.1.19|G4N137",
+    "identity": 0.3,
+    "q_coverage": 0.251,
+    "t_coverage": 0.325,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "nonribosomal_peptide_synthetase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_2G17475",
+    "best_hit": "1.A.131.1.7|EGY18472.1",
+    "identity": 0.313,
+    "q_coverage": 0.498,
+    "t_coverage": 0.331,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "9",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G14560",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.304,
+    "q_coverage": 0.217,
+    "t_coverage": 0.243,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_3G13770",
+    "best_hit": "8.A.136.1.13|Q7Z3T8",
+    "identity": 0.512,
+    "q_coverage": 0.064,
+    "t_coverage": 0.027,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "transcription_factor",
+    "role": "regulation"
+   },
+   {
+    "locus_tag": "AFUA_3G02710",
+    "best_hit": "9.B.87.5.7|CAF3382096.1",
+    "identity": 0.306,
+    "q_coverage": 0.359,
+    "t_coverage": 0.267,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": "medium_chain_dehydrogenase",
+    "role": "tailoring"
+   },
+   {
+    "locus_tag": "AFUA_2G01200",
+    "best_hit": "8.A.104.1.4|P05771",
+    "identity": 0.426,
+    "q_coverage": 0.073,
+    "t_coverage": 0.08,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_4G00210",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.314,
+    "q_coverage": 0.217,
+    "t_coverage": 0.244,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "precursor_biosynthesis"
+   },
+   {
+    "locus_tag": "AFUA_5G10140",
+    "best_hit": "2.A.1.3.68|B6Q577",
+    "identity": 0.709,
+    "q_coverage": 0.803,
+    "t_coverage": 0.346,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "6",
+    "protein_class": "mfs_transporter",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G00140",
+    "best_hit": "2.A.1.3.58|O31563",
+    "identity": 0.321,
+    "q_coverage": 0.298,
+    "t_coverage": 0.245,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "11",
+    "protein_class": "mfs_transporter",
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_6G13850",
+    "best_hit": "8.A.87.1.1|O60343",
+    "identity": 0.355,
+    "q_coverage": 0.245,
+    "t_coverage": 0.177,
+    "votes_for_transport": false,
+    "basis": "class_not_transport",
+    "tm_count": "0",
+    "protein_class": null,
+    "role": "unknown_conserved"
+   },
+   {
+    "locus_tag": "AFUA_8G02350",
+    "best_hit": "4.C.1.1.18|KAB2105161.1",
+    "identity": 0.304,
+    "q_coverage": 0.228,
+    "t_coverage": 0.271,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "0",
+    "protein_class": "polyketide_synthase",
+    "role": "scaffold_biosynthesis"
+   }
+  ],
+  "watched": {
+   "AFUA_5G10140": {
+    "locus_tag": "AFUA_5G10140",
+    "best_hit": "2.A.1.3.68|B6Q577",
+    "identity": 0.709,
+    "q_coverage": 0.803,
+    "t_coverage": 0.346,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "6",
+    "protein_class": "mfs_transporter",
+    "role": "unknown_conserved",
+    "reaches_the_floors": false,
+    "reaches_with_the_waiver": true
+   },
+   "AFUA_6G00440": {
+    "locus_tag": "AFUA_6G00440",
+    "best_hit": "2.A.4.5.5|O80632",
+    "identity": 0.388,
+    "q_coverage": 0.547,
+    "t_coverage": 0.728,
+    "votes_for_transport": true,
+    "basis": "solute_subclass",
+    "tm_count": "6",
+    "protein_class": "secondary_transporter",
+    "role": "transport",
+    "reaches_the_floors": true,
+    "reaches_with_the_waiver": true
+   },
+   "AFUA_2G01270": {
+    "locus_tag": "AFUA_2G01270",
+    "best_hit": "5.B.1.5.4|G2X8Y4",
+    "identity": 0.398,
+    "q_coverage": 0.531,
+    "t_coverage": 0.497,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "3",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport",
+    "reaches_the_floors": true,
+    "reaches_with_the_waiver": true
+   },
+   "AFUA_5G10060": {
+    "locus_tag": "AFUA_5G10060",
+    "best_hit": "5.B.1.2.11|P00387",
+    "identity": 0.423,
+    "q_coverage": 0.456,
+    "t_coverage": 0.794,
+    "votes_for_transport": false,
+    "basis": "subclass_not_solute",
+    "tm_count": "2",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport",
+    "reaches_the_floors": true,
+    "reaches_with_the_waiver": true
+   },
+   "AFUA_2G17610": {
+    "locus_tag": "AFUA_2G17610",
+    "best_hit": "2.A.127.1.8|WP_084264158.1",
+    "identity": 0.239,
+    "q_coverage": 0.439,
+    "t_coverage": 0.546,
+    "votes_for_transport": false,
+    "basis": "excluded_family",
+    "tm_count": "5",
+    "protein_class": "tcdb_transport_system",
+    "role": "transport",
+    "reaches_the_floors": true,
+    "reaches_with_the_waiver": true
+   }
+  }
+ }
+}

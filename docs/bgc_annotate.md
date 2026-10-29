@@ -724,7 +724,7 @@ ingested at all since T370).
   protein keeps its class and its level (the evidence of what it looks like is not hidden), the role is what the other evidence gives
   (`unknown_conserved` where nothing else does) and the gene carries the flag **`transport_role_withheld`** (P7; a flag, not a conflict,
   because no evidence contradicts another: the rule asks for a second kind of evidence), whose reason names the half: "no TCDB call covers
-  the protein (no TC family or subfamily of a membrane transport class)" (or "tcdb did not run, so ..."), "the protein has no transmembrane
+  the protein (no TC family or subfamily of a solute-transport subclass (1.A, 1.B, 2.A, 3.A) that is not on the list of families and entries that hold enzymes or machinery)" (or "tcdb did not run, so ..."), "the protein has no transmembrane
   segment", or "no transmembrane source (DeepTMHMM2, Phobius) ran, so its transmembrane segments are not assessed" (DeepTMHMM2 gave the
   protein no full-length topology and nothing else answered). The summary says "The role transport that the class ... would give is withheld:
   ... (P7, decision 61, card T522)." *The user's answer for an unknown topology (2026-10-29, "Keep the role, flagged"):* when no TM source
@@ -740,9 +740,10 @@ ingested at all since T370).
   `AFUA_6G00440` (its best TCDB hit, `2.A.4`, misses T485's coverage floors); no other gene, level, class, conflict or flag changes.
   **T540 (the user's answers of 2026-10-29, policies 1.28.0, vocabulary 1.18.0) widened the first half of that rule:** the role `transport` needs a
   transmembrane segment (as above) **and one of three votes**, which are data (`transport_role.votes` of P7 in `annotation_policies.yaml`: a
-  curated family is one more entry, no code): (1) **a TCDB call** (a TC family or subfamily row of a membrane transport class, as T522 had it); (2) **a
-  ConTP call** (`contp`, §30: a `transporter_contp` row of status `called`, whose nearest TC prototype is within the distance cut-off and of TCDB
-  class 1 to 5; classes 8 and 9 cast no vote); (3) **a Pfam transporter family** (a Pfam match of InterProScan's run that is one of the listed
+  curated family is one more entry, no code): (1) **a TCDB call** (a TC family or subfamily row of a membrane transport class, as T522 had it; since T539 one that casts a transport vote, below); (2) **a
+  ConTP call** (`contp`, §30: a `transporter_contp` row of status `called`, whose nearest TC prototype is within the distance cut-off **and counts as
+  transport through the same data as a TCDB row (T539, the user's decision of 2026-10-29: a prototype of the solute subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list; a
+  prototype of 4.C, 1.I, 3.D, class 5, 8 or 9 casts no vote; T540 had counted TCDB classes 1 to 5 whole)**); (3) **a Pfam transporter family** (a Pfam match of InterProScan's run that is one of the listed
   accessions: PF07690 MFS_1, PF00083 Sugar_tr, PF00664 ABC_membrane, PF01061 ABC2_membrane, PF12698, PF13520 and PF00324 amino acid permeases, PF02535
   Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: proposed`, the
   principal investigator reviews the list; every accession is a family the class map's transport classes already name, a test keeps the two inside
@@ -762,6 +763,21 @@ ingested at all since T370).
   `AFUA_5G10140` 2.A.1.3 at 0.23, `AFUA_6G00440` 2.A.4.5 at 0.21, `AFUA_8G00140` 2.A.1.2 at 0.31); `AFUA_3G02610`, `AFUA_4G00260` and `AFUA_7G00220` are
   beyond the cut-off and keep the role through the Pfam vote alone; no other gene, level, class, conflict or flag changes, and `transport_role_withheld`
   falls from 8 to 0. Each gene was compared field by field: only `role` of those eight changes (and the summaries' lists of the annotators that ran).
+  **T539 (the user's decision of 2026-10-29, options A and B, policies 1.29.0, class map 1.6.0) decides which TCDB rows are a "TCDB call" at all (§21 item 12).** A
+  `transporter_tc` row counts as a transport vote (**`tcdb_transport_vote`**) only when its TC number is in the solute-transport subclasses **1.A, 1.B, 2.A or 3.A**
+  and not on a list of families and TCDB entries that hold enzymes or protein and RNA machinery (`resources/tcdb/transport_calls.yaml`, `curation_status: proposed`:
+  the principal investigator reviews it; `bgc_annotate/tcdb_transport.py`, `TransportRules.verdict`). Reconciliation writes the vote, its basis (`solute_subclass`,
+  `putative_class`, `excluded_entry`, `excluded_family`, `subclass_not_solute`, `class_not_transport`) and, for a row that does not vote, the reason on its own view of
+  each row, once per protein; the evidence rows are unchanged. Everything that said "a TC row of a membrane transport class" reads that vote: the class map's
+  `tcdb_transport_system` (and `mfs_transporter`, `abc_transporter`, `p_type_atpase`, which also take their subclass from a voting row only), the mismatch above, T485's
+  caps and the TCDB vote of `transport_role.votes` (so "ConTP and TCDB together" with the topology unknown needs a TCDB *vote* too), and the BGC summary's `tc_families`. A `called` ConTP row is judged by the same data through its nearest TC prototype
+  (`prototype_verdict`; the user's agreement of 2026-10-29), and its vote is the qualifier `tcdb_transport_vote` of the row: one data source for both votes. A row
+  that does not vote (a class 4 or 5, 1.C toxin, 1.I nuclear pore, 3.D respiratory-complex or listed row, and TCDB class 9 while the data lists no putative class) stays
+  evidence at its level and names no transport class, casts no vote, is no P7 mismatch and no cap, and the summary says "TC family 5.B.1 gives no transport class or vote:
+  TCDB subclass 5.B names no solute transport system (only 1.A, 1.B, 2.A, 3.A do) (P7, card T539); the row stays evidence." A TC family row that only the tcdb
+  annotator's identity waiver of its coverage floors gave (`family_floors_waived`) and whose hit casts no vote is no evidence at all here. `membrane_tc_classes`
+  stays the list of TCDB classes the data judges; T485's `tcdb_putative_transport_system` matches nothing while the data lists no putative class
+  (`putative_classes: []`). *Measured* (Af293 as in item 12: `transport` 102 -> 94 genes, P7 conflicts 66 -> 14.)
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -1095,7 +1111,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `kofamscan` | T492 | KEGG orthologs under KO-specific adaptive thresholds with KofamScan 1.3.0 and the KOfam profile HMMs of release 2026-09-01 (28,000 profiles) on the BGC proteins: a `kegg_ko` row (E3) for each KO whose hit reaches the KO's own score threshold, and a `kegg_ko_candidate` row (E4, informs no level) for every other hit, the support the KO corroboration of T493 reads (decision 58, §27; setup tool `kofamscan`; the KOfam files are KEGG data, §9) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
-| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-10-22 (TCDB has no numbered release; T428 renewed the substrate table of the 2026-10-21 pins) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
+| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-10-22 (TCDB has no numbered release; T428 renewed the substrate table of the 2026-10-21 pins) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538; or, at identity >= 0.30, whatever its coverages: T539's waiver), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
@@ -3752,8 +3768,10 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    `feature_label` the family and its name) at identity >= 0.20 with query coverage >= 0.40 and target coverage >= 0.40 (the three floors
    `tcdb_family_min_identity`, `tcdb_family_min_q_coverage` and `tcdb_family_min_t_coverage`, **calibrated by T538 on held-out fungal proteins,
    item 11**: they were 0.25, 0.60 and, since T485, decision 58, comparison row B13, 0.40 for a hit to a piece of a long TCDB entry, the
-   last the user's answer of 2026-10-29, decision 61, option A, kept as provisional until a calibration; `ROWS_VERSION` 2, and the floors
-   are in the cache key, so a cached tree searches TCDB again after a change: seconds); the **subfamily**
+   last the user's answer of 2026-10-29, decision 61, option A, kept as provisional until a calibration), **or, at an identity of at least
+   0.30, whatever its coverages** (T539, the user's decision of 2026-10-29: `tcdb_family_coverage_waiver_min_identity`, item 12; the row says
+   `family_floors_waived: true` and its level rule says so; the subfamily and the substrates keep their own coverages); `ROWS_VERSION` 3, and the floors
+   and the waiver are in the cache key, so a cached tree searches TCDB again after a change: seconds); the **subfamily**
    (`transporter_tc`, `feature_id` `2.A.1.2`, labelled "2.A.1.2, a subfamily of 2.A.1 <name>") at identity >= 0.40 with
    query and target coverage >= 0.70, both level hint **E3** (§5: a TCDB family or subfamily without a verified site; E2
    is reconciliation's, with T277 `competent`); and the **substrates** of the hit's system, one `transporter_substrate` row
@@ -3848,7 +3866,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     board decision 58, comparison rows B13, B15, B16, B17; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0). (1) The family
     needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject; kept by the user as provisional until T282
     calibrates it, board decision 61, card T523) beside identity
-    0.25 and query coverage 0.60 (item 4; card T538, item 11, then calibrated the three floors: 0.20, 0.40 and 0.40); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
+    0.25 and query coverage 0.60 (item 4; card T538, item 11, then calibrated the three floors: 0.20, 0.40 and 0.40; T539, item 12, then took TCDB class 9 out of the transport vote: the package's data lists no putative class, so `tcdb_putative_transport_system` matches nothing until `putative_classes: ["9"]` restores it); `ROWS_VERSION` was 2 (3 since T539), so the cache key moves and a cached tree runs the TCDB search
     again (seconds: DIAMOND against 24,279 proteins; no other annotator is touched). (2) and (3) are reconciliation's, §6.2 P7 and
     §23: the family rows of a membrane class count at most E4 where no TM source ran (flag `tm_unchecked`) and the family rows of
     class 9 always (`tcdb_putative_transport_system`); a TC subfamily is not capped. The `transporter_tc` rows are unchanged by the two caps.
@@ -3922,7 +3940,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     helix 133 -> 199. The TC family a called TCDB-listed protein gets is right for 99.0 % (414 of 418; an upper bound, TCDB classifies its
     entries by their similarity to one another). **The cost is real and is stated**: 18.7 % of the false calls are TCDB's `2.A.57`
     (its ENT entries include a P450 fusion), 14.8 % the nuclear pore `1.I.1`, 10.7 % the Ayr1 reductase `1.A.115`, then `4.C.1`, `5.B.14`,
-    `4.D.1`, `2.A.108`, `3.A.16`: families that hold enzymes or components of machinery, which no floor removes (card T539) and which the class
+    `4.D.1`, `2.A.108`, `3.A.16`: families that hold enzymes or components of machinery, which no floor removes (card T539 took them out of the transport vote: item 12) and which the class
     map's domain classes mostly keep from becoming a transport role (item 10). **What the data do not settle**: the target-coverage floor
     (0, 0.4 and 0.5 win in 36 %, 32 % and 24 % of the resamples; the exact point in 25 %, identity 0.20 in 87 %, query coverage 0.40 in
     74 %); the rule's choice for other recall targets is in the record's `frontier` (0.95: 0.20/0.40/0.60; 0.97: 0.25/0.40/0.50; 0.98:
@@ -3944,13 +3962,91 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     exporter `AFUA_3G01440` (`2.A.79`, 10 helices; real), the Mpv17/PMP22 protein `AFUA_1G10340` (`1.A.126`; unclear), and three that are no solute
     transporters, two TCDB class 5 "transmembrane electron carriers" (`AFUA_2G01270`, an NADPH oxidase / ferric reductase, and
     `AFUA_5G10060`, a cytochrome b5 reductase, both `5.B.1`) and a sulfatase (`AFUA_2G17610`, `2.A.127`): the class map counts TCDB classes
-    1 to 5 as transport, and class 5 and the enzyme-holding families are card T539's. A floor of 0.60 on the target coverage would lose
+    1 to 5 as transport, and class 5 and the enzyme-holding families were card T539's (item 12: the three lose the role). A floor of 0.60 on the target coverage would lose
     `AFUA_3G03430` (ABC, 12 helices), `AFUA_6G06730`, `AFUA_8G02460` and `AFUA_8G06410` (MFS, 12 helices) and 0.50 `AFUA_6G06730`.
     **Not verified**: DeepTMHMM2 and the domain classes stand in the gold set for Swiss-Prot's `FT TRANSMEM` and the class map's
     precedence (the pooled precision is a lower bound of the pipeline's); the gene-level effect is that of one genome; no web render
     (a threshold of the rows). Re-run: `python tests/benchmark/tcdb_floor_calibration.py --swissprot uniprot_sprot_fungi.dat.gz --go-obo
     go-basic.obo --work <dir> --af293-tree <results tree> --write-record` with `FUNSUITE_MIBIG_BLAST_ENV` and `FUNSUITE_TCDB_DIR` set; after
     a TCDB snapshot change or another rule the record and `TOOL_DEFAULTS` are changed together (the test fails until they agree).
+
+12. **Which TCDB calls count as transport, and the identity waiver of the coverage floors** (card T539, the user's decision of 2026-10-29, options A and B
+    together; `bgc_annotate/tcdb_transport.py`, `resources/tcdb/transport_calls.yaml` (the data, `curation_status: proposed`),
+    `resources/tcdb/transport_call_calibration.json` (the record), `tests/benchmark/tcdb_transport_calls.py`, `tests/test_tcdb_transport_calls.py`; policies 1.29.0,
+    class map 1.6.0, no vocabulary change; the rows' rules are those of `ROWS_VERSION` 3). **Why.** T538's floors left two kinds of error that no floor separates
+    (item 11): TCDB families and entries that hold enzymes or machinery (540 of the 5,290 gold negatives get a TC family of a transport class, 199 of the 689 with a
+    helix), and a real transporter lost to a coverage floor at a high identity (`AFUA_5G10140`: 70.9 % identical over 80.3 % of the protein, 34.6 % of the long TCDB
+    entry `2.A.1.3.68`). **A. What counts as transport.** A TCDB row **casts a transport vote** only when its TC number is in the solute-transport subclasses **1.A, 1.B,
+    2.A or 3.A** and not on the list. Out by subclass (the user's words): 1.C pore-forming toxins, 1.I the nuclear pore, 3.D the respiratory complexes, class 4
+    group translocators and class 5 transmembrane electron carriers; and, since the user's rule says "only", every other subclass, **TCDB class 9 included**
+    (T485 made it the putative class `tcdb_putative_transport_system`; the measurement below puts its calls at 2 true to 57 false with a helix, so the package's data lists no
+    putative class: `putative_classes: []`, and `["9"]` restores T485 exactly) and class 8 (accessory factors, which never voted). **The list** (the families and
+    TCDB entries, the protein DIAMOND's best hit names, `ref_id` `<TC number>|<accession>`, of the solute subclasses that hold enzymes or machinery; each with
+    its `reason` and `measured` block in the data, `curation_status: proposed`: the principal investigator reviews it) has three bases and a stated rule for each
+    (`tcdb_transport.py`): (1) **`machinery_name`**: the 20 families whose TCDB name says they move, insert or sort proteins or RNA, or build the complexes that do
+    (T538's machinery stratum: Sec, Tim/Tom, the peroxisomal importer, ESCRT-III, TREX, the ER insertion and retrotranslocation complexes, the i-AAA protease, `1.A.101` Pex11
+    ...), solutes they are not; (2) **`enzyme_named_entries`**: the families at least half of whose TCDB entries have a name that ends an enzyme name (`-ase`,
+    `synthase`) and no word of transport and at most 10 % of which say transport (5 or more entries; TCDB's own tables, independent of the gold set), 5 families:
+    `1.A.115` the Ayr1 reductase family (3 of its 5 entries are SDR oxidoreductases), `2.A.127` the "Enterobacterial Cardiolipin Transporter" family (10 of 17 entries
+    are PAP2 phosphatases and LTA synthases: the sulfatase `AFUA_2G17610`'s family), `2.A.50` the MBOAT acyltransferases, `1.A.54` presenilin (signal peptide
+    peptidases) and `1.B.84` OMPLA (a phospholipase); (3) **`false_calls`**: a unit (an entry or a family) with at least **5** held-out gold proteins called through it that are
+    gold negatives and at least **three in four** of the proteins it calls are, a family only when its false calls come from two or more of its TCDB systems (the family
+    itself holds the enzymes), else its entries alone, so a family of real transporters keeps its other entries: `2.A.57.3.3|OXN28687` (an *A. fumigatus* protein
+    TCDB lists in the ENT family: 101 of 101 calls are cytochrome P450s, 88 with a helix; its family's real transporters, `2.A.57.5.3` BTN1 and the others, keep the
+    vote), `2.A.108.1.7|Q1P9T1` (the Fet3 multicopper oxidase of an iron-uptake system: 7 of 8 calls are laccases) and `3.A.23.6.1|B3ET62` (a glyceraldehyde-3-phosphate
+    dehydrogenase TCDB lists in a type VI secretion system: 6 of 6). **Measured on T538's gold set and hold-out** (5,912 reviewed fungal proteins, the pinned
+    Swiss-Prot Fungi 2026_03; floors 0.20, 0.40, 0.40; the record keeps every number; intervals are cluster-bootstrap 95 %, 2,000 resamples; end to end = a TC call
+    AND a transmembrane helix): T538's call (any class the class map counted as transport) -> subclasses only -> subclasses with the list: false calls with a helix 199 ->
+    110 -> **8**; end-to-end precision 0.727 [0.662, 0.782] -> 0.826 [0.763, 0.879] -> **0.985 [0.969, 0.997]** (+0.259 [+0.204, +0.321] against T538);
+    end-to-end sensitivity 0.943 [0.918, 0.962] -> 0.929 -> **0.925 [0.897, 0.948]** (-0.018 [-0.030, -0.008]: of the 10 gold transporters with a helix it gives up, 2 hit class 9, 6 other non-solute subclasses and 2 the list); the TCDB-listed transporters of the target clade keep their
+    call (34 of 35 before and after). **What the decision costs, stated**: T538's recall of the known Pezizomycotina transporters (543, 484 curated by similarity)
+    falls from 0.993 to **0.866**, because 46 of them are subunits of the respiratory complexes (3.D: cytochrome b, cytochrome c oxidase, NADH-ubiquinone
+    oxidoreductase), 13 are autophagy and ER-mitochondria tether proteins (9.A), 9 are protein-import translocase subunits (the machinery families) and 1 is a fatty-acid
+    group translocase (4.C): proteins the user's decision says are no solute transport system, which T538's keyword-and-GO definition of "transporter" had counted.
+    **The list generalises** (a 5-fold cross-validation over the protein clusters: the list derived without a fold and applied to it): end-to-end false calls 96 -> 8
+    and precision 0.844 -> 0.985 out of fold, sensitivity 0.927 -> 0.922, the same as in sample; a looser threshold (3 false calls) lists 6 units, cuts the in-sample false
+    calls from 8 to 4 and cuts none out of fold (8), a stricter one (8 false calls, 1 unit) leaves them where they are (8): the threshold is not what the
+    result rests on. **B. The identity waiver.** `tcdb_family_coverage_waiver_min_identity` (**0.30**, `tcdb_family_coverage_waiver` true; `TOOL_DEFAULTS["bgc_annotate"]`):
+    a best hit at an identity of at least X gets its TC family whatever its query and target coverage (the identity floor 0.20 is never waived; the subfamily and substrate
+    levels keep their own coverages, so a waived hit reaches only the family), and the row says `family_floors_waived: true` and its level rule says so
+    (`ROWS_VERSION` 3; the two numbers are in the cache key, so a cached tree searches TCDB again: seconds). **The rule for X** (`tcdb_transport.choose_waiver`, T538's
+    spirit): among the identities of a grid 0.20, 0.25 ... 0.80 whose end-to-end precision, over the gold set with A's list applied, is within 0.005 of the precision
+    without the waiver, the one that calls the most transporters ("do not miss one"), then the highest; no waiver when none calls more. **Result: 0.30.** End-to-end true
+    calls 520 -> 533 (+13: sensitivity +2.3 points [+1.1, +3.7]) for 8 -> 10 false calls (precision 0.985 -> 0.982, -0.3 points [-0.9, +0.04]); 0.25 and 0.20 gain 6
+    more and cost more precision than the tie allows (-0.6 and -0.8 points), 0.35 gains 8 for -0.15 points, 0.40 gains 4; **the data determine X within 0.25 to 0.35**
+    (the rule picks 0.25, 0.30 and 0.35 in 39 %, 37 % and 20 % of the bootstrap resamples) and the gain is small whichever is chosen. The rule
+    chooses 0.30 under the two other hold-outs too (own accessions only, >= 80 %). Both floors are waived because the transporters gained fail both (`P0CD90`, an aquaporin, at
+    89.8 % identity over 33 % of itself and 21 % of its entry, `P50537` at 94.1 % over 39 % and 8 %): waiving one floor only gains +5 (target coverage) or +3 (query coverage)
+    against +13. The waiver mints a TC
+    family row for any hit at that identity, so **reconciliation ignores a waived row whose hit casts no transport vote** (a toxin, a group translocator, a listed
+    entry: on Af293 the waiver at 0.30 adds a family row to 38 genes and only 8 of them are transport calls), and the summary says so; a waived row that votes is the evidence
+    it is (E3). **Where each part lives.** Reconciliation asks the data once per protein (`TransportRules.verdict`, written on its own view of each `transporter_tc` row as
+    `tcdb_transport_vote`, `tcdb_transport_basis`, `tcdb_transport_reason`; the evidence rows are unchanged, so a change of the list needs no search and moves
+    `reconciliation_version`), and everything reads that one vote: the class map's `tcdb_transport_system`, `mfs_transporter`, `abc_transporter` and `p_type_atpase`
+    (and their `subclass`), P7's mismatch check, caps and the TCDB vote of `transport_role.votes`, which T540's "ConTP and TCDB together with the topology unknown" rule uses
+    too, ConTP's own vote (a called row is judged by its nearest TC prototype through the same data, `prototype_verdict`: the user's agreement of 2026-10-29) and the BGC summary's TC families. A row that casts no vote stays evidence (it keeps its level) and gives no transport class, no vote, no P7 mismatch and no cap; the
+    summary says "TC family 5.B.1 gives no transport class or vote: TCDB subclass 5.B (Transmembrane Electron Carriers) names no solute transport system (only 1.A, 1.B,
+    2.A, 3.A do) (P7, card T539)". **Af293** (`GCF_000002655.1`, 1,066 genes, 53 BGCs; the cached tree of T540 and T437 re-run against current main `64d8d4a3` (policies 1.28.0) with only the
+    reference homology (main's cache key moved), p450 and tcdb searched again, no other annotator touched; base main, branch this card): `transport` genes **102 -> 94** (nine lose it,
+    one gains it; `unknown_conserved` 509 -> 517), **P7 conflicts 66 -> 14**, genes with a TC family row 193 -> 231 (the waiver's 38 genes, of which 8 are transport calls and
+    30 are ignored by reconciliation), 77 genes change something. *The three false roles T538 found lose it*: `AFUA_2G01270` and `AFUA_5G10060` (5.B.1, electron carriers:
+    the class `tcdb_transport_system` and the subclass go, the E3 row stays) and `AFUA_2G17610` (the sulfatase, 2.A.127: the list). Six more lose it: `AFUA_1G17270` (5.B.1, the
+    ferric reductase component B), `AFUA_3G13650` (5.B.2), `AFUA_5G14940` (5.B.1) and the three class 9 genes that reached a TC subfamily and kept the role under T485,
+    `AFUA_3G02585` (9.B.36.14), `AFUA_5G10250` (9.B.230.1) and `AFUA_6G09550` (9.A.26.1), whose class `tcdb_putative_transport_system` goes with class 9 (the other ten genes of
+    that class lose only the class name; they had no role). *One gains it*: `AFUA_2G17475` (9 helices; 31.3 % identical over 49.8 % of itself and 33.1 % of a `1.A.131`
+    "putative TRP-like channel" entry: it rests on the waiver, and is not verified as a transporter). *The MFS transporters the waiver was for keep the role*:
+    `AFUA_5G10140` (70.9 % over 80.3 % of itself and 34.6 % of `2.A.1.3.68`) and `AFUA_8G00140` (32.1 %, 11 helices) have `transport` on main already, through T540's Pfam and
+    ConTP votes; the waiver gives each its own TCDB family row (`2.A.1`, so the subclass `2.A.1` and a TCDB call). Two genes go from E3 to E1 (`AFUA_1G17270`, `AFUA_8G00590`: their
+    characterized reference was class-inconsistent with the wrong transport class, P1 and P17 conflicts, and is E1 again; `e1_without_integrity_check` +3). The waiver's voting rows on
+    five soluble proteins (`AFUA_4G11250`, `AFUA_4G14740`, `AFUA_4G14760`, `AFUA_5G02580`, `AFUA_6G08570`) are new P7 conflicts (a transport family on a protein with no helix) and change no
+    role or level. *ConTP and the subclass restriction* (the user agreed on 2026-10-29: a ConTP call votes through the same data, by its nearest TC prototype, `TransportRules.prototype_verdict`): ConTP called
+    154 Af293 proteins; 20 have a nearest prototype of TCDB class 1 to 5 in a non-solute subclass (4.C x7, 1.I x3, 3.D x2, 4.D x2, 4.F x2, 5.B, 1.C, 1.F, 1.Q: adenylate-forming enzymes,
+    glycosyltransferases, UbiA prenyltransferases, nuclear pore proteins) and now cast no vote; none of them had the role `transport` or a transport flag (ConTP creates no role; the one gene whose
+    summary names ConTP as a vote, `AFUA_3G15300`, is a 2.A.1.2 prototype), and re-running reconciliation alone on the same rows changes no Af293 gene.  **Not verified**: the target clade's labels are keyword- and GO-based (a stratum), Swiss-Prot's `FT TRANSMEM` and
+    DeepTMHMM2 stand for each other, the list is measured on the same negatives it is derived from (the cross-validation above is the out-of-sample number), and the gene-level
+    effect is one genome; no web render (nothing in the web changed). Re-run: `python tests/benchmark/tcdb_transport_calls.py --swissprot uniprot_sprot_fungi.dat.gz --go-obo go-basic.obo
+    --work <dir> --af293-tree <results tree> --write-record` with `FUNSUITE_MIBIG_BLAST_ENV` and `FUNSUITE_TCDB_DIR` set (it needs T538's record, the same gold set); after a TCDB snapshot
+    change the data, the record and `TOOL_DEFAULTS` are changed together (the tests fail until they agree).
 
 ## 22. The P450 annotator (`p450`, T278)
 
@@ -4803,7 +4899,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     and `AFUA_1G17740`, `AFUA_3G01410` (E3), the reason for P16's list: counted as degraded, a DH in which the bacterial profiles find no triad (3 of 3 judged)
     would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`), and the
     list of counted domains is the PI's to review (T571).
-20. **A class for an E1 reference the class map has none for (T534, board decision 56 Q2; policies 1.30.0, class map 1.6.0).** P1 (§6.2) names a class for a gene
+20. **A class for an E1 reference the class map has none for (T534, board decision 56 Q2; policies 1.30.0, class map 1.7.0).** P1 (§6.2) names a class for a gene
     with none from its confirmed E1 Swiss-Prot Fungi reference: by the reference's transferable EC numbers lying in an EC group a class `ec_defines`, then by a
     **signed** row of `resources/refhits/reference_name_to_class.tsv` (`reference_class.py`). `ec_defines` is a key of the class map, five groups (`2.1.1.`,
     `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table has the eight seeds the card names, all `proposed`, so **no class comes from the table until the PI
@@ -5600,8 +5696,9 @@ can only *unlock* a role that a class of the class map or a characterized refere
 3. **The call.** Per protein the TC head's nearest prototype and its distance (the Euclidean distance between the L2-normalised vectors) are
    kept. A protein is **called** when the distance is at most `TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]` (**0.55**, the user's answer
    of 2026-10-29; `funsuite-heuristic:contp-distance-cutoff`; **provisional** until T282 / T538 calibrate it on the gold set) and, for P7's
-   vote, the prototype is of TCDB class 1 to 5 (class 8, accessory factors, and class 9, incompletely characterized systems, cast no vote: the
-   rule T485 applies to TCDB's own rows). 0.55 is the 99th percentile of ConTP's own held-out transporters (500 sampled from the shipped test
+   vote, the prototype counts as transport **through the same data as a TCDB row** (T539, the user's decision of 2026-10-29, `tcdb_transport.TransportRules.prototype_verdict`,
+   `resources/tcdb/transport_calls.yaml`: a prototype of the solute-transport subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list; a prototype of 4.C, 1.I, 3.D,
+   class 5, class 8 (accessory factors) or class 9 casts no vote, and TCDB entries (`ref_id`) do not apply to a prototype). T540 had counted TCDB classes 1 to 5 whole. 0.55 is the 99th percentile of ConTP's own held-out transporters (500 sampled from the shipped test
    split: 0.28 at the 95th, 0.39 at the 97.5th, 0.55 at the 99th; top-1 equals the labelled TC id on 479 of 498): a number from upstream's data,
    not from any genome. On the Af293 cached tree (the probe in `docs/remediation/references/T540_contp_probe/`) 85.4 % of the 89 genes with
    a TCDB call and a segment lie within it and 6.2 % of the 372 enzymes and factors (9.1 % of those with a segment: the membrane enzymes of the
@@ -5649,7 +5746,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    and runs without the annotator, which its report lists `not_requested`. **The launcher has no box for it yet** (a follow-up card, T541: the
    server default is on and a job unticks nothing).
 8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
-   votes**: a TCDB call, a ConTP call (a `called` row of TCDB class 1 to 5) or a Pfam transporter family (data in `annotation_policies.yaml`,
+   votes**: a TCDB call, a ConTP call (a `called` row whose nearest prototype is of a solute-transport subclass not on T539's list) or a Pfam transporter family (data in `annotation_policies.yaml`,
    `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
    role flagged `tm_unchecked`; a protein a TM tool found soluble stays withheld. On the cached Af293 tree (1,066 genes, 53 BGCs; DeepTMHMM2 and
    InterProScan from the earlier run, TCDB, MEROPS, localization and the other annotators from the cache), `funsuite bgc-annotate` with

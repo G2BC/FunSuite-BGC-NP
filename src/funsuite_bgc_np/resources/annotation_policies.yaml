@@ -13,8 +13,14 @@
 
 version: "1.30.0"  # 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
 # "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
-# none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report). 1.28.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
-# ConTP call (transporter_contp: the nearest TC prototype within 0.55, TCDB class 1-5) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
+# none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report);
+# 1.29.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
+# TCDB families and entries that hold enzymes or machinery (resources/tcdb/transport_calls.yaml, curation_status: proposed; tcdb_transport.TransportRules.verdict is the one answer, written by reconciliation on
+# its view of each transporter_tc row as tcdb_transport_vote); the class map's transport classes, P7's mismatch check, caps and transport gate (T522) and the BGC summary's TC families read that vote, not a TC
+# class: a TCDB class 4 or 5, 1.C, 1.I or 3.D family, a listed family or entry and, while the data lists no putative class, TCDB class 9 stay evidence (the row, its level) and give no transport class or
+# vote (the summary says so); and the identity waiver of the tcdb annotator's coverage floors (a row, not a policy).
+# 1.28.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
+# ConTP call (transporter_contp: the nearest TC prototype within 0.55, of a solute-transport subclass not on T539's list) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
 # flagged, for a TC subfamily or for ConTP and TCDB together; a protein a TM source found soluble stays withheld; transporter_contp is in never_informs_level.
 # 1.27.0 (T437, board decisions 56 and 57, audit C03): every reference hit carries the taxon relation of its organism to the genome (R0 own record, R1 same strain, R2 same species, R3 same genus, R4 same family or order, R5 other, or not_assessed; the pinned NCBI taxonomy and the reviewed resources/refhits/taxon_synonyms.tsv; qualifier taxon_relation of the ref_hit row), so P17's REF family and P18's rung N3 read the real relation where they read not_assessed (the most conservative row) before; a hit to the same strain or species is flagged non_independent (it counts: decision 56) and reconciliation reads each gene a second time without such hits (GeneAnnotation.level_independent, BgcAnnotationSummary.level_counts_independent, metadata.reconciliation.donor_independence: "E1: 72 (29 with non-self donors)"); a FunSuite-named CDS cites such a hit as INSDC "similar to AA sequence (same species)"; no role, class or flag changes;
 # 1.26.0 (T438, board decision 56, Q2 D-A1 and D-A2): TRANSFER RELIABILITY IS SEPARATED FROM CATALYTIC INTEGRITY. P16's E1 no longer needs integrity competent or
@@ -289,7 +295,12 @@ policies:
       TCDB call (a transporter_tc family or subfamily row of a membrane transport class, membrane_tc_classes) and a membrane segment
       (tm_count of at least 1 from the TM source that assessed the protein, or a segment of a partial DeepTMHMM2 prediction); with
       either missing the protein keeps its class, the role is not transport, and the gene carries the flag transport_role_withheld
-      with the missing half in its reason (transport_role; its switch reconcile_transport_requires_tcdb_and_tm).
+      with the missing half in its reason (transport_role; its switch reconcile_transport_requires_tcdb_and_tm). T539 (the user's decision
+      of 2026-10-29): "a TCDB row of a membrane transport class" above means a row that casts a transport vote (tcdb_transport_vote, the
+      verdict of tcdb_transport.TransportRules from resources/tcdb/transport_calls.yaml): TCDB subclass 1.A, 1.B, 2.A or 3.A, and not a family or
+      entry of the list (enzymes and machinery TCDB holds); the other TC rows (classes 4 and 5, 1.C toxins, 1.I the nuclear pore, 3.D the
+      respiratory complexes, class 9 while the data lists no putative class, the listed families and entries) are evidence, and give no
+      transport class, no transport vote, no P7 mismatch and no cap, and the summary names each.
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
@@ -328,23 +339,26 @@ policies:
           label: a TCDB call
           annotator: tcdb
           feature_type: transporter_tc
+          # T539 (the user's decision of 2026-10-29): the rows that cast this vote are the ones reconciliation marked tcdb_transport_vote (tcdb_transport.TransportRules,
+          # resources/tcdb/transport_calls.yaml): a TC family or subfamily of the solute-transport subclasses 1.A, 1.B, 2.A and 3.A that is not on the list of families and
+          # entries that hold enzymes or machinery. No TC class is named here: the one answer is the data's.
+          qualifier: {tcdb_transport_vote: true}
           tc_levels: [family, subfamily]
-          tc_classes_from: membrane_tc_classes
           absent: no TCDB call covers the protein
-          absent_detail: no TC family or subfamily of a membrane transport class
+          absent_detail: no TC family or subfamily of a solute-transport subclass (1.A, 1.B, 2.A, 3.A) that is not on the list of families and entries that hold enzymes or machinery
         # ConTP has no non-transporter output: its row exists only for a protein whose nearest TC prototype lies within the annotator's cut-off
-        # (`TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]`, 0.55, a FunSuite rule, provisional: T282 / T538), and a call counts only into TCDB
-        # classes 1 to 5 (channels, secondary carriers, primary active transporters, group translocators, electron carriers): class 8 (accessory
-        # factors) and class 9 (incompletely characterized systems) give no vote, as T485 treats TCDB's own class 9 rows.
+        # (`TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]`, 0.55, a FunSuite rule, provisional: T282 / T538), and a call counts only through its
+        # nearest TC prototype, by the SAME data as a TCDB row (T539, the user's decision of 2026-10-29: tcdb_transport.TransportRules.prototype_verdict,
+        # resources/tcdb/transport_calls.yaml): a prototype of the solute-transport subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list. A
+        # prototype of 4.C, 1.I, 3.D, class 5, 8 or 9 casts no vote (T540 had counted classes 1 to 5 whole). Reconciliation writes tcdb_transport_vote on the row.
         - id: contp
           name: ConTP
           label: a ConTP call
           annotator: contp
           feature_type: transporter_contp
-          qualifier: {status: called}
-          tc_classes: ["1", "2", "3", "4", "5"]
+          qualifier: {status: called, tcdb_transport_vote: true}
           absent: no ConTP call covers the protein
-          absent_detail: its nearest TC prototype is beyond the cut-off or of a class that is no transport system
+          absent_detail: its nearest TC prototype is beyond the cut-off, or is not in a solute-transport subclass (1.A, 1.B, 2.A, 3.A) or is in a family on the list of families that hold enzymes or machinery
         # A Pfam transporter family (InterProScan's Pfam matches, the `domain` rows of `interproscan_ingest`): an independent method and knowledge base
         # (an HMM, not TCDB). `curation_status: proposed`: the principal investigator reviews the list. The accessions are the Pfam families the class map's
         # transport classes name (mfs_transporter, abc_transporter, secondary_transporter, p_type_atpase: a test keeps the list inside theirs) plus PF12698,
@@ -392,6 +406,8 @@ policies:
     # no transmembrane segment (AFUA_6G08620, chromosome 6) was the one of T342's six soluble proteins the class map
     # counted as transport. Class 8, Accessory Factors Involved in Transport, gives no transport role (the class map's
     # tcdb_accessory_factor), so a soluble FKBP of 8.A.11 is no mismatch.
+    # T539: the classes whose rows the transport-call data (resources/tcdb/transport_calls.yaml) judges; a row of one of them casts a transport vote only for a
+    # solute subclass that is not on its list (tcdb_transport_vote), and the P7 checks above read that vote.
     membrane_tc_classes: ["1", "2", "3", "4", "5", "9"]
     abc_nbd_pfam: [PF00005]
     # PF12698 (ABC-2 family transporter protein) is the TMD of the ABC-A transporters of 3.A.1.211 (T347): InterPro's Pfam

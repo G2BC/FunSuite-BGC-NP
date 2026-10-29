@@ -11,7 +11,9 @@ A protein's **best hit** (highest bit score, then lowest E-value, then TCDB id) 
 allow, each level with its own thresholds (``TOOL_DEFAULTS["bgc_annotate"]``, the annotation pack's card A06): the TC **family**
 (``2.A.1``) at identity >= 0.20 with query coverage >= 0.40 and target coverage >= 0.40 (the three floors calibrated by T538 on held-out
 fungal proteins, ``resources/tcdb/floor_calibration.json``; T485 added the subject-coverage floor, so a hit to a piece of a long TCDB
-entry is no family), the **subfamily** (``2.A.1.2``)
+entry is no family), or, at an identity of at least 0.35, whatever its coverages (T539, the user's decision of 2026-10-29: the identity
+waiver of the coverage floors, ``resources/tcdb/transport_call_calibration.json``; a row that rests on it says ``family_floors_waived``),
+the **subfamily** (``2.A.1.2``)
 at identity >= 0.40 with query and target coverage >= 0.70 (two ``transporter_tc`` rows, level hint ``E3``: spec §5 makes
 a TCDB family or subfamily E3 without a verified site), and the system's **substrates** (one ``transporter_substrate``
 row per ChEBI id TCDB gives the system, level hint ``E4``: TCDB's substrates rarely name a fungal metabolite) at identity
@@ -53,8 +55,9 @@ TOOL = "DIAMOND"
 TRANSPORTER_TC = "transporter_tc"
 TRANSPORTER_SUBSTRATE = "transporter_substrate"
 #: The version of the row rules below: in the cache key, so a change annotates every protein again. "2" (T485): a TC family
-#: needs the target (subject) coverage floor ``tcdb_family_min_t_coverage`` as well.
-ROWS_VERSION = "2"
+#: needs the target (subject) coverage floor ``tcdb_family_min_t_coverage`` as well. "3" (T539): a best hit at an identity of at least
+#: ``tcdb_family_coverage_waiver_min_identity`` gets its TC family whatever its coverages, and the rows say so (``family_floors_waived``).
+ROWS_VERSION = "3"
 #: Spec §5: a TCDB family or subfamily without a verified catalytic site is E3; a transferred substrate is weak evidence.
 TC_LEVEL_HINT = "E3"
 SUBSTRATE_LEVEL_HINT = "E4"
@@ -72,14 +75,17 @@ def options() -> dict[str, Any]:
     return dict(TOOL_DEFAULTS["tcdb"])
 
 
-def thresholds() -> dict[str, float]:
-    """The identity and coverages each TC level needs (``TOOL_DEFAULTS["bgc_annotate"]``: the family's three floors calibrated by T538,
-    the subfamily's and the substrates' the annotation pack's)."""
+def thresholds() -> dict[str, float | None]:
+    """The identity and coverages each TC level needs (``TOOL_DEFAULTS["bgc_annotate"]``: the family's three floors calibrated by T538
+    and the identity at which T539 waives its two coverage floors (``None``: no waiver), the subfamily's and the substrates' the annotation
+    pack's)."""
     section = TOOL_DEFAULTS["bgc_annotate"]
+    waiver = section["tcdb_family_coverage_waiver_min_identity"] if section["tcdb_family_coverage_waiver"] else None
     return {
         "family_min_identity": float(section["tcdb_family_min_identity"]),
         "family_min_q_coverage": float(section["tcdb_family_min_q_coverage"]),
         "family_min_t_coverage": float(section["tcdb_family_min_t_coverage"]),
+        "family_coverage_waiver_min_identity": None if waiver is None else float(waiver),
         "subfamily_min_identity": float(section["tcdb_subfamily_min_identity"]),
         "subfamily_min_coverage": float(section["tcdb_subfamily_min_coverage"]),
         "substrate_min_identity": float(section["tcdb_substrate_min_identity"]),
@@ -87,12 +93,14 @@ def thresholds() -> dict[str, float]:
     }
 
 
-def level_rules(limits: Mapping[str, float]) -> dict[str, str]:
+def level_rules(limits: Mapping[str, float | None]) -> dict[str, str]:
+    waiver = limits.get("family_coverage_waiver_min_identity")
     return {
         "family": (
             f"E3: the TC family of DIAMOND's best hit at identity >= {limits['family_min_identity']:g}, query coverage >= "
-            f"{limits['family_min_q_coverage']:g} and target coverage >= {limits['family_min_t_coverage']:g} "
-            "(spec §5: a TCDB family without a verified site)"
+            f"{limits['family_min_q_coverage']:g} and target coverage >= {limits['family_min_t_coverage']:g}"
+            + ("" if waiver is None else f", or at identity >= {waiver:g} whatever its coverages (T539)")
+            + " (spec §5: a TCDB family without a verified site)"
         ),
         "subfamily": (
             f"E3: the TC subfamily of DIAMOND's best hit at identity >= {limits['subfamily_min_identity']:g} and query and "
@@ -105,19 +113,32 @@ def level_rules(limits: Mapping[str, float]) -> dict[str, str]:
     }
 
 
-def levels_reached(identity: float, q_coverage: float, t_coverage: float, limits: Mapping[str, float]) -> list[str]:
+def family_floors_waived(identity: float, q_coverage: float, t_coverage: float, limits: Mapping[str, float | None]) -> bool:
+    """Whether a hit gets its TC family only because the identity waiver (T539) lifts its coverage floors: its coverages are under
+    them and its identity reaches the family's own floor and the waiver's."""
+    waiver = limits.get("family_coverage_waiver_min_identity")
+    return (
+        waiver is not None
+        and identity >= limits["family_min_identity"]  # type: ignore[operator]
+        and identity >= waiver
+        and (q_coverage < limits["family_min_q_coverage"] or t_coverage < limits["family_min_t_coverage"])  # type: ignore[operator]
+    )
+
+
+def levels_reached(identity: float, q_coverage: float, t_coverage: float, limits: Mapping[str, float | None]) -> list[str]:
     """The TC levels a hit transfers: ``family``, ``subfamily``, ``substrate``, each with its own thresholds (a level
-    needs the ones before it)."""
+    needs the ones before it). The family needs the identity floor and both coverage floors, or, at an identity of at least the
+    waiver's (T539), the identity floor alone."""
     reached: list[str] = []
     if (
-        identity >= limits["family_min_identity"]
-        and q_coverage >= limits["family_min_q_coverage"]
-        and t_coverage >= limits["family_min_t_coverage"]
-    ):
+        identity >= limits["family_min_identity"]  # type: ignore[operator]
+        and q_coverage >= limits["family_min_q_coverage"]  # type: ignore[operator]
+        and t_coverage >= limits["family_min_t_coverage"]  # type: ignore[operator]
+    ) or family_floors_waived(identity, q_coverage, t_coverage, limits):
         reached.append("family")
-        if identity >= limits["subfamily_min_identity"] and min(q_coverage, t_coverage) >= limits["subfamily_min_coverage"]:
+        if identity >= limits["subfamily_min_identity"] and min(q_coverage, t_coverage) >= limits["subfamily_min_coverage"]:  # type: ignore[operator]
             reached.append("subfamily")
-            if identity >= limits["substrate_min_identity"] and min(q_coverage, t_coverage) >= limits["substrate_min_coverage"]:
+            if identity >= limits["substrate_min_identity"] and min(q_coverage, t_coverage) >= limits["substrate_min_coverage"]:  # type: ignore[operator]
                 reached.append("substrate")
     return reached
 
@@ -142,7 +163,7 @@ def protein_rows(
     references: Mapping[str, Mapping[str, Any]],
     version: str,
     snapshot: str,
-    limits: Mapping[str, float] | None = None,
+    limits: Mapping[str, float | None] | None = None,
 ) -> list[dict[str, Any]]:
     """The rows of one protein from its DIAMOND hits (``[]`` without a hit, or when the best hit misses the family
     thresholds): the TC family, the subfamily and the substrates its best hit (:data:`BEST_HIT_RULE`) reaches
@@ -180,6 +201,8 @@ def protein_rows(
         "hit_system_substrates": list(meta.get("substrates") or ()),
         "tc_number_rule": tdb.TC_NUMBER_RULE,
         "levels_reached": reached,
+        # T539: true when the family is transferred only because the identity waiver lifted the coverage floors the hit is under
+        "family_floors_waived": family_floors_waived(identity, q_coverage, t_coverage, limits),
         "thresholds": limits,
         "rank": 1,
         "best_hit_rule": BEST_HIT_RULE,
@@ -394,7 +417,7 @@ class Tcdb(Annotator):
 def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping[str, ProteinInput]) -> dict[str, Any]:
     """``metadata.annotator_summaries.tcdb``: the genes in scope and with a row, the genes per TC class, subclass,
     family and subfamily, the genes with a substrate row and the substrates transferred, the genes whose targets name
-    more than one family, and the rows per feature type."""
+    more than one family, the genes whose family rests on the identity waiver of the coverage floors (T539) and the rows per feature type."""
     genes: set[str] = set()
     by_class: dict[str, set[str]] = {}
     by_subclass: dict[str, set[str]] = {}
@@ -403,6 +426,7 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
     family_names: dict[str, str | None] = {}
     by_substrate: dict[str, set[str]] = {}
     with_substrate: set[str] = set()
+    waived: set[str] = set()
     several: set[str] = set()
     per_type: dict[str, int] = {}
     gene_rows = 0
@@ -419,6 +443,8 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
                 by_subclass.setdefault(f"{qualifiers.get('tc_subclass')} {qualifiers.get('tc_subclass_name')}", set()).update(tags)
                 by_family.setdefault(str(row["feature_id"]), set()).update(tags)
                 family_names[str(row["feature_id"])] = qualifiers.get("tc_family_name")
+                if qualifiers.get("family_floors_waived"):
+                    waived.update(tags)
                 if qualifiers.get("other_family_hit"):
                     several.update(tags)
             elif level == "subfamily":
@@ -437,6 +463,7 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
         "genes_with_substrate_row": len(with_substrate),
         "genes_by_substrate": {key: len(value) for key, value in sorted(by_substrate.items())},
         "genes_with_another_family_among_targets": sorted(several),
+        "genes_with_family_floors_waived": sorted(waived),
         "level_hints": {TRANSPORTER_TC: TC_LEVEL_HINT, TRANSPORTER_SUBSTRATE: SUBSTRATE_LEVEL_HINT},
         "thresholds": thresholds(),
         "rows": {"gene_rows": gene_rows, "genes": len(genes), "by_feature_type": dict(sorted(per_type.items()))},

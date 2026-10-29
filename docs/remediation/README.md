@@ -295,6 +295,17 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **(c) T539, options A and B:**
       - **A:** a TCDB call is a transport vote only in the solute-transport subclasses 1.A, 1.B, 2.A and 3.A, minus a measured list of families that hold enzymes or machinery;
       - **B:** a hit at a measured identity waives the coverage floors.
+65. **Step 0 · Gene Prediction, the gene prediction pack of 2026-10-29.** **Decided by the user on 2026-10-29** (U1–U31 of the pack's README). The pack (Claude Science, checked against `main` `1797e4c6`) is in `gene_prediction_pack_2026-10-29/`: 28 cards, T542–T570, of which 6 are decision cards (T542–T545, T561, T568, all decided), 22 are task cards, and T560 is withdrawn; plus the spec draft and the OrthoDB v13.0 Pezizomycotina organism lists. The decisions:
+    - **Scope.** Step 0 is opt-in on all three paths and does not change the five steps' "N/5" numbering. It takes exactly one genomic sequence per file, of at most 1,192,580 bp (1.5 × the largest Starship of Starbase 0.4.0-pre), configurable; whole genomes, multi-sequence files and annotated inputs are refused.
+    - **Predictors.** All five predictors run by default (geneML, Tiberius, ANNEVO, Vipsania, Helixer), with miniprot and MetaEuk protein evidence. ANNEVO installs by default with its licence notice and an opt-out.
+    - **Strategy.** The default strategy is the combination, with TSEBRA as the default combiner, and the protein evidence includes an OrthoDB v13.0 Pezizomycotina subset. Host-genome models fetched from NCBI at run time curate the predictions (RefSeq before GenBank); this is **an exception to the rule of no download at run time**: cached, recorded, loud on failure, with `--offline`. Related-species projections fill empty loci. One predictor suffices to keep a model that overlaps no other prediction.
+    - **What is not done.** No gene is made from a domain hit: Pfam domains of starfish's families in empty loci are registered as `uncurated` features. Pseudogenes are not identified. Benchmark v2 is removed.
+    - **starfish.** starfish stays in BGC Mining and runs in Step 0 when requested, BGC Mining then skipping it; captain families are assigned as in BGC Mining.
+    
+    Amends decision 30 (Step 0 before BGC Mining) and decision 34 (Step 0's output is BGC Mining's identity). Two points of the pack await the user's confirmation: the dropped Pfam support rule, and "empty loci" read per locus.
+66. **The ConTP vote's subclasses and gate G3's MIBiG nominators (2026-10-29).** **Decided by the user on 2026-10-29.**
+    - **ConTP:** T539's restriction applies to ConTP's vote as well: the nearest prototype must be in a solute-transport subclass (1.A, 1.B, 2.A, 3.A), and its family must not be on the list. It is read from the same data as TCDB's vote. On Af293 this changes no gene.
+    - **T524 part 1, as recommended:** a MIBiG hit that the label rule marks ineligible nominates nothing at Chemical Structure's gate G3. A hit from an older report that records no eligibility is read as before.
 
 ## Recommended order
 

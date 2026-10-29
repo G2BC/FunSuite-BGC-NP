@@ -185,6 +185,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "tcdb_family_min_identity": 0.20,
         "tcdb_family_min_q_coverage": 0.40,
         "tcdb_family_min_t_coverage": 0.40,
+        # The identity waiver of the two coverage floors (T539, the user's decision of 2026-10-29, option B; resources/tcdb/transport_call_calibration.json,
+        # which tests/test_tcdb_transport_calls.py keeps equal to these two numbers, tests/benchmark/tcdb_transport_calls.py makes): a best hit at an
+        # identity of at least `tcdb_family_coverage_waiver_min_identity` gets its TC family whatever its query and target coverage (the identity
+        # floor above is never waived; the subfamily and substrate levels keep their own coverages). Chosen on T538's gold set and hold-out by the
+        # rule of `bgc_annotate/tcdb_transport.choose_waiver`: among the identities whose end-to-end precision is within 0.005 of the precision
+        # without the waiver, the one that calls the most transporters (do not miss one): 0.30 calls 13 more of the 562 gold transporters with a
+        # helix (95 % interval of the gain 1.1 to 3.7 points) for 2 more false calls (precision of the end-to-end call -0.3 points, [-0.9, +0.04]),
+        # and recovers Af293's MFS transporters AFUA_5G10140 (identity 0.709 over 80.3 % of the protein, 34.6 % of the long TCDB entry 2.A.1.3.68, under the
+        # target-coverage floor) and AFUA_8G00140. The rule chooses 0.25, 0.30 and 0.35 in 39 %, 37 % and 20 % of the bootstrap resamples. A waived row
+        # whose hit casts no transport vote is ignored by reconciliation (the waiver mints no evidence for a protein that is no transporter).
+        # `..._waiver` False turns it off (the floors alone, as T538 left them). The two numbers are in the tcdb annotator's cache key, so a cached
+        # tree searches TCDB again.
+        "tcdb_family_coverage_waiver": True,
+        "tcdb_family_coverage_waiver_min_identity": 0.30,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
         "tcdb_substrate_min_identity": 0.60,
