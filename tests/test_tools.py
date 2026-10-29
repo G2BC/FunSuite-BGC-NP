@@ -364,10 +364,12 @@ def test_check_tool_health_antismash(tmp_path: Path, monkeypatch: pytest.MonkeyP
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
         ),
+        patch("funsuite_bgc_np.kcb_mibig5.newest_database_problem", return_value=None),
         patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None) as nrpys,
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is True
+        assert health["assets"]["knownclusterblast_mibig5"] is True
         assert health["binaries"]["antismash"] is True
         assert health["assets"]["databases"] is True
         assert health["packages"]["nrpys"] is True
@@ -409,6 +411,7 @@ def test_check_tool_health_antismash_verifies_the_meme_of_its_cassis_for_the_pro
         patch("funsuite_bgc_np.setup_tools.antismash_binaries_problem", return_value=None),
         patch("funsuite_bgc_np.setup_tools.antismash_python", return_value=Path("/envs/funsuite-antismash/bin/python")),
         patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True),
+        patch("funsuite_bgc_np.kcb_mibig5.newest_database_problem", return_value=None),
         patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
     ):
         for profile in (None, "full"):
@@ -968,6 +971,7 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
             return_value=(dmnd, None, clusters),
         ),
         patch("funsuite_bgc_np.mibig_blast.resolve_binary", return_value="/bin/tool"),
+        patch("funsuite_bgc_np.kcb_mibig5.resolved_database_problem", return_value=None),
     ):
         health = check_tool_health("mibig_blast")
         assert health["ready"] is True

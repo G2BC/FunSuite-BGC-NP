@@ -78,6 +78,18 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   version, loci and the sha256 of its protein sequences (no sequence). tests/fixtures/refhits/ copies
   six entries of the MIBiG 5.0rc1 archive and three NCBI records (AY838877.1, PV026309.1 and
   CM000174.1:3010494..3035305) verbatim;
+  `funsuite setup --tools kcb_mibig5` (T536) builds the KnownClusterBlast data of MIBiG 5.0rc1 with
+  antiSMASH's own database builder, knownclusterblast/generate_knownclusterblast.py of
+  https://github.com/antismash/generate-databases (commit e1331dd, AGPL-3.0-or-later,
+  Copyright the antiSMASH team), and python-mibig (https://github.com/mibig-secmet/python-mibig,
+  commit df047fe, AGPL-3.0-or-later): both are downloaded at setup by size and sha256, run unmodified
+  in the helper env funsuite-kcb and never vendored. The inputs are the MIBiG 5.0rc1 JSON archive (see
+  above), MIBiG 4.0's GenBank files (Zenodo 10.5281/zenodo.14835872, CC BY 4.0) and, for the entries
+  4.0 has none for, the nuccore records of NCBI's E-utilities (NCBI places no restriction on its data;
+  the submitters of the original data may claim rights). The result, knownclusterblast/5.0 in the
+  antiSMASH databases (FUNSUITE_ANTISMASH_DIR), is built on the user's machine and not redistributed.
+  The content manifest src/funsuite_bgc_np/resources/kcb/mibig_5.0rc1_kcb.tsv lists, per entry,
+  its version, loci, NCBI record and the sha256 of what the builder wrote (no sequence);
   tests/fixtures/annotation/reference_homology/ copies three MIBiG 4.0 entries (JSON, GenBank
   header, protein FASTA records) and the metadata of the MIBiG proteins DIAMOND matched to nine Af293
   proteins.

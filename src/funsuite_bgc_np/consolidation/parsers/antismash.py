@@ -61,6 +61,17 @@ def _region_gbk_name(record_id: str, region_number: int) -> str:
     return f"{record_id}.region{region_number:03d}.gbk"
 
 
+def _kcb_release(data_version: Any) -> Any:
+    """The release a KnownClusterBlast ``data_version`` names: antiSMASH writes the directory it read (``5.0``), and where that is
+    the MIBiG 5.0rc1 build ``funsuite setup --tools kcb_mibig5`` installed (T536) its manifest says ``5.0rc1 (pre-release)``; any
+    other value (antiSMASH's own ``4.0``, none) is kept as recorded."""
+    if not isinstance(data_version, str) or not data_version:
+        return data_version
+    from ...kcb_mibig5 import data_version_label
+
+    return data_version_label(data_version)
+
+
 def _kcb_top_hit(
     reference: dict[str, Any], scoring: Any, data_version: str | None = None
 ) -> dict[str, Any]:
@@ -531,7 +542,7 @@ class AntiSMASHParser(BaseParser):
             modules = record.get("modules", {})
             knowncluster = modules.get("antismash.modules.clusterblast", {}).get("knowncluster", {})
             kc_results = knowncluster.get("results", [])
-            kc_version = knowncluster.get("data_version")
+            kc_version = _kcb_release(knowncluster.get("data_version"))
 
             areas = record.get("areas", [])
             cassis_by_area = self._cassis_by_area(record_id, modules, areas, json_path.name, cassis_method, notes)

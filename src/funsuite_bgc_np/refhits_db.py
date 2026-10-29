@@ -16,7 +16,7 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   committed manifest ``resources/refhits/mibig_5.0rc1_fungi.tsv`` (per entry: its loci, protein count and the sha256 of its
   sorted protein sequences; ``build_mibig5_manifest.py`` writes it) and setup refuses any difference. Pending entries are left
   out; retired ones too until T439 indexes them as ``weak_similarity`` only (both counted in the manifest). The KnownClusterBlast
-  route is another reference (antiSMASH's bundled MIBiG 4.0, all taxa) and is not changed.
+  route is another reference (antiSMASH's KnownClusterBlast data, all taxa: 4.0 here, 5.0rc1 since T536) and is not changed.
 * **MITE 1.32** (Zenodo record 23469341, CC0 1.0): the protein of every active entry, its enzyme description, the
   tailoring reactions with their evidence codes (all but ``Inference from genomic data and chemical structure`` are
   experimental) and the organism's kingdom.

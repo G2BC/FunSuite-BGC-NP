@@ -99,7 +99,7 @@ LEVEL_NOTE = (
 #: reference and keeps antiSMASH's bundled data version on its own rows.
 MIBIG_RELEASE_NOTE = (
     "MIBiG 5.0rc1 is a pre-release (the newest MIBiG 5 file; re-pin to 5.0 final when it is published). This is FunSuite's own "
-    "reference search; the KnownClusterBlast rows (antiSMASH's bundled MIBiG data, all taxa) record their own data_version."
+    "reference search; the KnownClusterBlast rows (antiSMASH's KnownClusterBlast data, all taxa) record their own data_version."
 )
 
 

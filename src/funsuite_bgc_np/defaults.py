@@ -86,6 +86,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # The KnownClusterBlast data built from MIBiG 5.0rc1 (T536, `kcb_mibig5`; a constant of the code, see FIXED_SECTIONS, read only
+    # by `funsuite setup --tools kcb_mibig5`). `max_entry_genes`: an entry whose GenBank file comes from NCBI and holds more proteins
+    # than this is not a biosynthetic gene cluster but a record that is a genome (MIBiG 5.0rc1's BGC0003249, `AP025668` with no
+    # coordinates, is a Streptomyces chromosome of 7,536 proteins; a reference of that size collects hits from every query and
+    # outranks the real references, measured on Af293); it is left out and said so in the manifest. The largest entry of
+    # antiSMASH's released 4.0 data has 115 proteins and the largest other NCBI-route entry of 5.0rc1 has 84.
+    "kcb_mibig5": {"max_entry_genes": 250},
     # Step 2 substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
     # Constants of the code, not options (see FIXED_SECTIONS), PROVISIONAL until T441's precision-against-vote-fraction curve
     # replaces `paras_vote_fraction_floor` (the lowest bin whose precision is 0.80 or more); `version` changes whenever a number
@@ -459,6 +466,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 FIXED_SECTIONS: frozenset[str] = frozenset(
     {
         "structure_routing",
+        "kcb_mibig5",
         "substrate_selection",
         "core_extent",
         "split_rule",

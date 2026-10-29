@@ -482,10 +482,11 @@ def find_bigscape_reference_dir(custom_dir: Path | None = None) -> Path | None:
 # MIBiG references (T451, audit C12, decision 56 / Q9.3)
 # ---------------------------------------------------------------------------
 
-#: The MIBiG release BiG-SCAPE compares every run with (``--mibig-version``). It is the release FunSuite pins everywhere
-#: else (the characterized references of BGC Annotate, antiSMASH 8.0.4's KnownClusterBlast data); the antiSMASH team's
-#: processed GenBank set of that release is the only one BiG-SCAPE accepts (a raw MIBiG GenBank has no region features).
-#: There is no antiSMASH-processed 5.0 (``mibig_json_5.0rc1`` is JSON only).
+#: The MIBiG release BiG-SCAPE compares every run with (``--mibig-version``). It is the newest release for which the antiSMASH
+#: team's processed GenBank set exists, the only kind BiG-SCAPE accepts (a raw MIBiG GenBank has no region features); there is
+#: no antiSMASH-processed 5.0 (``mibig_json_5.0rc1`` is JSON only). So BiG-SCAPE stays on MIBiG 4.0 (as do antiSMASH's ClusterCompare
+#: and CompaRiPPson), while the characterized references of BGC Annotate (T491) and the KnownClusterBlast data antiSMASH and the
+#: MIBiG search read (T536, ``kcb_mibig5``) are MIBiG 5.0rc1, a pre-release.
 MIBIG_VERSION = "4.0"
 #: Why a single genome runs with references and reports a ``reference_family`` where the cohort reports a ``gcf_id``
 #: (decision 56, Q9.3): BiG-SCAPE's families of one genome are made of the tool predictions of that genome and of nothing
