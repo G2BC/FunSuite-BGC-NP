@@ -18,7 +18,6 @@ import {
   miningRows,
   miningStates,
   noGcfWords,
-  noMibigHitWords,
   starfishRan,
   starfishRunState,
   STARFISH_RUN_STATE_TEXT,
@@ -171,16 +170,6 @@ export const MiningStateWord: React.FC<{ word: string; reason: string; described
   </span>
 );
 
-/**
- * The cell of a cluster with no MIBiG hit: "Novel candidate" when the search was made (or the report cannot say), the search's state when
- * it was skipped. `pointToPage` (default) makes a skipped search point at the row of the page's statement of the mining tools; a page
- * that has none (the network's drawer) passes false.
- */
-export const NoMibigHitCell: React.FC<{ report: ConsolidatedSampleReport; pointToPage?: boolean }> = ({ report, pointToPage = true }) => {
-  const words = noMibigHitWords(report);
-  return <MiningStateWord word={words.word} reason={words.title} describedBy={!words.searched && pointToPage ? miningRowId('mibig_blast') : undefined} />;
-};
-
 /** The cell of a cluster with no GCF id: "Unclustered" when BiG-SCAPE ran, the state of the run otherwise. */
 export const NoGcfCell: React.FC<{ report: ConsolidatedSampleReport; pointToPage?: boolean }> = ({ report, pointToPage = true }) => {
   const words = noGcfWords(report);
@@ -301,7 +290,7 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
     notes.push(miningNote('captain', 'Nearest candidate captain', starfish, STARFISH_RUN_STATE_TEXT[starfishState as keyof typeof STARFISH_RUN_STATE_TEXT]));
   }
   const mibig = byTool('mibig_blast');
-  if (mibig.kind === 'skipped' || mibig.kind === 'not_in_report') notes.push(miningNote('mibig', 'Top MIBiG Hit', mibig));
+  if (mibig.kind === 'skipped' || mibig.kind === 'not_in_report') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
   if (!columns.gcf) {
     // One genome: the column is not drawn because BiG-SCAPE's families of one genome are not GCFs, in the producer's words (T451)
     const single = singleGenomeRun(readBigscapeMetadata(report));

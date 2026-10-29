@@ -1686,11 +1686,12 @@ outputs consolidation recorded.
    Hopcroft and Karp 1973, doi:10.1137/0202019; `similarity_one_to_one`, `overcount`) and the **eligibility**
    (`funsuite-heuristic:mibig-label-eligibility`): `label_eligible` is `true` when the reference has at least `mibig_label_min_ref_genes` (3) genes, a core
    gene of the BGC is among the paired genes (`mibig_label_require_core_match`), the paired genes are at least `mibig_label_min_query_coverage` (0.20) of the
-   BGC's genes and the one-to-one similarity is at least `mibig_label_min_similarity_one_to_one` (0.50); `"borderline"` when it is exactly 0.50; `false`
+   genes of the BGC's **core extent** (T503, board decision 61, below; `mibig_label_query_coverage_basis` `core`) and the one-to-one similarity is at least
+   `mibig_label_min_similarity_one_to_one` (0.50); `"borderline"` when it is exactly 0.50; `false`
    otherwise, with `label_reason` (`weak_small_reference` for the first three checks, decision 56; `below_one_to_one_floor`, decision 58) and the checks failed. For
    a RiPP reference whose core gene no query matched (a fungal RiPP's precursor is a short peptide) the core check is waived and the hit carries
-   `ripp_core_rule_exempt`. The four numbers are `TOOL_DEFAULTS["bgc_annotate"]` `mibig_label_*`, provisional, recorded in
-   `metadata.mibig_label_rule`. The rule runs in **BGC Mining's consolidation** (`merger.judge_mibig_hits`), because Chemical Structure reads it from the
+   `ripp_core_rule_exempt`. The numbers are `TOOL_DEFAULTS["bgc_annotate"]` `mibig_label_*`, provisional, recorded in
+   `metadata.mibig_label_rule` (rule version 2 since T503). The rule runs in **BGC Mining's consolidation** (`merger.judge_mibig_hits`), because Chemical Structure reads it from the
    consolidated report and never from BGC Annotate: each tool prediction's rank-1 hit is judged against the BGC's own genes, the BGC's `mibig_top_hit`
    is the hit that may name it with the highest KnownClusterBlast score (else the best one, as evidence, `label_eligible` `false`), and Chemical
    Structure's `analog_hit` lists no hit that may not (`structure_routing.analog_hits`; `chemical_structure_routing.md` §3.5). This annotator **reads** the
@@ -1704,6 +1705,21 @@ outputs consolidation recorded.
    and a 15th (asperipin 2a, a RiPP, 2 of 4 genes) is borderline; with decision 56's query-coverage floor of 0.20 on the whole BGC it is 10 and the
    borderline one, because four clear hits (nidulanin A, fumiquinazoline A, hancockinone A, sartorypyrone A) cover 8 to 19 % of the 27 to 38 genes of their
    BGC (card T503); 0 of the 123 ranked entries of the genome count a gene twice. With the T443 part (c) split the 61 BGCs hold 29 hits (12 may name their BGC).
+
+   **The query-coverage denominator is the core extent (T503, board decision 61, option B).** The floor of decision 56 was calibrated on *R. edulis*
+   with antiSMASH regions as the denominator, which here is the envelope (the union of the tools' spans, 26 to 38 genes on Af293, since T443 part b the
+   `ConsolidatedBGC.envelope`). The rule is now read over the genes of the BGC's **core extent** (`ConsolidatedBGC.core`: the genes the detectors agree on),
+   and the number stays 0.20. The merger computes the core extent before the MIBiG analogue (`merger._build_bgc`), a hit records both counts
+   (`query_genes_in_bgc` and `query_genes_in_core`, with `query_genes_hit` and `query_genes_hit_in_core`, and `query_coverage_basis` for the pair the floor was
+   read on), and a BGC whose report records no core extent, or an empty one, is **not assessable** (`label_eligible` `null`): an empty core is never the
+   envelope. `antismash_harvest` reads the same core extent from the consolidated report for the KnownClusterBlast rows it judges, and the MIBiG 5 side
+   (item 13 below) reads the same denominator (`mibig_entry_query_coverage_basis` `core`; a test keeps the two constants equal). Measured on Af293 (the
+   unsplit consolidation, 27 BGC top hits): **14 `true` and the borderline asperipin 2a on the core extent, against 10 and the borderline one on the
+   envelope**; the four hits the envelope vetoed pass (nidulanin A: 3 of 8 core genes, 3 of 38 envelope genes; fumiquinazoline A: 5 of 5, 5 of 27; hancockinone A:
+   5 of 19, 5 of 31; sartorypyrone A: 6 of 17, 6 of 31), none of the 12 that fail is lost to the coverage alone, and no BGC has an empty core. With the split (61
+   BGCs) the 29 hits are 14 `true`, 1 `borderline` and 14 `false`. Chemical Classification gives no `mibig_chemical_class` from a hit with `label_eligible`
+   `false` (`chemical_classification.mibig_class_of_hit`), the web words every BGC by its status (`web/src/utils/knownCluster.ts`) and the consolidation's
+   exports say it in `mibig_known_cluster`.
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -2725,12 +2741,12 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       and refuses to differ from). `ref_genes_hit` is the any-hit count, `overcount` the points it gains over the one-to-one one. A
       synthetic 4-gene entry matched by 3 BGC genes, one hitting two reference genes, is 4 of 4 any-hit and 3 of 4 one-to-one.
     - **Eligibility**: T479's rule and numbers unchanged (item 9 of §13: at least 3 reference genes, a core gene of the BGC paired,
-      the paired genes at least 0.20 of the BGC's genes, one-to-one similarity at least 0.50, `borderline` exactly at it). The core
+      the paired genes at least 0.20 of the genes of the BGC's core extent, one-to-one similarity at least 0.50, `borderline` exactly at it). The core
       genes are the BGC's genes the consolidated report marks `is_core` (the union of the BGC Mining tools' calls). **The
-      query-coverage denominator** is the BGC's genes, the envelope, as T479 reads it for a KnownClusterBlast hit; the one constant
-      `mibig_entry_query_coverage_basis` (`envelope` | `core`) makes it the genes of the core extent (T443 part b), the one-to-one
-      similarity unchanged. Which one is the principal investigator's (card T503); the constant moves the entry rows only until
-      T503 wires T479's rule to it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
+      query-coverage denominator** is the genes of the BGC's core extent (T443 part b), the same as T479's rule reads it for a KnownClusterBlast hit
+      since T503 (board decision 61; item 9): the constant `mibig_entry_query_coverage_basis` is `core` and a test keeps it equal to
+      `mibig_label_query_coverage_basis`; `envelope` (all the BGC's genes) is still accepted, the one-to-one similarity unchanged. A BGC whose
+      report records no core extent, or an empty one, cannot be judged on it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
       the reference table nor the content manifest records, so `entry_class` is `null` and a RiPP entry whose precursor no gene paired is
       `core_gene_not_hit` (card T510; MIBiG 5.0rc1 has six fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
       asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin; asperipin 2a is
@@ -2786,7 +2802,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       (hancockinone A, 83 % of 6 genes) because it is 100 % of 5. On the `core` basis the unsplit tree has 16 BGCs with an eligible
       MIBiG 5 entry and six reached only from MIBiG 5 (nidulanin A in BGC_002, scytalone in BGC_010, gliotoxin, fumiquinazoline A in
       BGC_045, neosartoricin B in BGC_047, sartorypyrone A in BGC_052): three of the four references the envelope floor drops from
-      KnownClusterBlast (card T503) are reached from the MIBiG 5 side.
+      KnownClusterBlast are reached from the MIBiG 5 side (T503 then made the KnownClusterBlast side read the core extent too, item 9: the four pass there as well).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -4251,7 +4267,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     the BGC rows of the annotators that finished and reads no number of its own (eligibility is in the rows); a summary written before
     has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
-    Chemical Structure keeps T479's `analog_hit` from the consolidated report). No web view reads it yet (card T503's web part).
+    Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web does not read `mibig_analogue` yet: it words the consolidation's verdict on the BGC's top hit through `web/src/utils/knownCluster.ts` (T503).
     Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
     of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
     left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count

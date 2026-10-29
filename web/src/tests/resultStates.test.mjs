@@ -650,19 +650,25 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     noLegacy(html, 'full dashboard');
   });
 
-  it('says a skipped MIBiG search with its reason, computes no novelty from it, and prints "Search skipped" in the cells without a hit', async () => {
+  it('says a skipped MIBiG search with its reason, claims no novelty from it, and words the cells without a hit by the search (T503)', async () => {
     const html = await dashboard(dataset('nomibig'));
     const text = textOf(html);
     assert.match(rowText(html, 'mibig_blast'), /MIBiG search\s+Skipped\s+the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
-    assert.doesNotMatch(text, /% Novel/, 'no novelty rate is computed from a search that was not made');
-    assert.match(text, /GCF Clusters & Novelty\s+—\s+Not computed: the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
-    assert.match(html, /data-mining-word=""[^>]*>Search skipped</);
-    assert.doesNotMatch(html, />Novel candidate</, 'no cluster is called novel');
+    assert.doesNotMatch(text, /% Novel|Novel candidate|Novelty/, 'no novelty rate or label is drawn');
+    assert.match(text, /MIBiG Matches & GCFs/);
+    // no BGC without a hit is told "no reference match" when the search was not made
+    assert.doesNotMatch(html, /data-status="no_reference_match"/);
+    assert.match(html, /data-status="not_assessed"/);
+    assert.match(html, /MIBiG search skipped/);
+    assert.doesNotMatch(html, /Search skipped</, 'the old cell word is gone');
     assert.deepStrictEqual(empties(html), []);
-    // the same dataset with the search made reads as before
+    // the same dataset with the search made: a BGC with no hit is "no reference match", never novel, with the sentence that denies novelty
     const ran = await dashboard(dataset('full'));
-    assert.match(textOf(ran), /% Novel/);
-    assert.match(ran, />Novel candidate</);
+    assert.doesNotMatch(textOf(ran), /% Novel/);
+    assert.doesNotMatch(ran, /Novel candidate/);
+    assert.match(textOf(ran), /\d+ of 9 curated/);
+    assert.match(textOf(ran), /Absence of a match is not evidence of novelty/);
+    assert.match(ran, /data-status="no_reference_match"/);
   });
 
   it('says a skipped BiG-SCAPE once, with its reason, in the tile and the panel', async () => {
@@ -736,8 +742,9 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     const minimal = await explorer(dataset('minimal'));
     assert.ok(!heads(minimal).includes('Nearest candidate captain'), 'no captain column without starfish');
     assert.match(textOf(minimal), /Nearest candidate captain \(starfish\)\s+Not in this report/);
-    assert.match(textOf(minimal), /Top MIBiG Hit \(MIBiG search\)\s+Skipped/);
-    assert.match(minimal, /Search skipped/);
+    assert.match(textOf(minimal), /MIBiG reference match \(MIBiG search\)\s+Skipped/);
+    assert.match(minimal, /MIBiG search skipped/);
+    assert.match(textOf(minimal), /Not assessed/);
     // no Bioactivity & Properties record at all: no QED and no score column, and the note says the step wrote none
     assert.ok(!heads(minimal).includes('QED') && !heads(minimal).includes('Top Bioactivity'));
     assert.match(textOf(minimal), /QED \(ADMET-AI\)\s+Not run\s+The step wrote no record for this cluster/);

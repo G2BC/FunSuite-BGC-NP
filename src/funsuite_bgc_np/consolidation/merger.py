@@ -8,7 +8,7 @@ against the BGC's first gene, carries ``method = CAPTAIN_PROXIMITY_METHOD``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from ..defaults import TOOL_DEFAULTS
@@ -27,6 +27,7 @@ from .models import (
     BgcAnchor,
     CassisBoundaryEvidence,
     ConsolidatedBGC,
+    CoreExtent,
     FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
@@ -127,14 +128,26 @@ def part_reference_family(
     return family, sorted(unplaced - held)
 
 
+def core_extent_genes_of(core: CoreExtent | None) -> frozenset[str] | None:
+    """The locus tags of a BGC's core extent (the genes of all its runs), ``frozenset()`` for an empty core and ``None`` for a BGC
+    that records none (a report written before T443 part b): the denominator of the MIBiG label rule's query-coverage floor (T503)."""
+    if core is None:
+        return None
+    return frozenset(tag for run in core.runs for tag in run.genes)
+
+
 def judge_mibig_hits(
-    predictions: Sequence[RawBGC], evidences: Sequence[ToolEvidence], genes: Sequence[GeneFeature]
+    predictions: Sequence[RawBGC],
+    evidences: Sequence[ToolEvidence],
+    genes: Sequence[GeneFeature],
+    core_extent_genes: Collection[str] | None = None,
 ) -> dict[str, Any] | None:
     """The MIBiG analogue of one consolidated BGC, and the judged hits kept in its tool predictions' evidence (T479).
 
     ``evidences`` are the predictions' ``ToolEvidence`` in the same order. For each prediction with a rank-1 hit
     (``RawBGC.mibig_top_hit``) the hit is judged against this BGC's own genes and the prediction's core genes
-    (:func:`~funsuite_bgc_np.consolidation.mibig_label.annotate_hit`); the prediction's evidence then holds it, and the
+    (:func:`~funsuite_bgc_np.consolidation.mibig_label.annotate_hit`; the query-coverage floor is read over ``core_extent_genes``, the
+    genes of this BGC's core extent, T503: the caller computes the core first); the prediction's evidence then holds it, and the
     ranked hits FunSuite's search kept after it, as ``metadata["mibig_hits"]`` (an antiSMASH prediction held none until now,
     so ``tool_predictions_ranked_first`` of BGC Annotate's ``mibig_hit`` could not name it). Nothing of a ``RawBGC`` is
     changed, because a split BGC's parts share their predictions (T443 part c) and judge the same hit for different genes.
@@ -150,12 +163,15 @@ def judge_mibig_hits(
         if not first:
             continue
         core = set(prediction.core_genes or [])
-        judged_first = annotate_hit(first, bgc_genes=bgc_genes, core_genes=core, rule=rule)
+        judged_first = annotate_hit(first, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
         kept = prediction.metadata.get("mibig_hits")
         later = [hit for hit in kept[1:] if isinstance(hit, dict)] if isinstance(kept, list) else []
         evidence.metadata["mibig_hits"] = [
             judged_first,
-            *(annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, rule=rule) for hit in later),
+            *(
+                annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
+                for hit in later
+            ),
         ]
         if pairs_no_gene_of_bgc(judged_first):
             continue  # every pair lies on another part of a split BGC: it stays in the evidence above, but is no hit of THIS BGC
@@ -393,13 +409,27 @@ class ConsensusMerger:
         # Lossless tool predictions (Zero Data Loss)
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
 
+        # The two nested extents (T443 part b): the envelope is the span and the genes above, the core the genes the detectors
+        # agree on inside it. Every gene's detector_support then says whether it is in the core and why. Nothing above changes.
+        # The core is computed BEFORE the MIBiG analogue below (T503, board decision 61): the label rule's query-coverage floor
+        # is read over the genes of the core extent, not over the envelope.
+        contig_length = self._contig_length(scaffold, assembly_record)
+        envelope = envelope_extent(max_start, max_end, len(genes), contig_length)
+        core = compute_core_extent(
+            genes,
+            predictions,
+            contig_length=contig_length,
+            captain_gene_ids={captain.gene_id for captain in captains if captain.contig == scaffold},
+        )
+        apply_core_to_genes(genes, core.bases)
+
         # The BGC's MIBiG analogue (T479, board decisions 56 and 58, comparison rows C14-C16). Each tool prediction's rank-1 hit is
         # judged for THIS BGC (its coverage metrics, its one-to-one similarity, whether it may name the BGC) and every kept ranked
         # hit stays in that prediction's evidence; the BGC's ``mibig_top_hit`` is the hit that may name it with the highest
         # KnownClusterBlast score, else the best hit by the same key as evidence only (``label_eligible`` false). Every
         # ``mibig_top_hit`` is a MIBiG hit (antiSMASH's KnownClusterBlast or FunSuite's search): FunBGCeX's own FunBGCs entry is
         # carried apart, below, and never takes part in this comparison (T134).
-        top_mibig = judge_mibig_hits(predictions, tool_evidences, genes)
+        top_mibig = judge_mibig_hits(predictions, tool_evidences, genes, core_extent_genes_of(core.core))
 
         # FunBGCeX's "Similar BGC" (an entry of the FunBGCs database, not MIBiG): the record with
         # the highest similarity when several FunBGCeX predictions were merged into this BGC.
@@ -431,18 +461,6 @@ class ConsensusMerger:
         for evidence in tool_evidences:  # the BGC's reference_family holds them once, with the records they came through (T451)
             evidence.metadata.pop("reference_family", None)
             evidence.metadata.pop("reference_family_run", None)
-
-        # The two nested extents (T443 part b): the envelope is the span and the genes above, the core the genes the detectors
-        # agree on inside it. Every gene's detector_support then says whether it is in the core and why. Nothing above changes.
-        contig_length = self._contig_length(scaffold, assembly_record)
-        envelope = envelope_extent(max_start, max_end, len(genes), contig_length)
-        core = compute_core_extent(
-            genes,
-            predictions,
-            contig_length=contig_length,
-            captain_gene_ids={captain.gene_id for captain in captains if captain.contig == scaffold},
-        )
-        apply_core_to_genes(genes, core.bases)
 
         # Mobilome: the nearest candidate captain within the threshold and its orientation against
         # the BGC's first gene, read from the consolidated genes above; never a Starship link in

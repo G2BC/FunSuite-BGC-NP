@@ -218,11 +218,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # reference reads "100 %" from one hit; MIBiG 4.0's KnownClusterBlast set holds 65 of 1 gene and 53 of 2).
         # `mibig_label_require_core_match`: a core gene of the BGC must be among the genes the reference paired (not for a RiPP
         # reference whose precursor no query matched: `ripp_core_rule_exempt`). `mibig_label_min_query_coverage`: the paired
-        # query genes over the BGC's genes (decision 56). `mibig_label_min_similarity_one_to_one`: the floor of decision 58
-        # on the share of the reference's genes a maximum one-to-one matching pairs; exactly at it a hit is `borderline`.
+        # query genes over the genes the basis names (decision 56). `mibig_label_query_coverage_basis` is that denominator (T503,
+        # board decision 61, the principal investigator's choice of 2026-10-29): `core`, the genes of the BGC's core extent (T443
+        # part b: the genes the detectors agree on), not `envelope`, the union of the tools' spans, which on Af293 holds 26 to 38
+        # genes and vetoed four clear analogues whose reference is matched 3 of 4 to 6 of 6 (the number stays 0.20).
+        # `mibig_label_min_similarity_one_to_one`: the floor of decision 58 on the share of the reference's genes a maximum
+        # one-to-one matching pairs; exactly at it a hit is `borderline`.
         "mibig_label_min_ref_genes": 3,
         "mibig_label_require_core_match": True,
         "mibig_label_min_query_coverage": 0.20,
+        "mibig_label_query_coverage_basis": "core",
         "mibig_label_min_similarity_one_to_one": 0.50,
         # BGC-level similarity to the fungal entries of MIBiG 5.0rc1 from the `ref_hit` rows `reference_homology` already writes
         # (T480, board decision 58 U4, the *R. edulis* method of §19: DIAMOND hits, one-to-one matching, the label rule; PROVISIONAL;
@@ -231,8 +236,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # (the search itself keeps only hits with both coverages of 0.50 or more, so the second is the *R. edulis* number written
         # down, not a filter this step adds). The eligibility of an entry is T479's rule with T479's `mibig_label_*` numbers.
         # `mibig_entry_query_coverage_basis` is the denominator of that rule's query-coverage floor: `envelope` (the genes of the
-        # BGC, what T479 uses for KnownClusterBlast hits) or `core` (the genes of the core extent of T443 part b, the one-to-one
-        # similarity unchanged); the principal investigator's choice, card T503.
+        # BGC) or `core` (the genes of the core extent of T443 part b, the one-to-one similarity unchanged). It is `core`, the same
+        # denominator as `mibig_label_query_coverage_basis` above (T503, board decision 61): a test keeps the two equal, so the
+        # MIBiG 4.0 and the MIBiG 5.0rc1 sides of the analogue read one denominator.
         "mibig_entry_min_identity": 0.30,
         # T523 (board decision 61, the user's answer of 2026-10-29 on T480, option B): a `mibig_entry_similarity` row is kept only when at
         # least this many genes of the BGC are matched one to one to the entry's genes (the size of the maximum bipartite matching); an
@@ -243,7 +249,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # report 20.6 -> 15.7 MB).
         "mibig_entry_min_matched_genes": 2,
         "mibig_entry_min_query_coverage": 0.25,
-        "mibig_entry_query_coverage_basis": "envelope",
+        "mibig_entry_query_coverage_basis": "core",
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,

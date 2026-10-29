@@ -709,6 +709,8 @@ export interface MibigLabelRuleMetadata {
   mibig_label_min_ref_genes: number;
   mibig_label_require_core_match: boolean;
   mibig_label_min_query_coverage: number;
+  /** T503 (decision 61): what the query-coverage floor is read over: `core` (the genes of the BGC's core extent) or `envelope` (all its genes). */
+  mibig_label_query_coverage_basis: 'core' | 'envelope';
   mibig_label_min_similarity_one_to_one: number;
   metrics_method: MethodLabel;
   one_to_one_method: MethodLabel;
@@ -906,7 +908,12 @@ export interface MibigHit {
    * records beside antiSMASH's unchanged `similarity` and `score` for each tool prediction's rank-1 hit and the BGC's top hit:
    * the coverage metrics (`funsuite-heuristic:kcb-coverage`), the one-to-one similarity (`funsuite-heuristic:mibig-one-to-one`) and
    * whether the hit may name the BGC (`funsuite-heuristic:mibig-label-eligibility`). Absent from a report written before T479;
-   * then nothing is inferred. No view reads them yet (card T503).
+   * then nothing is inferred. Read in ONE place, `utils/knownCluster.ts` (T503).
+   *
+   * T503 (board decision 61): the query-coverage floor is read over the genes of the BGC's core extent (`query_coverage_basis` `core`),
+   * so a hit records both counts, the envelope's (`query_genes_hit` of `query_genes_in_bgc`) and the core's (`query_genes_hit_in_core`
+   * of `query_genes_in_core`); `query_genes_in_core` is `null` for a BGC whose report records no core or an empty one, which makes the
+   * hit not assessable (`label_eligible` `null`), never judged on the envelope.
    */
   ref_genes_total?: number | null;
   ref_genes_hit?: number;
@@ -916,6 +923,10 @@ export interface MibigHit {
   query_genes_hit?: number;
   query_genes_in_bgc?: number | null;
   query_gene_coverage?: number | null;
+  query_genes_hit_in_core?: number | null;
+  query_genes_in_core?: number | null;
+  query_gene_coverage_core?: number | null;
+  query_coverage_basis?: 'core' | 'envelope';
   core_gene_hit?: boolean | null;
   pairs_outside_bgc?: number;
   /** `true` or `'borderline'` (exactly at the one-to-one floor): the hit may name the BGC; `false`: it may not; `null`: not assessable. */

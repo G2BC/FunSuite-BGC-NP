@@ -1,0 +1,297 @@
+import type { ConsolidatedBGC, MibigHit } from '../types/bgc';
+import { funbgcsEntryOf, mibigHitOf } from './funbgcs.ts';
+import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
+
+/**
+ * What a BGC's MIBiG hit says, read in ONE place (T503, board decisions 56 and 61; data dictionary §5).
+ *
+ * The consolidation judges each MIBiG hit against the BGC's own genes (`consolidation/mibig_label.py`) and records `label_eligible`
+ * (`true` | `false` | `"borderline"` | `null`) and `known_cluster` on it. A hit that may name the BGC is a **curated match**; a hit that
+ * does not is **weak similarity**, kept as evidence and naming nothing (no class, no product, no compound); a BGC with no hit is **no
+ * reference match** only when the report records that the MIBiG search ran. There is no novelty claim anywhere: "Absence of a match is
+ * not evidence of novelty". It replaces the earlier rule that counted every BGC without a hit as a candidate for novelty and showed a rate
+ * of them, whatever the hit would have been worth and whether the search had run.
+ *
+ * Every view that words a MIBiG hit reads it here: `knownCluster()` gives a view, `knownClusterHit()` the hit itself (a score filter, a
+ * synteny figure); a component never reads `label_eligible`, `known_cluster`, `label_reason`, `label_failed` or the coverage counts
+ * (`frontendGuidelines.test.mjs`). The words are mirrors checked against `consolidation/mibig_label.py` (`knownCluster.test.mjs`).
+ */
+
+export type KnownClusterStatus =
+  | 'curated_match'
+  | 'weak_similarity'
+  | 'no_reference_match'
+  | 'funbgcs_entry_only'
+  | 'not_assessed'
+  | 'not_recorded';
+
+/** The three statuses the consolidation and BGC Annotate record (decision 56); the other three are the reader's own: what the dataset cannot say. */
+export const RECORDED_STATUSES: readonly KnownClusterStatus[] = ['curated_match', 'weak_similarity', 'no_reference_match'];
+
+/** The word of each status, on a chip and in a tile. */
+export const KNOWN_CLUSTER_WORDS: Readonly<Record<KnownClusterStatus, string>> = {
+  curated_match: 'Curated match',
+  weak_similarity: 'Weak similarity',
+  no_reference_match: 'No reference match',
+  funbgcs_entry_only: 'FunBGCs entry only',
+  not_assessed: 'Not assessed',
+  not_recorded: 'Not recorded',
+};
+
+/** `KNOWN_CLUSTER_NOTE` of `mibig_label.py`: said wherever a BGC has no match or only a weak one. */
+export const KNOWN_CLUSTER_NOTE =
+  'Absence of a match is not evidence of novelty: the reference sets hold only the clusters curated so far, and KnownClusterBlast compares gene content, not chemistry.';
+
+/** What the report records of the MIBiG search: it ran (`metadata.mibig_blast.status` `completed`), was skipped, or is not recorded. Built by `toolStates.mibigSearchContext`. */
+export interface MibigSearchContext {
+  search: 'completed' | 'skipped' | 'unrecorded';
+  /** The reason the report gives for a skipped search; null otherwise. */
+  reason: string | null;
+  /** The MIBiG release of the report's hits (`data_version`), else null. */
+  release: string | null;
+}
+
+/** The checks a hit can fail (`label_failed`) in a sentence: `CHECK_WORDS` of `mibig_label.py`. */
+export const CHECK_WORDS: Readonly<Record<string, string>> = {
+  reference_below_min_genes: 'the reference cluster has too few genes',
+  core_gene_not_hit: 'no core gene of the BGC is among the paired genes',
+  query_coverage_below_min: "the paired genes are too small a share of the BGC's genes",
+  one_to_one_similarity_below_floor: "too small a share of the reference's genes is matched one-to-one",
+};
+/** `CHECK_WORDS_CORE` of `mibig_label.py`: the check whose words depend on the basis the floor was read on. */
+export const CHECK_WORDS_CORE: Readonly<Record<string, string>> = {
+  query_coverage_below_min: "the paired genes are too small a share of the genes of the BGC's core extent",
+};
+
+/** `check_words()` of `mibig_label.py`: a failed check in a sentence, by the basis the hit records (absent: all the BGC's genes). */
+const checkWords = (check: string, basis: string | undefined): string => (basis === 'core' ? CHECK_WORDS_CORE[check] : undefined) ?? CHECK_WORDS[check] ?? check;
+
+const mibigName = (release: string | null): string => (release ? `MIBiG ${release}` : 'MIBiG (release not recorded)');
+
+/** `known_cluster_wording()` of `mibig_label.py` (decision 56): never a claim that a BGC is novel. */
+export function knownClusterWording(status: 'curated_match' | 'weak_similarity' | 'no_reference_match', release: string | null): string {
+  const mibig = mibigName(release);
+  if (status === 'no_reference_match') return `No qualifying match in ${mibig} or FunBGCs. ${KNOWN_CLUSTER_NOTE}`;
+  if (status === 'weak_similarity') {
+    return (
+      `The best ${mibig} hit is weak similarity: it does not meet the rule that lets a hit name this BGC (reference size, matched core gene, ` +
+      `query coverage, one-to-one similarity), so it is kept as evidence and names nothing. ${KNOWN_CLUSTER_NOTE}`
+    );
+  }
+  return `A ${mibig} reference matches this BGC's genes (one-to-one, with a core gene and enough of the genes of the BGC's core extent).`;
+}
+
+/** What a hit's verdict is: it may name the BGC, may not, could not be assessed, or the report records none. */
+type Verdict = 'allows' | 'refuses' | 'unassessed' | 'unrecorded';
+
+function verdictOf(hit: MibigHit): Verdict {
+  if (hit.label_eligible === true || hit.label_eligible === 'borderline') return 'allows';
+  if (hit.label_eligible === false) return 'refuses';
+  if (hit.label_eligible === null && hit.label_reason === 'not_assessable') return 'unassessed';
+  return 'unrecorded';
+}
+
+const count = (n: number | null | undefined): number | null => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+
+/** The numbers the verdict rested on, as recorded (a field the record does not hold is null; nothing is computed here). */
+export interface HitBasis {
+  /** `core` (the genes of the BGC's core extent) or `envelope`; null in a hit written before T503. */
+  basis: 'core' | 'envelope' | null;
+  referenceGenes: number | null;
+  referenceMatched: number | null;
+  /** The genes of the BGC the floor was read over, and how many of them the hit paired (on the recorded basis). */
+  genesJudged: number | null;
+  genesPaired: number | null;
+  /** Both counts, as recorded: the envelope's and the core extent's. */
+  envelope: { paired: number | null; genes: number | null };
+  core: { paired: number | null; genes: number | null };
+  oneToOne: number | null;
+  /** Whether a core gene of the BGC was among the paired genes (`core_gene_hit`); null when the record does not say. */
+  coreGene: boolean | null;
+}
+
+export interface KnownClusterView {
+  status: KnownClusterStatus;
+  word: string;
+  /** The sentence of the status: `known_cluster_wording` for a recorded status, the reader's own for the others. */
+  wording: string;
+  /** The MIBiG hit recorded for the BGC: the name it gives is the BGC's only when `mayName`. Null for a BGC without a MIBiG hit. */
+  hit: MibigHit | null;
+  /** True only for a hit the rule lets name the BGC (a curated match). */
+  mayName: boolean;
+  /** The hit's accession, always (it is evidence); the compound's name only for a hit that may name the BGC. */
+  accession: string | null;
+  compound: string | null;
+  /** The one-to-one similarity when recorded, else the legacy score (`mibigHitScore`) with its label: the number a bar draws. */
+  score: { value: number; label: string } | null;
+  /** The checks a hit failed, as sentences (`CHECK_WORDS`), and the reason the rule recorded; empty for a hit that may name the BGC. */
+  failed: string[];
+  reason: string | null;
+  detail: string | null;
+  /** Why a BGC with no hit cannot be told "no reference match": the search was skipped, or the report records none. Null otherwise. */
+  cause: string | null;
+  basis: HitBasis | null;
+}
+
+function hitBasis(hit: MibigHit): HitBasis {
+  const basis = hit.query_coverage_basis === 'core' || hit.query_coverage_basis === 'envelope' ? hit.query_coverage_basis : null;
+  const envelope = { paired: count(hit.query_genes_hit), genes: count(hit.query_genes_in_bgc) };
+  const core = { paired: count(hit.query_genes_hit_in_core), genes: count(hit.query_genes_in_core) };
+  // A hit written by T479 judged the floor over all the genes of the BGC and records no basis: that is the envelope's pair.
+  const judged = basis === 'core' ? core : envelope;
+  return {
+    basis: basis ?? (envelope.genes !== null ? 'envelope' : null),
+    referenceGenes: count(hit.ref_genes_total),
+    referenceMatched: count(hit.ref_genes_matched),
+    genesJudged: judged.genes,
+    genesPaired: judged.paired,
+    envelope,
+    core,
+    oneToOne: count(hit.similarity_one_to_one),
+    coreGene: typeof hit.core_gene_hit === 'boolean' ? hit.core_gene_hit : null,
+  };
+}
+
+const failedWords = (hit: MibigHit): string[] => (hit.label_failed ?? []).map((check) => checkWords(check, hit.query_coverage_basis));
+
+/** `label_refusal()` of `mibig_label.py`: the rule's reason and each failed check in its words (nothing for a hit that may name the BGC). */
+function reasonOf(hit: MibigHit): string | null {
+  if (hit.label_eligible !== false) return null;
+  const reason = hit.label_reason ?? 'weak_small_reference';
+  const checks = (hit.label_failed ?? []).map((check) => `${checkWords(check, hit.query_coverage_basis)} (${check})`).join('; ');
+  return checks ? `${reason}: ${checks}` : reason;
+}
+
+/** The BGC's MIBiG hit (a FunBGCs entry that a report written before T134 stored in `mibig_top_hit` is not one), or null. */
+export const knownClusterHit = (bgc: Pick<ConsolidatedBGC, 'mibig_top_hit'>): MibigHit | null => mibigHitOf(bgc);
+
+/**
+ * What the dataset says of a BGC against the MIBiG reference clusters. With a hit: its recorded `known_cluster` (else the one its
+ * `label_eligible` gives); a hit that records neither is `not_recorded` (a report written before T479: nothing is inferred) and one the
+ * rule could not assess is `not_assessed` with the reason it recorded. Without a hit: `no_reference_match` only when the report records
+ * that the MIBiG search ran, `funbgcs_entry_only` when FunBGCeX names a FunBGCs entry (a database this rule does not judge), and
+ * `not_assessed` when the search was skipped or the report does not record it.
+ */
+export function knownCluster(
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc'>,
+  context: MibigSearchContext
+): KnownClusterView {
+  const hit = knownClusterHit(bgc);
+  if (hit !== null) {
+    const verdict = verdictOf(hit);
+    const recorded = hit.known_cluster === 'curated_match' || hit.known_cluster === 'weak_similarity' ? hit.known_cluster : null;
+    const status: KnownClusterStatus =
+      recorded ?? (verdict === 'allows' ? 'curated_match' : verdict === 'refuses' ? 'weak_similarity' : verdict === 'unassessed' ? 'not_assessed' : 'not_recorded');
+    const mayName = status === 'curated_match';
+    const oneToOne = count(hit.similarity_one_to_one);
+    const legacy = mibigHitScore(hit);
+    const detail =
+      status === 'not_assessed'
+        ? (hit.label_detail ?? null)
+        : status === 'not_recorded'
+          ? 'The report records no verdict for this hit (it was written before the label rule): nothing is inferred.'
+          : null;
+    const wording =
+      status === 'curated_match' || status === 'weak_similarity'
+        ? knownClusterWording(status, context.release ?? (hit.data_version ?? null))
+        : status === 'not_assessed'
+          ? `The rule could not assess this hit${detail ? `: ${detail}` : ''}. Nothing is inferred; the hit names nothing.`
+          : `${detail ?? ''} The hit is shown as evidence only.`.trim();
+    return {
+      status,
+      word: KNOWN_CLUSTER_WORDS[status],
+      wording,
+      hit,
+      mayName,
+      accession: hit.accession,
+      compound: mayName ? (hit.compound || hit.description || null) : null,
+      score: oneToOne !== null ? { value: oneToOne, label: 'One-to-one similarity' } : legacy !== null ? { value: legacy, label: mibigHitScoreLabel(hit) } : null,
+      failed: failedWords(hit),
+      reason: reasonOf(hit),
+      detail,
+      cause: null,
+      basis: hitBasis(hit),
+    };
+  }
+  const none: Omit<KnownClusterView, 'status' | 'word' | 'wording'> = {
+    hit: null,
+    mayName: false,
+    accession: null,
+    compound: null,
+    score: null,
+    failed: [],
+    reason: null,
+    basis: null,
+    detail: null,
+    cause: null,
+  };
+  const funbgcs = funbgcsEntryOf(bgc);
+  if (context.search === 'skipped') {
+    return {
+      ...none,
+      cause: 'MIBiG search skipped',
+      status: 'not_assessed',
+      word: KNOWN_CLUSTER_WORDS.not_assessed,
+      wording: `The MIBiG search was skipped: ${context.reason ?? 'the report records no reason'}. A BGC with no hit is not a BGC with no match.`,
+    };
+  }
+  if (context.search === 'unrecorded') {
+    return {
+      ...none,
+      cause: 'no MIBiG search recorded',
+      status: 'not_assessed',
+      word: KNOWN_CLUSTER_WORDS.not_assessed,
+      wording: context.reason ?? 'The report records no MIBiG search, so a BGC with no hit is not known to have been searched.',
+    };
+  }
+  if (funbgcs !== null) {
+    return {
+      ...none,
+      status: 'funbgcs_entry_only',
+      word: KNOWN_CLUSTER_WORDS.funbgcs_entry_only,
+      wording:
+        'No MIBiG hit, and FunBGCeX names a FunBGCs entry (funbgcs_similar_bgc), which this rule does not judge: no known_cluster status is given.',
+    };
+  }
+  return { ...none, status: 'no_reference_match', word: KNOWN_CLUSTER_WORDS.no_reference_match, wording: knownClusterWording('no_reference_match', context.release) };
+}
+
+/** How many BGCs of a dataset have each status, in the order the tile words them. */
+export function knownClusterCounts(
+  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc'>[],
+  context: MibigSearchContext
+): Record<KnownClusterStatus, number> {
+  const counts: Record<KnownClusterStatus, number> = {
+    curated_match: 0,
+    weak_similarity: 0,
+    no_reference_match: 0,
+    funbgcs_entry_only: 0,
+    not_assessed: 0,
+    not_recorded: 0,
+  };
+  for (const bgc of bgcs) counts[knownCluster(bgc, context).status] += 1;
+  return counts;
+}
+
+/**
+ * What the verdict rested on, in one sentence, as recorded (nothing is computed): the reference genes matched one-to-one, the genes of the
+ * BGC the floor was read over and how many of them the hit paired (with the envelope's count beside the core's), and whether a core gene was
+ * among them. Null when the record holds none of it.
+ */
+export function coverageWords(basis: HitBasis | null): string | null {
+  if (basis === null) return null;
+  const parts: string[] = [];
+  if (basis.referenceMatched !== null && basis.referenceGenes !== null) {
+    parts.push(`${basis.referenceMatched} of the reference's ${basis.referenceGenes} genes matched one-to-one`);
+  }
+  if (basis.genesJudged !== null && basis.genesPaired !== null) {
+    const over = basis.basis === 'core' ? "genes of the BGC's core extent" : 'genes of the BGC';
+    const other =
+      basis.basis === 'core' && basis.envelope.genes !== null && basis.envelope.paired !== null
+        ? ` (over all ${basis.envelope.genes} genes of the BGC: ${basis.envelope.paired})`
+        : '';
+    parts.push(`${basis.genesPaired} of the ${basis.genesJudged} ${over} paired${other}`);
+  }
+  if (basis.coreGene !== null) parts.push(basis.coreGene ? 'a core gene was among the paired genes' : 'no core gene was among the paired genes');
+  return parts.length > 0 ? `${parts.join('; ')}.` : null;
+}

@@ -14,14 +14,11 @@ import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { SplitFromTag } from '../common/SplitFromNote';
 import { splitLabel } from '../../utils/bgcSplit';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
-import { ExplorerStatesNote, NoGcfCell, NoMibigHitCell, NoQedCell, ReferenceFamilyCell, explorerColumns } from '../common/MiningToolStates';
+import { ExplorerStatesNote, NoGcfCell, NoQedCell, ReferenceFamilyCell, explorerColumns } from '../common/MiningToolStates';
+import { KnownClusterCell } from '../common/KnownClusterCell';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { bioactivityToolState, toolRowId } from '../../utils/toolStates';
 import { formatBp } from '../../utils/coordinateMath';
-import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
-import { knownClusterHit } from '../../utils/novelty';
-import { funbgcsEntryOf } from '../../utils/funbgcs';
-import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
 import { ToolStateInline } from '../common/ToolStateNote';
@@ -87,7 +84,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
               <th scope="col" className="py-3.5 px-3">BGC Annotate</th>
-              <th scope="col" className="py-3.5">Top MIBiG Hit</th>
+              <th scope="col" className="py-3.5">MIBiG reference match</th>
               {columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}
               {columns.reference && <th scope="col" className="py-3.5 pr-3">MIBiG reference family</th>}
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
@@ -102,11 +99,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               </tr>
             ) : (
               paginatedBgcs.map((bgc) => {
-                const hit = knownClusterHit(bgc);
-                const funbgcs = funbgcsEntryOf(bgc);
-                const sim = mibigHitScore(hit);
                 const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
-                const compoundName = hit?.compound || hit?.description || hit?.accession || 'Reference cluster';
                 const topBio = topBioactivityScore(bgc.bioactivity_properties);
 
                 return (
@@ -246,35 +239,9 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <BgcAnnotateCell bgc={bgc} />
                     </td>
 
-                    {/* MIBiG Hit */}
+                    {/* MIBiG reference match (T503): the status of the hit, and the hit as evidence beneath it */}
                     <td className="py-3.5 whitespace-nowrap text-xs">
-                      {hit ? (
-                        <div
-                          className="inline-flex items-center gap-2 cursor-help"
-                          title={`${compoundName}${hit.accession ? ` (${hit.accession})` : ''} • ${sim !== null ? `${sim}% ` : ''}${mibigHitScoreLabel(hit)}`}
-                        >
-                          {sim !== null ? (
-                            <>
-                              <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                                <div
-                                  className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
-                                  style={{ width: `${Math.min(100, Math.max(0, sim))}%` }}
-                                />
-                              </div>
-                              <span className="font-mono text-xs text-slate-600 dark:text-slate-300 font-semibold">
-                                {sim}%
-                              </span>
-                            </>
-                          ) : (
-                            <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{hit.accession} · score not reported</span>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-start gap-1">
-                          <NoMibigHitCell report={report} />
-                          {funbgcs && <FunbgcsEntryChip view={funbgcs} />}
-                        </div>
-                      )}
+                      <KnownClusterCell bgc={bgc} report={report} />
                     </td>
 
                     {/* GCF ID: a column only when BiG-SCAPE ran (T431); a singleton is "Unclustered" */}

@@ -14,6 +14,12 @@ add, beside them, what decides whether a hit may NAME a BGC (an analogue, a clas
 * the label eligibility (``funsuite-heuristic:mibig-label-eligibility``): ``label_eligible`` ``true`` | ``false`` |
   ``"borderline"`` (a one-to-one similarity exactly at the floor) with a ``label_reason`` and the checks that failed.
 
+**The query-coverage denominator** (T503, board decision 61): the paired query genes are read over the genes of the BGC's **core
+extent** (``ConsolidatedBGC.core``, T443 part b: the genes the detectors agree on), not over the envelope (the union of the tools'
+spans, 26 to 38 genes on *A. fumigatus* Af293, which vetoed nidulanin A, fumiquinazoline A, hancockinone A and sartorypyrone A);
+the number stays ``mibig_label_min_query_coverage`` and the basis is ``mibig_label_query_coverage_basis``. A hit records both
+counts (``query_genes_in_bgc`` and ``query_genes_in_core``) and the basis its floor was judged on (``query_coverage_basis``).
+
 Every pair is one of the hit's own ``synteny_genes`` (the scored pairings of antiSMASH's JSON, or of FunSuite's search):
 nothing here searches, scores or reads a database. A pair counts for a BGC only when its query gene is a gene of that BGC, so
 the two parts of a split consensus BGC (T443 part c) are each judged on their own genes. A hit with no recorded size
@@ -34,7 +40,8 @@ from typing import Any
 from ..defaults import TOOL_DEFAULTS
 
 #: The version of the rule below; it changes with the rule, never with a number (the numbers are in ``TOOL_DEFAULTS``).
-MIBIG_LABEL_RULE_VERSION = "1"
+#: 2 (T503): the query-coverage floor is judged on the core extent of the BGC (``mibig_label_query_coverage_basis``).
+MIBIG_LABEL_RULE_VERSION = "2"
 COVERAGE_METHOD = "funsuite-heuristic:kcb-coverage"
 ONE_TO_ONE_METHOD = "funsuite-heuristic:mibig-one-to-one"
 ELIGIBILITY_METHOD = "funsuite-heuristic:mibig-label-eligibility"
@@ -66,6 +73,14 @@ KNOWN_CLUSTER_NOTE = (
     "KnownClusterBlast compares gene content, not chemistry."
 )
 
+#: The denominators of the query-coverage floor (``mibig_label_query_coverage_basis``) and what each one counts.
+ENVELOPE_BASIS = "envelope"
+CORE_BASIS = "core"
+COVERAGE_BASES = {
+    ENVELOPE_BASIS: "the genes of the consolidated BGC, the union of the BGC Mining tools' spans (its envelope)",
+    CORE_BASIS: "the genes of the BGC's core extent (T443 part b: the genes the detectors agree on)",
+}
+
 #: The keys this module writes into a hit record (the data dictionary §5 lists them).
 METRIC_KEYS = (
     "ref_genes_total",
@@ -76,6 +91,10 @@ METRIC_KEYS = (
     "query_genes_hit",
     "query_genes_in_bgc",
     "query_gene_coverage",
+    "query_genes_hit_in_core",
+    "query_genes_in_core",
+    "query_gene_coverage_core",
+    "query_coverage_basis",
     "core_gene_hit",
     "pairs_outside_bgc",
 )
@@ -90,12 +109,20 @@ LABEL_KEYS = (
 
 @dataclass(frozen=True)
 class LabelRule:
-    """The four numbers of the rule (``TOOL_DEFAULTS["bgc_annotate"]``, ``mibig_label_*``; provisional, decisions 56 and 58)."""
+    """The numbers of the rule (``TOOL_DEFAULTS["bgc_annotate"]``, ``mibig_label_*``; provisional, decisions 56, 58 and 61)."""
 
     min_ref_genes: int
     require_core_match: bool
     min_query_coverage: float
     min_similarity_one_to_one: float
+    #: The denominator of the query-coverage floor: ``core`` (the genes of the BGC's core extent) or ``envelope`` (all its genes).
+    query_coverage_basis: str = CORE_BASIS
+
+    def __post_init__(self) -> None:
+        if self.query_coverage_basis not in COVERAGE_BASES:
+            raise ValueError(
+                f"mibig_label_query_coverage_basis is {self.query_coverage_basis!r}: one of {', '.join(COVERAGE_BASES)}"
+            )
 
     @classmethod
     def from_defaults(cls) -> LabelRule:
@@ -105,6 +132,7 @@ class LabelRule:
             require_core_match=bool(section["mibig_label_require_core_match"]),
             min_query_coverage=float(section["mibig_label_min_query_coverage"]),
             min_similarity_one_to_one=float(section["mibig_label_min_similarity_one_to_one"]),
+            query_coverage_basis=str(section["mibig_label_query_coverage_basis"]),
         )
 
     def as_record(self) -> dict[str, Any]:
@@ -115,6 +143,7 @@ class LabelRule:
             "mibig_label_min_ref_genes": self.min_ref_genes,
             "mibig_label_require_core_match": self.require_core_match,
             "mibig_label_min_query_coverage": self.min_query_coverage,
+            "mibig_label_query_coverage_basis": self.query_coverage_basis,
             "mibig_label_min_similarity_one_to_one": self.min_similarity_one_to_one,
             "metrics_method": COVERAGE_METHOD,
             "one_to_one_method": ONE_TO_ONE_METHOD,
@@ -194,12 +223,21 @@ def kcb_metrics(
     *,
     bgc_genes: Collection[str] | None,
     core_genes: Collection[str] | None,
+    core_extent_genes: Collection[str] | None = None,
+    coverage_basis: str = ENVELOPE_BASIS,
 ) -> dict[str, Any]:
     """Decision 56's metrics and the one-to-one similarity of one hit for one BGC (every pair from the hit's own record).
 
     ``bgc_genes`` are the locus tags of the BGC the hit is judged for: only a pair whose query gene is one of them counts
     (``None``: every recorded pair, and ``query_genes_in_bgc`` is unknown). ``core_genes`` are the BGC's backbone genes
     (``None``: ``core_gene_hit`` is upstream's own ``core_gene_hits`` > 0, which is region-wide).
+
+    ``core_extent_genes`` are the locus tags of the BGC's **core extent** (T443 part b; ``None``: the BGC records no core, a
+    report written before part b): ``query_genes_in_core`` is their number, ``query_genes_hit_in_core`` the paired genes
+    among them and ``query_gene_coverage_core`` their ratio. An **empty** core is ``0`` genes and no coverage, never the
+    envelope. ``coverage_basis`` (``core`` or ``envelope``, ``mibig_label_query_coverage_basis``) is recorded as
+    ``query_coverage_basis``: the pair :func:`label_decision` reads the query-coverage floor on. Both pairs are always
+    written, so a reader sees what the floor was judged on and what it would have been on the other basis.
 
     ``ref_genes_hit`` is the any-hit count KnownClusterBlast's similarity is built on; ``ref_genes_matched`` the
     one-to-one count; ``overcount`` the percentage points the any-hit similarity of these pairs gains over the one-to-one
@@ -216,6 +254,9 @@ def kcb_metrics(
     hit_references = {r for _, r in kept}
     matched = one_to_one_size(kept)
     in_bgc = (len(gene_set) or None) if gene_set is not None else None  # a BGC with no gene record has no coverage
+    core_set = set(core_extent_genes) if core_extent_genes is not None else None
+    in_core = (len(core_set) or None) if core_set is not None else None  # an empty core has no coverage: it is never the envelope
+    hit_in_core = len(hit_queries & core_set) if core_set is not None else None
     if core_genes is not None:
         core_hit: bool | None = bool(hit_queries & set(core_genes))
     else:
@@ -232,6 +273,10 @@ def kcb_metrics(
         "query_genes_hit": len(hit_queries),
         "query_genes_in_bgc": in_bgc,
         "query_gene_coverage": round(len(hit_queries) / in_bgc, 4) if in_bgc else None,
+        "query_genes_hit_in_core": hit_in_core,
+        "query_genes_in_core": in_core,
+        "query_gene_coverage_core": round(hit_in_core / in_core, 4) if in_core and hit_in_core is not None else None,
+        "query_coverage_basis": coverage_basis,
         "core_gene_hit": core_hit,
         "pairs_outside_bgc": outside,
     }
@@ -253,21 +298,28 @@ def label_decision(metrics: Mapping[str, Any], cluster_type: Any, rule: LabelRul
 
     A hit may name its BGC when the reference holds at least ``mibig_label_min_ref_genes`` genes, a core gene of the BGC is
     among the paired queries (``mibig_label_require_core_match``), the paired queries are at least
-    ``mibig_label_min_query_coverage`` of the BGC's genes and the one-to-one similarity is at least
+    ``mibig_label_min_query_coverage`` of the BGC's genes on the basis the metrics were made for (``query_coverage_basis``:
+    the genes of the core extent, or all of them; T503) and the one-to-one similarity is at least
     ``mibig_label_min_similarity_one_to_one``; exactly at the floor it is ``"borderline"``. For a RiPP reference the core
     check does not apply when no core gene was matched (the precursor of a fungal RiPP is a short peptide that
     KnownClusterBlast rarely pairs): the hit then carries ``ripp_core_rule_exempt``. Any check the record cannot answer
-    makes the hit not assessable (``label_eligible`` ``None``): nothing is inferred.
+    makes the hit not assessable (``label_eligible`` ``None``): nothing is inferred (a BGC that records no core, or an empty
+    one, cannot be judged on its core).
     """
     rule = rule or LabelRule.from_defaults()
     total, matched = metrics.get("ref_genes_total"), metrics.get("ref_genes_matched")
-    hit_queries, in_bgc = metrics.get("query_genes_hit"), metrics.get("query_genes_in_bgc")
+    if metrics.get("query_coverage_basis") == CORE_BASIS:
+        hit_queries, in_bgc = metrics.get("query_genes_hit_in_core"), metrics.get("query_genes_in_core")
+        genes_name = "the BGC's core extent (query_genes_in_core; a BGC that records no core, or an empty one, cannot be judged on it)"
+    else:
+        hit_queries, in_bgc = metrics.get("query_genes_hit"), metrics.get("query_genes_in_bgc")
+        genes_name = "the BGC's gene count (query_genes_in_bgc)"
     core_hit = metrics.get("core_gene_hit")
     missing = [
         name
         for name, value in (
             ("the reference's gene count (ref_genes_total)", total),
-            ("the BGC's gene count (query_genes_in_bgc)", in_bgc),
+            (genes_name, in_bgc),
             ("whether a core gene was hit (core_gene_hit)", core_hit if rule.require_core_match else True),
         )
         if value is None
@@ -318,14 +370,24 @@ def annotate_hit(
     *,
     bgc_genes: Collection[str] | None,
     core_genes: Collection[str] | None,
+    core_extent_genes: Collection[str] | None = None,
     rule: LabelRule | None = None,
 ) -> dict[str, Any]:
     """A copy of ``hit`` with the metrics, the one-to-one similarity and the eligibility written beside antiSMASH's own fields.
 
     Nothing of the hit is changed or removed (``similarity``, ``score`` and ``method`` stay upstream's); the keys added are
-    :data:`METRIC_KEYS` and :data:`LABEL_KEYS`, with the methods that made them in ``derived_by``.
+    :data:`METRIC_KEYS` and :data:`LABEL_KEYS`, with the methods that made them in ``derived_by``. The query-coverage floor
+    is judged on the basis the rule names (``rule.query_coverage_basis``) over ``core_extent_genes`` (the core extent of the
+    BGC, ``None`` when it records none) or ``bgc_genes``.
     """
-    metrics = kcb_metrics(hit, bgc_genes=bgc_genes, core_genes=core_genes)
+    rule = rule or LabelRule.from_defaults()
+    metrics = kcb_metrics(
+        hit,
+        bgc_genes=bgc_genes,
+        core_genes=core_genes,
+        core_extent_genes=core_extent_genes,
+        coverage_basis=rule.query_coverage_basis,
+    )
     decision = label_decision(metrics, hit.get("cluster_type"), rule)
     detail = decision.pop("label_detail", None)
     out = dict(hit)
@@ -376,6 +438,47 @@ def label_allows(hit: Mapping[str, Any] | None) -> bool | None:
     return None
 
 
+#: What each check a hit can fail says in a sentence (``label_failed``), for the readers that give a reason (Chemical Classification).
+CHECK_WORDS = {
+    CHECK_REFERENCE_SIZE: "the reference cluster has too few genes",
+    CHECK_CORE_GENE: "no core gene of the BGC is among the paired genes",
+    CHECK_QUERY_COVERAGE: "the paired genes are too small a share of the BGC's genes",
+    CHECK_ONE_TO_ONE: "too small a share of the reference's genes is matched one-to-one",
+}
+#: The wording of a check that depends on the basis the floor was read on: over the core extent (T503) or all the BGC's genes (T479 as first built).
+CHECK_WORDS_CORE = {CHECK_QUERY_COVERAGE: "the paired genes are too small a share of the genes of the BGC's core extent"}
+
+
+def check_words(check: str, basis: Any = None) -> str:
+    """A failed check in a sentence; ``basis`` is the hit's ``query_coverage_basis`` (absent in a hit written before T503: all the genes)."""
+    if basis == CORE_BASIS and check in CHECK_WORDS_CORE:
+        return CHECK_WORDS_CORE[check]
+    return CHECK_WORDS.get(check, check)
+
+
+def label_refusal(hit: Mapping[str, Any] | None) -> str | None:
+    """Why a hit may not name its BGC, in the rule's own words (the ``label_reason`` and each check of ``label_failed``), or
+    ``None`` when the hit may, or records no eligibility (a report written before T479, a hit that could not be assessed):
+    nothing is inferred for it. Decision 56: a hit that may not name the BGC propagates no class and no product."""
+    if not hit or label_allows(hit) is not False:
+        return None
+    reason = str(hit.get("label_reason") or REASON_WEAK_SMALL_REFERENCE)
+    failed = [str(check) for check in hit.get("label_failed") or []]
+    checks = "; ".join(f"{check_words(check, hit.get('query_coverage_basis'))} ({check})" for check in failed)
+    return f"{reason}: {checks}" if checks else reason
+
+
+#: The name of the export column / GFF3 attribute / GenBank qualifier that says whether the MIBiG hit named beside it may name the BGC (T503).
+KNOWN_CLUSTER_EXPORT_FIELD = "mibig_known_cluster"
+
+
+def hit_known_cluster(hit: Mapping[str, Any] | None) -> str | None:
+    """The ``known_cluster`` status a hit records (``curated_match`` or ``weak_similarity``), or ``None`` when the hit is absent or
+    records none (a report written before T479, a hit that could not be assessed): the exports then write nothing, never a guess."""
+    status = (hit or {}).get("known_cluster")
+    return status if status in (KNOWN_CLUSTER_CURATED, KNOWN_CLUSTER_WEAK) else None
+
+
 def kcb_order(hit: Mapping[str, Any]) -> tuple[float, float]:
     """antiSMASH's own ranking key: ``(score, blast_score)``."""
     score, blast = hit.get("score"), hit.get("blast_score")
@@ -419,4 +522,4 @@ def known_cluster_wording(status: str, *, data_version: str | None = None, funbg
             f"size, matched core gene, query coverage, one-to-one similarity), so it is kept as evidence and names nothing. "
             f"{KNOWN_CLUSTER_NOTE}"
         )
-    return f"A {mibig} reference matches this BGC's genes (one-to-one, with a core gene and enough of the BGC's genes)."
+    return f"A {mibig} reference matches this BGC's genes (one-to-one, with a core gene and enough of the genes of the BGC's core extent)."

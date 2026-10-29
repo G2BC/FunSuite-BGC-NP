@@ -48,7 +48,9 @@ a usage error, exit status 2; T136):
   (T106). It is MIBiG's *biosynthetic* class as KnownClusterBlast's ``clusters.txt`` writes it
   (``PKS``, ``NRPS:Type I``, ``terpene``, ``ribosomal:RiPP``, ...), not a ChemOnt or
   NPClassifier class, and no table maps it to one, so nothing is mapped or inferred. ``None``
-  when the BGC has no MIBiG hit (FunBGCeX's own "Similar BGC" is an entry of the FunBGCs
+  when the hit may not name the BGC (T503, board decision 56: the consolidation's
+  ``label_eligible`` is ``false``, the reason lists the checks it failed; a hit that records no
+  eligibility keeps its class), when the BGC has no MIBiG hit (FunBGCeX's own "Similar BGC" is an entry of the FunBGCs
   database, kept by Step 1 in ``funbgcs_similar_bgc`` since T134 and never read here; a report
   written before T134 holds it in ``mibig_top_hit``, and it is recognised by its ``FBGC#####`` /
   ``FPROT#####`` accession and gives no class), when the hit carries no ``cluster_type`` or, for
@@ -160,6 +162,7 @@ from pydantic import ValidationError
 from .bgc_mac_map import BGC_MAC_CORRECTNESS_NOTE, BGC_MAC_ROLE, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
 from .classyfire import MATCH_STEREO_FREE, ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
+from .consolidation.mibig_label import label_refusal
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChamoisPrediction,
@@ -324,11 +327,24 @@ def mibig_class_of_hit(
     the FunBGCs database and that MIBiG never ranked has no hit (``no MIBiG hit``). A report
     written before T134 holds that entry in ``mibig_top_hit``; its ``FBGC#####`` / ``FPROT#####``
     accession says so, and the reason names it instead of calling it a MIBiG hit.
+
+    Since T503 (board decision 56) a hit propagates a class only when it may name the BGC: a hit whose ``label_eligible`` is
+    ``false`` (the consolidation's rule, ``consolidation.mibig_label``: a reference of too few genes, no core gene hit, too
+    little of the BGC's core covered, too small a one-to-one share) gives no class, and the reason says which checks it
+    failed. A hit that records no eligibility (a report written before T479, or one the rule could not assess) is read as it
+    always was: nothing is inferred for it.
     """
     if unread:
         return None, unread
     if not mibig_hit:
         return None, "no MIBiG hit"
+    refusal = label_refusal(mibig_hit)
+    if refusal is not None:
+        hit = f"{mibig_hit.get('accession') or 'unnamed'} ({mibig_hit.get('description') or 'no description'})"
+        return None, (
+            f"the MIBiG top hit {hit} may not name this BGC ({refusal}); it is kept as evidence and gives no class "
+            "(board decision 56)"
+        )
     cluster_type = mibig_hit.get("cluster_type")
     if isinstance(cluster_type, str) and cluster_type.strip():
         return cluster_type, None
