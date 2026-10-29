@@ -1,6 +1,6 @@
 # T503 · MIBiG label rule: the query-coverage denominator (decision for the user) and the readers of `label_eligible` beyond Step 3
 
-**Status:** in progress (wip, this commit: all four tasks built and the Outcome written; ruff 0, `pytest -m "not integration"` 7,590 passed, `npm --prefix web test` 1,902 passed / 0 failed, `npm --prefix web run build` green, headless Chrome checked; left: re-read the diff, set this line to done, a Conventional Commits commit message, worktree removal)
+**Status:** done (t503-mibig-floor-on-core-extent, wip e5c6f06c and this commit; option B decided by the user, board decision 61: the 0.20 query-coverage floor judged on the core extent, both counts recorded, `metadata.mibig_label_rule` version 2; Af293 14 of 27 KnownClusterBlast top hits eligible on the core, 10 on the envelope; Chemical Classification gives no class from a hit that may not name its BGC; the web's Novel tile and isNovelCandidate replaced by the decision 56 statuses through utils/knownCluster.ts; T480's basis flipped to core; gates at the wip commit: ruff 0, pytest 7,590 passed, web 1,902 passed, build, headless Chrome light/dark 1280/390; follow-up card T524)
 
 **Feature:** BGC Mining consolidation · `consolidation/mibig_label.py`; Chemical Classification; web · split from T479
 
