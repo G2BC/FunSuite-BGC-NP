@@ -11,11 +11,12 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 - ``fungi_bgc_annotated.tsv``: the consolidation's BGC table (``fungi_bgc_consolidated.tsv``, its columns and bytes)
   with each BGC's summary in ``BGC_ANNOTATION_EXPORT_FIELDS`` after them;
 - ``fungi_bgc_annotated.gff3``: the consolidation's GFF3 with each gene's summary on its ``CDS`` line (its input
-  ``protein_id``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``);
+  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``);
 - ``fungi_bgc_annotated_genes.tsv``: the gene table, one row per gene of each BGC, ``ANNOTATION_FEATURE_COLUMNS``
   (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1);
 - ``clusters/<consolidated_id>.gbk``: one GenBank per BGC cut from the consolidation's GenBank with each gene's summary
-  on its CDS (``/fs_role`` ... ``/note``), matched by ``/locus_tag`` (``genome_io.export_annotated_bgc_genbanks``),
+  on its CDS (``/fs_role`` ... ``/note``, and ``/product``: the input's verbatim when it annotated the gene, else FunSuite's
+  name or ``hypothetical protein``, T475), matched by ``/locus_tag`` (``genome_io.export_annotated_bgc_genbanks``),
   the input for clinker and BiG-SCAPE.
 
 The consolidation's own exports (``consolidated/``) are never rewritten: Chemical Structure reads that directory while
@@ -75,14 +76,20 @@ ANNOTATED_GFF3 = "fungi_bgc_annotated.gff3"
 ANNOTATED_GENES_TSV = "fungi_bgc_annotated_genes.tsv"
 
 #: The columns of the gene table and the fields of :class:`AnnotationFeature`, in order (data dictionary §8.K): the
-#: sample, the BGC, the input's ``locus_tag`` and ``protein_id`` (unchanged), then the gene's summary as reconciliation
-#: decided it. A list is ``;``-joined (``flags``: the flag names; ``conflicts``: the policy of each conflict), a value
+#: sample, the BGC, the input's ``locus_tag`` and ``protein_id`` (unchanged), the gene's names (T475: the input's
+#: ``gene_name``, the final ``product`` with its ``product_source``, and the name FunSuite predicted beside it), then the
+#: gene's summary as reconciliation decided it. A list is ``;``-joined (``flags``: the flag names; ``conflicts``: the policy of each conflict), a value
 #: the summary does not hold is the empty cell.
 ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "sample_id",
     "bgc_id",
     "locus_tag",
     "protein_id",
+    "gene_name",
+    "product",
+    "product_source",
+    "predicted_product",
+    "predicted_product_source",
     "role",
     "protein_class",
     "subclass",
@@ -120,7 +127,8 @@ class AnnotationReportError(ReportInputError):
 class AnnotationFeature:
     """One gene of one consolidated BGC with its BGC Annotate summary: a row of the gene table.
 
-    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``ec`` the accepted EC numbers and
+    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``gene_name`` the input's, ``product``
+    with its ``product_source`` and the ``predicted_product`` beside it (T475; ``None`` in a report written before it), ``ec`` the accepted EC numbers and
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
     hit" (listed, no row) from "not run" (not listed); ``evidence_ids`` are the rows of ``evidence/`` behind the values.
@@ -131,6 +139,11 @@ class AnnotationFeature:
     bgc_id: str
     locus_tag: str
     protein_id: str | None
+    gene_name: str | None
+    product: str | None
+    product_source: str | None
+    predicted_product: str | None
+    predicted_product_source: str | None
     role: str
     protein_class: str | None
     subclass: str | None
@@ -162,6 +175,11 @@ class AnnotationFeature:
             bgc_id=bgc_id,
             locus_tag=gene.locus_tag,
             protein_id=gene.protein_id,
+            gene_name=gene.gene_name,
+            product=gene.product,
+            product_source=gene.product_source,
+            predicted_product=gene.predicted_product,
+            predicted_product_source=gene.predicted_product_source,
             role=gene.role,
             protein_class=gene.protein_class,
             subclass=gene.subclass,
