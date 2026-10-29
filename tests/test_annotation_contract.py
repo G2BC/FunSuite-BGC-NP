@@ -764,6 +764,31 @@ class TestTheSummariesReachTheDataset:
         bare = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "bare", None) / step_reports.BGC_MINING_REPORT).data
         assert "bgc_annotate" not in (bare.get("metadata") or {})
 
+    def test_the_dataset_carries_the_reports_secretion_record_as_written_and_only_when_it_has_one(self, tmp_path):
+        """T505: the page quotes the GPI proxy's calibration and minimum, so the report's own ``metadata.reconciliation.secretion``
+        (T481, the record of Af293, trimmed to its keys) reaches ``metadata.reconciliation.secretion`` of the dataset unchanged."""
+        secretion = {
+            "method": "funsuite-heuristic:classical-secretion",
+            "level_hint": "E4",
+            "sets_role": False,
+            "genes_by_class": {"classical": 68, "sp_retained": 24, "topology_not_assessed": 0, "gpi_not_assessed": 0,
+                               "deeploc_extracellular_only": 36, "not_secreted": 938},
+            "gpi_proxy": {
+                "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+                "minimum_ppv": 0.8,
+                "calibration": {"set": "extended", "deeploc_model": "Fast", "deeploc_version": "2.1", "positives": 36, "negatives": 300,
+                                "sensitivity": 0.972222, "ppv": 0.824176},
+                "genes_by_usability": {"used: the measured PPV 0.82 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 92},
+            },
+            "localization": {"partial_sequence_min_fraction": 0.5, "partial_sequence_genes": 24, "plastid_only_genes": 0},
+        }
+        data = report(metadata={"reconciliation": {"secretion": secretion, "ko_evidence": {"not": "copied"}}})
+        metadata = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT).data["metadata"]
+        assert pipeline_runner.RECONCILIATION_RECORD_KEY == "reconciliation"
+        assert metadata["reconciliation"] == {"secretion": secretion}  # as written, and nothing else of the report's reconciliation record
+        bare = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "bare", report()) / step_reports.BGC_MINING_REPORT).data["metadata"]
+        assert "reconciliation" not in bare and "bgc_annotate" in bare
+
     def test_a_failed_reconciliation_is_a_recorded_state_and_the_dataset_has_no_summary(self, tmp_path):
         runs = [
             tool_run(),

@@ -620,7 +620,7 @@ class GeneAnnotation(BaseModel):
     localization: str | None = None
     #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:
     #: the gene was not searched by ``localization``, no TM source ran (an older report: ``null`` as well), or (T501, policies
-    #: 1.23.0, flag ``tm_topology_not_assessed``) DeepTMHMM2 gave the protein no full-length topology and no other TM source did.
+    #: 1.22.0, flag ``tm_topology_not_assessed``) DeepTMHMM2 gave the protein no full-length topology and no other TM source did.
     #: An integer is a count, ``0`` included; a report written before T501 loads unchanged.
     tm_count: int | None = Field(default=None, ge=0)
     #: T481 (policies 1.13.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called

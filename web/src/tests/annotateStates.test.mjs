@@ -209,7 +209,7 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotatestates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['annotationRecord.ts', 'steps.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   const source = fs.readFileSync(path.join(utils, 'annotationRecord.ts'), 'utf-8');
   let n = 0;
   const load = async (from, to) => {

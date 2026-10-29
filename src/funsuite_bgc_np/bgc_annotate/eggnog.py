@@ -60,6 +60,7 @@ from typing import Any
 
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
+from ..defaults import TOOL_DEFAULTS
 from .. import ec_nomenclature as ecn
 from .. import eggnog as eg
 from .. import go_ontology as gon
@@ -71,6 +72,7 @@ from .annotator import (
     RowsBySubject,
     register_annotator,
 )
+from . import ko_evidence as ko_ev
 from .cazy_families import family_of, sm_overlap_qualifiers
 
 #: The annotator's id (spec §8).
@@ -100,6 +102,13 @@ NO_COG_LABEL = "no COG assigned (eggNOG 7 'S')"
 CAZY_VOTE_ONLY = "a vote of the CAZy consensus (at least two of dbCAN, CUPP and eggNOG-mapper name the family); it gives no class alone (spec §6.2 P8)"
 #: What the alignment numbers of every row are: the seed ortholog's DIAMOND alignment (``.emapper.seed_orthologs``).
 SEED_EVIDENCE = "seed_ortholog_alignment"
+#: How the seed-identity distributions of the summary are made (T487, comparison rows A21 and A16): a value FunSuite computes from
+#: the upstream alignment identities, so it carries a ``funsuite-heuristic`` method of its own.
+SEED_IDENTITY_METHOD = "funsuite-heuristic:seed-identity-distribution"
+SEED_IDENTITY_BASIS = (
+    "the seed ortholog's DIAMOND identity (pident / 100 of .emapper.seed_orthologs), the identity every eggNOG-mapper row of a "
+    "protein carries; one value per gene (a gene's rows share its protein's seed) or per gene row where the statistic counts rows"
+)
 #: The ``.emapper.annotations`` columns not turned into rows, and why.
 COLUMNS_NOT_ROWS: dict[str, str] = {
     "PFAMs": "InterProScan owns Pfam domains (T268)",
@@ -444,6 +453,8 @@ class EggnogMapper(Annotator):
             "data_release": eg.DATA_RELEASE,
             "database_release": next((db.version for db in description.databases if db.name == DB_NAME), None),
             "diamond_version": description.parameters.get("diamond_version"),
+            # T487 (row A16): why DIAMOND is not the newest release, the one exception to decisions 33 and 37
+            "diamond_pin": dict(eg.DIAMOND_PIN_EXCEPTION),
             "options": eg.options(),
             "proteins_searched_now": searched,
             "proteins_from_cache": len(context.proteins) - searched,
@@ -462,6 +473,14 @@ class EggnogMapper(Annotator):
             f"category row ({summary['genes_no_cog_assigned']} of them eggNOG 7's 'S': no COG assigned), "
             f"{summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term, "
             f"{summary['genes_with']['orthology_cazy']} with a CAZy family"
+        )
+        ko_identity = summary["seed_identity"]["genes_with_kegg_ko"]
+        p4_identity = summary["seed_identity"]["genes_with_p4_kegg_ko"]
+        context.log(
+            f"{ANNOTATOR}: seed identity (T487; Af293-like best cases are near 1.0): the {ko_identity['n']} gene(s) with a KEGG "
+            f"ortholog have a median of {ko_identity['median']} and {ko_identity['at_or_above_self_hit']} at or above "
+            f"{summary['seed_identity']['self_hit_identity']:g}; the {p4_identity['n']} with a KEGG ortholog of P4's list, "
+            f"{p4_identity['median']} and {p4_identity['at_or_above_self_hit']}"
         )
         return replace(description, summary=summary, notes=description.notes + notes)
 
@@ -490,10 +509,15 @@ def summarize(
     proteins: Mapping[str, ProteinInput],
     seeds: Mapping[str, Mapping[str, Any]],
     dropped: Mapping[str, str],
+    *,
+    primary_kos: Collection[str] | None = None,
+    edges: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """``metadata.annotator_summaries.eggnog_mapper``: the genes with a seed ortholog and with a row, per feature type the
-    rows and the genes, the dropped proteins by reason, and how often each level is the narrowest group's and each COG
-    category is given."""
+    rows and the genes, the dropped proteins by reason, how often each level is the narrowest group's and each COG
+    category is given, and (T487) the seed-identity distribution beside every KEGG-ortholog and P4 statistic
+    (:func:`seed_identity_summary`; ``primary_kos`` is P4's list and ``edges`` the bands, both read from the package when
+    not given)."""
     def tags(key: str) -> tuple[str, ...]:
         return proteins[key].locus_tags if key in proteins else ()
 
@@ -538,8 +562,113 @@ def summarize(
         "cog_categories": dict(sorted(cog.items())),
         "genes_with_cog_category_from": {source: len(genes) for source, genes in sorted(cog_from.items())},
         "genes_no_cog_assigned": len(no_cog),
+        "seed_identity": seed_identity_summary(
+            rows,
+            proteins,
+            ko_ev.primary_metabolism_kos() if primary_kos is None else primary_kos,
+            list(TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"]) if edges is None else edges,
+        ),
         "level_hint": LEVEL_HINT,
         "rows": {"gene_rows": gene_rows, "genes": len(genes_with_row)},
+    }
+
+
+def _quantile(ordered: Sequence[float], fraction: float) -> float:
+    """The ``fraction`` quantile of sorted ``ordered`` by linear interpolation between neighbours (numpy's default)."""
+    position = (len(ordered) - 1) * fraction
+    low = int(position)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def band_labels(edges: Sequence[float]) -> list[str]:
+    """The labels of the bands ``edges`` cut: ``<0.3``, ``0.3-0.5`` ..., ``>=0.99`` (an identity at an edge is in the band above)."""
+    return [f"<{edges[0]:g}", *(f"{low:g}-{high:g}" for low, high in zip(edges, edges[1:], strict=False)), f">={edges[-1]:g}"]
+
+
+def identity_distribution(values: Sequence[float | None], edges: Sequence[float]) -> dict[str, Any]:
+    """The distribution of seed identities (0-1): how many values there are (``n``) and how many have no identity recorded
+    (``no_identity``: counted apart, never as 0), the minimum, quartiles, median, maximum and mean of the recorded ones, the count
+    in each band of ``edges`` and the share at or above the last edge, the self-hit identity (comparison row A21). The
+    statistics are ``None`` when no value has an identity."""
+    known = sorted(value for value in values if value is not None)
+    labels = band_labels(edges)
+    bands = dict.fromkeys(labels, 0)
+    for value in known:
+        index = sum(1 for edge in edges if value >= edge)  # 0 below the first edge ... len(edges) at or above the last
+        bands[labels[index]] += 1
+    self_hits = bands[labels[-1]]
+    return {
+        "n": len(values),
+        "no_identity": len(values) - len(known),
+        "min": round(known[0], 6) if known else None,
+        "q1": round(_quantile(known, 0.25), 6) if known else None,
+        "median": round(_quantile(known, 0.5), 6) if known else None,
+        "q3": round(_quantile(known, 0.75), 6) if known else None,
+        "max": round(known[-1], 6) if known else None,
+        "mean": round(sum(known) / len(known), 6) if known else None,
+        "bands": bands,
+        "at_or_above_self_hit": self_hits,
+        "self_hit_fraction": round(self_hits / len(known), 6) if known else None,
+    }
+
+
+def seed_identity_summary(
+    rows: Mapping[str, Sequence[Mapping[str, Any]]],
+    proteins: Mapping[str, ProteinInput],
+    primary_kos: Collection[str],
+    edges: Sequence[float],
+) -> dict[str, Any]:
+    """The seed-identity distribution beside every KEGG-ortholog and P4 statistic of the summary (T487, comparison rows A21 and
+    A16): the Af293 statistics are best cases (most of its proteins are eggNOG seeds themselves: the median seed identity of its P4 KO rows is 1.0),
+    so each number that rests on eggNOG's KEGG orthologs says how close its seeds are.
+
+    One distribution each for ``genes_with_row`` (the baseline: every gene eggNOG-mapper gave a row), ``genes_with_kegg_ko``
+    (beside ``genes_with.kegg_ko``), ``kegg_ko_rows`` (beside ``rows_by_feature_type.kegg_ko``, one value per gene row),
+    ``genes_with_p4_kegg_ko`` and ``p4_kegg_ko_rows`` (the same for the KEGG orthologs of P4's primary-metabolism list,
+    ``primary_kos``: the pool P4 flags from; whether P4 then flags or moves a gene is reconciliation's, which also needs a
+    KofamScan row and a BGC edge, so these are the candidates P4 may flag, not the genes it did). The identity of a row is the
+    seed ortholog's, read from the row itself (every row of a protein carries it), so the numbers are made from the cached rows and
+    need no raw file."""
+    listed = frozenset(primary_kos)
+    genes: dict[str, dict[str, float | None]] = {"genes_with_row": {}, "genes_with_kegg_ko": {}, "genes_with_p4_kegg_ko": {}}
+    ko_rows: list[float | None] = []
+    p4_rows: list[float | None] = []
+    for key, protein_rows in rows.items():
+        if not protein_rows or key not in proteins:
+            continue
+        tags = proteins[key].locus_tags
+        identity = next((float(row["identity"]) for row in protein_rows if row.get("identity") is not None), None)
+        kegg = [row for row in protein_rows if row["feature_type"] == "kegg_ko"]
+        p4 = [row for row in kegg if row["feature_id"] in listed]
+        for tag in tags:
+            genes["genes_with_row"][tag] = identity
+            if kegg:
+                genes["genes_with_kegg_ko"][tag] = identity
+            if p4:
+                genes["genes_with_p4_kegg_ko"][tag] = identity
+        ko_rows.extend(identity for _row in kegg for _tag in tags)
+        p4_rows.extend(identity for _row in p4 for _tag in tags)
+    distributions = {name: identity_distribution(list(found.values()), edges) for name, found in genes.items()}
+    distributions["kegg_ko_rows"] = identity_distribution(ko_rows, edges)
+    distributions["p4_kegg_ko_rows"] = identity_distribution(p4_rows, edges)
+    return {
+        "method": SEED_IDENTITY_METHOD,
+        "basis": SEED_IDENTITY_BASIS,
+        "edges": list(edges),
+        "self_hit_identity": edges[-1],
+        "p4_kos_listed": len(listed),
+        "genes_with_row": distributions["genes_with_row"],
+        "genes_with_kegg_ko": distributions["genes_with_kegg_ko"],
+        "kegg_ko_rows": distributions["kegg_ko_rows"],
+        "genes_with_p4_kegg_ko": distributions["genes_with_p4_kegg_ko"],
+        "p4_kegg_ko_rows": distributions["p4_kegg_ko_rows"],
+        "note": (
+            "A seed at or above the self-hit identity is the protein's own entry in eggNOG's database or a near-identical "
+            "copy, so a KEGG ortholog transferred from it says nothing about how far the transfer reaches: read every "
+            "KEGG-ortholog and P4 count of this summary with these distributions (most of Af293's proteins are eggNOG seeds "
+            "themselves). P4's own flags and moves, with KofamScan's support, are metadata.reconciliation.ko_evidence"
+        ),
     }
 
 

@@ -91,7 +91,7 @@ a membrane segment, never the count.
 
 **Built.**
 - *Vocabulary 1.13.0:* the flag `tm_topology_not_assessed` (`set_by` P7). The feature type was already there.
-- *Policies 1.23.0 (T504 holds 1.21.0 and T487 1.22.0 in parallel):* `tm_count_sources[DeepTMHMM2].not_assessed_feature_type: tm_topology_check` (the one place
+- *Policies 1.22.0 (the card wrote 1.23.0; renumbered at merge after T504's 1.21.0, T487 took none):* `tm_count_sources[DeepTMHMM2].not_assessed_feature_type: tm_topology_check` (the one place
   that says which rows make a source skip a protein; the `secretion.topology_check` entry it replaces is gone), `P7.not_assessed_flag`, the flag in `flags`,
   P7's rule text; the load checks name all three.
 - *`reconcile.py`:* `_tm_source(res, runs, rows)` is the protein's own TM source (the first source whose tool run is done and that did not name the

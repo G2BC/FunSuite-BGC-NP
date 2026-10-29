@@ -11,11 +11,14 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.23.0"  # 1.23.0 (T501, decision 58): a protein DeepTMHMM2 gave no full-length topology (a tm_topology_check row of localization) has its
+version: "1.22.0"  # 1.22.0 (T501, decision 58): a protein DeepTMHMM2 gave no full-length topology (a tm_topology_check row of localization) has its
 # transmembrane count NOT ASSESSED: reconciliation skips DeepTMHMM2 as the TM source for that protein (tm_count_sources: not_assessed_feature_type), so
-# GeneAnnotation.tm_count is Phobius's where Phobius ran and null otherwise, P7 makes no "no transmembrane segment" mismatch of it and caps its TC
-# family rows at E4 like a run with no TM source (flag tm_unchecked), and the gene carries the flag tm_topology_not_assessed (P7); the classical-
-# secretion class reads the same per-protein source; 1.20.0 (T484, decision 58 U7): four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
+# GeneAnnotation.tm_count is Phobius's where Phobius ran and null otherwise, P7 makes no "no transmembrane segment" mismatch of it and caps its TC family rows
+# at E4 like a run with no TM source (flag tm_unchecked), and the gene carries the flag tm_topology_not_assessed (P7); the classical- secretion class reads the
+# same per-protein source; 1.21.0 (T504, decision 58, split off T486): P9 reads PF00135 (COesterase, the carboxylesterase family T486 gave the rule
+# carboxylesterase_triad and the alpha_beta_hydrolase class) beside Abhydrolase_1/3/6, so a degraded PF00135 protein in a BGC with a multicopper oxidase (the
+# viriditoxin VdtD) is flagged dirigent_like_candidate; any lost essential site makes it degraded, as for the other three models; 1.20.0 (T484, decision 58 U7):
+# four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
 # TF domain alone (tf_without_dbd_check_gene_model) and, when the adjacent same-strand gene holds a Zn2Cys6 domain without one, possible_split_tf, and a
 # Zn2Cys6-only call whose cysteine spacing is not canonical and whose PF00172 integrity is not competent (dbd_motif_noncanonical); the section fused_gene_models
 # flags two enzyme or transport classes on non-overlapping InterProScan domain spans (possible_fused_gene_model); 1.19.0 (T476, decision 58 U3): P18, the
@@ -350,9 +353,16 @@ policies:
         - {annotator: cupp, label: CUPP, feature_types: [cupp_group], family_qualifier: family}
         - {annotator: eggnog_mapper, label: eggNOG-mapper, feature_types: [orthology_cazy]}
   P9:
-    rule: A degraded alpha/beta-hydrolase in a BGC that also holds a multicopper oxidase is flagged dirigent_like_candidate.
+    rule: >-
+      A degraded alpha/beta-hydrolase in a BGC that also holds a multicopper oxidase is flagged dirigent_like_candidate (a
+      non-catalytic role is possible; no role, level or class changes). The hydrolase is a gene of the alpha_beta_hydrolase
+      class whose domain of one of hydrolase_integrity_pfams is labelled degraded by catalytic_integrity, whichever
+      essential site of the model's rule is lost: the nucleophile (the viriditoxin VdtD lacks its serine) or the histidine
+      and, for PF00135, the acid too.
     hydrolase_class: alpha_beta_hydrolase
-    hydrolase_integrity_pfams: [PF00561, PF07859, PF12697]
+    # Abhydrolase_1, Abhydrolase_3, Abhydrolase_6 and, since 1.21.0 (T504), COesterase (PF00135: VdtD of Paecilomyces variotii,
+    # UniProtKB A0A443HK52, "Inactive carboxylesterase-like protein", Asp for the catalytic serine; PMID 31045362, 31304040).
+    hydrolase_integrity_pfams: [PF00561, PF07859, PF12697, PF00135]
     partner_class: multicopper_oxidase
   P10:
     rule: >-
