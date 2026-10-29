@@ -499,7 +499,7 @@ class TestTheAnnotators:
 
         assert "go_status" not in json.dumps(eggnog.FEATURE_TYPES)
         # reading eggNOG's files makes no GO stamp: it needs no ontology, and a new release re-stamps without re-reading
-        assert "go_release" not in json.dumps(eggnog.reading_parameters()) and eggnog.ROWS_VERSION == "3"
+        assert "go_release" not in json.dumps(eggnog.reading_parameters()) and int(eggnog.ROWS_VERSION) >= 3  # T483 left it at 3; a later card moves it (T488: 4)
 
 
 # --------------------------------------------------------------------------------------------------------------------

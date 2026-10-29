@@ -1601,6 +1601,22 @@ def _panther_match(family: str = "PTHR11014", model: str | None = None, node: st
     }
 
 
+def test_the_unreleased_treegrafter_patch_is_named_from_the_run_s_own_record() -> None:
+    """Card T488 (comparison row A01): the report names upstream's commit 3c7942b as an unreleased patch on InterProScan
+    6.0.3.0 when, and only when, the run's record says its TreeGrafter script is that commit's file."""
+    patch = interproscan.treegrafter_patch({"treegrafter_script_sha256": interproscan.TREEGRAFTER_FIX_SHA256})
+    assert patch is not None
+    assert patch["base_release"] == interproscan.INTERPROSCAN_VERSION == "6.0.3.0"
+    assert patch["commit"] == interproscan.TREEGRAFTER_FIX_COMMIT and patch["commit"].startswith("3c7942b")
+    assert patch["sha256"] == interproscan.TREEGRAFTER_FIX_SHA256 and patch["replaces_sha256"] == interproscan.TREEGRAFTER_DEFECT_SHA256
+    assert patch["status"] == "unreleased upstream patch" and patch["file"] == interproscan.TREEGRAFTER_SCRIPT
+    assert patch["statement"] == interproscan.TREEGRAFTER_PATCH_STATEMENT
+    assert "pull request #360" in patch["statement"] and "in no tagged release" in patch["statement"]
+    # the release's own script, an unknown one, a record that names none and no record: nothing is patched
+    for record in ({"treegrafter_script_sha256": interproscan.TREEGRAFTER_DEFECT_SHA256}, {"treegrafter_script_sha256": "0" * 64}, {}, None):
+        assert interproscan.treegrafter_patch(record) is None
+
+
 def test_panther_subfamilies_count_what_treegrafter_gave() -> None:
     from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, TREEGRAFTER_DEFECT_SHA256, PantherSubfamilies
 

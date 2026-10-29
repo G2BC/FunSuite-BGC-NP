@@ -1,6 +1,6 @@
 # T488 · Low-severity bundle from the comparison (tests, labels, small rules)
 
-**Status:** todo
+**Status:** done (t488-low-severity-annotation-bundle, this commit; items 1-7, 9 and 10 done and tested, item 8 (C11) deferred to T450 on the orchestrator's instruction because a comment-only edit of workflow/envs/deeploc2.yaml re-hashes the env; B10 measured, constants unchanged; ruff 0, pytest -m "not integration" 7,073 passed and 1 server test that fails only under full-suite load and passes alone, web suite 1,861 passed; live A/B on the Af293 tree from its caches changes one gene; not run: snakefmt/snakemake -n (no workflow file changed), a headless-Chrome render (no web file changed), reference_homology/kofamscan/cupp/hitec in the live run (this host's databases predate the code))
 
 **Feature:** BGC Annotate · annotation pack 2026-10-28, lane Provenance, position 2 (last)
 
@@ -67,7 +67,7 @@ to HEAD `6121227e`) and on the *R. edulis* NMJ514 Methods Report v2. Re-check ev
 5. **B18.** A protein with PR00385 only is a P450 candidate whose summary says "PRINTS fingerprint only, no PF00067 match".
 6. **B22.** `motif_canonical` qualifier on the heme-Cys integrity row.
 7. **B26.** Test that each deleted InterPro accession of the TF list resolves to a current InterPro 110.0 entry or signature.
-8. **C11.** Correct the DeepLoc env comment on the setuptools/`pkg_resources` boundary (≥ 82).
+8. **C11.** Correct the DeepLoc env comment on the setuptools/`pkg_resources` boundary (≥ 82). **Not done here (the orchestrator's instruction): see the Outcome.**
 9. **C20.** Specify P11's `exception_gene_sources` (SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run) before T283/T291 are built.
 10. **A01.** Name 3c7942b as an unreleased upstream patch on top of InterProScan 6.0.3.0 in the report text. At each release check, test whether a tagged release contains PR #360.
 
@@ -86,3 +86,51 @@ python -m pytest tests -q -k "cazy or p450 or merops or tf_list or catalytic"
 Each item's test passes. B10's A/B result is in the Outcome.
 
 Commit: `chore(bgc-annotate): low-severity items from the R. edulis comparison (T488)`
+
+## Outcome
+
+Branch `t488-low-severity-annotation-bundle`, based on the local `t483-go-hygiene-overpropagation` (`3040f138`). Policies are **1.15.0**
+(T474, the EC consensus, runs in parallel with a version of its own; the orchestrator renumbers at merge). Nine of the ten items are
+done; **item 8 (C11) waits for T450** (below). The bundle is nine source files and the tests, so it was not split; T508 is unused.
+
+| Item | Row | What was done |
+|---|---|---|
+| 1 | B04 | AA4 is in P8's `cazy_families` (`annotation_policies.yaml`) and the list is written **once**: `cazy_families.SM_OVERLAP_FAMILIES` reads it from the policy (`policy_sm_overlap_families()`), `SM_OVERLAP_POLICY` is built from it, and `parse_resources` refuses a list that is not `AA<n>` names once each. Tests: the policy list equals `SM_OVERLAP_FAMILIES`, AA4 rows carry `sm_overlap` (dbCAN, eggNOG-mapper), AA4 + `vao_bbe_flavin_oxidase` is a P8 conflict for dbCAN's row and for the consensus. Rows versions: `dbcan` 3 and `eggnog_mapper` 4 (both in the *reading* key: cached chunks are re-read from their kept files, no tool runs) and `cupp` 3 (in its cache key: an opt-in CUPP tree runs CUPP once more, about 40 s). |
+| 2 | B07 | `cazy_subfamily` rows carry `feature_label` = `eCAMI group <model> of <family>` (`cazy.subfamily_label`); nothing else moved. The spec says no CAZy subfamily is a class or a subclass. |
+| 3 | B09 | `TestDmatsWithAnM77Row`: a DMATS (PF11991) with an M77 row keeps `dmats_prenyltransferase` / `scaffold_biosynthesis` and names `peptidase` among its other classes, on three real Af293 units; the M77 row alone is a peptidase. No code change (the class-map order is the rule). |
+| 4 | B10 | **A/B, no change.** See below. |
+| 5 | B18 | A P450 candidate with no Pfam PF00067 match (PRINTS PR00385 only) says `PRINTS fingerprint only, no PF00067 match`: `candidate_by` + `candidate_basis` on every row of its gene, and `candidates.without_pf00067` in the summary (`p450.candidate_basis`; `P450_VERSION` 2). Rows of an ordinary candidate are byte for byte what they were. |
+| 6 | B22 | The heme-Cys `catalytic_site` row carries `motif`, `motif_window`, `motif_canonical` (F-x-x-G-x-R-x-C-x-G around the Cys), `motif_source`, `motif_note` (`catalytic.SiteMotif`, `SITE_MOTIFS`; `CATALYTIC_VERSION` 2). Evidence only: the integrity label is unchanged. The motif is in code, not in `catalytic_rules.yaml`, whose sha256 is every row's `db_version`. |
+| 7 | B26 | `test_each_deleted_accession_resolves_to_a_current_interpro_110_entry_or_signature` over the new fixture `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (made by `trim_interpro_resolution.py` from the installed InterPro 110.0 `entries.json`; no network and no install in the unit tier), a doc cross-check and an `integration` twin that re-derives the fixture from an installed release (passes here with `FUNSUITE_INTERPROSCAN_DIR` set). |
+| 8 | C11 | **Not done here.** `workflow/envs/deeploc2.yaml` is a Snakemake-hashed env file: a comment-only edit renames the env every rule uses and forces `funsuite setup` on every host (CLAUDE.md). The correction (setuptools 80.9.0 and 81.0.0 ship `pkg_resources/__init__.py`; 82.0.0 does not, so the boundary is >= 82, not >= 81; *R. edulis* ran DeepLoc Accurate with 81.0.0) **must be batched with T450 (locked envs)**, which re-hashes the envs anyway. No file under `workflow/envs/` was touched. `src/funsuite_bgc_np/deeploc2.py:127` was not checked for the same sentence. |
+| 9 | C20 | P11 carries `exception_gene_sources` (SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run), validated by `parse_resources` and a test that the three names are the tools of `localization`'s `signal_peptide` sources; spec §6.2 P11 says it. Nothing applies it yet (T283/T291). |
+| 10 | A01 | The annotator summary carries `unreleased_patch` (`interproscan.treegrafter_patch`, from the run's own record): InterProScan 6.0.3.0 with the unreleased upstream patch `bin/treegrafter.py` of commit `3c7942b` (pull request #360), repeated in the run log; the release check is written in §12 item 10 and was done on 2026-10-29: the newest tag is 6.0.3.0 (script sha256 `bf30c68a…`, the defect), pull request #360 is still open (7 commits, head `67ba715`), and its head file equals the pinned one (`660ae901…`). No tagged release holds the fix. |
+
+**B10 (MEROPS A/B).** `funsuite merops` with `--sensitive` / 5 targets (the constants) against `--more-sensitive` / 25, DIAMOND 2.2.8,
+MEROPS 12.5 builder 2, `GCF_000002655.1`. The 1,065 BGC proteins: 29 families in both, **identical in every field**. The whole
+Af293 proteome (9,823 proteins, 2 s each): 302 proteins with a family in both and **the same best unit for each**; four
+differences in detail (one longer alignment of the same unit S33.973, query coverage 0.77 to 0.987 and bit score 73.6 to 92.4,
+and three second-best units) and one protein that gains M38 among its targets. No BGC gene changes its family, so
+`TOOL_DEFAULTS["merops"]` is unchanged.
+
+**Live A/B on the real Af293 tree** (`cp -c -R` of `results/GCF_000002655.1` of 2026-10-23, base `3040f138` against this card, the cached
+annotators served from their caches, a guard that forbids any annotator search except `merops`, `p450`, `catalytic_integrity`,
+`antismash_harvest`, `context_ingest`; 35 s each; InterProScan, eggNOG-mapper and run_dbcan did not run: their chunks were re-read from
+the kept files; `localization` failed in both runs on the guard, one protein of a stale cache; `reference_homology`, `kofamscan`,
+`cupp` and `hitec` were left out of both runs because this host's databases are older than the code): **of 1,066 genes one changes**,
+AFUA_1G17520 (dbCAN AA4 on `vao_bbe_flavin_oxidase`, `tailoring`, E3), which gains a P8 conflict, its evidence id and its note; no
+role, level, class, subclass, integrity or flag changes anywhere and no BGC summary changes. The evidence tables that differ are
+`dbcan.tsv` (labels, AA4 `sm_overlap`) and `catalytic_integrity.tsv` (motif qualifiers: 30 heme-Cys rows on the 32 P450 genes, 21
+canonical, 9 not); `p450.tsv` is byte-identical (no PRINTS-only candidate: all 32 have PF00067, 23 PR00385). The seven M77 genes
+stay `dmats_prenyltransferase`.
+
+**Verification.** `ruff check src workflow tests` 0; the unit and heuristic tiers and the web suite as in the commit report;
+`snakefmt` and `snakemake -n` not run (no workflow file changed).
+
+**Noticed, not done.** (a) `src/funsuite_bgc_np/deeploc2.py:127` (cited by the C11 row) holds no boundary sentence: it maps the import name
+`pkg_resources` to `setuptools`. The wrong sentence is the comment at `workflow/envs/deeploc2.yaml:25-26` alone; CLAUDE.md's
+"setuptools < 81" for that env and `corefinder.py:110`'s `setuptools<81` (CoreFinder's own env) state pins, not the boundary, so
+T450 can re-pin or keep them. (b) A cached tree's `cupp` runs CUPP once more because its rows version is
+in its cache key (the other two annotators re-read); if that cost matters, `cupp` would need a reading key, as `dbcan` and
+`eggnog_mapper` have. (c) T474 (EC consensus) and this card both bump `annotation_policies.yaml` and `eggnog.ROWS_VERSION`: expect
+a mechanical conflict at merge (policies version, the changelog line, the `eggnog_mapper` rows version).
