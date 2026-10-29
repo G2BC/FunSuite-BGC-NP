@@ -3,11 +3,13 @@
 Predicts the protein-coding genes of one small genomic sequence per input file before BGC Mining, when a run asks for it.
 Built so far: the input guard (:mod:`.input_guard`, one sequence per file, a configurable size limit), the command's
 skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the input block, the closing of a report with its status
-level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``) and, since T548, the installation and pre-flight of the first two predictors
-(:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`; the runners come with T549 and T550) and, since T562, the protein
+level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
+(:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
+(:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); since T562, the protein
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
-database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563). The
-intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T555-T559, T562-T570).
+database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563). The intact-model gate, the other predictors and the outputs come with the cards the
+specification names (T551, T555-T559, T562-T570).
 """
 
 from __future__ import annotations
@@ -19,8 +21,9 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 #: ``funsuite gene-prediction --strategy`` and, with T552, by the config key ``gene_prediction.strategy``.
 DEFAULT_STRATEGY = "combined"
 
-#: The cards that build the first strategies, named by ``funsuite gene-prediction`` while none is installed.
-STRATEGY_CARDS = "T549 (geneML runner), T550 (Tiberius runner) and T559 (default strategy 'combined')"
+#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the other
+#: single-predictor strategy, the gate and the outputs, and the default strategy. (The runners of geneML, T549, and Tiberius, T550, are built.)
+STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
