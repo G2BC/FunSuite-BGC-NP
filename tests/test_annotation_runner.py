@@ -674,6 +674,7 @@ class TestReconciliationInTheRunner:
             "naming/core_architecture_names.yaml",
             "naming/family_name_templates.yaml",
             "naming/mibig_compound_stems.yaml",
+            "tcdb/transport_calls.yaml",  # T539: which TCDB calls count as transport, part of the reconciliation version
             "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
