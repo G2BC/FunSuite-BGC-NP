@@ -181,7 +181,7 @@ reconciled with `--no-contp` gives the same eight changes through the Pfam vote 
 0.50 and 0.60, plus the 8 genes; the GPU run is the whole sample's): maximum distance difference 4.0e-6, the same nearest prototype for 56 of 56, **0 flips** of the call at 0.55
 (first run, 38 proteins: 1.5e-6, 0 flips). The CPU is much slower (38 proteins in 239 s and 56 in 367 s on 4 threads under load against 497 s for 1,065 on the GPU).
 
-**Gates (in the worktree):** `ruff check src workflow tests` 0; the full `pytest -m "not integration"` green; `uvx snakefmt==2.0.3 --check workflow Snakefile` clean;
+**Gates (in the worktree):** `ruff check src workflow tests` 0; the full `pytest -m "not integration"` 7,759 passed (and the real-model integration test passes); `uvx snakefmt==2.0.3 --check workflow Snakefile` clean;
 `snakemake -n --configfile .tests/integration/config/config.yaml` plans; `npm --prefix web ci`, `npm test` (2049 tests, 0 failing) and `npm run build` pass.
 
 **Not verified:** no web render (the changes of `web/src` are types, the annotator list and the availability type; the launcher has no ConTP box, so the server default of
