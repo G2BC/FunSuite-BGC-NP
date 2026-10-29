@@ -74,7 +74,7 @@ from . import ncbi_nuccore
 from . import refhits_claims as claims_mod
 from .annotation_contract import NoUsableTranslation, normalize_translation, sequence_key
 from .defaults import available_cpus
-from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, resolve_binary
+from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, diamond_build_problem, resolve_binary
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .taxonomy import Taxonomy, TaxonomyError
 from .tool_assets import asset_root_hint, tool_asset_root
@@ -1789,7 +1789,8 @@ def bootstrap_refhits(reporter: PipelineReporter | None = None) -> Path:
 def check_refhits_health() -> dict[str, Any]:
     """The pre-flight of the characterized-reference search: DIAMOND, and an installation built by this builder from
     these pins (its manifest: the builder version, every source's release and sha256, the leakage list's sha256) whose
-    files are all there at the sizes recorded. Nothing runs and nothing is downloaded."""
+    files are all there at the sizes recorded, with the DIAMOND that is installed (T487: the manifest's ``diamond_version`` is
+    the runtime's ``diamond version``). Nothing is downloaded or built; the one process is that version probe."""
     status: dict[str, Any] = {"name": TOOL, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
     problem = diamond_problem()
     status["binaries"]["diamond"] = problem is None
@@ -1813,6 +1814,19 @@ def check_refhits_health() -> dict[str, Any]:
     if errors:
         status["ready"] = False
         status["errors"].append("; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}")
+    # T487 (comparison row A17): the DIAMOND that searches is the DIAMOND that built these databases
+    if problem is None:
+        try:
+            runtime = diamond_version(TimeLimit.probe("'diamond version' of the characterized-reference pre-flight"))
+        except (RuntimeError, OSError) as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
+        else:
+            status["diamond_version"] = runtime
+            mismatch = diamond_build_problem(TOOL, root, manifest.get("diamond_version"), runtime, SETUP_HINT)
+            if mismatch:
+                status["ready"] = False
+                status["errors"].append(mismatch + asset_root_hint(TOOL))
     databases = manifest.get("databases") or {}
     status["entries"] = sum(int((databases.get(s.key) or {}).get("entries") or 0) for s in SOURCES)
     status["diamond_version_at_build"] = manifest.get("diamond_version")

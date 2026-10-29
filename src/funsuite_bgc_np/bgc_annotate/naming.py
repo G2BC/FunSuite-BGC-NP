@@ -3,7 +3,8 @@
 **The rule** (the user, 2026-10-28): *a product already annotated in the input (anything other than 'hypothetical protein' /
 'uncharacterized protein') keeps its original product and gene name; FunSuite names only the rest.* So, for each gene:
 
-- the input product is **informative** when it is not (the whole of it) on ``resources/naming/uninformative_products.yaml``,
+- the input product is **informative** when it is not (the whole of it) on ``resources/naming/uninformative_products.yaml``
+  (eight names, all decided by the user: two by decision 58 U3, the six equivalents by decision 61, T523),
   once its whitespace is normalised, its case folded and a trailing locus tag, protein id or parenthetical id token removed;
   an informative product is the gene's ``product`` **verbatim** (no cleaning, no case change, no rewording),
   ``product_source`` ``input_annotation``, and the input's ``gene_name`` is kept;
@@ -46,6 +47,10 @@ from ..consolidation.models import (
 UNINFORMATIVE_PRODUCTS_FILE = "naming/uninformative_products.yaml"
 #: ``method`` of the preservation rule: FunSuite's whole-name match, which decides preservation and never function.
 UNINFORMATIVE_PRODUCT_METHOD = heuristic_method("uninformative-product")
+
+#: The ``curation_status`` values of the list: ``decided`` once the user has decided every name on it (decision 61, T523), ``proposed``
+#: while a name is only proposed.
+CURATION_STATUSES = ("decided", "proposed")
 
 #: Why an input product is uninformative (:attr:`ProductJudgement.reason`); ``informative`` is the only other value.
 REASON_MISSING = "missing"
@@ -151,8 +156,9 @@ class UninformativeProducts:
 
 
 def parse_uninformative_products(text: str | bytes) -> UninformativeProducts:
-    """The naming resource, checked: both name groups, at least one name each, every identifier pattern a valid regular
-    expression with an id, and no name that is itself an identifier."""
+    """The naming resource, checked: the ``decided`` names (at least one) and a ``proposed`` group (a list, empty once every name is
+    decided), a ``curation_status`` of ``decided`` or ``proposed`` that agrees with it (``decided`` exactly when no name is
+    proposed), every identifier pattern a valid regular expression with an id, and no name that is itself an identifier."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     raw = text.decode("utf-8") if isinstance(text, bytes) else text
@@ -165,9 +171,17 @@ def parse_uninformative_products(text: str | bytes) -> UninformativeProducts:
     groups: dict[str, tuple[str, ...]] = {}
     for group in ("decided", "proposed"):
         values = names[group]
-        _require(isinstance(values, list) and bool(values), f"names.{group} must be a non-empty list")
+        # `proposed` is empty once the user has decided every name (T523, decision 61); `decided` always holds the user's own two
+        _require(isinstance(values, list) and (bool(values) or group == "proposed"), f"names.{group} must be a non-empty list")
         _require(all(isinstance(value, str) and value.strip() for value in values), f"names.{group} holds non-empty strings")
         groups[group] = tuple(_squeeze(value) for value in values)
+    status = str(document.get("curation_status") or "unrecorded")
+    _require(status in CURATION_STATUSES, f"curation_status must be one of {', '.join(CURATION_STATUSES)}, not {status!r}")
+    _require(
+        (status == "decided") == (not groups["proposed"]),
+        "curation_status is 'decided' exactly when no name is proposed (a name the user has not decided is listed under "
+        "'proposed' and the file is 'proposed' until he does)",
+    )
     _require(
         groups["decided"][0] == NO_NAME_PRODUCT,
         f"the first decided name is the product FunSuite gives a gene with no name ({NO_NAME_PRODUCT})",
@@ -192,7 +206,7 @@ def parse_uninformative_products(text: str | bytes) -> UninformativeProducts:
         )
     return UninformativeProducts(
         version=str(document["version"]),
-        curation_status=str(document.get("curation_status") or "unrecorded"),
+        curation_status=status,
         decided=groups["decided"],
         proposed=groups["proposed"],
         identifier_tokens=tuple(tokens),

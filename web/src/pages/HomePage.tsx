@@ -222,6 +222,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CUPP (T394, decision 42): BGC Annotate's opt-in CAZyme annotator, local (nothing is sent anywhere): the box starts unticked for
   // every job and the Defaults button and a replaced genome untick it. It loads a 1.8 GB library whole (about 11 GB of memory).
   const [cupp, setCupp] = useState<boolean>(false);
+  // HIT-EC (T497, board decision 58): BGC Annotate's EC-number predictor, local (nothing is sent anywhere). ON BY DEFAULT (an EC consensus
+  // needs a third independent method family): the box starts ticked for every job and the Defaults button and a replaced genome tick it
+  // again; unticked, the job is sent `hitec: false` (the server's default is on), as PARAS's box is.
+  const [hitec, setHitec] = useState<boolean>(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -246,7 +250,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     };
   }, []);
 
-  // What this server can run (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS, Deep-PK, CHAMOIS, PARAS, CUPP) is asked for
+  // What this server can run (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS, Deep-PK, CHAMOIS, PARAS, CUPP, HIT-EC) is asked for
   // when the page
   // opens, beside the CPU count and the environment warning, not once a genome is staged: the checks
   // are the job pre-flight's own and take a moment on a full installation, so asking late left the
@@ -314,6 +318,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     // PARAS: ticked (the default), it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (paras && availability && !availability.paras.ready) {
       return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Ask PARAS for substrate calls on the A domains" or run 'funsuite setup --tools paras' on the server.`;
+    }
+    // HIT-EC: ticked (the default), it must pass the server's local pre-flight (the job would stop there, before BGC Mining).
+    if (hitec && availability && !availability.hitec.ready) {
+      return `HIT-EC: this server cannot run it: ${availability.hitec.errors[0] ?? 'its pre-flight failed.'} Untick "Predict EC numbers with HIT-EC" or run 'funsuite setup --tools hitec' on the server.`;
     }
     // CUPP: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (cupp && availability && !availability.cupp.ready) {
@@ -394,11 +402,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (cpus !== null) options.cpus = cpus;
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
       // The opt-in tools are sent only when ticked: an unticked box leaves the server's default (nothing is sent). PARAS is the
-      // other way round (T453): the server's default is ON, so an unticked box is sent as `paras: false`.
+      // other way round (T453): the server's default is ON, so an unticked box is sent as `paras: false`; HIT-EC is sent only as
+      // `hitec: false` (T497).
       if (deeppk) options.deeppk = true;
       if (chamois) options.chamois = true;
       options.paras = paras;
       if (cupp) options.cupp = true;
+      // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
+      if (!hitec) options.hitec = false;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = 'ids';
         options.cassis_anchors = cassisAnchorIds;
@@ -629,6 +640,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setChamois(false);
                     setParas(true);
                     setCupp(false);
+                    setHitec(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 >
@@ -709,6 +721,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setChamois(false);
                         setParas(true);
                         setCupp(false);
+                        setHitec(true);
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                     >
@@ -902,6 +915,61 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </span>
                     )}
                   </p>
+                </section>
+
+                {/* BGC Annotate option (T497, decision 58): HIT-EC predicts EC numbers from the sequence, locally; on by default, so the box is ticked */}
+                <section
+                  aria-labelledby="hitec-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="hitec-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; EC-number predictor
+                  </h4>
+                  <label htmlFor="hitec-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="hitec-opt-in"
+                      type="checkbox"
+                      checked={hitec}
+                      onChange={(e) => setHitec(e.target.checked)}
+                      aria-describedby="hitec-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Predict EC numbers with HIT-EC (on by default; runs locally on the CPU, sends nothing anywhere; a 445 MB model, minutes)</span>
+                  </label>
+                  <div id="hitec-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {hitec ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        {stepTitle(BGC_ANNOTATE)} will run HIT-EC 2.0.0 once on every protein of the consolidated BGCs, on this server: nothing is
+                        uploaded. It predicts each protein&apos;s EC numbers from the sequence alone (a complete number where the model is sure, a
+                        partial one such as 3.2.-.- where it is sure of the first fields only). It is machine-learning evidence (level E4) that
+                        only votes: a gene keeps an EC number only where at least two independent methods agree, and these rows never set a
+                        gene&apos;s role or level. Measured on a laptop with 4 CPUs: about 15 minutes for 1,000 proteins and about 2 GB of memory
+                        at most; more proteins take longer.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Unticked: HIT-EC does not run for this job (the job is sent with HIT-EC turned off). {stepTitle(BGC_ANNOTATE)} then runs
+                        its other annotators, the EC-number consensus has one method family fewer, and its tab lists{' '}
+                        <span className="font-mono">ec_predictor_hitec</span> among the annotators not requested.
+                      </p>
+                    )}
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s HIT-EC installation; the job&apos;s pre-flight still verifies it.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether HIT-EC can run on this server…</p>
+                    ) : availability.hitec.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        Ready on this server (its environment, packages and the checksummed model files were checked locally).
+                      </p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.hitec.errors[0] ?? 'HIT-EC pre-flight failed.'}
+                        {hitec ? " Ticked, the job would stop at its pre-flight: untick the box or run 'funsuite setup --tools hitec' on the server." : ''}
+                      </p>
+                    )}
+                  </div>
                 </section>
 
                 {/* BGC Annotate option (T394, decision 42): CUPP adds CAZy groups from conserved peptide patterns, locally; optional, so opt-in */}

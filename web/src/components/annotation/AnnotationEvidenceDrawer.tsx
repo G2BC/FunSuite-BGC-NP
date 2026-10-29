@@ -6,15 +6,22 @@ import {
   GENE_EVIDENCE_NOT_FOUND,
   GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
+  GENE_PRODUCT_ROWS_TOGETHER,
+  TM_NOT_ASSESSED_UNRECORDED_WORDS,
   geneEvidenceOf,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
+  type GeneProductView,
   type GeneSummaryView,
   type OneAnnotatorValue,
+  type SecretionRecordView,
+  type TmCountView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
+import { GeneProductDetails } from './GeneProductDetails';
 import { RowsStateNote } from './RowsStateNote';
 
 /**
@@ -35,7 +42,20 @@ const Value: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
 );
 
-function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.ReactNode, none: string, states: AnnotateStatesView): React.ReactNode {
+function oneAnnotator<T>(
+  view: OneAnnotatorValue<T> | Extract<TmCountView, { state: 'not_assessed' }>,
+  show: (value: T) => React.ReactNode,
+  none: string | null,
+  states: AnnotateStatesView,
+): React.ReactNode {
+  // T501: a count that was never made (`tm_count` null) is "not assessed", in the flag's recorded reason where the gene carries it
+  if (view.state === 'not_assessed') {
+    return (
+      <span className="text-slate-700 dark:text-slate-300">
+        {view.flagged || states.state === 'recorded' ? view.words : TM_NOT_ASSESSED_UNRECORDED_WORDS}
+      </span>
+    );
+  }
   if (view.state === 'not_run') {
     return (
       <AnnotatorNotRun
@@ -51,7 +71,7 @@ function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.R
       />
     );
   }
-  if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none}</span>;
+  if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none ?? 'None recorded.'}</span>;
   return show(view.value);
 }
 
@@ -135,10 +155,25 @@ const AnnotatorLine: React.FC<{ label: string; names: string[] }> = ({ label, na
 
 export const AnnotationEvidenceDrawer = React.forwardRef<
   HTMLElement,
-  { gene: GeneSummaryView; name: string | null; evidence: GeneEvidenceRowsView; states: AnnotateStatesView; onRetryEvidence: () => void; id: string; onClose: () => void }
->(({ gene, name, evidence, states, onRetryEvidence, id, onClose }, ref) => {
+  {
+    gene: GeneSummaryView;
+    name: string | null;
+    /** The gene's product, where it comes from and the name FunSuite predicts beside it (T509; `geneProduct()`). */
+    productView: GeneProductView;
+    evidence: GeneEvidenceRowsView;
+    states: AnnotateStatesView;
+    /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`). */
+    secretion: SecretionRecordView;
+    onRetryEvidence: () => void;
+    id: string;
+    onClose: () => void;
+  }
+>(({ gene, name, productView, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
+  // the rows only the predicted name rests on: the same table as the other rows, asked for by their own ids (T509)
+  const predicted = productView.state === 'recorded' ? productView.predicted : null;
+  const productRows = predicted ? geneEvidenceOf(evidence, gene.locusTag, predicted.evidenceIds) : null;
   return (
     <section
       ref={ref}
@@ -175,6 +210,33 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
       </div>
 
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+        {productView.state === 'recorded' && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-product">
+            <Term>Product</Term>
+            <Value>
+              <div className="font-semibold text-slate-900 dark:text-slate-100" data-testid="annotation-gene-product-name">{productView.name}</div>
+              <div className="mt-1">
+                <GeneProductDetails view={productView} />
+              </div>
+              {productView.geneName && (
+                <div className="mt-1 text-slate-700 dark:text-slate-300">
+                  Gene name (the input file&apos;s; FunSuite assigns none): <span className="font-mono">{productView.geneName}</span>
+                </div>
+              )}
+              {predicted && predicted.inferences.length > 0 && (
+                <div className="mt-1 text-caption text-slate-600 dark:text-slate-400">
+                  Cited in the cluster GenBank export as <span className="font-mono">/inference</span>:{' '}
+                  {predicted.inferences.map((value, index) => (
+                    <React.Fragment key={value}>
+                      {index > 0 && '; '}
+                      <span className="font-mono">{value}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </Value>
+          </div>
+        )}
         <div className="space-y-1">
           <Term>Role</Term>
           <Value>
@@ -247,7 +309,9 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             <span className="block">
               {oneAnnotator(
                 gene.localization,
-                (value) => value,
+                () => (
+                  <LocalizationDetail gene={gene} states={states} record={secretion} />
+                ),
                 states.state === 'recorded'
                   ? 'No localization recorded.'
                   : 'No localization recorded: DeepLoc 2.1 did not run (it needs its licensed copy) or called none that applies to a fungal cell.',
@@ -256,17 +320,22 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             </span>
             {/* the two come from one annotator: when it did not search the gene, it is said once */}
             {!(gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run') && (
-              <span className="block">
-                {oneAnnotator(
-                  gene.tmCount,
-                  (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`,
-                  states.state === 'recorded' ? 'No transmembrane count recorded.' : 'No transmembrane count: neither DeepTMHMM2 nor Phobius ran on this gene.',
-                  states,
-                )}
+              <span className="block" data-testid="annotation-tm-count">
+                {/* T501: a count of zero and a count that was never made are different words; a null count is "not assessed", never "0 segments" */}
+                {oneAnnotator(gene.tmCount, (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`, null, states)}
               </span>
             )}
-            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432) */}
-            {(gene.localization.state === 'none' || gene.tmCount.state === 'none') && <AnnotatorToolStates states={states} annotator="localization" />}
+            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432); a gene
+                DeepTMHMM2 gave no full-length topology (the flag) is not in this case: the tool ran, and its record names the protein */}
+            {(gene.localization.state === 'none' || (gene.tmCount.state === 'not_assessed' && !gene.tmCount.flagged)) && (
+              <AnnotatorToolStates states={states} annotator="localization" />
+            )}
+          </Value>
+        </div>
+        <div className="space-y-1" data-testid="annotation-gene-secretion">
+          <Term>Classical secretion</Term>
+          <Value>
+            <SecretionDetail gene={gene} states={states} record={secretion} />
           </Value>
         </div>
       </dl>
@@ -357,6 +426,46 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           </>
         )}
       </div>
+
+      {predicted && productRows && (
+        <div className="space-y-2" data-testid="annotation-gene-product-evidence">
+          <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            Evidence rows behind the {predicted.relation === 'is_product' ? 'name' : 'predicted name'} ({predicted.evidenceIds.length})
+          </h5>
+          {predicted.evidenceIds.length === 0 ? (
+            <p className="text-xs text-slate-700 dark:text-slate-300">The record lists no evidence row for this name.</p>
+          ) : productRows.state !== 'rows' ? (
+            <>
+              {gene.evidenceIds.length === 0 ? (
+                <RowsStateNote state={productRows.state} note={productRows.note} testId="annotation-gene-product-evidence-state" onRetry={onRetryEvidence} />
+              ) : (
+                <p data-testid="annotation-gene-product-evidence-state" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                  {GENE_PRODUCT_ROWS_TOGETHER}
+                </p>
+              )}
+              <IdList ids={predicted.evidenceIds} label={`Evidence ids behind the name of ${gene.locusTag}`} />
+            </>
+          ) : (
+            <>
+              {productRows.shown.length > 0 && (
+                <EvidenceRowsTable
+                  rows={productRows.shown}
+                  label={`Evidence rows behind the name of ${gene.locusTag}`}
+                  testId="annotation-gene-product-evidence-rows"
+                />
+              )}
+              {productRows.notFound.length > 0 && (
+                <>
+                  <p data-testid="annotation-product-rows-not-found" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                    {GENE_EVIDENCE_NOT_FOUND}
+                  </p>
+                  <IdList ids={productRows.notFound} label={`Evidence ids behind the name of ${gene.locusTag} with no row in the evidence tables`} />
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 });

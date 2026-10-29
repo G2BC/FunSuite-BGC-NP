@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 import tarfile
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import hitec as ht
 from funsuite_bgc_np import hitec_driver as drv
+from funsuite_bgc_np import setup_envs
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
@@ -263,8 +265,10 @@ class TestThePins:
         assert "hitec" in FIXED_SECTIONS and TOOL_TIMEOUTS_MIN["hitec"] == 1440
         assert drv.MODEL_POSITIONS == 1024 and drv.MODEL_CONFIG == {"ah": 2, "dr": 0.1, "beta": 0.59, "output_dims": [7, 72, 268, 4255]}
 
-    def test_the_environment_spec_pins_what_the_preflight_checks(self):
-        spec = yaml.safe_load((REPO_ROOT / ht.HITEC_ENV_FILE).read_text(encoding="utf-8"))
+    @pytest.mark.parametrize("env_file", [ht.HITEC_ENV_FILE, ht.HITEC_MACOS_ENV_FILE])
+    def test_the_environment_spec_pins_what_the_preflight_checks(self, env_file):
+        # T497: the macOS spec carries the same pins as the shared one, so the pre-flight is true on either
+        spec = yaml.safe_load((REPO_ROOT / env_file).read_text(encoding="utf-8"))
         assert spec["name"] == ht.HITEC_ENV_NAME == "funsuite-hitec" and spec["channels"] == ["conda-forge"]
         pins = {}
         for dependency in spec["dependencies"]:
@@ -276,6 +280,29 @@ class TestThePins:
         # the CPU build of torch: a CUDA build must never be picked
         assert "pytorch=2.14.1=cpu*" in spec["dependencies"]
         assert set(ht.HITEC_PINNED_VERSIONS) == set(ht.HITEC_PACKAGES)
+
+    def test_the_macos_spec_differs_from_the_shared_one_by_the_accelerate_blas_alone(self):
+        shared = yaml.safe_load((REPO_ROOT / ht.HITEC_ENV_FILE).read_text(encoding="utf-8"))
+        macos = yaml.safe_load((REPO_ROOT / ht.HITEC_MACOS_ENV_FILE).read_text(encoding="utf-8"))
+        assert not any(isinstance(d, dict) for d in macos["dependencies"]), "no pip section"
+        assert [d for d in macos["dependencies"] if d not in shared["dependencies"]] == ["libblas=*=*accelerate"]
+        assert [d for d in shared["dependencies"] if d not in macos["dependencies"]] == []
+        assert {k: v for k, v in macos.items() if k != "dependencies"} == {k: v for k, v in shared.items() if k != "dependencies"}
+        # no rule environment: a Snakemake rule would rename its environment (and force every host to run setup again)
+        assert not (REPO_ROOT / "workflow/envs/hitec_macos.post-deploy.sh").exists()
+        assert not (REPO_ROOT / "workflow/envs/hitec.post-deploy.sh").exists()
+        for smk in (REPO_ROOT / "workflow").rglob("*.smk"):
+            assert "envs/hitec" not in smk.read_text(encoding="utf-8"), smk.name
+        assert "envs/hitec" not in (REPO_ROOT / "workflow/Snakefile").read_text(encoding="utf-8")
+
+    def test_it_is_created_from_the_macos_spec_on_macos_only(self):
+        base = next(spec for spec in setup_envs.TOOL_ENV_SPECS if spec.key == "hitec")
+        assert setup_envs.for_host(base, "linux").file == ht.HITEC_ENV_FILE
+        macos = setup_envs.for_host(base, "darwin")
+        assert macos.file == ht.HITEC_MACOS_ENV_FILE and macos.post_deploy is None and macos.rosetta is False
+        assert TOOL_ENVS["hitec"].file == (ht.HITEC_MACOS_ENV_FILE if sys.platform == "darwin" else ht.HITEC_ENV_FILE)
+        # the pre-flight names both files, so a Mac user is told the file that was used
+        assert ht.HITEC_ENV_FILE in ht.HITEC_HELPER_ENV_HINT and ht.HITEC_MACOS_ENV_FILE in ht.HITEC_HELPER_ENV_HINT
 
     def test_it_is_a_setup_tool_with_a_helper_env_and_a_pre_flight_name(self):
         assert "hitec" in KNOWN_TOOLS and SETUP_STEP_BY_TOOL["hitec"].helpers == ("hitec",)

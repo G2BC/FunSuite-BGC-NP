@@ -43,6 +43,7 @@ from Bio.Seq import Seq, UndefinedSequenceError
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
 from .models import (
     ConsolidatedBGC,
     ConsolidatedSampleReport,
@@ -978,6 +979,10 @@ def export_consolidated_genbank(
             reg_qualifiers["mibig_hit"] = [
                 f"{bgc.mibig_top_hit.get('accession')}: {bgc.mibig_top_hit.get('description')}"
             ]
+            # whether that hit may name the BGC (T503): `weak_similarity` is evidence only, never a name
+            known_cluster = hit_known_cluster(bgc.mibig_top_hit)
+            if known_cluster:
+                reg_qualifiers[KNOWN_CLUSTER_EXPORT_FIELD] = [known_cluster]
         if bgc.funbgcs_similar_bgc:
             reg_qualifiers["funbgcs_similar_bgc"] = [
                 f"{bgc.funbgcs_similar_bgc.accession}: {bgc.funbgcs_similar_bgc.description}"

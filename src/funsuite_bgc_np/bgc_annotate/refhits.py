@@ -511,6 +511,13 @@ class ReferenceHomology(Annotator):
             f"with an E1 candidate ({summary['genes_with_e1_function_withheld']} of them with no shown activity: the level is E1 and no "
             f"reaction class, EC number or name transfers)"
         )
+        entry = self._entry_summary
+        if entry and entry.get("derived"):
+            floor = entry["floor"]
+            context.log(
+                f"{ANNOTATOR}: {entry['rows']} mibig_entry_similarity row(s) for {entry['bgcs_with_a_row']} BGC(s); {floor['rows_left_out']} more "
+                f"left out because fewer than {floor['mibig_entry_min_matched_genes']} genes of the BGC are matched one to one to the entry's genes"
+            )
         return replace(description, summary=summary)
 
 

@@ -79,7 +79,8 @@ SNIPPET_CHARS = 2048
 #: The version of this module's reading of the map: it is in the cache key, so a change re-harvests every protein.
 #: 2 (T370): the TFBS finder's hits are counted, not written as ``antismash_tfbs`` rows. 3 (T479): every KnownClusterBlast
 #: row carries the coverage metrics, the one-to-one similarity and the label eligibility for the BGC it is written on.
-HARVEST_VERSION = "3"
+#: 4 (T503): the query-coverage floor of that eligibility is read over the genes of the BGC's core extent.
+HARVEST_VERSION = "4"
 #: The level an ``antismash_other`` row carries: content the harvest has no reader for never informs a level.
 OTHER_LEVEL = "E5"
 #: The qualifiers two copies of one fact (one feature, same positions) merge as sorted unions.
@@ -445,6 +446,10 @@ class _Reader:
         self.scope_tags = scope_tags
         self.bgcs = list(bgcs)
         self.bgc_genes = {bgc.bgc_id: set(bgc.locus_tags) for bgc in bgcs}  # a pair counts for a BGC only on one of its genes
+        # the genes of each BGC's core extent (None: the consolidated report records none), the query-coverage denominator (T503)
+        self.bgc_core_extent = {
+            bgc.bgc_id: None if bgc.core_extent_locus_tags is None else set(bgc.core_extent_locus_tags) for bgc in bgcs
+        }
         self.region_links = region_links  # bgc id -> [(scaffold, antiSMASH region id)]
         self.map = harvest_map()
         self.harvest = Harvest(version="", reports=[], report_sha256={})
@@ -505,13 +510,19 @@ class _Reader:
     def judge_kcb(self, record: _Record) -> Callable[[str, Fact], None]:
         """For a KnownClusterBlast row: the coverage metrics, the one-to-one similarity and the label eligibility of its
         reference for the BGC the row is written on (T479; ``consolidation.mibig_label``, the rule the consolidation applies to
-        each tool prediction's rank-1 hit: same functions, same numbers, the BGC's genes and antiSMASH's core genes of the
-        record). antiSMASH's own score and similarity stay as they are."""
+        each tool prediction's rank-1 hit: same functions, same numbers, the BGC's genes, its core extent's and antiSMASH's core
+        genes of the record). antiSMASH's own score and similarity stay as they are."""
         rule = LabelRule.from_defaults()
 
         def judge(bgc_id: str, fact: Fact) -> None:
             genes = self.bgc_genes.get(bgc_id)
-            judged = annotate_hit(fact.qualifiers, bgc_genes=genes, core_genes=record.core_genes, rule=rule)
+            judged = annotate_hit(
+                fact.qualifiers,
+                bgc_genes=genes,
+                core_genes=record.core_genes,
+                core_extent_genes=self.bgc_core_extent.get(bgc_id),
+                rule=rule,
+            )
             fact.qualifiers.update({key: judged[key] for key in (*METRIC_KEYS, *LABEL_KEYS, "label_detail", "derived_by") if key in judged})
 
         return judge
@@ -1259,8 +1270,19 @@ def _scope_fingerprint(
         {
             "proteins": [[key, list(p.locus_tags)] for key, p in sorted(proteins.items())],
             "links": {k: sorted(v) for k, v in sorted(links.items())},
-            # the genes of each BGC decide the KnownClusterBlast rows' query coverage and eligibility (T479)
+            # the genes of each BGC decide the KnownClusterBlast rows' query coverage and eligibility (T479), and its core extent's
+            # the denominator of the coverage floor (T503; None: the consolidated report records no core)
             **({"bgc_genes": [[bgc.bgc_id, list(bgc.locus_tags)] for bgc in sorted(bgcs, key=lambda b: b.bgc_id)]} if bgcs else {}),
+            **(
+                {
+                    "bgc_core_extent": [
+                        [bgc.bgc_id, None if bgc.core_extent_locus_tags is None else list(bgc.core_extent_locus_tags)]
+                        for bgc in sorted(bgcs, key=lambda b: b.bgc_id)
+                    ]
+                }
+                if bgcs
+                else {}
+            ),
         },
         separators=(",", ":"),
     )

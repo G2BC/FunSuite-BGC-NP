@@ -34,7 +34,7 @@ export const EXPORT_KIND_WORDS = { bgc_table: 'BGC table (TSV)', gff3: 'GFF3', g
 export const EXPORT_KIND_MEANINGS = {
   bgc_table: "The consolidation's BGC table with each BGC's counts per role and level, integrity and unknown fractions, tailoring profile and TF and TC families after its columns. The annotated copy of consolidated/fungi_bgc_consolidated.tsv.",
   gff3: "The consolidation's GFF3 with each gene's role, class, subclass, level, integrity, method and summary on its CDS line. The annotated copy of consolidated/fungi_bgc_consolidated.gff3.",
-  gene_table: 'One row per gene of each cluster: its role, protein class, level, integrity, reaction class, EC numbers, localization, flags, conflicts, annotators, evidence ids and summary.',
+  gene_table: 'One row per gene of each cluster: its role, protein class, level, integrity, reaction class, EC numbers, localization (top label, label set, share of the sequence read), secretion class and reasons, flags, conflicts, annotators, evidence ids and summary.',
 } as const;
 
 /** The GenBank files, in the same words. */

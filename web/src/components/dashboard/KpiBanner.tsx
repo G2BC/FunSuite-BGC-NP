@@ -2,14 +2,14 @@ import React from 'react';
 import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
-import { isNovelCandidate } from '../../utils/novelty';
+import { KNOWN_CLUSTER_NOTE, KNOWN_CLUSTER_WORDS, knownClusterCounts } from '../../utils/knownCluster';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
 import { bigscapeCutoff, readBigscapeMetadata, referenceRunSummary, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   STARFISH_RUN_STATE_TEXT,
+  mibigSearchContext,
   miningToolState,
-  noveltyIsComputable,
   starfishRan,
   starfishRunState,
 } from '../../utils/toolStates';
@@ -58,12 +58,15 @@ export const KpiBanner: React.FC = () => {
     ...(captainsWithoutFamily > 0 ? [`${captainsWithoutFamily} with ${NO_FAMILY_HIT}`] : []),
   ].join(' · ');
 
-  // Novelty rate: the one definition of utils/novelty (no MIBiG hit, no threshold). "No hit" means "novel" only when the search was
-  // made: with the MIBiG search skipped every BGC lacks a hit, and the tile says it computes no rate (T431).
-  const novelCount = bgcs.filter(isNovelCandidate).length;
-  const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
-  const noveltyComputable = noveltyIsComputable(report);
-  const mibig = miningToolState(report, 'mibig_blast');
+  // Known-cluster statuses (T503, board decision 56): curated match, weak similarity, no reference match, from the one reader
+  // utils/knownCluster. There is no novelty rate: a BGC with no hit is told "no reference match" only when the report records that the
+  // MIBiG search ran, and "absence of a match is not evidence of novelty".
+  const knownCounts = knownClusterCounts(bgcs, mibigSearchContext(report));
+  // the count is drawn only when the dataset holds a recorded status for some BGC: "0 curated" of a report that records none would read as a finding
+  const statusRecorded = knownCounts.curated_match + knownCounts.weak_similarity + knownCounts.no_reference_match > 0;
+  const statusParts = (['weak_similarity', 'no_reference_match', 'funbgcs_entry_only', 'not_assessed', 'not_recorded'] as const)
+    .filter((status) => knownCounts[status] > 0)
+    .map((status) => `${KNOWN_CLUSTER_WORDS[status]}: ${knownCounts[status]}`);
   // Singletons carry gcf_id null.
   const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter((id) => id != null)).size;
   const bigscape = miningToolState(report, 'bigscape');
@@ -113,11 +116,9 @@ export const KpiBanner: React.FC = () => {
         ]
       : []),
     {
-      label: 'GCF Clusters & Novelty',
-      value: noveltyComputable ? `${noveltyRate}% Novel` : '—',
-      subvalue: noveltyComputable
-        ? `${novelCount} with no MIBiG hit${mibig.kind === 'not_in_report' ? ' (the report does not record whether the MIBiG search ran)' : ''} · ${gcfSummary}`
-        : `Not computed: ${mibig.reason ?? 'the MIBiG search was skipped'} · ${gcfSummary}`,
+      label: 'MIBiG Matches & GCFs',
+      value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—',
+      subvalue: `${[...statusParts, gcfSummary].join(' · ')}. ${KNOWN_CLUSTER_NOTE}`,
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',

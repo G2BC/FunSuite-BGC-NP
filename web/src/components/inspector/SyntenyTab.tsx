@@ -7,7 +7,7 @@ import { geneRole, roleLegend } from '../../utils/geneColour';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
-import { knownClusterHit } from '../../utils/novelty';
+import { KNOWN_CLUSTER_NOTE, knownCluster, knownClusterHit } from '../../utils/knownCluster';
 import {
   arrowPoints,
   identityLabel,
@@ -19,7 +19,8 @@ import {
 } from '../../utils/syntenyPairs';
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
-import { NO_REASON_RECORDED, miningToolState } from '../../utils/toolStates';
+import { NO_REASON_RECORDED, mibigSearchContext, miningToolState } from '../../utils/toolStates';
+import { KnownClusterChip, KnownClusterNote } from '../common/KnownClusterCell';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
 const REFERENCE_FILL = '#8b5cf6';
@@ -57,6 +58,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const { report } = useBgcData();
   // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
   const hit = knownClusterHit(bgc);
+  // What the rule says of that hit (T503): a hit that may not name the BGC is shown as evidence, by its accession, never by its compound
+  const known = knownCluster(bgc, mibigSearchContext(report));
   const funbgcs = funbgcsEntryOf(bgc);
   const hitScore = mibigHitScore(hit);
   const hitScoreLabel = mibigHitScoreLabel(hit);
@@ -88,7 +91,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             {skipped
               ? `The MIBiG search was not made, so this locus was not compared with any MIBiG reference cluster: ${search.reason ?? NO_REASON_RECORDED}`
               : search.kind === 'ran'
-              ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.`
+              ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} ${KNOWN_CLUSTER_NOTE}`
               : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`}
           </p>
         </div>
@@ -166,10 +169,12 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             <div className="flex min-w-0 items-center gap-2">
               <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
               <h4 className="min-w-0 break-words text-sm font-semibold text-slate-800 dark:text-slate-200">
-                MIBiG Synteny: {hit.compound || hit.accession}
+                MIBiG Synteny: {known.compound ?? hit.accession}
               </h4>
             </div>
-            {hitScore !== null && (
+            <KnownClusterChip view={known} />
+            {/* a similarity pill only for a hit that may name the BGC: KnownClusterBlast's "100 %" of a weak hit would draw it as a good one (it stays in the export's subtitle) */}
+            {hitScore !== null && known.mayName && (
               <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
                 {hitScore}% {hitScoreLabel}
               </span>
@@ -180,7 +185,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               </span>
             )}
           </div>
-          <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>
+          {known.mayName && <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>}
+          <div className="mt-1.5">
+            <KnownClusterNote view={known} />
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -198,7 +206,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               targetRef={svgRef}
               filename={`${bgc.consolidated_id}_synteny`}
               size="sm"
-              title={`MIBiG Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
+              title={`MIBiG Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${known.word}${known.compound ? `: ${known.compound}` : ''})`}
               subtitle={
                 toScale
                   ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference genes at recorded positions, own scale, matched genes only; query scale differs`

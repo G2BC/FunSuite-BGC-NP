@@ -52,7 +52,7 @@ from typing import Any
 
 from .annotation_contract import NoUsableTranslation, normalize_translation, sequence_key
 from .defaults import TOOL_DEFAULTS, available_cpus
-from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, resolve_binary
+from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, diamond_build_problem, resolve_binary
 from .refhits_db import PinMismatch, PinnedFile, blastp_command, download, fetch_pinned, parse_hits, read_references
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
@@ -705,8 +705,9 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
 
 def check_merops_health() -> dict[str, Any]:
     """The pre-flight of the MEROPS search: DIAMOND, and an installation built by this builder from these pins (its
-    manifest: the builder version, the release, every pinned file) whose files are all there at the sizes recorded.
-    Nothing runs and nothing is downloaded."""
+    manifest: the builder version, the release, every pinned file) whose files are all there at the sizes recorded, with the
+    DIAMOND that is installed (T487: the manifest's ``diamond_version`` is the runtime's ``diamond version``). Nothing is
+    downloaded or built; the one process is that version probe."""
     status: dict[str, Any] = {"name": TOOL, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
     problem = diamond_problem()
     status["binaries"]["diamond"] = problem is None
@@ -730,6 +731,19 @@ def check_merops_health() -> dict[str, Any]:
     if errors:
         status["ready"] = False
         status["errors"].append("; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}")
+    # T487 (comparison row A17): the DIAMOND that searches is the DIAMOND that built these databases
+    if problem is None:
+        try:
+            runtime = diamond_version(TimeLimit.probe("'diamond version' of the MEROPS pre-flight"))
+        except (RuntimeError, OSError) as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
+        else:
+            status["diamond_version"] = runtime
+            mismatch = diamond_build_problem(TOOL, root, manifest.get("diamond_version"), runtime, SETUP_HINT)
+            if mismatch:
+                status["ready"] = False
+                status["errors"].append(mismatch + asset_root_hint(TOOL))
     status["entries"] = manifest.get("entries")
     status["release"] = manifest.get("release")
     status["diamond_version_at_build"] = manifest.get("diamond_version")

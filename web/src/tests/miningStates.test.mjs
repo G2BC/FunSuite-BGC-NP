@@ -34,9 +34,8 @@ import {
   miningRows,
   miningStates,
   miningToolState,
+  mibigSearchContext,
   noGcfWords,
-  noMibigHitWords,
-  noveltyIsComputable,
   starfishRan,
   starfishRunState,
   toolsWithoutCallHere,
@@ -44,6 +43,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 import { scenarios } from './miningScenarios.mjs';
+import { knownCluster } from '../utils/knownCluster.ts';
 const kinds = (name) => Object.fromEntries(miningStates(scenarios[name]).map((s) => [s.tool, s.kind]));
 const state = (name, tool) => miningToolState(scenarios[name], tool);
 
@@ -190,20 +190,26 @@ describe('starfish: the one mining tool four views ask about (T431)', () => {
 });
 
 describe('the words of a cell whose tool gave no value (T431)', () => {
-  it('says "Novel candidate" only for a search that was made, and what the search did when it was not', () => {
-    for (const name of ['full', 'nobigscape', 'old', 'twotools', 'webjob']) {
-      const w = noMibigHitWords(scenarios[name]);
-      assert.deepStrictEqual([w.word, w.searched, noveltyIsComputable(scenarios[name])], ['Novel candidate', true, true], name);
+  it('says "no reference match" only for a search the REPORT records as completed, and what the search did when it was not (T503)', () => {
+    const cell = (name) => knownCluster({ mibig_top_hit: null }, mibigSearchContext(scenarios[name]));
+    for (const name of ['full', 'nobigscape', 'twotools', 'webjob', 'webjob_notfound', 'corefinder_failed']) {
+      assert.strictEqual(mibigSearchContext(scenarios[name]).search, 'completed', name);
+      assert.deepStrictEqual([cell(name).status, cell(name).cause], ['no_reference_match', null], name);
+      assert.match(cell(name).wording, /^No qualifying match in MIBiG 4\.0 or FunBGCs\. Absence of a match is not evidence of novelty/, name);
     }
     for (const name of ['nomibig', 'minimal', 'zerobgc', 'webjob_nomibig_noparams']) {
-      const w = noMibigHitWords(scenarios[name]);
-      assert.deepStrictEqual([w.word, w.searched, noveltyIsComputable(scenarios[name])], ['Search skipped', false, false], name);
-      assert.match(w.title, /^MIBiG search skipped: /);
+      assert.strictEqual(mibigSearchContext(scenarios[name]).search, 'skipped', name);
+      assert.deepStrictEqual([cell(name).status, cell(name).cause], ['not_assessed', 'MIBiG search skipped'], name);
+      assert.match(cell(name).wording, /^The MIBiG search was skipped: /);
     }
-    assert.match(noMibigHitWords(scenarios.nomibig).title, /--skip-mibig-blast/);
-    // the report that cannot say keeps the definition of novelty it always had (a BGC with no recorded hit)
+    assert.match(cell('nomibig').wording, /--skip-mibig-blast/);
+    // a report that cannot say (written before the search was recorded) is not told "no reference match" either
     assert.strictEqual(miningToolState(scenarios.old, 'mibig_blast').kind, 'not_in_report');
-    assert.strictEqual(noveltyIsComputable(scenarios.old), true);
+    assert.deepStrictEqual([cell('old').status, cell('old').cause], ['not_assessed', 'no MIBiG search recorded']);
+    // the release is the first hit's, and a report with no hit names none
+    assert.strictEqual(mibigSearchContext(scenarios.full).release, '4.0');
+    assert.strictEqual(mibigSearchContext(scenarios.zerobgc).release, null);
+    assert.match(knownCluster({ mibig_top_hit: null }, { search: 'completed', reason: null, release: null }).wording, /^No qualifying match in MIBiG \(release not recorded\) or FunBGCs\./);
   });
 
   it('says "Unclustered" only when BiG-SCAPE ran, and its state otherwise', () => {
@@ -281,10 +287,10 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     expect('starfish in a report with captains', m.starfishRunState(scenarios.full), 'captains');
     expect('starfish absent', m.starfishRunState(scenarios.minimal), 'not_in_report');
     expect('starfish not asked', m.starfishRunState(scenarios.webjob), 'not_requested');
-    expect('novelty of a skipped search', m.noveltyIsComputable(scenarios.nomibig), false);
-    expect('novelty of a search that ran', m.noveltyIsComputable(scenarios.full), true);
-    expect('the cell of a skipped search', m.noMibigHitWords(scenarios.nomibig).word, 'Search skipped');
-    expect('the cell of a search that ran', m.noMibigHitWords(scenarios.full).word, 'Novel candidate');
+    expect('the search of a skipped run', m.mibigSearchContext(scenarios.nomibig).search, 'skipped');
+    expect('the search of a run that ran', m.mibigSearchContext(scenarios.full).search, 'completed');
+    expect('the search of a report that cannot say', m.mibigSearchContext(scenarios.old).search, 'unrecorded');
+    expect('the search a job asked for and the report does not record', m.mibigSearchContext(scenarios.webjob_nomibig_noparams).search, 'skipped');
     expect('the cell of a skipped BiG-SCAPE', m.noGcfWords(scenarios.nobigscape).word, 'BiG-SCAPE skipped');
     expect('the cell of a singleton', m.noGcfWords(scenarios.full).word, 'Unclustered');
     expect('the silent callers of a cluster', m.toolsWithoutCallHere(scenarios.full, scenarios.full.bgcs[1]).map((s) => s.tool), ['antismash', 'fbgm', 'icsbgc']);
@@ -303,8 +309,9 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     ['a skipped search has no reason', "return mining('mibig_blast', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "return mining('mibig_blast', 'skipped', { reason: null });"],
     ['a completed search says nothing of itself', "if (record?.status === 'completed') return mining('mibig_blast', 'ran', { reason: trimmed(record.summary) });", "if (record?.status === 'completed') return mining('mibig_blast', 'ran', { reason: null });"],
     ['the job\'s parameters are not read for the search', "if (asked === false) return mining('mibig_blast', 'skipped'", "if (asked === null) return mining('mibig_blast', 'skipped'"],
-    ['a skipped search still counts novelty', "export const noveltyIsComputable = (report: ConsolidatedSampleReport): boolean => mibigState(report).kind !== 'skipped';", "export const noveltyIsComputable = (report: ConsolidatedSampleReport): boolean => true;"],
-    ['a cell of a skipped search says "Novel candidate"', "if (state.kind === 'skipped') {\n    return { word: 'Search skipped'", "if (state.kind === 'ran_never') {\n    return { word: 'Search skipped'"],
+    ['a skipped search is "completed" for the known-cluster reader', "if (state.kind === 'skipped') return { search: 'skipped', reason: state.reason ?? NO_REASON_RECORDED, release };", "if (state.kind === 'skipped') return { search: 'completed', reason: null, release };"],
+    ['a completed search is not read from the report', "  if (report.metadata?.mibig_blast?.status === 'completed') return { search: 'completed', reason: null, release };\n", ""],
+    ['a report that cannot say is told the search ran', "return { search: 'unrecorded', reason: state.reason, release };", "return { search: 'completed', reason: null, release };"],
     ['a singleton is said when BiG-SCAPE was skipped', "if (state.kind === 'ran') return { word: 'Unclustered'", "if (state.kind !== 'ran_never') return { word: 'Unclustered'"],
     ['starfish with captains is "no captains"', "} else if (report.starfish_captains.length > 0) {\n    return 'captains';", "} else if (report.starfish_captains.length > 99) {\n    return 'captains';"],
     ['starfish absent is "not requested"', "if (requested === null) return 'not_in_report';\n  return requested.has", "if (requested === null) return 'not_requested';\n  return requested.has"],

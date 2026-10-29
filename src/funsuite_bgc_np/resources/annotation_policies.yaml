@@ -11,17 +11,22 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.26.0"  # 1.26.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1"; "Split: level vs function"):
-# P1's E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. A hit at the E1 thresholds to a reference with ANY experimental evidence of its function is
-# an E1 candidate again, as before T445 (Swiss-Prot Fungi: an experimentally evidenced claim of any category, activity, membership of a pathway, a phenotype, a
-# localisation or another statement; MIBiG: any evidence method of the gene function; a reference whose function rests on similarity never gives E1); a reaction
-# class (P1), an EC number (P17's REF family) and a reference product name (P18, rung N3) transfer only from a SHOWN ACTIVITY (Swiss-Prot: an experimentally
-# evidenced activity claim, whose EC numbers all transfer, else the ECs with experimental evidence of their own; MIBiG: a gene function with an activity assay or a
-# heterologous expression; MITE: as before), and a gene whose E1 references show none says why (GeneAnnotation.function_withheld and its summary). P17's rule_version
-# is 2 and P18's N3 reads the activity flag; no role vote changes (a MIBiG category still gives its role vote from an E1 candidate);
-# 1.21.0 (T504, decision 58, split off T486): P9 reads PF00135 (COesterase, the carboxylesterase family T486 gave the rule
-# carboxylesterase_triad and the alpha_beta_hydrolase class) beside Abhydrolase_1/3/6, so a degraded PF00135 protein in a BGC with a multicopper oxidase
-# (the viriditoxin VdtD) is flagged dirigent_like_candidate; any lost essential site makes it degraded, as for the other three models; 1.20.0 (T484, decision 58 U7): four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
+version: "1.23.0"  # 1.23.0 (T468, board decision 61, the user's answer of 2026-10-29: "Swiss-Prot high similarity, restricted to fungi, should give E1";
+# "Split: level vs function"): P1's E1 is split into THE LEVEL and THE FUNCTION THAT TRANSFERS. A hit at the E1 thresholds to a reference with ANY experimental
+# evidence of its function is an E1 candidate again, as before T445 (Swiss-Prot Fungi: an experimentally evidenced claim of any category, activity, membership
+# of a pathway, a phenotype, a localisation or another statement; MIBiG: any evidence method of the gene function; a reference whose function rests on
+# similarity never gives E1); a reaction class (P1), an EC number (P17's REF family) and a reference product name (P18, rung N3) transfer only from a SHOWN
+# ACTIVITY (Swiss-Prot: an experimentally evidenced activity claim, whose EC numbers all transfer, else the ECs with experimental evidence of their own; MIBiG:
+# a gene function with an activity assay or a heterologous expression; MITE: as before), and a gene whose E1 references show none says why
+# (GeneAnnotation.function_withheld and its summary). P17's rule_version is 2 and P18's N3 reads the activity flag; no role vote changes (a MIBiG category still
+# gives its role vote from an E1 candidate); 1.22.0 (T501, decision 58): a protein DeepTMHMM2 gave no full-length topology (a tm_topology_check row of
+# localization) has its transmembrane count NOT ASSESSED: reconciliation skips DeepTMHMM2 as the TM source for that protein (tm_count_sources:
+# not_assessed_feature_type), so GeneAnnotation.tm_count is Phobius's where Phobius ran and null otherwise, P7 makes no "no transmembrane segment" mismatch of
+# it and caps its TC family rows at E4 like a run with no TM source (flag tm_unchecked), and the gene carries the flag tm_topology_not_assessed (P7); the
+# classical- secretion class reads the same per-protein source; 1.21.0 (T504, decision 58, split off T486): P9 reads PF00135 (COesterase, the carboxylesterase
+# family T486 gave the rule carboxylesterase_triad and the alpha_beta_hydrolase class) beside Abhydrolase_1/3/6, so a degraded PF00135 protein in a BGC with a
+# multicopper oxidase (the viriditoxin VdtD) is flagged dirigent_like_candidate; any lost essential site makes it degraded, as for the other three models;
+# 1.20.0 (T484, decision 58 U7): four review flags that change no role, level or class: P12 flags a TF call that rests on a fungal-specific
 # TF domain alone (tf_without_dbd_check_gene_model) and, when the adjacent same-strand gene holds a Zn2Cys6 domain without one, possible_split_tf, and a
 # Zn2Cys6-only call whose cysteine spacing is not canonical and whose PF00172 integrity is not competent (dbd_motif_noncanonical); the section fused_gene_models
 # flags two enzyme or transport classes on non-overlapping InterProScan domain spans (possible_fused_gene_model); 1.19.0 (T476, decision 58 U3): P18, the
@@ -232,7 +237,14 @@ policies:
       ran, the check cannot be made, so a TC family row of a membrane class counts at most E4 and the gene is flagged
       tm_unchecked (the switch reconcile_p7_require_tm_source); and a family of TCDB class 9 (incompletely characterized
       transport systems) counts at most E4 whatever the TM source says, so its class gives no role unless a TC subfamily is
-      reached (family_caps).
+      reached (family_caps). T501 (decision 58): the TM source is chosen for each protein. DeepTMHMM2 writes a record only for
+      the proteins it calls membrane proteins, so a protein it gave no full-length topology (T482's check; a tm_topology_check
+      row) is skipped as a source for that protein (tm_count_sources: not_assessed_feature_type), never read as a protein with no
+      helix: its transmembrane count is the next source's (Phobius, when it ran) and otherwise null (not assessed), the
+      "no transmembrane segment" mismatch above cannot be made of it, its TC family rows of a membrane class are capped like
+      those of a run with no TM source (tm_unchecked) unless a segment of its partial prediction exists (that is a membrane
+      segment: the row is consistent, and the segments are a lower bound, never the count), and the gene carries the flag
+      not_assessed_flag.
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
@@ -250,6 +262,9 @@ policies:
       putative_tc_classes: ["9"]
       unchecked_switch: reconcile_p7_require_tm_source
       unchecked_flag: tm_unchecked
+    # T501: the flag of a protein whose transmembrane count is not assessed (no source answered for it while DeepTMHMM2 ran: its
+    # tm_topology_check row is the flag's evidence).
+    not_assessed_flag: tm_topology_not_assessed
     # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family classes count as
     # transport (tcdb_transport_system for 1-5, and since T485 tcdb_putative_transport_system for 9;
     # tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its
@@ -609,8 +624,10 @@ integrity:
 
 # What fills GeneAnnotation.tm_count and localization (T275): the first TM source whose tool run is done counts the gene's
 # transmembrane segments; DeepLoc 2.1's called localizations (those that apply to a fungal cell) are the localization.
+# T501: a source with `not_assessed_feature_type` does not count a protein that has a row of that feature type (DeepTMHMM2
+# gave it no full-length topology, T482's check): the next source does, and when none does, tm_count is null (not assessed).
 tm_count_sources:
-  - {tool: DeepTMHMM2, feature_ids: ["DeepTMHMM2:TM_HELIX", "DeepTMHMM2:TM_BETA"]}
+  - {tool: DeepTMHMM2, feature_ids: ["DeepTMHMM2:TM_HELIX", "DeepTMHMM2:TM_BETA"], not_assessed_feature_type: tm_topology_check}
   - {tool: Phobius, feature_ids: ["Phobius:TRANSMEMBRANE"]}
 localization:
   tool: DeepLoc
@@ -644,9 +661,8 @@ secretion:
   tm_helix_feature_ids:
     DeepTMHMM2: ["DeepTMHMM2:TM_HELIX"]
     Phobius: ["Phobius:TRANSMEMBRANE"]
-  # T482's full-length check made rows for the proteins DeepTMHMM2 gave no full-length topology; for those, "no helix after the
-  # signal peptide" is not assessed.
-  topology_check: {tool: DeepTMHMM2, feature_type: tm_topology_check}
+  # T482's full-length check made rows for the proteins DeepTMHMM2 gave no full-length topology (tm_count_sources:
+  # not_assessed_feature_type); for those, "no helix after the signal peptide" is not assessed unless the next TM source answers.
   er_retention: {feature_type: er_retention_signal, qualifier: classical_basis, value: true}
   deeploc:
     tool: DeepLoc
@@ -678,4 +694,4 @@ fused_gene_models:
   cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]
 
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
-flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model]
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model, tm_topology_not_assessed]

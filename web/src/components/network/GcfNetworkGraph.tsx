@@ -17,10 +17,8 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS, readableTextColor } from '../../utils/colorScales';
-import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
-import { knownClusterHit } from '../../utils/novelty';
 import { NO_REASON_RECORDED, miningToolState } from '../../utils/toolStates';
-import { NoMibigHitCell } from '../common/MiningToolStates';
+import { KnownClusterCell } from '../common/KnownClusterCell';
 import { funbgcsEntryOf, funbgcsEntryTitle, type FunbgcsEntryView } from '../../utils/funbgcs';
 import {
   bigscapeCutoff,
@@ -56,14 +54,8 @@ interface NetworkNode {
   tier: string;
   scaffold: string;
   gcf_id: string;
-  /** False for a novel candidate (utils/novelty): no MIBiG hit. */
-  has_known_hit: boolean;
   /** FunBGCeX's own FunBGCs entry (T134): not a MIBiG hit, shown beside the hit line. */
   funbgcs: FunbgcsEntryView | null;
-  /** The hit's score through `mibigHitScore`; null when the hit carries none. */
-  mibig_score: number | null;
-  mibig_score_label: string;
-  mibig_compound?: string | null;
   family_size: number;
   x: number;
   y: number;
@@ -223,16 +215,11 @@ export const GcfNetworkGraph: React.FC<{
     const center = { x: width / 2, y: height / 2 - 20 };
 
     const toNode = (b: ConsolidatedBGC, gcfKey: string, familySize: number, nx: number, ny: number): NetworkNode => {
-      const hit = knownClusterHit(b);
       return {
         id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
         cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
         gcf_id: gcfKey,
-        has_known_hit: hit !== null,
         funbgcs: funbgcsEntryOf(b),
-        mibig_score: mibigHitScore(hit),
-        mibig_score_label: mibigHitScoreLabel(hit),
-        mibig_compound: hit?.compound || hit?.description || null,
         family_size: familySize,
         x: Math.max(25, Math.min(width - 25, nx)),
         y: Math.max(25, Math.min(height - 25, ny)),
@@ -1366,25 +1353,10 @@ export const GcfNetworkGraph: React.FC<{
                 </span>
               </div>
 
-              <div className="flex justify-between items-center py-0.5 gap-2">
-                <span className="text-slate-600 dark:text-slate-400 shrink-0">MIBiG hit:</span>
-                {selectedNode.has_known_hit ? (
-                  <span
-                    className="font-semibold text-emerald-700 dark:text-emerald-400 text-right truncate max-w-[170px]"
-                    title={`${selectedNode.mibig_compound ?? 'Known cluster'} • ${
-                      selectedNode.mibig_score !== null ? `${Math.round(selectedNode.mibig_score)}% ` : ''
-                    }${selectedNode.mibig_score_label}`}
-                  >
-                    {selectedNode.mibig_score !== null ? `${Math.round(selectedNode.mibig_score)}%` : 'score not reported'}
-                    {selectedNode.mibig_compound && (
-                      <span className="text-caption font-normal text-slate-600 dark:text-slate-300 ml-1">
-                        ({selectedNode.mibig_compound})
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  <NoMibigHitCell report={report} pointToPage={false} />
-                )}
+              {/* The status of the MIBiG hit, and the hit as evidence beneath it (T503); FunBGCeX's entry is the next row */}
+              <div className="flex justify-between items-start py-0.5 gap-2">
+                <span className="text-slate-600 dark:text-slate-400 shrink-0">MIBiG reference match:</span>
+                {drawerBgc && <KnownClusterCell bgc={drawerBgc} report={report} pointToPage={false} showFunbgcs={false} />}
               </div>
 
               {/* FunBGCeX's Similar BGC (T431): its entry, or what FunBGCeX did when it gave this BGC none */}

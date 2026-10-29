@@ -538,7 +538,8 @@ import type { ConsolidatedSampleReport } from '../types/bgc';
 import { readBigscapeMetadata, bigscapeCutoff, referenceRunSummary, singleGenomeRun } from './bigscapeNetwork.ts';
 import { formatToolDisplayName } from './colorScales.ts';
 import { evidenceToolNames } from './detectorTools.ts';
-import { NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from './novelty.ts';
+import { mibigHitOf } from './funbgcs.ts';
+import type { MibigSearchContext } from './knownCluster.ts';
 import { readToolRuns } from './toolRuns.ts';
 
 export type MiningToolId = 'antismash' | 'funbgcex' | 'fbgm' | 'cassis' | 'icsbgc' | 'starfish' | 'corefinder' | 'mibig_blast' | 'bigscape';
@@ -808,13 +809,19 @@ export const miningRowId = (tool: MiningToolId): string => `mining-state-${tool.
 
 // --- the views that ask one question of a tool ------------------------------------------------------------------------------------------
 
-/** What a cluster with no MIBiG hit says: "Novel candidate" when the search was made (or the report cannot tell), the search's state when it was skipped. */
-export function noMibigHitWords(report: ConsolidatedSampleReport): { word: string; title: string; searched: boolean } {
+/**
+ * What the dataset says of the MIBiG search, for `utils/knownCluster.ts` (T503): `completed` (the REPORT's `metadata.mibig_blast.status`),
+ * `skipped` with the reason (the report's, else the job's parameters'), or `unrecorded` with the sentence that says why. A job's parameters
+ * that say the search ran are not a record of its outcome: a BGC with no hit is told "no reference match" only when the report itself records
+ * a search that ran. `release` is the MIBiG release of the first hit that names one (`data_version`; every hit of a report comes from the one
+ * KnownClusterBlast database), else null.
+ */
+export function mibigSearchContext(report: ConsolidatedSampleReport): MibigSearchContext {
+  const release = (report.bgcs ?? []).map((bgc) => mibigHitOf(bgc)?.data_version).find((version) => typeof version === 'string' && version.trim() !== '') ?? null;
+  if (report.metadata?.mibig_blast?.status === 'completed') return { search: 'completed', reason: null, release };
   const state = mibigState(report);
-  if (state.kind === 'skipped') {
-    return { word: 'Search skipped', title: `MIBiG search skipped: ${state.reason ?? NO_REASON_RECORDED}`, searched: false };
-  }
-  return { word: NOVEL_CANDIDATE_LABEL, title: NOVELTY_RULE, searched: true };
+  if (state.kind === 'skipped') return { search: 'skipped', reason: state.reason ?? NO_REASON_RECORDED, release };
+  return { search: 'unrecorded', reason: state.reason, release };
 }
 
 /** What a cluster with no GCF id says: a singleton when BiG-SCAPE ran, the state of the run otherwise. */
@@ -826,9 +833,6 @@ export function noGcfWords(report: ConsolidatedSampleReport): { word: string; ti
   if (state.kind === 'skipped') return { word: 'BiG-SCAPE skipped', title: `BiG-SCAPE skipped: ${state.reason ?? NO_REASON_RECORDED}`, ran: false };
   return { word: 'No BiG-SCAPE record', title: state.reason ?? NO_REASON_RECORDED, ran: false };
 }
-
-/** Whether a BGC's absent hit means "the search found none" (it was made, or the report cannot say) and so a novelty rate can be computed. */
-export const noveltyIsComputable = (report: ConsolidatedSampleReport): boolean => mibigState(report).kind !== 'skipped';
 
 /** The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC". */
 export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions'>): MiningToolState[] {

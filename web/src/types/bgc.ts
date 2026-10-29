@@ -97,7 +97,8 @@ export type AnnotationFlagName =
   | 'tf_without_dbd_check_gene_model'
   | 'possible_split_tf'
   | 'dbd_motif_noncanonical'
-  | 'possible_fused_gene_model';
+  | 'possible_fused_gene_model'
+  | 'tm_topology_not_assessed';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
@@ -234,6 +235,11 @@ export interface GeneAnnotation {
   localization_set?: string | null;
   localization_fraction_read?: number | null;
   localization_partial_sequence?: boolean | null;
+  /**
+   * The transmembrane segments of the first TM source that assessed the protein. `null` is NOT ASSESSED, never zero helices: no TM source
+   * ran, or (T501, flag `tm_topology_not_assessed`) DeepTMHMM2 gave the protein no full-length topology and no other source did. An
+   * integer is a count, `0` included. Read only through `utils/annotationRecord.ts`.
+   */
   tm_count: number | null;
   gpi_proxy?: GpiProxyReading | null;
   secretion_class?: SecretionClass | null;
@@ -279,8 +285,10 @@ export interface MibigAnalogueHit {
  * A BGC's MIBiG analogue across KnownClusterBlast (MIBiG 4.0, all taxa) and the fungal entries of MIBiG 5.0rc1, a pre-release
  * (T480; `MibigAnalogue` of `models.py`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
  * ran and no hit may name the BGC) or `not_assessed` (neither source ran). `sources` says which source ran, `judged` and `eligible`
- * count the hits of each; `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim. Absent in a summary written
- * before the card.
+ * count the hits of each; `judged_below_floor` (T523) counts the entries a source judged and did not write as a row because fewer than
+ * `mibig_entry_min_matched_genes` genes of the BGC were matched to them (none could be eligible; they count for `known_cluster`), absent
+ * in a summary written before it (not recorded, never zero); `known_cluster` is `curated_match` or `weak_similarity`, and it is
+ * never a novelty claim. Absent in a summary written before the card.
  */
 export interface MibigAnalogue {
   status: 'chosen' | 'none_eligible' | 'not_assessed';
@@ -288,6 +296,7 @@ export interface MibigAnalogue {
   alternatives: MibigAnalogueHit[];
   sources: Record<'knownclusterblast' | 'reference_homology', boolean>;
   judged: Record<'knownclusterblast' | 'reference_homology', number>;
+  judged_below_floor?: Record<'knownclusterblast' | 'reference_homology', number> | null;
   eligible: Record<'knownclusterblast' | 'reference_homology', number>;
   known_cluster: 'curated_match' | 'weak_similarity' | null;
   method: MethodLabel;
@@ -417,6 +426,44 @@ export interface BgcAnnotateStates {
   reconciliation_version?: string | null;
   tool_runs: AnnotationRunState[];
   not_placed?: AnnotationSummariesNotPlaced | null;
+}
+
+/**
+ * The part of the report's own `metadata.reconciliation` that the server's merge copies into the dataset (T505, data dictionary §8.O):
+ * `metadata.reconciliation.secretion`, reconciliation's record of the classical-secretion class (`docs/bgc_annotate.md` §14.10). The page quotes
+ * the GPI proxy's calibration, its minimum PPV, the run's sentence for each case of its use and the share of the protein under which a call is
+ * partial; `utils/annotationRecord.ts` (`secretionRecord`) is its one reader. Absent for a report written before T481 and for a dataset opened from a
+ * file written before T505.
+ */
+export interface SecretionRecord {
+  method: string;
+  level_hint: string;
+  sets_role: boolean;
+  genes_by_class: Record<string, number>;
+  genes_without_class: number;
+  genes_by_reason: Record<string, number>;
+  gpi_proxy: {
+    method: string;
+    rule: string;
+    minimum_ppv: number;
+    /** `null`: the proxy was never measured. */
+    calibration: {
+      sha256: string;
+      deeploc_model: string | null;
+      deeploc_version: string | null;
+      measured_on: string | null;
+      set: string | null;
+      positives: number | null;
+      negatives: number | null;
+      sensitivity: number | null;
+      ppv: number | null;
+    } | null;
+    /** The run's sentence for each case of the proxy's use (`used: ...` / `not used: ...`) and the genes it concerned. */
+    genes_by_usability: Record<string, number>;
+    readings: Record<string, number>;
+    note: string;
+  };
+  localization: { partial_sequence_min_fraction: number; partial_sequence_genes: number; plastid_only_genes: number };
 }
 
 /**
@@ -664,6 +711,8 @@ export interface MibigLabelRuleMetadata {
   mibig_label_min_ref_genes: number;
   mibig_label_require_core_match: boolean;
   mibig_label_min_query_coverage: number;
+  /** T503 (decision 61): what the query-coverage floor is read over: `core` (the genes of the BGC's core extent) or `envelope` (all its genes). */
+  mibig_label_query_coverage_basis: 'core' | 'envelope';
   mibig_label_min_similarity_one_to_one: number;
   metrics_method: MethodLabel;
   one_to_one_method: MethodLabel;
@@ -861,7 +910,12 @@ export interface MibigHit {
    * records beside antiSMASH's unchanged `similarity` and `score` for each tool prediction's rank-1 hit and the BGC's top hit:
    * the coverage metrics (`funsuite-heuristic:kcb-coverage`), the one-to-one similarity (`funsuite-heuristic:mibig-one-to-one`) and
    * whether the hit may name the BGC (`funsuite-heuristic:mibig-label-eligibility`). Absent from a report written before T479;
-   * then nothing is inferred. No view reads them yet (card T503).
+   * then nothing is inferred. Read in ONE place, `utils/knownCluster.ts` (T503).
+   *
+   * T503 (board decision 61): the query-coverage floor is read over the genes of the BGC's core extent (`query_coverage_basis` `core`),
+   * so a hit records both counts, the envelope's (`query_genes_hit` of `query_genes_in_bgc`) and the core's (`query_genes_hit_in_core`
+   * of `query_genes_in_core`); `query_genes_in_core` is `null` for a BGC whose report records no core or an empty one, which makes the
+   * hit not assessable (`label_eligible` `null`), never judged on the envelope.
    */
   ref_genes_total?: number | null;
   ref_genes_hit?: number;
@@ -871,6 +925,10 @@ export interface MibigHit {
   query_genes_hit?: number;
   query_genes_in_bgc?: number | null;
   query_gene_coverage?: number | null;
+  query_genes_hit_in_core?: number | null;
+  query_genes_in_core?: number | null;
+  query_gene_coverage_core?: number | null;
+  query_coverage_basis?: 'core' | 'envelope';
   core_gene_hit?: boolean | null;
   pairs_outside_bgc?: number;
   /** `true` or `'borderline'` (exactly at the one-to-one floor): the hit may name the BGC; `false`: it may not; `null`: not assessable. */

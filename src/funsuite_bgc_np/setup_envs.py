@@ -26,7 +26,10 @@ those environments (``CondaEnvSpec.rosetta``) are built for osx-64 and run under
 route bioconda documents for Apple silicon, and so is Snakemake's copy of the rule environments
 among them. ``egluckthaler::starfish`` has no macOS build at all: on macOS its environment comes
 from ``CondaEnvSpec.macos_file``, which installs the package's pinned run requirements and whose
-post-deploy script builds the tool from the commit the package recipe builds.
+post-deploy script builds the tool from the commit the package recipe builds. The HIT-EC helper
+environment uses the same field for a different reason (T497): on macOS it is created from
+``hitec_macos.yaml``, the same pins with Apple's Accelerate as the BLAS, which scores a window several
+times faster than conda-forge's default OpenBLAS torch with the same probabilities.
 
 Python packages still come only from those specs: nothing here pip-installs a package itself.
 """
@@ -64,7 +67,7 @@ from .dbcan import DBCAN_ENV_FILE, DBCAN_ENV_NAME, DBCAN_ENV_VAR
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
-from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR
+from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -115,7 +118,8 @@ class CondaEnvSpec:
     #: Built for osx-64 on Apple silicon (Rosetta 2): a pinned package has no working
     #: osx-arm64 build.
     rosetta: bool = False
-    #: The spec used instead of ``file`` on macOS, for a tool whose package has no macOS build.
+    #: The spec used instead of ``file`` on macOS: for a tool whose package has no macOS build (starfish) or whose macOS build needs
+    #: another pin to run well (HIT-EC's torch, T497: Accelerate as the BLAS).
     macos_file: str | None = None
     #: The runtime of a licensed tool installed from the user's own copy (decision 40): created only when
     #: that copy is installed, so its variable is not missing where the tool is not installed.
@@ -227,13 +231,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
     ),
     # The runtime of the HIT-EC wrapper (T471, decision 58): python 3.12, torch 2.14.1 and pytorch-lightning 2.6.6, which the HIT-EC
     # batch driver imports upstream's model.model in. BGC Annotate's ec_predictor_hitec annotator and `funsuite hitec` run it from any
-    # funsuite environment. Every package has a conda-forge build for osx-arm64, linux-64 and osx-64, so no Rosetta.
+    # funsuite environment. Every package has a conda-forge build for osx-arm64, linux-64 and osx-64, so no Rosetta. On macOS the
+    # environment comes from hitec_macos.yaml (T497, board decision 61): the same pins with `libblas=*=*accelerate`, because
+    # conda-forge's osx-arm64 torch otherwise links OpenBLAS and scores a window about 4.7 times slower, with the same probabilities.
     CondaEnvSpec(
         "hitec",
         HITEC_ENV_FILE,
         HITEC_ENV_NAME,
         carries_funsuite=False,
         variable=HITEC_ENV_VAR,
+        macos_file=HITEC_MACOS_ENV_FILE,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

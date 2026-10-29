@@ -127,6 +127,13 @@ def _tree(root: Path, data: dict[str, Any] | None = None, *, antismash: bool = T
                 "max_start": min(where[tag][0] for tag in tags),
                 "max_end": max(where[tag][1] for tag in tags),
                 "genes": [{"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in tags],
+                # the core extent (T443 part b): all the BGC's genes, one run. The label rule's query-coverage floor reads it (T503), so
+                # the ratios of these tests are the envelope's
+                "core": {
+                    "method": "funsuite-heuristic:core-extent", "rule_version": "1:k2g2b1", "status": "defined",
+                    "start": min(where[tag][0] for tag in tags), "end": max(where[tag][1] for tag in tags), "gene_count": len(tags),
+                    "runs": [{"start": min(where[tag][0] for tag in tags), "end": max(where[tag][1] for tag in tags), "genes": list(tags)}],
+                },
                 "tool_predictions": [
                     {"tool_name": "antiSMASH_8", "original_id": region, "raw_class": "NRPS", "start": 1, "end": 2} for region in regions
                 ]
@@ -218,7 +225,7 @@ class TestTheMap:
         tfbs = hmap.modules[TFBS]
         assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
         assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
-        assert HARVEST_VERSION == "3" and hmap.map_version == "1.1.0"
+        assert HARVEST_VERSION == "4" and hmap.map_version == "1.1.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -551,6 +558,49 @@ class TestTheInput:
         report["bgcs"][0]["tool_predictions"] = []
         (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report))
         assert _run(sample).metadata["cache"][ANNOTATOR]["cache_key"] != first
+
+    def test_a_change_of_a_core_extent_runs_the_harvest_again_and_moves_the_coverage_denominator(self, tmp_path):
+        """T503: the KnownClusterBlast rows' query-coverage floor is read over the genes of the BGC's core extent, so the extent is part of the
+        scope: a smaller core gives the same pairs a bigger share, and the rows say the basis they were judged on."""
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        key = first.metadata["cache"][ANNOTATOR]["cache_key"]
+        before = {
+            (r["bgc_id"], r["feature_id"]): json.loads(r["qualifiers"])
+            for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_similarity" and r["feature_id"].startswith("knownclusterblast:")
+        }
+        assert before and {q["query_coverage_basis"] for q in before.values()} == {"core"}
+        report = json.loads((sample / step_reports.BGC_MINING_REPORT).read_text())
+        bgc = next(b for b in report["bgcs"] if b["consolidated_id"] == "BGC_C")
+        kept = bgc["core"]["runs"][0]["genes"][:1]
+        bgc["core"].update(runs=[{**bgc["core"]["runs"][0], "genes": kept}], gene_count=1)
+        (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report))
+        second = _run(sample)
+        assert second.metadata["cache"][ANNOTATOR]["cache_key"] != key
+        after = {
+            (r["bgc_id"], r["feature_id"]): json.loads(r["qualifiers"])
+            for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_similarity" and r["feature_id"].startswith("knownclusterblast:")
+        }
+        row = after[("BGC_C", "knownclusterblast:BGC0000129.3")]
+        assert row["query_genes_in_core"] == 1 and row["query_genes_in_bgc"] == 2
+        assert before[("BGC_C", "knownclusterblast:BGC0000129.3")]["query_genes_in_core"] == 2
+
+    def test_a_bgc_whose_report_records_no_core_extent_is_not_judged_on_its_envelope(self, tmp_path):
+        sample = _tree(tmp_path)
+        report = json.loads((sample / step_reports.BGC_MINING_REPORT).read_text())
+        for bgc in report["bgcs"]:
+            bgc.pop("core")
+        (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report))
+        _run(sample)
+        rows = [
+            json.loads(r["qualifiers"])
+            for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_similarity" and r["feature_id"].startswith("knownclusterblast:")
+        ]
+        assert rows and all(q["label_eligible"] is None and q["label_reason"] == "not_assessable" for q in rows)
+        assert all("core extent" in q["label_detail"] and q["known_cluster"] is None for q in rows)
 
 
 # --------------------------------------------------------------------------- wiring

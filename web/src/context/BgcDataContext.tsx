@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { geneProductMatches } from '../utils/annotationRecord';
 import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
-import { knownClusterHit } from '../utils/novelty';
+import { knownClusterHit } from '../utils/knownCluster';
 import { responseErrorMessage } from '../services/api';
 import { withServedSample } from '../utils/sampleKey';
 
@@ -334,11 +335,12 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const matchesId = b.consolidated_id.toLowerCase().includes(q);
         const matchesClass = b.consensus_class.toLowerCase().includes(q);
         const matchesScaff = b.scaffold.toLowerCase().includes(q);
-        // A gene is found by its identity only: the input file's functional annotations are not read (decision 34, T261)
+        // A gene is found by its identity (locus tag, gene name) and by its product: the input file's label, BGC Annotate's product and the name FunSuite
+        // predicts (T509). The input file's functional annotations are not read (decision 34, T261)
         const matchesGene = b.genes.some((g) =>
           (g.locus_tag && g.locus_tag.toLowerCase().includes(q)) ||
           (g.gene_name && g.gene_name.toLowerCase().includes(q)) ||
-          (g.product && g.product.toLowerCase().includes(q))
+          geneProductMatches(g, q)
         );
         const matchesGcf = b.gcf_id?.toLowerCase().includes(q);
         // A MIBiG entry of the BGC's BiG-SCAPE reference family (T451) is found by its accession

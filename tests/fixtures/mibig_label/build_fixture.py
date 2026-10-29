@@ -7,9 +7,9 @@
 cluster with its ``tags``, score parts with the ``pairings``) cut to the keys the parser reads. 123 entries.
 
 ``af293_top_hits.json``: the 27 BGCs of the consolidation made without the T443 part (c) split (53 BGCs, 27 with a MIBiG top
-hit; the card's measurement), each with the locus tags of its genes, the core genes of the prediction that made its top hit,
-and that hit exactly as the producer wrote it (``mibig_top_hit``) minus the keys ``consolidation.mibig_label`` adds.
-Nothing is edited: a test applies the rule to these inputs.
+hit; the card's measurement), each with the locus tags of its genes, the genes of its core extent (T443 part b; ``null`` when
+the report records none), the core genes of the prediction that made its top hit, and that hit exactly as the producer wrote it
+(``mibig_top_hit``) minus the keys ``consolidation.mibig_label`` adds. Nothing is edited: a test applies the rule to these inputs.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pathlib import Path
 
 DERIVED = {
     "ref_genes_hit", "ref_genes_matched", "similarity_one_to_one", "overcount", "query_genes_hit", "query_genes_in_bgc",
+    "query_gene_coverage", "query_genes_hit_in_core", "query_genes_in_core", "query_gene_coverage_core", "query_coverage_basis",
     "query_coverage", "core_gene_hit", "pairs_outside_bgc", "label_eligible", "label_reason", "label_failed", "label_flags",
     "label_detail", "known_cluster", "derived_by",
 }
@@ -61,10 +62,12 @@ def main(tree: Path, out: Path) -> None:
             first = (prediction["metadata"].get("mibig_hits") or [None])[0]
             if first and first["accession"] == hit["accession"] and first["synteny_genes"] == hit["synteny_genes"]:
                 core |= set(prediction["metadata"].get("core_genes") or [])
+        extent = bgc.get("core")
         tops.append(
             {
                 "bgc_id": bgc["consolidated_id"],
                 "genes": [gene["locus_tag"] for gene in bgc["genes"]],
+                "core_extent_genes": None if extent is None else [tag for run in extent["runs"] for tag in run["genes"]],
                 "core_genes": sorted(core),
                 "hit": {k: v for k, v in hit.items() if k not in DERIVED},
             }

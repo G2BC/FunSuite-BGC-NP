@@ -1,4 +1,4 @@
-import { MibigHit } from '../types/bgc';
+import type { MibigHit } from '../types/bgc';
 
 /**
  * A MIBiG top hit carries a percentage from one of two mutually exclusive producers:

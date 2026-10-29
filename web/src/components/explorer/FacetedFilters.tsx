@@ -2,7 +2,7 @@ import React from 'react';
 import { Search, Filter, RotateCcw } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { mibigHitScore } from '../../utils/mibigScore';
-import { knownClusterHit } from '../../utils/novelty';
+import { knownClusterHit } from '../../utils/knownCluster';
 
 export const FacetedFilters: React.FC = () => {
   const {

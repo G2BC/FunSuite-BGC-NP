@@ -116,7 +116,7 @@ class TestThePreservationRule:
             ("uncharacterized protein XP_001234567.1", naming.REASON_LISTED),  # a RefSeq accession
             ("hypothetical protein EAL12345.1", naming.REASON_LISTED),  # a GenBank accession with its version
             ("hypothetical protein AFUA_1G00910 XP_747123.1", naming.REASON_LISTED),  # two trailing identifiers
-            ("conserved hypothetical protein", naming.REASON_LISTED),  # the proposed equivalents
+            ("conserved hypothetical protein", naming.REASON_LISTED),  # the six equivalents, decided by the user (decision 61)
             ("putative uncharacterized protein", naming.REASON_LISTED),
             ("uncharacterised protein", naming.REASON_LISTED),
             ("predicted protein", naming.REASON_LISTED),
@@ -143,9 +143,11 @@ class TestThePreservationRule:
         assert judge("putative hypothetical protein homolog").informative
         assert judge("hypothetical protein kinase").informative
 
-    def test_the_list_is_the_decided_names_then_the_proposed_ones(self):
-        assert TABLE.decided == ("hypothetical protein", "uncharacterized protein")
-        assert TABLE.proposed == (
+    def test_the_list_is_the_two_names_of_the_user_then_the_six_equivalents_he_decided(self):
+        """T523 (board decision 61, 2026-10-29, option A): the six names card T475 proposed are decided; nothing is proposed any more."""
+        assert TABLE.decided == (
+            "hypothetical protein",
+            "uncharacterized protein",
             "conserved hypothetical protein",
             "putative uncharacterized protein",
             "uncharacterised protein",
@@ -153,7 +155,10 @@ class TestThePreservationRule:
             "unnamed protein product",
             "protein of unknown function",
         )
-        assert TABLE.curation_status == "proposed" and TABLE.version == "1.0.0"
+        assert TABLE.proposed == ()
+        assert TABLE.curation_status == "decided" and TABLE.version == "1.1.0"
+        assert TABLE.names == {name.casefold() for name in TABLE.decided}
+        assert yaml.safe_load((RESOURCES / "naming" / "uninformative_products.yaml").read_text(encoding="utf-8"))["confirmed_by"].startswith("board decision 61")
 
     def test_a_product_is_never_stripped_down_to_nothing(self):
         assert TABLE.strip_identifiers("AFUA_1G00910", "AFUA_1G00910") == "AFUA_1G00910"
@@ -223,10 +228,15 @@ class TestTheResource:
             ("method: funsuite-heuristic:uninformative-product", "method: funsuite-heuristic:other", "method must be"),
             ("  decided:\n    - hypothetical protein", "  decided:\n    - uncharacterized protein", "first decided name"),
             ("    - predicted protein\n", "    - predicted protein\n    - Predicted Protein\n", "listed once"),
-            ('version: "1.0.0"', "version: ''", "no version"),
+            ("curation_status: decided", "curation_status: proposed", "'decided' exactly when no name is proposed"),
+            ("curation_status: decided", "curation_status: approved", "curation_status must be one of decided, proposed"),
+            ("  proposed: []\n", "  proposed:\n    - protein of unknown function 2\n", "'decided' exactly when no name is proposed"),
+            ("  proposed: []\n", "  proposed: nothing\n", "names.proposed must be a non-empty list"),
+            ("  decided:\n    - hypothetical protein", "  decided: []\n  x:\n    - hypothetical protein", "names must hold"),
+            ('version: "1.1.0"', "version: ''", "no version"),
             ("pattern: \"[A-Za-z]{2}_[0-9]{6,}(?:\\\\.[0-9]+)?\"", 'pattern: "[A-Z"', "identifier token refseq_protein"),
             ("    - predicted protein\n", "    - predicted protein\n    - AB_123456\n", "matched by an identifier token"),
-            ("  proposed:\n", "  other:\n", "decided.*proposed"),
+            ("  proposed: []\n", "  other: []\n", "decided.*proposed"),
         ],
     )
     def test_a_resource_that_breaks_its_rules_is_refused(self, old: str, new: str, message: str):
@@ -467,7 +477,7 @@ class TestReconciliation:
         assert set(summary["predicted_product_tables"]) == {
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml", "naming/mibig_compound_stems.yaml"
         }
-        assert summary["list_version"] == TABLE.version and summary["list_curation_status"] == "proposed"
+        assert summary["list_version"] == TABLE.version and summary["list_curation_status"] == "decided"
         assert "policy P18" in summary["note"] and "curation_status auto" in summary["note"]
         resources = self.reconcile().summary["resources"]
         assert resources[rc.NAMING_FILE]["sha256"] == TABLE.sha256

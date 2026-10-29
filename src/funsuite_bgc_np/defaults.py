@@ -128,8 +128,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # T484 (annotation pack of 2026-10-28, comparison row B24): whether a DNA-binding family whose list entries are all
         # InterPro homologous superfamilies counts as a DNA-binding domain by itself (True, today's behaviour, decision 42 kept all
         # fourteen superfamilies as they are). False: such a family counts only beside another DNA-binding family of the list; on
-        # its own it is held back to a conditional family (E4, no `tf` call). The PI decides, so the switch stays at True. It changes
-        # the transcription_factors rows, so it is in that annotator's cache key.
+        # its own it is held back to a conditional family (E4, no `tf` call). The user decided on 2026-10-29 (board decision 61, card
+        # T523, option A, against the orchestrator's recommendation) that it stays True; no behaviour changed. It changes the
+        # transcription_factors rows, so it is in that annotator's cache key.
         "tf_superfamily_only_counts_as_dbd": True,
         "integrity_min_model_coverage": 0.70,
         "ref_hit_e1_min_identity": 0.50,
@@ -157,8 +158,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "tcdb_family_min_identity": 0.25,
         "tcdb_family_min_q_coverage": 0.60,
         # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC
-        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, T282 calibrates it. It is a threshold of
-        # the rows, so a cached tcdb tree searches again (the cache key holds the thresholds).
+        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, which the user decided on 2026-10-29
+        # (board decision 61, card T523, option A) to keep as PROVISIONAL until T282 calibrates it. It is a threshold of the rows, so a
+        # cached tcdb tree searches again (the cache key holds the thresholds).
         "tcdb_family_min_t_coverage": 0.40,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
@@ -235,11 +237,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # reference reads "100 %" from one hit; MIBiG 4.0's KnownClusterBlast set holds 65 of 1 gene and 53 of 2).
         # `mibig_label_require_core_match`: a core gene of the BGC must be among the genes the reference paired (not for a RiPP
         # reference whose precursor no query matched: `ripp_core_rule_exempt`). `mibig_label_min_query_coverage`: the paired
-        # query genes over the BGC's genes (decision 56). `mibig_label_min_similarity_one_to_one`: the floor of decision 58
-        # on the share of the reference's genes a maximum one-to-one matching pairs; exactly at it a hit is `borderline`.
+        # query genes over the genes the basis names (decision 56). `mibig_label_query_coverage_basis` is that denominator (T503,
+        # board decision 61, the principal investigator's choice of 2026-10-29): `core`, the genes of the BGC's core extent (T443
+        # part b: the genes the detectors agree on), not `envelope`, the union of the tools' spans, which on Af293 holds 26 to 38
+        # genes and vetoed four clear analogues whose reference is matched 3 of 4 to 6 of 6 (the number stays 0.20).
+        # `mibig_label_min_similarity_one_to_one`: the floor of decision 58 on the share of the reference's genes a maximum
+        # one-to-one matching pairs; exactly at it a hit is `borderline`.
         "mibig_label_min_ref_genes": 3,
         "mibig_label_require_core_match": True,
         "mibig_label_min_query_coverage": 0.20,
+        "mibig_label_query_coverage_basis": "core",
         "mibig_label_min_similarity_one_to_one": 0.50,
         # BGC-level similarity to the fungal entries of MIBiG 5.0rc1 from the `ref_hit` rows `reference_homology` already writes
         # (T480, board decision 58 U4, the *R. edulis* method of §19: DIAMOND hits, one-to-one matching, the label rule; PROVISIONAL;
@@ -248,11 +255,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # (the search itself keeps only hits with both coverages of 0.50 or more, so the second is the *R. edulis* number written
         # down, not a filter this step adds). The eligibility of an entry is T479's rule with T479's `mibig_label_*` numbers.
         # `mibig_entry_query_coverage_basis` is the denominator of that rule's query-coverage floor: `envelope` (the genes of the
-        # BGC, what T479 uses for KnownClusterBlast hits) or `core` (the genes of the core extent of T443 part b, the one-to-one
-        # similarity unchanged); the principal investigator's choice, card T503.
+        # BGC) or `core` (the genes of the core extent of T443 part b, the one-to-one similarity unchanged). It is `core`, the same
+        # denominator as `mibig_label_query_coverage_basis` above (T503, board decision 61): a test keeps the two equal, so the
+        # MIBiG 4.0 and the MIBiG 5.0rc1 sides of the analogue read one denominator.
         "mibig_entry_min_identity": 0.30,
+        # T523 (board decision 61, the user's answer of 2026-10-29 on T480, option B): a `mibig_entry_similarity` row is kept only when at
+        # least this many genes of the BGC are matched one to one to the entry's genes (the size of the maximum bipartite matching); an
+        # entry with fewer is left out and counted in the annotator's summary. A row of one matched gene can never be eligible under
+        # T479's rule (a reference of at least `mibig_label_min_ref_genes` genes and `mibig_label_min_similarity_one_to_one` of them
+        # matched), so the floor changes no chosen analogue and no `known_cluster` (the analogue counts the entries left out per BGC,
+        # `MibigAnalogue.judged_below_floor`); on Af293 it drops the 1,588 one-gene rows of the 1,980 rows T480 gave (392 are left; the
+        # report 20.6 -> 15.7 MB).
+        "mibig_entry_min_matched_genes": 2,
         "mibig_entry_min_query_coverage": 0.25,
-        "mibig_entry_query_coverage_basis": "envelope",
+        "mibig_entry_query_coverage_basis": "core",
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,
@@ -285,6 +301,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # on the gene and not used, and a secretion class that needs it is `gpi_not_assessed` (decision 58, U6; the card's 0.80).
         "localization_partial_min_fraction": 0.5,
         "gpi_proxy_min_ppv": 0.80,
+        # T487 (annotation pack of 2026-10-28, comparison rows A21 and A16): the eggNOG-mapper summary reports the seed ortholog's
+        # DIAMOND identity beside every KEGG-ortholog and P4 statistic (the Af293 statistics are best cases: the median seed
+        # identity of its P4 KO rows is 1.0). The distribution is counted in the bands these edges cut (an identity below the first,
+        # between each pair, at or above the last); the last edge is the self-hit identity of A21 (a reference or seed at or above
+        # it is the protein's own entry in eggNOG's database or a near-identical copy). A report-only constant: it decides no row, role or level, and is in no cache key.
+        "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

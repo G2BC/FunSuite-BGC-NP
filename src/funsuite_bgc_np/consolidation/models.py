@@ -177,6 +177,7 @@ AnnotationFlagName = Literal[
     "possible_split_tf",
     "dbd_motif_noncanonical",
     "possible_fused_gene_model",
+    "tm_topology_not_assessed",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
 #: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no
@@ -606,7 +607,7 @@ class GeneAnnotation(BaseModel):
     protein_class: str | None = None
     subclass: str | None = None
     reaction_class: str | None = None
-    #: T468 (policies 1.26.0, board decision 61): why a gene at the level E1 has no ``reaction_class`` (and its references no EC number or
+    #: T468 (policies 1.23.0, board decision 61): why a gene at the level E1 has no ``reaction_class`` (and its references no EC number or
     #: name to give): every E1 reference it rests on has experimental evidence of its function and none shows an activity (the
     #: evidence is of a phenotype, membership of a pathway, a localisation, a knock-out ...). ``null``: the function transfers from
     #: an E1 reference, the gene is not E1, or the report was written before T468 ("not recorded", never inferred).
@@ -622,6 +623,10 @@ class GeneAnnotation(BaseModel):
     level: EvidenceLevel
     integrity: IntegrityStatus | None = None
     localization: str | None = None
+    #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:
+    #: the gene was not searched by ``localization``, no TM source ran (an older report: ``null`` as well), or (T501, policies
+    #: 1.22.0, flag ``tm_topology_not_assessed``) DeepTMHMM2 gave the protein no full-length topology and no other TM source did.
+    #: An integer is a count, ``0`` included; a report written before T501 loads unchanged.
     tm_count: int | None = Field(default=None, ge=0)
     #: T481 (policies 1.13.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called
     #: labels sorted alphabetically, ``; ``-joined (the same labels give the same string, which ``localization`` does not: it
@@ -1434,9 +1439,13 @@ class MibigAnalogue(BaseModel):
     then KnownClusterBlast before ``reference_homology`` and the accession; ``alternatives`` are the other eligible hits in that
     order), ``none_eligible`` (a source ran, and no hit of any source may name the BGC) or ``not_assessed`` (neither source ran in
     this run: nothing is said). ``sources`` says, for each source, whether it ran in this BGC Annotate run, ``judged`` how many hits
-    of the BGC it wrote and ``eligible`` how many of them may name the BGC. ``known_cluster`` is ``curated_match`` for a chosen
-    analogue, ``weak_similarity`` when hits were judged and none may name the BGC, and ``null`` otherwise: ``no_reference_match``
-    stays the statement of ``context_ingest``'s summary, which knows whether the MIBiG search ran, and no status is a novelty claim.
+    of the BGC it wrote and ``eligible`` how many of them may name the BGC. ``judged_below_floor`` (T523, board decision 61) counts,
+    for each source, the hits the source judged and did not write because fewer than ``mibig_entry_min_matched_genes`` genes of the
+    BGC were matched to the entry (only ``reference_homology`` has any); none of them could be eligible, but they were hits, so they
+    count for ``known_cluster``; ``null`` in a summary written before it (not recorded). ``known_cluster`` is ``curated_match`` for a
+    chosen analogue, ``weak_similarity`` when hits were judged (written or below the floor) and none may name the BGC, and ``null``
+    otherwise: ``no_reference_match`` stays the statement of ``context_ingest``'s summary, which knows whether the MIBiG search
+    ran, and no status is a novelty claim.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1446,6 +1455,7 @@ class MibigAnalogue(BaseModel):
     alternatives: list[MibigAnalogueHit] = Field(default_factory=list)
     sources: dict[str, bool]
     judged: dict[str, int]
+    judged_below_floor: dict[str, int] | None = None
     eligible: dict[str, int]
     known_cluster: Literal["curated_match", "weak_similarity"] | None = None
     method: MethodLabel
@@ -1458,6 +1468,14 @@ class MibigAnalogue(BaseModel):
                 raise ValueError(f"{name} has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)}")
         if any(count < 0 for count in (*self.judged.values(), *self.eligible.values())):
             raise ValueError("judged and eligible are counts")
+        below = self.judged_below_floor
+        if below is not None:
+            if set(below) != set(MIBIG_ANALOGUE_SOURCES):
+                raise ValueError(f"judged_below_floor has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)}")
+            if any(count < 0 for count in below.values()):
+                raise ValueError("judged_below_floor is a count")
+            if below["knownclusterblast"] != 0:
+                raise ValueError("only reference_homology has hits below a floor on matched genes")
         if any(self.eligible[name] > self.judged[name] for name in MIBIG_ANALOGUE_SOURCES):
             raise ValueError("a source cannot have more eligible hits than hits judged")
         if (self.status == "chosen") != (self.analogue is not None):
@@ -1470,7 +1488,8 @@ class MibigAnalogue(BaseModel):
             raise ValueError("none_eligible means a source ran and none of its hits may name the BGC")
         if self.status == "chosen" and sum(self.eligible.values()) != 1 + len(self.alternatives):
             raise ValueError("the analogue and its alternatives are the eligible hits")
-        expected = {"chosen": "curated_match", "none_eligible": "weak_similarity" if any(self.judged.values()) else None}.get(self.status)
+        any_hit = any(self.judged.values()) or any((self.judged_below_floor or {}).values())
+        expected = {"chosen": "curated_match", "none_eligible": "weak_similarity" if any_hit else None}.get(self.status)
         if self.known_cluster != expected:
             raise ValueError(f"known_cluster is {expected!r} for this status and these counts")
         if not self.method.startswith("funsuite-heuristic:"):

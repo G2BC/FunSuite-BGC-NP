@@ -650,19 +650,25 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     noLegacy(html, 'full dashboard');
   });
 
-  it('says a skipped MIBiG search with its reason, computes no novelty from it, and prints "Search skipped" in the cells without a hit', async () => {
+  it('says a skipped MIBiG search with its reason, claims no novelty from it, and words the cells without a hit by the search (T503)', async () => {
     const html = await dashboard(dataset('nomibig'));
     const text = textOf(html);
     assert.match(rowText(html, 'mibig_blast'), /MIBiG search\s+Skipped\s+the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
-    assert.doesNotMatch(text, /% Novel/, 'no novelty rate is computed from a search that was not made');
-    assert.match(text, /GCF Clusters & Novelty\s+—\s+Not computed: the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
-    assert.match(html, /data-mining-word=""[^>]*>Search skipped</);
-    assert.doesNotMatch(html, />Novel candidate</, 'no cluster is called novel');
+    assert.doesNotMatch(text, /% Novel|Novel candidate|Novelty/, 'no novelty rate or label is drawn');
+    assert.match(text, /MIBiG Matches & GCFs/);
+    // no BGC without a hit is told "no reference match" when the search was not made
+    assert.doesNotMatch(html, /data-status="no_reference_match"/);
+    assert.match(html, /data-status="not_assessed"/);
+    assert.match(html, /MIBiG search skipped/);
+    assert.doesNotMatch(html, /Search skipped</, 'the old cell word is gone');
     assert.deepStrictEqual(empties(html), []);
-    // the same dataset with the search made reads as before
+    // the same dataset with the search made: a BGC with no hit is "no reference match", never novel, with the sentence that denies novelty
     const ran = await dashboard(dataset('full'));
-    assert.match(textOf(ran), /% Novel/);
-    assert.match(ran, />Novel candidate</);
+    assert.doesNotMatch(textOf(ran), /% Novel/);
+    assert.doesNotMatch(ran, /Novel candidate/);
+    assert.match(textOf(ran), /\d+ of 9 curated/);
+    assert.match(textOf(ran), /Absence of a match is not evidence of novelty/);
+    assert.match(ran, /data-status="no_reference_match"/);
   });
 
   it('says a skipped BiG-SCAPE once, with its reason, in the tile and the panel', async () => {
@@ -736,8 +742,9 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     const minimal = await explorer(dataset('minimal'));
     assert.ok(!heads(minimal).includes('Nearest candidate captain'), 'no captain column without starfish');
     assert.match(textOf(minimal), /Nearest candidate captain \(starfish\)\s+Not in this report/);
-    assert.match(textOf(minimal), /Top MIBiG Hit \(MIBiG search\)\s+Skipped/);
-    assert.match(minimal, /Search skipped/);
+    assert.match(textOf(minimal), /MIBiG reference match \(MIBiG search\)\s+Skipped/);
+    assert.match(minimal, /MIBiG search skipped/);
+    assert.match(textOf(minimal), /Not assessed/);
     // no Bioactivity & Properties record at all: no QED and no score column, and the note says the step wrote none
     assert.ok(!heads(minimal).includes('QED') && !heads(minimal).includes('Top Bioactivity'));
     assert.match(textOf(minimal), /QED \(ADMET-AI\)\s+Not run\s+The step wrote no record for this cluster/);
@@ -1154,5 +1161,192 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
     const old = await page('DashboardPage.tsx', 'DashboardPage', older());
     assert.match(text(old), /BiG-SCAPE GCFs? \(cutoff 0\.3\)/);
     assert.deepStrictEqual(emptyComponents(html), []);
+  });
+});
+
+describe('the BGC Annotate tab, the evidence drawer and the gene panel show the localization set, the partial-sequence flag and the secretion class (T505)', () => {
+  // T505 (spec §14.10): the real components, rendered over the real dataset of Af293 (`localizationSecretion.records.json`: BGC_038, BGC_043 and BGC_044
+  // of chromosome 6 and the one ER-retention gene of chromosome 1, with the run's own `metadata`) and over the real report of vocabulary 1.5.0 (the
+  // `normal` scenario of `annotateStates.scenarios.json`). A state no real tree holds (SignalP not requested, a Plastid-only call) is DERIVED from a
+  // real record, and says so. Decision 52: no component is drawn empty, and a value that is not recorded says so.
+  const LOC = JSON.parse(fs.readFileSync(path.join(here, 'localizationSecretion.records.json'), 'utf-8'));
+  const OLD = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.scenarios.json'), 'utf-8')).normal;
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const bgcOf = (id) => copy(LOC.bgcs.find((b) => b.consolidated_id.startsWith(id)));
+  const contextFor = (metadata, bgcs) => ({
+    report: { sample_id: 'GCF_000002655.1', organism: 'Aspergillus fumigatus Af293', taxonomy: [], bgcs, tools_detected: [], metadata },
+    availableSamples: [],
+    isLoading: false,
+    servedSampleId: 'GCF_000002655.1',
+    setSelectedBgcId: () => {},
+    loadSampleById: () => {},
+  });
+  const flat = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
+  const tab = (bgc, metadata = LOC.metadata, selected = null) =>
+    render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc, selectedGene: selected, onSelectGene: () => {} }, contextFor(metadata, [bgc]));
+  const genesTab = (bgc, selected, metadata = LOC.metadata) =>
+    render('components/inspector/GeneFeatureTable.tsx', 'GeneFeatureTable', { bgc, selectedGene: selected, onSelectGene: () => {}, onShowAnnotation: () => {} }, contextFor(metadata, [bgc]));
+  /** The text of one gene's row of the BGC Annotate tab's table. */
+  const rowOf = (html, tag) => {
+    const chunk = html.split('<tr data-testid="gene-role-row">').find((part, at) => at > 0 && part.slice(0, 400).includes(`>${tag}<`));
+    assert.ok(chunk, `the table has a row for ${tag}`);
+    return flat(chunk.slice(0, chunk.indexOf('</tr>')));
+  };
+  const geneOf = (bgc, tag) => bgc.genes.find((g) => g.locus_tag === tag);
+
+  it('the table says the top label and the set, "From N% of the sequence" for a call from under half, and the class with its reason, over the real genes of BGC_043', async () => {
+    const bgc = bgcOf('BGC_043');
+    const html = await tab(bgc);
+    assert.match(html, /<th scope="col" class="py-2 pr-3">Secretion<\/th>/);
+    const partial = rowOf(html, 'AFUA_6G08420');
+    assert.match(partial, /Nucleus Called: Cytoplasm; Nucleus From 48% of the sequence 0 TM segments Not secreted/);
+    assert.match(rowOf(html, 'AFUA_6G08520'), /Cytoplasm From 47% of the sequence/);
+    assert.doesNotMatch(rowOf(html, 'AFUA_6G08430'), /From \d+%|Partial/, 'a call from the whole protein says nothing of a share in the table');
+    assert.strictEqual([...html.matchAll(/data-testid="localization-partial"/g)].length, 2, 'two genes of the cluster are partial');
+    const helix = rowOf(html, 'AFUA_6G08630');
+    assert.match(helix, /Mitochondrion/);
+    assert.match(helix, /Signal peptide retained a transmembrane helix starts after the signal peptide/);
+    const gpi = rowOf(html, 'AFUA_6G08510');
+    assert.match(gpi, /Extracellular .*Signal peptide retained the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor/, 'Extracellular is no secretion call: the class says why');
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // the cell says the class in words, never colour alone: the chip is its words
+    assert.match(html, /data-testid="secretion-class" data-class="sp_retained"[^>]*>Signal peptide retained<\/span>/);
+  });
+
+  it('says DeepLoc Extracellular apart from the classical class, and the several labels of a call with their alphabetical set (BGC_044)', async () => {
+    const html = await tab(bgcOf('BGC_044'));
+    assert.match(rowOf(html, 'AFUA_6G09470'), /Nucleus Called: Cytoplasm; Extracellular; Nucleus .*DeepLoc Extracellular only/);
+    assert.match(rowOf(html, 'AFUA_6G09540'), /Extracellular .*Classical secretion/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('the drawer of a GPI-anchored gene says the proxy\'s reading and use, and how it was measured behind a disclosure', async () => {
+    const bgc = bgcOf('BGC_043');
+    const html = await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08510'));
+    const t = flat(html);
+    assert.match(t, /Localization and transmembrane segments Top label: Extracellular Read by DeepLoc: 100% of the sequence 0 transmembrane segments/);
+    assert.match(t, /Classical secretion Signal peptide retained a signal peptide and a reason: tm_helix_after_signal_peptide, er_retention_signal, gpi_anchor_proxy \(the proxy usable and positive\) gpi_anchor_proxy: the GPI proxy is positive/);
+    assert.match(t, /GPI proxy: positive The run recorded: used: the measured PPV 0\.82 reaches the minimum 0\.80 \(gpi_proxy_min_ppv\) \(92 genes\)\./);
+    assert.match(html, /<details class="text-caption"><summary class="[^"]*focus-visible:ring-2[^"]*">How the GPI proxy was measured<\/summary>/);
+    assert.match(t, /The proxy is a SignalP Sec\/SPI signal peptide and DeepLoc 2\.1's membrane type Lipid anchor\. Measured: PPV 0\.82, sensitivity 0\.97 \(extended set; 36 positives, 300 negatives; DeepLoc 2\.1 Fast; measured on 2026-10-29\); the minimum PPV to be used is 0\.80\./);
+    assert.match(t, /The calibration entries were probably in DeepLoc 2\.1's training data, so the measured PPV is optimistic/);
+    assert.match(t, /A hint from a FunSuite rule \(funsuite-heuristic:classical-secretion, level hint E4\): it sets no role and no level\./);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('the drawer of a partial call says the share, the Fast model\'s reach and the run\'s own number; of an ER-retention gene says the reason; of several labels says the set', async () => {
+    const bgc = bgcOf('BGC_043');
+    const partial = flat(await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08520')));
+    assert.match(partial, /Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence DeepLoc 2\.1's Fast model reads at most 1,022 residues \(the first and last 511 of a longer protein\)\. A call is partial when it rests on under 50% of the sequence\./);
+    assert.match(partial, /Not secreted no SignalP signal peptide and no DeepLoc Extracellular call/);
+    const er = bgcOf('BGC_004');
+    const erText = flat(await tab(er, LOC.metadata, geneOf(er, 'AFUA_1G15050')));
+    assert.match(erText, /Top label: Endoplasmic reticulum/);
+    assert.match(erText, /er_retention_signal: the protein ends in an ER-retention signal, \[HKR\]DEL/);
+    const many = bgcOf('BGC_044');
+    const manyText = flat(await tab(many, LOC.metadata, geneOf(many, 'AFUA_6G09470')));
+    assert.match(manyText, /Top label: Nucleus Called labels, most probable first: Nucleus; Extracellular; Cytoplasm Label set, alphabetical: Cytoplasm; Extracellular; Nucleus Read by DeepLoc: 80% of the sequence/);
+    assert.match(manyText, /DeepLoc Extracellular only .*DeepLoc's Extracellular is reported apart from the classical class and never merged with it/);
+  });
+
+  it('the gene panel of the Genes tab shows the same values', async () => {
+    const bgc = bgcOf('BGC_043');
+    const html = await genesTab(bgc, geneOf(bgc, 'AFUA_6G08520'));
+    assert.match(html, /data-testid="gene-panel-localization"/);
+    const t = flat(html.slice(html.indexOf('data-testid="gene-panel-localization"')));
+    assert.match(t, /Localization Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence/);
+    assert.match(t, /Classical secretion Not secreted/);
+    const gpi = flat(await genesTab(bgc, geneOf(bgc, 'AFUA_6G08510')));
+    assert.match(gpi, /Signal peptide retained .*GPI proxy: positive/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // no gene selected: no panel block
+    assert.doesNotMatch(await genesTab(bgc, null), /gene-panel-localization/);
+  });
+
+  it('a report written before the values keeps its localization cell, draws no Secretion column, and says "Not recorded" with its vocabulary, in the table and the drawer', async () => {
+    const bgc = copy(OLD.bgcs.find((b) => b.consolidated_id.startsWith('BGC_004')));
+    const html = await tab(bgc, OLD.metadata);
+    assert.doesNotMatch(html, />Secretion<\/th>/);
+    const note = 'Not recorded: this report was written under vocabulary 1.5.0, before 1.9.0 added the top label, the label set, the share of the sequence read and the secretion class.';
+    assert.ok(flat(html).includes(`Secretion: ${note}`), 'the column left out says why, in the report\'s vocabulary');
+    assert.doesNotMatch(html, /Called:|From \d+%|data-testid="localization-partial"/);
+    const first = bgc.genes[0];
+    assert.match(rowOf(html, first.locus_tag), new RegExp(first.annotation.localization.replace(/[()]/g, '\\$&')), 'the call the page always showed is still there');
+    const openHtml = await tab(bgc, OLD.metadata, first);
+    const open = flat(openHtml.slice(openHtml.indexOf('data-testid="annotation-evidence-drawer"')));
+    assert.strictEqual(open.split(note).length, 3, 'the drawer says it in the localization block and in the secretion block');
+    assert.match(open, new RegExp(`Localization and transmembrane segments ${first.annotation.localization.replace(/[()]/g, '\\$&')} ${note.slice(0, 30)}`));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    assert.deepStrictEqual(emptyComponents(await tab(bgc, OLD.metadata, first)), []);
+    // the same report as the server dumps it through the current model: every key present as null, and still "Not recorded", not "SignalP did not run"
+    const dumped = copy(bgc);
+    for (const g of dumped.genes) Object.assign(g.annotation, { localization_top: null, localization_set: null, localization_fraction_read: null, localization_partial_sequence: null, gpi_proxy: null, secretion_class: null, secretion_reasons: [] });
+    const dumpedHtml = await tab(dumped, OLD.metadata);
+    assert.ok(flat(dumpedHtml).includes(`Secretion: ${note}`));
+    assert.doesNotMatch(dumpedHtml, /SignalP did not run|did not run on this gene/);
+  });
+
+  it('names SignalP\'s recorded state where it did not run (derived: the real run with SignalP not requested), in the note, and for a gene in the drawer', async () => {
+    const metadata = copy(LOC.metadata);
+    const run = metadata.bgc_annotate.tool_runs.find((r) => r.annotator === 'localization' && r.tool === 'SignalP');
+    Object.assign(run, { status: 'not_requested', reason: 'a reason the report records', tool_version: null, keys_searched: null, keys_with_rows: null });
+    const bgc = bgcOf('BGC_043');
+    for (const g of bgc.genes) Object.assign(g.annotation, { secretion_class: null, secretion_reasons: [], gpi_proxy: null });
+    const html = await tab(bgc, metadata);
+    assert.doesNotMatch(html, />Secretion<\/th>/);
+    assert.match(flat(html), /Secretion: no gene of this cluster has a class, because SignalP did not run \(Not requested\)\./);
+    assert.match(flat(html), /Not requested localization \/ SignalP a reason the report records/, 'the statement above says why, once');
+    const open = flat(await tab(bgc, metadata, geneOf(bgc, 'AFUA_6G08510')));
+    assert.match(open, /Classical secretion Not requested: SignalP a reason the report records/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('keeps the recorded words of a call that applies to no fungal cell and says no label is recorded (derived: no real tree holds one)', async () => {
+    const bgc = bgcOf('BGC_038');
+    const gene = geneOf(bgc, 'AFUA_6G00270');
+    Object.assign(gene.annotation, { localization: 'none applicable (Plastid only)', localization_top: null, localization_set: null });
+    const html = await tab(bgc, LOC.metadata, gene);
+    assert.match(rowOf(html, 'AFUA_6G00270'), /none applicable \(Plastid only\) DeepLoc called only a localization that does not apply to a fungal cell/);
+    assert.match(flat(html), /none applicable \(Plastid only\) DeepLoc called only a localization that does not apply to a fungal cell \(a Plastid row, hint E5\), so no top label or label set is recorded\. Read by DeepLoc/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says the dataset carries no calibration record where it has none, and a proxy never measured', async () => {
+    const bgc = bgcOf('BGC_043');
+    const metadata = copy(LOC.metadata);
+    delete metadata.reconciliation;
+    const t = flat(await tab(bgc, metadata, geneOf(bgc, 'AFUA_6G08510')));
+    assert.match(t, /GPI proxy: positive The loaded dataset carries no record of the run's secretion calibration \(metadata\.reconciliation\.secretion\)\./);
+    const never = copy(LOC.metadata);
+    never.reconciliation.secretion.gpi_proxy.calibration = null;
+    never.reconciliation.secretion.gpi_proxy.genes_by_usability = { 'not used: the proxy was never measured': 92 };
+    const neverText = flat(await tab(bgc, never, geneOf(bgc, 'AFUA_6G08510')));
+    assert.match(neverText, /The report records no calibration of the GPI proxy: it was never measured, so it decides nothing\. The run recorded: not used: the proxy was never measured \(92 genes\)\./);
+  });
+
+  it('words "GPI anchor not assessed" with the run\'s own sentence for the proxy not being used (derived: the real run with a proxy that was never measured)', async () => {
+    const bgc = bgcOf('BGC_043');
+    const gene = geneOf(bgc, 'AFUA_6G08510');
+    Object.assign(gene.annotation, { secretion_class: 'gpi_not_assessed', secretion_reasons: ['gpi_proxy_not_used'], gpi_proxy: 'positive' });
+    const metadata = copy(LOC.metadata);
+    const sentence = 'the proxy was never measured against a reference set (no calibration record)';
+    metadata.reconciliation.secretion.gpi_proxy.calibration = null;
+    metadata.reconciliation.secretion.gpi_proxy.genes_by_usability = { [`not used: ${sentence}`]: 92 };
+    const html = await tab(bgc, metadata, gene);
+    assert.match(rowOf(html, 'AFUA_6G08510'), new RegExp(`GPI anchor not assessed the GPI proxy is not used: ${sentence.replace(/[()]/g, '\\$&')}`));
+    const t = flat(html);
+    assert.match(t, /GPI proxy: positive The report records no calibration of the GPI proxy: it was never measured, so it decides nothing\. The run recorded: not used: the proxy was never measured against a reference set \(no calibration record\) \(92 genes\)\./);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('draws every gene of every real cluster with no empty component and no value invented', async () => {
+    for (const bgc of LOC.bgcs) {
+      const html = await tab(copy(bgc));
+      assert.deepStrictEqual(emptyComponents(html), [], bgc.consolidated_id);
+      const raw = bgc.genes.filter((g) => g.annotation.secretion_class !== 'not_secreted').length;
+      const named = [...html.matchAll(/data-testid="secretion-class" data-class="(\w+)"/g)].filter((m) => m[1] !== 'not_secreted').length;
+      assert.strictEqual(named, raw, `${bgc.consolidated_id}: a chip for each gene with a class that is not "not secreted"`);
+      for (const g of bgc.genes) assert.doesNotMatch(html, /undefined|NaN|\[object/, g.locus_tag);
+    }
   });
 });

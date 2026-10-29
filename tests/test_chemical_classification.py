@@ -2496,6 +2496,73 @@ class TestMibigClassOfHit:
         )
 
 
+class TestMibigClassNeedsAHitThatMayNameTheBgc:
+    """T503 (board decision 56): a MIBiG hit propagates a class only when the consolidation's rule lets it name the BGC."""
+
+    REFUSED = {
+        "accession": "BGC0002162.3",
+        "description": "sesterfisherol",
+        "cluster_type": "terpene",
+        "label_eligible": False,
+        "label_reason": "weak_small_reference",
+        "label_failed": ["reference_below_min_genes", "query_coverage_below_min"],
+    }
+
+    def test_a_hit_that_may_not_name_the_bgc_gives_no_class_and_says_why(self) -> None:
+        cls, reason = mibig_class_of_hit(self.REFUSED)
+        assert cls is None
+        assert reason.startswith("the MIBiG top hit BGC0002162.3 (sesterfisherol) may not name this BGC (weak_small_reference: ")
+        assert "(reference_below_min_genes)" in reason and "(query_coverage_below_min)" in reason
+        assert reason.endswith("it is kept as evidence and gives no class (board decision 56)")
+        assert "terpene" not in reason  # the class of a hit that names nothing is not even quoted
+
+    @pytest.mark.parametrize("label", [True, "borderline"])
+    def test_a_hit_that_may_name_the_bgc_gives_its_class(self, label: object) -> None:
+        hit = {**self.REFUSED, "label_eligible": label, "label_reason": "eligible", "label_failed": []}
+        assert mibig_class_of_hit(hit) == ("terpene", None)
+
+    @pytest.mark.parametrize("label", [None, "absent"])
+    def test_a_hit_that_records_no_eligibility_keeps_its_class_nothing_is_inferred(self, label: object) -> None:
+        hit = {k: v for k, v in self.REFUSED.items() if not k.startswith("label_")}
+        if label is None:
+            hit["label_eligible"] = None  # judged, and the rule could not assess it
+        assert mibig_class_of_hit(hit) == ("terpene", None)
+
+    def test_the_unread_reason_and_a_missing_hit_still_come_first(self) -> None:
+        assert mibig_class_of_hit(self.REFUSED, unread="MIBiG hit not read: x") == (None, "MIBiG hit not read: x")
+        assert mibig_class_of_hit(None) == (None, "no MIBiG hit")
+
+    def test_the_record_and_the_tsv_carry_the_reason_and_no_class(self) -> None:
+        record = ChemicalClassifier().classify_bgc(bgc_id="BGC_044", consensus_class="NRPS", mibig_hit=self.REFUSED)
+        assert record.mibig_chemical_class is None
+        assert record.metadata["mibig_chemical_class_reason"].startswith("the MIBiG top hit BGC0002162.3 (sesterfisherol) may not name")
+
+    def test_both_input_paths_give_no_class_for_the_refused_hit_and_the_class_for_the_others(
+        self, tmp_path: Path, producer_bgcs: dict[str, RawBGC]
+    ) -> None:
+        sample_dir, ids = _producer_sample(tmp_path, producer_bgcs)
+        path = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        for bgc in report["bgcs"]:
+            if bgc["consolidated_id"] == ids["antismash"]:
+                bgc["mibig_top_hit"].update({k: v for k, v in self.REFUSED.items() if k.startswith("label_")})
+        path.write_text(json.dumps(report), encoding="utf-8")
+        expected = {ids["antismash"]: None, ids["diamond"]: "terpene", ids["funbgcex"]: None, ids["funbgcex_searched"]: "terpene"}
+
+        chemical_structure_report = _offline_chemical_classification(sample_dir)  # the hits are joined from BGC Mining's report by id
+        assert {c.bgc_id: c.mibig_chemical_class for c in chemical_structure_report.classifications} == expected
+        (sample_dir / "chemical_structure" / "chemical_structure.json").unlink()
+        bgc_mining_report = _offline_chemical_classification(sample_dir)  # the record's own hit
+        assert {c.bgc_id: c.mibig_chemical_class for c in bgc_mining_report.classifications} == expected
+        for result in (chemical_structure_report, bgc_mining_report):
+            by_id = {c.bgc_id: c for c in result.classifications}
+            assert "may not name this BGC" in by_id[ids["antismash"]].metadata["mibig_chemical_class_reason"]
+            assert result.metadata["mibig_chemical_class_classified"] == 2
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert rows[ids["antismash"]]["mibig_chemical_class"] == "N/A" and rows[ids["diamond"]]["mibig_chemical_class"] == "terpene"
+
+
 @pytest.fixture(scope="module")
 def producer_bgcs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, RawBGC]:
     """One ``RawBGC`` per real producer of a MIBiG hit, each on its own scaffold.

@@ -1,0 +1,41 @@
+# The HIT-EC helper environment on macOS (T497, board decision 61): workflow/envs/hitec.yaml with ONE more pin,
+# `libblas=*=*accelerate`, so that torch links Apple's Accelerate framework instead of OpenBLAS (osx-arm64) or MKL (osx-64).
+# `CondaEnvSpec.macos_file` of the `hitec` entry in src/funsuite_bgc_np/setup_envs.py makes `funsuite setup --tools hitec` create
+# `funsuite-hitec` from THIS file on macOS (both architectures) and from hitec.yaml everywhere else, as for the starfish toolkit.
+# Not a rule environment (no Snakemake rule names it, so no Snakemake environment is renamed) and a spec WITHOUT the funsuite
+# package or a post-deploy script. By hand:
+#   conda env create -f workflow/envs/hitec_macos.yaml
+#   export FUNSUITE_HITEC_ENV="$(conda env list | awk '$1=="funsuite-hitec"{print $NF}')"
+# A Mac that already has the environment keeps working (the pre-flight checks the pinned package versions, which are the same);
+# `funsuite setup --tools hitec` rebuilds it from this file because the recorded spec fingerprint changed.
+#
+# Why (measured 2026-10-29, card T497; the sample is T471's: 150 single-EC proteins of at most 1,000 residues, seed 7, of the
+# authors' external set data/new-28245.fasta of tag v2.0.0, each one 1,024-position window because the model pads its input;
+# 3 threads, batch 8, one process, the released checkpoint, the pinned stack of hitec.yaml, the Mac running other jobs, each
+# build run twice in alternation):
+#   osx-arm64, native      OpenBLAS (the build hitec.yaml resolves to)  101.1 s and 105.8 s   0.674 and 0.705 s a window
+#                          Accelerate (`libblas=*=*accelerate`)          22.6 s and  21.3 s   0.150 and 0.142 s a window   4.7 times
+#   osx-64, Rosetta 2      MKL 2023.2 (the build hitec.yaml resolves to) 153.1 s and 174.5 s   1.021 and 1.163 s a window
+#                          Accelerate                                    98.5 s and 110.3 s   0.657 and 0.735 s a window   1.55 times
+# The probabilities do not change in a way that matters. Largest difference over all 150 x 4,602 class probabilities against the
+# authors' own stack (python 3.9, torch 1.13.1 from PyPI, which T471 ran): osx-arm64 OpenBLAS 3.87e-6, osx-arm64 Accelerate 3.93e-6,
+# osx-64 MKL 9.83e-6, osx-64 Accelerate 6.88e-6; Accelerate against the same platform's default build 3.81e-6 (osx-arm64) and
+# 5.78e-6 (osx-64). In every pair 0 of 690,300 threshold decisions at 0.4 differ and the level-4 top-1 class is the same for 150
+# of 150 proteins. conda-forge's `libblas` accelerate builds exist for osx-arm64 (`newaccelerate`) and osx-64, and
+# `pytorch=2.14.1=cpu*` then resolves to its `cpu_generic` build on both (the pins below solved for both on 2026-10-29).
+# Limits of the measurement: the osx-64 numbers are Rosetta 2's (no Intel Mac was available); MKL runs there on its SSE4.2 path
+# (Rosetta exposes no AVX and MKL says so), so the 1.55 times is probably more than a native Intel Mac with AVX2 would see.
+# The pins are those of hitec.yaml, whose header gives the reasons for them; a test keeps both files equal to
+# hitec.HITEC_PINNED_VERSIONS and the two files equal to each other but for the BLAS line.
+name: funsuite-hitec
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - pytorch=2.14.1=cpu*
+  - libblas=*=*accelerate
+  - pytorch-lightning=2.6.6
+  - numpy=2.5.4
+  - scikit-learn=1.9.1
+  - keras-preprocessing=1.1.2
+  - tqdm=4.70.1

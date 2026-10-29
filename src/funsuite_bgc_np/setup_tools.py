@@ -495,7 +495,7 @@ def required_tools_for_step(
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
     while no annotator is built, so a run with none verifies nothing. A name that is not a built
     annotator is a ``ValueError`` saying why. ``reference_homology`` lists ``refhits`` alone (T491): its
-    pre-flight (``check_refhits_health``) verifies DIAMOND, the four databases at their recorded sizes, the committed
+    pre-flight (``check_refhits_health``) verifies DIAMOND (its version must be the one that built the databases, T487), the four databases at their recorded sizes, the committed
     MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
     fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``), not a
     tool of the step: no run reads the taxonomy index before T437 and T444 do.
@@ -1311,8 +1311,8 @@ def check_tool_health(
         return check_hitec_health()
 
     elif name == "refhits":
-        # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
-        # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
+        # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast, at the
+        # version that built the databases, T487) and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
         # at its recorded size; T491: the MIBiG 5.0rc1 content manifest and the sha256 of the NCBI Taxonomy archive its fungal
         # scope was resolved with); nothing runs. That is all the pre-flight asks of the taxonomy: the installed taxdump index
         # is read by setup only, so required_tools_for_step does not list "taxdump" for the annotator.

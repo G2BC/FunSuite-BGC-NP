@@ -6,12 +6,8 @@ import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { formatBp } from '../../utils/coordinateMath';
-import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
-import { knownClusterHit } from '../../utils/novelty';
 import { starfishRan, starfishRunState } from '../../utils/toolStates';
-import { NoMibigHitCell } from '../common/MiningToolStates';
-import { funbgcsEntryOf } from '../../utils/funbgcs';
-import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
+import { KnownClusterCell } from '../common/KnownClusterCell';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface TopHitsTableProps {
@@ -65,7 +61,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Consensus Tier</th>
               <th scope="col" className="pb-3 px-3">BGC Annotate</th>
               {showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}
-              <th scope="col" className="pb-3">Top MIBiG Hit</th>
+              <th scope="col" className="pb-3">MIBiG reference match</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>
           </thead>
@@ -78,11 +74,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               </tr>
             ) : (
               topHits.map((bgc) => {
-                const hit = knownClusterHit(bgc);
-                const funbgcs = funbgcsEntryOf(bgc);
-                const sim = mibigHitScore(hit);
               const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
-              const compoundName = hit?.compound || hit?.description || hit?.accession || 'Reference cluster';
               return (
                 <tr
                   key={bgc.consolidated_id}
@@ -119,33 +111,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     </td>
                   )}
                   <td className="py-3 whitespace-nowrap text-xs">
-                    {hit ? (
-                      <div
-                        className="inline-flex items-center gap-2 cursor-help"
-                        title={`${compoundName}${hit.accession ? ` (${hit.accession})` : ''} • ${sim !== null ? `${sim}% ` : ''}${mibigHitScoreLabel(hit)}`}
-                      >
-                        {sim !== null ? (
-                          <>
-                            <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                              <div
-                                className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
-                                style={{ width: `${Math.min(100, Math.max(0, sim))}%` }}
-                              />
-                            </div>
-                            <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">
-                              {sim}%
-                            </span>
-                          </>
-                        ) : (
-                          <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{hit.accession} · score not reported</span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-start gap-1">
-                        <NoMibigHitCell report={report} />
-                        {funbgcs && <FunbgcsEntryChip view={funbgcs} />}
-                      </div>
-                    )}
+                    <KnownClusterCell bgc={bgc} report={report} />
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">
                     <button
