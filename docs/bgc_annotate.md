@@ -1048,7 +1048,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
-| KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review and for card T500 (default download or opt-in from the user's own copy, §27.6) |
+| KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review; the user decided (decision 61, card T500, option A) that it stays a default download with the notice, §27.6 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA4/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25, query coverage ≥ 0.60 and, since T485, target coverage ≥ 0.40; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
@@ -2190,7 +2190,9 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     a protein with such a family) is true when every one of them is the Zn(2)Cys(6) domain (IPR001138, PF00172). The list's
     `entry_type` is now read (`TfListEntry.entry_type`). **The switch** `tf_superfamily_only_counts_as_dbd`
     (`TOOL_DEFAULTS["bgc_annotate"]`, **True**: today's behaviour, decision 42 kept all fourteen homologous superfamilies as
-    they are; **the PI decides**, so this card does not): with False, a DNA-binding family whose DNA-binding list entries are all
+    they are; **decided by the user on 2026-10-29, board decision 61 (card T523), option A, against the orchestrator's recommendation:
+    it stays true**, a DNA-binding family of homologous superfamilies counts by itself; nothing changes, and the switch remains for a
+    later decision): with False, a DNA-binding family whose DNA-binding list entries are all
     homologous superfamilies (IPR008917, IPR008967, IPR010919, IPR016032 and IPR025659 are the five that carry the role `dbd`)
     counts only beside another DNA-binding family that counts (two superfamilies count beside each other; a fungal-specific domain
     is such a family by the list's role); on its own it is held back to a conditional family: its row is E4 with `held_back`, the
@@ -2706,7 +2708,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     MIBiG 4.0 (decision 56), which has no gliotoxin (BGC0000361 is retired there); item 12's database holds BGC0003307. Grouping a
     BGC's `ref_hit` rows of the `mibig` database by entry gives a BGC-level similarity with **no new search**: the *R. edulis* method
     (§19), DIAMOND hits, a one-to-one bipartite matching, then the label rule. `reference_homology` writes one
-    `mibig_entry_similarity` BGC row per BGC and entry with at least one pair (`Annotator.derives_bgc_rows`: made again from the
+    `mibig_entry_similarity` BGC row per BGC and entry whose matching pairs at least `mibig_entry_min_matched_genes` (2, T523, the
+    floor below) genes of the BGC (`Annotator.derives_bgc_rows`: made again from the
     annotator's own gene rows on every run, the cache included, never cached, so never older than the rows they come from; benchmark
     mode makes none; the cache key and `describe()` are unchanged, so no protein is searched again).
     - **A pair** is a `ref_hit` row of the `mibig` database on a gene of the BGC with identity of at least
@@ -2738,9 +2741,38 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
       method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
       Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
-    - **Size.** A row is written for every entry with a pair, as the card says: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of
-      them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB) and the report's `context_rows`
-      (13.3 to 19.7 MB with them), not in the dataset the web loads, and the server gives one BGC's at a time (T350).
+    - **The floor on matched genes (T523, board decision 61, the user's answer of 2026-10-29 on T480, option B).** T480 wrote a row for
+      every entry with a pair: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of them one matched gene, and the report grew by
+      6.4 MB for them (13.3 to 19.7 MB). A row is now kept only when the maximum one-to-one matching pairs at least
+      `mibig_entry_min_matched_genes` (`TOOL_DEFAULTS["bgc_annotate"]`, **2**, a plain constant: no option, no config key) genes of
+      the BGC with genes of the entry. The test is on the matching, not the hits: one gene that hits three reference genes is three
+      hits and one matched gene. A row of one matched gene could never be eligible, because T479's rule needs a reference of at
+      least `mibig_label_min_ref_genes` (3) genes with at least `mibig_label_min_similarity_one_to_one` (0.50) of them matched, which is 2 genes
+      at the smallest size (`TestTheFloorOnMatchedGenes`: a row of one matched gene is `false` for every reference size from 1 to 60 and BGCs of 1, 2, 4 and 10
+      genes, and for references of 3 to 20 genes at every matched count the floor removes no `true` or `borderline` row), so **no label and no chosen analogue depends on a row the floor drops**. The ranks count the rows kept. The entries it
+      leaves out are counted, not written: the annotator's summary (`metadata.annotator_summaries.reference_homology.mibig_entry_similarity`)
+      has `floor` with `rows_left_out`, `rows_before_floor`, `entries_left_out` (entries that are a row in no BGC),
+      `bgcs_with_rows_left_out` and `rows_left_out_by_bgc`, and `entries_with_a_pair` (before the floor) beside
+      `entries_with_a_row`; the rule record holds the floor. Nothing is searched again and the cache key is unchanged (the rows are
+      derived on every run). **Measured** (Af293, both trees cloned from the T484 tree, BGC Annotate on the cached rows with no
+      tool allowed to search, base `294ba217` against this branch): **392 rows** of the 1,980 are left (1,588 dropped, every one with
+      one matched gene; the 392 are exactly the base's rows with two or more matched genes, row for row but for the rank; 22 `true`
+      and 2 `borderline` stay, 0 of the dropped were eligible), 31 of the 52 BGCs that had a row keep one (the other 21 have none),
+      and 216 of the 400 entries remain a row (184 are a row in no BGC); the report is **15.7 MB** against 20.6 MB and
+      `evidence/reference_homology.bgc.tsv` 0.75 MB against 3.2 MB. The chosen `mibig_analogue` of all 53 BGCs is the same
+      (`status`, `analogue`, `alternatives`, `sources`, `eligible` and **`known_cluster`** equal in 53 of 53; BGC_044 still reports
+      BGC0003307 at 100 % of 12 genes), no gene summary differs, and the three exports are byte for byte the base's. **The dropped
+      entries are counted, not forgotten** (the user's decision was to drop the rows and count them, not to change what a BGC's
+      analogue says): `MibigAnalogue.judged_below_floor` (data dictionary §8.E1) holds, per source, the entries the source judged for
+      the BGC and did not write, taken from the summary's `floor.rows_left_out_by_bgc` (`below_floor_by_bgc`, handed by the runner to
+      `reconcile`), and they count as hits judged for `known_cluster`: the 18 BGCs that have no KnownClusterBlast hit and whose only
+      MIBiG 5 entries were one-gene ones keep `weak_similarity` (a `null` would read "not assessed" although the search ran). On
+      Af293 `judged` plus `judged_below_floor` equals the base's `judged` in every BGC and source (1,588 in all, in 52 BGCs).
+      `judged_below_floor` is `null` in a summary written before T523 (not recorded).
+    - **Size** (before the floor of T523). A row was written for every entry with a pair, as the card says: on Af293 1,980 rows for 53
+      BGCs (400 entries), 1,588 of them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB; 0.75 MB with the
+      floor) and the report's `context_rows` (13.3 to 19.7 MB with them; 15.7 MB with the floor, on the tree of T523), not in the dataset
+      the web loads, and the server gives one BGC's at a time (T350).
     - **Measured** (2026-10-29, *A. fumigatus* Af293, `GCF_000002655.1`; the T479 consolidation re-run with the T443 split on and off,
       BGC Annotate on the cached rows of a T491 run, no tool run). The gliotoxin BGC reports BGC0003307: BGC_044 of the unsplit
       consolidation pairs all 12 reference genes (12 of 37 genes of the BGC, identity 0.93 to 1.00), `similarity_one_to_one` 100,
@@ -3416,7 +3448,8 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    calibrated by T282), each level needing the ones before it: the **family** (`transporter_tc`, `feature_id` `2.A.1`,
    `feature_label` the family and its name) at identity >= 0.25 with query coverage >= 0.60 and, since T485 (decision 58,
    comparison row B13), target coverage >= 0.40 (`tcdb_family_min_t_coverage`: a hit to a piece of a long TCDB entry is no
-   family; `ROWS_VERSION` 2, so a cached tree searches TCDB again); the **subfamily**
+   family; `ROWS_VERSION` 2, so a cached tree searches TCDB again; 0.40 is the user's answer of 2026-10-29, decision 61, option A: kept as
+   **provisional until T282 calibrates it**); the **subfamily**
    (`transporter_tc`, `feature_id` `2.A.1.2`, labelled "2.A.1.2, a subfamily of 2.A.1 <name>") at identity >= 0.40 with
    query and target coverage >= 0.70, both level hint **E3** (§5: a TCDB family or subfamily without a verified site; E2
    is reconciliation's, with T277 `competent`); and the **substrates** of the hit's system, one `transporter_substrate` row
@@ -3509,7 +3542,8 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
 
 10. **Transporter calls: a subject-coverage floor, a capped call when no TM source ran, TCDB class 9 as putative** (card T485,
     board decision 58, comparison rows B13, B15, B16, B17; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0). (1) The family
-    needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject, T282 calibrates it) beside identity
+    needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject; kept by the user as provisional until T282
+    calibrates it, board decision 61, card T523) beside identity
     0.25 and query coverage 0.60 (item 4); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
     again (seconds: DIAMOND against 24,279 proteins; no other annotator is touched). (2) and (3) are reconciliation's, §6.2 P7 and
     §23: the family rows of a membrane class count at most E4 where no TM source ran (flag `tm_unchecked`) and the family rows of
@@ -3538,7 +3572,9 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     (the base and the branch give it the same row, `cytochrome_p450`, `tailoring`, one P7 conflict); the floor that would drop it
     is above 0.568, and the Af293 distribution says what each floor costs: a floor of 0.50 would drop 6 more family rows
     and 0.60 20 more (the 6 included), among them the 2.A.57 hits of the 11 P450s (0.465 to 0.578) but also real transporters (the 12-helix
-    MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); a choice for T282 and the user, not made here. B15's SDRs
+    MFS `AFUA_6G06730` at 0.423, the ABC `AFUA_3G03430` at 0.577); **the user chose (2026-10-29, decision 61, option A) to keep 0.40,
+    provisional until T282 calibrates it**, so `AFUA_6G09760` keeps its row and the card's first acceptance line stays unmet by his decision
+    (his new transporter rule is card T522's, not this one's). B15's SDRs
     (1.A.115) keep `short_chain_dehydrogenase`/`tailoring` with a TM source that saw no helix (a P7 conflict) and with none (the family
     is capped and flagged), pinned by `tests/test_annotation_reconcile.py::TestP7TransporterCaps`.
 
@@ -4216,6 +4252,11 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
     Chemical Structure keeps T479's `analog_hit` from the consolidated report). No web view reads it yet (card T503's web part).
+    Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
+    of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
+    left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count
+    as hits judged, so every `known_cluster` is what it was (`weak_similarity` for a BGC whose only entries were below the floor, 18 BGCs);
+    only `judged` falls, by exactly that count.
 15. **Predicted product names** (P18, card T476, decision 58 U3, comparison rows A15, A12 and B19; policies 1.19.0, class map 1.5.0). The rule, the rungs and the
     tables are §6.2 P18 and §29; the code is `bgc_annotate/product_names.py` (a pure function of one protein's rows, the classes and EC votes reconciliation
     decided and four package tables), called from `reconcile` through `naming.predict_product` for every gene, after the call. `ProteinCall.rows` and
@@ -4713,9 +4754,11 @@ scope). It writes evidence, never a role or a level (§3.3).
    KOfam directory publicly, with no registration and no agreement, so the terms do not rule out an academic user's download, and
    `funsuite setup` downloads it by default like the other databases of this step (§9). It does ask commercial users for an
    authorization the default download does not check: setup prints that sentence before it downloads, `NOTICE` and
-   `docs/third_party_licenses.md` record it, and it is **flagged for decision 13's review and for card T500**, which asks the user
-   whether the download stays a default of `funsuite setup` or becomes an opt-in from the user's own download (the pattern of
-   SignalP 6, decision 40). FunSuite never redistributes the files; the test fixture holds no KEGG data (invented KO names).
+   `docs/third_party_licenses.md` record it, and it stays **flagged for decision 13's public-release review**. **The user decided on
+   2026-10-29 (board decision 61, card T500, option A) that the download stays a default of `funsuite setup` with the notice printed
+   before it**, not an opt-in from the user's own download (the pattern of SignalP 6, decision 40, options B and C of the card, not
+   taken); a commercial user who runs setup is told and is responsible for KEGG's authorization. FunSuite never redistributes the
+   files; the test fixture holds no KEGG data (invented KO names).
 7. **Measured on A. fumigatus Af293** (`GCF_000002655.1`, the 1,065 distinct proteins of its consolidated BGCs, 2026-10-28, KOfam
    2026-09-01, the tree of the 23 October run with every other annotator served from its cache):
 
@@ -4923,10 +4966,14 @@ uninformative input that no rung names stays `hypothetical protein`.
    identifier removed, repeatedly and never down to nothing: the gene's own locus tag or protein id, or a token of `identifier_tokens`
    (a locus-tag-like word with an underscore and a digit, `AFUA_1G00910`, `ANI_1_1234`; a RefSeq protein accession, `XP_747123.1`; a GenBank
    protein accession with its version, `EAL12345.1`), each alone or in parentheses or square brackets. The list:
-   - **decided by the user:** `hypothetical protein`, `uncharacterized protein`;
-   - **proposed by the card, for the user to confirm or trim** (the file's `curation_status` is `proposed` until then): `conserved
+   - **decided by the user (decision 58 U3, 2026-10-28):** `hypothetical protein`, `uncharacterized protein`;
+   - **the six equivalents, which card T475 proposed "for the user to confirm or trim" and the user decided whole** (T523, board decision
+     61, 2026-10-29, option A; the file's `curation_status` is `decided` and its version 1.1.0, 1.0.0 having been `proposed`): `conserved
      hypothetical protein`, `putative uncharacterized protein`, `uncharacterised protein`, `predicted protein`, `unnamed protein product`,
-     `protein of unknown function`.
+     `protein of unknown function`. All eight names are listed under `names.decided` and `names.proposed` is empty; the loader accepts a
+     `curation_status` of `decided` or `proposed` only and requires `decided` exactly when no name is proposed, so a name added later is
+     listed under `proposed` and makes the file `proposed` until the user decides it. No product moves: on Af293 the six match none of the
+     271 uninformative products (all `uncharacterized protein`), and `reconciliation_version` changes only because the list's sha256 is part of it.
 
    Every other product is **informative**: `putative MFS transporter`, `DUF3328 domain-containing protein`, `protein of unknown function
    DUF1234`, `hypothetical protein, conserved`, `uncharacterized protein 2` (a bare number is no identifier) and `uncharacterized AFUA_1G00910
@@ -5020,7 +5067,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
    DeepLoc for the one protein whose digest the merged policies changed): **795 genes keep an informative input product and 271 do not**
-   (all 271 are `uncharacterized protein`; the six proposed equivalents match none, so the user's decision on them changes nothing on
+   (all 271 are `uncharacterized protein`; the six equivalents (decided since decision 61) match none, so they change nothing on
    Af293); 218 genes have an input gene name. Base (`c56422fa`) against this branch on the same caches: no field of any gene summary
    outside the new ones differs (role, level, class, subclass, EC, flags, conflicts, evidence ids, summaries, the 53 BGC summaries);
    `reconciliation_version` is the only other change. The BGC table is byte for byte the base's; the GFF3 and the gene table equal the
