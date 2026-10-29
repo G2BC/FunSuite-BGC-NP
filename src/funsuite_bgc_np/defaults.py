@@ -199,6 +199,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "mibig_label_require_core_match": True,
         "mibig_label_min_query_coverage": 0.20,
         "mibig_label_min_similarity_one_to_one": 0.50,
+        # BGC-level similarity to the fungal entries of MIBiG 5.0rc1 from the `ref_hit` rows `reference_homology` already writes
+        # (T480, board decision 58 U4, the *R. edulis* method of §19: DIAMOND hits, one-to-one matching, the label rule; PROVISIONAL;
+        # `bgc_annotate.mibig_entry_similarity`). A pair (a BGC gene, a reference gene of the entry) is a `ref_hit` of the `mibig`
+        # database at identity of at least `mibig_entry_min_identity` and query coverage of at least `mibig_entry_min_query_coverage`
+        # (the search itself keeps only hits with both coverages of 0.50 or more, so the second is the *R. edulis* number written
+        # down, not a filter this step adds). The eligibility of an entry is T479's rule with T479's `mibig_label_*` numbers.
+        # `mibig_entry_query_coverage_basis` is the denominator of that rule's query-coverage floor: `envelope` (the genes of the
+        # BGC, what T479 uses for KnownClusterBlast hits) or `core` (the genes of the core extent of T443 part b, the one-to-one
+        # similarity unchanged); the principal investigator's choice, card T503.
+        "mibig_entry_min_identity": 0.30,
+        "mibig_entry_min_query_coverage": 0.25,
+        "mibig_entry_query_coverage_basis": "envelope",
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,

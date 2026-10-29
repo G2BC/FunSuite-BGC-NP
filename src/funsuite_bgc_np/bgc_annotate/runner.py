@@ -157,6 +157,10 @@ class GeneInScope:
     bgc_ids: tuple[str, ...]
     seq_key: str | None
     no_key_reason: str | None
+    #: The input file's gene name and product as the consolidation recorded them: identity labels (decisions 34 and 38), read
+    #: by reconciliation only to decide the gene's ``product`` (card T475), never as evidence.
+    gene_name: str | None = None
+    product: str | None = None
 
 
 @dataclass(frozen=True)
@@ -264,15 +268,34 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 
     where: dict[str, tuple[str, int, int]] = {}
     bgc_ids: dict[str, set[str]] = {}
+    labels: dict[str, tuple[str | None, str | None]] = {}
     bgcs: list[BgcInput] = []
     for bgc in report.bgcs:
         tags: list[str] = []
         for gene in bgc.genes:
             where.setdefault(gene.locus_tag, (bgc.scaffold, gene.start, gene.end))
+            # the input's labels (T475): the same gene of two BGCs has the same ones; the first that has a value is kept
+            first_name, first_product = labels.get(gene.locus_tag, (None, None))
+            labels[gene.locus_tag] = (first_name or gene.gene_name, first_product or gene.product)
             bgc_ids.setdefault(gene.locus_tag, set()).add(bgc.consolidated_id)
             if gene.locus_tag not in tags:
                 tags.append(gene.locus_tag)
-        bgcs.append(BgcInput(bgc.consolidated_id, bgc.scaffold, bgc.max_start, bgc.max_end, tuple(tags)))
+        core_extent = (
+            None
+            if bgc.core is None
+            else tuple(dict.fromkeys(tag for run in bgc.core.runs for tag in run.genes))
+        )
+        bgcs.append(
+            BgcInput(
+                bgc.consolidated_id,
+                bgc.scaffold,
+                bgc.max_start,
+                bgc.max_end,
+                tuple(tags),
+                core_locus_tags=tuple(dict.fromkeys(gene.locus_tag for gene in bgc.genes if gene.is_core)),
+                core_extent_locus_tags=core_extent,
+            )
+        )
 
     # The consolidation writes fungi_bgc_consolidated.gbk beside fungi_bgc_consolidated.json (BGC_MINING_GENBANK).
     genbank = path.with_suffix(BGC_MINING_GENBANK.suffix)
@@ -298,7 +321,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             reason = None
         except NoUsableTranslation as exc:
             key, reason = None, why or str(exc)
-        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason)
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason, *labels[tag])
         if key is not None:
             tags_by_key.setdefault(key, []).append(tag)
             translation_by_key[key] = normalize_translation(translation or "")
@@ -822,6 +845,16 @@ class _AnnotatorRun:
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
             shutil.rmtree(self.cache_dir, ignore_errors=True)
             return self._failed(description, f"its cache held a row that breaks the contract and was removed: {exc}", started, cache)
+        if self.annotator.derives_bgc_rows:
+            # T480: BGC rows that are a function of the annotator's own gene rows are made again on every run, never cached.
+            try:
+                subjects = tuple(bgc.bgc_id for bgc in self.scope.bgcs)
+                derived = self._checked(
+                    self.annotator.derive_bgc_rows(self._rows_by_key(chunks), self.scope.bgcs, self.context), subjects, self._bgc_identity
+                )
+                bgc_rows = self._expand_bgcs(_Chunk(subjects, derived, None))
+            except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
+                return self._failed(description, f"its BGC rows could not be derived from its gene rows: {type(exc).__name__}: {exc}", started, cache)
         try:
             # The annotator's account of the run, now that every row is known (``Annotator.finish``): its notes, its
             # summary and its tool runs; the cache key was taken before any chunk.
@@ -1375,7 +1408,9 @@ def _reconcile(
         resources_ = load_reconcile_resources()
         result = reconcile(
             [
-                ReconcileGene(gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason)
+                ReconcileGene(
+                    gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason, gene.gene_name, gene.product
+                )
                 for gene in scope.genes.values()
             ],
             [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id)) for bgc in scope.bgcs],

@@ -773,7 +773,7 @@ class TestKofamscanRows:
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
         version = yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"]
-        assert tuple(int(part) for part in version.split(".")) >= (1, 16, 0)  # T488 took 1.16.0 (T485: 1.19.0); a later card moves it on
+        assert tuple(int(part) for part in version.split(".")) >= (1, 16, 0)  # T488 took 1.16.0 (T485: 1.18.0); a later card moves it on
 
 
 class TestP4KeepsAClassRole:
@@ -1189,7 +1189,7 @@ class TestKoWithheldFromTheLevel:
         databases = rc.resource_databases(res)
         # T481: the GPI proxy's measurement is the last database (the package ships one)
         assert [database.name for database in databases] == [
-            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.GPI_CALIBRATION_NAME
+            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, rc.GPI_CALIBRATION_NAME
         ]
         assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 

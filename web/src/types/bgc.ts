@@ -236,8 +236,56 @@ export interface GeneAnnotation {
   conflicts: AnnotationConflict[];
   evidence_ids: string[];
   tools_run: string[];
+  /**
+   * T475 (decision 58 U3): the input file's gene name (FunSuite assigns none); the gene's final `product` and where it comes from
+   * (`input_annotation`: the input's own product, kept verbatim; `funsuite:<rule>`: the name FunSuite predicted; `none`:
+   * "hypothetical protein"); the name FunSuite predicts for every gene beside it (policy P18, T476: null until then), its source,
+   * its evidence rows, the version of the naming rule and the INSDC `/inference` values that cite the evidence. Absent (not
+   * recorded) in a dataset written before the card, never inferred.
+   */
+  gene_name?: string | null;
+  product?: string | null;
+  product_source?: string | null;
+  predicted_product?: string | null;
+  predicted_product_source?: string | null;
+  predicted_product_evidence_ids?: string[];
+  predicted_product_rule_version?: string | null;
+  predicted_product_inferences?: string[];
   summary: string;
   method: MethodLabel;
+}
+
+/** One MIBiG reference that may name a BGC (T480; `MibigAnalogueHit` of `models.py`, data dictionary §8.E): an eligible `mibig_hit` or `mibig_entry_similarity` row. Similarity, never an identification or a novelty claim. */
+export interface MibigAnalogueHit {
+  accession: string;
+  name: string | null;
+  source: 'knownclusterblast' | 'reference_homology';
+  release: string;
+  release_status: 'final' | 'pre-release';
+  similarity_one_to_one: number | null;
+  ref_genes_total: number | null;
+  ref_genes_matched: number | null;
+  label_eligible: boolean | 'borderline';
+  evidence_id: string;
+}
+
+/**
+ * A BGC's MIBiG analogue across KnownClusterBlast (MIBiG 4.0, all taxa) and the fungal entries of MIBiG 5.0rc1, a pre-release
+ * (T480; `MibigAnalogue` of `models.py`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
+ * ran and no hit may name the BGC) or `not_assessed` (neither source ran). `sources` says which source ran, `judged` and `eligible`
+ * count the hits of each; `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim. Absent in a summary written
+ * before the card.
+ */
+export interface MibigAnalogue {
+  status: 'chosen' | 'none_eligible' | 'not_assessed';
+  analogue: MibigAnalogueHit | null;
+  alternatives: MibigAnalogueHit[];
+  sources: Record<'knownclusterblast' | 'reference_homology', boolean>;
+  judged: Record<'knownclusterblast' | 'reference_homology', number>;
+  eligible: Record<'knownclusterblast' | 'reference_homology', number>;
+  known_cluster: 'curated_match' | 'weak_similarity' | null;
+  method: MethodLabel;
+  rule: string;
 }
 
 /**
@@ -245,6 +293,7 @@ export interface GeneAnnotation {
  * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
  * `unknown_fraction` is (unknown + unknown_conserved) / genes. `nearest_captain` is the BGC's
  * `mobilome.nearest_captain` as the consolidation recorded it; `tools_run` is `[]` when the run ran no annotator.
+ * `mibig_analogue` (T480) is absent in a summary written before it, which says nothing; no view reads it yet.
  */
 export interface BgcAnnotationSummary {
   bgc_id: string;
@@ -259,6 +308,7 @@ export interface BgcAnnotationSummary {
   context_rows: Record<string, AnnotationEvidence>;
   nearest_captain: CaptainProximity | null;
   tools_run: string[];
+  mibig_analogue?: MibigAnalogue | null;
   method: MethodLabel;
 }
 

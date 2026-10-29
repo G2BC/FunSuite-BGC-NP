@@ -379,6 +379,9 @@ class TestTheList:
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,
             "mibig_label_min_similarity_one_to_one": 0.50,
+            "mibig_entry_min_identity": 0.30,  # T480 (annotation pack, decision 58)
+            "mibig_entry_min_query_coverage": 0.25,
+            "mibig_entry_query_coverage_basis": "envelope",
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)

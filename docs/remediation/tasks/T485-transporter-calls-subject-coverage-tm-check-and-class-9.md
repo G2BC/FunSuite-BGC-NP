@@ -70,7 +70,7 @@ Commit: `feat(bgc-annotate): transporter subject coverage, TM check and class 9 
 
 ## Outcome
 
-Built on `round14-tip`; policies 1.19.0, class map 1.4.0, vocabulary 1.12.0 (reserved numbers; the orchestrator renumbers at merge).
+Built on `round14-tip`; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0 (the card wrote its reserved 1.19.0 and 1.12.0; renumbered at merge after T480, which took vocabulary 1.10.0 and no policies version).
 
 - `tcdb_family_min_t_coverage` 0.40 in `TOOL_DEFAULTS["bgc_annotate"]`; `tcdb.levels_reached` needs it for the family; `ROWS_VERSION` 2 and the thresholds are in the cache key, so a cached tree runs the TCDB DIAMOND search again (seconds; nothing else re-runs).
 - P7 `family_caps` (data in `annotation_policies.yaml`, applied in `reconcile.py` by `_p7_unchecked_rows` / `_p7_family_caps`): a TC **family** row counts at most E4 when it is of TCDB class 9 and, with `reconcile_p7_require_tm_source` (true), when it is of a membrane class and no TM source (DeepTMHMM2, Phobius) ran; the gene then carries the new flag `tm_unchecked` (vocabulary, `AnnotationFlagName`, `bgc.ts`, `annotationRecord.ts`, dictionary, spec §4.5). A subfamily row is never capped. At E4 a class gives no role (`role_giving_max_level` E3).

@@ -131,21 +131,24 @@ def mibig_label_rule_metadata() -> dict[str, Any]:
 # ------------------------------------------------------------------------------------------------------------------------
 
 
-def one_to_one_size(pairs: Iterable[tuple[str, str]]) -> int:
-    """The size of a maximum matching of ``(query gene, reference gene)`` pairs: each gene is used at most once.
+def one_to_one_matching(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """A maximum matching of ``(query gene, reference gene)`` pairs, as the pairs it keeps (sorted): each gene is used at most once.
 
-    A maximum bipartite matching by ``scipy.sparse.csgraph.maximum_bipartite_matching`` (Hopcroft-Karp). scipy is imported
-    here, so a module that only reads a hit's fields never needs it.
+    A maximum bipartite matching by ``scipy.sparse.csgraph.maximum_bipartite_matching`` (Hopcroft-Karp) over the pairs sorted
+    by query and by reference, so the same pairs always give the same matching (when several maximum matchings exist, the one
+    scipy's algorithm finds on that order). scipy is imported here, so a module that only reads a hit's fields never needs it.
     """
     edges = sorted(set(pairs))
     if not edges:
-        return 0
+        return []
     import numpy as np
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import maximum_bipartite_matching
 
-    queries = {query: i for i, query in enumerate(sorted({query for query, _ in edges}))}
-    references = {reference: i for i, reference in enumerate(sorted({reference for _, reference in edges}))}
+    query_names = sorted({query for query, _ in edges})
+    reference_names = sorted({reference for _, reference in edges})
+    queries = {query: i for i, query in enumerate(query_names)}
+    references = {reference: i for i, reference in enumerate(reference_names)}
     graph = csr_matrix(
         (
             np.ones(len(edges), dtype=np.int8),
@@ -153,8 +156,14 @@ def one_to_one_size(pairs: Iterable[tuple[str, str]]) -> int:
         ),
         shape=(len(queries), len(references)),
     )
-    matched = maximum_bipartite_matching(graph, perm_type="column")
-    return int((matched >= 0).sum())
+    matched = maximum_bipartite_matching(graph, perm_type="column")  # for each query (row), the reference (column) matched, or -1
+    return sorted((query_names[row], reference_names[int(column)]) for row, column in enumerate(matched) if column >= 0)
+
+
+def one_to_one_size(pairs: Iterable[tuple[str, str]]) -> int:
+    """The size of a maximum matching of ``(query gene, reference gene)`` pairs: each gene is used at most once
+    (:func:`one_to_one_matching`)."""
+    return len(one_to_one_matching(pairs))
 
 
 def _percent(numerator: int, denominator: int) -> int:

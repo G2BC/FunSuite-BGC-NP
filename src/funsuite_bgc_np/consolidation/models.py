@@ -552,6 +552,38 @@ class EcVote(BaseModel):
         return self
 
 
+#: The product names of a gene (T475, decision 58 U3; ``docs/bgc_annotate.md`` §29). ``GeneAnnotation.product_source``: the
+#: input file's own annotation kept as it was (``input_annotation``), a name FunSuite predicted (``funsuite:<rule>``) or no name at
+#: all (``none``: the product is :data:`NO_NAME_PRODUCT`). The input ``gene`` and ``product`` stay identity labels (decisions 34
+#: and 38): the only test applied to an input product decides whether it is kept, never what the protein does.
+PRODUCT_SOURCE_INPUT = "input_annotation"
+PRODUCT_SOURCE_NONE = "none"
+PRODUCT_SOURCE_FUNSUITE_PREFIX = "funsuite:"
+PRODUCT_SOURCE_PATTERN = re.compile(rf"^(?:{PRODUCT_SOURCE_INPUT}|{PRODUCT_SOURCE_NONE}|{re.escape(PRODUCT_SOURCE_FUNSUITE_PREFIX)}[A-Za-z0-9][A-Za-z0-9_.\-]*)$")
+#: The product of a gene that has no informative input product and no predicted name.
+NO_NAME_PRODUCT = "hypothetical protein"
+#: INSDC's ``/inference`` types (Feature Table, qualifier ``/inference``): a FunSuite-named CDS cites its evidence with one of
+#: them and a basis (``similar to AA sequence:UniProtKB:P12345``, ``protein motif:InterPro:IPR001128``).
+INFERENCE_TYPES: tuple[str, ...] = (
+    "similar to AA sequence",
+    "similar to DNA sequence",
+    "similar to RNA sequence, mRNA",
+    "similar to RNA sequence, EST",
+    "similar to RNA sequence, other RNA",
+    "similar to RNA sequence",
+    "profile",
+    "nucleotide motif",
+    "protein motif",
+    "ab initio prediction",
+    "alignment",
+)
+INFERENCE_PATTERN = re.compile(
+    r"^(?:(?:COORDINATES|DESCRIPTION|EXISTENCE): )?(?:"
+    + "|".join(re.escape(kind) for kind in INFERENCE_TYPES)
+    + r")(?: \(same species\))?:\S.*$"
+)
+
+
 class GeneAnnotation(BaseModel):
     """The summary of one gene that reconciliation (T279) decided: ``GeneFeature.annotation`` (spec §2.2).
 
@@ -600,12 +632,75 @@ class GeneAnnotation(BaseModel):
     conflicts: list[AnnotationConflict] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
     tools_run: list[str] = Field(default_factory=list)
+    #: T475 (policies 1.17.0, decision 58 U3, comparison row A15). ``gene_name`` is the INPUT file's gene name, as the consolidation
+    #: recorded it (``GeneFeature.gene_name``): FunSuite assigns none. ``product`` is the gene's final name: the input product
+    #: verbatim when it is informative (``product_source`` ``input_annotation``), else ``predicted_product`` (``funsuite:<rule>``),
+    #: else :data:`NO_NAME_PRODUCT` (``none``). ``product`` and ``product_source`` are ``null`` together in a report written
+    #: before T475 ("not recorded", never inferred). The input product is an identity label, never evidence: no role, class,
+    #: level, flag or conflict reads it.
+    gene_name: str | None = None
+    product: str | None = None
+    product_source: str | None = None
+    #: The name FunSuite predicts for the gene (policy P18, T476), computed for every gene and shown beside the input product;
+    #: it never replaces an informative input product. ``null`` until T476 fills it. ``predicted_product_source`` is
+    #: ``funsuite:<rung>``; ``predicted_product_rule_version`` the version of the naming rule; ``predicted_product_inferences`` the
+    #: INSDC ``/inference`` strings that cite its evidence in the GenBank export.
+    predicted_product: str | None = None
+    predicted_product_source: str | None = None
+    predicted_product_evidence_ids: list[str] = Field(default_factory=list)
+    predicted_product_rule_version: str | None = None
+    predicted_product_inferences: list[str] = Field(default_factory=list)
     summary: str
     method: MethodLabel
 
     @property
     def flag_names(self) -> frozenset[str]:
         return frozenset(flag.flag for flag in self.flags)
+
+    @model_validator(mode="after")
+    def _check_product(self) -> GeneAnnotation:
+        """The product fields agree (T475): the source says where the product comes from and the product is what it says."""
+        if (self.product is None) != (self.product_source is None):
+            raise ValueError("product and product_source are recorded together or not at all (T475)")
+        if self.gene_name is not None and not self.gene_name.strip():
+            raise ValueError("gene_name is the input's gene name or null, never blank")
+        if self.product is not None:
+            if not self.product.strip():
+                raise ValueError("a product is never blank: a gene with no name is 'hypothetical protein' (source none)")
+            assert self.product_source is not None
+            if not PRODUCT_SOURCE_PATTERN.match(self.product_source):
+                raise ValueError(
+                    f"product_source {self.product_source!r} is not 'input_annotation', 'none' or 'funsuite:<rule>' (T475)"
+                )
+            if self.product_source == PRODUCT_SOURCE_NONE and self.product != NO_NAME_PRODUCT:
+                raise ValueError(f"a gene with product_source none is named {NO_NAME_PRODUCT!r}")
+            if self.product_source.startswith(PRODUCT_SOURCE_FUNSUITE_PREFIX):
+                if self.predicted_product is None or self.product != self.predicted_product:
+                    raise ValueError("a FunSuite-named gene has the predicted_product as its product")
+                if self.product_source != self.predicted_product_source:
+                    raise ValueError("a FunSuite-named gene has the predicted_product_source as its product_source")
+        if self.predicted_product is None:
+            if (
+                self.predicted_product_source is not None
+                or self.predicted_product_evidence_ids
+                or self.predicted_product_rule_version is not None
+                or self.predicted_product_inferences
+            ):
+                raise ValueError("predicted_product_* values come with a predicted_product (T475)")
+        else:
+            if not self.predicted_product.strip():
+                raise ValueError("a predicted_product is never blank")
+            if self.predicted_product_source is None or not self.predicted_product_source.startswith(PRODUCT_SOURCE_FUNSUITE_PREFIX):
+                raise ValueError("a predicted_product comes with its source, 'funsuite:<rule>' (T475)")
+            if not PRODUCT_SOURCE_PATTERN.match(self.predicted_product_source):
+                raise ValueError(f"predicted_product_source {self.predicted_product_source!r} is not 'funsuite:<rule>'")
+            if not self.predicted_product_rule_version:
+                raise ValueError("a predicted_product comes with the version of the rule that named it")
+            _require_ids(self.predicted_product_evidence_ids, "predicted_product_evidence_ids", EVIDENCE_ID_PATTERN)
+            bad = [value for value in self.predicted_product_inferences if not INFERENCE_PATTERN.match(value)]
+            if bad:
+                raise ValueError(f"predicted_product_inferences: {bad[0]!r} is not an INSDC /inference value (type:basis)")
+        return self
 
     @model_validator(mode="after")
     def _check_gene(self) -> GeneAnnotation:
@@ -1287,6 +1382,91 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
+#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's bundled MIBiG (all taxa; the ``mibig_hit`` rows of
+#: ``context_ingest``) and FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (the ``mibig_entry_similarity`` rows of
+#: ``reference_homology``).
+MIBIG_ANALOGUE_SOURCES = ("knownclusterblast", "reference_homology")
+MIBIG_ANALOGUE_STATUSES = ("chosen", "none_eligible", "not_assessed")
+MIBIG_ANALOGUE_KNOWN_CLUSTER = ("curated_match", "weak_similarity")
+
+
+class MibigAnalogueHit(BaseModel):
+    """One MIBiG reference that may name a BGC (T480): an eligible ``mibig_hit`` or ``mibig_entry_similarity`` row of the BGC.
+
+    ``accession`` is the reference as its source writes it (KnownClusterBlast's carries the entry version, ``BGC0000355.5``),
+    ``release`` the MIBiG release of the source (``4.0``; ``5.0rc1 (pre-release)``) and ``release_status`` ``pre-release`` for a
+    release that says so, else ``final``. ``similarity_one_to_one`` is the percentage of the reference's genes a maximum one-to-one
+    matching pairs (``funsuite-heuristic:mibig-one-to-one``, whole percent as KnownClusterBlast truncates it), ``ref_genes_total``
+    the reference's gene count and ``ref_genes_matched`` the matched genes. ``label_eligible`` is ``true`` or ``"borderline"`` (a
+    hit exactly at the floor); ``evidence_id`` the BGC-level row it was read from. Similarity, never an identification or a
+    novelty claim.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    accession: str
+    name: str | None = None
+    source: Literal["knownclusterblast", "reference_homology"]
+    release: str
+    release_status: Literal["final", "pre-release"]
+    similarity_one_to_one: int | None = Field(default=None, ge=0, le=100)
+    ref_genes_total: int | None = Field(default=None, ge=1)
+    ref_genes_matched: int | None = Field(default=None, ge=0)
+    label_eligible: bool | Literal["borderline"]
+    evidence_id: str
+
+
+class MibigAnalogue(BaseModel):
+    """A BGC's MIBiG analogue across both sources (T480, ``funsuite-heuristic:mibig-analogue``; absent in a summary written before).
+
+    ``status`` is ``chosen`` (``analogue`` is the eligible hit with the highest one-to-one similarity, then the larger reference,
+    then KnownClusterBlast before ``reference_homology`` and the accession; ``alternatives`` are the other eligible hits in that
+    order), ``none_eligible`` (a source ran, and no hit of any source may name the BGC) or ``not_assessed`` (neither source ran in
+    this run: nothing is said). ``sources`` says, for each source, whether it ran in this BGC Annotate run, ``judged`` how many hits
+    of the BGC it wrote and ``eligible`` how many of them may name the BGC. ``known_cluster`` is ``curated_match`` for a chosen
+    analogue, ``weak_similarity`` when hits were judged and none may name the BGC, and ``null`` otherwise: ``no_reference_match``
+    stays the statement of ``context_ingest``'s summary, which knows whether the MIBiG search ran, and no status is a novelty claim.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["chosen", "none_eligible", "not_assessed"]
+    analogue: MibigAnalogueHit | None = None
+    alternatives: list[MibigAnalogueHit] = Field(default_factory=list)
+    sources: dict[str, bool]
+    judged: dict[str, int]
+    eligible: dict[str, int]
+    known_cluster: Literal["curated_match", "weak_similarity"] | None = None
+    method: MethodLabel
+    rule: str
+
+    @model_validator(mode="after")
+    def _check_analogue(self) -> MibigAnalogue:
+        for name, values in (("sources", self.sources), ("judged", self.judged), ("eligible", self.eligible)):
+            if set(values) != set(MIBIG_ANALOGUE_SOURCES):
+                raise ValueError(f"{name} has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)}")
+        if any(count < 0 for count in (*self.judged.values(), *self.eligible.values())):
+            raise ValueError("judged and eligible are counts")
+        if any(self.eligible[name] > self.judged[name] for name in MIBIG_ANALOGUE_SOURCES):
+            raise ValueError("a source cannot have more eligible hits than hits judged")
+        if (self.status == "chosen") != (self.analogue is not None):
+            raise ValueError("a chosen analogue is the hit, and only a chosen analogue has one")
+        if self.status != "chosen" and self.alternatives:
+            raise ValueError("alternatives are the other eligible hits of a chosen analogue")
+        if self.status == "not_assessed" and any(self.sources.values()):
+            raise ValueError("not_assessed means neither source ran")
+        if self.status == "none_eligible" and (not any(self.sources.values()) or any(self.eligible.values())):
+            raise ValueError("none_eligible means a source ran and none of its hits may name the BGC")
+        if self.status == "chosen" and sum(self.eligible.values()) != 1 + len(self.alternatives):
+            raise ValueError("the analogue and its alternatives are the eligible hits")
+        expected = {"chosen": "curated_match", "none_eligible": "weak_similarity" if any(self.judged.values()) else None}.get(self.status)
+        if self.known_cluster != expected:
+            raise ValueError(f"known_cluster is {expected!r} for this status and these counts")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("an analogue is a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
 class BgcAnnotationSummary(BaseModel):
     """The summary of one BGC that reconciliation (T279) decided: ``ConsolidatedBGC.annotation`` (spec §2.2).
 
@@ -1299,7 +1479,9 @@ class BgcAnnotationSummary(BaseModel):
     with no gene. ``context_rows`` holds the BGC-level evidence rows (§3.2) by evidence id, and ``nearest_captain``
     is the BGC's ``mobilome.nearest_captain`` as the consolidation recorded it (read, never recomputed; decision 36).
     ``tools_run`` lists the annotators that searched the BGC or any of its genes, as ``GeneAnnotation.tools_run``
-    does for a gene: ``[]`` when the run ran no annotator.
+    does for a gene: ``[]`` when the run ran no annotator. ``mibig_analogue`` (T480) is the BGC's MIBiG analogue across
+    KnownClusterBlast and the fungal entries of MIBiG 5.0rc1 (:class:`MibigAnalogue`); ``null`` in a summary written before it,
+    which says nothing.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1316,6 +1498,7 @@ class BgcAnnotationSummary(BaseModel):
     context_rows: dict[str, AnnotationEvidence] = Field(default_factory=dict)
     nearest_captain: CaptainProximity | None = None
     tools_run: list[str] = Field(default_factory=list)
+    mibig_analogue: MibigAnalogue | None = None
     method: MethodLabel
 
     @model_validator(mode="after")
@@ -1484,7 +1667,8 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
 GENE_ANNOTATION_NOTE_PREFIX = "BGC Annotate: "
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
 #: and per level (every role and level, ``0`` for none), the two fractions, the tailoring profile, the TF and TC
-#: families and the method.
+#: families, the MIBiG analogue (accession, source, release, one-to-one similarity; T480) and its ``known_cluster`` status,
+#: and the method.
 BGC_ANNOTATION_EXPORT_FIELDS = (
     *(f"annotation_role_{role}" for role in ANNOTATION_ROLES),
     *(f"annotation_level_{level}" for level in EVIDENCE_LEVELS),
@@ -1493,6 +1677,11 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_tailoring_profile",
     "annotation_tf_families",
     "annotation_tc_families",
+    "annotation_mibig_analogue",
+    "annotation_mibig_analogue_source",
+    "annotation_mibig_analogue_release",
+    "annotation_mibig_analogue_similarity",
+    "annotation_mibig_known_cluster",
     "annotation_method",
 )
 
@@ -1532,6 +1721,53 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     return facts
 
 
+#: The names of a gene's product in the GFF3 (``CDS`` line) beside the ``fs_`` values (T475): the INSDC and NCBI GFF3 name for the
+#: protein name, and where it comes from. The GenBank carries the product as ``/product`` and not under these names.
+GENE_PRODUCT_EXPORT_FIELDS = ("product", "product_source")
+#: The FunSuite-named CDS's ``/note`` (T475): the naming rule that gave the name, and its version.
+PRODUCT_NAME_NOTE_PREFIX = "product name: FunSuite "
+
+
+def gene_product_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
+    """A gene's ``product`` and ``product_source`` as the export values of :data:`GENE_PRODUCT_EXPORT_FIELDS` (T475).
+
+    Exactly the report's values: ``{}`` for a gene with no summary and for a summary written before T475 (``product``
+    ``null``: "not recorded" writes nothing, and the GenBank keeps the product the input wrote)."""
+    if annotation is None or annotation.product is None or annotation.product_source is None:
+        return {}
+    return {"product": annotation.product, "product_source": annotation.product_source}
+
+
+def gene_product_notes(annotation: GeneAnnotation) -> list[str]:
+    """The ``/note`` lines a gene's product adds to its CDS in the GenBank (T475), after the summary's note.
+
+    A product the input annotated adds nothing (the input's product is kept as it is, and says nothing of FunSuite). A name
+    FunSuite predicted (``product_source`` ``funsuite:<rule>``) adds ``product name: FunSuite <rule> (<rule version>)``. A gene
+    whose product is :data:`NO_NAME_PRODUCT` and that has accepted EC numbers (the EC consensus, P17) gets them in a note:
+    table2asn refuses an ``/EC_number`` on a hypothetical protein (``SEQ_FEAT.BadProteinName``), and FunSuite writes no
+    ``/EC_number`` (the accepted ECs are ``/fs_ec``)."""
+    notes: list[str] = []
+    source = annotation.product_source
+    if source is not None and source.startswith(PRODUCT_SOURCE_FUNSUITE_PREFIX):
+        rule = source[len(PRODUCT_SOURCE_FUNSUITE_PREFIX) :]
+        notes.append(f"{PRODUCT_NAME_NOTE_PREFIX}{rule} ({annotation.predicted_product_rule_version})")
+    if annotation.product == NO_NAME_PRODUCT and annotation.ec and annotation.ec_rule_version is not None:
+        notes.append(
+            f'accepted EC number(s) {", ".join(annotation.ec)}, kept in this note and not in /EC_number because the product is '
+            f'"{NO_NAME_PRODUCT}"'
+        )
+    return notes
+
+
+def gene_product_inferences(annotation: GeneAnnotation) -> list[str]:
+    """The ``/inference`` values of a FunSuite-named CDS (T475): INSDC-valid strings citing the evidence of the name; ``[]``
+    for a product the input annotated, for :data:`NO_NAME_PRODUCT` and for a summary written before T475."""
+    source = annotation.product_source
+    if source is None or not source.startswith(PRODUCT_SOURCE_FUNSUITE_PREFIX):
+        return []
+    return list(annotation.predicted_product_inferences)
+
+
 def gene_annotation_note(annotation: GeneAnnotation) -> str:
     """The ``Note`` / ``/note`` text of a gene's summary: :data:`GENE_ANNOTATION_NOTE_PREFIX` and its template summary."""
     return f"{GENE_ANNOTATION_NOTE_PREFIX}{annotation.summary}"
@@ -1557,6 +1793,16 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
     )
     facts["annotation_tf_families"] = ";".join(summary.tf_families)
     facts["annotation_tc_families"] = ";".join(summary.tc_families)
+    # T480: the MIBiG analogue (similarity, never an identification), left empty for a BGC with none chosen and for a summary written before.
+    analogue = summary.mibig_analogue
+    if analogue is not None and analogue.analogue is not None:
+        facts["annotation_mibig_analogue"] = analogue.analogue.accession
+        facts["annotation_mibig_analogue_source"] = analogue.analogue.source
+        facts["annotation_mibig_analogue_release"] = analogue.analogue.release
+        if analogue.analogue.similarity_one_to_one is not None:
+            facts["annotation_mibig_analogue_similarity"] = str(analogue.analogue.similarity_one_to_one)
+    if analogue is not None and analogue.known_cluster is not None:
+        facts["annotation_mibig_known_cluster"] = analogue.known_cluster
     facts["annotation_method"] = summary.method
     return facts
 

@@ -95,10 +95,11 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
-     per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers and a
-     `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The consolidation's own exports
+     per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
+     `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
+     the input annotated the gene, byte for byte, and FunSuite's only for the rest (§29, T475). The consolidation's own exports
      (`consolidated/`) are never rewritten, and the summaries' BGC-level evidence rows are in no export (they are the
      evidence tables). No whole-genome GenBank is exported (a third copy of the genome, 67 to 105 MB on the host's
      genomes); the GFF3 carries the summaries at genome coordinates. **These are the annotated TSV, GFF3 and GenBank**
@@ -118,7 +119,10 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
      reference, P1), `ec` (the accepted EC numbers, P17: supporting evidence only, never a level on its own) and `ec_votes` (the EC consensus behind it), `level` (§5), `integrity` (§4.4),
      `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
-     `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
+     `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1), and the names of the gene
+     (T475, §29): the input's `gene_name`, the final `product` with its `product_source` (`input_annotation`, `funsuite:<rule>` or
+     `none`) and the `predicted_product` FunSuite computes beside it (policy P18, T476); the input's product and gene name are identity
+     labels, never evidence;
    - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
      families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
      (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id, **in the report only** (T350,
@@ -333,6 +337,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
 | `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
+| `mibig_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one fungal entry of MIBiG 5.0rc1 (a pre-release; T480, decision 58 U4; vocabulary 1.10.0), made by `reference_homology` from its own `ref_hit` rows of the `mibig` database: the pairs, the one-to-one similarity and the label eligibility of §17 item 13, hinted **E4** like `mibig_hit` (`funsuite-heuristic:mibig-entry-coverage`); similarity, never an identification or a novelty claim |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -2560,6 +2565,61 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     - **Refresh.** When MIBiG 5.0 final publishes a protein FASTA, re-pin `refhits_db.MIBIG_*` to it (a data bump: the builder version
       moves) and drop route 2 for every entry the FASTA covers; run `build_mibig5_manifest.py` again.
 
+13. **BGC-level similarity to the fungal entries of MIBiG 5.0rc1, from the rows above (T480, board decision 58 U4, comparison rows
+    C15 and C17; `bgc_annotate/mibig_entry_similarity.py`; vocabulary 1.10.0).** KnownClusterBlast stays on antiSMASH's bundled
+    MIBiG 4.0 (decision 56), which has no gliotoxin (BGC0000361 is retired there); item 12's database holds BGC0003307. Grouping a
+    BGC's `ref_hit` rows of the `mibig` database by entry gives a BGC-level similarity with **no new search**: the *R. edulis* method
+    (§19), DIAMOND hits, a one-to-one bipartite matching, then the label rule. `reference_homology` writes one
+    `mibig_entry_similarity` BGC row per BGC and entry with at least one pair (`Annotator.derives_bgc_rows`: made again from the
+    annotator's own gene rows on every run, the cache included, never cached, so never older than the rows they come from; benchmark
+    mode makes none; the cache key and `describe()` are unchanged, so no protein is searched again).
+    - **A pair** is a `ref_hit` row of the `mibig` database on a gene of the BGC with identity of at least
+      `mibig_entry_min_identity` (0.30) and query coverage of at least `mibig_entry_min_query_coverage` (0.25, the *R. edulis*
+      number). The search already keeps only hits with both coverages of 0.50 or more (`--query-cover 50 --subject-cover 50`) and at
+      most 25 targets per query and database, so the coverage floor adds nothing the search has not done and **a pair to an entry
+      outside a protein's 25 best MIBiG hits is not seen**; both are recorded (`search_limits` in the summary). Nothing is searched
+      again.
+    - **Similarity** (`funsuite-heuristic:mibig-entry-coverage`): `similarity_one_to_one` is the whole percent of the entry's
+      reference genes a maximum one-to-one matching of the pairs covers
+      (`consolidation.mibig_label.one_to_one_matching`, `scipy.sparse.csgraph.maximum_bipartite_matching`, as T479), over the entry's
+      gene count: its proteins in the committed content manifest `resources/refhits/mibig_5.0rc1_fungi.tsv` (the set setup builds
+      and refuses to differ from). `ref_genes_hit` is the any-hit count, `overcount` the points it gains over the one-to-one one. A
+      synthetic 4-gene entry matched by 3 BGC genes, one hitting two reference genes, is 4 of 4 any-hit and 3 of 4 one-to-one.
+    - **Eligibility**: T479's rule and numbers unchanged (item 9 of §13: at least 3 reference genes, a core gene of the BGC paired,
+      the paired genes at least 0.20 of the BGC's genes, one-to-one similarity at least 0.50, `borderline` exactly at it). The core
+      genes are the BGC's genes the consolidated report marks `is_core` (the union of the BGC Mining tools' calls). **The
+      query-coverage denominator** is the BGC's genes, the envelope, as T479 reads it for a KnownClusterBlast hit; the one constant
+      `mibig_entry_query_coverage_basis` (`envelope` | `core`) makes it the genes of the core extent (T443 part b), the one-to-one
+      similarity unchanged. Which one is the principal investigator's (card T503); the constant moves the entry rows only until
+      T503 wires T479's rule to it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
+      the reference table nor the content manifest records, so `entry_class` is `null` and a RiPP entry whose precursor no gene paired is
+      `core_gene_not_hit` (card T510; MIBiG 5.0rc1 has six fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
+      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin; asperipin 2a is
+      3 of 4 genes on Af293 BGC_053 and fails on this alone).
+    - **Row**: `feature_id` `mibig:<entry>`, `db_name` `mibig`, `db_version` `5.0rc1 (pre-release)` (the release is written wherever the
+      version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
+      `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
+      eligibility (`label_eligible`, `label_reason`, `label_failed`, `known_cluster`), the matched pairs with DIAMOND's numbers, their
+      method, and `non_independent` `null` (the taxon relation of a reference hit, self or conspecific, is card T437: BGC0003307 is
+      Af293's own gliotoxin). Data dictionary §8.J1. Similarity, never an identification or a novelty claim.
+    - **Size.** A row is written for every entry with a pair, as the card says: on Af293 1,980 rows for 53 BGCs (400 entries), 1,588 of
+      them one matched gene. They are in `evidence/reference_homology.bgc.tsv` (3.3 MB) and the report's `context_rows`
+      (13.3 to 19.7 MB with them), not in the dataset the web loads, and the server gives one BGC's at a time (T350).
+    - **Measured** (2026-10-29, *A. fumigatus* Af293, `GCF_000002655.1`; the T479 consolidation re-run with the T443 split on and off,
+      BGC Annotate on the cached rows of a T491 run, no tool run). The gliotoxin BGC reports BGC0003307: BGC_044 of the unsplit
+      consolidation pairs all 12 reference genes (12 of 37 genes of the BGC, identity 0.93 to 1.00), `similarity_one_to_one` 100,
+      core gene paired, eligible (KnownClusterBlast gave it sesterfisherol, 2 genes, ineligible); BGC_044a of the split one is the
+      same (12 of 31 genes). The 27 BGCs with a KnownClusterBlast hit: 11 are eligible (T479); 12 BGCs have an eligible MIBiG 5 entry
+      (10 of them also the KnownClusterBlast one), two have only MIBiG 5 (BGC_002 fungisporin BGC0003248, 71 % of 21 genes, and BGC_044
+      gliotoxin) and one only KnownClusterBlast (BGC_053 asperipin 2a, above); the analogue is KnownClusterBlast's in 11 BGCs and
+      MIBiG 5's in 2, never different from the eligible KnownClusterBlast hit where one exists. The split consolidation (61 BGCs): 16
+      BGCs with an eligible MIBiG 5 entry and 6 analogues from MIBiG 5 (BGC_002b fungisporin, 044a gliotoxin, 044b betaestacin,
+      047a neosartoricin B, 047b fumionoceroid C, 050c pseurotin); in BGC_047a it is chosen over an eligible KnownClusterBlast hit
+      (hancockinone A, 83 % of 6 genes) because it is 100 % of 5. On the `core` basis the unsplit tree has 16 BGCs with an eligible
+      MIBiG 5 entry and six reached only from MIBiG 5 (nidulanin A in BGC_002, scytalone in BGC_010, gliotoxin, fumiquinazoline A in
+      BGC_045, neosartoricin B in BGC_047, sartorypyrone A in BGC_052): three of the four references the envelope floor drops from
+      KnownClusterBlast (card T503) are reached from the MIBiG 5 side.
+
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
 The annotator `eggnog_mapper` (`src/funsuite_bgc_np/bgc_annotate/eggnog.py`) is a default one (decision 38): it transfers
@@ -3274,7 +3334,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    option A), so a TCDB family counts as transport only with a membrane segment; no annotator change.
 
 10. **Transporter calls: a subject-coverage floor, a capped call when no TM source ran, TCDB class 9 as putative** (card T485,
-    board decision 58, comparison rows B13, B15, B16, B17; policies 1.19.0, class map 1.4.0, vocabulary 1.12.0). (1) The family
+    board decision 58, comparison rows B13, B15, B16, B17; policies 1.18.0, class map 1.4.0, vocabulary 1.11.0). (1) The family
     needs `tcdb_family_min_t_coverage` (0.40, the *R. edulis* report's floor on the subject, T282 calibrates it) beside identity
     0.25 and query coverage 0.60 (item 4); `ROWS_VERSION` is 2, so the cache key moves and a cached tree runs the TCDB search
     again (seconds: DIAMOND against 24,279 proteins; no other annotator is touched). (2) and (3) are reconciliation's, §6.2 P7 and
@@ -3968,6 +4028,21 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
     0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
 
+14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
+    `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
+    reference among the eligible BGC rows of two sources: the `mibig_hit` rows of `context_ingest` (KnownClusterBlast on MIBiG 4.0, all
+    taxa; item 9 of §13) and the `mibig_entry_similarity` rows of `reference_homology` (MIBiG 5.0rc1, fungal entries; §17 item 13).
+    Order: the highest `similarity_one_to_one`, then the larger reference, then KnownClusterBlast (a final release) before
+    `reference_homology` (a pre-release), then the accession. The record carries the hit's source, release (`4.0`, `5.0rc1
+    (pre-release)`), release status, similarity, genes and evidence id, the other eligible hits as `alternatives`, which sources ran
+    in this run and how many hits each judged and found eligible. `status` is `chosen`, `none_eligible` (a source ran and no hit may
+    name the BGC) or `not_assessed` (neither ran); `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim
+    (`no_reference_match` stays `context_ingest`'s, which knows whether the MIBiG search ran). It is made in the BGC summary loop from
+    the BGC rows of the annotators that finished and reads no number of its own (eligibility is in the rows); a summary written before
+    has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
+    `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
+    Chemical Structure keeps T479's `analog_hit` from the consolidated report). No web view reads it yet (card T503's web part).
+
 ## 24. The CUPP annotator (`cupp`, T339)
 
 The annotator `cupp` (`src/funsuite_bgc_np/bgc_annotate/cupp_groups.py`; the release, setup, pre-flight and run in
@@ -4544,6 +4619,77 @@ over-propagation rules mark. It is the first card of the Orthology lane of the a
    One difference from the card's measure: `mycotoxin biosynthetic process` (15 rows) is tagged `go_compound_specific` because the
    *R. edulis* filter does not list it among its 13 class-level terms (it generalised it too); the card's 120 compound-specific rows
    leave it out. The list is data (`class_level_terms`): one line to add if the term should not be tagged.
+
+## 29. Product names: an informative input product is kept, FunSuite names only the rest (T475, decision 58 U3)
+
+Step 2 wrote no gene name before this card: `GeneAnnotation` had no product, the gene table and the GFF3 carried none, and the per-BGC
+GenBank copied the input's `/product` as given, "uncharacterized protein" included (comparison row A15 of the annotation pack of
+2026-10-28). The user's rule (decision 58 U3, 2026-10-28): **a product already annotated in the input (anything other than 'hypothetical
+protein' / 'uncharacterized protein') keeps its original product and gene name**; enzyme names come from a specialised enzyme database
+and the other products from a ranked scientific method (policy P18, card T476). T475 is the first half: the field, the rule that keeps an
+informative input product, its provenance and the exports. It adds no name of FunSuite's own: until T476 an uninformative input is
+`hypothetical protein`.
+
+1. **Decisions 34 and 38 stand.** The input `gene` and `product` are identity labels. They are never evidence, never set a role, a
+   class, a level, a flag or a conflict, and are never parsed for what the protein does. The only test applied to an input product is the
+   whole-name match of item 2, which decides **preservation**, not function ("polyketide synthase" as an input product does not make a
+   gene one; a P450 whose input product says "transcription factor" stays a P450). `tests/test_product_names.py` changes every input product
+   and checks that no role, class, level, flag, conflict, EC, evidence id or summary moves. FunSuite never assigns a gene symbol:
+   `gene_name` is the input's, or `null`.
+2. **The rule** (`bgc_annotate/naming.py`, data `resources/naming/uninformative_products.yaml`, `method`
+   `funsuite-heuristic:uninformative-product`). An input product is **uninformative** when it is missing or blank, when it is the gene's own
+   locus tag or protein id (with or without the protein id's version), or when the **whole** of it is a name of the list. It is compared after
+   its whitespace is normalised (runs of whitespace, no-break space included, are one space), its case folded and a **trailing**
+   identifier removed, repeatedly and never down to nothing: the gene's own locus tag or protein id, or a token of `identifier_tokens`
+   (a locus-tag-like word with an underscore and a digit, `AFUA_1G00910`, `ANI_1_1234`; a RefSeq protein accession, `XP_747123.1`; a GenBank
+   protein accession with its version, `EAL12345.1`), each alone or in parentheses or square brackets. The list:
+   - **decided by the user:** `hypothetical protein`, `uncharacterized protein`;
+   - **proposed by the card, for the user to confirm or trim** (the file's `curation_status` is `proposed` until then): `conserved
+     hypothetical protein`, `putative uncharacterized protein`, `uncharacterised protein`, `predicted protein`, `unnamed protein product`,
+     `protein of unknown function`.
+
+   Every other product is **informative**: `putative MFS transporter`, `DUF3328 domain-containing protein`, `protein of unknown function
+   DUF1234`, `hypothetical protein, conserved`, `uncharacterized protein 2` (a bare number is no identifier) and `uncharacterized AFUA_1G00910
+   protein` (an identifier inside a name is part of it). The patterns are tight on purpose: a wrong "uninformative" replaces an annotation the
+   user asked to keep, a wrong "informative" only keeps a poor name.
+3. **The fields** (data dictionary §8.B): `gene_name`; `product` and `product_source`; `predicted_product`, `predicted_product_source`,
+   `predicted_product_evidence_ids`, `predicted_product_rule_version` and `predicted_product_inferences`. For an **informative** input,
+   `product` is the input's product **verbatim** (no cleaning, no case change, no rewording; the consolidation records it without the
+   whitespace around it), `product_source` is `input_annotation` and `gene_name` is the input's. Otherwise `product` is `predicted_product`
+   (`product_source` `funsuite:<rule>`) if there is one, else `hypothetical protein` (`none`). `predicted_product` is computed for **every**
+   gene, informative-input genes included, and is shown beside the input product; it never replaces it. The input labels reach
+   reconciliation through the scope (`GeneInScope.gene_name` / `product`, read from the BGC Mining report's `GeneFeature`) and
+   `GeneInput`; a gene with no usable translation gets its product like any other (the rule reads no evidence). A report written before
+   T475 has `product` `null`: "not recorded", never inferred, and every export of it is as it was.
+4. **The exports** (data dictionary §8.K).
+   - Gene table: `gene_name`, `product`, `product_source`, `predicted_product`, `predicted_product_source`, right after `protein_id`.
+   - GFF3 `CDS` line: `product=` and `product_source=`, after `protein_id`.
+   - Cluster GenBank: `/product` is the product. For a FunSuite-named CDS (`funsuite:<rule>`): `/note="product name: FunSuite <rule> (<rule
+     version>)"` and one INSDC `/inference` per `predicted_product_inferences` (`similar to AA sequence:UniProtKB:P12345`, `protein
+     motif:InterPro:IPR001128`: the model accepts only an INSDC type, a colon and a basis). A CDS the input annotated gets **nothing of the
+     kind** (only the `fs_*` qualifiers and the summary note every annotated CDS has). `/gene` is the input's gene name and nothing else: a CDS
+     keeps its own `/gene`, one that has none gets the input's `gene_name`.
+   - **EC numbers of a hypothetical protein.** FunSuite writes no `/EC_number` (the accepted ECs are `/fs_ec`, T474). When the product is
+     `hypothetical protein` and the gene has accepted ECs, a `/note` names them and says why they are not an `/EC_number`: table2asn refuses
+     an EC number on a hypothetical protein (`SEQ_FEAT.BadProteinName`; the *R. edulis* annotation had 149 such CDS).
+5. **Version and run summary.** `annotation_policies.yaml` 1.17.0. The list's sha256 is part of `reconciliation_version`, the list is one
+   of the reconciliation tool run's databases, and `metadata.reconciliation.product_names` records the split (informative input kept,
+   uninformative by reason and by listed name, genes by `product_source`, genes with a predicted product, genes with an input gene
+   name; data dictionary §8.I).
+6. **What T476 fills.** `naming.predict_product(call, gene, res)` is the one seam and returns `None` for every gene today. T476
+   returns a `naming.PredictedProduct` (`name`, `source` `funsuite:<rung>`, `evidence_ids`, `rule_version`, `inferences`) and everything
+   downstream (`product`, the five fields, the gene table, the GFF3, the GenBank notes and inferences, the run summary) already reads it.
+   `go_product_evidence(rows)` (§28) is the function that gives the GO rows a name may rest on.
+7. **Measured on Af293** (`GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
+   DeepLoc for the one protein whose digest the merged policies changed): **795 genes keep an informative input product and 271 do not**
+   (all 271 are `uncharacterized protein`; the six proposed equivalents match none, so the user's decision on them changes nothing on
+   Af293); 218 genes have an input gene name. Base (`c56422fa`) against this branch on the same caches: no field of any gene summary
+   outside the new ones differs (role, level, class, subclass, EC, flags, conflicts, evidence ids, summaries, the 53 BGC summaries);
+   `reconciliation_version` is the only other change. The BGC table is byte for byte the base's; the GFF3 and the gene table equal the
+   base's once the new attributes and columns are removed; of the 1,066 CDS of the 53 cluster GenBanks 795 keep the input's `/product`
+   byte for byte (the consolidation's own, no naming note, no `/inference`), 271 are `hypothetical protein` and differ from the base
+   only in `/product` (265) and, for the 6 with accepted ECs (AFUA_3G01460, AFUA_4G12010, AFUA_5G12690, AFUA_5G15020, AFUA_6G00310,
+   AFUA_6G09790), in one `/note` that names the EC; no `/gene` is added or changed.
 
 ## Status level (T452)
 
