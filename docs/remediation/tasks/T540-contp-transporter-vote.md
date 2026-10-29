@@ -1,6 +1,6 @@
 # T540 · ConTP as a second transporter vote in BGC Annotate (the user, 2026-10-29)
 
-**Status:** in-progress (branch `t540-contp-transporter-vote`; the user answered the four decisions on 2026-10-29, all as recommended; the build follows the Task section)
+**Status:** done (branch `t540-contp-transporter-vote`; built and verified on 2026-10-29: the three paths, the P7 votes and the Af293 A/B; NOT verified: a web render, CUDA, a build of the environment on another platform; the launcher box is card T541)
 
 **Feature:** BGC Annotate · reconciliation P7 (T279, T342, T485, T501, T522) · annotation pack, lane Families (transport)
 
@@ -112,7 +112,7 @@ family level), the paper's order of magnitude (TC F1 0.96). CPU and GPU embeddin
    `AFUA_6G00440`); the votes being data (the user's own wording), a Pfam or InterPro transporter family is an independent, free vote (another method
    and another knowledge base than TCDB).
 
-## Decisions needed (the user)
+## Decisions needed (the user; answered on 2026-10-29, all four as recommended, see "Decided" above)
 
 1. **Licence.** ConTP is non-commercial. (a) A default download in `funsuite setup` with the printed notice, `NOTICE` and `third_party_licenses.md`
    entries and decision 13's review, as for KOfam (recommended if ConTP is built; `--no-contp` switches it off); (b) opt-in only (`--contp`, as CUPP
@@ -158,10 +158,37 @@ other role that moves, with the reason.
 `annotation_vocab.yaml` · `defaults.py` · `cli.py` · `setup_tools.py` · `setup_envs.py` · `consolidation/models.py` · `workflow/envs/contp.yaml` ·
 `workflow/rules/common.smk` · `workflow/scripts/adapters/contp.py` · `factory.py` · `web/src/types/bgc.ts` · `web/src/utils/annotationRecord.ts` · `tests/`
 
-## Outcome (this session, 2026-10-29)
+## Outcome (2026-10-29)
 
-No product code was written: the facts and the probe above changed what the card asks, and three of the four open points (licence, cut-off, rule (b)) are the
-user's. What exists: this file, the probe (`docs/remediation/references/T540_contp_probe/`: two scripts that reproduce upstream's inference from its released
-files, the analysis scripts and `results.txt`), and the numbers above. No download or install was done in the repository; the probe ran in the existing
-`funsuite-deeploc2` environment (torch 2.5.1, fair-esm 2.0.0, read only) and the ESM-2 650M file already in the torch hub cache; the ConTP files were
-fetched into the scratchpad only.
+Built after the pattern of T471, on the user's four answers. **Python:** `contp.py` (the setup tool: ten files of the pinned commit and ESM-2's two files, each by size and
+sha256, the licence notice, `check_contp_health`, `ContpDriver`), `contp_driver.py` (JSON in and out; upstream's own `model/ConTP.py`, an allow-listed unpickler, `auto` =
+CUDA > MPS > CPU recorded, a 2,000-residue ceiling that gives `not_assessed`), `bgc_annotate/contp.py` (annotator `contp`, default, 250 proteins a chunk, cached by sequence
+key, `reading_parameters` + `reread` so a new cut-off re-reads the kept answers and runs no model; the standalone `run_contp`), `reconcile._transport_gate` and
+`TransportGate` (P7's `transport_role.votes` are data: TCDB, ConTP, a Pfam transporter family; policies 1.29.0, vocabulary 1.19.0). **Wiring:** `funsuite contp` /
+`bootstrap-contp` / `--no-contp`, `bgc_annotate.contp.enabled`, the Snakemake adapter + `ToolAdapterFactory` + `CONFIG_SECTION_KEYS`, the web job's `contp` boolean and
+`metadata.parameters.bgc_annotate.contp`, `GET /api/tools/availability` `contp`, `setup_tools.py` (`SetupStep("contp")`), `setup_envs.py` + `workflow/envs/contp.yaml`
+(`funsuite-contp`, `FUNSUITE_CONTP_ENV`; `FUNSUITE_CONTP_DIR`), `NOTICE` and `docs/third_party_licenses.md` (flagged for decision 13), README, CLAUDE.md, the config files,
+`docs/bgc_annotate.md` §4.1, §6.2 P7, §8 and the new §30, `docs/data_dictionary.md`. **Tests:** `tests/test_contp.py` (48 unit tests with a stand-in driver that runs the
+real `run_batch`, and one integration test on the real environment that skips without it), the P7 vote tests with mutants of the gate in `tests/test_annotation_reconcile.py`, the
+mechanical list updates, a fixture of six real Af293 proteins.
+
+**Measured (Af293 cached tree, 1,066 genes; base = main `aad01094`, T522's rule; branch = ConTP + the votes).** ConTP on the 1,065 distinct proteins: 154 called, 25 not assessed
+(all over 2,000 residues), 886 beyond the cut-off of 0.55; 496.6 s on the Apple GPU (the whole step 568 s), peak 5.98 GB. `transport` 89 to 97 genes. Exactly the eight genes
+T522 withheld change, and only their `role` (`unknown_conserved` to `transport`; class, level, integrity, flags other than `transport_role_withheld` (8 to 0) and conflicts
+unchanged); no gene lost `transport` and no other gene moved. Each returns through the Pfam vote; five also have a ConTP call (`AFUA_3G15300` 0.346, `AFUA_4G01480` 0.431,
+`AFUA_5G10140` 0.230, `AFUA_6G00440` 0.211, `AFUA_8G00140` 0.307), three are beyond the cut-off (`AFUA_3G02610` 0.636, `AFUA_4G00260` 0.710, `AFUA_7G00220` 0.576). A tree
+reconciled with `--no-contp` gives the same eight changes through the Pfam vote alone. **CPU against GPU:** the real driver on the 56 proteins nearest the cut-off (49 between
+0.50 and 0.60, plus the 8 genes; the GPU run is the whole sample's): maximum distance difference 4.0e-6, the same nearest prototype for 56 of 56, **0 flips** of the call at 0.55
+(first run, 38 proteins: 1.5e-6, 0 flips). The CPU is much slower (38 proteins in 239 s and 56 in 367 s on 4 threads under load against 497 s for 1,065 on the GPU).
+
+**Gates (in the worktree):** `ruff check src workflow tests` 0; the full `pytest -m "not integration"` green; `uvx snakefmt==2.0.3 --check workflow Snakefile` clean;
+`snakemake -n --configfile .tests/integration/config/config.yaml` plans; `npm --prefix web ci`, `npm test` (2049 tests, 0 failing) and `npm run build` pass.
+
+**Not verified:** no web render (the changes of `web/src` are types, the annotator list and the availability type; the launcher has no ConTP box, so the server default of
+"on" is all a web job has: **T541**), CUDA (not on this host), a build of `funsuite-contp` on linux-64 or osx-64 (the pins are those of `funsuite-deeploc2`; the environment was
+built from the spec on osx-arm64 only), and `funsuite setup --tools contp` itself was not run in the repository (the scratch install used the same `bootstrap_contp` with a scratch
+directory). The cut-off (0.55) and the Pfam list are provisional (T282 / T538; the PI reviews the list).
+
+**For the user:** `funsuite setup --tools contp` (about 2.6 GB for ESM-2 650M when `bgc_mac_map` / `maspr` have not already put it in the torch cache, 7.4 MB of ConTP; prints the
+non-commercial licence), then `conda deactivate && conda activate funsuite-bgc-np`, then `funsuite contp results/<sample> -o results/<sample>/contp` or
+`funsuite bgc-annotate results/<sample>` (`--no-contp` leaves it out).

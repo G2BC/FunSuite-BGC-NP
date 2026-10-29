@@ -348,6 +348,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25; a vote of the ORTH family of the EC consensus, P17) |
 | `ec_prediction` | T471 | ml_prediction | an EC number HIT-EC 2.0.0 predicts from the sequence alone, complete or partial (supporting evidence only, §5; it votes only in the EC consensus, the ML family of P17, §26) |
+| `transporter_contp` | T540 | ml_prediction | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026; vocabulary 1.19.0): the nearest TCDB prototype of a protein, a row only for a protein called (the distance to the prototype is at most the cut-off, 0.55, a FunSuite rule: ConTP has no "not a transporter" output) or not assessed (over 2,000 residues, no row means beyond the cut-off); hint **E4** (**E5** not assessed), listed in `never_informs_level`: it informs no level and no class, and is one vote of P7's rule for the role `transport` (§30) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
@@ -453,7 +454,7 @@ Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usa
 `tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484),
 `possible_fused_gene_model` (§6.1 rule 3, T484), `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
 full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
-`transport_role_withheld` (P7, T522: a class or a reference would give the transport role and the TCDB call or the transmembrane segment
+`transport_role_withheld` (P7, T522, T540: a class or a reference would give the transport role and the vote (a TCDB call, a ConTP call or a Pfam transporter family) or the transmembrane segment
 it needs is missing; the class stays, the reason names the missing half); the four of T484 are review
 flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
@@ -711,6 +712,30 @@ ingested at all since T370).
   genes that lose it keep their class and level and carry the flag, all with 5 to 13 helices and no TCDB row: `AFUA_3G02610`,
   `AFUA_3G15300`, `AFUA_4G00260`, `AFUA_4G01480`, `AFUA_5G10140`, `AFUA_7G00220`, `AFUA_8G00140` (MFS_1) and the cation diffusion facilitator
   `AFUA_6G00440` (its best TCDB hit, `2.A.4`, misses T485's coverage floors); no other gene, level, class, conflict or flag changes.
+  **T540 (the user's answers of 2026-10-29, policies 1.29.0, vocabulary 1.19.0) widened the first half of that rule:** the role `transport` needs a
+  transmembrane segment (as above) **and one of three votes**, which are data (`transport_role.votes` of P7 in `annotation_policies.yaml`: a
+  curated family is one more entry, no code): (1) **a TCDB call** (a TC family or subfamily row of a membrane transport class, as T522 had it); (2) **a
+  ConTP call** (`contp`, §30: a `transporter_contp` row of status `called`, whose nearest TC prototype is within the distance cut-off and of TCDB
+  class 1 to 5; classes 8 and 9 cast no vote); (3) **a Pfam transporter family** (a Pfam match of InterProScan's run that is one of the listed
+  accessions: PF07690 MFS_1, PF00083 Sugar_tr, PF00664 ABC_membrane, PF01061 ABC2_membrane, PF12698, PF13520 and PF00324 amino acid permeases, PF02535
+  Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: proposed`, the
+  principal investigator reviews the list; every accession is a family the class map's transport classes already name, a test keeps the two inside
+  each other). ConTP cannot create the role: it has no output for a protein that is not a transporter (it was trained on transporters only), so a
+  vote is only unlocked for a protein a class or a reference already calls a transporter (the gate decides *whether the role may be given*, never
+  *which class a protein has*), and an annotator that did not run or did not assess the protein (ConTP's `not_assessed` row, over 2,000 residues)
+  is said so in the flag's reason, never read as "no vote". With **no transmembrane source** that assessed the protein the role is kept, flagged
+  `tm_unchecked`, for a TC subfamily row (as T522) **and for a ConTP call together with a TCDB call** (the user's answer 3: both call it a
+  transporter and the topology is unknown); a protein a TM tool assessed and found soluble stays withheld whatever the votes say, and a family-only
+  TCDB call with an unknown topology stays under T485's cap. The flag's reason names every vote that is missing ("no TCDB call covers the protein
+  ...; no ConTP call covers the protein (...); no Pfam transporter family matches the protein") and the missing half, and the summary of a gene whose role
+  rests on no TCDB call says which votes carried it ("The role transport rests on ConTP's nearest TC prototype 2.A.1.2 at distance 0.43 and the Pfam
+  family PF07690 and a transmembrane segment: no TCDB call covers the protein (P7, card T540)"). The switch `reconcile_transport_requires_tcdb_and_tm`
+  keeps meaning what it did: off, a class or a reference gives the role alone. *Measured* (Af293, 1,066 genes, the cached tree of T522 with ConTP and
+  the new gate; the base is the main of the day, `aad01094`): `transport` 89 to 97 genes; the eight genes T522 withheld all return, each from the
+  Pfam vote (MFS_1 ×6, Sugar_tr, Cation_efflux), five of them also from a ConTP call (`AFUA_3G15300` 2.A.1.2 at 0.35, `AFUA_4G01480` 2.A.1.2 at 0.43,
+  `AFUA_5G10140` 2.A.1.3 at 0.23, `AFUA_6G00440` 2.A.4.5 at 0.21, `AFUA_8G00140` 2.A.1.2 at 0.31); `AFUA_3G02610`, `AFUA_4G00260` and `AFUA_7G00220` are
+  beyond the cut-off and keep the role through the Pfam vote alone; no other gene, level, class, conflict or flag changes, and `transport_role_withheld`
+  falls from 8 to 0. Each gene was compared field by field: only `role` of those eight changes (and the summaries' lists of the annotators that ran).
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -1036,6 +1061,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
+| `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
@@ -4064,8 +4090,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    (**true**, the annotation pack's card T485, board decision 58: when no transmembrane source ran, a TC family of a membrane class
    counts at most E4 and the gene is flagged `tm_unchecked`; `false` is P7 checking nothing then, as T279 built it),
    `reconcile_transport_requires_tcdb_and_tm` (**true**, card T522, board decision 61: the role `transport` needs a TCDB call and a transmembrane
-   segment, else the class stays, the role is withheld and the gene is flagged `transport_role_withheld`, §6.2 P7; `false` lets a class or a
-   reference give the role alone, as before),
+   segment (T540: or a ConTP call or a Pfam transporter family instead of the TCDB call), else the class stays, the role is withheld and the gene is flagged `transport_role_withheld`, §6.2 P7; `false` lets a class or a
+   reference give the role alone, as before), `contp_max_distance` (**0.55**) and `contp_substrate_min_probability` (**0.034**, upstream's) (T540, §30),
    `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338
    `dbcan`),
    `reconcile_ignored_interproscan_members` (`[]`; T332's option C would leave out PIRSF and PIRSR; no rule reads an
@@ -5255,6 +5281,108 @@ uninformative input that no rung names stays `hypothetical protein`.
    product (a dataset written before T475) shows the input's label as the views always did and nothing beside it. The searches (the gene table's, the BGC
    Explorer's) find a gene by the input's label, the final product and the predicted name. The track's popover and arrow names carry the product and its
    source.
+
+## 30. The transporter annotator (`contp`, T540)
+
+The annotator `contp` (`src/funsuite_bgc_np/bgc_annotate/contp.py`; the release, setup, pre-flight and driver launcher in
+`src/funsuite_bgc_np/contp.py`; the batch driver in `src/funsuite_bgc_np/contp_driver.py`) is **default** (the user's answer of
+2026-10-29 to the licence question: a default download with a printed notice, as for KofamScan; `--no-contp`,
+`bgc_annotate.contp.enabled: false` and a web job's JSON boolean `contp` leave it out). It gives the proteins of the consolidated BGCs
+(§1; decision 41's scope) a **second, independent vote that a protein is a transporter**, so that a real transporter is not missed when
+TCDB has no hit for it ("prioritize transporters cards ... another consensus tool maybe. ConTP can give another vote to avoid miss real
+transporters", the user, 2026-10-29). It writes evidence, never a role or a level (§3.3); its feature type `transporter_contp` is in the
+policies' `never_informs_level` (policy version 1.29.0, vocabulary 1.19.0): it is one vote of P7's rule for the role `transport`, which
+can only *unlock* a role that a class of the class map or a characterized reference already casts (§6.2 P7).
+
+1. **The tool** (read from the repository and the files on 2026-10-29, `docs/remediation/tasks/T540-contp-transporter-vote.md`). ConTP 1.0.0
+   (Feng, He, ..., Gao, *Communications Biology* 2026, doi:10.1038/s42003-026-11044-8; repository `Wonka1999/ConTP`, tag `v1.0.0`, commit
+   `943033b4b312380402db0a0edf983d48483aa613`) embeds a protein with ESM-2 650M (`esm2_t33_650M_UR50D`, the mean of the last layer's residue
+   vectors, 1,280 numbers) and maps it with a small MLP (1280 -> 640 -> 640 -> 320, supervised contrastive loss) into a space where each
+   class has a prototype: the **substrate head** has 70 substrate classes (a multi-label rule: every class whose `softmax(-distance)` reaches
+   0.034, the top one if none does) and the **TC head** 1,064 TCDB prototypes (the nearest by `torch.cdist` of L2-normalised vectors; the
+   paper counts 1,352 TC families). It was trained on **transporters only** (TCDB plus UniRef90 homologues): **it has no "not a transporter"
+   output** and no cut-off of its own, so every protein gets a nearest prototype. A call is therefore a FunSuite rule (item 3), never
+   upstream's. It is not independent of TCDB (it was trained on TCDB's sequences): its value here is a different method (a sequence embedding,
+   not an alignment) for the proteins TCDB's alignment floors (T485) miss. The paper's own benchmark is among known transporters
+   (TC weighted F1 0.96 with a random split, about 0.22 to 0.25 below 0.90 identity), taxon-agnostic, with no fungal result.
+2. **The licence** is "ConTP Research and Non-Commercial License" (copyright 2026 Wenjia He, added 2026-08-09): research, teaching and internal
+   evaluation, **commercial use not permitted** without written authorisation, redistribution only for non-commercial research with the
+   licence. It is incompatible with vendoring into this AGPL package, so `funsuite setup --tools contp` downloads the pinned files from the
+   repository at the commit above and prints the notice (`contp.LICENCE_NOTICE`); `NOTICE` and `docs/third_party_licenses.md` record it, flagged
+   for decision 13's review (the KofamScan precedent, T492 / T500). A user who cannot accept it passes `--no-contp` to every run.
+3. **The call.** Per protein the TC head's nearest prototype and its distance (the Euclidean distance between the L2-normalised vectors) are
+   kept. A protein is **called** when the distance is at most `TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]` (**0.55**, the user's answer
+   of 2026-10-29; `funsuite-heuristic:contp-distance-cutoff`; **provisional** until T282 / T538 calibrate it on the gold set) and, for P7's
+   vote, the prototype is of TCDB class 1 to 5 (class 8, accessory factors, and class 9, incompletely characterized systems, cast no vote: the
+   rule T485 applies to TCDB's own rows). 0.55 is the 99th percentile of ConTP's own held-out transporters (500 sampled from the shipped test
+   split: 0.28 at the 95th, 0.39 at the 97.5th, 0.55 at the 99th; top-1 equals the labelled TC id on 479 of 498): a number from upstream's data,
+   not from any genome. On the Af293 cached tree (the probe in `docs/remediation/references/T540_contp_probe/`) 85.4 % of the 89 genes with
+   a TCDB call and a segment lie within it and 6.2 % of the 372 enzymes and factors (9.1 % of those with a segment: the membrane enzymes of the
+   BGCs, UbiA prenyltransferases, acyltransferases and terpene cyclases, enter above it); the false calls never become a role by themselves
+   (item 8). The substrate head is **not** a detector (AUROC 0.65 for the same question; it gives every protein a label by construction) and
+   votes nothing: its labels are kept on a call as evidence for a reader.
+4. **The rows.** A `transporter_contp` row (`ml_prediction`, `upstream:contp@1.0.0`, `score_kind` `distance`) for a protein called (hint **E4**:
+   the nearest TC prototype's TCID as `feature_id`, the family and description as the label; qualifiers `status` `called`, `tc_class`, `tc_family`,
+   `tc_family_name`, `distance`, `second_tcid`, `second_distance`, `substrates` with their probabilities, `cutoff`, `cutoff_rule`,
+   `call_method`, `model`, `length`) and for a protein it **could not assess** (hint **E5**, `status` `not_assessed`, `reason_code` `too_long`
+   over `TOOL_DEFAULTS["contp"]["max_residues"]` (2,000 residues: ESM-2 has rotary positions and runs past 1,022, but ConTP's training set has
+   65 of 47,420 sequences over 1,022, at most 1,049, and attention memory grows with the square of the length), `empty` or `unknown_residue`,
+   with the reason in words). A protein it scored whose distance is beyond the cut-off has **no row**: its distance is in the chunk's kept
+   answer and in the summary's histogram. A `not_assessed` row is **never read as "no vote"**: P7's reason says that ConTP did not assess the
+   protein and why.
+5. **Setup, environment, driver.** `funsuite setup --tools contp` (`bootstrap_contp`; `SetupStep("contp")`, after `bgc_mac_map` and `maspr`, which
+   already fetch ESM-2 650M's two files into torch's hub cache) installs, in `third_party/contp` (`FUNSUITE_CONTP_DIR`), ten files of the
+   pinned commit, each by size and sha256 (`LICENSE`, `model/ConTP.py`, the two Lightning checkpoints `ckpt/lightning_logs/{substrate,tc}/checkpoints/last.ckpt`
+   of 5,768,824 bytes each, the two `class_embeddings.pth` prototype files and their `select_cluster.npy`, the two mapping CSVs: 7.4 MB in
+   all) with `funsuite_contp_manifest.json` last, and the helper environment `funsuite-contp` (`workflow/envs/contp.yaml`: Python 3.12.15,
+   conda-forge PyTorch 2.5.1, numpy 2.1.3 and PyPI's fair-esm 2.0.0, the stack of `funsuite-deeploc2`: torch 2.6's `weights_only` default
+   breaks fair-esm's own load of the ESM-2 checkpoint; the osx-arm64 build has Apple's MPS backend), whose prefix is `FUNSUITE_CONTP_ENV`. Nothing
+   downloads at run time: the pre-flight (`check_tool_health("contp")`) checks the ten files, ESM-2's two files in the hub cache and the
+   environment's packages at their pinned versions. The driver (`contp_driver.py`, JSON in and out, run by path with `-I -B` in that
+   environment, one process per runner chunk) imports **upstream's own `model/ConTP.py`** from the pinned copy, loads the checkpoint's weights
+   through an allow-listed `pickle.Unpickler` (upstream's Lightning pickles hold only inert `omegaconf` containers; upstream loads them with
+   `weights_only=False`, which FunSuite does not), embeds as upstream's `ESMWrapper` does and calls upstream's `forward` and
+   `find_nearest_cluster`; it sets `TORCH_HOME`, refuses a missing file and has no network code.
+6. **The device** is the Apple GPU (MPS) or CUDA when the host has one, else the CPU (`device: auto`; the run record's `contp.device`,
+   `device_requested`, `torch` and `fair_esm` say what was used; the device is not in the cache key). The **vote is the same on the CPU and
+   the GPU**: on the 56 Af293 proteins nearest the cut-off (49 of them with a distance between 0.50 and 0.60, plus the 8 transporter genes of
+   item 8) the same real driver gave, against the GPU run of the whole sample, a maximum distance difference of **4.0e-6**, the same nearest
+   prototype for **56 of 56** and **0 flips** of the call at 0.55 (38 proteins first: 1.5e-6, 0 flips). CUDA was not available and is not
+   tested; torch's MPS and CPU kernels agree to the sixth digit on this model, so a flip would need a distance within 1e-5 of 0.55.
+7. **Cache and wiring.** The runner caches by sequence key and chunk (250 proteins a chunk). The cache key is the tool version, the pinned
+   files' sha256 (the two checkpoints, the two prototype tables, ESM-2's file), the commit, the driver's protocol version and the options
+   (`TOOL_DEFAULTS["contp"]`: `max_residues`, `batch_tokens`, `top_substrates`, `top_tc`); the **reading key** (`reading_parameters`:
+   `ROWS_VERSION`, the vocabulary version, the cut-off, the substrate threshold) is kept beside it, so changing `contp_max_distance` re-reads
+   every chunk's kept `contp_answer.json` (every protein's top TC prototypes and substrate probabilities) and runs **no model** (T333's
+   mechanism, `Contp.reread`). The three paths: CLI (`funsuite bgc-annotate`, default, `--no-contp`; the standalone `funsuite contp [--fasta F]
+   [--device D] -o DIR` writes `contp.tsv`, `contp.json` and `raw/`; `funsuite bootstrap-contp`), Snakemake (`contp` in `tools.bgc_annotate`,
+   `bgc_annotate.contp.enabled`, the `ContpAdapter` registered as `contp`, `timeouts.contp`, the `onstart` gate through
+   `required_tools_for_step`) and the web runner (`contp` JSON boolean, `metadata.parameters.bgc_annotate.contp` with `requested`, the version,
+   commit, the checkpoints' sha256 and the options; `launcher_tool_availability()["contp"]`). A web job sent with `contp: false` records `requested: false`
+   and runs without the annotator, which its report lists `not_requested`. **The launcher has no box for it yet** (a follow-up card, T541: the
+   server default is on and a job unticks nothing).
+8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
+   votes**: a TCDB call, a ConTP call (a `called` row of TCDB class 1 to 5) or a Pfam transporter family (data in `annotation_policies.yaml`,
+   `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
+   role flagged `tm_unchecked`; a protein a TM tool found soluble stays withheld. On the cached Af293 tree (1,066 genes, 53 BGCs; DeepTMHMM2 and
+   InterProScan from the earlier run, TCDB, MEROPS, localization and the other annotators from the cache), `funsuite bgc-annotate` with
+   `contp` on the 1,065 distinct proteins: **154 called, 25 not assessed (every one over 2,000 residues: 2,019 to 8,515), 886 beyond the
+   cut-off**; of the called, 124 in TCDB classes 1 to 5 and 30 in classes 8 and 9; **496.6 s on the Apple GPU** (5 chunks, 5 driver
+   processes, the whole step 568 s), peak resident memory **5.98 GB** (the process tree; the 2.6 GB ESM-2 weights plus the batches). The base
+   (`aad01094`, T522's rule) and the branch were compared gene by gene on every field: **`transport` 89 to 97 genes; exactly the eight genes
+   T522 withheld change, and only their `role`** (`unknown_conserved` to `transport`, class and level E3 unchanged, `transport_role_withheld` 8
+   to 0): `AFUA_3G15300` (ConTP 2.A.1.2 at 0.346), `AFUA_4G01480` (2.A.1.2, 0.431), `AFUA_5G10140` (2.A.1.3, 0.230), `AFUA_6G00440` (2.A.4.5,
+   0.211, the cation diffusion facilitator: the right family) and `AFUA_8G00140` (2.A.1.2, 0.307) by a ConTP call and the Pfam vote, and
+   `AFUA_3G02610`, `AFUA_4G00260` and `AFUA_7G00220` (ConTP 0.64, 0.71 and 0.58, beyond the cut-off) by the Pfam vote alone. No other gene's role,
+   class, level, integrity, flag or conflict changed, and no gene lost `transport`. The Pfam vote alone gives all eight; the ConTP vote alone gives
+   five; the three together are the "second opinion" the user asked for. A tree reconciled with `--no-contp` (no ConTP row, no driver process) gives the same eight changes through
+   the Pfam vote alone and no other; a gene with neither a Pfam family nor a TCDB call would carry the flag with "contp did not run" as the
+   missing vote's reason.
+9. **What the vote does and does not say.** A ConTP call is similarity to a characterized transporter family in a learned space, never an
+   identification: its substrate labels are the head's on its training distribution (taxon-agnostic, no fungal benchmark), the distance is not
+   a probability, and the cut-off is a heuristic whose false calls on soluble TCDB-adjacent proteins (an eIF4A helicase at 0.25) are
+   harmless only because the vote cannot create a role and a segment is still required where a TM source assessed the protein. Not done: the
+   launcher box (T541), CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
 
 ## Status level (T452)
 
