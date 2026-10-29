@@ -17,6 +17,12 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
   T493, written once by ``resources/kegg/build_ko_specificity.py``; ``curation_status: proposed``). With the policies'
   ``ko_evidence`` rule and KofamScan's rows it decides which eggNOG-mapper KEGG orthologs are used (:mod:`.ko_evidence`).
 
+**Donor independence (T437, board decision 56, audit C03).** A ``ref_hit`` to a protein of the same strain or the same species as the genome
+(relations R0-R2 of :mod:`funsuite_bgc_np.taxon_relation`; the row's ``non_independent`` qualifier) counts as before, flagged; reconciliation
+then reads the gene's rows a second time without those hits and records the level that gives (``GeneAnnotation.level_independent``,
+``BgcAnnotationSummary.level_counts_independent``, ``metadata.reconciliation.donor_independence``), so both numbers are shown. It reads no taxonomy:
+the relation is on the rows.
+
 The EC numbers of a gene (``GeneAnnotation.ec``) are decided by P17, the EC consensus of :mod:`.ec_consensus` (card T474): an EC is
 reported when at least two independent method families (orthology, characterised reference, learned predictor, specialised family
 classifier) support it, and every other EC stays a vote (``ec_votes``). It reads the rows, the classes and the integrity labels
@@ -41,7 +47,10 @@ How one gene is decided (§6.1):
 3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
    class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
-   class-consistent, reaches P1's P450 identity on a P450 and the integrity is competent or not_applicable; a specialized
+   class-consistent, reaches P1's P450 identity on a P450 and no catalytic domain of the gene is degraded (T438: an integrity that
+   is not_assessed or not recorded does not block it and the gene carries ``e1_without_integrity_check``; a truncated_model
+   domain blocks it only when the truncation covers an essential site); its reaction class is cut to the EC fields decision
+   56's table gives for its identity (``ec_depth_by_relation``); a specialized
    family (``cyp_clade``, a MEROPS S08/S09/S10 family that is no non-peptidase homologue, an ABC TC subfamily) is E2 only with its
    domain and the gene competent.
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
@@ -82,6 +91,7 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import Nomenclature
+from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
@@ -94,6 +104,8 @@ from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
+#: The annotator whose ``ref_hit`` rows carry the taxon relation and the ``non_independent`` flag (T437).
+REFERENCE_ANNOTATOR = "reference_homology"
 #: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
 POLICIES_FILE = "annotation_policies.yaml"
 GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
@@ -528,6 +540,20 @@ def parse_resources(
     _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
     for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
+    # P16 (T438): E1 is blocked by these integrity labels only (and by a truncated one whose essential sites the alignment does not reach).
+    p16 = policies["policies"]["P16"]
+    severity = list((policies.get("integrity") or {}).get("severity") or ())
+    _require(
+        bool(p16.get("e1_blocking_integrity")) and set(p16["e1_blocking_integrity"]) <= set(severity) - {"competent"},
+        "P16 e1_blocking_integrity lists integrity labels that are not competent (T438)",
+    )
+    truncated = p16.get("e1_truncated_blocks_when")
+    _require(
+        isinstance(truncated, Mapping) and truncated.get("status") in severity and bool(truncated.get("qualifiers")),
+        "P16 e1_truncated_blocks_when names an integrity label and the qualifiers of the sites that make it block (T438)",
+    )
+    for key in ("e1_unchecked_flag", "e1_truncated_flag"):
+        _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary (T438)")
     p7 = policies["policies"]["P7"]
     _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
     caps = p7.get("family_caps")
@@ -1131,6 +1157,8 @@ class ProteinCall:
     #: shows an activity (their experimental evidence is of a phenotype, a pathway, a localisation, a knock-out ...). ``None``: the
     #: function transfers from at least one E1 reference, or the gene is not E1.
     function_withheld: str | None = None
+    #: T438 (P16): whether a residue check read the gene of an E1 call (None: the gene is not E1, or its class is no enzyme family).
+    integrity_checked: bool | None = None
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1225,6 +1253,47 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     return min(by_pfam.values(), key=severity.index), by_pfam, used
 
 
+@dataclass(frozen=True)
+class E1IntegrityGate:
+    """What the gene's catalytic integrity says about an E1 call (P16, card T438): why it blocks E1 (``blocked``), whether a residue check
+    read the gene (``checked``: ``None`` for a class that is no enzyme family) and the truncated domains it only warns about."""
+
+    blocked: str | None
+    checked: bool | None
+    warned: tuple[Row, ...] = ()
+
+
+def _e1_integrity_gate(integrity: str | None, by_pfam: Mapping[str, str], integrity_rows: Sequence[Row], res: Resources) -> E1IntegrityGate:
+    """P16 since T438 (board decision 56, Q2 D-A1 and D-A2): transfer reliability and catalytic integrity are two axes. E1 is blocked only by
+    a ``degraded`` domain (an essential residue is lost) and by a ``truncated_model`` domain whose truncation covers the catalytic position
+    (an essential site is not reached by the alignment or is lost); a truncated domain that still reaches every essential site warns. An
+    integrity that is ``not_assessed``, ``not_applicable`` or not recorded (``catalytic_integrity`` did not run) does not block it."""
+    p16 = res.policy("P16")
+    blocking = tuple(p16["e1_blocking_integrity"])
+    rule = p16["e1_truncated_blocks_when"]
+    sites_by_row = {
+        row.evidence_id: sorted({str(site) for key in rule["qualifiers"] for site in (row.qualifiers.get(key) or ())}) for row in integrity_rows
+    }
+    degraded = sorted({pfam for pfam, status in by_pfam.items() if status in blocking})
+    truncated = [row for row in integrity_rows if row.feature_id.split(":", 1)[1] == rule["status"]]
+    covering = [row for row in truncated if sites_by_row[row.evidence_id]]
+    warned = tuple(row for row in truncated if not sites_by_row[row.evidence_id])
+    reasons = []
+    if degraded:
+        reasons.append(f"integrity {', '.join(blocking)} ({_and(degraded)}: an essential residue is lost) (P16)")
+    if covering:
+        sites = _and(sorted({site for row in covering for site in sites_by_row[row.evidence_id]}))
+        reasons.append(
+            f"integrity {rule['status']} ({_and(sorted({row.feature_id.split(':', 1)[0] for row in covering}))}: the truncation covers the catalytic position, "
+            f"essential site(s) {sites} not reached or lost) (P16)"
+        )
+    if integrity == "not_applicable":
+        checked = None
+    else:
+        checked = any(status in ("competent", rule["status"], *blocking) for status in by_pfam.values())
+    return E1IntegrityGate("; ".join(reasons) or None, checked, warned)
+
+
 def _ecs(row: Row) -> list[str]:
     return [str(value) for value in row.qualifiers.get("ec") or () if value]
 
@@ -1272,17 +1341,32 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _reaction_class(row: Row, res: Resources) -> str | None:
-    """The reaction class of a confirmed E1 reference (P1): its EC numbers (Swiss-Prot), its tailoring reaction (MITE)."""
+def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """The reaction class of a confirmed E1 reference (P1) and the note on its EC depth: its EC numbers (Swiss-Prot), each cut to the fields
+    decision 56's table gives for the hit's taxon relation and identity (T438, the table and the function P17's REF family reads), its
+    tailoring reaction (MITE)."""
     rule = (res.policy("P1").get("reaction_class") or {}).get(str(row.qualifiers.get("database") or ""))
     if not rule:
-        return None
+        return None, None
     values = row.qualifiers.get(rule["qualifier"]) or []
     if rule.get("reaction_key"):
         kinds = sorted({str(k) for reaction in values if isinstance(reaction, Mapping) for k in reaction.get(rule["reaction_key"]) or ()})
-        return ", ".join(kinds) or None
+        return ", ".join(kinds) or None, None
     ecs = sorted(str(value) for value in values if value)
-    return f"{rule.get('prefix', '')}{', '.join(ecs)}" if ecs else None
+    if not ecs:
+        return None, None
+    assert res.ec_rule is not None
+    digits, basis = ec_con.reference_ec_depth(row, res.ec_rule, thresholds)
+    cut = sorted({ec_con.cut_ec(ec, digits) for ec in ecs})
+    shown = [ec for ec in cut if ec]
+    note = None
+    if cut != ecs:
+        name = _row_name(row)
+        note = (
+            f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by decision 56's {basis}: "
+            f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1, card T438)."
+        )
+    return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), note
 
 
 def _transfers(row: Row, res: Resources) -> bool:
@@ -1596,8 +1680,10 @@ def call_protein(
     if fused is not None:
         flags[fused.flag] = fused
 
-    # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, integrity allowing it.
+    # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, and no destroyed catalytic site (T438: an
+    # integrity nothing assessed does not block it).
     p1 = res.policy("P1")
+    e1_gate = _e1_integrity_gate(integrity, by_pfam, integrity_rows, res)
     is_p450 = any(match.klass.id == p1["p450_class"] for match in matches)
     e1_rows: list[Row] = []
     not_e1: dict[str, list[str]] = {}
@@ -1615,8 +1701,8 @@ def call_protein(
         if not consistent:
             reasons.append(why or "class-inconsistent")
             conflicts.append(_conflict("P1", [row, *(chosen.rows if chosen else [])], f"{why}: it counts as family evidence, not E1"))
-        if integrity not in tuple(res.policy("P16")["e1_integrity"]):
-            reasons.append(f"integrity {integrity or 'not recorded (catalytic_integrity did not run)'} (P16)")
+        if e1_gate.blocked:
+            reasons.append(e1_gate.blocked)
         if reasons:
             not_e1.setdefault("; ".join(reasons), []).append(_row_name(row))
         else:
@@ -1874,8 +1960,31 @@ def call_protein(
     e1_reference = None
     if level == "E1" and e1_rows:
         e1_reference = max(function_rows or e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
-        reaction_class = _reaction_class(e1_reference, res) if function_rows else None
+        if function_rows:
+            reaction_class, cut_note = _reaction_class(e1_reference, res, values)
+            if cut_note:
+                notes.append(cut_note)
         evidence.add(e1_reference.evidence_id)
+        # T438 (decision 56): an E1 no residue rule read says so, and one whose truncated domain still reaches its essential sites warns.
+        p16 = res.policy("P16")
+        if e1_gate.checked is False:
+            flags[p16["e1_unchecked_flag"]] = _flag(
+                p16["e1_unchecked_flag"],
+                e1_rows,
+                (
+                    f"no catalytic-integrity residue check read the gene (integrity {integrity or 'not recorded'}: "
+                    + ("no residue rule covers its domains" if INTEGRITY_ANNOTATOR in tools_done else "catalytic_integrity did not run")
+                    + "), so E1 rests on the characterized reference alone (P16)"
+                ),
+            )
+        if e1_gate.warned:
+            flags[p16["e1_truncated_flag"]] = _flag(
+                p16["e1_truncated_flag"],
+                [*e1_rows, *e1_gate.warned],
+                "a catalytic domain is truncated ("
+                + _and(sorted({f"{row.feature_id.split(':', 1)[0]}, alignment {row.qualifiers.get('coverage') or 0:.0%} of the model's extent" for row in e1_gate.warned}))
+                + ") but the alignment reaches every essential site, so E1 stays (P16)",
+            )
     # P17 (card T474): the EC consensus, on the classes and integrity decided above.
     assert res.ec_rule is not None
     ec_decision = ec_con.decide(
@@ -1975,6 +2084,7 @@ def call_protein(
         rows=rows,
         e1_rows=e1_rows,
         function_withheld=function_withheld if level == "E1" else None,
+        integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
     )
 
 
@@ -2700,6 +2810,36 @@ def _summary_text(
     return " ".join(words)
 
 
+def _non_independent_donor(row: Row) -> bool:
+    """A reference hit to a protein of the same strain or the same species as the genome (T437: the row's ``non_independent`` qualifier)."""
+    return row.feature_type == "ref_hit" and row.qualifiers.get("non_independent") is True
+
+
+def donor_independent_call(
+    rows: Sequence[Row],
+    call: ProteinCall,
+    res: Resources,
+    values: Mapping[str, Any],
+    tools_done: frozenset[str],
+    tool_runs_done: frozenset[tuple[str, str]],
+    nomenclature: Nomenclature | None = None,
+) -> ProteinCall | None:
+    """What reconciliation decides from the protein's rows without the hits to same-strain and same-species donors (T437), for
+    ``GeneAnnotation.level_independent``. ``call`` itself when the gene rests on no such hit; ``None`` (not assessed) when the reference
+    search did not run, or when a hit that can inform a level (its hint is not E4) has a relation that was not assessed (the genome
+    records no taxon, the reference's taxon does not resolve, or the row was written before T437): such a hit may be a same-species
+    donor, so the gene is not called independent."""
+    if REFERENCE_ANNOTATOR not in tools_done:
+        return None
+    refs = [row for row in rows if row.feature_type == "ref_hit"]
+    if any(row.level_hint != "E4" and row.qualifiers.get("taxon_relation") not in taxrel.RELATIONS for row in refs):
+        return None
+    donors = {row.evidence_id for row in refs if _non_independent_donor(row)}
+    if not donors:
+        return call
+    return call_protein([row for row in rows if row.evidence_id not in donors], res, values, tools_done, tool_runs_done, nomenclature)
+
+
 def reconcile(
     genes: Sequence[GeneInput],
     bgcs: Sequence[BgcContext],
@@ -2731,9 +2871,11 @@ def reconcile(
     tools_run = sorted(tools_done)
 
     calls: dict[str, ProteinCall] = {}
+    independent_calls: dict[str, ProteinCall | None] = {}
     for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
         rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
         calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature)
+        independent_calls[key] = donor_independent_call(rows, calls[key], res, values, tools_done, tool_runs_done, nomenclature)  # T437
 
     by_tag = {gene.locus_tag: gene for gene in genes}
     bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
@@ -2743,6 +2885,12 @@ def reconcile(
         if gene is None or gene.seq_key is None or not tools_done:
             return None
         return calls[gene.seq_key]
+
+    def independent_level_of(tag: str) -> str | None:
+        """The gene's level without the same-strain and same-species donors (T437), or ``None``: not assessed."""
+        gene = by_tag.get(tag)
+        found = independent_calls.get(gene.seq_key) if gene is not None and gene.seq_key is not None and tools_done else None
+        return found.level if found is not None else None
 
     # P4, P9, P13: the BGC-level policies, on the roles decided above.
     p4 = res.policy("P4")
@@ -2755,6 +2903,7 @@ def reconcile(
     gene_summaries: list[GeneAnnotation] = []
     role_of: dict[str, str] = {}
     level_of: dict[str, str] = {}
+    level_independent_of: dict[str, str | None] = {}
     integrity_of: dict[str, str | None] = {}
     class_of: dict[str, str | None] = {}
     decisions: dict[str, naming.ProductDecision] = {}
@@ -2789,6 +2938,7 @@ def reconcile(
             )
             gene_summaries.append(summary)
             role_of[gene.locus_tag], level_of[gene.locus_tag] = "unknown", "E5"
+            level_independent_of[gene.locus_tag] = None
             integrity_of[gene.locus_tag], class_of[gene.locus_tag] = None, None
             continue
         flags = dict(call.flags)
@@ -2889,10 +3039,12 @@ def reconcile(
             subclass=call.subclass if call.klass else None,
             reaction_class=call.reaction_class,
             function_withheld=call.function_withheld,
+            integrity_checked=call.integrity_checked,
             ec=call.ec,
             ec_votes=call.ec_votes,
             ec_rule_version=res.ec_rule.rule_version if res.ec_rule is not None else None,
             level=call.level,
+            level_independent=independent_level_of(gene.locus_tag),
             integrity=call.integrity,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
             tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
@@ -2913,6 +3065,7 @@ def reconcile(
         )
         gene_summaries.append(summary)
         role_of[gene.locus_tag], level_of[gene.locus_tag] = role, call.level
+        level_independent_of[gene.locus_tag] = independent_level_of(gene.locus_tag)
         integrity_of[gene.locus_tag] = call.integrity
         class_of[gene.locus_tag] = call.klass.id if call.klass else None
 
@@ -2923,6 +3076,7 @@ def reconcile(
         tags = list(dict.fromkeys(bgc.locus_tags))
         roles = [role_of[tag] for tag in tags]
         levels = [level_of[tag] for tag in tags]
+        independent_levels = [level_independent_of[tag] for tag in tags]
         tailoring: dict[str, int] = {}
         for tag in tags:
             if role_of[tag] == "tailoring" and class_of[tag]:
@@ -2957,6 +3111,11 @@ def reconcile(
                 locus_tags=tags,
                 role_counts={role: roles.count(role) for role in vocab.roles},
                 level_counts={level: levels.count(level) for level in vocab.levels},
+                level_counts_independent=(
+                    {level: independent_levels.count(level) for level in vocab.levels}
+                    if tags and None not in independent_levels
+                    else None
+                ),
                 tailoring_profile=dict(sorted(tailoring.items())),
                 tf_families=sorted(tf_families),
                 tc_families=sorted(tc_families),
@@ -3254,7 +3413,10 @@ def _ec_summary(
         "block_on_degraded": bool(values[rule.block_on_degraded_key]),
         "ml_min_probability": float(values["ec_ml_min_probability"]),
         "ref_min_coverage": float(values[rule.ref_min_coverage_key]),
-        "taxon_relation": f"{ec_con.RELATION_NOT_ASSESSED} (T437 is not built): the {values[rule.default_relation_key]} row of the depth table applies",
+        "taxon_relation": (
+            f"{ec_con.RELATION_NOT_ASSESSED} (the genome's taxon is not recorded, the reference's does not resolve, or the row predates T437) takes the "
+            f"{values[rule.default_relation_key]} row of the depth table; every other hit takes the row of its taxon relation (T437)"
+        ),
         "depth_by_relation": {relation: [list(row) for row in rows] for relation, rows in values[rule.depth_table_key].items()},
         "families": families,
         "genes_with_votes": genes_with_votes,
@@ -3330,6 +3492,44 @@ def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions:
     }
 
 
+def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset[str]) -> dict[str, Any]:
+    """``metadata.reconciliation.donor_independence`` (T437, decision 56: count them, show both): the genes' levels with every reference hit
+    counted and without the hits to same-strain and same-species donors. Only genes whose relations were all assessed (``level_independent`` set)
+    are compared; the others are counted apart, and the block says plainly when none could be."""
+    levels = vocabulary().levels
+    assessed = [gene for gene in genes if gene.level_independent is not None]
+    out: dict[str, Any] = {
+        "rule": (
+            "A reference hit to a protein of the same strain or the same species as the genome is flagged non_independent (R0, R1, R2 of the taxon relation): "
+            "it counts, as decision 56 says, and the gene's rows are read a second time without those hits to give level_independent."
+        ),
+        "assessed": bool(assessed),
+        "genes_assessed": len(assessed),
+        "genes_not_assessed": len(genes) - len(assessed),
+    }
+    if REFERENCE_ANNOTATOR not in tools_done:
+        out["reason"] = f"the {REFERENCE_ANNOTATOR} annotator did not run in this step run: no reference hit, no donor."
+    elif not assessed:
+        out["reason"] = (
+            "no gene could be assessed: the genome records no NCBI taxid or organism, or the references' taxa do not resolve, or the rows were "
+            "written before the taxon relation (T437). Re-run reference_homology on a genome with a recorded taxon."
+        )
+    else:
+        out["reason"] = None
+    lowered = sorted(gene.locus_tag for gene in assessed if levels.index(gene.level_independent) > levels.index(gene.level))  # type: ignore[arg-type]
+    out["by_level"] = {level: sum(1 for gene in assessed if gene.level == level) for level in levels}
+    out["by_level_independent"] = {level: sum(1 for gene in assessed if gene.level_independent == level) for level in levels}
+    out["genes_with_lower_level_without_donors"] = len(lowered)
+    out["lower_level_locus_tags"] = lowered
+    out["e1"] = {
+        "all_genes": sum(1 for gene in genes if gene.level == "E1"),
+        "assessed_genes": sum(1 for gene in assessed if gene.level == "E1"),
+        "not_assessed_genes": sum(1 for gene in genes if gene.level == "E1" and gene.level_independent is None),
+        "without_same_strain_or_species_donors": sum(1 for gene in assessed if gene.level_independent == "E1"),
+    }
+    return out
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
@@ -3384,6 +3584,7 @@ def _run_summary(
         "conflicts": dict(sorted(conflicts.items(), key=lambda item: int(item[0][1:]))),
         "with_reaction_class": sum(1 for gene in genes if gene.reaction_class),
         "with_function_withheld": sum(1 for gene in genes if gene.function_withheld),
+        "donor_independence": _independence_summary(genes, tools_done),
         "p4": {
             "kos": len(res.kos),
             "maps": len(ko_maps),
@@ -3435,6 +3636,13 @@ def reconciliation_line(report: Any) -> str:
         line += "; flags " + ", ".join(f"{flag} {count}" for flag, count in flags.items())
     if conflicts:
         line += "; conflicts " + ", ".join(f"{policy} {count}" for policy, count in conflicts.items())
+    donors = summary.get("donor_independence") or {}
+    if donors.get("assessed"):
+        e1 = donors["e1"]
+        line += (
+            f"; E1 {e1['assessed_genes']} of {e1['all_genes']} gene(s) assessed, {e1['without_same_strain_or_species_donors']} "
+            f"without same-strain or same-species donors (decision 56: both are shown)"
+        )
     ko_evidence = summary.get("ko_evidence") or {}
     if ko_evidence.get("ko_rows_withheld"):
         line += f"; KO evidence: {ko_evidence['ko_rows_withheld']} unsupported pathway-specific eggNOG KO row(s) withheld from the level"

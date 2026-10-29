@@ -36,7 +36,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from Bio import SeqIO
-from Bio.SeqFeature import AfterPosition, BeforePosition
+from Bio.Data import CodonTable
+from Bio.SeqFeature import AfterPosition, BeforePosition, SeqFeature
+from Bio.SeqRecord import SeqRecord
 
 from .consolidation.genome_io import derive_cds_translation, feature_is_pseudo
 
@@ -170,6 +172,118 @@ class LocusRecord:
     record_id: str
     proteins: tuple[LocusProtein, ...]
     left_out: dict[str, int]
+    #: CDS whose locus tag another CDS of the record already had, given ``<tag>_rename<N>`` (:func:`locus_genbank`).
+    renamed: int = 0
+
+
+def _read_locus(text: str, accession: str, length: int | None) -> Any:
+    """The one record of ``text``, checked to be ``accession`` (and ``length`` bases long when ``length`` is given)."""
+    record = SeqIO.read(io.StringIO(text), "genbank")
+    asked = accession if "." in accession else None
+    if (asked is not None and record.id != asked) or record.id.split(".")[0] != accession.split(".")[0]:
+        raise NuccoreError(f"NCBI returned {record.id}, not {accession}")
+    if length is not None and len(record.seq) != length:
+        raise NuccoreError(f"{accession}: the locus holds {len(record.seq)} bases, not the {length} the entry's coordinates span")
+    return record
+
+
+def _alternative_start_only(feature: Any, parent: Any, recorded: str, derived: str) -> bool:
+    """The recorded ``/translation`` and the derived one differ only in the first residue, which the record writes ``M`` because
+    the CDS starts with one of its genetic code's alternative start codons (``TTG``, ``CTG``, ``ATT`` ... read as ``M`` by the
+    convention GenBank and the MIBiG protein FASTA follow), where a plain translation reads ``L``, ``I``, ``V``."""
+    if not (recorded and derived and recorded[0] == "M" and recorded[1:] == derived[1:]):
+        return False
+    try:
+        codon_start = int(feature.qualifiers.get("codon_start", ["1"])[0])
+        codon = str(feature.extract(parent)[codon_start - 1 : codon_start + 2]).upper()
+        table = str(feature.qualifiers.get("transl_table", ["1"])[0])
+        genetic_code = CodonTable.unambiguous_dna_by_id[int(table)] if table.isdigit() else CodonTable.unambiguous_dna_by_name[table]
+    except (KeyError, ValueError, TypeError):
+        return False
+    return codon in genetic_code.start_codons
+
+
+def _cut_by_window(location: Any, length: int) -> bool:
+    """A fuzzy end of ``location`` lies on the edge of the fetched window: NCBI marks a feature that ``seq_start`` / ``seq_stop``
+    cut that way (``<1`` or ``>length``), and the record's own partial features there cannot be told from it."""
+    return any(
+        (isinstance(part.start, BeforePosition) and int(part.start) == 0) or (isinstance(part.end, AfterPosition) and int(part.end) == length)
+        for part in location.parts
+    )
+
+
+def _locus_cds(record: Any, left_out: dict[str, int], knownclusterblast: bool = False, windowed: bool = False) -> list[tuple[Any, LocusProtein]]:
+    """The CDS features of ``record`` that give a protein, each with it, in the record's order; the others are counted in
+    ``left_out`` by the reason.
+
+    The reference proteins of ``refhits`` (T491, the default) are strict: a CDS wholly inside the locus, translated from the
+    nucleotides and equal to the record's own ``/translation``. ``knownclusterblast`` (T536) follows what MIBiG 4.0's GenBank files
+    (antiSMASH-annotated regions of NCBI records, the files antiSMASH's released ``kcb_4.0`` was built from) hold, measured on 60
+    entries that have both: a CDS cut by the locus boundary or fuzzy in the record itself (``<`` / ``>``) and a pseudo CDS are
+    kept with the record's own ``/translation`` (a partial CDS cannot be translated from the nucleotides in hand), except, in a
+    fetched window (``windowed``), a feature with a fuzzy end on the window's edge, which the window may have cut (a gene mostly
+    outside the locus); a translation that differs from the derived one only by an ``M`` for an alternative start codon is the
+    record's, and a CDS with no ``/translation`` takes the derived one (antiSMASH translates such a CDS itself)."""
+
+    def skip(reason: str) -> None:
+        left_out[reason] = left_out.get(reason, 0) + 1
+
+    found: list[tuple[Any, LocusProtein]] = []
+    for feature in record.features:
+        if feature.type != "CDS":
+            continue
+        cut = _is_cut(feature.location)
+        pseudo = feature_is_pseudo(feature)
+        recorded_text = _first(feature, "translation")
+        recorded = "".join(recorded_text.split()).upper() if recorded_text else None
+        if not knownclusterblast:
+            if cut:
+                skip("CDS cut by the locus boundary")
+                continue
+            if pseudo:
+                skip("pseudo CDS")
+                continue
+        if knownclusterblast and cut:
+            if windowed and _cut_by_window(feature.location, len(record.seq)):
+                skip("CDS cut by the locus boundary")
+                continue
+            if not recorded:
+                skip("partial CDS with no /translation")
+                continue
+            protein: str | None = recorded
+        else:
+            protein, why = derive_cds_translation(feature, record.seq)
+            if protein is None and not (knownclusterblast and recorded):
+                skip(f"no translation ({why})")
+                continue
+            if recorded is not None and recorded != protein:
+                if knownclusterblast and (protein is None or _alternative_start_only(feature, record.seq, recorded, protein)):
+                    protein = recorded
+                else:
+                    skip("translation differs from the record's /translation")
+                    continue
+        assert protein is not None
+        protein_id, locus_tag, gene = _first(feature, "protein_id"), _first(feature, "locus_tag"), _first(feature, "gene")
+        gene_id = locus_tag or gene or protein_id
+        if gene_id is None:
+            skip("CDS with no locus_tag, gene or protein_id")
+            continue
+        found.append(
+            (
+                feature,
+                LocusProtein(
+                    protein_id=protein_id,
+                    gene_id=gene_id,
+                    gene_name=gene,
+                    product=_first(feature, "product"),
+                    sequence=protein,
+                    start=int(feature.location.start) + 1,
+                    end=int(feature.location.end),
+                    strand=int(feature.location.strand or 0),
+                ),
+            )
+        )
+    return found
 
 
 def locus_proteins(text: str, accession: str, length: int | None = None) -> LocusRecord:
@@ -179,50 +293,40 @@ def locus_proteins(text: str, accession: str, length: int | None = None) -> Locu
     (MIBiG 5.0rc1 names some that way), for which NCBI serves the latest version and the record's own version is returned.
     ``length`` is the number of bases a locus fetched with ``seq_start`` / ``seq_stop`` must hold (``None``: the whole record,
     whatever its length). A record that is not that one, or has no sequence, is a :class:`NuccoreError`: nothing is guessed."""
-    record = SeqIO.read(io.StringIO(text), "genbank")
-    asked = accession if "." in accession else None
-    if (asked is not None and record.id != asked) or record.id.split(".")[0] != accession.split(".")[0]:
-        raise NuccoreError(f"NCBI returned {record.id}, not {accession}")
-    if length is not None and len(record.seq) != length:
-        raise NuccoreError(f"{accession}: the locus holds {len(record.seq)} bases, not the {length} the entry's coordinates span")
+    record = _read_locus(text, accession, length)
     left_out: dict[str, int] = {}
+    found = _locus_cds(record, left_out)
+    return LocusRecord(record.id, tuple(protein for _, protein in found), left_out)
 
-    def skip(reason: str) -> None:
-        left_out[reason] = left_out.get(reason, 0) + 1
 
-    found: list[LocusProtein] = []
-    for feature in record.features:
-        if feature.type != "CDS":
-            continue
-        if _is_cut(feature.location):
-            skip("CDS cut by the locus boundary")
-            continue
-        if feature_is_pseudo(feature):
-            skip("pseudo CDS")
-            continue
-        protein, why = derive_cds_translation(feature, record.seq)
-        if protein is None:
-            skip(f"no translation ({why})")
-            continue
-        recorded = _first(feature, "translation")
-        if recorded is not None and "".join(recorded.split()).upper() != protein:
-            skip("translation differs from the record's /translation")
-            continue
-        protein_id, locus_tag, gene = _first(feature, "protein_id"), _first(feature, "locus_tag"), _first(feature, "gene")
-        gene_id = locus_tag or gene or protein_id
-        if gene_id is None:
-            skip("CDS with no locus_tag, gene or protein_id")
-            continue
-        found.append(
-            LocusProtein(
-                protein_id=protein_id,
-                gene_id=gene_id,
-                gene_name=gene,
-                product=_first(feature, "product"),
-                sequence=protein,
-                start=int(feature.location.start) + 1,
-                end=int(feature.location.end),
-                strand=int(feature.location.strand or 0),
-            )
-        )
-    return LocusRecord(record.id, tuple(found), left_out)
+def locus_genbank(text: str, accession: str, length: int | None, name: str) -> tuple[str, LocusRecord]:
+    """The GenBank text of a locus as the KnownClusterBlast builder reads it (T536), and what :func:`locus_proteins` gives.
+
+    Data preparation, not an algorithm of the builder: the record is renamed ``name`` (the MIBiG entry, as the builder's
+    ``<entry>.gbk`` is) and keeps, in the order of their position, only the CDS features :func:`locus_proteins` keeps (wholly
+    inside the locus, translated and checked against the record's own ``/translation``), each with the qualifiers the builder
+    reads (``gene``, ``locus_tag``, ``protein_id``, ``product``, ``translation``) and its location as NCBI gave it."""
+    record = _read_locus(text, accession, length)
+    left_out: dict[str, int] = {}
+    found = sorted(_locus_cds(record, left_out, knownclusterblast=True, windowed=length is not None), key=lambda pair: (pair[1].start, pair[1].end))
+    cut = SeqRecord(record.seq, id=name, name=name, description=f"{name}: {record.id} {record.description}".strip())
+    cut.annotations["molecule_type"] = "DNA"
+    seen: dict[str, int] = {}
+    renamed = 0
+    for feature, protein in found:
+        qualifiers = {key: [str(feature.qualifiers[key][0])] for key in ("gene", "locus_tag", "protein_id", "product") if feature.qualifiers.get(key)}
+        qualifiers["translation"] = [protein.sequence]
+        # antiSMASH's own loader of the reference proteins (clusterblast/core.py load_reference_proteins) needs one locus tag per
+        # protein of a cluster, and MIBiG's files give the later CDS of a repeated tag ``<tag>_rename<N>`` (alternative isoforms of
+        # one gene: records of Fusarium, Arabidopsis, Talaromyces ...), the first keeping the tag
+        tag = qualifiers.get("locus_tag", qualifiers.get("protein_id", qualifiers.get("gene", [""])))[0]
+        if tag in seen:
+            seen[tag] += 1
+            qualifiers["locus_tag"] = [f"{qualifiers.get('locus_tag', [tag])[0]}_rename{seen[tag] - 1}"]
+            renamed += 1
+        else:
+            seen[tag] = 1
+        cut.features.append(SeqFeature(feature.location, type="CDS", qualifiers=qualifiers))
+    handle = io.StringIO()
+    SeqIO.write(cut, handle, "genbank")
+    return handle.getvalue(), LocusRecord(record.id, tuple(protein for _, protein in found), left_out, renamed)

@@ -201,7 +201,7 @@ def manifest_problems(manifest: dict[str, Any], root: Path) -> list[str]:
 def check_taxdump_health() -> dict[str, Any]:
     """The pre-flight of the taxonomy: a manifest written by this builder from the pinned archive, an index file of the size it
     records, whose own ``meta`` table names that archive and holds the counts the manifest records. Nothing runs and nothing is
-    downloaded. No step requires the taxonomy before T437: ``required_tools_for_step`` does not list it."""
+    downloaded. BGC Annotate's ``reference_homology`` requires it since T437 (``required_tools_for_step`` lists it for that annotator)."""
     status: dict[str, Any] = {"name": TOOL, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
     root = taxdump_root()
     manifest_file = root / MANIFEST_FILE

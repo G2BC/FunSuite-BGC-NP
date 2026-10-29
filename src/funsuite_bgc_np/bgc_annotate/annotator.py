@@ -197,7 +197,8 @@ class AnnotatorContext:
     <step_dir>/interproscan}``), which a reader reads (``reads_runs``); ``chunk_dirs``, given to :meth:`Annotator.finish`
     only, the raw directories of the annotator's chunks that hold the scope's proteins, in a fixed order (T316);
     ``rows`` the rows of the annotators named in ``Annotator.reads_rows`` that finished earlier in this step run, by
-    annotator and sequence key (:data:`ROW_FIELDS` only; ``[]`` for a protein searched with no row; T278)."""
+    annotator and sequence key (:data:`ROW_FIELDS` only; ``[]`` for a protein searched with no row; T278); ``sample_taxon`` the genome's
+    taxon as the report records it (T437)."""
 
     sample_id: str
     sample_dir: Path
@@ -211,6 +212,9 @@ class AnnotatorContext:
     runs: Mapping[str, Path] = field(default_factory=dict)
     chunk_dirs: tuple[Path, ...] = ()
     rows: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] = field(default_factory=dict)
+    #: The genome's taxon as the consolidated report records it (``tax_id``, ``organism``, ``strain``; T437): what ``reference_homology``
+    #: resolves to give each reference hit its taxon relation. Empty: nothing is recorded (an annotator that does not read it ignores it).
+    sample_taxon: Mapping[str, Any] = field(default_factory=dict)
 
 
 class Annotator(ABC):

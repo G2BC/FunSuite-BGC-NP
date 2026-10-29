@@ -179,6 +179,8 @@ AnnotationFlagName = Literal[
     "possible_fused_gene_model",
     "tm_topology_not_assessed",
     "transport_role_withheld",
+    "e1_without_integrity_check",
+    "e1_truncated_integrity",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
 #: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no
@@ -622,7 +624,19 @@ class GeneAnnotation(BaseModel):
     #: for a report written before T474.
     ec_rule_version: str | None = None
     level: EvidenceLevel
+    #: T437 (policies 1.27.0, board decision 56, audit C03: "E1: 72 (29 with non-self donors)"): the level this gene would have if every
+    #: reference hit from a donor of the same strain or the same species (``ref_hit`` rows flagged ``non_independent``: relations R0, R1, R2
+    #: of the pinned NCBI taxonomy) were left out; reconciliation reads the gene's rows a second time without them. Equal to ``level``
+    #: when the gene rests on no such hit. ``null``: not assessed (no reference search ran on the gene, the genome records no taxon, a hit's
+    #: relation is not assessed, or the report was written before T437: "not recorded", never inferred as equal to ``level``).
+    level_independent: EvidenceLevel | None = None
     integrity: IntegrityStatus | None = None
+    #: T438 (policies 1.26.0, board decision 56): whether a catalytic-integrity residue check read the gene of an E1 call. Set only on a gene at the
+    #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
+    #: domain blocks E1), ``False`` when no residue rule covers it or ``catalytic_integrity`` did not run (``integrity`` ``not_assessed`` or ``null``:
+    #: the flag ``e1_without_integrity_check`` says it), ``null`` for a gene that is not E1, whose class is no enzyme family (``not_applicable``) or
+    #: a report written before T438 (not recorded, never inferred).
+    integrity_checked: bool | None = None
     localization: str | None = None
     #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:
     #: the gene was not searched by ``localization``, no TM source ran (an older report: ``null`` as well), or (T501, policies
@@ -756,8 +770,12 @@ class GeneAnnotation(BaseModel):
             raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
-        if self.level == "E1" and self.integrity not in ("competent", "not_applicable"):
-            raise ValueError("E1 needs integrity competent or not_applicable (P16)")
+        if self.level == "E1" and self.integrity == "degraded":
+            raise ValueError("E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag)")
+        if self.integrity_checked is not None and self.level != "E1":
+            raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16, T438)")
+        if (self.integrity_checked is False) != ("e1_without_integrity_check" in names):
+            raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16, T438)")
         if self.level == "E2" and self.integrity != "competent":
             raise ValueError("E2 needs integrity competent (spec §5)")
         if (self.integrity is not None) != (INTEGRITY_ANNOTATOR in self.tools_run):
@@ -1399,7 +1417,7 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
-#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's bundled MIBiG (all taxa; the ``mibig_hit`` rows of
+#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's KnownClusterBlast data (MIBiG 4.0, or 5.0rc1 since T536; all taxa; the ``mibig_hit`` rows of
 #: ``context_ingest``) and FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (the ``mibig_entry_similarity`` rows of
 #: ``reference_homology``).
 MIBIG_ANALOGUE_SOURCES = ("knownclusterblast", "reference_homology")
@@ -1430,6 +1448,12 @@ class MibigAnalogueHit(BaseModel):
     ref_genes_total: int | None = Field(default=None, ge=1)
     ref_genes_matched: int | None = Field(default=None, ge=0)
     label_eligible: bool | Literal["borderline"]
+    #: T437 (policies 1.27.0, decision 56): the relation of the entry's organism to the genome (``R0`` to ``R5``, :mod:`taxon_relation`) and
+    #: whether the entry is of the same strain or species (``non_independent``: R0-R2; the gliotoxin cluster BGC0003307 is Af293's own).
+    #: ``null``: not assessed (the genome records no taxon, the entry's taxon does not resolve, a KnownClusterBlast hit, which T444 reads, or
+    #: a summary written before the card): "not recorded", never inferred.
+    taxon_relation: str | None = None
+    non_independent: bool | None = None
     evidence_id: str
 
 
@@ -1521,6 +1545,9 @@ class BgcAnnotationSummary(BaseModel):
     locus_tags: list[str] = Field(default_factory=list)
     role_counts: dict[AnnotationRole, int]
     level_counts: dict[EvidenceLevel, int]
+    #: T437 (policies 1.27.0): ``level_counts`` of the genes' ``level_independent`` (the levels without the same-strain and same-species
+    #: donors), every key present; ``null`` when any gene of the BGC has no ``level_independent`` (not assessed, or a report from before the card).
+    level_counts_independent: dict[EvidenceLevel, int] | None = None
     tailoring_profile: dict[str, int] = Field(default_factory=dict)
     tf_families: list[str] = Field(default_factory=list)
     tc_families: list[str] = Field(default_factory=list)
@@ -1546,6 +1573,13 @@ class BgcAnnotationSummary(BaseModel):
                 raise ValueError(f"{name} has every key, 0 for none")
             if any(count < 0 for count in counts.values()) or sum(counts.values()) != len(self.locus_tags):
                 raise ValueError(f"{name} counts each gene of the BGC once")
+        independent = self.level_counts_independent
+        if independent is not None and (
+            set(independent) != set(EVIDENCE_LEVELS)
+            or any(count < 0 for count in independent.values())
+            or sum(independent.values()) != len(self.locus_tags)
+        ):
+            raise ValueError("level_counts_independent has every key and counts each gene of the BGC once (T437)")
         if any(count < 1 for count in self.tailoring_profile.values()):
             raise ValueError("tailoring_profile counts the classes present (each at least 1)")
         if sum(self.tailoring_profile.values()) > self.role_counts["tailoring"]:
@@ -3517,6 +3551,10 @@ class BgcAnnotateReport(BaseModel):
             ):
                 if any(counts[key] != values.count(key) for key in counts):
                     raise ValueError(f"BGC {bgc.bgc_id}: {name} must count its gene summaries")
+            if bgc.level_counts_independent is not None:
+                levels = [gene.level_independent for gene in members]
+                if None in levels or any(bgc.level_counts_independent[key] != levels.count(key) for key in bgc.level_counts_independent):
+                    raise ValueError(f"BGC {bgc.bgc_id}: level_counts_independent must count its genes' level_independent (T437)")
             assessed = [gene.integrity for gene in members if gene.integrity in INTEGRITY_ASSESSED]
             expected = assessed.count("competent") / len(assessed) if assessed else None
             if bgc.integrity_fraction != expected:
