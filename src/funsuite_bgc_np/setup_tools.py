@@ -388,6 +388,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_ENZYME_DIR); funsuite_bgc_np.ec_nomenclature reads them. No environment and no helper: the standard library
     # reads them. The annotators that carry EC numbers (eggnog_mapper, dbcan, cupp, reference_homology) require it.
     SetupStep("enzyme"),
+    # The Gene Ontology of BGC Annotate's GO checks (T483, lane Orthology of the annotation pack of 2026-10-28): the go-basic.obo
+    # of release 2026-08-05 (32 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/go
+    # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
+    # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
+    SetupStep("go"),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -451,6 +456,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tcdb",
         "taxdump",
         "enzyme",
+        "go",
     }
 )
 
@@ -1378,6 +1384,14 @@ def check_tool_health(
 
         return check_enzyme_health()
 
+    elif name == "go":
+        # The Gene Ontology (T483): the manifest written by this package's builder for the pinned release and go-basic.obo at its
+        # pinned size and sha256; nothing runs and nothing is downloaded. The annotators that carry GO terms list it in
+        # required_tools.
+        from .go_db import check_go_health
+
+        return check_go_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1799,6 +1813,11 @@ def bootstrap_tool(
         from .enzyme_db import bootstrap_enzyme
 
         bootstrap_enzyme(reporter=reporter)
+        return True
+    elif name == "go":
+        from .go_db import bootstrap_go
+
+        bootstrap_go(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

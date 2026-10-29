@@ -253,10 +253,12 @@ def _raw_files(chunk: Path) -> dict[str, bytes]:
 
 
 @pytest.fixture(scope="module")
-def ingested(tmp_path_factory) -> tuple[Path, BgcAnnotateReport, FakeInterProScan]:
+def ingested(tmp_path_factory, synthetic_go_dir) -> tuple[Path, BgcAnnotateReport, FakeInterProScan]:
     sample = _tree(tmp_path_factory.mktemp("ingest"))
     fake = FakeInterProScan()
-    return sample, _run(sample, fake), fake
+    with pytest.MonkeyPatch.context() as patch:  # a module fixture runs before the autouse one: the GO terms are checked against the small release (T483)
+        patch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))
+        return sample, _run(sample, fake), fake
 
 
 # --------------------------------------------------------------------------- the fixture and the member table
@@ -438,6 +440,12 @@ class TestTheRows:
             "interpro": ["IPR002933", "IPR017439"],
             "signatures": ["NCBIFAM:TIGR01891", "PANTHER:PTHR11014", "PIRSF:PIRSF005962", "Pfam:PF01546"],
             "source": "InterPro",
+            # the runner's GO check (T483): the term against the pinned release (here the small one of tests/go_testkit.py)
+            "go_primary_id": "GO:0016787",
+            "go_name": "hydrolase activity",
+            "go_status": "current",
+            "go_release": "2026-08-05",
+            "go_check_method": "funsuite-heuristic:go-hygiene",
         }
         (lysine,) = [r for r in _rows(sample, "AFUA_6G09600", "pathway") if r["feature_id"] == "MetaCyc:PWY-2941"]
         assert lysine["feature_label"] == "L-lysine biosynthesis II" and lysine["qualifiers"]["database"] == "MetaCyc"
@@ -967,7 +975,7 @@ class TestSequencesAndTheCache:
         assert len(fake.chunks) == 1 and _tool_run(report).status == "done"
         assert report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
 
-    def test_a_chunk_made_while_tmbed_was_a_member_is_never_served(self, tmp_path, monkeypatch):
+    def test_a_chunk_made_while_tmbed_was_a_member_is_never_served(self, tmp_path, monkeypatch, synthetic_go_dir):
         # Card T329: the members asked for, and their images, are in the cache key, so a chunk a run made while TMbed
         # was in the set (its JSON holding TMbed's matches) is never read by a run without it: InterProScan runs again.
         sample = _tree(tmp_path)
@@ -986,6 +994,7 @@ class TestSequencesAndTheCache:
 
         assert "TMbed" in old.applications[0] and tmbed_matches() == 1  # the source run's TMbed match (AFUA_6G09540)
         monkeypatch.undo()
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))  # undo() also took the autouse fixtures' variable back (T483)
         fake = FakeInterProScan()
         second = _run(sample, fake)
         cache = second.metadata["cache"][ANNOTATOR]
@@ -993,7 +1002,7 @@ class TestSequencesAndTheCache:
         assert "TMbed" not in fake.applications[0] and tmbed_matches() == 0
         assert _summary(second)["members"]["TMbed"]["status"] == "not_run"
 
-    def test_a_chunk_cached_before_the_reading_key_by_another_install_runs_again(self, tmp_path, monkeypatch):
+    def test_a_chunk_cached_before_the_reading_key_by_another_install_runs_again(self, tmp_path, monkeypatch, synthetic_go_dir):
         # Card T333: a cache main wrote (one key) is read again only when its tool run is this one; another member's
         # data is another tool run, so InterProScan runs.
         sample = _tree(tmp_path)
@@ -1002,6 +1011,7 @@ class TestSequencesAndTheCache:
         record["tool_version"]["member_data"]["Pfam"] = "39.0"
         _run(sample, FakeInterProScan(record=record))
         monkeypatch.undo()
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))  # undo() also took the autouse fixtures' variable back (T483)
         fake = FakeInterProScan()
         cache = _run(sample, fake).metadata["cache"][ANNOTATOR]
         assert len(fake.chunks) == 1 and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
@@ -1101,7 +1111,7 @@ class TestTheSearchSize:
         assert _without_search_size(_table(sample)) == _without_search_size(_table(full_sample))
         assert {r["qualifiers"]["search_proteins"] for r in _sized_rows(full_sample)} == {5}
 
-    def test_a_chunk_cached_before_the_search_size_is_read_again_and_gains_it(self, tmp_path, monkeypatch, ingested):
+    def test_a_chunk_cached_before_the_search_size_is_read_again_and_gains_it(self, tmp_path, monkeypatch, ingested, synthetic_go_dir):
         """A chunk made before cards T332 and T333 (ingest version 3, one cache key for the tool run and its reading,
         rows without ``search_proteins``: the cache main wrote) is never served. Its tool run is this one, so its kept
         files are read again (card T333) and every PIRSF and PIRSR row gains its size, read from the chunk's own
@@ -1111,6 +1121,7 @@ class TestTheSearchSize:
         _as_before_t333(monkeypatch)
         first = _run(sample)
         monkeypatch.undo()
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))  # undo() also took the autouse fixtures' variable back (T483)
         cache_dir = sample / "bgc_annotate" / "cache" / ANNOTATOR
         assert "reading_key" not in json.loads((cache_dir / "manifest.json").read_text(encoding="utf-8"))
         for path in (cache_dir / "chunks").glob("*.json"):  # the rows ingest version 3 made
@@ -1247,7 +1258,7 @@ def test_the_installed_interpro_release_uses_only_reactome_species_the_table_hol
 class TestTheWiring:
     def test_it_is_built_default_and_needs_no_bgc_mining_tool(self):
         assert ANNOTATORS[ANNOTATOR] is InterProScanIngest and ANNOTATOR in default_annotator_names()
-        assert InterProScanIngest.required_tools == ("interproscan", "smips") and InterProScanIngest.reads_bgc_mining_tools == ()
+        assert InterProScanIngest.required_tools == ("interproscan", "smips", "go") and InterProScanIngest.go_terms == ("go_term",) and InterProScanIngest.reads_bgc_mining_tools == ()
         assert InterProScanIngest.provides_run == "interproscan"
         assert ANNOTATOR in annotators_for_bgc_mining([]) and ANNOTATOR in annotators_for_bgc_mining(["antismash"])
 

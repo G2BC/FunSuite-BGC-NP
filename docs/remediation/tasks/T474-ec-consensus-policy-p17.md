@@ -130,8 +130,7 @@ Commit: `feat(bgc-annotate): EC consensus across method families, policy P17 (T4
 
 Built on 2026-10-29 on `t474-ec-consensus-p17`, off the local branch `round14-base` (`origin/main` `1a05542e` + T493 + T479; policies 1.12.0). The spec is
 `docs/bgc_annotate.md` §6.2 P17 and §23 item 13 (with the Af293 tables); the data dictionary is §8.B (`ec`, `ec_votes`, `ec_rule_version`), §8.B1 (`EcVote`),
-§8.B2 (`EcVoteSource`), §8.K (`ec_support`, `fs_ec`, `fs_ec_support`) and §1.C (the settings). Policies **1.16.0** (the orchestrator renumbers at merge:
-T481 and T483 run in parallel).
+§8.B2 (`EcVoteSource`), §8.K (`ec_support`, `fs_ec`, `fs_ec_support`) and §1.C (the settings). Policies **1.15.0** (renumbered at merge from the 1.16.0 the card wrote; merged after T483, before T488).
 
 **What was built.**
 

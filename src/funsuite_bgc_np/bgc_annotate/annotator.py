@@ -234,6 +234,12 @@ class Annotator(ABC):
     against the pinned ENZYME release each time it assembles the rows, cached chunks included, and adds ``ec_status``,
     ``ec_normalised`` and ``enzyme_release`` to the row's qualifiers without changing the cache
     (:func:`funsuite_bgc_np.ec_nomenclature.stamp_row`); an annotator that declares some requires ``enzyme``.
+    ``go_terms`` (T483) names the feature types whose rows *are* one GO term (``feature_id`` the GO id: ``go_term``); the runner
+    checks each against the pinned Gene Ontology release the same way (``go_primary_id``, ``go_status``, ``go_release`` and the
+    over-propagation tags in the qualifiers, :func:`funsuite_bgc_np.go_ontology.stamp_rows`), and an annotator that declares
+    some requires ``go``. ``go_bulk_transfer`` says the annotator transfers GO terms by orthology (eggNOG-mapper): a protein
+    with more non-redundant terms from it than ``TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]`` has all of its
+    rows tagged ``go_bulk_transfer``.
     """
 
     name: ClassVar[str]
@@ -248,6 +254,8 @@ class Annotator(ABC):
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
     ec_fields: ClassVar[Mapping[str, tuple[str, ...]]] = {}
+    go_terms: ClassVar[tuple[str, ...]] = ()
+    go_bulk_transfer: ClassVar[bool] = False
 
     @abstractmethod
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
@@ -321,6 +329,15 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
             if feature_type not in vocab.feature_types:
                 raise ValueError(f"annotator {name} names {feature_type!r} in ec_fields, which is no feature type of the vocabulary")
             validate_places(places)
+    go_terms = tuple(getattr(cls, "go_terms", ()) or ())
+    if go_terms:
+        if "go" not in cls.required_tools:
+            raise ValueError(f"annotator {name} carries GO terms (go_terms) and must require the 'go' tool (T483)")
+        for feature_type in go_terms:
+            if feature_type not in vocab.feature_types:
+                raise ValueError(f"annotator {name} names {feature_type!r} in go_terms, which is no feature type of the vocabulary")
+    elif getattr(cls, "go_bulk_transfer", False):
+        raise ValueError(f"annotator {name} sets go_bulk_transfer and names no go_terms feature type (T483)")
     ANNOTATORS[name] = cls
     return cls
 

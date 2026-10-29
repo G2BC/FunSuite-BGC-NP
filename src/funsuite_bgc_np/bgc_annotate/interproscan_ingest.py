@@ -21,7 +21,10 @@ that gained proteins runs InterProScan on those alone, and a change of this modu
   matches (a FunSuite rule, :data:`ARCHITECTURE_METHOD`: Pfam first, NCBIfam where no Pfam location lies, the lowest
   E-value first within a member, ordered by start);
 * ``go_term``: one row per GO term and source of the protein (InterPro2GO through the matched InterPro entries; PANTHER's
-  own terms when its TreeGrafter step assigned a subfamily);
+  own terms when its TreeGrafter step assigned a subfamily). The runner then checks each term against the one pinned Gene
+  Ontology release (``funsuite setup --tools go``, spec §28, T483), adding ``go_primary_id``, ``go_status``, ``go_release``,
+  the over-propagation tags and, for PANTHER's, ``go_basis`` to the row's qualifiers each time it assembles the rows, from the
+  cache too (``Annotator.go_terms``): this module's rows and reading key are unchanged by it;
 * ``pathway``: one row per MetaCyc pathway and per Reactome event of a fungal species the matched InterPro entries
   cross-reference (decision 41, card T325, :data:`PATHWAY_RULE_TEXT`); the Reactome events of the other species, which
   InterPro lists for every species Reactome projects an event to, are counted in the summary (``pathways``), not
@@ -1511,7 +1514,9 @@ class InterProScanIngest(Annotator):
     tool = TOOL
     # Verified before any work: InterProScan (the install, every member's data and images, licensed.conf, Nextflow and
     # the container engine, which must answer) and SMIPS (its clone, its perl and InterProScan's five members).
-    required_tools = (INTERPROSCAN_TOOL, "smips")
+    required_tools = (INTERPROSCAN_TOOL, "smips", "go")
+    # T483: each go_term row (InterPro2GO's or PANTHER's) is one GO term, checked against the pinned Gene Ontology by the runner
+    go_terms = ("go_term",)
     provides_run = INTERPROSCAN_RUN
     # One InterProScan run per chunk: each run has a fixed start-up (the HMM members' database loads, the deep-learning
     # images), so a chunk is large; chunks run one after the other, each with every CPU of the step. At most

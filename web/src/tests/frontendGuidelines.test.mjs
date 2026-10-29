@@ -12670,6 +12670,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
     'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
+    // T481: the localization values and the secretion class are read nowhere in the web yet; when a view shows one it goes through the helper
+    'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
+    'secretion_reasons',
   ];
   const files = () =>
     Object.fromEntries(

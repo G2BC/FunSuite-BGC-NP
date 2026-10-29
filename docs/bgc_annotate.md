@@ -353,6 +353,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
+| `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
+| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
@@ -469,6 +471,9 @@ Rules:
    unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
 3. An EC number alone never raises a level: EC numbers are supporting evidence only, and `GeneAnnotation.ec` holds only the ones at least two independent method families support (P17, card T474). Nor does eggNOG 7's COG `S`: it says
    that eggNOG mapped the group to no COG, not what the protein does (`never_informs_level` `qualifiers`, card T478, §18 item 5).
+   Nor does a GO term that GO itself says is no longer valid or not to be used for direct annotation: a `go_term` row whose
+   `go_status` is `obsolete`, `obsolete_replaced_by:<id>` or `do_not_annotate` (the runner's check against the pinned release,
+   `go_hygiene` of the policies, card T483, §28). A GO row tagged as over-propagated still informs.
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
    the defaults module); T282 calibrates them on the leakage-free gold set (T264).
 5. **Leakage-free benchmark.** When T282 measures or calibrates, the gold-set accessions and their ≥ 95 % identity neighbours
@@ -721,6 +726,8 @@ ingested at all since T370).
   `interproscan_ingest` counted twice, and which pairs that reached depended on the order of the rows). Every row stays in
   the evidence with its source; nothing but the count in the gene's `summary` ("N support item(s) in M informative row(s)")
   reads the items, no role, level, class, flag or conflict does.
+  **The term is its `go_primary_id`** (T483, §28): an `alt_id` one source wrote and the primary term another wrote are one
+  item, and an obsolete or do-not-annotate term is no item at all (it informs no level).
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -773,7 +780,7 @@ ingested at all since T370).
   `degraded` PF00135 protein beside a multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
 
 - **P17 EC numbers need independent agreement.** *(Card T474, the annotation pack of 2026-10-28, board decision 58 U2, comparison rows
-  A10, A12 and A19; policies 1.16.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
+  A10, A12 and A19; policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
   item 13.)* `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` (2) independent **method families**
   support it, as the *R. edulis* annotation required (its §12 and Table S-F3: 2 of 3 votes, orthology counted once). Before this card
   `ec` was the union of eggNOG-mapper's ECs, so a compound-specific or wrong EC reached every export (four HR-PKS carried 2.3.1.161,
@@ -1118,7 +1125,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    |---|---|---|
    | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
    | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
-   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400) |
+   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400); the runner adds the GO check to each row's qualifiers (§28): `go_primary_id`, `go_status`, `go_release`, the over-propagation tags and, for PANTHER's, `go_basis` `phylogenetic_inference` (T483) |
    | `pathway` | E3 | one per MetaCyc pathway and per Reactome event of a fungal species the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-SCE-1614635`), as InterPro gives them; the Reactome events of the other species InterPro lists are counted in the summary, not written (the pathway rule, item 3; decision 41, card T325) |
    | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
 
@@ -1754,10 +1761,101 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    counts, the longest protein, the first 20 proteins and genes with no full-length topology, each chunk's state). Proteins
    with no full-length topology, or a check that could not be made in a run of this card, are a note of the report
    (`bgc_annotate_warnings`); a run made before the card is `not_recorded` and warns nothing. The rows are DeepTMHMM2's own
-   matches, unchanged, and `tm_count` is still reconciliation's count of those rows: the proteins the check names read
-   as having no transmembrane segment until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
+   matches, unchanged, plus (T481, item 10) one `tm_topology_check` row for each protein the check names, which the
+   secretion class reads as "not assessed"; `tm_count` is still reconciliation's count of DeepTMHMM2's rows: the proteins
+   the check names read as having no transmembrane segment there until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
    1,065 proteins, 998 with InterProScan rows) the annotator re-reads its caches in 37 s with no InterProScan, `smips.pl` or DeepLoc
    run, the evidence tables and the cache directories byte-identical to the base's.
+
+10. **Where a protein goes, as far as it is known: the secretion class, ER retention and the GPI proxy** (T481, annotation pack of
+    2026-10-28, board decision 58 (U1, U6); comparison rows C04 to C10; policies 1.13.0, vocabulary 1.9.0). DeepLoc 2.1 stays on its
+    Fast model (U6: the Accurate model's ProtT5-XL encoder is 11,275,562,724 bytes and the *R. edulis* kit needed a VM of 24 GB or
+    more). What the pack added is what a reader of `localization = Extracellular` was missing, and the facts a reader needs to
+    trust a call. None of it sets a role or a level.
+    - *A call from part of the protein (C04).* The Fast model reads at most 1,022 residues (the first and last 511 of a longer
+      protein). On Af293 78 of 1,065 BGC proteins are clipped, 26 of the 27 PKS and NRPS among them (median share read 0.46).
+      Each gene's summary carries `localization_fraction_read` (`residues_read / sequence_length` of DeepLoc's rows) and
+      `localization_partial_sequence` (under `TOOL_DEFAULTS["bgc_annotate"]["localization_partial_min_fraction"]`, 0.5); the template
+      summary of such a gene says `Localisation from N% of the sequence`, and the annotator's summary counts them
+      (`deeploc.partial_sequence_genes`, `least_fraction_read`, `median_fraction_read`).
+    - *Top label, label set and Plastid (C09, C10).* `localization` is the called labels in order of probability, so the same labels
+      can be two strings (`Nucleus; Cytoplasm` on 87 Af293 genes, `Cytoplasm; Nucleus` on 83). `localization_top` is the label of
+      the highest probability and `localization_set` the labels sorted alphabetically, one string for one set; `localization` is
+      kept. A DeepLoc call whose every label does not apply to a fungus (a Plastid row, hint E5) gives `localization = "none
+      applicable (Plastid only)"` and no top or set, so an empty `localization` means DeepLoc did not run.
+    - *ER retention (C07), `er_retention_signal`, `funsuite-heuristic:er-retention`.* The last four residues (after the terminal
+      `*` is dropped) are `[HKR]DEL` (KDEL in animals, Munro and Pelham 1987, Cell 48:899; HDEL in yeast, Pelham, Hardwick and Lewis
+      1988, EMBO J. 7:1757): a row at E4 with `classical_basis` true. PROSITE PS00014 (`ER_TARGET`, `[KRHQSA]-[DENQ]-E-L>`, read on
+      prosite.expasy.org on 2026-10-29) is broader; a protein it matches without the classical rule gets a row at E5 with
+      `classical_basis` false, and every row has `ps00014_broad` true: a reporting flag that decides nothing. InterProScan gives
+      no PS00014 row on these proteins (C07 found none on Af293, probably its skip of high-frequency PROSITE patterns, not
+      verified), so the rule is FunSuite's and says so. The rows are made from the protein and the InterProScan run alone and ride
+      with the run's rows: they are in the protein's digest (item 4) and in no cache key, so a tree annotated before the card gets
+      them by annotating again only the proteins that have one, DeepLoc included.
+    - *A topology DeepTMHMM2 did not give (T482's check, `tm_topology_check`).* One row (`funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY`,
+      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2.not_full_length` names (at
+      most 200; a longer list is a note and card T501 reads the rest from the kept predictions). It is not a prediction: it says the
+      protein's transmembrane segments are not assessed.
+    - *GPI proxy (C06), `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`.* No GPI predictor is available (NetGPI is a web
+      service only). The proxy is a SignalP Sec/SPI signal peptide and DeepLoc's membrane type "Lipid anchor". In the *R. edulis*
+      comparison the DeepLoc half matched NetGPI with sensitivity 0.90 and PPV 0.93 on 896 SignalP-positive proteins, under the
+      Accurate model; under Fast it is **measured before it is used**. `tests/benchmark/gpi_proxy_calibration.py` builds a
+      reference set from the pinned Swiss-Prot Fungi file the `refhits` setup downloads (release 2026_03, size and sha256 checked
+      against `refhits_db.SWISSPROT_FUNGI`): positives are entries with a signal peptide and a GPI anchor with ECO:0000269 (the
+      card's definition, `FT LIPID` "GPI-anchor amidated", only 7 entries; and the `extended` set, which adds the entries whose
+      `SUBCELLULAR LOCATION` names "GPI-anchor" with ECO:0000269 on that term, 36 entries and the one the gate reads); negatives are
+      entries with a signal peptide whose `SUBCELLULAR LOCATION` says "Secreted" with ECO:0000269 and that name no GPI or lipid
+      anchor, no `TRANSMEM` and are not fragments (560 in the pool; a seeded sample of 300 is run, each standing for 560/300
+      negatives in the PPV at the pool's prevalence). DeepLoc Fast runs on the set through FunSuite's driver, and the record
+      `resources/localization/gpi_proxy_calibration.json` keeps the counts, the sensitivity, specificity and PPV with Wilson 95 %
+      intervals, the DeepLoc model and release, the reference file's pin and the errors. Every entry has a signal peptide by
+      selection, so what is measured is DeepLoc's lipid-anchor call among signal-peptide proteins (SignalP is not run on the set).
+      DeepLoc 2.1 was trained on UniProt sequences with experimental evidence (UniProt release 2022_10, Ødum et al. 2024, Nucleic
+      Acids Res. 52:W215), so most of these entries were probably in its training data: the numbers are optimistic, and the
+      record says so and gives the stratum of entries integrated after October 2022 (no positive among them).
+      **The proxy decides only while it is usable** (`gpi_proxy.proxy_usability`): the record exists, was made under the
+      DeepLoc model and release that wrote the gene's rows, and its PPV reaches `gpi_proxy_min_ppv` (0.80). Otherwise it is recorded
+      on the gene (`gpi_proxy`) and not used, and a protein that would be classical is `gpi_not_assessed`. The record's sha256 is
+      part of `reconciliation_version` and the record is a database of reconciliation's tool run.
+      **Measured** (2026-10-29, this host, DeepLoc 2.1 Fast through the driver, 9 processes of 40 proteins, 336 proteins in 1,645 s,
+      peak resident memory 6.0 GB): the `extended` set, 36 positives and the 300 negatives sampled from 560 (each standing for
+      560/300): sensitivity 35/36 = 0.972 (Wilson 95 % interval 0.858 to 0.995), specificity 296/300 = 0.987 (0.966 to 0.995), **PPV
+      0.824 (0.694 to 0.917)** at the pool's prevalence (6 % of the signal-peptide entries) and 0.897 (35/39) as sampled; at 5, 10, 15
+      and 20 % of the proteins GPI-anchored the PPV is 0.79, 0.89, 0.93 and 0.95 (it depends on the prevalence, not only on the
+      tool: the BGC proteins of Af293 have 12 lipid-anchor calls in 92 signal-peptide proteins, *R. edulis* 82 GPI in 896). The
+      gate reads this set, so the proxy is used at the minimum 0.80 by 0.024, with a lower bound under it. The `card` set (the
+      7 positives with `FT LIPID` evidence, the card's definition) has sensitivity 7/7 (0.646 to 1.0) and PPV 0.484 (0.268 to
+      0.732) at the pool's prevalence, 0.636 (7/11) as sampled: it fails the minimum, because the 29 other experimentally
+      evidenced GPI proteins are left out of the positives *and* of the negatives, which puts the prevalence at 1.2 % instead of 6 %.
+      The `extended` set is the one a reader should hold the proxy to, and the one that keeps both counts honest; the card's is in
+      the record. The 4 false positives (PLB1_ARTBC, SCP76_VERDV, SCP41_VERDV, PLB1_CRYN9: phospholipases B and secreted
+      proteins whose anchoring Swiss-Prot does not state) may be GPI proteins; the 1 false negative is DSE2_YEAST. No positive is
+      newer than the training data (0 of 86 post-October-2022 entries are positives; 1 of them is a false positive), so the
+      training overlap cannot be measured away: the PPV is optimistic by an amount this set cannot give.
+    - *Classical secretion (C05), `funsuite-heuristic:classical-secretion`, hint E4.* Reconciliation reads it from the rows
+      (`reconcile._secretion`, the `secretion` section of the policies); it is `GeneAnnotation.secretion_class` with
+      `secretion_reasons`, and it never sets a role or a level. The *R. edulis* report's definition A is SignalP Sec/SPI, no
+      transmembrane helix after the signal peptide, no GPI anchor and no `[HKR]DEL`; its definition B (DeepLoc's "Extracellular")
+      held 179 SignalP-negative proteins there, so it is reported apart and never merged:
+
+      | Class | Meaning |
+      |---|---|
+      | `classical` | a SignalP Sec/SPI signal peptide, no `TM_HELIX` of the TM source (the one `tm_count` uses) starting after the signal peptide's end, no ER-retention `[HKR]DEL`, no GPI proxy, and each of these assessed |
+      | `sp_retained` | a signal peptide and a reason: `tm_helix_after_signal_peptide`, `er_retention_signal`, `gpi_anchor_proxy` (the proxy usable and positive) |
+      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
+      | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
+      | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
+      | `not_secreted` | neither |
+
+      A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
+      named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
+      reasons, the calibration read and one sentence per case of the proxy's use.
+    - *Peroxisome concordance (C08).* The annotator's summary gives, by locus tag, the genes with a PTS1 or PTS2 rule row only,
+      with a DeepLoc `Peroxisome` call only, and with both (`peroxisomal_signals.concordance`; `null` for the DeepLoc side without
+      DeepLoc).
+    - *The gene table* (`fungi_bgc_annotated_genes.tsv`, §2.6) gains `localization_top`, `localization_set`,
+      `localization_fraction_read`, `localization_partial_sequence`, `gpi_proxy`, `secretion_class` and `secretion_reasons`;
+      `localization` is kept. The GFF3 and GenBank exports are unchanged.
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 
@@ -2491,7 +2589,9 @@ its `kegg_ko` rows.
      qualifier), including a COG whose only NCBI category is S, which keeps NCBI's "Function unknown". Any other letters of
      a value are kept as written (eggNOG 7 writes none). The summary adds `genes_no_cog_assigned` to
      `genes_with_cog_category_from`; rows version 3 (item 7);
-   - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
+   - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo` (the one bundled with
+     the eggNOG data, data-version `releases/2026-03-25`: the tool's own label); the runner then checks the term against the pinned
+     Gene Ontology release of §28 and tags a bulk transfer (T483): the label stays the tool's, the check is in the qualifiers;
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
      evidence only (§5 rule 3: `supporting_only`); the runner adds `ec_status`, `ec_normalised` and `enzyme_release` (T489, §25);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
@@ -3676,7 +3776,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `low` confidence values of the card's second question stay as built: every value votes, its tier recorded, read by no
     rule (not put to the user).
 
-13. **The EC consensus** (P17, card T474, decision 58 U2, comparison rows A10, A12 and A19; policies 1.16.0). The rule, the families, the
+13. **The EC consensus** (P17, card T474, decision 58 U2, comparison rows A10, A12 and A19; policies 1.15.0). The rule, the families, the
     vetoes and the tie to a KEGG ortholog are §6.2 P17; the code is `bgc_annotate/ec_consensus.py` (a pure function of one protein's
     rows, the classes and integrity labels reconciliation chose, T493's assessments and the settings), called from `call_protein`
     where `_gene_ecs` was; `ec_calibration.py` is the calibration path (below). `GeneAnnotation.ec` is the accepted ECs, `ec_votes` the
@@ -3914,7 +4014,7 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    A run whose ENZYME release is missing fails the annotator naming `funsuite setup --tools enzyme`, and leaves its cache as it was.
 4. **Reconciliation.** The EC consensus of T474 (P17, §6.2, §23 item 13) reads the stamps: a family proposes a row's `ec_normalised`
    (a transfer followed to its single target), and an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or
-   does not hold is a rejected vote that says so, never a proposal (policies 1.16.0; between T489 and T474, policies 1.6.1 to 1.15.0,
+   does not hold is a rejected vote that says so, never a proposal (policies 1.15.0; between T489 and T474, policies 1.6.1 to 1.14.0,
    `GeneAnnotation.ec` was each `ec_number` row's `ec_normalised`). `ec_predictor_hitec` declares its `ec_prediction` rows' `feature_id` since
    T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3), and P1's
    class-consistency check still reads a reference's ECs as the reference wrote them.
@@ -4219,6 +4319,84 @@ scope). It writes evidence, never a role or a level (§3.3).
      keep their role as they did under T392 and now say why, and the glutamine synthetase AFUA_6G03530 (K01915, assigned: score
      300.8, threshold 32.6) stays `housekeeping_likely`. (The card's 95 and 29 are from the 23 October tree and policies 1.5.1; on
      this tree main gives 101 and 31.)
+
+## 28. GO terms: one pinned release, term status and over-propagation tags (T483, decision 58)
+
+BGC Annotate reads GO terms from three sources that do not share a release: eggNOG-mapper labels its terms from the `go-basic.obo`
+bundled with the eggNOG data (data-version `releases/2026-03-25`), and InterProScan's InterPro2GO mapping and PANTHER's own terms
+carry the ids and names of the InterPro release the run used. Nothing looked at `is_obsolete`, `replaced_by`, `alt_id` or the
+`gocheck_do_not_annotate` subset, so an evidence table mixed two GO releases and marked no obsolete term. The *R. edulis* annotation
+(Methods Report v3 §14 and Supplementary Table S-F4) generalised or removed such terms for GenBank. FunSuite does not change or
+delete a row (a row is evidence): it **checks** each `go_term` row against one pinned release and **tags** the rows the
+over-propagation rules mark. It is the first card of the Orthology lane of the annotation pack of 2026-10-28.
+
+1. **The data.** `funsuite setup --tools go` (`go_db.py`) installs `go-basic.obo` of the Gene Ontology Consortium's release
+   **2026-08-05** (data-version `releases/2026-07-26`; 48,340 terms: 38,092 current, 10,248 obsolete; 459 of the
+   current terms are in the `gocheck_do_not_annotate` subset; 3,646 alt_ids), byte for byte, pinned by size (32,227,785) and sha256
+   (`b08d45b2...`), from `https://release.geneontology.org/2026-08-05/ontology/go-basic.obo` into `third_party/go`
+   (`FUNSUITE_GO_DIR`), with `manifest.json` last. The release archive keeps every release, so unlike ENZYME's the pin stays
+   fetchable; `current.geneontology.org` pointed at the same file when the pin was set. The data are **CC BY 4.0** (GO's citation
+   policy, section *License*, read 2026-10-29, and `property_value: terms:license` in the file's header, which the setup requires
+   again); the attribution is in `NOTICE` and `docs/third_party_licenses.md`. The pre-flight verifies the file by size and
+   sha256 (0.1 s) and the two annotators that carry GO terms require the tool (`required_tools`).
+2. **The reader** (`go_ontology.py`, standard library and PyYAML). `GoOntology.check(id)` gives the term an id resolves to
+   (an `alt_id` to its primary term, an obsolete term to itself) and its status (`go_status`): `current`; `obsolete` or
+   `obsolete_replaced_by:<id>` (an obsolete term with exactly one `replaced_by` that is a live term; none, several or a dead one is
+   plain `obsolete`); `do_not_annotate` (`subset: gocheck_do_not_annotate`; obsolete wins when both hold); `not_in_release` (the
+   release holds the id neither as a term nor as an `alt_id`, or it is no GO id; **this fifth status is not in the card's list**:
+   it is the honest answer for an id the pinned release cannot judge, and such a row informs a level as it did). `ancestors(term)`
+   follows `is_a` and `part_of`; `non_redundant(ids)` keeps the terms that are no ancestor of another of the set.
+3. **Where a GO term is checked.** An annotator whose rows *are* GO terms declares `Annotator.go_terms` (the feature types;
+   `go_term` for `eggnog_mapper` and `interproscan_ingest`) and requires `go`; registering one without it is an error. The runner
+   checks them **each time it assembles an annotator's rows**, cached chunks included (the design of the EC check, §25): the cache
+   holds what the tool said and is never rewritten, so a new GO release, new rules or a new threshold re-checks a finished run
+   without any tool running and without changing a cache key or a reading key (neither InterProScan nor eggNOG-mapper runs).
+   A row gets, in its qualifiers: `go_primary_id`, `go_name` (the primary term's name in the pinned release; `feature_label` stays
+   the tool's), `go_status`, `go_release` (`2026-08-05`) and `go_check_method` `funsuite-heuristic:go-hygiene`. A run whose GO
+   release is missing, or whose rules do not fit the installed release (`rules_problems`: a term the rules name that the release
+   renamed, obsoleted or lost), fails the annotator naming `funsuite setup --tools go` or the term, and leaves its cache as it was.
+   The annotator's summary (`go_hygiene`, data dictionary §8.I) records the release, the sha256 of `go-basic.obo` and of the rules,
+   the rows by status and by tag, the rows whose id was an alt_id and the proteins with a bulk transfer.
+4. **The over-propagation tags** (`resources/go/overpropagation_rules.yaml`, the rules G1, G1r, G2, G2b and G3 of the *R. edulis*
+   filter; `go_tags`, `go_tag_rules` (tag to rule), `go_tag_method` `funsuite-heuristic:go-overpropagation`). A tag marks a row as
+   evidence that is likely over-propagated or off target; it removes nothing.
+
+   | Tag | Rule | What it marks |
+   | --- | --- | --- |
+   | `go_compound_specific` | G1 | a term strictly below GO:0019748 (secondary metabolic process, `is_a` and `part_of`) that is not one of the 13 class-level terms (`secondary metabolite biosynthetic process`, `polyketide`/`terpenoid`/`alkaloid`/`melanin`/`siderophore` metabolic and biosynthetic processes, `nonribosomal peptide biosynthetic process`): it names one compound or one class of compounds (`helvolic acid biosynthetic process`, `mycotoxin biosynthetic process`) |
+   | `go_compound_specific` | G1r | a term that `regulates`, `positively_regulates` or `negatively_regulates` a G1 process |
+   | `go_compound_specific` | G3 | the three function terms that name one enzyme: GO:0050637 (lovastatin nonaketide synthase activity), GO:0046572 (versicolorin B synthase activity), GO:0140398 (versicolorin B desaturase activity) |
+   | `go_symbiont_interaction` | G2 | GO:0044403 (biological process involved in symbiotic interaction) and the terms below it |
+   | `go_symbiont_interaction` | G2b | a symbiont- or attacker-side term outside that subtree, by name: `symbiont...`, `development of symbiont in host`, `venom-mediated...`, `hematophagy` (host-side defence terms are not tagged) |
+   | `go_bulk_transfer` | (threshold) | every GO row of a protein that has more than `TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]` (50) non-redundant current terms from an annotator that transfers terms by orthology (`Annotator.go_bulk_transfer`: `eggnog_mapper`); the rows carry `go_bulk_transfer_terms`, the count |
+
+   "Non-redundant" is the *R. edulis* count: the distinct primary terms that are `current` (an obsolete, do-not-annotate or
+   unknown term does not count), an ancestor of another of them left out. Some of the 13 class-level terms are not below
+   GO:0019748 at all (`terpenoid metabolic process`); the list is the filter's, as data. PANTHER's own GO terms are kept and carry
+   `go_basis` `phylogenetic_inference` (TreeGrafter's inference from the ancestral node, `go_basis` of the rules file, by `db_name`).
+5. **What reconciliation does with the stamps** (policies 1.14.0, `go_hygiene` of `annotation_policies.yaml`).
+   - A row whose `go_status` kind is `obsolete`, `obsolete_replaced_by` or `do_not_annotate` **never informs a level**
+     (`informs_level`), so it is no P14 item, no deciding row and no cited evidence; a row the runner did not stamp (a report written
+     before) informs as it did.
+   - P14 counts a GO term on its `go_primary_id`.
+   - A tagged row is evidence and may still inform a level, but it is not the deciding row of a gene while an untagged row of that
+     level exists, and **a summary names no tagged term**: the gene's summary says "GO terms: N obsolete or do-not-annotate (they inform
+     no level) and M tagged as over-propagated (K go_bulk_transfer, ...; evidence rows, not product evidence) (card T483)." and
+     nothing else of them. `go_product_evidence(rows)` (`reconcile.py`) is the one function that gives the GO rows a product name may
+     rest on (current, untagged, stamped); the product names of T476 read it.
+6. **Measured on Af293** (`GCF_000002655.1`, the tree of 23 October re-run from its cache with no tool searching: 0 proteins
+   searched, InterProScan and eggNOG-mapper not run, 28 s; GO 2026-08-05): 9,191 GO rows (eggNOG 6,289; InterPro 1,570; PANTHER 1,332)
+   (per locus tag, as the evidence tables list them). By status: 9,119 `current`, 29 `obsolete_replaced_by`, 19 `obsolete`, 24 `do_not_annotate`, 0 `not_in_release`,
+   0 alt_ids (48 obsolete: eggNOG 13, PANTHER 35; 24 do-not-annotate: eggNOG 12, InterPro 7, PANTHER 5; the card's numbers). By tag:
+   `go_compound_specific` 154 rows on 111 genes and 35 terms (G1 135 rows and 26 terms, G1r 8, G3 11; 16 genes carry `helvolic acid
+   biosynthetic process` in 7 BGCs, 6 genes `dehydroaustinol biosynthetic process` in 5 BGCs), `go_symbiont_interaction` 17 rows on 15 genes
+   (all eggNOG, all G2; no G2b term on Af293), `go_bulk_transfer` 892 rows on 9 genes (53 to 104 non-redundant terms; 17 genes carry more
+   than 50 eggNOG GO rows before the redundant ancestors are left out, at most 135). No gene's role, level, class, integrity, flags,
+   conflicts or EC changed; no `evidence_ids` changed; 72 excluded rows on 62 genes informed no level (0 informed one, 0 were cited);
+   62 genes' support counts fell by one or more; 178 summaries gained the GO note.
+   One difference from the card's measure: `mycotoxin biosynthetic process` (15 rows) is tagged `go_compound_specific` because the
+   *R. edulis* filter does not list it among its 13 class-level terms (it generalised it too); the card's 120 compound-specific rows
+   leave it out. The list is data (`class_level_terms`): one line to add if the term should not be tagged.
 
 ## Status level (T452)
 

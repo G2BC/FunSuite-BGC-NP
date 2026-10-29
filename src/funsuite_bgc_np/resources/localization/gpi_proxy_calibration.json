@@ -1,0 +1,390 @@
+{
+  "deeploc": {
+    "fast_max_residues": 1022,
+    "model": "Fast",
+    "package_manifest_sha256": "edd4798718e90598373786b01e164160a5c71eacb700ce13f4051e406a605cd5",
+    "tool": "DeepLoc 2.1",
+    "version": "2.1",
+    "versions": {
+      "fair-esm": "2.0.0",
+      "numpy": "2.1.3",
+      "pandas": "2.2.3",
+      "pytorch-lightning": "2.4.0",
+      "torch": "2.5.1",
+      "transformers": "4.46.3"
+    }
+  },
+  "errors": {
+    "false_negatives": [
+      {
+        "accession": "P38844",
+        "entry": "DSE2_YEAST",
+        "length": 325,
+        "lipid_anchor_probability": 0.061400000005960464
+      }
+    ],
+    "false_positives": [
+      {
+        "accession": "D4ANV2",
+        "entry": "PLB1_ARTBC",
+        "length": 643,
+        "lipid_anchor_probability": 0.9264000058174133
+      },
+      {
+        "accession": "G2X659",
+        "entry": "SCP76_VERDV",
+        "length": 244,
+        "lipid_anchor_probability": 0.9668999910354614
+      },
+      {
+        "accession": "G2XDH0",
+        "entry": "SCP41_VERDV",
+        "length": 336,
+        "lipid_anchor_probability": 0.9851999878883362
+      },
+      {
+        "accession": "Q9P8P2",
+        "entry": "PLB1_CRYN9",
+        "length": 637,
+        "lipid_anchor_probability": 0.9735999703407288
+      }
+    ]
+  },
+  "format": "1",
+  "funsuite_version": "0.1.0",
+  "gate_set": "extended",
+  "measured_on": "2026-10-29",
+  "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+  "min_ppv_at_measurement": 0.8,
+  "positives": [
+    {
+      "accession": "G5EB30",
+      "entry": "CHIA1_EMENI",
+      "set": "card"
+    },
+    {
+      "accession": "P22146",
+      "entry": "GAS1_YEAST",
+      "set": "card"
+    },
+    {
+      "accession": "P27654",
+      "entry": "TIP1_YEAST",
+      "set": "card"
+    },
+    {
+      "accession": "P46593",
+      "entry": "HWP1_CANAL",
+      "set": "card"
+    },
+    {
+      "accession": "P53872",
+      "entry": "PGA14_YEAST",
+      "set": "card"
+    },
+    {
+      "accession": "Q59Y31",
+      "entry": "YWP1_CANAL",
+      "set": "card"
+    },
+    {
+      "accession": "Q5AGC4",
+      "entry": "ECM33_CANAL",
+      "set": "card"
+    },
+    {
+      "accession": "J9VND2",
+      "entry": "CDA2_CRYN9",
+      "set": "extended"
+    },
+    {
+      "accession": "O13692",
+      "entry": "GAS5_SCHPO",
+      "set": "extended"
+    },
+    {
+      "accession": "P08640",
+      "entry": "FLO11_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P32323",
+      "entry": "AGA1_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P32329",
+      "entry": "YPS1_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P36091",
+      "entry": "DCW1_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P38248",
+      "entry": "ECM33_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P38844",
+      "entry": "DSE2_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P47178",
+      "entry": "DAN1_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "P53379",
+      "entry": "MKC7_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q03655",
+      "entry": "GAS3_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q05031",
+      "entry": "DFG5_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q05777",
+      "entry": "NCW2_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q08193",
+      "entry": "GAS5_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q08906",
+      "entry": "FIT2_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q12303",
+      "entry": "YPS3_YEAST",
+      "set": "extended"
+    },
+    {
+      "accession": "Q4WLB9",
+      "entry": "CFMA_ASPFU",
+      "set": "extended"
+    },
+    {
+      "accession": "Q59L72",
+      "entry": "PGA52_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q59PF9",
+      "entry": "HWP2_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5A2Z7",
+      "entry": "ALS6_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5A343",
+      "entry": "PGA13_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5A5U6",
+      "entry": "PGA30_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5A8T4",
+      "entry": "ALS1_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5ACZ2",
+      "entry": "DFG5_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5AMJ5",
+      "entry": "PGA53_CANAL",
+      "set": "extended"
+    },
+    {
+      "accession": "Q5AUT0",
+      "entry": "EGLC_EMENI",
+      "set": "extended"
+    },
+    {
+      "accession": "Q8TGE1",
+      "entry": "AWA1_YEASK",
+      "set": "extended"
+    },
+    {
+      "accession": "Q9P378",
+      "entry": "GAS1_SCHPO",
+      "set": "extended"
+    },
+    {
+      "accession": "Q9Y7Y7",
+      "entry": "GAS4_SCHPO",
+      "set": "extended"
+    }
+  ],
+  "proxy": "SignalP 6 Sec/SPI signal peptide and DeepLoc 2.1 membrane type 'Lipid anchor' (measured here on proteins with an annotated signal peptide)",
+  "reference": {
+    "file": "uniprot_sprot_fungi.dat.gz",
+    "negative_pool": 560,
+    "negative_weight": 1.866667,
+    "negatives_sampled": 300,
+    "release": "2026_03",
+    "seed": 481,
+    "sha256": "f48c375043e2fd0aeab3003ec23fe41c42b3f6a7d5fc00d091f62f6cff0c481f",
+    "size": 62662468,
+    "source": "Swiss-Prot Fungi",
+    "training_overlap": "DeepLoc 2.1 was trained on UniProt sequences with experimental evidence (UniProt release 2022_10, Odum et al. 2024, Nucleic Acids Res. 52:W215); Swiss-Prot entries integrated before then were probably in its training data, so these numbers are optimistic. The stratum 'extended_after_deeploc_training' is the entries integrated after 2022-10.",
+    "url": "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/taxonomic_divisions/uniprot_sprot_fungi.dat.gz"
+  },
+  "script": "tests/benchmark/gpi_proxy_calibration.py",
+  "sets": {
+    "card": {
+      "definition": "positives: FT LIPID GPI-anchor with ECO:0000269 (the card's definition); negatives as below",
+      "fn": 0,
+      "fp": 4,
+      "negative_weight": 1.8666666666666667,
+      "negatives": 300,
+      "positives": 7,
+      "ppv": {
+        "estimate": 0.483871,
+        "high": 0.732008,
+        "low": 0.267992,
+        "n": 14,
+        "successes": 7
+      },
+      "ppv_at_prevalence": {
+        "10%": 0.8929,
+        "15%": 0.9298,
+        "20%": 0.9494,
+        "5%": 0.7979
+      },
+      "ppv_unweighted": {
+        "estimate": 0.636364,
+        "high": 0.848335,
+        "low": 0.353801,
+        "n": 11,
+        "successes": 7
+      },
+      "sensitivity": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.64567,
+        "n": 7,
+        "successes": 7
+      },
+      "specificity": {
+        "estimate": 0.986667,
+        "high": 0.994803,
+        "low": 0.966224,
+        "n": 300,
+        "successes": 296
+      },
+      "tn": 296,
+      "tp": 7
+    },
+    "extended": {
+      "definition": "positives: the card's plus SUBCELLULAR LOCATION GPI-anchor with ECO:0000269; negatives as below",
+      "fn": 1,
+      "fp": 4,
+      "negative_weight": 1.8666666666666667,
+      "negatives": 300,
+      "positives": 36,
+      "ppv": {
+        "estimate": 0.824176,
+        "high": 0.916841,
+        "low": 0.69396,
+        "n": 42,
+        "successes": 35
+      },
+      "ppv_at_prevalence": {
+        "10%": 0.8901,
+        "15%": 0.9279,
+        "20%": 0.948,
+        "5%": 0.7933
+      },
+      "ppv_unweighted": {
+        "estimate": 0.897436,
+        "high": 0.959387,
+        "low": 0.764211,
+        "n": 39,
+        "successes": 35
+      },
+      "sensitivity": {
+        "estimate": 0.972222,
+        "high": 0.99508,
+        "low": 0.858303,
+        "n": 36,
+        "successes": 35
+      },
+      "specificity": {
+        "estimate": 0.986667,
+        "high": 0.994803,
+        "low": 0.966224,
+        "n": 300,
+        "successes": 296
+      },
+      "tn": 296,
+      "tp": 35
+    },
+    "extended_after_deeploc_training": {
+      "definition": "the extended set restricted to entries integrated into Swiss-Prot after 2022-10",
+      "fn": 0,
+      "fp": 1,
+      "negative_weight": 1.8666666666666667,
+      "negatives": 86,
+      "positives": 0,
+      "ppv": {
+        "estimate": 0.0,
+        "high": 0.65762,
+        "low": 0.0,
+        "n": 2,
+        "successes": 0
+      },
+      "ppv_at_prevalence": {
+        "10%": null,
+        "15%": null,
+        "20%": null,
+        "5%": null
+      },
+      "ppv_unweighted": {
+        "estimate": 0.0,
+        "high": 0.793451,
+        "low": 0.0,
+        "n": 1,
+        "successes": 0
+      },
+      "sensitivity": {
+        "estimate": null,
+        "high": null,
+        "low": null,
+        "n": 0,
+        "successes": 0
+      },
+      "specificity": {
+        "estimate": 0.988372,
+        "high": 0.997944,
+        "low": 0.937036,
+        "n": 86,
+        "successes": 85
+      },
+      "tn": 85,
+      "tp": 0
+    }
+  }
+}

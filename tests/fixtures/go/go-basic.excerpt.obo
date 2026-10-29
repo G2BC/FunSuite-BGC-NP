@@ -1,0 +1,2889 @@
+format-version: 1.2
+data-version: releases/2026-07-26
+subsetdef: chebi_ph7_3 "Rhea list of ChEBI terms representing the major species at pH 7.3."
+subsetdef: gocheck_do_not_annotate "Term not to be used for direct annotation"
+subsetdef: gocheck_obsoletion_candidate "Terms planned for obsoletion"
+subsetdef: goslim_agr "AGR slim"
+subsetdef: goslim_aspergillus "Aspergillus GO slim"
+subsetdef: goslim_candida "Candida GO slim"
+subsetdef: goslim_chembl "ChEMBL protein targets summary"
+subsetdef: goslim_drosophila "Drosophila GO slim"
+subsetdef: goslim_euk_cellular_processes_ribbon "GO ribbon for eukaroytic cellular processes"
+subsetdef: goslim_flybase_ribbon "Insecta GO ribbon slim"
+subsetdef: goslim_generic "Generic GO slim"
+subsetdef: goslim_metagenomics "Metagenomics GO slim"
+subsetdef: goslim_mouse "Mouse GO slim"
+subsetdef: goslim_pir "PIR GO slim"
+subsetdef: goslim_plant "Plant GO slim"
+subsetdef: goslim_plant_ribbon "Plant GO ribbon"
+subsetdef: goslim_pombe "Fission yeast GO slim"
+subsetdef: goslim_prokaryote "GO subset for prokaryotes"
+subsetdef: goslim_prokaryote_ribbon "Prokaryote GO ribbon slim"
+subsetdef: goslim_synapse "synapse GO slim"
+subsetdef: goslim_virus "GO subset for viruses"
+subsetdef: goslim_yeast "Yeast GO slim"
+synonymtypedef: syngo_official_label "label approved by the SynGO project"
+synonymtypedef: systematic_synonym "Systematic synonym" EXACT
+default-namespace: gene_ontology
+idspace: dc http://purl.org/dc/elements/1.1/ 
+idspace: EC http://purl.uniprot.org/enzyme/ 
+idspace: KEGG_REACTION http://www.kegg.jp/entry/ 
+idspace: MetaCyc http://identifiers.org/metacyc.reaction/ 
+idspace: oboInOwl http://www.geneontology.org/formats/oboInOwl# 
+idspace: Reactome http://identifiers.org/reactome/ 
+idspace: RHEA http://rdf.rhea-db.org/ 
+idspace: skos http://www.w3.org/2004/02/skos/core# 
+idspace: TC http://identifiers.org/tcdb/ 
+idspace: terms http://purl.org/dc/terms/ 
+idspace: UM-BBD_pathwayID http://identifiers.org/umbbd.pathway/ 
+idspace: UM-BBD_reactionID http://identifiers.org/umbbd.reaction/ 
+idspace: VZ https://viralzone.expasy.org/ 
+ontology: go
+property_value: dc:description "The Gene Ontology (GO) provides a framework and set of concepts for describing the functions of gene products from all organisms." xsd:string
+property_value: dc:title "Gene Ontology" xsd:string
+property_value: has_ontology_root_term GO:0003674
+property_value: has_ontology_root_term GO:0005575
+property_value: has_ontology_root_term GO:0008150
+property_value: owl:versionInfo "2026-07-26" xsd:string
+property_value: terms:license http://creativecommons.org/licenses/by/4.0/
+
+
+[Term]
+id: GO:0000001
+name: mitochondrion inheritance
+namespace: biological_process
+def: "The distribution of mitochondria, including the mitochondrial genome, into daughter cells after mitosis or meiosis, mediated by interactions between mitochondria and the cytoskeleton." [GOC:mcc, PMID:10873824, PMID:11389764]
+synonym: "mitochondrial inheritance" EXACT []
+is_a: GO:0048308 ! organelle inheritance
+is_a: GO:0048311 ! mitochondrion distribution
+
+
+[Term]
+id: GO:0000002
+name: obsolete mitochondrial genome maintenance
+namespace: biological_process
+def: "OBSOLETE. The maintenance of the structure and integrity of the mitochondrial genome; includes replication and segregation of the mitochondrial chromosome." [GOC:ai, GOC:vw]
+comment: This term described phenotypic observations for multiple processes (including transport/lipid metabolism/ DNA metabolism/ fission/ fusion etc)
+is_obsolete: true
+
+
+[Term]
+id: GO:0000003
+name: obsolete reproduction
+namespace: biological_process
+def: "OBSOLETE. The production of new individuals that contain some portion of genetic material inherited from one or more parent organisms." [GOC:curators, GOC:isa_complete, GOC:jl, ISBN:0198506732]
+comment: The reason for obsoletion is that this term is equivalent to reproductive process.
+synonym: "reproductive physiological process" EXACT []
+is_obsolete: true
+replaced_by: GO:0022414
+
+
+[Term]
+id: GO:0000049
+name: tRNA binding
+namespace: molecular_function
+alt_id: GO:0000946
+def: "Binding to a transfer RNA." [GOC:ai]
+synonym: "base pairing with tRNA" NARROW []
+xref: Reactome:R-HSA-2408509 "Sec-tRNA(Sec) binds to EEFSEC:GTP"
+is_a: GO:0003723 ! RNA binding
+
+
+[Term]
+id: GO:0003674
+name: molecular_function
+namespace: molecular_function
+alt_id: GO:0005554
+def: "A molecular process that can be carried out by the action of a single macromolecular machine, usually via direct physical interactions with other molecular entities. Function in this sense denotes an action, or activity, that a gene product (or a complex) performs." [GOC:pdt]
+comment: Note that, in addition to forming the root of the molecular function ontology, this term is recommended for the annotation of gene products whose molecular function is unknown. When this term is used for annotation, it indicates that no information was available about the molecular function of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this. Despite its name, this is not a type of 'function' in the sense typically defined by upper ontologies such as Basic Formal Ontology (BFO). It is instead a BFO:process carried out by a single gene product or complex.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_yeast
+synonym: "molecular function" EXACT []
+
+
+[Term]
+id: GO:0003676
+name: nucleic acid binding
+namespace: molecular_function
+alt_id: GO:0000496
+def: "Binding to a nucleic acid." [GOC:jl]
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+synonym: "base pairing" NARROW []
+is_a: GO:0005488 ! binding
+
+
+[Term]
+id: GO:0003723
+name: RNA binding
+namespace: molecular_function
+alt_id: GO:0000498
+alt_id: GO:0044822
+def: "Binding to an RNA molecule or a portion thereof." [GOC:jl, GOC:mah]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_mouse
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+synonym: "base pairing with RNA" NARROW []
+synonym: "poly(A) RNA binding" RELATED []
+synonym: "poly(A)-RNA binding" RELATED []
+synonym: "poly-A RNA binding" RELATED []
+xref: Reactome:R-HSA-203922 "Exportin-5 recognizes 3' overhang of pre-miRNA"
+is_a: GO:0003676 ! nucleic acid binding
+
+
+[Term]
+id: GO:0003735
+name: structural constituent of ribosome
+namespace: molecular_function
+alt_id: GO:0003736
+alt_id: GO:0003737
+alt_id: GO:0003738
+alt_id: GO:0003739
+alt_id: GO:0003740
+alt_id: GO:0003741
+alt_id: GO:0003742
+def: "The action of a molecule that contributes to the structural integrity of the ribosome." [GOC:mah]
+comment: Note that this term may be used to annotate ribosomal RNAs as well as ribosomal proteins.
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_metagenomics
+subset: goslim_yeast
+synonym: "ribosomal protein" BROAD []
+synonym: "ribosomal RNA" RELATED []
+is_a: GO:0005198 ! structural molecule activity
+
+
+[Term]
+id: GO:0003824
+name: catalytic activity
+namespace: molecular_function
+def: "Catalysis of a biochemical reaction at physiological temperatures. In biologically catalyzed reactions, the reactants are known as substrates, and the catalysts are naturally occurring macromolecular substances known as enzymes. Enzymes possess specific binding sites for substrates, and are usually composed wholly or largely of protein, but RNA that has catalytic activity (ribozyme) is often also regarded as enzymatic." [GOC:vw, ISBN:0198506732]
+subset: goslim_agr
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "enzyme activity" EXACT [GOC:dph, GOC:tb]
+xref: Wikipedia:Enzyme
+is_a: GO:0003674 ! molecular_function
+
+
+[Term]
+id: GO:0004497
+name: monooxygenase activity
+namespace: molecular_function
+def: "Catalysis of the incorporation of one atom of molecular oxygen (O2) into the substrate and the reduction of the other atom of O2 to water." [PMID:1444267]
+subset: goslim_pir
+synonym: "hydroxylase activity" RELATED [GOC:mah, GOC:vk]
+synonym: "mixed-function oxidase" RELATED [GOC:sjm]
+xref: Reactome:R-HSA-143468 "MEOS oxidizes ethanol to acetaldehyde"
+xref: Reactome:R-HSA-156526 "CYP1A2,3A4,3A5,2A13 oxidise AFB1 to AFXBO"
+xref: Reactome:R-HSA-211882 "CYP3A7 can 6beta-hydroxylate testosterone"
+xref: Reactome:R-HSA-211904 "CYP4F12 18-hydroxylates ARA"
+xref: Reactome:R-HSA-211910 "CYP2C8 inactivates paclitaxel by 6alpha-hydroxylation"
+xref: Reactome:R-HSA-211919 "CYP4F8 19-hydroxylates PGH2"
+xref: Reactome:R-HSA-211924 "CYP4B1 12-hydroxylates ARA"
+xref: Reactome:R-HSA-211929 "CYP2C19 5-hydroxylates omeprazole"
+xref: Reactome:R-HSA-211948 "CYP3A4 can N-demethylate loperamide"
+xref: Reactome:R-HSA-211959 "CYP3A43 6b-hydroxylates TEST"
+xref: Reactome:R-HSA-211960 "CYP2U1 19-hydroxylates ARA"
+xref: Reactome:R-HSA-211962 "CYP4F11 16-hydroxylates 3OH-PALM"
+xref: Reactome:R-HSA-211968 "CYP2W1 oxidises INDOL"
+xref: Reactome:R-HSA-211988 "CYP2C9 inactivates tolbutamide by 4methyl-hydroxylation"
+xref: Reactome:R-HSA-211991 "Cyclophosphamide is 4-hydroxylated by CYP2B6"
+xref: Reactome:R-HSA-212004 "CYP2C18 initiates bioactivation of phenytoin by 4-hydroxylation"
+xref: Reactome:R-HSA-212005 "CYP2F1 dehydrogenates 3-methylindole"
+xref: Reactome:R-HSA-213175 "CYP3A4,5 oxidise AFB1 to AFXBO"
+xref: Reactome:R-HSA-215526 "CYP4F3 20-hydroxylates LTB4"
+xref: Reactome:R-HSA-2161795 "Arachidonate is hydroxylated to 16-HETE by CYP(1)"
+xref: Reactome:R-HSA-2161814 "Arachidonate is hydroxylated to 19-HETE by CYP(2)"
+xref: Reactome:R-HSA-2161890 "Arachidonate is epoxidated to 5,6-EET by CYP(4)"
+xref: Reactome:R-HSA-2161899 "Arachidonate is epoxidated to 8,9-EET by CYP(5)"
+xref: Reactome:R-HSA-2161940 "Arachidonate is hydroxylated to 20-HETE by CYP(3)"
+xref: Reactome:R-HSA-2162191 "Unknown enzyme hydroxylates DMPhOH"
+xref: Reactome:R-HSA-217258 "FMO2:FAD:Mg2+ S-oxidises MTZ"
+xref: Reactome:R-HSA-5423647 "CYP2A13 oxidises AFM1 to AFM1E"
+xref: Reactome:R-HSA-5423664 "CYP3A4,5 hydroxylates AFB1 to AFQ1"
+xref: Reactome:R-HSA-5423672 "CYP1A2, 3A4 oxidise AFB1 to AFNBO"
+xref: Reactome:R-HSA-5423678 "CYP1A2 hydroxylates AFB1 to AFM1"
+xref: Reactome:R-HSA-5602242 "Defective CYP2U1 does not omega-hydroxylate ARA"
+xref: Reactome:R-HSA-5602272 "Defective CYP4F22 does not 20-hydroxylate TrXA3"
+xref: Reactome:R-HSA-5602295 "CYP4F22 20-hydroxylates TrXA3"
+xref: Reactome:R-HSA-5605147 "Defective CYP1B1 does not 4-hydroxylate EST17b"
+xref: Reactome:R-HSA-76354 "Vinyl chloride is oxidized to 2-Chloroethylene oxide"
+xref: Reactome:R-HSA-76373 "N-hydroxylation of 4-aminobiphenyl"
+xref: Reactome:R-HSA-76386 "CYP1A2 S-demethylates 6MMP"
+xref: Reactome:R-HSA-76397 "Acetaminophen oxidised to N-acetylbenzoquinoneimine (NAPQI)"
+xref: Reactome:R-HSA-76416 "Benzene is hydroxylated to phenol"
+xref: Reactome:R-HSA-76426 "N-atom dealkylation of caffeine"
+xref: Reactome:R-HSA-76434 "Dehalogenation of carbon tetrachloride to form a free radical"
+xref: Reactome:R-HSA-76456 "O-atom dealkylation of dextromethorphan"
+xref: Reactome:R-HSA-76466 "CYP4A11 omega-hydroxylates DDCX"
+xref: Reactome:R-HSA-76472 "Ethylene is oxidized to Ethylene oxide by CYP1A1"
+xref: Reactome:R-HSA-76475 "Dehalogenation of the poly-halogenated hydrocarbon Halothane to form the acylhalide Trifluoroacetlychloride and  hydrogen bromide"
+xref: Reactome:R-HSA-8865107 "MICAL1 produces NADP+, H2O2"
+xref: Reactome:R-HSA-9018874 "CYP monooxygenates EPA to 18(S)-HpEPE"
+xref: Reactome:R-HSA-9027042 "CPY4 -oxidises 14(S)-HDHA to MaR-L1"
+xref: Reactome:R-HSA-9027043 "CYPs hydroxylate DHA to 14(R)-HDHA"
+xref: Reactome:R-HSA-9027044 "CYP4 -oxidises 14(R)-HDHA to MaR-L2"
+xref: Reactome:R-HSA-9027302 "CYP2E1 oxidises 14(S)-HDHA to 14(S),21(R)-diHDHA and 14(S),21(S)-diHDHA"
+xref: Reactome:R-HSA-9027321 "CYP2E1 oxidises 14(R)-HDHA to 14(R),21(R)-diHDHA and 14(R),21(S)-diHDHA"
+xref: Reactome:R-HSA-9037761 "CYP1, CYP2 hydroxylate (N)PD1 to 22-OH-(N)PD1"
+xref: Reactome:R-HSA-9749986 "CYP2,3 cytochromes hydroxylate ST to 2,3-DHBA"
+xref: Reactome:R-HSA-9750016 "CYP2,3 cytochromes hydroxylate ST to 2,5-DHBA"
+xref: Reactome:R-HSA-9753285 "CYP2E1 monooxygenates APAP to NAPQI"
+xref: Reactome:R-HSA-9756138 "CYP3A4 monooxygenates ATVL to 2-OH-ATVL"
+xref: Reactome:R-HSA-9756162 "CYP3A4 monooxygenates ATV to 4-OH-ATV"
+xref: Reactome:R-HSA-9756169 "CYP3A4 monooxygenates ATV to 2-OH-ATV"
+xref: Reactome:R-HSA-9756180 "CYP3A4 monooxygenates ATVL to 4-OH-ATVL"
+xref: Reactome:R-HSA-9915971 "Arachidonate is epoxidated to 11,12-EET by CYP(5)"
+xref: Reactome:R-HSA-9915992 "Arachidonate is hydroxylated to 17-HETE by CYP(1)"
+xref: Reactome:R-HSA-9915993 "Arachidonate is hydroxylated to 18-HETE by CYP(1)"
+xref: Reactome:R-HSA-9915997 "Arachidonate is epoxidated to 14,15-EET by CYP(5)"
+is_a: GO:0016491 ! oxidoreductase activity
+property_value: skos:broadMatch EC:1.-.-.-
+
+
+[Term]
+id: GO:0004659
+name: prenyltransferase activity
+namespace: molecular_function
+def: "Catalysis of the transfer of a prenyl group from one compound (donor) to another (acceptor)." [GOC:mah]
+xref: Reactome:R-HSA-6806674 "UBIA1D prenylates menadione to form MK4 (vitamin K hydroquinone)"
+is_a: GO:0016765 ! transferase activity, transferring alkyl or aryl (other than methyl) groups
+property_value: skos:broadMatch EC:2.5.1.-
+
+
+[Term]
+id: GO:0005198
+name: structural molecule activity
+namespace: molecular_function
+def: "The action of a molecule that contributes to the structural integrity of a complex." [GOC:mah, GOC:vw]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+is_a: GO:0003674 ! molecular_function
+
+
+[Term]
+id: GO:0005488
+name: binding
+namespace: molecular_function
+def: "The selective, non-covalent, often stoichiometric, interaction of a molecule with one or more specific sites on another molecule." [GOC:ceb, GOC:mah, ISBN:0198506732]
+subset: goslim_pir
+subset: goslim_plant
+synonym: "ligand" NARROW []
+xref: Wikipedia:Binding_(molecular)
+is_a: GO:0003674 ! molecular_function
+
+
+[Term]
+id: GO:0005515
+name: protein binding
+namespace: molecular_function
+alt_id: GO:0001948
+alt_id: GO:0045308
+def: "Binding to a protein." [GOC:curators]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "glycoprotein binding" NARROW []
+synonym: "protein amino acid binding" EXACT []
+xref: Reactome:R-HSA-9866132 "Intermediate II binds CYC1, UQCRC1, UQCRC2, UQCRH"
+is_a: GO:0005488 ! binding
+
+
+[Term]
+id: GO:0005575
+name: cellular_component
+namespace: cellular_component
+alt_id: GO:0008372
+def: "A location, relative to cellular compartments and structures, occupied by a macromolecular machine. There are three types of cellular components described in the gene ontology: (1) the cellular anatomical entity where a gene product carries out a molecular function (e.g., plasma membrane, cytoskeleton) or membrane-enclosed compartments (e.g., mitochondrion); (2) virion components, where viral proteins act, and (3) the stable macromolecular complexes of which gene product are parts (e.g., the clathrin complex)." [GOC:pdt]
+comment: Note that, in addition to forming the root of the cellular component ontology, this term is recommended for the annotation of gene products whose cellular component is unknown. When this term is used for annotation, it indicates that no information was available about the cellular component of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_yeast
+synonym: "cell or subcellular entity" EXACT []
+synonym: "cellular component" EXACT []
+synonym: "subcellular entity" RELATED [NIF_Subcellular:nlx_subcell_100315]
+xref: NIF_Subcellular:sao1337158144
+
+
+[Term]
+id: GO:0005576
+name: extracellular region
+namespace: cellular_component
+def: "The space external to the outermost structure of a cell. For cells without external protective or external encapsulating structures this refers to space outside of the plasma membrane. This term covers the host cell environment outside an intracellular parasite." [GOC:curators]
+comment: Note that this term is intended to annotate gene products that are not attached to the cell surface. For gene products at the cell surface, consider annotating to external side of plasma membrane ; GO:0009897.
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+synonym: "extracellular" EXACT []
+xref: Wikipedia:Extracellular
+is_a: GO:0110165 ! cellular anatomical structure
+
+
+[Term]
+id: GO:0005622
+name: intracellular anatomical structure
+namespace: cellular_component
+def: "A component of a cell contained within (but not including) the plasma membrane. In eukaryotes it includes the nucleus and cytoplasm." [ISBN:0198506732]
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_plant
+synonym: "internal to cell" EXACT []
+synonym: "intracellular" EXACT []
+synonym: "nucleocytoplasm" RELATED [GOC:mah]
+synonym: "protoplasm" EXACT []
+synonym: "protoplast" RELATED [GOC:mah]
+xref: Wikipedia:Intracellular
+is_a: GO:0110165 ! cellular anatomical structure
+
+
+[Term]
+id: GO:0005634
+name: nucleus
+namespace: cellular_component
+def: "A membrane-bounded organelle of eukaryotic cells in which chromosomes are housed and replicated. In most cells, the nucleus contains all of the cell's chromosomes except the organellar chromosomes, and is the site of RNA synthesis and processing. In some species, or in specialized cell types, RNA metabolism or DNA replication may be absent." [GOC:curators]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_yeast
+synonym: "cell nucleus" EXACT []
+synonym: "horsetail nucleus" NARROW [GOC:al, GOC:mah, GOC:vw, PMID:15030757]
+xref: NIF_Subcellular:sao1702920020
+xref: Wikipedia:Cell_nucleus
+is_a: GO:0043231 ! intracellular membrane-bounded organelle
+
+
+[Term]
+id: GO:0005737
+name: cytoplasm
+namespace: cellular_component
+def: "The contents of a cell excluding the plasma membrane and nucleus, but including other subcellular structures." [ISBN:0198547684]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+xref: Wikipedia:Cytoplasm
+is_a: GO:0110165 ! cellular anatomical structure
+relationship: part_of GO:0005622 ! intracellular anatomical structure
+
+
+[Term]
+id: GO:0005975
+name: carbohydrate metabolic process
+namespace: biological_process
+alt_id: GO:0044261
+alt_id: GO:0044723
+def: "The chemical reactions and pathways involving carbohydrates, any of a group of organic compounds based of the general formula Cx(H2O)y." [GOC:mah, ISBN:0198506732]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_pombe
+subset: goslim_prokaryote
+subset: goslim_yeast
+synonym: "carbohydrate metabolism" EXACT []
+xref: Wikipedia:Carbohydrate_metabolism
+is_a: GO:0044238 ! primary metabolic process
+
+
+[Term]
+id: GO:0006083
+name: acetate metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving acetate, the anion of acetic acid." [GOC:curators]
+synonym: "acetate metabolism" EXACT []
+is_a: GO:0032787 ! monocarboxylic acid metabolic process
+
+
+[Term]
+id: GO:0006139
+name: nucleobase-containing compound metabolic process
+namespace: biological_process
+alt_id: GO:0055134
+def: "Any cellular metabolic process involving nucleobases, nucleosides, nucleotides and nucleic acids." [GOC:ai]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+subset: goslim_plant
+synonym: "cellular nucleobase, nucleoside, nucleotide and nucleic acid metabolic process" EXACT []
+synonym: "cellular nucleobase, nucleoside, nucleotide and nucleic acid metabolism" EXACT []
+synonym: "nucleobase, nucleoside and nucleotide metabolic process" RELATED []
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid metabolic process" RELATED [GOC:dph, GOC:tb]
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid metabolism" EXACT []
+is_a: GO:0044238 ! primary metabolic process
+
+
+[Term]
+id: GO:0006259
+name: DNA metabolic process
+namespace: biological_process
+alt_id: GO:0055132
+def: "Any cellular metabolic process involving deoxyribonucleic acid. This is one of the two main types of nucleic acid, consisting of a long, unbranched macromolecule formed from one, or more commonly, two, strands of linked deoxyribonucleotides." [ISBN:0198506732]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "cellular DNA metabolism" EXACT []
+synonym: "DNA metabolism" EXACT []
+is_a: GO:0090304 ! nucleic acid metabolic process
+
+
+[Term]
+id: GO:0006260
+name: DNA replication
+namespace: biological_process
+alt_id: GO:0055133
+def: "The cellular metabolic process in which a cell duplicates one or more molecules of DNA. DNA replication begins when specific sequences, known as origins of replication, are recognized and bound by the origin recognition complex, and ends when the original DNA molecule has been completely duplicated and the copies topologically separated. The unit of replication usually corresponds to the genome of the cell, an organelle, or a virus. The template for replication can either be an existing DNA molecule or RNA." [GOC:mah]
+comment: DNA biosynthesis is only part of this process. See also the biological process terms 'DNA-dependent DNA replication ; GO:0006261' and 'RNA-dependent DNA replication ; GO:0006278'.
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_pombe
+subset: goslim_prokaryote
+subset: goslim_yeast
+xref: Reactome:R-HSA-176187 "Activation of ATR in response to replication stress"
+xref: Reactome:R-HSA-69239 "Synthesis of DNA"
+xref: Wikipedia:DNA_replication
+is_a: GO:0006259 ! DNA metabolic process
+
+
+[Term]
+id: GO:0006268
+name: obsolete DNA unwinding involved in DNA replication
+namespace: biological_process
+def: "OBSOLETE. The process in which interchain hydrogen bonds between two strands of DNA are broken or 'melted', generating unpaired template strands for DNA replication." [ISBN:071673706X, ISBN:0815316194]
+comment: Note that this term refers to a geometric change in DNA conformation, and should not be confused with 'DNA topological change ; GO:0006265'.\nThe reason for obsoletion is that the term represents a molecular function.
+synonym: "DNA unwinding during replication" RELATED [GOC:dph, GOC:tb]
+synonym: "DNA unwinding factor" RELATED []
+is_obsolete: true
+replaced_by: GO:0006260
+
+
+[Term]
+id: GO:0006412
+name: translation
+namespace: biological_process
+alt_id: GO:0006416
+alt_id: GO:0006453
+alt_id: GO:0043037
+def: "The cellular metabolic process in which a protein is formed, using the sequence of a mature mRNA or circRNA molecule to specify the sequence of amino acids in a polypeptide chain. Translation is mediated by the ribosome, and begins with the formation of a ternary complex between aminoacylated initiator methionine tRNA, GTP, and initiation factor 2, which subsequently associates with the small subunit of the ribosome and an mRNA or circRNA. Translation ends with the release of a polypeptide chain from the ribosome." [GOC:curators]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+synonym: "protein translation" EXACT []
+xref: Reactome:R-HSA-72766 "Translation"
+xref: Wikipedia:Translation_(genetics)
+is_a: GO:0009059 ! macromolecule biosynthetic process
+is_a: GO:0019538 ! protein metabolic process
+relationship: part_of GO:0160307 ! protein biosynthetic process
+
+
+[Term]
+id: GO:0006518
+name: peptide metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving peptides, compounds of two or more amino acids where the alpha carboxyl group of one is bound to the alpha amino group of another." [GOC:curators]
+subset: goslim_pir
+synonym: "peptide metabolism" EXACT []
+xref: Reactome:R-HSA-2980736 "Peptide hormone metabolism"
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0006582
+name: melanin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving melanins, pigments largely of animal origin. High molecular weight polymers of indole quinone, they are irregular polymeric structures and are divided into three groups: allomelanins in the plant kingdom and eumelanins and phaeomelanins in the animal kingdom." [GOC:curators]
+synonym: "melanin metabolism" EXACT []
+is_a: GO:0018958 ! phenol-containing compound metabolic process
+is_a: GO:0019748 ! secondary metabolic process
+is_a: GO:0042440 ! pigment metabolic process
+
+
+[Term]
+id: GO:0006629
+name: lipid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving lipids, compounds soluble in an organic solvent but not, or sparingly, in an aqueous solvent. Includes fatty acids; neutral fats, other fatty-acid esters, and soaps; long-chain (fatty) alcohols and waxes; sphingoids and other long-chain bases; glycolipids, phospholipids and sphingolipids; and carotenes, polyprenols, sterols, terpenes and other isoprenoids." [GOC:ma]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_pombe
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+synonym: "lipid metabolism" EXACT []
+xref: Reactome:R-HSA-556833 "Metabolism of lipids"
+xref: Wikipedia:Lipid_metabolism
+is_a: GO:0044238 ! primary metabolic process
+
+
+[Term]
+id: GO:0006694
+name: steroid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of steroids, compounds with a 1,2,cyclopentanoperhydrophenanthrene nucleus; includes de novo formation and steroid interconversion by modification." [GOC:curators]
+synonym: "steroid anabolism" EXACT []
+synonym: "steroid biosynthesis" EXACT []
+synonym: "steroid formation" EXACT []
+synonym: "steroid synthesis" EXACT []
+synonym: "steroidogenesis" EXACT []
+xref: Wikipedia:Steroid_metabolisms#Steroid_biosynthesis
+is_a: GO:0008202 ! steroid metabolic process
+is_a: GO:0008610 ! lipid biosynthetic process
+
+
+[Term]
+id: GO:0006720
+name: isoprenoid metabolic process
+namespace: biological_process
+alt_id: GO:0016096
+def: "The chemical reactions and pathways involving isoprenoid compounds, isoprene (2-methylbuta-1,3-diene) or compounds containing or derived from linked isoprene (3-methyl-2-butenylene) residues." [ISBN:0198547684]
+synonym: "isoprenoid metabolism" EXACT []
+synonym: "polyisoprenoid metabolic process" NARROW []
+synonym: "polyisoprenoid metabolism" NARROW []
+synonym: "polyterpene metabolic process" NARROW []
+synonym: "polyterpene metabolism" NARROW []
+is_a: GO:0006629 ! lipid metabolic process
+
+
+[Term]
+id: GO:0006721
+name: terpenoid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving terpenoids, any member of a class of compounds characterized by an isoprenoid chemical structure and including derivatives with various functional groups." [ISBN:0198506732]
+synonym: "terpenoid metabolism" EXACT []
+is_a: GO:0006720 ! isoprenoid metabolic process
+
+
+[Term]
+id: GO:0006790
+name: sulfur compound metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving the nonmetallic element sulfur or compounds that contain sulfur, such as the amino acids methionine and cysteine or the tripeptide glutathione." [GOC:ai]
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_pombe
+subset: goslim_prokaryote
+synonym: "sulfur metabolism" EXACT []
+synonym: "sulphur metabolic process" EXACT []
+synonym: "sulphur metabolism" EXACT []
+xref: Wikipedia:Sulfur_metabolism
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0006996
+name: organelle organization
+namespace: biological_process
+alt_id: GO:1902589
+def: "A process that is carried out at the cellular level which results in the assembly, arrangement of constituent parts, or disassembly of an organelle within a cell. An organelle is an organized structure of distinctive morphology and function. Includes the nucleus, mitochondria, plastids, vacuoles, vesicles, ribosomes and the cytoskeleton. Excludes the plasma membrane." [GOC:mah]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_candida
+subset: goslim_pir
+synonym: "organelle organisation" EXACT []
+synonym: "organelle organization and biogenesis" RELATED [GOC:dph, GOC:jl, GOC:mah]
+synonym: "single organism organelle organization" EXACT [GOC:TermGenie]
+synonym: "single-organism organelle organization" RELATED []
+xref: Reactome:R-HSA-1852241 "Organelle biogenesis and maintenance"
+is_a: GO:0016043 ! cellular component organization
+
+
+[Term]
+id: GO:0007610
+name: behavior
+namespace: biological_process
+alt_id: GO:0023032
+alt_id: GO:0044708
+alt_id: GO:0044709
+def: "The internally coordinated responses (actions or inactions) of animals (individuals or groups) to internal or external stimuli, via a mechanism that involves nervous system activity." [GOC:ems, GOC:jl, ISBN:0395448956, PMID:20160973]
+comment: 1. Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation reviews.\n2. While a broader definition of behavior encompassing plants and single cell organisms would be justified on the basis of some usage (see PMID:20160973 for discussion), GO uses a tight definition that limits behavior to animals and to responses involving the nervous system, excluding plant responses that GO classifies under development, and responses of unicellular organisms that has general classifications for covering the responses of cells in multicellular organisms (e.g. cell chemotaxis).
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_flybase_ribbon
+synonym: "behavioral response to stimulus" EXACT []
+synonym: "behaviour" EXACT []
+synonym: "behavioural response to stimulus" EXACT []
+synonym: "single-organism behavior" RELATED []
+xref: Wikipedia:Behavior
+is_a: GO:0032501 ! multicellular organismal process
+
+
+[Term]
+id: GO:0007631
+name: feeding behavior
+namespace: biological_process
+alt_id: GO:0044366
+alt_id: GO:0044367
+alt_id: GO:0044368
+alt_id: GO:0044369
+alt_id: GO:0044370
+alt_id: GO:0044371
+alt_id: GO:0044372
+def: "Behavior associated with the intake of food." [GOC:mah]
+comment: See also the biological process term 'behavior ; GO:0007610'.
+synonym: "behavioral response to food" EXACT []
+synonym: "behavioural response to food" EXACT []
+synonym: "eating" NARROW []
+synonym: "feeding behaviour" EXACT []
+synonym: "feeding from phloem of other organism" NARROW []
+synonym: "feeding from plant phloem" NARROW []
+synonym: "feeding from tissue of other organism" NARROW []
+synonym: "feeding from vascular tissue of another organism" NARROW []
+synonym: "feeding from xylem of other organism" NARROW []
+synonym: "feeding on or from other organism" NARROW []
+synonym: "feeding on plant sap" NARROW []
+xref: Wikipedia:List_of_feeding_behaviours
+is_a: GO:0007610 ! behavior
+
+
+[Term]
+id: GO:0008150
+name: biological_process
+namespace: biological_process
+alt_id: GO:0000004
+alt_id: GO:0007582
+alt_id: GO:0044699
+def: "A biological process is the execution of a genetically-encoded biological module or program. It consists of all the steps required to achieve the specific biological objective of the module. A biological process is accomplished by a particular set of molecular functions carried out by specific gene products (or macromolecular complexes), often in a highly regulated manner and in a particular temporal sequence." [GOC:pdt]
+comment: Note that, in addition to forming the root of the biological process ontology, this term is recommended for the annotation of gene products whose biological process is unknown. When this term is used for annotation, it indicates that no information was available about the biological process of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_pombe
+subset: goslim_yeast
+synonym: "biological process" EXACT []
+synonym: "physiological process" EXACT []
+synonym: "single organism process" RELATED []
+synonym: "single-organism process" RELATED []
+xref: Wikipedia:Biological_process
+
+
+[Term]
+id: GO:0008152
+name: metabolic process
+namespace: biological_process
+alt_id: GO:0044236
+alt_id: GO:0044710
+def: "A cellular process consisting of the biochemical pathways by which a living organism transforms chemical substances. This includes including anabolism (biosynthetic process) and catabolism (catabolic process). Metabolic processes includes the transformation of small molecules, as well  macromolecular processes such as DNA repair and replication, protein synthesis and degradation." [GOC:curators, ISBN:0198547684]
+comment: Note that metabolic processes do not include single functions or processes such as protein-protein interactions, protein-nucleic acids, nor receptor-ligand interactions.
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote_ribbon
+synonym: "metabolism" EXACT []
+xref: Reactome:R-HSA-1430728 "Metabolism"
+xref: Wikipedia:Metabolism
+is_a: GO:0009987 ! cellular process
+
+
+[Term]
+id: GO:0008168
+name: methyltransferase activity
+namespace: molecular_function
+alt_id: GO:0004480
+def: "Catalysis of the transfer of a methyl group to an acceptor molecule." [ISBN:0198506732]
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_yeast
+synonym: "methylase" BROAD []
+xref: EC:2.1.1.-
+xref: Reactome:R-HSA-212269 "DNMT1,3A,3B:PRC2 methylates cytosine and histone H3"
+xref: Reactome:R-HSA-379387 "COMT transfers Met to DA to form 3MT"
+xref: Reactome:R-HSA-379464 "COMT transfers Met to DOPAC to form HVA"
+xref: Reactome:R-HSA-5333608 "GSSebGalNac is reduced and methylated to MeSebGalNac"
+xref: Reactome:R-HSA-6800149 "N6AMT1:TRMT112 transfers CH3 group from AdoMet to MMAIII"
+xref: Reactome:R-HSA-71286 "guanidinoacetate + S-adenosylmethionine => creatine + S-adenosylhomocysteine"
+xref: Reactome:R-HSA-9710490 "The GSDME gene promoter is hypermethylated"
+is_a: GO:0016741 ! transferase activity, transferring one-carbon groups
+property_value: skos:exactMatch EC:2.1.1.-
+
+
+[Term]
+id: GO:0008202
+name: steroid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving steroids, compounds with a 1,2,cyclopentanoperhydrophenanthrene nucleus." [ISBN:0198547684]
+synonym: "steroid metabolism" EXACT []
+xref: Reactome:R-HSA-8957322 "Metabolism of steroids"
+xref: Wikipedia:Steroid_metabolism
+is_a: GO:0006629 ! lipid metabolic process
+
+
+[Term]
+id: GO:0008299
+name: isoprenoid biosynthetic process
+namespace: biological_process
+alt_id: GO:0009241
+def: "The chemical reactions and pathways resulting in the formation of an isoprenoid compound, isoprene (2-methylbuta-1,3-diene) or compounds containing or derived from linked isoprene (3-methyl-2-butenylene) residues." [ISBN:0198506732]
+synonym: "isoprenoid anabolism" EXACT []
+synonym: "isoprenoid biosynthesis" EXACT []
+synonym: "isoprenoid formation" EXACT []
+synonym: "isoprenoid synthesis" EXACT []
+synonym: "polyisoprenoid anabolism" NARROW []
+synonym: "polyisoprenoid biosynthesis" NARROW []
+synonym: "polyisoprenoid biosynthetic process" NARROW []
+synonym: "polyisoprenoid formation" NARROW []
+synonym: "polyisoprenoid synthesis" NARROW []
+synonym: "polyterpene biosynthesis" NARROW []
+synonym: "polyterpene biosynthetic process" NARROW []
+xref: MetaCyc:POLYISOPRENSYN-PWY
+is_a: GO:0006720 ! isoprenoid metabolic process
+is_a: GO:0008610 ! lipid biosynthetic process
+
+
+[Term]
+id: GO:0008610
+name: lipid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of lipids, compounds soluble in an organic solvent but not, or sparingly, in an aqueous solvent." [GOC:curators]
+synonym: "lipid anabolism" EXACT []
+synonym: "lipid biosynthesis" EXACT []
+synonym: "lipid formation" EXACT []
+synonym: "lipid synthesis" EXACT []
+synonym: "lipogenesis" EXACT [GOC:sl]
+is_a: GO:0006629 ! lipid metabolic process
+is_a: GO:0009058 ! biosynthetic process
+
+
+[Term]
+id: GO:0009056
+name: catabolic process
+namespace: biological_process
+alt_id: GO:0044243
+alt_id: GO:0044712
+def: "A cellular process consisting of the biochemical pathways by which a living organism breaks down substances. This includes the breakdown of carbon compounds with the liberation of energy for use by the cell or organism." [ISBN:0198547684]
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_chembl
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "breakdown of chemical" EXACT []
+synonym: "breakdown of molecule" EXACT []
+synonym: "breakdown of substance" EXACT []
+synonym: "catabolism" EXACT []
+synonym: "cellular breakdown" EXACT []
+synonym: "cellular catabolism" EXACT []
+synonym: "cellular degradation" EXACT []
+synonym: "degradation" EXACT []
+xref: Wikipedia:Catabolism
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0009058
+name: biosynthetic process
+namespace: biological_process
+alt_id: GO:0044274
+alt_id: GO:0044711
+def: "A cellular process consisting of the biochemical pathways by which a living organism synthesizes chemical substances. This typically represents the energy-requiring part of metabolism in which simpler substances are transformed into more complex ones." [GOC:curators, ISBN:0198547684]
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "anabolism" EXACT []
+synonym: "biosynthesis" EXACT []
+synonym: "formation" BROAD []
+synonym: "multicellular organismal biosynthetic process" NARROW []
+synonym: "single-organism biosynthetic process" RELATED []
+synonym: "synthesis" EXACT []
+xref: Wikipedia:Anabolism
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0009059
+name: macromolecule biosynthetic process
+namespace: biological_process
+alt_id: GO:0043284
+def: "The chemical reactions and pathways resulting in the formation of a macromolecule, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:mah]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "biopolymer biosynthetic process" EXACT [GOC:mtg_chebi_dec09]
+synonym: "macromolecule anabolism" EXACT []
+synonym: "macromolecule biosynthesis" EXACT []
+synonym: "macromolecule formation" EXACT []
+synonym: "macromolecule synthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0043170 ! macromolecule metabolic process
+
+
+[Term]
+id: GO:0009237
+name: siderophore metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving siderophores, low molecular weight Fe(III)-chelating substances made by aerobic or facultatively anaerobic bacteria, especially when growing under iron deficient conditions. The complexes of Fe(3+)-siderophores have very high stability constants and are taken up by specific transport systems by microorganisms; the subsequent release of iron requires enzymatic action." [ISBN:0198547684]
+synonym: "siderochrome metabolic process" NARROW []
+synonym: "siderochrome metabolism" NARROW []
+synonym: "siderophore metabolism" EXACT []
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0009403
+name: toxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of toxin, a poisonous compound (typically a protein) that is produced by cells or organisms and that can cause disease when introduced into the body or tissues of an organism." [GOC:curators]
+subset: goslim_metagenomics
+synonym: "toxin anabolism" EXACT []
+synonym: "toxin biosynthesis" EXACT []
+synonym: "toxin formation" EXACT []
+synonym: "toxin synthesis" EXACT []
+is_a: GO:0009404 ! toxin metabolic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:0009404
+name: toxin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving a toxin, a poisonous compound (typically a protein) that is produced by cells or organisms and that can cause disease when introduced into the body or tissues of an organism." [GOC:cab2]
+subset: goslim_pir
+synonym: "toxin metabolism" EXACT []
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0009605
+name: response to external stimulus
+namespace: biological_process
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of an external stimulus." [GOC:hb]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_drosophila
+subset: goslim_plant
+synonym: "response to environmental stimulus" EXACT []
+is_a: GO:0050896 ! response to stimulus
+
+
+[Term]
+id: GO:0009607
+name: response to biotic stimulus
+namespace: biological_process
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of a biotic stimulus, a stimulus caused or produced by a living organism." [GOC:hb]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_metagenomics
+subset: goslim_plant
+synonym: "response to biotic stress" NARROW []
+is_a: GO:0050896 ! response to stimulus
+
+
+[Term]
+id: GO:0009698
+name: phenylpropanoid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving aromatic derivatives of trans-cinnamic acid." [GOC:jl]
+synonym: "phenylpropanoid metabolism" EXACT []
+xref: MetaCyc:PWY1F-467
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0009804
+name: coumarin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving coumarins, compounds derived from the phenylacrylic skeleton of cinnamic acids." [GOC:lr, GOC:yl]
+synonym: "coumarin metabolism" EXACT []
+is_a: GO:0009698 ! phenylpropanoid metabolic process
+
+
+[Term]
+id: GO:0009820
+name: alkaloid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving alkaloids, nitrogen containing natural products which are not otherwise classified as peptides, nonprotein amino acids, amines, cyanogenic glycosides, glucosinolates, cofactors, phytohormones or primary metabolites (such as purine or pyrimidine bases)." [GOC:lr, ISBN:0122146743]
+subset: goslim_chembl
+synonym: "alkaloid metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0009821
+name: alkaloid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of alkaloids, nitrogen-containing natural products which are not otherwise classified as nonprotein amino acids, amines, peptides, amines, cyanogenic glycosides, glucosinolates, cofactors, phytohormones, or primary metabolite (such as purine or pyrimidine bases)." [GOC:lr, ISBN:0122146743]
+synonym: "alkaloid anabolism" EXACT []
+synonym: "alkaloid biosynthesis" EXACT []
+synonym: "alkaloid formation" EXACT []
+synonym: "alkaloid synthesis" EXACT []
+is_a: GO:0009820 ! alkaloid metabolic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:0009889
+name: regulation of biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways resulting in the formation of substances." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "regulation of anabolism" EXACT []
+synonym: "regulation of biosynthesis" EXACT []
+synonym: "regulation of formation" EXACT []
+synonym: "regulation of synthesis" EXACT []
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0009058 ! biosynthetic process
+
+
+[Term]
+id: GO:0009891
+name: positive regulation of biosynthetic process
+namespace: biological_process
+def: "Any process that activates or increases the frequency, rate or extent of the chemical reactions and pathways resulting in the formation of substances." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "activation of biosynthetic process" NARROW []
+synonym: "positive regulation of anabolism" EXACT []
+synonym: "positive regulation of biosynthesis" EXACT []
+synonym: "positive regulation of formation" EXACT []
+synonym: "positive regulation of synthesis" EXACT []
+synonym: "stimulation of biosynthetic process" NARROW []
+synonym: "up regulation of biosynthetic process" EXACT []
+synonym: "up-regulation of biosynthetic process" EXACT []
+synonym: "upregulation of biosynthetic process" EXACT []
+is_a: GO:0009889 ! regulation of biosynthetic process
+is_a: GO:0009893 ! positive regulation of metabolic process
+relationship: positively_regulates GO:0009058 ! biosynthetic process
+
+
+[Term]
+id: GO:0009893
+name: positive regulation of metabolic process
+namespace: biological_process
+alt_id: GO:0044253
+def: "Any process that activates or increases the frequency, rate or extent of the chemical reactions and pathways within a cell or an organism." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "activation of metabolic process" NARROW []
+synonym: "positive regulation of metabolism" EXACT []
+synonym: "positive regulation of multicellular organismal metabolic process" NARROW []
+synonym: "positive regulation of organismal metabolism" NARROW []
+synonym: "stimulation of metabolic process" NARROW []
+synonym: "stimulation of organismal metabolic process" NARROW []
+synonym: "up regulation of metabolic process" EXACT []
+synonym: "up-regulation of metabolic process" EXACT []
+synonym: "up-regulation of organismal metabolic process" NARROW []
+synonym: "upregulation of metabolic process" EXACT []
+xref: Reactome:R-HSA-163765 "ChREBP activates metabolic gene expression"
+is_a: GO:0019222 ! regulation of metabolic process
+is_a: GO:0048522 ! positive regulation of cellular process
+relationship: positively_regulates GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0009987
+name: cellular process
+namespace: biological_process
+alt_id: GO:0008151
+alt_id: GO:0044763
+alt_id: GO:0050875
+def: "Any process that is carried out at the cellular level, but not necessarily restricted to a single cell. For example, cell communication occurs among more than one cell, but occurs at the cellular level." [GOC:curators, GOC:isa_complete]
+comment: This term should not be used for direct annotation. It should be possible to make a more specific annotation to one of the children of this term.
+subset: gocheck_do_not_annotate
+subset: goslim_plant
+synonym: "cell growth and/or maintenance" NARROW []
+synonym: "cell physiology" EXACT []
+synonym: "cellular physiological process" EXACT []
+synonym: "single-organism cellular process" RELATED []
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0010467
+name: gene expression
+namespace: biological_process
+def: "The process in which a gene's sequence is converted into a mature gene product (protein or RNA). This includes the production of an RNA transcript and its processing, as well as translation and maturation for protein-coding genes." [GOC:txnOH-2018, PMID:25934543, PMID:31580950]
+subset: goslim_flybase_ribbon
+xref: Wikipedia:Gene_expression
+is_a: GO:0009059 ! macromolecule biosynthetic process
+
+
+[Term]
+id: GO:0010913
+name: regulation of sterigmatocystin biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the rate, frequency, or extent of sterigmatocystin biosynthesis. Sterigmatocystin biosynthetic processes are the chemical reactions and pathways resulting in the formation of sterigmatocystin, a carcinogenic mycotoxin produced in high yields by strains of the common molds." [GOC:dph, GOC:tb]
+is_a: GO:1900376 ! regulation of secondary metabolite biosynthetic process
+relationship: regulates GO:0045461 ! sterigmatocystin biosynthetic process
+
+
+[Term]
+id: GO:0016043
+name: cellular component organization
+namespace: biological_process
+alt_id: GO:0044235
+alt_id: GO:0071842
+def: "A process that results in the assembly, arrangement of constituent parts, or disassembly of a cellular component." [GOC:ai, GOC:jl, GOC:mah]
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "cell organisation" EXACT []
+synonym: "cell organization and biogenesis" RELATED [GOC:mah]
+synonym: "cellular component organisation at cellular level" EXACT [GOC:mah]
+synonym: "cellular component organisation in other organism" EXACT [GOC:mah]
+synonym: "cellular component organization at cellular level" EXACT []
+synonym: "cellular component organization in other organism" EXACT []
+is_a: GO:0071840 ! cellular component organization or biogenesis
+
+
+[Term]
+id: GO:0016114
+name: terpenoid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of terpenoids, any member of a class of compounds characterized by an isoprenoid chemical structure." [GOC:ai]
+synonym: "terpenoid anabolism" EXACT []
+synonym: "terpenoid biosynthesis" EXACT []
+synonym: "terpenoid formation" EXACT []
+synonym: "terpenoid synthesis" EXACT []
+xref: Wikipedia:Terpenoid
+is_a: GO:0006721 ! terpenoid metabolic process
+is_a: GO:0008299 ! isoprenoid biosynthetic process
+
+
+[Term]
+id: GO:0016491
+name: oxidoreductase activity
+namespace: molecular_function
+def: "Catalysis of an oxidation-reduction (redox) reaction, a reversible chemical reaction in which the oxidation state of an atom or atoms within a molecule is altered. One substrate acts as a hydrogen or electron donor and becomes oxidized, while the other acts as hydrogen or electron acceptor and becomes reduced." [EC:1.-.-.-]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_prokaryote
+subset: goslim_yeast
+synonym: "oxidoreductase activity, acting on other substrates" NARROW []
+synonym: "redox activity" EXACT []
+xref: EC:1.-.-.-
+xref: Reactome:R-HSA-1614362 "SUMF1 mediates the oxidation of cysteine to formylglycine, producing active arylsulfatases"
+xref: Reactome:R-HSA-2161612 "PGH2 is reduced to PGF2a by FAM213B"
+xref: Reactome:R-HSA-265296 "Arachidonate is oxidised to 5S-HpETE by ALOX5"
+xref: Reactome:R-HSA-266051 "5S-HpETE is dehydrated to LTA4 by ALOX5"
+xref: Reactome:R-HSA-390425 "FAR1 reduces PalmCoA to HXOL"
+xref: Reactome:R-HSA-390438 "FAR2 reduces PalmCoA to HXOL"
+xref: Reactome:R-HSA-8936442 "MARC1,MARC2 reduce N-hydroxylated compounds"
+xref: Reactome:R-HSA-9020249 "Hydroperoxy reductase reduces 4(S)-Hp-17(S)-HDHA to RvD6"
+xref: Reactome:R-HSA-9020260 "Hydroperoxy reductase reduces 7(S)-Hp-17(S)-HDHA to RvD5"
+xref: Reactome:R-HSA-9024624 "Hydroperoxy reductase reduces 4(S)-Hp-17(R)-HDHA to AT-RvD6"
+xref: Reactome:R-HSA-9024630 "Hydroperoxy reductase reduces 7(S)-Hp-17(R)-HDHA to AT-RvD5"
+xref: Reactome:R-HSA-9025007 "Hydroperoxy reductase reduces 7(S),14(S)-diHp-DHA to 7-epi-MaR1"
+xref: Reactome:R-HSA-9026001 "Hydroperoxy reductase reduces 7,17-diHp-DPAn-3 to RvD5n-3DPA"
+xref: Reactome:R-HSA-9026917 "Lipoxygenase dehydrogenates 7(S),17(S)-diHp-DHA to 7S(8)-epoxy-17(S)-HDHA"
+xref: Reactome:R-HSA-9027033 "Hydroperoxy reducatase reduces 14(S)-Hp-DHA to 14(S)-HDHA"
+xref: Reactome:R-HSA-9693722 "Unknown sepiapterin synthase transforms PTHP to sepiapterin"
+xref: Reactome:R-HSA-9759549 "Cob(I)alamin bound to MMACHC is oxidized to cob(II)alamin"
+is_a: GO:0003824 ! catalytic activity
+property_value: skos:exactMatch EC:1.-.-.-
+
+
+[Term]
+id: GO:0016705
+name: oxidoreductase activity, acting on paired donors, with incorporation or reduction of molecular oxygen
+namespace: molecular_function
+def: "Catalysis of an oxidation-reduction (redox) reaction in which hydrogen or electrons are transferred from each of two donors, and molecular oxygen is reduced or incorporated into a donor." [EC:1.14.-.-]
+synonym: "oxidoreductase activity, acting on paired donors, with incorporation or reduction of molecular oxygen, miscellaneous" NARROW []
+xref: EC:1.14.-.-
+xref: Reactome:R-HSA-5333612 "MeSebGalNac is oxidatively cleaved to MeSeO2H and 2-acetamidoglucal"
+is_a: GO:0016491 ! oxidoreductase activity
+property_value: skos:exactMatch EC:1.14.-.-
+
+
+[Term]
+id: GO:0016717
+name: oxidoreductase activity, acting on paired donors, with oxidation of a pair of donors resulting in the reduction of molecular oxygen to two molecules of water
+namespace: molecular_function
+def: "Catalysis of an oxidation-reduction (redox) reaction in which hydrogen or electrons are transferred from each of two donors, and molecular oxygen is reduced to two molecules of water." [EC:1.14.19.-]
+xref: EC:1.14.19.-
+is_a: GO:0016705 ! oxidoreductase activity, acting on paired donors, with incorporation or reduction of molecular oxygen
+property_value: skos:exactMatch EC:1.14.19.-
+
+
+[Term]
+id: GO:0016740
+name: transferase activity
+namespace: molecular_function
+def: "Catalysis of the transfer of a group, e.g. a methyl group, glycosyl group, acyl group, phosphorus-containing, or other groups, from one compound (generally regarded as the donor) to another compound (generally regarded as the acceptor). Transferase is the systematic name for any enzyme of EC class 2." [EC:2.-.-.-]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote
+subset: goslim_yeast
+xref: EC:2.-.-.-
+xref: Reactome:R-HSA-1483089 "PE is converted to PS by PTDSS2"
+xref: Reactome:R-HSA-1483186 "PC is converted to PS by PTDSS1"
+xref: Reactome:R-HSA-5333607 "GSSeH combines with bGalNAc derivative to form GSSebGalNac"
+xref: Reactome:R-HSA-5668414 "TRAF2 ubiquitinates cIAP1,2 in cIAP1,2:TRAF1:TRAF2:TRAF3:NIK"
+xref: Reactome:R-HSA-8868783 "TSR3 transfers aminocarboxypropyl group from S-adenosylmethionine to N(1)-methylpseudouridine-1248 of 18SE rRNA yielding N(1)-methyl-N(3)-aminocarboxypropylpseudouridine-1248"
+is_a: GO:0003824 ! catalytic activity
+property_value: skos:exactMatch EC:2.-.-.-
+
+
+[Term]
+id: GO:0016741
+name: transferase activity, transferring one-carbon groups
+namespace: molecular_function
+def: "Catalysis of the transfer of a one-carbon group from one compound (donor) to another (acceptor)." [GOC:jl, ISBN:0198506732]
+synonym: "methyltransferase activity" NARROW []
+xref: EC:2.1.-.-
+is_a: GO:0016740 ! transferase activity
+property_value: skos:exactMatch EC:2.1.-.-
+
+
+[Term]
+id: GO:0016746
+name: acyltransferase activity
+namespace: molecular_function
+alt_id: GO:0008415
+def: "Catalysis of the transfer of an acyl group from one compound (donor) to another (acceptor)." [EC:2.3.-.-]
+subset: goslim_chembl
+subset: goslim_drosophila
+synonym: "transferase activity, transferring acyl groups" EXACT []
+xref: EC:2.3.-.-
+xref: Reactome:R-HSA-159431 "Cytosolic chenodeoxycholoyl-CoA or choloyl-CoA are conjugated with glycine or taurine"
+xref: Reactome:R-HSA-192312 "Choloyl CoA reacts with glycine or taurine to form glycocholate or taurocholate"
+xref: Reactome:R-HSA-193491 "Chenodeoxycholoyl CoA reacts with glycine or taurine to form glycochenodeoxycholate or taurochenodeoxycholate"
+xref: Reactome:R-HSA-8858298 "HRASLS transfer acyl group from PC to PE to form NAPE"
+is_a: GO:0016740 ! transferase activity
+property_value: skos:exactMatch EC:2.3.-.-
+
+
+[Term]
+id: GO:0016747
+name: acyltransferase activity, transferring groups other than amino-acyl groups
+namespace: molecular_function
+def: "Catalysis of the transfer of an acyl group, other than amino-acyl, from one compound (donor) to another (acceptor)." [EC:2.3.1.-]
+synonym: "transferase activity, transferring acyl groups other than amino-acyl groups" EXACT []
+synonym: "transferase activity, transferring groups other than amino-acyl groups" RELATED [EC:2.3.1.-]
+xref: EC:2.3.1.-
+xref: Reactome:R-HSA-9859163 "DBT transfers BCAA to CoA"
+xref: Reactome:R-HSA-9865115 "DBT loss-of-function mutants don't synthesize BCAA-CoA"
+is_a: GO:0016746 ! acyltransferase activity
+property_value: skos:exactMatch EC:2.3.1.-
+
+
+[Term]
+id: GO:0016765
+name: transferase activity, transferring alkyl or aryl (other than methyl) groups
+namespace: molecular_function
+alt_id: GO:0016766
+def: "Catalysis of the transfer of an alkyl or aryl (but not methyl) group from one compound (donor) to another (acceptor)." [EC:2.5.1.-]
+subset: goslim_chembl
+subset: goslim_drosophila
+synonym: "transferase activity, transferring alkyl or aryl groups, other than methyl groups" EXACT []
+xref: EC:2.5.1.-
+xref: Reactome:R-HSA-3095889 "MMACHC dealkylates RCbl"
+xref: Reactome:R-HSA-4419978 "DHDDS:NUS1 elongates E,E-FPP with (n)IPPP to form pPPP"
+xref: Reactome:R-HSA-4755545 "Defective DHDDS does not elongate E,E-FPP"
+xref: Reactome:R-HSA-6782893 "TRMT12 transforms yW-187 yielding yW-86 at nucleotide 37 of tRNA(Phe)"
+is_a: GO:0016740 ! transferase activity
+property_value: skos:exactMatch EC:2.5.1.-
+
+
+[Term]
+id: GO:0016787
+name: hydrolase activity
+namespace: molecular_function
+def: "Catalysis of the hydrolysis of various bonds, e.g. C-O, C-N, C-C, phosphoric anhydride bonds, etc." [ISBN:0198506732]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote
+subset: goslim_yeast
+xref: EC:3.-.-.-
+xref: Reactome:R-HSA-1236938 "Partial proteolysis of antigen in phagolysosomes"
+xref: Reactome:R-HSA-2029475 "Production of AA by iPLA2 upon FCGR activation"
+xref: Reactome:R-HSA-5694583 "ABHD4 hydrolyses NAPE"
+xref: Reactome:R-HSA-5695964 "ABHD14B hydrolyses PNPB"
+xref: Reactome:R-HSA-6786190 "CMBL hydrolyses OM to OLMS"
+xref: Reactome:R-HSA-6788295 "HDHD1:Mg2+ dephosphorylates PURIDP"
+xref: Reactome:R-HSA-8938314 "ENPPs hydrolyse CoA-SH to PPANT, PAP"
+xref: Reactome:R-HSA-8952137 "Phospholipid phosphatase 6 hydrolyses Presqualene diphosphate to presqualene monophosphate"
+xref: Reactome:R-HSA-9942295 "QNG1 hydrolyzes queuosine 5'-monophosphate yielding queuine and ribose 5'-monophosphate"
+is_a: GO:0003824 ! catalytic activity
+property_value: skos:exactMatch EC:3.-.-.-
+
+
+[Term]
+id: GO:0016829
+name: lyase activity
+namespace: molecular_function
+def: "Catalysis of the cleavage of C-C, C-O, C-N and other bonds by other means than by hydrolysis or oxidation, or conversely adding a group to a double bond. They differ from other enzymes in that two substrates are involved in one reaction direction, but only one in the other direction. When acting on the single substrate, a molecule is eliminated and this generates either a new double bond or a new ring." [EC:4.-.-.-]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_prokaryote
+subset: goslim_yeast
+xref: EC:4.-.-.-
+xref: Reactome:R-HSA-5696408 "PXLP-K278-PHYKPL tetramer hydrolyses 5PHL"
+xref: Reactome:R-HSA-6782895 "TYW1:FMN:4Fe-4S  transforms 1-methylguanosine yielding yW-187 (4-demethylwyosine) at nucleotide 37 of tRNA(Phe)"
+is_a: GO:0003824 ! catalytic activity
+property_value: skos:exactMatch EC:4.-.-.-
+
+
+[Term]
+id: GO:0016835
+name: carbon-oxygen lyase activity
+namespace: molecular_function
+def: "Catalysis of the breakage of a carbon-oxygen bond." [EC:4.2.-.-]
+synonym: "other carbon-oxygen lyase activity" NARROW []
+xref: EC:4.2.-.-
+is_a: GO:0016829 ! lyase activity
+property_value: skos:exactMatch EC:4.2.-.-
+
+
+[Term]
+id: GO:0016836
+name: hydro-lyase activity
+namespace: molecular_function
+def: "Catalysis of the cleavage of a carbon-oxygen bond by elimination of water." [EC:4.2.1.-]
+xref: EC:4.2.1.-
+xref: Reactome:R-HSA-2161659 "PGE2 is dehydrated to PGA2"
+is_a: GO:0016835 ! carbon-oxygen lyase activity
+property_value: skos:exactMatch EC:4.2.1.-
+
+
+[Term]
+id: GO:0016999
+name: antibiotic metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving an antibiotic, a substance produced by or derived from certain fungi, bacteria, and other organisms, that can destroy or inhibit the growth of other microorganisms." [GOC:cab2]
+synonym: "antibiotic metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0017000
+name: antibiotic biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of an antibiotic, a substance produced by or derived from certain fungi, bacteria, and other organisms, that can destroy or inhibit the growth of other microorganisms." [GOC:curators]
+subset: goslim_metagenomics
+synonym: "antibiotic anabolism" EXACT []
+synonym: "antibiotic biosynthesis" EXACT []
+synonym: "antibiotic formation" EXACT []
+synonym: "antibiotic synthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0016999 ! antibiotic metabolic process
+
+
+[Term]
+id: GO:0018958
+name: phenol-containing compound metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving a phenol, any compound containing one or more hydroxyl groups directly attached to an aromatic carbon ring." [ISBN:0198506732]
+comment: Note that phenol metabolism is not included as a child of 'xenobiotic metabolism' because although it is synthesized industrially, phenol is also found naturally in animal wastes and other organic materials. It is often formed by the activity of microorganisms, which can chemically modify a variety of xenobiotic and naturally occurring phenolic compounds.
+synonym: "carbolic acid metabolic process" EXACT []
+synonym: "carbolic acid metabolism" EXACT []
+synonym: "hydroxybenzene metabolic process" EXACT []
+synonym: "hydroxybenzene metabolism" EXACT []
+synonym: "phenol-containing compound metabolism" EXACT []
+xref: UM-BBD_pathwayID:phe
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0019184
+name: nonribosomal peptide biosynthetic process
+namespace: biological_process
+def: "The biosynthetic process in which peptide bond formation occurs in the absence of the translational machinery. Examples include the synthesis of antibiotic peptides, and glutathione." [ISBN:0198506732]
+synonym: "non-ribosomal peptide biosynthesis" EXACT []
+synonym: "non-ribosomal peptide biosynthetic process" EXACT []
+synonym: "non-ribosomal peptide formation" EXACT []
+synonym: "non-ribosomal peptide synthesis" EXACT []
+synonym: "nonribosomal peptide anabolism" EXACT []
+synonym: "nonribosomal peptide biosynthesis" EXACT []
+synonym: "nonribosomal peptide formation" EXACT []
+synonym: "nonribosomal peptide synthesis" EXACT []
+synonym: "nonribosomal peptide synthetase" RELATED []
+is_a: GO:0043043 ! peptide biosynthetic process
+
+
+[Term]
+id: GO:0019222
+name: regulation of metabolic process
+namespace: biological_process
+alt_id: GO:0044246
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways within a cell or an organism." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_metagenomics
+synonym: "regulation of metabolism" EXACT []
+synonym: "regulation of multicellular organismal metabolic process" NARROW []
+synonym: "regulation of organismal metabolic process" NARROW [GOC:tb]
+xref: Reactome:R-HSA-1989781 "PPARA activates gene expression"
+is_a: GO:0050794 ! regulation of cellular process
+relationship: regulates GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0019290
+name: siderophore biosynthetic process
+namespace: biological_process
+alt_id: GO:0031178
+alt_id: GO:0031180
+def: "The chemical reactions and pathways resulting in the formation of siderophores, low molecular weight Fe(III)-chelating substances made by aerobic or facultatively anaerobic bacteria, especially when growing under iron deficient conditions. The complexes of Fe(3+)-siderophores have very high stability constants and are taken up by specific transport systems by microorganisms; the subsequent release of iron requires enzymatic action." [PMID:20376388]
+synonym: "siderochrome biosynthesis" NARROW []
+synonym: "siderochrome biosynthetic process" NARROW []
+synonym: "siderophore anabolism" EXACT []
+synonym: "siderophore biosynthesis" EXACT []
+synonym: "siderophore biosynthetic process, peptide formation" NARROW []
+synonym: "siderophore biosynthetic process, peptide modification" NARROW []
+synonym: "siderophore formation" EXACT []
+synonym: "siderophore synthesis" EXACT []
+is_a: GO:0009237 ! siderophore metabolic process
+is_a: GO:0019184 ! nonribosomal peptide biosynthetic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:0019538
+name: protein metabolic process
+namespace: biological_process
+alt_id: GO:0006411
+alt_id: GO:0044267
+alt_id: GO:0044268
+def: "The chemical reactions and pathways involving a protein. Includes protein modification." [GOC:ma]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_flybase_ribbon
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "cellular protein metabolic process" EXACT []
+synonym: "cellular protein metabolism" EXACT []
+synonym: "multicellular organismal protein metabolic process" NARROW []
+synonym: "protein metabolic process and modification" EXACT []
+synonym: "protein metabolism" EXACT []
+synonym: "protein metabolism and modification" EXACT []
+xref: Reactome:R-HSA-392499 "Metabolism of proteins"
+xref: Wikipedia:Protein_metabolism
+is_a: GO:0043170 ! macromolecule metabolic process
+is_a: GO:0044238 ! primary metabolic process
+
+
+[Term]
+id: GO:0019748
+name: secondary metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in many of the chemical changes of compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon. In multicellular organisms secondary metabolism is generally carried out in specific cell types, and may be useful for the organism as a whole. In unicellular organisms, secondary metabolism is often used for the production of antibiotics or for the utilization and acquisition of unusual nutrients." [GOC:curators]
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_pombe
+synonym: "secondary metabolism" EXACT []
+synonym: "secondary metabolite metabolic process" EXACT []
+synonym: "secondary metabolite metabolism" EXACT []
+xref: Wikipedia:Secondary_metabolism
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0019752
+name: carboxylic acid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving carboxylic acids, any organic acid containing one or more carboxyl (COOH) groups or anions (COO-)." [ISBN:0198506732]
+subset: gocheck_do_not_annotate
+synonym: "carboxylic acid metabolism" EXACT []
+xref: Reactome:R-HSA-389661 "Glyoxylate metabolism and glycine degradation"
+is_a: GO:0043436 ! oxoacid metabolic process
+
+
+[Term]
+id: GO:0020003
+name: symbiont-containing vacuole
+namespace: cellular_component
+def: "Membrane-bounded vacuole within a host cell in which a symbiont organism resides. The vacuole membrane is derived from both the host and symbiont." [GOC:jl, GOC:mb]
+comment: Note that this term does not have a relationship to 'vacuole ; GO:0005773' because it does not fit the definition of a vacuole; the parasitophorous vacuole was so named because it resembles a vacuole in the microscope.
+subset: goslim_virus
+synonym: "bacterium-containing vacuole" NARROW [PMID:22042847]
+synonym: "parasitophorous vacuole" EXACT []
+synonym: "pathogen-occupied vacuole" NARROW [PMID:24034612]
+synonym: "Salmonella-containing vacuole" NARROW [PMID:10449405, PMID:15121880]
+synonym: "SCV" EXACT [PMID:10449405, PMID:15121880]
+is_a: GO:0110165 ! cellular anatomical structure
+
+
+[Term]
+id: GO:0022414
+name: reproductive process
+namespace: biological_process
+alt_id: GO:0019952
+alt_id: GO:0044702
+alt_id: GO:0050876
+def: "A biological process that directly contributes to the process of producing new individuals by one or two organisms. The new individuals inherit some proportion of their genetic material from the parent or parents." [GOC:dph, GOC:isa_complete]
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_chembl
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "single organism reproductive process" RELATED []
+xref: Wikipedia:Reproduction
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0030246
+name: carbohydrate binding
+namespace: molecular_function
+alt_id: GO:0005529
+def: "Binding to a carbohydrate, which includes monosaccharides, oligosaccharides and polysaccharides as well as substances derived from monosaccharides by reduction of the carbonyl group (alditols), by oxidation of one or more hydroxy groups to afford the corresponding aldehydes, ketones, or carboxylic acids, or by replacement of one or more hydroxy group(s) by a hydrogen atom. Cyclitols are generally not regarded as carbohydrates." [GOC:mah]
+subset: goslim_agr
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "selectin" RELATED []
+synonym: "sugar binding" EXACT []
+is_a: GO:0005488 ! binding
+
+
+[Term]
+id: GO:0030247
+name: polysaccharide binding
+namespace: molecular_function
+alt_id: GO:0002506
+def: "Binding to a polysaccharide, a polymer of many (typically more than 10) monosaccharide residues linked glycosidically." [GOC:mah]
+synonym: "polysaccharide assembly with MHC class II protein complex" NARROW []
+is_a: GO:0030246 ! carbohydrate binding
+
+
+[Term]
+id: GO:0030248
+name: cellulose binding
+namespace: molecular_function
+def: "Binding to cellulose." [GOC:mah]
+is_a: GO:0030247 ! polysaccharide binding
+
+
+[Term]
+id: GO:0030638
+name: polyketide metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving polyketides, any of a diverse group of natural products synthesized via linear poly-beta-ketones, which are themselves formed by repetitive head-to-tail addition of acetyl (or substituted acetyl) units indirectly derived from acetate (or a substituted acetate) by a mechanism similar to that for fatty acid biosynthesis but without the intermediate reductive steps." [GOC:mah, ISBN:0198506732]
+synonym: "polyketide metabolism" EXACT []
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0030639
+name: polyketide biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of polyketides, any of a diverse group of natural products synthesized via linear poly-beta-ketones, which are themselves formed by repetitive head-to-tail addition of acetyl (or substituted acetyl) units indirectly derived from acetate (or a substituted acetate) by a mechanism similar to that for fatty acid biosynthesis but without the intermediate reductive steps." [GOC:mah, ISBN:0198506732]
+synonym: "polyketide anabolism" EXACT []
+synonym: "polyketide biosynthesis" EXACT []
+synonym: "polyketide formation" EXACT []
+synonym: "polyketide synthesis" EXACT []
+is_a: GO:0030638 ! polyketide metabolic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:0030640
+name: polyketide catabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the breakdown of polyketides, any of a diverse group of natural products synthesized via linear poly-beta-ketones, which are themselves formed by repetitive head-to-tail addition of acetyl (or substituted acetyl) units indirectly derived from acetate (or a substituted acetate) by a mechanism similar to that for fatty acid biosynthesis but without the intermediate reductive steps." [GOC:mah, ISBN:0198506732]
+synonym: "polyketide breakdown" EXACT []
+synonym: "polyketide catabolism" EXACT []
+synonym: "polyketide degradation" EXACT []
+is_a: GO:0030638 ! polyketide metabolic process
+is_a: GO:0090487 ! secondary metabolite catabolic process
+
+
+[Term]
+id: GO:0030654
+name: beta-lactam antibiotic biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of a beta-lactam antibiotic, any member of a class of natural or semisynthetic antibiotics whose characteristic feature is a strained, four-membered beta-lactam ring. They include the penicillins and many of the cephalosporins." [GOC:mah, ISBN:0198506732]
+synonym: "beta-lactam antibiotic anabolism" EXACT []
+synonym: "beta-lactam antibiotic biosynthesis" EXACT []
+synonym: "beta-lactam antibiotic formation" EXACT []
+synonym: "beta-lactam antibiotic synthesis" EXACT []
+is_a: GO:0017000 ! antibiotic biosynthetic process
+is_a: GO:0072339 ! lactam biosynthetic process
+
+
+[Term]
+id: GO:0030682
+name: symbiont-mediated perturbation of host defenses
+namespace: biological_process
+alt_id: GO:0044413
+alt_id: GO:0044415
+alt_id: GO:0051807
+alt_id: GO:0051832
+alt_id: GO:0051834
+def: "A process in which a symbiont alters or subverts the normal execution of a host organism's defense response. The host defense response is mounted by the host in response to the presence of the symbiont. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+synonym: "avoidance of defenses of other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "avoidance of defenses of other organism involved in symbiotic interaction" NARROW []
+synonym: "avoidance of host defences" NARROW []
+synonym: "avoidance of host defenses" NARROW []
+synonym: "evasion of host defence response" NARROW []
+synonym: "evasion of other organism defence response" NARROW []
+synonym: "evasion or tolerance of defense response of other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "evasion or tolerance of defense response of other organism involved in symbiotic interaction" BROAD []
+synonym: "evasion or tolerance of defenses of other organism" RELATED []
+synonym: "evasion or tolerance of defenses of other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "evasion or tolerance of defenses of other organism involved in symbiotic interaction" RELATED []
+synonym: "evasion or tolerance of host defense response" NARROW []
+synonym: "evasion or tolerance of host defenses" RELATED []
+synonym: "mitigation of host defenses by symbiont" EXACT []
+synonym: "perturbation of host defenses by symbiont" EXACT []
+is_a: GO:0052200 ! symbiont-mediated response to host defenses
+
+
+[Term]
+id: GO:0032501
+name: multicellular organismal process
+namespace: biological_process
+alt_id: GO:0044707
+alt_id: GO:0050874
+def: "Any biological process, occurring at the level of a multicellular organism, pertinent to its function." [GOC:curators, GOC:dph, GOC:isa_complete, GOC:tb]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "organismal physiological process" EXACT []
+synonym: "single-multicellular organism process" RELATED []
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0032508
+name: obsolete DNA duplex unwinding
+namespace: biological_process
+def: "OBSOLETE. The process in which interchain hydrogen bonds between two strands of DNA are broken or 'melted', generating a region of unpaired single strands." [GOC:isa_complete, GOC:mah]
+comment: Note that this term refers to a geometric change in DNA conformation, and should not be confused with 'DNA topological change ; GO:0006265'.\nThe reason for obsoletion is that the term represents a molecular function.
+synonym: "DNA unwinding" EXACT []
+synonym: "duplex DNA melting" EXACT []
+is_obsolete: true
+
+
+[Term]
+id: GO:0032787
+name: monocarboxylic acid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving monocarboxylic acids, any organic acid containing one carboxyl (COOH) group or anion (COO-)." [GOC:vk]
+subset: goslim_yeast
+synonym: "monocarboxylate metabolic process" EXACT []
+synonym: "monocarboxylic acid metabolism" EXACT []
+is_a: GO:0019752 ! carboxylic acid metabolic process
+
+
+[Term]
+id: GO:0033246
+name: positive regulation of penicillin metabolic process
+namespace: biological_process
+def: "Any process that activates or increases the frequency, rate or extent of the chemical reactions and pathways involving any antibiotic that contains the condensed beta-lactamthiazolidine ring system." [GOC:mah]
+synonym: "positive regulation of penicillin metabolism" EXACT []
+is_a: GO:0042762 ! regulation of sulfur metabolic process
+is_a: GO:0043455 ! regulation of secondary metabolic process
+is_a: GO:0062013 ! positive regulation of small molecule metabolic process
+relationship: positively_regulates GO:0042316 ! penicillin metabolic process
+
+
+[Term]
+id: GO:0033660
+name: symbiont-mediated suppression of host resistance gene-dependent defense response
+namespace: biological_process
+def: "A process in which a symbiont inhibits or disrupts the normal execution of the resistance gene-dependent defense response of the host organism. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:pamgo_curators]
+synonym: "down regulation by symbiont of defense response in host by specific elicitors" EXACT []
+synonym: "down-regulation by symbiont of host gene-for-gene resistance" EXACT []
+synonym: "downregulation by symbiont of pathogen-race/host plant cultivar-specific resistance in symbiont" EXACT []
+synonym: "inhibition by symbiont of host resistance gene-dependent defense response" NARROW []
+synonym: "negative regulation by symbiont of host resistance gene-dependent defense response" EXACT []
+synonym: "suppression by symbiont of host resistance gene-dependent defense response" EXACT []
+is_a: GO:0044414 ! symbiont-mediated suppression of host defenses
+is_a: GO:0052158 ! symbiont-mediated perturbation of host resistance gene-dependent defense response
+
+
+[Term]
+id: GO:0035821
+name: modulation of process of another organism
+namespace: biological_process
+def: "A process in which an organism effects a change in a biological process in another organism." [GOC:bf]
+synonym: "modification of morphology or physiology of other organism" EXACT []
+synonym: "modulation of process of other organism" EXACT []
+synonym: "regulation of morphology of other organism" NARROW [GOC:bf]
+synonym: "regulation of morphology or physiology of other organism" RELATED [GOC:bf]
+synonym: "regulation of physiological process of other organism" NARROW [GOC:bf]
+synonym: "regulation of physiology of other organism" NARROW [GOC:bf]
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0042180
+name: ketone metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving any of a class of organic compounds that contain the carbonyl group, CO, and in which the carbonyl group is bonded only to carbon atoms, as carried out by individual cells. The general formula for a ketone is RCOR, where R and R are alkyl or aryl groups." [GOC:jl, ISBN:0787650153]
+subset: goslim_pir
+synonym: "ketone metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0042181
+name: ketone biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of ketones, a class of organic compounds that contain the carbonyl group, CO, and in which the carbonyl group is bonded only to carbon atoms. The general formula for a ketone is RCOR, where R and R are alkyl or aryl groups." [GOC:curators]
+synonym: "ketone anabolism" EXACT []
+synonym: "ketone biosynthesis" EXACT []
+synonym: "ketone formation" EXACT []
+synonym: "ketone synthesis" EXACT []
+is_a: GO:0042180 ! ketone metabolic process
+is_a: GO:0044283 ! small molecule biosynthetic process
+
+
+[Term]
+id: GO:0042316
+name: penicillin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving any antibiotic that contains the condensed beta-lactamthiazolidine ring system. Penicillins are produced naturally during the growth of various microfungi of the genera Penicillium and Aspergillus." [GOC:jl, ISBN:0198506732]
+synonym: "penicillin metabolism" EXACT []
+is_a: GO:0006790 ! sulfur compound metabolic process
+is_a: GO:0019748 ! secondary metabolic process
+is_a: GO:0032787 ! monocarboxylic acid metabolic process
+is_a: GO:0072338 ! lactam metabolic process
+
+
+[Term]
+id: GO:0042318
+name: penicillin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of any antibiotic that contains the condensed beta-lactamthiazolidine ring system." [GOC:jl, ISBN:0198506732]
+synonym: "penicillin anabolism" EXACT []
+synonym: "penicillin biosynthesis" EXACT []
+synonym: "penicillin formation" EXACT []
+synonym: "penicillin synthesis" EXACT []
+is_a: GO:0030654 ! beta-lactam antibiotic biosynthetic process
+is_a: GO:0042316 ! penicillin metabolic process
+is_a: GO:0044272 ! sulfur compound biosynthetic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+is_a: GO:0072330 ! monocarboxylic acid biosynthetic process
+
+
+[Term]
+id: GO:0042438
+name: melanin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of melanins, pigments largely of animal origin. High molecular weight polymers of indole quinone, they are irregular polymeric structures and are divided into three groups: allomelanins in the plant kingdom and eumelanins and phaeomelanins in the animal kingdom." [GOC:curators]
+synonym: "melanin anabolism" EXACT []
+synonym: "melanin biosynthesis" EXACT []
+synonym: "melanin formation" EXACT []
+synonym: "melanin synthesis" EXACT []
+xref: Reactome:R-HSA-5662702 "Melanin biosynthesis"
+is_a: GO:0006582 ! melanin metabolic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+is_a: GO:0046148 ! pigment biosynthetic process
+is_a: GO:0046189 ! phenol-containing compound biosynthetic process
+
+
+[Term]
+id: GO:0042440
+name: pigment metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving pigment, any general or particular coloring matter in living organisms, e.g. melanin." [GOC:jl, ISBN:0198506732]
+subset: goslim_drosophila
+subset: goslim_pir
+synonym: "pigment metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0042762
+name: regulation of sulfur metabolic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways involving sulfur, the nonmetallic element sulfur or compounds that contain sulfur." [GOC:curators]
+synonym: "regulation of sulfur metabolism" EXACT []
+synonym: "regulation of sulphur metabolic process" EXACT []
+synonym: "regulation of sulphur metabolism" EXACT []
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0006790 ! sulfur compound metabolic process
+
+
+[Term]
+id: GO:0043043
+name: peptide biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of peptides, compounds of 2 or more (but usually less than 100) amino acids where the alpha carboxyl group of one is bound to the alpha amino group of another. This may include the translation of a precursor protein and its subsequent processing into a functional peptide." [GOC:dph, GOC:jl]
+synonym: "peptide anabolism" EXACT []
+synonym: "peptide biosynthesis" EXACT []
+synonym: "peptide formation" EXACT []
+synonym: "peptide synthesis" EXACT []
+xref: Reactome:R-HSA-9037628 "Rhesus blood group biosynthesis"
+is_a: GO:0006518 ! peptide metabolic process
+is_a: GO:0009058 ! biosynthetic process
+
+
+[Term]
+id: GO:0043170
+name: macromolecule metabolic process
+namespace: biological_process
+alt_id: GO:0034960
+alt_id: GO:0043283
+alt_id: GO:0044259
+def: "The chemical reactions and pathways involving macromolecules, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:mah]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "biopolymer metabolic process" EXACT [GOC:mtg_chebi_dec09]
+synonym: "macromolecule metabolism" EXACT []
+synonym: "multicellular organismal macromolecule metabolic process" NARROW []
+synonym: "organismal macromolecule metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0043207
+name: response to external biotic stimulus
+namespace: biological_process
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of an external biotic stimulus, an external stimulus caused by, or produced by living things." [GOC:curators]
+is_a: GO:0009605 ! response to external stimulus
+is_a: GO:0009607 ! response to biotic stimulus
+
+
+[Term]
+id: GO:0043226
+name: organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function. Includes the nucleus, mitochondria, plastids, vacuoles, vesicles, ribosomes and the cytoskeleton, and prokaryotic structures such as anammoxosomes and pirellulosomes. Excludes the plasma membrane." [GOC:curators]
+subset: goslim_chembl
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+xref: NIF_Subcellular:sao1539965131
+xref: Wikipedia:Organelle
+is_a: GO:0110165 ! cellular anatomical structure
+
+
+[Term]
+id: GO:0043227
+name: membrane-bounded organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, bounded by a single or double lipid bilayer membrane. Includes the nucleus, mitochondria, plastids, vacuoles, and vesicles. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "membrane-enclosed organelle" EXACT []
+xref: NIF_Subcellular:sao414196390
+is_a: GO:0043226 ! organelle
+
+
+[Term]
+id: GO:0043229
+name: intracellular organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, occurring within the cell. Includes the nucleus, mitochondria, plastids, vacuoles, vesicles, ribosomes and the cytoskeleton. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+is_a: GO:0043226 ! organelle
+relationship: part_of GO:0005622 ! intracellular anatomical structure
+
+
+[Term]
+id: GO:0043231
+name: intracellular membrane-bounded organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, bounded by a single or double lipid bilayer membrane and occurring within the cell. Includes the nucleus, mitochondria, plastids, vacuoles, and vesicles. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "intracellular membrane-enclosed organelle" EXACT []
+is_a: GO:0043227 ! membrane-bounded organelle
+is_a: GO:0043229 ! intracellular organelle
+
+
+[Term]
+id: GO:0043385
+name: mycotoxin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving a mycotoxin, any poisonous substance produced by a fungus." [GOC:jl]
+synonym: "mycotoxin metabolism" EXACT []
+is_a: GO:0009404 ! toxin metabolic process
+
+
+[Term]
+id: GO:0043386
+name: mycotoxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of a mycotoxin, any poisonous substance produced by a fungus." [GOC:jl]
+synonym: "mycotoxin anabolism" EXACT []
+synonym: "mycotoxin biosynthesis" EXACT []
+synonym: "mycotoxin formation" EXACT []
+synonym: "mycotoxin synthesis" EXACT []
+is_a: GO:0009403 ! toxin biosynthetic process
+is_a: GO:0043385 ! mycotoxin metabolic process
+
+
+[Term]
+id: GO:0043436
+name: oxoacid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving any oxoacid; an oxoacid is a compound which contains oxygen, at least one other element, and at least one hydrogen bound to oxygen, and which produces a conjugate base by loss of positive hydrogen ion(s) (hydrons)." [Wikipedia:Oxyacid]
+synonym: "keto acid metabolic process" EXACT []
+synonym: "keto acid metabolism" EXACT []
+synonym: "ketoacid metabolic process" EXACT []
+synonym: "ketoacid metabolism" EXACT []
+synonym: "oxo acid metabolic process" EXACT []
+synonym: "oxo acid metabolism" EXACT []
+synonym: "oxoacid metabolism" EXACT []
+is_a: GO:0044281 ! small molecule metabolic process
+
+
+[Term]
+id: GO:0043455
+name: regulation of secondary metabolic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of secondary metabolism, the chemical reactions and pathways involving compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon." [GOC:jl]
+synonym: "regulation of secondary metabolism" EXACT []
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0044003
+name: symbiont-mediated perturbation of host process
+namespace: biological_process
+alt_id: GO:0044004
+alt_id: GO:0044055
+alt_id: GO:0052065
+alt_id: GO:0052251
+alt_id: GO:0052265
+alt_id: GO:0052389
+alt_id: GO:0052509
+alt_id: GO:0052510
+def: "A process in which a symbiont alters or subverts a biological process in its host organism. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:cc]
+subset: goslim_virus
+synonym: "disruption by symbiont of host cell" RELATED []
+synonym: "modification by symbiont of host biological process" RELATED []
+synonym: "modification by symbiont of host morphology or physiology" RELATED []
+synonym: "modulation by symbiont of host system process" NARROW []
+synonym: "pathogenesis" RELATED []
+synonym: "regulation by symbiont of host system process" NARROW []
+xref: Reactome:R-HSA-9635644 "Inhibition of membrane repair"
+xref: Reactome:R-HSA-9636667 "Manipulation of host energy metabolism"
+xref: Reactome:R-HSA-9833110 "RSV-host interactions"
+xref: Reactome:R-HSA-9918481 "Dengue Virus-Host Interactions"
+is_a: GO:0035821 ! modulation of process of another organism
+is_a: GO:0051701 ! biological process involved in interaction with host
+
+
+[Term]
+id: GO:0044111
+name: formation of structure involved in a symbiotic process
+namespace: biological_process
+alt_id: GO:0044115
+alt_id: GO:0044152
+def: "The progression of an organism from an initial condition to a later condition, occurring when the organism is in a symbiotic interaction." [GO:jl, GOC:pamgo_curators]
+synonym: "development during symbiotic interaction" RELATED [GOC:dph]
+synonym: "development involved in symbiotic interaction" RELATED []
+synonym: "development of symbiont during interaction with host" RELATED [GOC:dph]
+synonym: "development of symbiont involved in interaction with host" RELATED []
+synonym: "development on or near surface of other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "development on or near surface of other organism involved in symbiotic interaction" NARROW []
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0044114
+name: development of symbiont in host
+namespace: biological_process
+alt_id: GO:0044122
+alt_id: GO:0044124
+def: "The progression of an organism from an initial condition to a later condition, occurring within the cells or tissues of the host organism. This may (but not necessarily) include a filamentous growth form, and also can include secretion of proteases and lipases to break down host tissue. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:jl, GOC:pamgo_curators]
+comment: This term partially replaces the obsolete term 'growth or development of symbiont in host ; GO:0044412'. See also 'biological process involved in interaction with host ; GO:0051701.
+synonym: "development of symbiont in host intercellular space" NARROW []
+synonym: "development of symbiont in host vascular tissue" NARROW []
+is_a: GO:0044111 ! formation of structure involved in a symbiotic process
+
+
+[Term]
+id: GO:0044238
+name: primary metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving those compounds which are formed as a part of the normal anabolic and catabolic processes. These processes take place in most, if not all, cells of the organism." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_pir
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "primary metabolism" EXACT []
+xref: Reactome:R-HSA-71291 "Metabolism of amino acids and derivatives"
+xref: Wikipedia:Primary_metabolite
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0044272
+name: sulfur compound biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of compounds that contain sulfur, such as the amino acids methionine and cysteine or the tripeptide glutathione." [GOC:jl]
+synonym: "sulfur biosynthesis" NARROW []
+synonym: "sulfur biosynthetic process" NARROW []
+synonym: "sulfur compound anabolism" EXACT []
+synonym: "sulfur compound biosynthesis" EXACT []
+synonym: "sulfur compound formation" EXACT []
+synonym: "sulfur compound synthesis" EXACT []
+is_a: GO:0006790 ! sulfur compound metabolic process
+is_a: GO:0009058 ! biosynthetic process
+
+
+[Term]
+id: GO:0044278
+name: venom-mediated disruption of cell wall in another organism
+namespace: biological_process
+def: "The disruption of the cell wall of another organism by a venom, leading to damage or temporary subversion of the cell wall." [PMID:36738900]
+synonym: "cell wall disruption in another organism" BROAD []
+synonym: "cell wall disruption in other organism" BROAD []
+is_a: GO:0140138 ! venom-mediated disruption of anatomical structure in another organism
+
+
+[Term]
+id: GO:0044281
+name: small molecule metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving small molecules, any low molecular weight, monomeric, non-encoded molecule." [GOC:curators, GOC:pde, GOC:vw]
+comment: Small molecules in GO include monosaccharides but exclude disaccharides and polysaccharides.
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+synonym: "small molecule metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0044283
+name: small molecule biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of small molecules, any low molecular weight, monomeric, non-encoded molecule." [GOC:curators, GOC:pde, GOC:vw]
+comment: Small molecules in GO include monosaccharides but exclude disaccharides and polysaccharides.
+subset: gocheck_do_not_annotate
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+synonym: "small molecule biosynthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0044281 ! small molecule metabolic process
+
+
+[Term]
+id: GO:0044403
+name: biological process involved in symbiotic interaction
+namespace: biological_process
+alt_id: GO:0043298
+alt_id: GO:0044404
+alt_id: GO:0072519
+alt_id: GO:0085031
+def: "A process carried out by gene products in an organism that enable the organism to engage in a symbiotic relationship, a more or less intimate association, with another organism. The various forms of symbiosis include parasitism, in which the association is disadvantageous or destructive to one of the organisms; mutualism, in which the association is advantageous, or often necessary to one or both and not harmful to either; and commensalism, in which one member of the association benefits while the other is not affected. However, mutualism, parasitism, and commensalism are often not discrete categories of interactions and should rather be perceived as a continuum of interaction ranging from parasitism to mutualism. In fact, the direction of a symbiotic interaction can change during the lifetime of the symbionts due to developmental changes as well as changes in the biotic/abiotic environment in which the interaction occurs. Microscopic symbionts are often referred to as endosymbionts." [GOC:cc, PMID:31257129]
+subset: goslim_chembl
+synonym: "commensalism" NARROW []
+synonym: "host-pathogen interaction" NARROW []
+synonym: "parasitism" NARROW []
+synonym: "symbiosis" RELATED []
+synonym: "symbiosis, encompassing mutualism through parasitism" RELATED []
+synonym: "symbiotic interaction" RELATED []
+synonym: "symbiotic interaction between host and organism" RELATED []
+synonym: "symbiotic interaction between organisms" RELATED []
+synonym: "symbiotic interaction between species" RELATED []
+synonym: "symbiotic process" RELATED []
+xref: Reactome:R-HSA-9839923 "Dengue Virus Infection"
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0044406
+name: adhesion of symbiont to host
+namespace: biological_process
+alt_id: GO:0051825
+alt_id: GO:0051856
+def: "The attachment of a symbiont to its host via either adhesion molecules, general stickiness, or other mechanisms. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:bf, GOC:cc, GOC:dos, GOC:jl]
+synonym: "adhesion to host" RELATED []
+synonym: "adhesion to other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "adhesion to other organism involved in symbiotic interaction" EXACT []
+synonym: "host adhesion" NARROW []
+xref: Reactome:R-HSA-9638630 "Attachment of bacteria to epithelial cells"
+is_a: GO:0051701 ! biological process involved in interaction with host
+
+
+[Term]
+id: GO:0044414
+name: symbiont-mediated suppression of host defenses
+namespace: biological_process
+alt_id: GO:0051833
+alt_id: GO:0052037
+alt_id: GO:0052261
+def: "A process in which a symbiont interferes with, inhibits or disrupts the normal execution of host defense(s) by active mechanisms that normally result in the shutting down of a host pathway. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:curators]
+synonym: "down regulation by organism of defense response of other organism during symbiotic interaction" RELATED []
+synonym: "down regulation by symbiont of host defense response" EXACT []
+synonym: "down-regulation by organism of defense response of other organism during symbiotic interaction" RELATED []
+synonym: "down-regulation by symbiont of host defense response" EXACT []
+synonym: "downregulation by organism of defense response of other organism during symbiotic interaction" RELATED []
+synonym: "downregulation by symbiont of host defense response" EXACT []
+synonym: "inhibition by organism of defense response of other organism during symbiotic interaction" NARROW []
+synonym: "inhibition by symbiont of host defense response" NARROW []
+synonym: "negative regulation by organism of defense response of other organism during symbiotic interaction" RELATED [GOC:dph]
+synonym: "negative regulation by organism of defense response of other organism involved in symbiotic interaction" EXACT []
+synonym: "negative regulation by symbiont of host defense response" EXACT []
+synonym: "negative regulation of host defenses" EXACT []
+synonym: "suppression of defense response of other organism" EXACT []
+synonym: "suppression of defense response of other organism involved in symbiotic interaction" RELATED []
+synonym: "suppression of defenses of other organism involved in symbiotic interaction" BROAD []
+synonym: "suppression of host defense response" EXACT []
+synonym: "suppression of host defenses by symbiont" EXACT []
+is_a: GO:0030682 ! symbiont-mediated perturbation of host defenses
+
+
+[Term]
+id: GO:0044419
+name: biological process involved in interspecies interaction between organisms
+namespace: biological_process
+def: "Any process evolved to enable an interaction with an organism of a different species." [GOC:cc]
+subset: gocheck_do_not_annotate
+subset: goslim_candida
+subset: goslim_pir
+synonym: "interaction with another species" EXACT []
+synonym: "interspecies interaction" EXACT []
+synonym: "interspecies interaction between organisms" EXACT []
+synonym: "interspecies interaction with other organisms" EXACT []
+xref: Reactome:R-HSA-9824443 "Parasitic Infection Pathways"
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0044550
+name: secondary metabolite biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of secondary metabolites, the compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon." [GOC:jl]
+subset: goslim_prokaryote
+synonym: "secondary metabolite biosynthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0045122
+name: aflatoxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of aflatoxin, a fungal metabolite found as a contaminant in moldy grains that induces liver cancer. Aflatoxin induces a G to T transversion at codon 249 of p53, leading to its inactivation. Aflatoxin is converted to a chemical carcinogen by P450." [ISBN:0716731363, ISBN:0815316194, PMID:15006741]
+synonym: "aflatoxin anabolism" EXACT []
+synonym: "aflatoxin biosynthesis" EXACT []
+synonym: "aflatoxin formation" EXACT []
+synonym: "aflatoxin synthesis" EXACT []
+is_a: GO:0006083 ! acetate metabolic process
+is_a: GO:0043386 ! mycotoxin biosynthetic process
+is_a: GO:0046222 ! aflatoxin metabolic process
+
+
+[Term]
+id: GO:0045460
+name: sterigmatocystin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving sterigmatocystin, a carcinogenic mycotoxin produced in high yields by strains of the common molds." [PMID:10618248]
+synonym: "sterigmatocystin metabolism" EXACT []
+is_a: GO:0009404 ! toxin metabolic process
+
+
+[Term]
+id: GO:0045461
+name: sterigmatocystin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of sterigmatocystin, a carcinogenic mycotoxin produced in high yields by strains of the common molds." [PMID:10618248]
+synonym: "sterigmatocystin anabolism" EXACT []
+synonym: "sterigmatocystin biosynthesis" EXACT []
+synonym: "sterigmatocystin formation" EXACT []
+synonym: "sterigmatocystin synthesis" EXACT []
+is_a: GO:0009403 ! toxin biosynthetic process
+is_a: GO:0045460 ! sterigmatocystin metabolic process
+
+
+[Term]
+id: GO:0046148
+name: pigment biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of a pigment, any general or particular coloring matter in living organisms, e.g. melanin." [ISBN:0198506732]
+synonym: "pigment anabolism" EXACT []
+synonym: "pigment biosynthesis" EXACT []
+synonym: "pigment formation" EXACT []
+synonym: "pigment synthesis" EXACT []
+is_a: GO:0042440 ! pigment metabolic process
+
+
+[Term]
+id: GO:0046189
+name: phenol-containing compound biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of a phenol, any compound containing one or more hydroxyl groups directly attached to an aromatic carbon ring." [GOC:ai]
+synonym: "phenol-containing compound anabolism" EXACT []
+synonym: "phenol-containing compound biosynthesis" EXACT []
+synonym: "phenol-containing compound formation" EXACT []
+synonym: "phenol-containing compound synthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0018958 ! phenol-containing compound metabolic process
+
+
+[Term]
+id: GO:0046222
+name: aflatoxin metabolic process
+namespace: biological_process
+alt_id: GO:0043389
+alt_id: GO:0043390
+alt_id: GO:0043391
+def: "The chemical reactions and pathways involving aflatoxin, a fungal metabolite found as a contaminant in moldy grains that induces liver cancer. Aflatoxin induces a G to T transversion at codon 249 of p53, leading to its inactivation. Aflatoxin is converted to a chemical carcinogen by P450." [GOC:ai]
+synonym: "aflatoxin B metabolic process" NARROW [GOC:mah]
+synonym: "aflatoxin B1 metabolic process" RELATED []
+synonym: "aflatoxin B1 metabolism" RELATED []
+synonym: "aflatoxin B2 metabolic process" RELATED []
+synonym: "aflatoxin B2 metabolism" RELATED []
+synonym: "aflatoxin metabolism" EXACT []
+xref: Reactome:R-HSA-5423646 "Aflatoxin activation and detoxification"
+is_a: GO:0043385 ! mycotoxin metabolic process
+
+
+[Term]
+id: GO:0046394
+name: carboxylic acid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of carboxylic acids, any organic acid containing one or more carboxyl (-COOH) groups." [ISBN:0198506732]
+synonym: "carboxylic acid anabolism" EXACT []
+synonym: "carboxylic acid biosynthesis" EXACT []
+synonym: "carboxylic acid formation" EXACT []
+synonym: "carboxylic acid synthesis" EXACT []
+is_a: GO:0019752 ! carboxylic acid metabolic process
+is_a: GO:0044283 ! small molecule biosynthetic process
+
+
+[Term]
+id: GO:0046572
+name: versicolorin B synthase activity
+namespace: molecular_function
+def: "Catalysis of the reaction: (2S-3S)-versiconal hemiacetal = versicolorin B + H2O." [PMID:8784203, RHEA:33859]
+xref: EC:4.2.1.143
+xref: MetaCyc:RXN-9494
+xref: RHEA:33859
+is_a: GO:0016836 ! hydro-lyase activity
+property_value: skos:exactMatch EC:4.2.1.143
+property_value: skos:exactMatch RHEA:33859
+
+
+[Term]
+id: GO:0048308
+name: organelle inheritance
+namespace: biological_process
+def: "The partitioning of organelles between daughter cells at cell division." [GOC:jid]
+subset: goslim_pir
+subset: goslim_yeast
+is_a: GO:0006996 ! organelle organization
+
+
+[Term]
+id: GO:0048311
+name: mitochondrion distribution
+namespace: biological_process
+def: "Any process that establishes the spatial arrangement of mitochondria between and within cells." [GOC:jid]
+synonym: "distribution of mitochondria" EXACT []
+synonym: "mitochondrial distribution" EXACT []
+synonym: "positioning of mitochondria" RELATED []
+is_a: GO:0051646 ! mitochondrion localization
+
+
+[Term]
+id: GO:0048518
+name: positive regulation of biological process
+namespace: biological_process
+alt_id: GO:0043119
+def: "Any process that activates or increases the frequency, rate or extent of a biological process. Biological processes are regulated by many means; examples include the control of gene expression, protein modification or interaction with a protein or substrate molecule." [GOC:jid]
+subset: gocheck_do_not_annotate
+synonym: "activation of biological process" NARROW []
+synonym: "positive regulation of physiological process" EXACT []
+synonym: "stimulation of biological process" NARROW []
+synonym: "up regulation of biological process" EXACT []
+synonym: "up-regulation of biological process" EXACT []
+synonym: "upregulation of biological process" EXACT []
+is_a: GO:0050789 ! regulation of biological process
+relationship: positively_regulates GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0048522
+name: positive regulation of cellular process
+namespace: biological_process
+alt_id: GO:0051242
+def: "Any process that activates or increases the frequency, rate or extent of a cellular process, any of those that are carried out at the cellular level, but are not necessarily restricted to a single cell. For example, cell communication occurs among more than one cell, but occurs at the cellular level." [GOC:jid]
+subset: gocheck_do_not_annotate
+synonym: "activation of cellular process" NARROW []
+synonym: "positive regulation of cellular physiological process" EXACT []
+synonym: "stimulation of cellular process" NARROW []
+synonym: "up regulation of cellular process" EXACT []
+synonym: "up-regulation of cellular process" EXACT []
+synonym: "upregulation of cellular process" EXACT []
+is_a: GO:0048518 ! positive regulation of biological process
+is_a: GO:0050794 ! regulation of cellular process
+relationship: positively_regulates GO:0009987 ! cellular process
+
+
+[Term]
+id: GO:0050637
+name: lovastatin nonaketide synthase activity
+namespace: molecular_function
+def: "Catalysis of the reaction: S-adenosyl-L-methionine(1+) + acetyl-CoA + 18 H+ + 8 malonyl-CoA + 11 NADPH = S-adenosyl-L-homocysteine + 8 CO2 + 9 CoA + dihydromonacolin L + 6 H2O + 11 NADP+." [EC:2.3.1.161, RHEA:18565]
+synonym: "acyl-CoA:malonyl-CoA C-acyltransferase (decarboxylating, oxoacyl- and enoyl-reducing, thioester-hydrolysing)" RELATED [EC:2.3.1.161]
+xref: EC:2.3.1.161
+xref: KEGG_REACTION:R07251
+xref: MetaCyc:2.3.1.161-RXN
+xref: RHEA:18565
+is_a: GO:0016747 ! acyltransferase activity, transferring groups other than amino-acyl groups
+property_value: skos:exactMatch EC:2.3.1.161
+property_value: skos:exactMatch RHEA:18565
+
+
+[Term]
+id: GO:0050789
+name: regulation of biological process
+namespace: biological_process
+alt_id: GO:0050791
+def: "Any process that modulates the frequency, rate or extent of a biological process. Biological processes are regulated by many means; examples include the control of gene expression, protein modification or interaction with a protein or substrate molecule." [GOC:ai, GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_candida
+subset: goslim_pir
+synonym: "regulation of physiological process" EXACT []
+is_a: GO:0065007 ! biological regulation
+relationship: regulates GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0050794
+name: regulation of cellular process
+namespace: biological_process
+alt_id: GO:0051244
+def: "Any process that modulates the frequency, rate or extent of a cellular process, any of those that are carried out at the cellular level, but are not necessarily restricted to a single cell. For example, cell communication occurs among more than one cell, but occurs at the cellular level." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "regulation of cellular physiological process" EXACT []
+is_a: GO:0050789 ! regulation of biological process
+relationship: regulates GO:0009987 ! cellular process
+
+
+[Term]
+id: GO:0050896
+name: response to stimulus
+namespace: biological_process
+alt_id: GO:0051869
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of a stimulus. The process begins with detection of the stimulus and ends with a change in state or activity or the cell or organism." [GOC:ai, GOC:bf]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_flybase_ribbon
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+synonym: "physiological response to stimulus" EXACT []
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0051179
+name: localization
+namespace: biological_process
+alt_id: GO:1902578
+def: "Any process in which a cell, a substance, or a cellular entity, such as a protein complex or organelle, is transported, tethered to or otherwise maintained in a specific location. In the case of substances, localization may also be achieved via selective degradation." [GOC:ai, GOC:dos]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "establishment and maintenance of cellular component location" NARROW []
+synonym: "establishment and maintenance of localization" EXACT []
+synonym: "establishment and maintenance of position" EXACT []
+synonym: "establishment and maintenance of substance location" NARROW []
+synonym: "establishment and maintenance of substrate location" NARROW []
+synonym: "localisation" EXACT [GOC:mah]
+synonym: "single organism localization" RELATED [GOC:TermGenie]
+synonym: "single-organism localization" RELATED []
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0051640
+name: organelle localization
+namespace: biological_process
+def: "Any process in which an organelle is transported to, and/or maintained in, a specific location." [GOC:ai]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "establishment and maintenance of organelle localization" EXACT []
+synonym: "organelle localisation" EXACT [GOC:mah]
+is_a: GO:0051179 ! localization
+
+
+[Term]
+id: GO:0051646
+name: mitochondrion localization
+namespace: biological_process
+def: "Any process in which a mitochondrion or mitochondria are transported to, and/or maintained in, a specific location within the cell." [GOC:ai]
+synonym: "establishment and maintenance of mitochondria localization" EXACT []
+synonym: "establishment and maintenance of mitochondrion localization" EXACT []
+synonym: "localization of mitochondria" EXACT []
+synonym: "localization of mitochondrion" EXACT []
+synonym: "mitochondria localization" EXACT []
+synonym: "mitochondrial localization" EXACT []
+synonym: "mitochondrion localisation" EXACT [GOC:mah]
+is_a: GO:0051640 ! organelle localization
+
+
+[Term]
+id: GO:0051701
+name: biological process involved in interaction with host
+namespace: biological_process
+alt_id: GO:0044112
+alt_id: GO:0044116
+alt_id: GO:0044117
+alt_id: GO:0044119
+alt_id: GO:0044121
+alt_id: GO:0044123
+alt_id: GO:0044125
+def: "An interaction between two organisms living together in more or less intimate association. The term host is used for the larger (macro) of the two members of a symbiosis; the various forms of symbiosis include parasitism, commensalism and mutualism." [GOC:cc]
+synonym: "growth of symbiont in host" NARROW []
+synonym: "growth of symbiont in host cell" NARROW []
+synonym: "growth of symbiont in host organelle" NARROW []
+synonym: "growth of symbiont in host vacuole" NARROW []
+synonym: "interaction with host" EXACT []
+xref: Reactome:R-HSA-9635486 "Infection with Mycobacterium tuberculosis"
+xref: Reactome:R-HSA-9640148 "Infection with Enterobacteria"
+xref: Reactome:R-HSA-9658195 "Leishmania infection"
+is_a: GO:0044403 ! biological process involved in symbiotic interaction
+
+
+[Term]
+id: GO:0051707
+name: response to other organism
+namespace: biological_process
+alt_id: GO:0009613
+alt_id: GO:0042828
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of a stimulus from another living organism." [GOC:ai]
+is_a: GO:0043207 ! response to external biotic stimulus
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0052031
+name: symbiont-mediated perturbation of host defense response
+namespace: biological_process
+alt_id: GO:0052255
+def: "A process in which a symbiont interferes with the ability of the host to mount a defense in response to its presence. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+synonym: "mitigation by symbiont of host defense response" EXACT []
+synonym: "modulation by organism of defense response of other organism involved in symbiotic interaction" BROAD []
+synonym: "modulation by symbiont of host defense response" EXACT []
+synonym: "pathogenesis" RELATED []
+synonym: "perturbation by symbiont of host defense response" EXACT []
+xref: Reactome:R-HSA-9637628 "Modulation by Mtb of host immune system"
+xref: Reactome:R-HSA-9637690 "Response of Mtb to phagocytosis"
+is_a: GO:0044003 ! symbiont-mediated perturbation of host process
+
+
+[Term]
+id: GO:0052158
+name: symbiont-mediated perturbation of host resistance gene-dependent defense response
+namespace: biological_process
+alt_id: GO:0052297
+def: "Any process in which a symbiont modulates the frequency, rate or extent of the resistance gene-dependent defense response of the host organism. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+synonym: "modulation by organism of defense response in host by specific elicitors" EXACT []
+synonym: "modulation by organism of host gene-for-gene resistance" EXACT []
+synonym: "modulation by organism of pathogen-race/host plant cultivar-specific resistance in symbiont" EXACT []
+synonym: "modulation by organism of resistance gene-dependent defense response of other organism involved in symbiotic interaction" BROAD []
+synonym: "modulation by symbiont of host resistance gene-dependent defense response" EXACT []
+is_a: GO:0030682 ! symbiont-mediated perturbation of host defenses
+is_a: GO:0052167 ! symbiont-mediated perturbation of host innate immune response
+
+
+[Term]
+id: GO:0052167
+name: symbiont-mediated perturbation of host innate immune response
+namespace: biological_process
+alt_id: GO:0052306
+def: "A process in which a symbiont alters or subverts the innate immune response of the host organism; the innate immune response is the host's first line of defense against infection. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+synonym: "modulation by organism of innate immune response in other organism involved in symbiotic interaction" BROAD []
+synonym: "modulation by symbiont of host innate immunity" EXACT [GOC:pg]
+synonym: "modulation of host innate immune response" EXACT []
+synonym: "perturbation of host innate immune response" EXACT []
+is_a: GO:0052553 ! symbiont-mediated perturbation of host immune response
+
+
+[Term]
+id: GO:0052200
+name: symbiont-mediated response to host defenses
+namespace: biological_process
+alt_id: GO:0075140
+alt_id: GO:0075145
+def: "Any process that results in a change in state or activity of a cell or an organism (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of detecting the defenses of the host organism. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+comment: Note that this term is used to annotate gene products of the symbiont.
+synonym: "maintenance of symbiont tolerance to host defense molecules" NARROW []
+synonym: "response of symbiont to host defense molecules" NARROW []
+synonym: "response to host defense molecules" NARROW []
+synonym: "response to host defenses" EXACT []
+is_a: GO:0075136 ! response to host
+
+
+[Term]
+id: GO:0052553
+name: symbiont-mediated perturbation of host immune response
+namespace: biological_process
+alt_id: GO:0052552
+def: "A process in which a symbiont alters or subverts the immune response of the host organism; the immune response is any immune system process that functions in the calibrated response of an organism to a potential internal or invasive threat. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:mtg_pamgo_17jul06]
+synonym: "modulation by organism of immune response of other organism involved in symbiotic interaction" BROAD []
+synonym: "modulation by symbiont of host immune response" EXACT []
+synonym: "perturbation of host immune response" EXACT []
+xref: Reactome:R-HSA-9920588 "Dengue virus activates/modulates innate and adaptive immune responses"
+is_a: GO:0052031 ! symbiont-mediated perturbation of host defense response
+
+
+[Term]
+id: GO:0062012
+name: regulation of small molecule metabolic process
+namespace: biological_process
+def: "Any process that modulates the rate, frequency or extent of a small molecule metabolic process." [GOC:vw]
+subset: gocheck_do_not_annotate
+synonym: "regulation of small molecule metabolism" EXACT []
+xref: Reactome:R-HSA-9861718 "Regulation of pyruvate metabolism"
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0044281 ! small molecule metabolic process
+
+
+[Term]
+id: GO:0062013
+name: positive regulation of small molecule metabolic process
+namespace: biological_process
+def: "Any process that activates or increases the frequency, rate or extent of a small molecule metabolic process." [GOC:vw]
+subset: gocheck_do_not_annotate
+synonym: "positive regulation of small molecule metabolism" EXACT []
+is_a: GO:0009893 ! positive regulation of metabolic process
+is_a: GO:0062012 ! regulation of small molecule metabolic process
+relationship: positively_regulates GO:0044281 ! small molecule metabolic process
+
+
+[Term]
+id: GO:0065007
+name: biological regulation
+namespace: biological_process
+def: "Any process that modulates a measurable attribute of any biological process, quality or function." [GOC:dph, GOC:isa_complete, GOC:mah, GOC:pr, GOC:vw]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "regulation" BROAD []
+is_a: GO:0008150 ! biological_process
+
+
+[Term]
+id: GO:0071840
+name: cellular component organization or biogenesis
+namespace: biological_process
+alt_id: GO:0071841
+def: "A process that results in the biosynthesis of constituent macromolecules, assembly, arrangement of constituent parts, or disassembly of a cellular component." [GOC:mah]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+synonym: "cellular component organisation or biogenesis" EXACT [GOC:mah]
+synonym: "cellular component organisation or biogenesis at cellular level" EXACT [GOC:mah]
+synonym: "cellular component organization or biogenesis at cellular level" EXACT []
+is_a: GO:0009987 ! cellular process
+
+
+[Term]
+id: GO:0072330
+name: monocarboxylic acid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of monocarboxylic acids, any organic acid containing one carboxyl (-COOH) group." [GOC:mah]
+synonym: "monocarboxylic acid anabolism" EXACT [GOC:mah]
+synonym: "monocarboxylic acid biosynthesis" EXACT [GOC:mah]
+synonym: "monocarboxylic acid formation" EXACT [GOC:mah]
+synonym: "monocarboxylic acid synthesis" EXACT [GOC:mah]
+is_a: GO:0032787 ! monocarboxylic acid metabolic process
+is_a: GO:0046394 ! carboxylic acid biosynthetic process
+
+
+[Term]
+id: GO:0072338
+name: lactam metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving lactams, any cyclic amides of amino carboxylic acids, having a 1-azacycloalkan-2-one structure, or analogues having unsaturation or heteroatoms replacing one or more carbon atoms of the ring." [GOC:mah]
+synonym: "cellular lactam metabolic process" EXACT []
+synonym: "cellular lactam metabolism" EXACT [GOC:mah]
+is_a: GO:0044281 ! small molecule metabolic process
+
+
+[Term]
+id: GO:0072339
+name: lactam biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of lactams, any cyclic amides of amino carboxylic acids, having a 1-azacycloalkan-2-one structure, or analogues having unsaturation or heteroatoms replacing one or more carbon atoms of the ring." [GOC:mah]
+synonym: "cellular lactam anabolism" EXACT [GOC:mah]
+synonym: "cellular lactam biosynthesis" EXACT [GOC:mah]
+synonym: "cellular lactam biosynthetic process" EXACT []
+synonym: "cellular lactam formation" EXACT [GOC:mah]
+synonym: "cellular lactam synthesis" EXACT [GOC:mah]
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0072338 ! lactam metabolic process
+
+
+[Term]
+id: GO:0075136
+name: response to host
+namespace: biological_process
+def: "Any process that results in a change in state or activity of the symbiont or its cell (in terms of movement, secretion, enzyme production, gene expression, etc.) as a result of detecting molecules of its host organism. The host is defined as the larger of the organisms involved in a symbiotic interaction." [GOC:pamgo_curators]
+comment: Note that this term is used to annotate gene products of the symbiont.
+synonym: "response of symbiont to host" RELATED []
+is_a: GO:0051701 ! biological process involved in interaction with host
+is_a: GO:0051707 ! response to other organism
+
+
+[Term]
+id: GO:0090304
+name: nucleic acid metabolic process
+namespace: biological_process
+def: "Any cellular metabolic process involving nucleic acids." [GOC:dph, GOC:tb]
+comment: This term should not be used for direct annotation. It should be possible to make a more specific annotation to one of the children of this term.
+subset: gocheck_do_not_annotate
+is_a: GO:0006139 ! nucleobase-containing compound metabolic process
+is_a: GO:0043170 ! macromolecule metabolic process
+
+
+[Term]
+id: GO:0090487
+name: secondary metabolite catabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the breakdown of secondary metabolites, the compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon." [GOC:tb]
+synonym: "secondary metabolite breakdown" EXACT [GOC:tb]
+synonym: "secondary metabolite catabolism" EXACT [GOC:tb]
+synonym: "secondary metabolite degradation" EXACT [GOC:tb]
+is_a: GO:0009056 ! catabolic process
+is_a: GO:0019748 ! secondary metabolic process
+
+
+[Term]
+id: GO:0110165
+name: cellular anatomical structure
+namespace: cellular_component
+def: "A part of a cellular organism consisting of a material entity with granularity above the level of a protein complex but below that of an anatomical system. Note that cellular organisms exclude viruses." [GOC:kmv]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "cellular anatomical entity" EXACT []
+is_a: GO:0005575 ! cellular_component
+
+
+[Term]
+id: GO:0120254
+name: olefinic compound metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving an olefinic compound, any compound which contains a carbon-carbon double bond (aka C=C)." [GOC:krc]
+synonym: "alkene substituted compound metabolic process" EXACT []
+synonym: "alkene substituted compound metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+
+[Term]
+id: GO:0120255
+name: olefinic compound biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of an olefinic compound, any compound which contains a carbon-carbon double bond (aka C=C)." [GOC:krc]
+synonym: "alkene substituted compound anabolic process" EXACT [GOC:krc]
+synonym: "alkene substituted compound anabolism" EXACT [GOC:krc]
+synonym: "alkene substituted compound biosynthesis" EXACT [GOC:krc]
+synonym: "alkene substituted compound biosynthetic process" EXACT [GOC:krc]
+synonym: "alkene substituted compound synthesis" EXACT [GOC:krc]
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0120254 ! olefinic compound metabolic process
+
+
+[Term]
+id: GO:0140106
+name: hematophagy
+namespace: biological_process
+def: "A feeding behavior that involves the ingestion of blood. Hematophagous animals have mouth parts and chemical agents for penetrating vascular structures in the skin of hosts. To overcome natural hemostasis, vasoconstriction, inflammation, and pain sensation in the host, hematophagous animals pre-inject chemical substances with anesthetic and/or anticoagulant properties." [Wikipedia:Hematophagy]
+synonym: "feeding on blood of other organism" EXACT []
+synonym: "injection of substance into other organism during feeding on blood of other organism" EXACT []
+synonym: "taking of blood meal" EXACT []
+xref: Wikipedia:Hematophagy
+is_a: GO:0007631 ! feeding behavior
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0140138
+name: venom-mediated disruption of anatomical structure in another organism
+namespace: biological_process
+def: "A process by which an organism effects a change that impairs the structure or function of an anatomical structure in another organism via the action of a venom. Venoms are injected into the prey by a bite or a sting." [GOC:pg]
+is_a: GO:0141060 ! disruption of anatomical structure in another organism
+
+
+[Term]
+id: GO:0140398
+name: versicolorin B desaturase activity
+namespace: molecular_function
+def: "Catalyzes the reaction: versicolorin B + NADPH + O2 = versicolorin A + NADP+ + 2 H2O. Uses heme-thiolate as a co-factor. Involved in the synthesis of aflatoxins in the fungus Aspergillus parasiticus." [PMID:15006741, PMID:8368837]
+xref: EC:1.14.19.n5
+xref: KEGG_REACTION:R10479
+xref: MetaCyc:RXN-9495
+xref: RHEA:35743
+is_a: GO:0016717 ! oxidoreductase activity, acting on paired donors, with oxidation of a pair of donors resulting in the reduction of molecular oxygen to two molecules of water
+property_value: skos:exactMatch EC:1.14.19.n5
+property_value: skos:exactMatch RHEA:35743
+
+
+[Term]
+id: GO:0141060
+name: disruption of anatomical structure in another organism
+namespace: biological_process
+def: "The disruption of an anatomical structure of another organism, leading to damage or temporary subversion of that structure." [GOC:pg]
+is_a: GO:0044419 ! biological process involved in interspecies interaction between organisms
+
+
+[Term]
+id: GO:0160307
+name: protein biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of protein." [Wikipedia:Protein_biosynthesis]
+synonym: "protein biosynthesis" EXACT []
+synonym: "protein synthesis" EXACT []
+is_a: GO:0009059 ! macromolecule biosynthetic process
+is_a: GO:0019538 ! protein metabolic process
+relationship: part_of GO:0010467 ! gene expression
+
+
+[Term]
+id: GO:1900196
+name: regulation of penicillin biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of penicillin biosynthetic process." [GOC:di, GOC:TermGenie]
+synonym: "regulation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "regulation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "regulation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "regulation of penicillin synthesis" EXACT [GOC:TermGenie]
+is_a: GO:0042762 ! regulation of sulfur metabolic process
+is_a: GO:0062012 ! regulation of small molecule metabolic process
+is_a: GO:1900376 ! regulation of secondary metabolite biosynthetic process
+relationship: regulates GO:0042318 ! penicillin biosynthetic process
+
+
+[Term]
+id: GO:1900198
+name: positive regulation of penicillin biosynthetic process
+namespace: biological_process
+def: "Any process that activates or increases the frequency, rate or extent of penicillin biosynthetic process." [GOC:di, GOC:TermGenie]
+synonym: "activation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "activation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "activation of penicillin biosynthetic process" NARROW [GOC:TermGenie]
+synonym: "activation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "activation of penicillin synthesis" EXACT [GOC:TermGenie]
+synonym: "positive regulation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "positive regulation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "positive regulation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "positive regulation of penicillin synthesis" EXACT [GOC:TermGenie]
+synonym: "up regulation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "up regulation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "up regulation of penicillin biosynthetic process" EXACT [GOC:TermGenie]
+synonym: "up regulation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "up regulation of penicillin synthesis" EXACT [GOC:TermGenie]
+synonym: "up-regulation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "up-regulation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "up-regulation of penicillin biosynthetic process" EXACT [GOC:TermGenie]
+synonym: "up-regulation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "up-regulation of penicillin synthesis" EXACT [GOC:TermGenie]
+synonym: "upregulation of penicillin anabolism" EXACT [GOC:TermGenie]
+synonym: "upregulation of penicillin biosynthesis" EXACT [GOC:TermGenie]
+synonym: "upregulation of penicillin biosynthetic process" EXACT [GOC:TermGenie]
+synonym: "upregulation of penicillin formation" EXACT [GOC:TermGenie]
+synonym: "upregulation of penicillin synthesis" EXACT [GOC:TermGenie]
+is_a: GO:0033246 ! positive regulation of penicillin metabolic process
+is_a: GO:1900196 ! regulation of penicillin biosynthetic process
+is_a: GO:1900378 ! positive regulation of secondary metabolite biosynthetic process
+relationship: positively_regulates GO:0042318 ! penicillin biosynthetic process
+
+
+[Term]
+id: GO:1900376
+name: regulation of secondary metabolite biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of secondary metabolite biosynthetic process." [GOC:di, GOC:TermGenie]
+synonym: "regulation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+is_a: GO:0009889 ! regulation of biosynthetic process
+is_a: GO:0043455 ! regulation of secondary metabolic process
+relationship: regulates GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:1900378
+name: positive regulation of secondary metabolite biosynthetic process
+namespace: biological_process
+def: "Any process that activates or increases the frequency, rate or extent of secondary metabolite biosynthetic process." [GOC:di, GOC:TermGenie]
+synonym: "activation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+synonym: "activation of secondary metabolite biosynthetic process" NARROW [GOC:TermGenie]
+synonym: "positive regulation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+synonym: "up regulation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+synonym: "up regulation of secondary metabolite biosynthetic process" EXACT [GOC:TermGenie]
+synonym: "up-regulation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+synonym: "up-regulation of secondary metabolite biosynthetic process" EXACT [GOC:TermGenie]
+synonym: "upregulation of secondary metabolite biosynthesis" EXACT [GOC:TermGenie]
+synonym: "upregulation of secondary metabolite biosynthetic process" EXACT [GOC:TermGenie]
+is_a: GO:0009891 ! positive regulation of biosynthetic process
+is_a: GO:1900376 ! regulation of secondary metabolite biosynthetic process
+relationship: positively_regulates GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:1900563
+name: dehydroaustinol biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of dehydroaustinol." [GOC:di, GOC:TermGenie]
+synonym: "dehydroaustinol anabolism" EXACT [GOC:TermGenie]
+synonym: "dehydroaustinol biosynthesis" EXACT [GOC:TermGenie]
+synonym: "dehydroaustinol formation" EXACT [GOC:TermGenie]
+synonym: "dehydroaustinol synthesis" EXACT [GOC:TermGenie]
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+
+[Term]
+id: GO:1900812
+name: helvolic acid biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of helvolic acid." [GOC:di, GOC:TermGenie]
+synonym: "Fumigacin anabolism" RELATED [GOC:TermGenie]
+synonym: "Fumigacin biosynthesis" RELATED [GOC:TermGenie]
+synonym: "Fumigacin biosynthetic process" RELATED [GOC:TermGenie]
+synonym: "Fumigacin formation" RELATED [GOC:TermGenie]
+synonym: "Fumigacin synthesis" RELATED [GOC:TermGenie]
+synonym: "helvolic acid anabolism" EXACT [GOC:TermGenie]
+synonym: "helvolic acid biosynthesis" EXACT [GOC:TermGenie]
+synonym: "helvolic acid formation" EXACT [GOC:TermGenie]
+synonym: "helvolic acid synthesis" EXACT [GOC:TermGenie]
+is_a: GO:0006694 ! steroid biosynthetic process
+is_a: GO:0042181 ! ketone biosynthetic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+is_a: GO:0046394 ! carboxylic acid biosynthetic process
+is_a: GO:0120255 ! olefinic compound biosynthetic process
+
+
+[Term]
+id: GO:2001310
+name: gliotoxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of the epipolythiodioxopiperazine gliotoxin, a poisonous substance produced by some species of fungi." [GOC:di, PMID:16333108, PMID:17574915, PMID:18272357, PMID:29966253]
+synonym: "gliotoxin anabolism" EXACT [GOC:obol]
+synonym: "gliotoxin biosynthesis" EXACT [GOC:obol]
+synonym: "gliotoxin formation" EXACT [GOC:obol]
+synonym: "gliotoxin synthesis" EXACT [GOC:obol]
+is_a: GO:0043386 ! mycotoxin biosynthetic process
+is_a: GO:0044272 ! sulfur compound biosynthetic process

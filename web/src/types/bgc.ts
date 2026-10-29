@@ -95,6 +95,33 @@ export type AnnotationFlagName =
   | 'membership_support_weak';
 
 /**
+ * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
+ * its reasons and the GPI proxy's reading (`docs/bgc_annotate.md` §14.10). `classical`: a SignalP Sec/SPI signal peptide, no
+ * transmembrane helix starting after it, no ER-retention signal and no GPI anchor, all assessed. `sp_retained`: a signal peptide and a
+ * reason in `secretion_reasons`. `topology_not_assessed` / `gpi_not_assessed`: a signal peptide, no reason against and a part not
+ * assessed. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
+ * `not_secreted`: neither. A gene with no class (`null`) is one SignalP was not run on, or a report written before the card.
+ */
+export type SecretionClass =
+  | 'classical'
+  | 'sp_retained'
+  | 'topology_not_assessed'
+  | 'gpi_not_assessed'
+  | 'deeploc_extracellular_only'
+  | 'not_secreted';
+
+export type SecretionReason =
+  | 'tm_helix_after_signal_peptide'
+  | 'er_retention_signal'
+  | 'gpi_anchor_proxy'
+  | 'no_tm_source_run'
+  | 'deeptmhmm2_no_full_length_topology'
+  | 'deeploc_not_run'
+  | 'gpi_proxy_not_used';
+
+export type GpiProxyReading = 'positive' | 'negative';
+
+/**
  * One feature an annotator found (spec §3.1, §3.2). A gene row has `locus_tag` and `seq_key` and no `bgc_id`; a BGC
  * row has `bgc_id` (and `bgc_ids` = `[bgc_id]`) and no `locus_tag` / `protein_id` / `seq_key`, and a position on it is
  * on the genome (`qualifiers.coord_system` `genome`). Positions are 1-based inclusive; a value not recorded is null.
@@ -190,7 +217,20 @@ export interface GeneAnnotation {
   level: EvidenceLevel;
   integrity: IntegrityStatus | null;
   localization: string | null;
+  /**
+   * T481: the called label of the highest probability, and the called labels sorted alphabetically (`; `-joined); the share of the
+   * protein DeepLoc's Fast model read and whether it is under the policy's minimum (0.5); the GPI proxy's reading, recorded whether or
+   * not the proxy is used; the secretion class and why. Absent (not recorded) in a dataset written before the card, `null` where the
+   * annotator made no call.
+   */
+  localization_top?: string | null;
+  localization_set?: string | null;
+  localization_fraction_read?: number | null;
+  localization_partial_sequence?: boolean | null;
   tm_count: number | null;
+  gpi_proxy?: GpiProxyReading | null;
+  secretion_class?: SecretionClass | null;
+  secretion_reasons?: SecretionReason[];
   flags: AnnotationFlag[];
   conflicts: AnnotationConflict[];
   evidence_ids: string[];

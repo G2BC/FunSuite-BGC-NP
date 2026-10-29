@@ -764,7 +764,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.16.0"
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"  # T474 (T483 is 1.14.0, T481 1.13.0, T493 1.12.0)
 
 
 class TestP4KeepsAClassRole:
@@ -1178,8 +1178,11 @@ class TestKoWithheldFromTheLevel:
         assert other.ko_specificity.sha256 != res.ko_specificity.sha256
         assert rc.reconciliation_version(other, rc.thresholds()).split("-")[0] != rc.reconciliation_version(res, rc.thresholds()).split("-")[0]
         databases = rc.resource_databases(res)
-        assert [database.name for database in databases] == [rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv"]
-        assert databases[-1].sha256 == res.ko_specificity.sha256 and databases[-1].version == "1"
+        # T481: the GPI proxy's measurement is the last database (the package ships one)
+        assert [database.name for database in databases] == [
+            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.GPI_CALIBRATION_NAME
+        ]
+        assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 
     def test_ko_support_the_ratio_is_a_setting_the_version_follows(self, monkeypatch):
         res = rc.load_resources()

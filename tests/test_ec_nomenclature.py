@@ -642,7 +642,7 @@ class TestTheAnnotatorsThatCarryEcs:
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         tools = required_tools_for_step("bgc_annotate", annotators=["eggnog_mapper", "dbcan", "reference_homology"])
-        assert tools == ["refhits", "enzyme", "eggnog", "dbcan"]  # the vocabulary's order, the tool once
+        assert tools == ["refhits", "enzyme", "eggnog", "go", "dbcan"]  # the vocabulary's order, the tool once (eggnog_mapper also requires go, T483)
         assert required_tools_for_step("bgc_annotate", annotators=["antismash_harvest", "context_ingest"]) == []
 
 

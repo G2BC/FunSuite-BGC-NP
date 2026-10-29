@@ -6,7 +6,7 @@
 
 Python · effort M · depends on: T441 (leave-own-species-out), T460 (minimum n), T437 (taxon relation), T445 (claim-level ECO) · spec §6.2 P17, §23 item 13
 
-T474 built the EC consensus (policy P17, policies 1.16.0, `bgc_annotate/ec_consensus.py`) and the code path that calibrates it (`bgc_annotate/ec_calibration.py`: `calibrate`, `sweep`).
+T474 built the EC consensus (policy P17, policies 1.15.0, `bgc_annotate/ec_consensus.py`) and the code path that calibrates it (`bgc_annotate/ec_calibration.py`: `calibrate`, `sweep`).
 What it could not do, because the cards it depends on are not built:
 
 1. **Measure it.** Run `ec_calibration.calibrate` and `sweep` on T441's held-out Swiss-Prot Fungi set (ECs with an experimental `CATALYTIC ACTIVITY` line, T445's rule; `Truth(gene, ecs, identity)` is the

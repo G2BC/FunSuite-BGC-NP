@@ -1583,6 +1583,8 @@ ASSET_ROOTS = [
     ("FUNSUITE_MEROPS_DIR", "merops_db:merops_root", "third_party", "merops"),
     ("FUNSUITE_TCDB_DIR", "tcdb_db:tcdb_root", "third_party", "tcdb"),
     ("FUNSUITE_TAXDUMP_DIR", "taxonomy:taxdump_root", "third_party", "taxdump"),
+    ("FUNSUITE_ENZYME_DIR", "ec_nomenclature:enzyme_root", "third_party", "enzyme"),
+    ("FUNSUITE_GO_DIR", "go_ontology:go_root", "third_party", "go"),
 ]
 
 

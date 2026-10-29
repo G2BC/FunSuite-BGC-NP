@@ -174,6 +174,19 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
   a few of its names. Cite the paper wherever the checked EC numbers are published.
 
+- The Gene Ontology (https://geneontology.org/; Ashburner M. et al., "Gene Ontology: tool for the
+  unification of biology", Nature Genetics 2000, 25: 25-29, DOI 10.1038/75556; The Gene Ontology
+  Consortium, "The Gene Ontology knowledgebase in 2023", Genetics 2023, 224(1): iyad031, DOI
+  10.1093/genetics/iyad031). Gene Ontology data from the 2026-08-05 release is made available under
+  the terms of the CC BY 4.0 license (https://creativecommons.org/licenses/by/4.0/; GO's citation
+  policy, https://geneontology.org/docs/go-citation-policy/, read 2026-10-29), copyright the Gene
+  Ontology Consortium, and is provided without warranties, as that license's disclaimer states.
+  `funsuite setup --tools go` downloads go-basic.obo (size- and sha256-checked) into third_party/go;
+  FunSuite does not redistribute it, except that tests/fixtures/go/go-basic.excerpt.obo holds 181
+  of its stanzas, copied unchanged, as a test fixture. BGC Annotate checks the GO terms of its
+  annotators against it and records the release in each row (go_release). Cite the release date
+  wherever the checked GO terms are published.
+
 
 3. Terms a user inherits (FunSuite never redistributes these)
 =============================================================
