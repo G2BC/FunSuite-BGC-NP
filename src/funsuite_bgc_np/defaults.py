@@ -144,6 +144,25 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
+        # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
+        # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis
+        # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
+        # level; P4 moves a role only for a supported KO) and by the KofamScan summary's bands. T282 calibrates it.
+        "ko_support_min_score_ratio": 0.5,
+        # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
+        # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
+        # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the
+        # consolidated report and never from BGC Annotate, and BGC Annotate applies the same functions to every ranked reference
+        # of an antiSMASH region. `mibig_label_min_ref_genes`: a reference of fewer genes is `weak_small_reference` (a 1-gene
+        # reference reads "100 %" from one hit; MIBiG 4.0's KnownClusterBlast set holds 65 of 1 gene and 53 of 2).
+        # `mibig_label_require_core_match`: a core gene of the BGC must be among the genes the reference paired (not for a RiPP
+        # reference whose precursor no query matched: `ripp_core_rule_exempt`). `mibig_label_min_query_coverage`: the paired
+        # query genes over the BGC's genes (decision 56). `mibig_label_min_similarity_one_to_one`: the floor of decision 58
+        # on the share of the reference's genes a maximum one-to-one matching pairs; exactly at it a hit is `borderline`.
+        "mibig_label_min_ref_genes": 3,
+        "mibig_label_require_core_match": True,
+        "mibig_label_min_query_coverage": 0.20,
+        "mibig_label_min_similarity_one_to_one": 0.50,
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,
@@ -165,6 +184,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # number is the *R. edulis* annotation's (95 genes above it, of 8,532 with an eggNOG group; user decision of 2026-10-27,
         # Methods Report v3 section 14). The rows are unchanged but for the tag (go_ontology.stamp_rows).
         "go_bulk_transfer_max_terms": 50,
+        # Localisation (T481, annotation pack of 2026-10-28, comparison rows C04-C10; policies 1.13.0). `localization_partial_min_fraction`:
+        # DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein), so a call that rests on
+        # less than this fraction of the sequence (residues_read / length) is flagged `localization_partial_sequence` and the gene's
+        # summary says what share it was made from (0.5: the card's; the comparison on Af293 found 26 of 27 PKS + NRPS proteins clipped, median share read 0.46).
+        # `gpi_proxy_min_ppv`: the fewest positive predictive value the GPI proxy (SignalP Sec/SPI plus DeepLoc's membrane type "Lipid
+        # anchor", `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`) must have measured against Swiss-Prot Fungi's experimentally
+        # evidenced GPI anchors (`tests/benchmark/gpi_proxy_calibration.py`, recorded in `resources/localization/gpi_proxy_calibration.json`)
+        # for reconciliation to use it: below it, or with no measurement for the DeepLoc copy that made the rows, the proxy is recorded
+        # on the gene and not used, and a secretion class that needs it is `gpi_not_assessed` (decision 58, U6; the card's 0.80).
+        "localization_partial_min_fraction": 0.5,
+        "gpi_proxy_min_ppv": 0.80,
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

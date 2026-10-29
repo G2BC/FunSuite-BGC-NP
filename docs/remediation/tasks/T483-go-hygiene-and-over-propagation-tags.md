@@ -80,7 +80,7 @@ release. `go_ontology.py` reads it (stdlib and PyYAML): `check(id)` gives `go_pr
 over-propagation tags of `resources/go/overpropagation_rules.yaml` (the R. edulis filter G1, G1r, G2, G2b, G3; the bulk-transfer number is
 `TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]` = 50). `Annotator.go_terms` / `go_bulk_transfer` declare which annotators
 carry GO terms (`eggnog_mapper`, `interproscan_ingest`, both now require `go`), and the runner (`_go_checked`) stamps their rows.
-Reconciliation (policies **1.15.0**, `go_hygiene`): an obsolete, `obsolete_replaced_by` or `do_not_annotate` row never informs a level,
+Reconciliation (policies **1.14.0**, `go_hygiene`): an obsolete, `obsolete_replaced_by` or `do_not_annotate` row never informs a level,
 P14 counts a GO term on `go_primary_id`, a tagged row is never the deciding row of a gene while an untagged one exists, the summary says how
 many GO terms are excluded or tagged and names none, and `go_product_evidence` gives T476 the rows a product name may rest on.
 
@@ -116,6 +116,19 @@ another, the R. edulis count), so 9 of them exceed 50; the 8 others have more th
 carry `go_basis: phylogenetic_inference`. `helvolic acid biosynthetic process` is on 16 genes in 7 BGCs, `dehydroaustinol biosynthetic process` on 6 genes in 5.
 The card's 120 compound-specific rows / 97 genes are the 135 / 101 here without `mycotoxin biosynthetic process` (15 rows): the R. edulis
 filter does not list it among its 13 class-level terms (it generalised it), so it is tagged here; the list is data.
+
+**Merged with round 14 (T493, T479, T481; policies 1.14.0).** On the merged tree: `ruff` 0, snakefmt clean, `snakemake -n` plans, `pytest -m "not integration"` 7050 passed and 1
+failed, `npm test` 1861 passed / 0 failed / 18 skipped and `npm run build` ok. The one failure is `tests/test_server.py::TestOpeningASampleWritesNothing::
+test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing`, a flake of the round-14 base itself (a `URLError: [Errno 22]` in one of eight client
+threads): it passes alone, the whole file passed in 2 of 4 runs on the merged tree and failed in 1 of 2 on `t481-localisation-secretion-gpi-proxy` without this card.
+
+**Possible nondeterminism, for a later card to check.** The first branch run on the Af293 tree gave a `genes` list that differed from the one
+three later runs on fresh clones of the same base tree produced (those three were identical to each other, and to the evidence tables of
+the first run). The comparison script (role, level, class, integrity, flags, conflicts, EC, `evidence_ids`, summaries) found nothing different
+in it against the base, and the run was overwritten before the difference could be diffed, so its cause is unknown. It was the only run made while the
+full unit tier was running on the same Mac, which points to MMseqs2 (`p450`, the only annotator that ran a tool, with threads) under load, or to
+an order dependence in reconciliation. A card should run the same reconcile-only recipe several times, under load and not, and diff `genes`.
+Two base runs on pristine clones were identical.
 
 **Acceptance.** No obsolete or do-not-annotate term informs a level: of the 72 excluded rows on 62 genes, 0 pass `informs_level`, 0 are cited in a
 gene's `evidence_ids`, and no gene's role, level, class, integrity, flags, conflicts, EC or `evidence_ids` changed (levels E2 27, E3 1,001, E5 38 before and

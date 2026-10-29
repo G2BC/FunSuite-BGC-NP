@@ -287,13 +287,16 @@ def policies_with_abc_orders(orders: dict[str, str]) -> str:
     return text[:start] + f"    abc_domain_order: {json.dumps(orders)}\n" + text[end:]
 
 
-def resources_with(policies: str | None = None, class_map: str | None = None, kos: str | None = None) -> rc.Resources:
+def resources_with(
+    policies: str | None = None, class_map: str | None = None, kos: str | None = None, ko_specificity: str | None = None
+) -> rc.Resources:
     """The package's resources with one file's text replaced (a test of a policy that needs other data)."""
     return rc.parse_resources(
         policies if policies is not None else (RESOURCES / rc.POLICIES_FILE).read_text(),
         class_map if class_map is not None else (RESOURCES / rc.CLASS_MAP_FILE).read_text(),
         kos if kos is not None else (RESOURCES / rc.KO_FILE).read_text(),
         (RESOURCES / "tf" / "te_domains.tsv").read_text(),
+        ko_specificity if ko_specificity is not None else (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(),
     )
 
 
@@ -648,6 +651,16 @@ class TestP3MachineLearning:
         assert rc.row_level(row, rc.load_resources(), rc.thresholds()) == ("E4", ["P3"])
 
 
+def egg_ko(ko: str, gene: str = "G1", **kw: Any) -> AnnotationEvidence:
+    """An eggNOG-mapper KEGG ortholog row (E3), what P4 and the KO evidence of T493 read."""
+    return ev("eggnog_mapper", "kegg_ko", ko, gene, **kw)
+
+
+def assigned_ko(ko: str, gene: str = "G1") -> list[AnnotationEvidence]:
+    """An eggNOG-mapper KO that KofamScan assigns too (T493): the rows P4 may move a role for."""
+    return [egg_ko(ko, gene), kofam("kegg_ko", ko, gene)]
+
+
 class TestP4Housekeeping:
     KOS = ko_document(["K00001"])
 
@@ -662,7 +675,7 @@ class TestP4Housekeeping:
     def test_the_package_list_flags_a_primary_metabolism_ortholog_and_the_summary_names_its_maps_and_release(self):
         """Malate synthase (K01638: 00620, 00630) is listed; a glutathione S-transferase (K00799, 00480 left out) is not."""
         res = rc.load_resources()
-        rows = [ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), ev("eggnog_mapper", "kegg_ko", "K00799", "G2"), pfam("PF00668", "G3")]
+        rows = [*assigned_ko("K01638", "G1"), egg_ko("K00799", "G2"), pfam("PF00668", "G3")]
         result = run(rows, ["G1", "G2", "G3"])
         assert gene_of(result, "G1").flag_names >= {"housekeeping_candidate"} and gene_of(result, "G1").role == "housekeeping_likely"
         assert "housekeeping_candidate" not in gene_of(result, "G2").flag_names
@@ -673,8 +686,8 @@ class TestP4Housekeeping:
 
     def test_a_listed_ko_at_an_edge_is_housekeeping_likely_and_in_the_middle_only_a_candidate(self):
         res = resources_with(kos=self.KOS)
-        ko = lambda tag: ev("eggnog_mapper", "kegg_ko", "K00001", tag)  # noqa: E731
-        rows = [ko("G1"), pfam("PF00668", "G2"), ko("G3"), pfam("PF00067", "G4"), ko("G5")]
+        ko = lambda tag: assigned_ko("K00001", tag)  # noqa: E731
+        rows = [*ko("G1"), pfam("PF00668", "G2"), *ko("G3"), pfam("PF00067", "G4"), *ko("G5")]
         result = run(rows, ["G1", "G2", "G3", "G4", "G5"], res=res)
         assert gene_of(result, "G1").role == "housekeeping_likely" and gene_of(result, "G5").role == "housekeeping_likely"
         middle = gene_of(result, "G3")
@@ -750,7 +763,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.14.0"  # T483 (T481 is 1.13.0, T493 1.12.0)
 
 
 class TestP4KeepsAClassRole:
@@ -785,11 +798,13 @@ class TestP4KeepsAClassRole:
         "K09123": "map00330",
     }
 
-    def measured(self, tag: str, **kw):
-        """Reconcile one measured gene with an anchoring core gene beside it (one side at an edge, both in the middle)."""
+    def measured(self, tag: str, *, supported: bool = True, **kw):
+        """Reconcile one measured gene with an anchoring core gene beside it (one side at an edge, both in the middle). Its
+        KEGG ortholog is the one KofamScan assigns too (card T493: the rows a role may move for); ``supported=False`` leaves
+        eggNOG-mapper's row alone."""
         pfams, ko, label, edge, _, _ = self.MEASURED[tag]
         rows = [pfam(accession, tag, start=10 + 400 * i, end=300 + 400 * i) for i, accession in enumerate(pfams)]
-        rows += [ev("eggnog_mapper", "kegg_ko", ko, tag), corefinder(label, tag), pfam("PF00668", "CORE1"), core("antiSMASH", "CORE1")]
+        rows += [*(assigned_ko(ko, tag) if supported else [egg_ko(ko, tag)]), corefinder(label, tag), pfam("PF00668", "CORE1"), core("antiSMASH", "CORE1")]
         if tag == "AFUA_6G00300":  # E1 from Swiss-Prot's serine palmitoyltransferase LCB2, its PLP domain competent
             rows += [integrity("PF00155", "competent", tag), ref(tag, accession="P40970", identity=0.53, coverage=0.9, ec=["2.3.1.50"])]
         genes = [tag, "CORE1"] if edge else ["CORE1", tag, "CORE2"]
@@ -843,7 +858,7 @@ class TestP4KeepsAClassRole:
         K01638), so its role comes from nothing stronger than the ortholog and P4 gives housekeeping_likely."""
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
         partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
-        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [partial, *assigned_ko("K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert (gene.level, gene.protein_class, gene.role) == ("E3", "peptidase", "housekeeping_likely")
         # by default (T477) the capped row names no class, and P4 gives the same role
@@ -860,14 +875,14 @@ class TestP4KeepsAClassRole:
         """Decision 44 keeps a role the gene's own class gives; a characterized MIBiG gene's own category (P1) on a protein
         whose class gives no role is no class role, so P4 still gives housekeeping_likely at an edge (card T396 asks)."""
         mibig = ref(database="MIBiG", accession="BGC1:X", category=["Tailoring"])
-        rows = [pfam("PF04082"), mibig, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [pfam("PF04082"), mibig, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         assert gene_of(run(rows[:2])).role == "tailoring"
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
 
     def test_the_captain_keeps_its_role_and_carries_both_flags(self):
         captain = ev("context_ingest", "starship_captain", "captain:YR1")
-        rows = [captain, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [captain, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert gene.role == "starship_machinery" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
         assert "P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog K01638" in gene.summary
@@ -912,12 +927,405 @@ class TestP4KeepsAClassRole:
                 caught.append(tag)
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)  # the E4 class (T340 as built)
         partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
-        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [partial, *assigned_ko("K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         if gene_of(run(rows, ["G1", "G2"], module=module)).role != "housekeeping_likely":
             caught.append("the E4 class")
         assert caught, f"the mutant {mutant!r} changed no decision"
         # the package's module is untouched by the mutant
         assert self.measured("AFUA_6G00510").role == "tailoring"
+
+
+# --------------------------------------------------------------------------- KO specificity and support (T493)
+
+
+def kofam_ko(ko: str, gene: str = "G1", *, ratio: float | None, score: float = 300.0) -> AnnotationEvidence:
+    """A KofamScan row of ``ko`` at ``ratio`` of the KO's threshold (``None``: KOfam gives the KO no threshold): an assigned
+    ``kegg_ko`` at 1.0 or more, else a ``kegg_ko_candidate``, as the annotator writes them."""
+    assigned = ratio is not None and ratio >= 1.0
+    return ev(
+        "kofamscan",
+        "kegg_ko" if assigned else "kegg_ko_candidate",
+        ko,
+        gene,
+        level_hint="E3" if assigned else "E4",
+        score=score,
+        score_kind="bitscore",
+        qualifiers={
+            "assigned": assigned,
+            "threshold": None if ratio is None else round(score / ratio, 2),
+            "score_ratio": ratio,
+        },
+    )
+
+
+#: LovB (lovastatin nonaketide synthase): R1, R2 and R4 in KEGG, and no KOfam threshold. The helvolic acid P450 K21445: R3.
+LOVB, HELB1, ACE1 = "K20981", "K21445", "K15394"
+
+
+class TestKoSpecificityTable:
+    """T493 (decision 58, row A08): ``resources/kegg/ko_specificity.tsv``, written once by ``build_ko_specificity.py`` from KEGG's
+    REST API. These tests read the committed table; ``test_ko_specificity_build.py`` tests the script's functions."""
+
+    def table(self):
+        return rc.load_resources().ko_specificity
+
+    def test_ko_specificity_of_the_kos_the_card_cites(self):
+        table = self.table()
+        assert table.flags_of(LOVB) == ("R1", "R2", "R4")  # lovastatin: its map (00997), BRITE ko01008 and module M00893
+        assert table.flags_of(ACE1) == ("R2",) and table.flags_of("K15390") == ("R2",) and table.flags_of("K15391") == ("R2",)
+        for helb in (HELB1, "K22726", "K22727", "K22728"):  # no map, no module: only the definition names the compound
+            assert table.flags_of(helb) == ("R3",), helb
+            assert "helvolic acid biosynthesis" in table.definitions[helb]
+        # the KOs of spec §23 item 10 are primary metabolism: no flag
+        for ko in ("K00002", "K01593", "K01113", "K01915", "K01638"):
+            assert table.flags_of(ko) == (), ko
+
+    def test_ko_specificity_header_records_every_query_the_release_and_the_decision_13_flag(self):
+        table = self.table()
+        header = table.header
+        assert header["curation_status"] == "proposed" and header["decision_card"] == "T493"
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", header["read_on"]) and header["release"]["kegg"].startswith("KEGG Release")
+        assert [query["url"] for query in header["queries"]] == [
+            "https://rest.kegg.jp/info/kegg",
+            "https://www.kegg.jp/kegg/docs/relnote.html",
+            "https://rest.kegg.jp/list/ko",
+            "https://rest.kegg.jp/get/br:br08901",
+            "https://rest.kegg.jp/link/ko/pathway",
+            "https://rest.kegg.jp/get/br:ko00002",
+            "https://rest.kegg.jp/link/module/ko",
+            "https://rest.kegg.jp/get/br:ko01008",
+        ]
+        assert all(re.fullmatch(r"[0-9a-f]{64}", query["sha256"]) and query["lines"] > 0 for query in header["queries"])
+        text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
+        assert "FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13" in text and "CURATION STATUS: PROPOSED" in text
+        assert "https://www.kegg.jp/kegg/legal.html" in text and "made available only for academic use by academic users" in text
+        # the counts of the header are the table's
+        assert header["counts"]["kos_flagged"] == len(table.flags)
+        for flag in ("R1", "R2", "R3", "R4"):
+            assert header["counts"][flag] == sum(1 for flags in table.flags.values() if flag in flags), flag
+
+    def test_ko_specificity_was_built_from_the_pattern_list_in_the_package(self):
+        header = self.table().header
+        patterns = (RESOURCES / "kegg" / "ko_specificity_patterns.yaml").read_text(encoding="utf-8")
+        assert header["r3_patterns"]["sha256"] == hashlib.sha256(patterns.encode("utf-8")).hexdigest()
+        document = yaml.safe_load(patterns)
+        assert document["curation_status"] == "proposed" and header["r3_patterns"]["version"] == str(document["version"])
+
+    @pytest.mark.parametrize(
+        ("edit", "says"),
+        [
+            (lambda t: t.replace("ko\tdefinition\tR1\tR2\tR3\tR4", "ko\tdefinition\tR1\tR2\tR3"), "the columns must be"),
+            (lambda t: t.replace("#---\n", "", 1), "has no '#---' line"),
+            (lambda t: t.replace("K00083\t", "K00083x\t", 1), "no K##### in order"),
+            (lambda t: t.replace("\t1\t0\t0\t1\n", "\t2\t0\t0\t1\n", 1), "the flags are 0 or 1"),
+            (lambda t: t.replace("\t1\t0\t0\t1\n", "\t0\t0\t0\t0\n", 1), "is listed with no flag"),
+        ],
+    )
+    def test_ko_specificity_a_table_that_breaks_its_rules_is_refused(self, edit, says):
+        from funsuite_bgc_np.bgc_annotate import ko_evidence
+
+        text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
+        assert edit(text) != text
+        with pytest.raises(ko_evidence.KoEvidenceError, match=re.escape(says)):
+            ko_evidence.parse_specificity(edit(text))
+
+    def test_ko_specificity_a_ko_out_of_order_is_refused(self):
+        from funsuite_bgc_np.bgc_annotate import ko_evidence
+
+        lines = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8").splitlines()
+        first = next(i for i, line in enumerate(lines) if line.startswith("K"))
+        lines[first], lines[first + 1] = lines[first + 1], lines[first]
+        with pytest.raises(ko_evidence.KoEvidenceError, match="in order, once"):
+            ko_evidence.parse_specificity("\n".join(lines) + "\n")
+
+
+def ko_assessments(rows, *, ran: bool = True, ratio: float = 0.5, res: rc.Resources | None = None):
+    """``ko_evidence.assess`` of the rows of one protein, as reconciliation calls it."""
+    from funsuite_bgc_np.bgc_annotate import ko_evidence
+
+    res = res or rc.load_resources()
+    return ko_evidence.assess([Row.of(row) for row in rows], res.ko_rule, res.ko_specificity, min_ratio=ratio, support_ran=ran)
+
+
+class TestKoSupport:
+    """T493 (decisions 58 and 59): S1, a KofamScan row of the same KO on the same protein, is the only KO support. An assigned
+    row, or a candidate whose score is at least ``ko_support_min_score_ratio`` (0.5) of the KO's threshold, supports; anything
+    else does not, and the reason says which."""
+
+    def only(self, rows, **kw):
+        return ko_assessments(rows, **kw)[rows[0].evidence_id]
+
+    def test_ko_support_an_assigned_row_supports_and_names_its_score_and_threshold(self):
+        egg, kofam_row = egg_ko("K00001"), kofam("kegg_ko", "K00001")
+        found = self.only([egg, kofam_row])
+        assert (found.support, found.supported, found.withheld) == ("kofamscan_assigned", True, False)
+        assert found.reason == "KofamScan assigns K00001 (score 300, threshold 250)" and found.support_evidence_id == kofam_row.evidence_id
+
+    def test_ko_support_a_hit_at_half_of_the_threshold_supports_and_under_half_does_not(self):
+        at_half = self.only([egg_ko("K00001"), kofam_ko("K00001", ratio=0.5)])
+        assert (at_half.support, at_half.supported) == ("kofamscan_score_ratio", True)
+        assert "at 0.50 of its threshold" in at_half.reason and "at least 0.5" in at_half.reason
+        under = self.only([egg_ko("K00001"), kofam_ko("K00001", ratio=0.4999)])
+        assert (under.support, under.supported) == ("none", False)
+        assert under.reason == "KofamScan's best hit for K00001 is at 0.50 of its threshold, under 0.5"  # the rounding of the words only
+        # the ratio is the setting's: 0.4 supports a hit at 0.45
+        assert self.only([egg_ko("K00001"), kofam_ko("K00001", ratio=0.45)], ratio=0.4).support == "kofamscan_score_ratio"
+
+    def test_ko_support_a_ko_with_no_threshold_cannot_be_judged_and_is_unsupported(self):
+        """T492's follow-up: KOfam gives 1,866 of its 28,453 KOs no threshold (LovB's K20981 among them), so KofamScan never
+        assigns them and their hit has no ratio. The conservative reading: no support, and the reason says why."""
+        found = self.only([egg_ko(LOVB), kofam_ko(LOVB, ratio=None)])
+        assert (found.support, found.supported) == ("none", False)
+        assert found.reason == "KofamScan has a hit for K20981, but KOfam gives the KO no threshold, so KofamScan cannot judge it"
+
+    def test_ko_support_no_hit_or_a_hit_of_another_ko_is_no_support(self):
+        assert self.only([egg_ko("K00001")]).reason == "KofamScan has no hit for K00001"
+        assert self.only([egg_ko("K00001"), kofam("kegg_ko", "K00002")]).support == "none"
+
+    def test_ko_support_without_kofamscan_in_the_run_nothing_is_supported_and_the_reason_says_so(self):
+        found = self.only([egg_ko("K00001"), kofam("kegg_ko", "K00001")], ran=False)
+        assert (found.support, found.supported) == ("none", False)
+        assert found.reason == "kofamscan did not run in this step run, so no KO is supported"
+
+    def test_ko_support_a_kofamscan_row_stands_for_itself_and_carries_its_flags(self):
+        row = kofam("kegg_ko", LOVB)
+        found = ko_assessments([row])[row.evidence_id]
+        assert (found.support, found.supported, found.withheld, found.flags) == (None, True, False, ("R1", "R2", "R4"))
+
+    def test_ko_support_the_best_row_is_the_one_named(self):
+        two = [egg_ko("K00001"), kofam_ko("K00001", ratio=0.6, score=100.0)]
+        assert self.only(two).support_evidence_id == two[1].evidence_id
+
+    def test_ko_support_only_an_unsupported_flagged_ko_is_withheld(self):
+        assert self.only([egg_ko(LOVB)]).withheld is True  # flagged, no hit
+        assert self.only([egg_ko("K00001")]).withheld is False  # not flagged: orthology-only genes keep their level (D2 not done)
+        assert self.only([egg_ko(HELB1), kofam_ko(HELB1, ratio=0.7)]).withheld is False  # flagged, supported
+
+
+class TestKoWithheldFromTheLevel:
+    """T493: an eggNOG-mapper KO that the specificity table flags and no KofamScan row supports informs no level, and stays
+    evidence with the reason (the summary says so)."""
+
+    def test_ko_specificity_a_lovb_ko_on_a_gene_with_no_other_evidence_leaves_it_unknown(self):
+        egg = egg_ko(LOVB)
+        gene = gene_of(run([egg]))
+        assert (gene.level, gene.role, gene.protein_class) == ("E5", "unknown", None)
+        assert egg.evidence_id in gene.evidence_ids  # it stays evidence
+        # without the flag the same row informs E3 (D2 is not done: orthology-only genes keep their level)
+        assert gene_of(run([egg_ko("K00001")])).level == "E3"
+
+    def test_ko_specificity_the_note_names_the_ko_the_flags_the_reason_and_what_it_loses(self):
+        gene = gene_of(run([pfam("PF00067"), egg_ko(HELB1), kofam_ko(HELB1, ratio=0.3)]))
+        assert (
+            "KEGG ortholog K21445 (eggnog_mapper) is specific to one pathway or compound (R3); KofamScan's best hit for K21445 is at "
+            "0.30 of its threshold, under 0.5; it informs no level and is not read by the orthology vote or the naming (card T493)."
+        ) in gene.summary
+
+    def test_ko_support_a_supported_flagged_ko_informs_the_level_as_before(self):
+        for kofam_row in (kofam("kegg_ko", HELB1), kofam_ko(HELB1, ratio=0.6)):
+            gene = gene_of(run([egg_ko(HELB1), kofam_row]))
+            assert (gene.level, gene.role) == ("E3", "unknown_conserved"), kofam_row.feature_type
+            assert "informs no level" not in gene.summary
+
+    def test_ko_support_a_withheld_ko_does_not_change_the_gene_that_has_other_evidence(self):
+        """The Af293 case: a PKS with its domains keeps its class, role and level; only the KO row is set aside."""
+        with_ko = gene_of(run([pfam("PF00109"), pfam("PF02801"), pfam("PF00550"), egg_ko(LOVB)]))
+        without = gene_of(run([pfam("PF00109"), pfam("PF02801"), pfam("PF00550")]))
+        assert (with_ko.level, with_ko.role, with_ko.protein_class) == (without.level, without.role, without.protein_class)
+        assert with_ko.summary != without.summary and "card T493" in with_ko.summary
+
+    def test_ko_support_a_withheld_row_is_not_a_support_item(self):
+        gene = gene_of(run([egg_ko(LOVB), pfam("PF00109")]))
+        assert "1 support item(s) in 1 informative row(s)" in gene.summary
+
+    def test_ko_support_without_kofamscan_in_the_run_a_flagged_ko_is_withheld_and_says_so(self):
+        runs = [r for r in ALL_DONE if r.annotator != "kofamscan"]
+        gene = gene_of(run([egg_ko(HELB1)], tool_runs=runs))
+        assert gene.level == "E5" and "kofamscan did not run in this step run" in gene.summary
+
+    def test_ko_support_the_switch_gives_back_the_level_of_every_ko(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count("  withhold_unsupported_flagged: true") == 1
+        res = resources_with(policies=text.replace("  withhold_unsupported_flagged: true", "  withhold_unsupported_flagged: false"))
+        gene = gene_of(run([egg_ko(LOVB)], res=res))
+        assert (gene.level, gene.role) == ("E3", "unknown_conserved")
+        with pytest.raises(rc.ReconciliationResourceError, match="withhold_unsupported_flagged"):
+            resources_with(policies=text.replace("  withhold_unsupported_flagged: true", "  withhold_unsupported_flagged: maybe"))
+
+    def test_ko_support_the_run_summary_counts_the_flagged_the_supported_and_the_withheld(self):
+        rows = [
+            egg_ko(LOVB, "G1"),  # flagged, no hit: withheld
+            egg_ko(HELB1, "G2"),
+            kofam("kegg_ko", HELB1, "G2"),  # flagged, assigned
+            egg_ko("K00001", "G3"),  # not flagged, no hit
+        ]
+        result = run(rows, ["G1", "G2", "G3"])
+        summary = result.summary["ko_evidence"]
+        assert summary["ko_rows_checked"] == 3 and summary["ko_rows_flagged"] == 3 and summary["ko_rows_withheld"] == 1
+        assert summary["ko_rows_by_support"] == {"kofamscan_assigned": 1, "kofamscan_score_ratio": 0, "none": 2}
+        assert summary["withheld_kos"] == {LOVB: 1} and summary["genes_with_withheld_ko"] == 1
+        assert summary["specificity_table"]["curation_status"] == "proposed" and summary["support"]["min_score_ratio"] == 0.5
+        assert "KO evidence: 1 unsupported pathway-specific eggNOG KO row(s) withheld from the level" in rc.reconciliation_line(report_of(result))
+        assert "KO evidence" not in rc.reconciliation_line(report_of(run([egg_ko("K00001")])))  # nothing to say: nothing said
+
+    def test_ko_specificity_the_table_is_part_of_the_reconciliation_version_and_of_its_tool_run(self):
+        res = rc.load_resources()
+        text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
+        edited = text.replace("K00083\tCAD", "K00083\tCADX", 1)
+        assert edited != text
+        other = resources_with(ko_specificity=edited)
+        assert other.ko_specificity.sha256 != res.ko_specificity.sha256
+        assert rc.reconciliation_version(other, rc.thresholds()).split("-")[0] != rc.reconciliation_version(res, rc.thresholds()).split("-")[0]
+        databases = rc.resource_databases(res)
+        # T481: the GPI proxy's measurement is the last database (the package ships one)
+        assert [database.name for database in databases] == [
+            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.GPI_CALIBRATION_NAME
+        ]
+        assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
+
+    def test_ko_support_the_ratio_is_a_setting_the_version_follows(self, monkeypatch):
+        res = rc.load_resources()
+        before = rc.reconciliation_version(res, rc.thresholds())
+        assert "ko_support_min_score_ratio" in rc.THRESHOLD_KEYS and rc.SWITCH_CARDS["ko_support_min_score_ratio"] == "T493"
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ko_support_min_score_ratio", 0.9)
+        assert rc.reconciliation_version(res, rc.thresholds()) != before
+        # and reconciliation reads it: a hit at 0.6 is no longer support
+        gene = gene_of(run([egg_ko(HELB1), kofam_ko(HELB1, ratio=0.6)]))
+        assert gene.level == "E5" and "under 0.9" in gene.summary
+
+
+class TestP4CorroboratedKo:
+    """T493 (decision 58, row A09): P4 moves an edge gene's role to housekeeping_likely only for a supported KO. Otherwise the
+    gene keeps its role and gets the flag, with the reason "uncorroborated eggNOG KO". The measured cases are spec §23 item 10."""
+
+    MEASURED = TestP4KeepsAClassRole.MEASURED
+    measured = TestP4KeepsAClassRole.measured
+
+    def test_p4_the_false_positives_of_spec_23_item_10_keep_their_role_without_a_kofamscan_row(self):
+        """K00002 on AFUA_6G00510 (a zinc alcohol dehydrogenase), K01593 on AFUA_6G09470 (a transposase-domain protein) and K01113
+        on AFUA_6G09590: their role stays, under T346's rule (every class role taken away) too, and the flag says why."""
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        t346 = resources_with(policies=text.replace("    class_role_kept: true", "    class_role_kept: false"))
+        for tag, role in (("AFUA_6G00510", "tailoring"), ("AFUA_6G09470", "te_derived"), ("AFUA_6G09590", "tailoring")):
+            _, ko, _, edge, *_ = TestP4KeepsAClassRole.MEASURED[tag]
+            for res in (None, t346):
+                gene = self.measured(tag, supported=False, res=res)
+                assert gene.role == role, (tag, res is t346)
+                (flag,) = [f for f in gene.flags if f.flag == "housekeeping_candidate"]
+                assert f"uncorroborated eggNOG KO: {ko} (KofamScan has no hit for {ko})" in flag.reason
+        # T346's rule with the KO supported is what T346 measured: the support is what keeps the role
+        assert self.measured("AFUA_6G00510", res=t346).role == "housekeeping_likely"
+        assert "an uncorroborated eggNOG KO, which no KofamScan row supports (card T493)" in self.measured("AFUA_6G00510", supported=False, res=t346).summary
+
+    def test_p4_a_gene_with_no_class_role_keeps_what_its_evidence_gives_not_housekeeping_likely(self):
+        gene = self.measured("AFUA_6G00260", supported=False)  # K01613: no class, so T392 gave it housekeeping_likely
+        assert (gene.role, gene.level) == ("unknown_conserved", "E3")
+        assert gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}  # P13 still flags the edge gene
+        assert "P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog K01613 (map00564)" in gene.summary
+        assert self.measured("AFUA_6G00260").role == "housekeeping_likely"
+
+    def test_p4_the_supported_glutamine_synthetase_stays_housekeeping_likely(self):
+        """AFUA_6G03530 (K01915, which KofamScan assigns: score 300.8, threshold 32.6) at a BGC edge, with no class role."""
+        domains = [pfam("PF00120"), pfam("PF03951", start=210, end=400)]
+        anchor = [pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        assigned = kofam_ko("K01915", "G1", ratio=300.8 / 32.6, score=300.8)
+        gene = gene_of(run([*domains, egg_ko("K01915"), assigned, *anchor], ["G1", "G2"]))
+        assert (gene.role, gene.level) == ("housekeeping_likely", "E3")
+        assert "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01915 (map00220, map00250, map00630, map00910)." in gene.summary
+        (flag,) = [f for f in gene.flags if f.flag == "housekeeping_candidate"]
+        assert "uncorroborated" not in flag.reason
+        # the same gene with eggNOG's KO alone keeps its (absent) role
+        alone = gene_of(run([*domains, egg_ko("K01915"), *anchor], ["G1", "G2"]))
+        assert alone.role == "unknown_conserved"
+        assert "uncorroborated eggNOG KO: K01915 (KofamScan has no hit for K01915)" in alone.flags[0].reason
+
+    def test_p4_kofamscans_ko_is_its_own_corroboration(self):
+        gene = gene_of(run([kofam("kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")], ["G1", "G2"]))
+        assert gene.role == "housekeeping_likely"
+
+    def test_p4_a_hit_at_half_of_the_threshold_corroborates_and_one_under_does_not(self):
+        def edge(ratio):
+            rows = [egg_ko("K01638"), kofam_ko("K01638", ratio=ratio), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+            return gene_of(run(rows, ["G1", "G2"]))
+
+        assert edge(0.75).role == "housekeeping_likely"  # S1 support: one notion of support for the level and for P4
+        assert edge(0.5).role == "housekeeping_likely"
+        under = edge(0.49)
+        assert under.role == "unknown_conserved"
+        assert "KofamScan's best hit for K01638 is at 0.49 of its threshold, under 0.5" in under.flags[0].reason
+
+    def test_p4_without_kofamscan_in_the_run_no_role_moves(self):
+        runs = [r for r in ALL_DONE if r.annotator != "kofamscan"]
+        rows = [egg_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(run(rows, ["G1", "G2"], tool_runs=runs))
+        assert gene.role == "unknown_conserved" and "kofamscan did not run in this step run" in gene.flags[0].reason
+
+    def test_p4_a_mixed_gene_moves_for_its_supported_ko_and_names_the_other_as_uncorroborated(self):
+        rows = [*assigned_ko("K01638"), egg_ko("K00001"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        res = resources_with(kos=ko_document(["K01638", "K00001"]))
+        gene = gene_of(run(rows, ["G1", "G2"], res=res))
+        assert gene.role == "housekeeping_likely"
+        assert "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01638." in gene.summary
+        reason = gene.flags[0].reason
+        assert "uncorroborated eggNOG KO: K00001 (KofamScan has no hit for K00001)" in reason and "K01638 (" not in reason.split("uncorroborated")[1]
+
+    def test_p4_require_ko_support_false_is_t392s_rule(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count("    require_ko_support: true") == 1
+        res = resources_with(policies=text.replace("    require_ko_support: true", "    require_ko_support: false"))
+        rows = [egg_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(run(rows, ["G1", "G2"], res=res))
+        assert gene.role == "housekeeping_likely" and "uncorroborated" not in gene.flags[0].reason
+        with pytest.raises(rc.ReconciliationResourceError, match="require_ko_support"):
+            resources_with(policies=text.replace("    require_ko_support: true", "    require_ko_support: perhaps"))
+
+    def test_p4_a_middle_gene_is_flagged_with_the_reason_and_keeps_its_role(self):
+        res = resources_with(kos=ko_document(["K00001"]))
+        rows = [pfam("PF00668", "G0"), core("antiSMASH", "G0"), egg_ko("K00001", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        middle = gene_of(run(rows, ["G0", "G1", "G2"], res=res), "G1")
+        assert middle.role == "unknown_conserved" and middle.flag_names == {"housekeeping_candidate"}
+        assert "uncorroborated eggNOG KO: K00001" in middle.flags[0].reason
+
+    MUTANTS = {
+        "P4 ignores the support (T392's rule)": (
+            'if p4["require_ko_support"] and not _ko_supported(call, row)]',
+            "if False]",
+        ),
+        "a withheld KO still informs the level": (
+            "informing = [row for row in informing if row.evidence_id not in ko_withheld]",
+            "informing = informing",
+        ),
+        "an unsupported KO moves the role at an edge": (
+            "            elif is_edge and not corroborated:",
+            "            elif False:",
+        ),
+        "the flag without its reason": (
+            'reason += "; uncorroborated eggNOG KO: " + ',
+            'reason += "" + ',
+        ),
+        "an unassessed row (an ignored annotator's) corroborates": (
+            "return assessed is not None and assessed.supported",
+            "return assessed is None or assessed.supported",
+        ),
+    }
+
+    @pytest.mark.parametrize("mutant", sorted(MUTANTS))
+    def test_p4_each_mutant_is_caught(self, mutant, monkeypatch):
+        """Each mutant of reconcile.py changes a decision the tests above pin."""
+        module = mutant_reconcile(monkeypatch, *self.MUTANTS[mutant])
+        caught = []
+        edge_rows = [egg_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        edge_gene = gene_of(run(edge_rows, ["G1", "G2"], module=module))
+        if edge_gene.role != "unknown_conserved":
+            caught.append("an unsupported KO moves a role")
+        if "uncorroborated" not in (edge_gene.flags[0].reason or ""):
+            caught.append("the flag's reason")
+        if gene_of(run([egg_ko(LOVB)], module=module)).level != "E5":
+            caught.append("a withheld KO informs")
+        if module._ko_supported(SimpleNamespace(ko_assessments={}), Row.of(egg_ko("K01638"))) is not False:
+            caught.append("an unassessed row corroborates")
+        assert caught, f"the mutant {mutant!r} changed no decision"
+        assert gene_of(run(edge_rows, ["G1", "G2"])).role == "unknown_conserved"  # the package's module is untouched
 
 
 class TestP5Captain:
@@ -1315,11 +1723,11 @@ class TestP8CazyConsensus:
         """Cards T392 and T395 together: the class the consensus gives is a class that gives a role at E3, so P4 (decision
         44) keeps it at an edge with a listed ortholog and only flags; a family one annotator names gives no class, so P4
         gives housekeeping_likely; a class held back by the consensus leaves dbCAN's class as the class vote."""
-        ko = ev("eggnog_mapper", "kegg_ko", "K01638", "G1")  # malate synthase, in the package's list
+        ko = assigned_ko("K01638", "G1")  # malate synthase, in the package's list
         anchor_gene = [pfam("PF00668", "G2"), core("antiSMASH", "G2")]
 
         def edge(*cazy):
-            return gene_of(run([*cazy, ko, *anchor_gene], ["G1", "G2"], tool_runs=WITH_CUPP))
+            return gene_of(run([*cazy, *ko, *anchor_gene], ["G1", "G2"], tool_runs=WITH_CUPP))
 
         agreed = edge(cupp_group("GT31"), eggnog_cazy("GT31"))
         assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
@@ -1438,8 +1846,8 @@ class TestP8DbcanCandidate:
         assert rc.support_items([Row.of(dbcan_candidate("GT31")), Row.of(cupp_group("GH3"))], res) == 2
 
     def test_p4_keeps_the_role_the_candidate_consensus_class_gives_at_a_bgc_edge(self):
-        ko = ev("eggnog_mapper", "kegg_ko", "K01638", "G1")
-        rows = [dbcan_candidate("GT31"), cupp_group("GT31"), ko, pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        ko = assigned_ko("K01638", "G1")
+        rows = [dbcan_candidate("GT31"), cupp_group("GT31"), *ko, pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"], tool_runs=WITH_CUPP))
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
@@ -1887,6 +2295,42 @@ class TestMeropsNonPeptidaseHomologues:
         assert conflicted.protein_class == "peptidase" and [c.policy for c in conflicted.conflicts] == ["P1"]
         gene = gene_of(run([self.homologue("AFUA_5G02720"), reference]))
         assert gene.protein_class is None and gene.conflicts == []
+
+
+class TestCarboxylesteraseClass:
+    """Card T486: PF00135 (COesterase, the carboxylesterase / cholinesterase family) is in the alpha/beta-hydrolase class, as
+    Pfam's clan CL0028 has it, so a carboxylesterase whose only other evidence is a TCDB class 8 row and a MEROPS
+    non-peptidase homologue (Af293's AFUA_7G01180: S09.979 acetylcholinesterase, 8.A.117) is no longer an accessory factor
+    of a transport system. The numbers of the rows are the gene's own."""
+
+    @staticmethod
+    def afua_7g01180(*extra):
+        homologue = merops_row("S09", homologue=True, merops_id="S09.979", name="acetylcholinesterase", identity=0.31, q_coverage=0.613, t_coverage=0.946)
+        return [homologue, tc("8.A.117", tc_class="8"), pfam("PF00135", start=20, end=540), *extra]
+
+    def test_the_class_map_names_the_family_and_its_version_moved(self):
+        res = rc.load_resources()
+        assert "PF00135" in res.klass("alpha_beta_hydrolase").any.pfam
+        assert res.versions["class_map"] == "1.3.0"
+        ids = [k.id for k in res.classes]
+        assert ids.index("alpha_beta_hydrolase") < ids.index("tcdb_accessory_factor")  # the domain class precedes the TCDB-only one
+
+    def test_the_domain_class_wins_over_the_tcdb_accessory_factor(self):
+        gene = gene_of(run(self.afua_7g01180()))
+        assert gene.protein_class == "alpha_beta_hydrolase" and gene.role == "tailoring" and gene.level == "E3"
+        assert gene.summary.startswith("Tailoring (E3). Class: alpha/beta hydrolase.")
+        # before the card: no class from the domain, the TCDB accessory-factor class and no role (T477's outcome)
+        without = [row for row in self.afua_7g01180() if row.feature_type != "domain"]
+        before = gene_of(run(without))
+        assert (before.protein_class, before.role) == ("tcdb_accessory_factor", "unknown_conserved")
+
+    def test_the_integrity_label_is_the_genes_and_a_degraded_one_is_said(self):
+        competent = gene_of(run(self.afua_7g01180(integrity("PF00135", "competent"))))
+        assert (competent.protein_class, competent.integrity) == ("alpha_beta_hydrolase", "competent")
+        degraded = gene_of(run(self.afua_7g01180(integrity("PF00135", "degraded"))))
+        assert (degraded.protein_class, degraded.integrity) == ("alpha_beta_hydrolase", "degraded")
+        # the gene with no rule row for the domain stays not_assessed, not competent
+        assert gene_of(run(self.afua_7g01180())).integrity == "not_assessed"
 
 
 def eggnog_cog(letter: str, gene: str = "G1", *, no_cog: bool = False, cog: str = "COG1020") -> AnnotationEvidence:

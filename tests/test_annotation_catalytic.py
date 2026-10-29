@@ -1,4 +1,4 @@
-"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277, T334, T365; ``docs/bgc_annotate.md`` §4.4, §5, §7,
+"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277, T334, T365, T486; ``docs/bgc_annotate.md`` §4.4, §5, §7,
 §8, §9 and §16).
 
 The annotator ``catalytic_integrity`` aligns the Pfam domains of the InterProScan run of the BGC proteins (made earlier in
@@ -17,7 +17,7 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 27 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 28 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -185,13 +185,14 @@ def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def _tree(root: Path, bgcs: dict[str, list[str]] | None = None) -> Path:
+def _tree(root: Path, bgcs: dict[str, list[str]] | None = None, proteins: dict[str, str] | None = None) -> Path:
     """A BGC Mining report and GenBank of ``bgcs`` (:data:`BGCS`) and no InterProScan run: ``interproscan_ingest`` makes
-    it in the same BGC Annotate run. The genes sit at synthetic coordinates (the annotators find a protein by its key)."""
+    it in the same BGC Annotate run. The genes sit at synthetic coordinates (the annotators find a protein by its key);
+    ``proteins`` replaces the fixture's proteins (:func:`_proteins`)."""
     sample = root / SAMPLE
     (sample / "consolidated").mkdir(parents=True, exist_ok=True)
     bgcs = bgcs or BGCS
-    proteins = _proteins()
+    proteins = proteins or _proteins()
     tags = sorted({tag for members in bgcs.values() for tag in members})
     where: dict[str, tuple[int, int]] = {}
     features = []
@@ -285,9 +286,10 @@ class TestTheRules:
             "methyltransf_2_catalytic_histidine",
             "tgs1_cap_methyltransferase",
             "thioester_reductase_tyr_lys",
+            "carboxylesterase_triad",
         ]
-        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0"
-        assert len(RULE_SET.by_model) == 27
+        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "5"
+        assert len(RULE_SET.by_model) == 28
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -296,8 +298,8 @@ class TestTheRules:
                 assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
-                    # read for T277 (2026-10-20) or T334 and T365 (2026-10-21)
-                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21"}
+                    # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21) or T486 (2026-10-28)
+                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
                     if source["db"] == "PubMed":
@@ -430,6 +432,93 @@ class TestTheRules:
             for site in ("serine", "histidine"):
                 broken = _assess(model, mutated(sequence, ref.position(site), "A"))
                 assert broken.status == DEGRADED and broken.lost == [site], (ref.uniprot, site)
+
+    def test_what_t486_sourced(self):
+        """T486: the Ser-Glu-His triad of the carboxylesterase / cholinesterase family (PF00135 COesterase, an alpha/beta
+        hydrolase). The serine, the histidine and the acid are essential, unlike the acid of the other alpha/beta-hydrolase
+        models: alanine in place of the glutamate left no activity in human carboxylesterase 1 (PubMed 12022871) and human
+        acetylcholinesterase (PubMed 1517212, the mature chain's Glu-334 is UniProtKB's Glu365), and the acid is an Asp in
+        bile salt-activated lipase (M-CSA M0401)."""
+        rule = _rule("carboxylesterase_triad")
+        assert rule.kind == "catalytic" and rule.active and "alpha_beta_hydrolase_triad" in rule.rationale
+        (model,) = rule.models
+        assert (model.accession, model.version, model.name, model.length) == ("PF00135", "PF00135.35", "COesterase", 515)
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in model.sites] == [
+            ("nucleophile", 191, ("S",), True),
+            ("histidine", 432, ("H",), True),
+            ("acid", 316, ("D", "E"), True),
+        ]
+        references = {ref.uniprot: ref.residues for ref in rule.references}
+        assert references == {
+            "P23141": {"nucleophile": "S221", "histidine": "H468", "acid": "E354"},  # human carboxylesterase 1
+            "P22303": {"nucleophile": "S234", "histidine": "H478", "acid": "E365"},  # human acetylcholinesterase
+            "P21836": {"nucleophile": "S234", "histidine": "H478", "acid": "E365"},  # mouse acetylcholinesterase, M-CSA M0922
+            "P30122": {"nucleophile": "S212", "histidine": "H453", "acid": "D338"},  # bile salt-activated lipase, M0401
+            "P22394": {"nucleophile": "S236", "histidine": "H482", "acid": "E373"},  # Geotrichum candidum lipase, M0520
+            "P79066": {"nucleophile": "S236", "histidine": "H482", "acid": "E373"},  # Geotrichum fermentans lipase
+            "P37967": {"nucleophile": "S189", "histidine": "H399", "acid": "E310"},  # para-nitrobenzyl esterase, M0900
+        }
+        by_ref = {ref.uniprot: ref for ref in rule.references}
+        # every residue sourced by M-CSA or by an experimental UniProtKB feature of the pinned entry
+        for ref in rule.references:
+            experimental = {s["position"] for s in ref.sources if s["db"] == "UniProtKB" and "ECO:0000269" in s["evidence"]}
+            mcsa = [s["id"] for s in ref.sources if s["db"] == "M-CSA"]
+            assert mcsa or experimental == set(map(ref.position, ref.residues)), ref.uniprot
+            assert all(s["read"] == "2026-10-28" for s in ref.sources), ref.uniprot
+        assert {u: [s["id"] for s in by_ref[u].sources if s["db"] == "M-CSA"] for u in ("P21836", "P30122", "P22394", "P37967")} == {
+            "P21836": ["M0922"],
+            "P30122": ["M0401"],
+            "P22394": ["M0520"],
+            "P37967": ["M0900"],
+        }
+        # the two papers that mutate the acid: UniProtKB's experimental mutagenesis features at each of the three residues
+        for uniprot, pubmed in (("P23141", "12022871"), ("P22303", "1517212")):
+            mutants = {s["position"]: s["evidence"] for s in by_ref[uniprot].sources if s["db"] == "UniProtKB" and s["feature"] == "Mutagenesis"}
+            assert set(mutants) == set(map(by_ref[uniprot].position, ("nucleophile", "histidine", "acid")))
+            assert all(evidence == f"ECO:0000269 PubMed:{pubmed}" for evidence in mutants.values())
+            paper = next(s for s in by_ref[uniprot].sources if s["db"] == "PubMed")
+            assert paper["id"] == pubmed and "abstract" in paper["says"]
+        # the mature chain's numbering of the acetylcholinesterase paper is UniProtKB's minus 31
+        assert [by_ref["P22303"].position(site) - 31 for site in ("nucleophile", "histidine", "acid")] == [203, 447, 334]
+        # a fungal reference (the lipase of Geotrichum), and the exceptions measured on the family say what degraded means here
+        assert "Geotrichum" in by_ref["P22394"].organism and "Geotrichum" in by_ref["P79066"].organism
+        named = " ".join(rule.exceptions)
+        for accession in ("Q8N2Q7", "P01266", "A0A443HK52", "A0A1L9X9H4", "W7MSI0"):
+            assert accession in named, accession
+        assert "121" in named and "165" in named
+        # the class map's alpha/beta-hydrolase class names the family, and the rule is not the sibling's
+        sibling = _rule("alpha_beta_hydrolase_triad")
+        assert "PF00135" not in {m.accession for m in sibling.models} and sibling.models[0].site("acid").essential is False
+
+    def test_a_carboxylesterase_reads_competent_with_its_triad_and_degraded_without_it(self):
+        """The fixture alignments of T486: each reference reads competent (the generic test above repeats it for every rule),
+        the acid may be the Asp of bile salt-activated lipase on a Glu reference and the reverse, and a copy that loses the
+        serine, the histidine or the acid reads degraded; a Ser-Asn-His (FDB34), Asp-Glu-His (VdtD) or Ser-Glu-Ser (aacG)
+        protein, the three fungal ones the rule's exceptions name, are built here from the human enzyme by one change."""
+        rule = _rule("carboxylesterase_triad")
+        (model,) = rule.models
+        ces1, bsdl = REFERENCES["P23141"], REFERENCES["P30122"]
+        assert _assess(model, ces1).status == COMPETENT and _assess(model, bsdl).status == COMPETENT
+        assert _assess(model, mutated(ces1, 354, "D")).status == COMPETENT  # Asp for the Glu, as in bile salt-activated lipase
+        assert _assess(model, mutated(bsdl, 338, "E")).status == COMPETENT
+        for position, replacement, lost in (
+            (221, "D", "nucleophile"),  # VdtD of Paecilomyces variotii: Asp on the serine's state
+            (221, "G", "nucleophile"),  # the neuroligins: Gly there
+            (354, "N", "acid"),  # FDB34 of Fusarium verticillioides: Asn on the acid's state
+            (354, "Q", "acid"),
+            (468, "S", "histidine"),  # aacG of Aspergillus aculeatus: Ser on the histidine's state
+            (468, "Q", "histidine"),  # the bile salt-activated lipase H->Q mutant (PubMed 8471055)
+        ):
+            result = _assess(model, mutated(ces1, position, replacement))
+            assert result.status == DEGRADED and result.lost == [lost], (position, replacement, result.reason)
+            call = next(c for c in result.calls if c.site.id == lost)
+            assert call.state == SUBSTITUTED and call.residue == replacement
+        # the whole of the model needs most of the protein: its first half alone reads truncated_model
+        short = _assess(model, ces1[:300])
+        assert short.status == TRUNCATED_MODEL and "under 70%" in short.reason
+        # two losses are both listed
+        both = _assess(model, mutated(mutated(ces1, 221, "A"), 468, "A"))
+        assert both.status == DEGRADED and both.lost == ["nucleophile", "histidine"]
 
     def test_no_rule_checks_an_nrps_or_pks_domain_but_the_one_the_user_decided(self):
         """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them. The one exception
@@ -604,9 +693,9 @@ class TestTheRules:
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 17, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 18, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 27 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 28 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -741,6 +830,56 @@ class TestTheRows:
         assert status["qualifiers"]["status"] == COMPETENT and status["feature_id"] == "PF00450:competent"
         assert [s["site"] for s in status["qualifiers"]["sites"] if not s["essential"]] == ["aspartate"]
 
+    def test_a_carboxylesterase_is_labelled_by_the_triad_rule(self, tmp_path, installed):
+        """T486, the card's acceptance on a protein of PF00135: the human carboxylesterase 1 (a reference, so competent) and a
+        copy with an Asp on the serine's state, as VdtD of Paecilomyces variotii has, whose InterProScan Pfam match is made
+        here (the fixture's nineteen proteins hold no PF00135); the labels and the three site rows follow the rule."""
+        ces1 = REFERENCES["P23141"]
+        proteins = {"TEST_CES1": ces1, "TEST_VDTD": mutated(ces1, 221, "D")}
+        data = _json()
+        for sequence in proteins.values():
+            location = {
+                "start": 1,
+                "end": len(sequence),
+                "representative": False,
+                "hmmStart": 2,
+                "hmmEnd": 515,
+                "hmmLength": 515,
+                "hmmBounds": "N_TERMINAL_COMPLETE",
+                "evalue": 1.0e-150,
+                "score": 500.0,
+                "envelopeStart": 1,
+                "envelopeEnd": len(sequence),
+                "location-fragments": [{"start": 1, "end": len(sequence), "dc-status": "CONTINUOUS"}],
+            }
+            signature = {
+                "accession": "PF00135",
+                "name": "COesterase",
+                "description": "Carboxylesterase family",
+                "type": "Domain",
+                "signatureLibraryRelease": {"library": "Pfam", "version": "38.2"},
+                "entry": None,
+            }
+            match = {"signature": signature, "model-ac": "PF00135", "evalue": 1.0e-150, "score": 500.0, "source": "Pfam", "locations": [location]}
+            data["results"].append({"sequence": sequence, "md5": sequence_key(sequence)[:32].upper(), "matches": [match], "xref": []})
+        sample = _tree(tmp_path, bgcs={"BGC_001": sorted(proteins)}, proteins=proteins)
+        _run(sample, fake=_fake(data=data))
+        (competent,) = _rows(sample, "TEST_CES1", "integrity_status")
+        (degraded,) = _rows(sample, "TEST_VDTD", "integrity_status")
+        assert (competent["feature_id"], degraded["feature_id"]) == ("PF00135:competent", "PF00135:degraded")
+        q = degraded["qualifiers"]
+        assert q["status"] == DEGRADED and q["lost_essential_sites"] == ["nucleophile"] and q["rule"] == "carboxylesterase_triad"
+        assert q["reason"] == "essential residue(s) lost: nucleophile (S expected, D at 221)"
+        assert competent["qualifiers"]["status"] == COMPETENT and competent["qualifiers"]["coverage"] > 0.99
+        sites = {r["feature_id"]: (int(r["q_start"]), r["qualifiers"]["state"], r["qualifiers"]["essential"]) for r in _rows(sample, "TEST_CES1", "catalytic_site")}
+        assert sites == {
+            "carboxylesterase_triad:nucleophile": (221, PRESENT, True),
+            "carboxylesterase_triad:histidine": (468, PRESENT, True),
+            "carboxylesterase_triad:acid": (354, PRESENT, True),
+        }
+        lost = next(r for r in _rows(sample, "TEST_VDTD", "catalytic_site") if r["feature_id"].endswith(":nucleophile"))
+        assert lost["qualifiers"]["state"] == SUBSTITUTED and lost["qualifiers"]["observed"] == "D" and lost["qualifiers"]["expected"] == ["S"]
+
     def test_two_copies_of_a_domain_are_two_labels(self, annotated):
         sample, _ = annotated
         statuses = _rows(sample, "AFUA_6G03470", "integrity_status")
@@ -848,7 +987,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 17
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 18
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"

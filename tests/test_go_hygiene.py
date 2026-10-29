@@ -340,7 +340,7 @@ def stamped_go(term: str, status: str = "current", *, primary: str | None = None
 class TestReconciliation:
     def test_the_policies_carry_the_go_block_and_the_version(self):
         policies = yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())
-        assert policies["version"] == "1.15.0"
+        assert policies["version"] == "1.14.0"
         assert policies["go_hygiene"]["never_informs_level_statuses"] == ["obsolete", "obsolete_replaced_by", "do_not_annotate"]
         assert set(policies["go_hygiene"]["not_product_evidence_tags"]) == set(go.TAGS)
         assert policies["policies"]["P14"]["term_identity_qualifier"] == {"go_term": "go_primary_id"}

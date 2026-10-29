@@ -15,12 +15,15 @@
 # and its feature type `ec_prediction`, an EC number the model predicts (E4, ml_prediction), which never informs a level (the
 # policies' never_informs_level) and votes only in the EC consensus. 1.8.0 (T492, decision 58): the annotator `kofamscan` and the
 # feature type `kegg_ko_candidate`, a KOfam profile hit below its KO's own score threshold (E4, support for the KO corroboration of
-# T493, never informs a level); `kegg_ko` gains KofamScan as its second emitter.
+# T493, never informs a level); `kegg_ko` gains KofamScan as its second emitter. 1.9.0 (T481, decision 58): the feature types
+# `er_retention_signal` (the C-terminal [HKR]DEL rule and, as a reporting flag, PROSITE PS00014's broader pattern) and
+# `tm_topology_check` (a protein DeepTMHMM2 gave no full-length topology, T482's check made a row), both of `localization`, so
+# that reconciliation's classical-secretion class reads them from the rows.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.8.0"
+version: "1.9.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -389,6 +392,16 @@ feature_types:
   peroxisomal_signal:
     scope: [gene]
     source: PTS1 / PTS2 rules (spec §9)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: rule_based_inference}
+  er_retention_signal:
+    scope: [gene]
+    source: the C-terminal [HKR]DEL rule and PROSITE PS00014's broader pattern, reported (spec §14.9)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: rule_based_inference}
+  tm_topology_check:
+    scope: [gene]
+    source: the full-length check of DeepTMHMM2's predictions, one row per protein it gave no full-length topology (spec §14.9)
     emitters:
       - {card: T275, annotator: localization, evidence_class: rule_based_inference}
   tf_dbd_family:

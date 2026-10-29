@@ -322,7 +322,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.8.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.9.0")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }
@@ -666,6 +666,8 @@ class TestReconciliationInTheRunner:
             "annotation_policies.yaml",
             "annotation_class_map.yaml",
             "primary_metabolism_kos.yaml",
+            "kegg/ko_specificity.tsv",  # T493
+            "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
         p4 = report.metadata["reconciliation"]["p4"]
@@ -1731,3 +1733,102 @@ class TestTheWorkflow:
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
         assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")
+
+
+# --------------------------------------------------------------------------- the KEGG ortholog qualifiers (T493)
+
+
+class StandInKo(Annotator):
+    """A stand-in of ``eggnog_mapper`` and of ``kofamscan`` (their ids, in tests only): one KEGG ortholog row per protein,
+    as ``rows`` (``{translation: [(feature_type, KO, score_ratio)]}``) says; KofamScan's carry a score and a ratio."""
+
+    tool = "standin"
+    rows: dict[str, list[tuple[str, str, float | None]]]
+
+    def describe(self, context):
+        return AnnotatorDescription(tool_version="1.0", version_source="pinned")
+
+    def annotate(self, proteins, workdir, context):
+        found: dict[str, list[dict[str, Any]]] = {}
+        for protein in proteins:
+            for feature_type, ko, ratio in self.rows.get(protein.translation, []):
+                row = {
+                    "tool": self.tool,
+                    "tool_version": "1.0",
+                    "method": upstream_method(self.tool, "1.0"),
+                    "feature_type": feature_type,
+                    "feature_id": ko,
+                    "evidence_class": "orthology_transfer" if self.name == "eggnog_mapper" else "sequence_model_match",
+                    "level_hint": "E4" if feature_type == "kegg_ko_candidate" else "E3",
+                    "qualifiers": {},
+                }
+                if self.name == "kofamscan":
+                    row.update(score=100.0, score_kind="bitscore")
+                    row["qualifiers"] = {"assigned": feature_type == "kegg_ko", "threshold": None if ratio is None else round(100.0 / ratio, 2), "score_ratio": ratio}
+                found.setdefault(protein.seq_key, []).append(row)
+        return found
+
+
+def _ko_pair(registry: dict) -> tuple[Annotator, Annotator]:
+    """eggNOG-mapper gives LovB's K20981 (a PKS KO, flagged, KOfam gives it no threshold) to MKLP, ACE1's K15394 (flagged) to MAW and
+    K00002 (not flagged) to MWWH; KofamScan has a hit at 0.6 of K15394's threshold on MAW and assigns K00002 on MWWH."""
+    egg = type("Egg", (StandInKo,), {"name": "eggnog_mapper", "rows": {"MKLP": [("kegg_ko", "K20981", None)], "MAW": [("kegg_ko", "K15394", None)], "MWWH": [("kegg_ko", "K00002", None)]}})
+    kofam = type("Kofam", (StandInKo,), {"name": "kofamscan", "rows": {"MKLP": [("kegg_ko_candidate", "K20981", None)], "MAW": [("kegg_ko_candidate", "K15394", 0.6)], "MWWH": [("kegg_ko", "K00002", 1.5)]}})
+    registry[egg.name], registry[kofam.name] = egg, kofam
+    return egg(), kofam()
+
+
+class TestTheKoQualifiers:
+    """T493 (decisions 58 and 59): the runner writes the KO specificity and support qualifiers on the ``kegg_ko`` rows it is about
+    to write, once every annotator is done (a row of eggNOG-mapper is supported by a row of KofamScan), and stores nothing of them
+    in the annotators' caches; reconciliation computes the same facts."""
+
+    def test_the_tables_carry_the_flags_the_support_and_the_reason(self, sample: Path, registry):
+        egg, kofam = _ko_pair(registry)
+        report = _run(sample, [egg, kofam])
+        rows = {(r["locus_tag"], r["feature_id"]): r["qualifiers"] for r in _table_rows(sample, "eggnog_mapper")}
+        lovb = rows[("TST_0001", "K20981")]
+        assert lovb["ko_specificity"] == ["R1", "R2", "R4"] and lovb["ko_support"] == "none" and lovb["ko_withheld"] is True
+        assert lovb["ko_support_reason"] == "KofamScan has a hit for K20981, but KOfam gives the KO no threshold, so KofamScan cannot judge it"
+        assert "ko_support_evidence_id" not in lovb
+        assert rows[("TST_0003", "K20981")] == lovb  # the other locus tag of the protein: the same fact
+        ace1 = rows[("TST_0002", "K15394")]
+        assert (ace1["ko_specificity"], ace1["ko_support"], ace1["ko_withheld"]) == (["R2"], "kofamscan_score_ratio", False)
+        assert ace1["ko_support_evidence_id"] in {r["evidence_id"] for r in _table_rows(sample, "kofamscan")}
+        plain = rows[("TST_0005", "K00002")]
+        assert (plain["ko_specificity"], plain["ko_support"], plain["ko_withheld"]) == ([], "kofamscan_assigned", False)
+        # KofamScan's own rows: the assigned KO carries its flags and no support; a candidate carries nothing of it
+        kofam_rows = {(r["locus_tag"], r["feature_id"]): r["qualifiers"] for r in _table_rows(sample, "kofamscan")}
+        assert kofam_rows[("TST_0005", "K00002")]["ko_specificity"] == [] and "ko_support" not in kofam_rows[("TST_0005", "K00002")]
+        assert "ko_specificity" not in kofam_rows[("TST_0002", "K15394")]
+        # reconciliation: the withheld KO leaves MKLP's genes at E5, the other two at E3
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        assert (genes["TST_0001"].level, genes["TST_0003"].level) == ("E5", "E5") and genes["TST_0002"].level == genes["TST_0005"].level == "E3"
+        assert "card T493" in genes["TST_0001"].summary
+        assert report.metadata["reconciliation"]["ko_evidence"]["ko_rows_withheld"] == 2  # per gene: TST_0001 and TST_0003
+
+    def test_nothing_of_them_is_stored_in_the_cache_and_a_rerun_writes_the_same_tables(self, sample: Path, registry):
+        egg, kofam = _ko_pair(registry)
+        _run(sample, [egg, kofam])
+        first = (sample / step_reports.bgc_annotate_evidence_table("eggnog_mapper")).read_text(encoding="utf-8")
+        cache = sample / "bgc_annotate" / "cache"
+        assert not any("ko_support" in path.read_text(encoding="utf-8") or "ko_specificity" in path.read_text(encoding="utf-8") for path in cache.rglob("*.json"))
+        again = _run(sample, [egg, kofam])
+        assert (sample / step_reports.bgc_annotate_evidence_table("eggnog_mapper")).read_text(encoding="utf-8") == first
+        assert again.metadata["cache"]["eggnog_mapper"]["chunks_run"] == 0  # served from the cache, qualifiers and all
+
+    def test_without_kofamscan_in_the_run_every_eggnog_ko_is_unsupported_and_says_why(self, sample: Path, registry):
+        egg, _kofam = _ko_pair(registry)
+        report = _run(sample, [egg])
+        for row in _table_rows(sample, "eggnog_mapper"):
+            q = row["qualifiers"]
+            assert q["ko_support"] == "none" and q["ko_support_reason"] == "kofamscan did not run in this step run, so no KO is supported"
+        withheld = {r["feature_id"] for r in _table_rows(sample, "eggnog_mapper") if r["qualifiers"]["ko_withheld"]}
+        assert withheld == {"K20981", "K15394"}  # the flagged ones; K00002 is not flagged
+        assert report.metadata["reconciliation"]["ko_evidence"]["ko_rows_by_support"]["none"] == 4
+
+    def test_a_run_with_no_ko_row_writes_no_qualifier_and_says_nothing(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        report = _run(sample, [search])
+        assert report.status == "annotated"
+        assert "ko_specificity" not in (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).read_text(encoding="utf-8")

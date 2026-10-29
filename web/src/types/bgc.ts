@@ -95,6 +95,33 @@ export type AnnotationFlagName =
   | 'membership_support_weak';
 
 /**
+ * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
+ * its reasons and the GPI proxy's reading (`docs/bgc_annotate.md` §14.10). `classical`: a SignalP Sec/SPI signal peptide, no
+ * transmembrane helix starting after it, no ER-retention signal and no GPI anchor, all assessed. `sp_retained`: a signal peptide and a
+ * reason in `secretion_reasons`. `topology_not_assessed` / `gpi_not_assessed`: a signal peptide, no reason against and a part not
+ * assessed. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
+ * `not_secreted`: neither. A gene with no class (`null`) is one SignalP was not run on, or a report written before the card.
+ */
+export type SecretionClass =
+  | 'classical'
+  | 'sp_retained'
+  | 'topology_not_assessed'
+  | 'gpi_not_assessed'
+  | 'deeploc_extracellular_only'
+  | 'not_secreted';
+
+export type SecretionReason =
+  | 'tm_helix_after_signal_peptide'
+  | 'er_retention_signal'
+  | 'gpi_anchor_proxy'
+  | 'no_tm_source_run'
+  | 'deeptmhmm2_no_full_length_topology'
+  | 'deeploc_not_run'
+  | 'gpi_proxy_not_used';
+
+export type GpiProxyReading = 'positive' | 'negative';
+
+/**
  * One feature an annotator found (spec §3.1, §3.2). A gene row has `locus_tag` and `seq_key` and no `bgc_id`; a BGC
  * row has `bgc_id` (and `bgc_ids` = `[bgc_id]`) and no `locus_tag` / `protein_id` / `seq_key`, and a position on it is
  * on the genome (`qualifiers.coord_system` `genome`). Positions are 1-based inclusive; a value not recorded is null.
@@ -159,7 +186,20 @@ export interface GeneAnnotation {
   level: EvidenceLevel;
   integrity: IntegrityStatus | null;
   localization: string | null;
+  /**
+   * T481: the called label of the highest probability, and the called labels sorted alphabetically (`; `-joined); the share of the
+   * protein DeepLoc's Fast model read and whether it is under the policy's minimum (0.5); the GPI proxy's reading, recorded whether or
+   * not the proxy is used; the secretion class and why. Absent (not recorded) in a dataset written before the card, `null` where the
+   * annotator made no call.
+   */
+  localization_top?: string | null;
+  localization_set?: string | null;
+  localization_fraction_read?: number | null;
+  localization_partial_sequence?: boolean | null;
   tm_count: number | null;
+  gpi_proxy?: GpiProxyReading | null;
+  secretion_class?: SecretionClass | null;
+  secretion_reasons?: SecretionReason[];
   flags: AnnotationFlag[];
   conflicts: AnnotationConflict[];
   evidence_ids: string[];
@@ -527,6 +567,21 @@ export interface SplitRuleMetadata {
 }
 
 /**
+ * `ConsolidatedSampleReport.metadata.mibig_label_rule` (T479; data dictionary §1.L): the rule that decided which MIBiG hit may name
+ * a BGC, with the numbers it ran with (`TOOL_DEFAULTS["bgc_annotate"]`, `mibig_label_*`). Absent in a report written before T479.
+ */
+export interface MibigLabelRuleMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  mibig_label_min_ref_genes: number;
+  mibig_label_require_core_match: boolean;
+  mibig_label_min_query_coverage: number;
+  mibig_label_min_similarity_one_to_one: number;
+  metrics_method: MethodLabel;
+  one_to_one_method: MethodLabel;
+}
+
+/**
  * `ConsolidatedSampleReport.metadata.gene_support` (T443 a; data dictionary §1.G): the rule the genes' `detector_support`
  * followed. `detector_types` has one entry for every detector merged, `null` for a tool the rule does not classify;
  * `tier_fold` is `{ promoter: 'rule_hmm' }`; `membership` says what "inside a prediction" meant. Absent in a report written
@@ -713,6 +768,32 @@ export interface MibigHit {
     target_strand?: number | null;
   }>;
   method?: MethodLabel | null;
+  /**
+   * T479 (decisions 56 and 58; data dictionary §5): the reference cluster's gene count (`len(tags)`), and what the consolidation
+   * records beside antiSMASH's unchanged `similarity` and `score` for each tool prediction's rank-1 hit and the BGC's top hit:
+   * the coverage metrics (`funsuite-heuristic:kcb-coverage`), the one-to-one similarity (`funsuite-heuristic:mibig-one-to-one`) and
+   * whether the hit may name the BGC (`funsuite-heuristic:mibig-label-eligibility`). Absent from a report written before T479;
+   * then nothing is inferred. No view reads them yet (card T503).
+   */
+  ref_genes_total?: number | null;
+  ref_genes_hit?: number;
+  ref_genes_matched?: number;
+  similarity_one_to_one?: number | null;
+  overcount?: number | null;
+  query_genes_hit?: number;
+  query_genes_in_bgc?: number | null;
+  query_gene_coverage?: number | null;
+  core_gene_hit?: boolean | null;
+  pairs_outside_bgc?: number;
+  /** `true` or `'borderline'` (exactly at the one-to-one floor): the hit may name the BGC; `false`: it may not; `null`: not assessable. */
+  label_eligible?: boolean | 'borderline' | null;
+  label_reason?: string;
+  label_failed?: string[];
+  label_flags?: string[];
+  label_detail?: string;
+  /** `curated_match` | `weak_similarity`; never a claim that a BGC is novel. */
+  known_cluster?: 'curated_match' | 'weak_similarity' | null;
+  derived_by?: { coverage: string; one_to_one: string; eligibility: string };
   /**
    * Legacy, written before T41 by the retired FunSuite gene-overlap heuristic
    * (`method: funsuite-heuristic:mibig-synteny`); no longer produced. Never a
@@ -1073,6 +1154,9 @@ export interface AnalogHit {
   structure: null;
   /** The source record's provenance label. */
   method?: MethodLabel | null;
+  /** T479: the consolidation's verdict on a MIBiG hit, copied (`true` or `'borderline'` only: a hit that may not name the BGC is no analog hit). `null` for a FunBGCs entry and for a report written before T479. */
+  label_eligible?: boolean | 'borderline' | null;
+  label_reason?: string | null;
 }
 
 // antiSMASH's own core structure of the BGC's region, recorded and never used (`TierAStructurePrediction.hint_smiles`, T229,

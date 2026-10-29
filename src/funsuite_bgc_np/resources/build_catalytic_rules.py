@@ -1,4 +1,4 @@
-"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365, T388) from their cited sources. A maintainer script: nothing imports
+"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365, T388, T486) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -10,7 +10,7 @@ It reads, and never changes:
 
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
-  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334, T365, T388);
+  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277), 2026-10-21 (T334, T365, T388) and 2026-10-28 (T486);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
@@ -62,14 +62,16 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "4"
+RULES_VERSION = "5"
 #: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
 #: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too, and T388's
-#: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day.
+#: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day, and T486's
+#: (the PF00135 carboxylesterase / cholinesterase triad) on 2026-10-28.
 READ_ON = "2026-10-20"
 READ_T334 = "2026-10-21"
 READ_T365 = "2026-10-21"
 READ_T388 = "2026-10-21"
+READ_T486 = "2026-10-28"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -1164,6 +1166,148 @@ CURATION: list[dict[str, Any]] = [
             "sites by a HAMAP rule only (ECO:0000255). Measured, they lie on the two sites' match states: it reads competent.",
         ],
     },
+    # ---- T486: the carboxylesterase / cholinesterase family (Pfam COesterase), an alpha/beta-hydrolase-fold family whose
+    # triad is Ser-Glu-His; read on 2026-10-28 ----
+    {
+        "id": "carboxylesterase_triad",
+        "family": "type B carboxylesterase / cholinesterase (alpha/beta-hydrolase fold)",
+        "kind": "catalytic",
+        "rationale": "The serine, the acid and the histidine of the Ser-Glu-His catalytic triad of the type B carboxylesterases, "
+        "cholinesterases and the lipases of this family (Pfam COesterase, in the alpha/beta-hydrolase clan CL0028). All three "
+        "are essential here, unlike the acid of the alpha_beta_hydrolase_triad rule: replacing the glutamate with alanine "
+        "leaves no detectable activity in human carboxylesterase 1 (E354A) and in human acetylcholinesterase (Glu-334 of the "
+        "mature chain, E365 of UniProtKB's precursor), as the serine and the histidine do, and the acid of the family is a "
+        "Glu or, in bile salt-activated lipase, an Asp.",
+        "models": {
+            "PF00135": [
+                ("nucleophile", "nucleophilic serine of the Ser-Glu-His catalytic triad", True),
+                ("histidine", "histidine of the catalytic triad", True),
+                ("acid", "acid of the catalytic triad (Glu; Asp in bile salt-activated lipase)", True),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P23141",
+                "entry_version": 231,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S221", "histidine": "H468", "acid": "E354"},
+                "sources": [
+                    _uniprot("Active site", 221, "Acyl-ester intermediate", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _uniprot("Active site", 354, "Charge relay system", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _uniprot("Active site", 468, "Charge relay system", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _uniprot("Mutagenesis", 221, "S->A: Loss of activity", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _uniprot("Mutagenesis", 354, "E->A: Loss of activity", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _uniprot("Mutagenesis", 468, "H->A: Loss of activity", "ECO:0000269 PubMed:12022871", read=READ_T486),
+                    _paper(
+                        "12022871",
+                        "Human triacylglycerol hydrolase (carboxylesterase 1): \"A putative catalytic triad consisting of a "
+                        "nucleophilic serine (S221), glutamic acid (E354), and histidine (H468) was identified. Site-directed "
+                        "mutagenesis of the residues (S221A, E354A, and H468A) yielded a catalytically inactive enzyme\" "
+                        "(abstract).",
+                        read=READ_T486,
+                    ),
+                ],
+            },
+            {
+                # UniProtKB numbers the precursor: the paper's (mature chain) Ser-203, His-447 and Glu-334 are 234, 478 and 365.
+                "uniprot": "P22303",
+                "entry_version": 244,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S234", "histidine": "H478", "acid": "E365"},
+                "sources": [
+                    _uniprot("Active site", 234, "Acyl-ester intermediate", "none given in the entry", read=READ_T486),
+                    _uniprot("Active site", 365, "Charge relay system", "none given in the entry", read=READ_T486),
+                    _uniprot("Active site", 478, "Charge relay system", "none given in the entry", read=READ_T486),
+                    _uniprot("Mutagenesis", 234, "S->A: Loss of activity", "ECO:0000269 PubMed:1517212", read=READ_T486),
+                    _uniprot("Mutagenesis", 365, "E->A: Loss of activity", "ECO:0000269 PubMed:1517212", read=READ_T486),
+                    _uniprot("Mutagenesis", 478, "H->A: Loss of activity", "ECO:0000269 PubMed:1517212", read=READ_T486),
+                    _paper(
+                        "1517212",
+                        "Human acetylcholinesterase, the mature chain's numbering (31 less than UniProtKB's): \"Evidence for the "
+                        "involvement of Ser-203, His-447, and Glu-334 in the catalytic triad of human acetylcholinesterase was "
+                        "provided by substitution of these amino acids by alanine residues. Of 20 amino acid positions mutated so "
+                        "far in human acetylcholinesterase (AChE), these three were unique in abolishing detectable enzymatic "
+                        "activity\"; \"Attempts to convert the AChE triad into a Cys-His-Glu or Ser-His-Asp configuration by "
+                        "site-directed mutagenesis did not yield effective AChE activity\" (abstract).",
+                        read=READ_T486,
+                    ),
+                ],
+            },
+            {
+                "uniprot": "P21836",
+                "entry_version": 209,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S234", "histidine": "H478", "acid": "E365"},
+                "sources": [
+                    _mcsa(922, "Ser203, Glu334, His447 in the numbering of PDB 1MAH, residues 234, 365 and 478 of the sequence (mouse acetylcholinesterase)", read=READ_T486),
+                    _uniprot("Active site", 234, "Acyl-ester intermediate", "none given in the entry", read=READ_T486),
+                ],
+            },
+            {
+                "uniprot": "P30122",
+                "entry_version": 145,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S212", "histidine": "H453", "acid": "D338"},
+                "sources": [
+                    _mcsa(401, "Ser194, Asp320, His435 in the numbering of PDB 1AQL, residues 212, 338 and 453 of the sequence (bile salt-activated lipase of Bos taurus)", read=READ_T486),
+                    _uniprot("Active site", 212, "Acyl-ester intermediate", "none given in the entry", read=READ_T486),
+                ],
+            },
+            {
+                "uniprot": "P22394",
+                "entry_version": 120,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S236", "histidine": "H482", "acid": "E373"},
+                "sources": [
+                    _mcsa(520, "Ser217, Glu354, His463 in the numbering of PDB 1THG, residues 236, 373 and 482 of the sequence (triacylglycerol lipase, type B carboxylesterase, of the fungus Geotrichum candidum)", read=READ_T486),
+                    _uniprot("Active site", 236, "Acyl-ester intermediate", "none given in the entry", read=READ_T486),
+                ],
+            },
+            {
+                "uniprot": "P79066",
+                "entry_version": 100,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S236", "histidine": "H482", "acid": "E373"},
+                "sources": [
+                    _uniprot("Active site", 236, "Acyl-ester intermediate", "ECO:0000269 PubMed:8464065", read=READ_T486),
+                    _uniprot("Active site", 373, "Charge relay system", "ECO:0000269 PubMed:8464065", read=READ_T486),
+                    _uniprot("Active site", 482, "Charge relay system", "ECO:0000269 PubMed:8464065", read=READ_T486),
+                ],
+            },
+            {
+                "uniprot": "P37967",
+                "entry_version": 146,
+                "model": "PF00135",
+                "residues": {"nucleophile": "S189", "histidine": "H399", "acid": "E310"},
+                "sources": [
+                    _mcsa(900, "Ser189, Glu310, His399 (para-nitrobenzyl esterase of Bacillus subtilis, PDB 1QE3)", read=READ_T486),
+                    _uniprot("Active site", 189, "Acyl-ester intermediate", "ECO:0000255 PROSITE-ProRule:PRU10039", read=READ_T486),
+                ],
+            },
+        ],
+        "citations": [
+            _paper(
+                "1409539",
+                "Only the histidine in the nucleophile-histidine-acid catalytic triad is completely conserved, with the "
+                "nucleophile and acid loops accommodating more than one type of amino acid (abstract): in this family the "
+                "acid loop holds a Glu (six of the seven references) or an Asp (bile salt-activated lipase, M-CSA M0401).",
+                read=READ_T486,
+            ),
+        ],
+        "exceptions": [
+            "Not every protein of PF00135 has the triad. Measured on the 165 reviewed UniProtKB entries of the family "
+            "(searched 2026-10-28): 121 carry Ser, Glu or Asp, and His on the three match states (102 SEH, 19 SDH). The "
+            "rest read degraded or, as fragments, truncated_model: among them the neuroligins (human NLGN1, Q8N2Q7: Gly on "
+            "the serine's state) and the thyroglobulins (human TG, P01266: Arg, Asp and Leu on the three states) lack the "
+            "serine.",
+            "Fungal members of secondary-metabolite and detoxification clusters that UniProtKB places in the family read "
+            "degraded (measured): VdtD of Paecilomyces variotii (A0A443HK52, named 'Inactive carboxylesterase-like protein "
+            "VdtD', Asp on the serine's state), aacG of Aspergillus aculeatus (A0A1L9X9H4, Ser on the histidine's state, its "
+            "function 'has still to be characterized') and FDB34 of Fusarium verticillioides (W7MSI0, Asn on the acid's "
+            "state, named a carboxylic ester hydrolase). The rule says which triad residues a protein has, not what it does: "
+            "no source read here shows an ester hydrolysis by aacG or FDB34.",
+        ],
+    },
 ]
 
 #: The databases the rules cite, and how to cite them (read on 2026-10-20). FunSuite copies from them only entry ids, the
@@ -1449,7 +1593,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388, T486; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"

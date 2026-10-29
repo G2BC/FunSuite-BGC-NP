@@ -18,6 +18,7 @@ host that wrote a fixture): each is built here and says so.
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import shutil
@@ -49,15 +50,19 @@ from funsuite_bgc_np.bgc_annotate import localization
 from funsuite_bgc_np.bgc_annotate.interproscan_ingest import LOCALIZATION_SOURCE_MEMBERS, NOT_A_LOCALIZATION_SOURCE, InterProScanIngest
 from funsuite_bgc_np.bgc_annotate.localization import (
     ANNOTATOR,
+    ER_RETENTION_METHOD,
     MEMBER_SOURCES,
     NOT_APPLICABLE_NOTE,
     PTS1_METHOD,
     PTS2_METHOD,
+    TOPOLOGY_CHECK_METHOD,
     DeepLocSetup,
     Localization,
+    er_retention_rows,
     peroxisomal_signal_rows,
 )
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.licensed_tools import NOT_INSTALLED
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -226,7 +231,7 @@ def annotated(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
 
 
 class TestTheContract:
-    def test_it_owns_the_four_localization_types_of_the_vocabulary(self):
+    def test_it_owns_the_six_localization_types_of_the_vocabulary(self):
         vocab = vocabulary()
         owned = {
             name: emitter.evidence_class
@@ -239,6 +244,9 @@ class TestTheContract:
             "tm_topology": "ml_prediction",
             "subcellular_location": "ml_prediction",
             "peroxisomal_signal": "rule_based_inference",
+            # T481: the ER-retention rule and the rows of T482's full-length check
+            "er_retention_signal": "rule_based_inference",
+            "tm_topology_check": "rule_based_inference",
         }
         assert vocab.annotators[ANNOTATOR]["default"] is True and vocab.annotators[ANNOTATOR]["card"] == "T275"
 
@@ -524,8 +532,17 @@ class TestTheContainerAndTheTopologyCheck:
         [note] = [w.message for w in report.bgc_annotate_warnings if "no full-length topology" in w.message]
         assert note.startswith("DeepTMHMM2 gave no full-length topology for 2 protein(s) of the scope")
         assert "AFUA_6G03480" in note and "AFUA_6G08480" in note and "card T501" in note
-        # the check judges and records; the rows of the annotator are DeepTMHMM2's own matches, unchanged
-        assert _table(sample) == _table(full_sample)
+        # the check judges and records; DeepTMHMM2's own matches are unchanged, and each protein it named has one tm_topology_check row
+        # (T481), the problem in its qualifiers, which reconciliation reads as "not assessed"
+        checks = [row for row in _table(sample) if row["feature_type"] == "tm_topology_check"]
+        assert sorted(row["locus_tag"] for row in checks) == ["AFUA_6G03480", "AFUA_6G08480"]
+        assert {(r["feature_id"], r["level_hint"], r["method"], r["tool"]) for r in checks} == {
+            ("funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY", "E5", "funsuite-heuristic:deeptmhmm2-full-length-check", "funsuite")
+        }
+        by_tag = {row["locus_tag"]: row["qualifiers"]["problem"] for row in checks}
+        assert by_tag["AFUA_6G03480"] == "DeepTMHMM2 wrote no prediction for it" and by_tag["AFUA_6G08480"].startswith("its topology string")
+        assert [row for row in _table(sample) if row["feature_type"] != "tm_topology_check"] == _table(full_sample)
+        assert not [row for row in _table(full_sample) if row["feature_type"] == "tm_topology_check"]
         assert _runs(report)["DeepTMHMM2"].status == "done" and report.status == "annotated"
         # the run of the scope carries the same verdict for readers that look at the record
         run = json.loads((sample / "bgc_annotate" / "interproscan" / RECORD).read_text(encoding="utf-8"))
@@ -582,6 +599,132 @@ class TestTheContainerAndTheTopologyCheck:
         c5, r5 = chunk("c5", {"deeptmhmm2": entry})  # the file the record names is gone
         gone = ingest._assembled_topology([c5], [r5], {"K1": "c5"}, seen, scope)
         assert gone["status"] == "not_recorded" and "is missing or unreadable" in gone["chunks"][0]["reason"]
+
+
+def _with_protein(tag: str, sequence: str) -> dict[str, Any]:
+    """The fixture's run with one more protein, SYNTHETIC and with no match: InterProScan answers a result for it."""
+    data = _json()
+    result = copy.deepcopy(data["results"][0])
+    result.update(sequence=sequence, md5=interproscan.sequence_md5(sequence), xref=[{"name": tag, "id": tag}], matches=[])
+    data["results"].append(result)
+    return data
+
+
+class TestTheErRetentionRule:
+    """T481 (comparison row C07): the C-terminal [HKR]DEL, and PROSITE PS00014's broader pattern as a reporting flag."""
+
+    def test_the_classical_tetrapeptide_at_the_c_terminus_is_a_row_at_e4(self):
+        for motif in ("HDEL", "KDEL", "RDEL"):
+            [row] = er_retention_rows("MKTAAAA" + motif)
+            assert (row["feature_id"], row["q_start"], row["q_end"], row["level_hint"]) == (f"ER_retention:{motif}", 8, 11, "E4")
+            assert (row["method"], row["tool"], row["feature_type"]) == (ER_RETENTION_METHOD, "funsuite", "er_retention_signal")
+            assert row["qualifiers"]["classical_basis"] is True and row["qualifiers"]["ps00014_broad"] is True
+            assert "Munro and Pelham 1987" in row["qualifiers"]["consensus"] and row["evidence_class"] == "rule_based_inference"
+        assert ER_RETENTION_METHOD == "funsuite-heuristic:er-retention"
+
+    def test_a_terminal_star_is_dropped_and_the_tetrapeptide_must_be_last(self):
+        assert er_retention_rows("MKTAAAAHDEL*")[0]["q_end"] == 11
+        assert er_retention_rows("MKTHDELAAAA") == [] and er_retention_rows("MKTAAAAHDE") == [] and er_retention_rows("") == []
+        assert er_retention_rows("MKTAAAAHDELL") == [] and er_retention_rows("MKTAAAAHEEL") != []  # HEEL: PS00014's [DENQ] includes E
+
+    def test_the_broad_pattern_without_the_classical_rule_is_a_reporting_flag_at_e5(self):
+        for motif in ("QDEL", "SNEL", "AEEL", "KQEL"):
+            [row] = er_retention_rows("MKTAAAA" + motif)
+            assert (row["level_hint"], row["qualifiers"]["classical_basis"], row["qualifiers"]["ps00014_broad"]) == ("E5", False, True)
+            assert "PS00014" in row["feature_label"]
+        assert er_retention_rows("MKTAAAAGDEL") == [] and er_retention_rows("MKTAAAAHDQL") == []  # neither pattern
+
+    def test_a_protein_ending_in_hdel_has_the_row_and_a_rule_change_annotates_it_alone(self, tmp_path, installed, monkeypatch):
+        tag, sequence = "ZZ_HDEL", "MKT" + "A" * 40 + "HDEL"
+        data = _with_protein(tag, sequence)
+        sample = _tree(tmp_path / "tree", extra_genes={tag: sequence})
+        report = _run(sample, fake=_fake(data))
+        [row] = _rows(sample, tag, "er_retention_signal")
+        assert (row["feature_id"], row["q_start"], row["q_end"], row["level_hint"]) == ("ER_retention:HDEL", str(len(sequence) - 3), str(len(sequence)), "E4")
+        assert (row["method"], row["tool"], row["tool_version"]) == (ER_RETENTION_METHOD, "funsuite", "0.1.0")
+        assert [r["locus_tag"] for r in _table(sample) if r["feature_type"] == "er_retention_signal"] == [tag]  # no other protein
+        er = _summary(report)["er_retention"]
+        assert er["classical_genes"] == [tag] and er["broad_only_genes"] == [] and "PS00014" in er["broad_pattern"]
+        assert _runs(report)["funsuite"].keys_with_rows == 1 + sum(1 for tag_ in _proteins() if peroxisomal_signal_rows(_proteins()[tag_]))
+        # a re-run reads the caches
+        calls = len(installed.calls)
+        _run(sample, fake=_fake(data))
+        assert len(installed.calls) == calls
+        # the rule changes (T345's digest): the protein whose rows change is annotated again, alone, and no other
+        monkeypatch.setattr(localization, "er_retention_rows", lambda translation: [])
+        changed = _run(sample, fake=_fake(data))
+        assert installed.calls[calls:] == [[sequence_key(sequence)]]
+        assert _rows(sample, tag, "er_retention_signal") == []
+        assert _summary(changed)["deeploc"]["proteins_predicted_now"] == 1
+        # the tables are those of a run on the same rule from nothing
+        fresh = _tree(tmp_path / "fresh", extra_genes={tag: sequence})
+        _run(fresh, fake=_fake(data))
+        assert _table(fresh) == _table(sample)
+
+    def test_the_rule_adds_no_parameter_to_the_cache_key(self, tmp_path):
+        # the rows ride with the run's rows and the protein's digest: a tree cached before the card keeps its DeepLoc rows
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        key = report.metadata["cache"][ANNOTATOR]["cache_key"]
+        manifest = json.loads((sample / step_reports.BGC_ANNOTATE_CACHE_DIR / ANNOTATOR / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["cache_key"] == key and "er_retention" not in json.dumps(manifest["parameters"])
+        assert manifest["parameters"]["localization_version"] == "1"
+
+
+class TestTheTopologyCheckRows:
+    def test_a_protein_t482s_check_names_has_a_row_and_the_others_have_none(self, tmp_path):
+        sample = _tree(tmp_path)
+        _run(sample, fake=_fake(topology_drop=["AFUA_6G03480"]))
+        [row] = [r for r in _table(sample) if r["feature_type"] == "tm_topology_check"]
+        assert (row["locus_tag"], row["feature_id"], row["level_hint"], row["method"]) == (
+            "AFUA_6G03480", "funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY", "E5", TOPOLOGY_CHECK_METHOD
+        )
+        q = row["qualifiers"]
+        assert q["member"] == "DeepTMHMM2" and q["problem"] == "DeepTMHMM2 wrote no prediction for it"
+        assert q["sequence_length"] == len(_proteins()["AFUA_6G03480"]) and q["sequence_md5"] == interproscan.sequence_md5(_proteins()["AFUA_6G03480"])
+        assert _summary(_run(_tree(tmp_path / "again"), fake=_fake(topology_drop=["AFUA_6G03480"])))["topology_check"]["genes"] == ["AFUA_6G03480"]
+
+    def test_a_run_before_the_check_or_a_full_length_run_has_no_row(self, tmp_path):
+        assert not [r for r in _table(_run_to(tmp_path / "full")) if r["feature_type"] == "tm_topology_check"]
+        record = _record()
+        for entry in (record.get("results") or {},):
+            entry.pop("deeptmhmm2", None)  # a record from before card T482
+        sample = _tree(tmp_path / "old")
+        _run(sample, fake=_fake(record=record, topology=False))
+        assert not [r for r in _table(sample) if r["feature_type"] == "tm_topology_check"]
+
+
+def _run_to(root: Path) -> Path:
+    sample = _tree(root)
+    _run(sample)
+    return sample
+
+
+class TestThePeroxisomeConcordanceAndThePartialSequence:
+    def test_the_rule_and_deeloc_agree_or_not_gene_by_gene(self, tmp_path, installed):
+        # C08: AFUA_6G03540 has the PTS1 rule row and a (stand-in) DeepLoc Peroxisome call, AFUA_6G03480 a PTS2 rule row only
+        report = _run(_tree(tmp_path))
+        assert _summary(report)["peroxisomal_signals"]["concordance"] == {
+            "deeploc": "run",
+            "rule_only": 1,
+            "deeploc_only": 0,
+            "both": 1,
+            "note": "genes by locus tag: a PTS1 or PTS2 rule row against DeepLoc 2.1's Peroxisome localization call",
+        }
+
+    def test_without_deeploc_only_the_rules_genes_are_known(self, annotated):
+        _, report = annotated
+        assert _summary(report)["peroxisomal_signals"]["concordance"] == {
+            "deeploc": NOT_INSTALLED, "rule_only": 2, "deeploc_only": None, "both": None
+        }
+
+    def test_the_summary_counts_the_genes_whose_call_rests_on_part_of_the_sequence(self, tmp_path, installed, monkeypatch):
+        deeploc_summary = _summary(_run(_tree(tmp_path / "default")))["deeploc"]
+        assert (deeploc_summary["partial_sequence_genes"], deeploc_summary["partial_sequence_min_fraction"]) == (0, 0.5)
+        assert deeploc_summary["least_fraction_read"] == round(1022 / 1675, 3)  # AFUA_6G03480, the one protein over 1,022 residues
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "localization_partial_min_fraction", 0.7)
+        higher = _summary(_run(_tree(tmp_path / "higher"), annotator=Localization()))["deeploc"]
+        assert (higher["partial_sequence_genes"], higher["partial_sequence_min_fraction"]) == (1, 0.7)
 
 
 class TestTheInput:

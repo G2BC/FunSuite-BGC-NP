@@ -12,7 +12,10 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
 - ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
   (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
   their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
-  and the report then says so.
+  and the report then says so;
+- ``resources/kegg/ko_specificity.tsv``: the KEGG orthologs that are specific to one pathway or compound (flags R1-R4, card
+  T493, written once by ``resources/kegg/build_ko_specificity.py``; ``curation_status: proposed``). With the policies'
+  ``ko_evidence`` rule and KofamScan's rows it decides which eggNOG-mapper KEGG orthologs are used (:mod:`.ko_evidence`).
 
 How one gene is decided (§6.1):
 
@@ -21,7 +24,8 @@ How one gene is decided (§6.1):
    (P2, P3, P11, P15; T340's MEROPS floor); only a ``ref_hit`` can be E1 and only a specialized family with a verified
    site E2 (§5), so every other hint counts at most E3. A row that never informs a level (localization, EC numbers,
    antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other", eggNOG 7's COG ``S``, which says that
-   eggNOG mapped no COG: card T478) is evidence of nothing for the level;
+   eggNOG mapped no COG: card T478) is evidence of nothing for the level, and so is an eggNOG-mapper KEGG ortholog that the KO
+   specificity table flags and that no KofamScan row supports (card T493: withheld, the row stays evidence);
    antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
    the strongest level (§6.1 rule 3). A MEROPS non-peptidase homologue (identifier ``X.9nn``) names no peptidase class, and
@@ -54,7 +58,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
-from typing import Any
+from typing import Any, get_args
 
 from ..annotation_contract import vocabulary
 from ..consolidation.models import (
@@ -69,21 +73,29 @@ from ..consolidation.models import (
     BgcAnnotationSummary,
     CaptainProximity,
     GeneAnnotation,
+    SecretionClass,
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import REASON_QUALIFIER, RELEASE_QUALIFIER, STATUS_QUALIFIER, kept_ec
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
+from . import ko_evidence as ko_ev
+from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
 #: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
 POLICIES_FILE = "annotation_policies.yaml"
+GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
 CLASS_MAP_FILE = "annotation_class_map.yaml"
 KO_FILE = "primary_metabolism_kos.yaml"
+#: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
+KO_SPECIFICITY_FILE = "kegg/ko_specificity.tsv"
 #: The switches and thresholds of ``TOOL_DEFAULTS["bgc_annotate"]`` this module reads (they enter the version).
 THRESHOLD_KEYS = (
+    "gpi_proxy_min_ppv",
+    "localization_partial_min_fraction",
     "ref_hit_e3_min_identity",
     "p450_reference_min_identity",
     "p450_reference_min_coverage",
@@ -93,7 +105,12 @@ THRESHOLD_KEYS = (
     "reconcile_ignored_reference_databases",
     "reconcile_ignored_annotators",
     "reconcile_ignored_interproscan_members",
+    "ko_support_min_score_ratio",
 )
+#: The secretion class's method (T481) and the hint its class carries: a FunSuite rule over DeepLoc's and SignalP's answers, E4,
+#: never a role or a level.
+SECRETION_METHOD = "funsuite-heuristic:classical-secretion"
+SECRETION_LEVEL_HINT = "E4"
 #: The decision card behind each switch (the report's summary names them, so a reader knows what flips each one).
 SWITCH_CARDS = {
     "reconcile_merops_min_unit_coverage": "T340",
@@ -102,6 +119,7 @@ SWITCH_CARDS = {
     "reconcile_ignored_reference_databases": "T336",
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
+    "ko_support_min_score_ratio": "T493",
 }
 #: P7's two ABC domain orders: the protein's first NBD before its first TMD, or after it (``abc_domain_order``, T347).
 ABC_DOMAIN_ORDERS = ("NBD-TMD", "TMD-NBD")
@@ -296,6 +314,11 @@ class Resources:
     #: The KEGG maps of the KO list that list each KO (``maps[].kos``), sorted: what P4's flag names (card T392).
     ko_maps: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     cazy: CazyRule | None = None
+    #: The policies' ``ko_evidence`` rule and the KO specificity table it reads (card T493).
+    ko_rule: ko_ev.KoRule | None = None
+    ko_specificity: ko_ev.SpecificityTable | None = None
+    #: The measurement of the GPI proxy under DeepLoc's Fast model (T481), or ``None`` when it was never made.
+    gpi_calibration: GpiCalibration | None = None
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -407,9 +430,15 @@ def _cazy_rule(p8: Mapping[str, Any], vocab: Any) -> CazyRule | None:
 
 
 def parse_resources(
-    policies_text: str | bytes, class_map_text: str | bytes, kos_text: str | bytes, te_table_text: str | bytes
+    policies_text: str | bytes,
+    class_map_text: str | bytes,
+    kos_text: str | bytes,
+    te_table_text: str | bytes,
+    ko_specificity_text: str | bytes,
+    gpi_calibration_text: str | bytes | None = None,
 ) -> Resources:
-    """The three resources (and the TE table the class map names), checked against the vocabulary and each other."""
+    """The resources (the policies, the class map, P4's KO list, the TE table the class map names and the KO specificity
+    table), checked against the vocabulary and each other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -552,6 +581,46 @@ def parse_resources(
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
     _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
+    _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false (card T493)")
+    try:
+        ko_rule = ko_ev.parse_rule(
+            policies.get("ko_evidence"), vocab.feature_types, vocab.annotators, TOOL_DEFAULTS["bgc_annotate"]
+        )
+        ko_specificity = ko_ev.parse_specificity(ko_specificity_text)
+    except ko_ev.KoEvidenceError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    _require(
+        ko_rule.feature_type == policies["policies"]["P4"]["feature_type"],
+        "ko_evidence and P4 read the same feature type (kegg_ko)",
+    )
+
+    # T481: the localization additions and the secretion section name thresholds that exist, features of the vocabulary and
+    # the classes the model knows.
+    loc_rule = policies["localization"]
+    _require(
+        loc_rule.get("partial_min_fraction") in TOOL_DEFAULTS["bgc_annotate"],
+        f"{POLICIES_FILE}: localization partial_min_fraction names no threshold",
+    )
+    secretion = policies.get("secretion")
+    _require(isinstance(secretion, Mapping), f"{POLICIES_FILE}: no secretion section (T481)")
+    _require(
+        secretion.get("gpi_proxy_min_ppv") in TOOL_DEFAULTS["bgc_annotate"],
+        f"{POLICIES_FILE}: secretion gpi_proxy_min_ppv names no threshold",
+    )
+    for feature_type in (
+        secretion["signal_peptide"]["feature_type"],
+        secretion["topology_check"]["feature_type"],
+        secretion["er_retention"]["feature_type"],
+    ):
+        _require(feature_type in vocab.feature_types, f"{POLICIES_FILE}: secretion names {feature_type}, which is no feature type")
+    _require(
+        list(secretion.get("classes") or ()) == list(get_args(SecretionClass)),
+        f"{POLICIES_FILE}: secretion classes must be the model's SecretionClass ({list(get_args(SecretionClass))})",
+    )
+    _require(
+        set(secretion["tm_helix_feature_ids"]) == {source["tool"] for source in policies["tm_count_sources"]},
+        f"{POLICIES_FILE}: secretion names the transmembrane helices of every TM source",
+    )
 
     _require(
         cazy is not None or not any(c.any.cazy_consensus or any(g.cazy_consensus for g in c.all) for c in classes),
@@ -581,6 +650,9 @@ def parse_resources(
         },
         ko_maps={ko: tuple(sorted(maps)) for ko, maps in sorted(ko_maps.items())},
         cazy=cazy,
+        ko_rule=ko_rule,
+        ko_specificity=ko_specificity,
+        gpi_calibration=parse_calibration(gpi_calibration_text) if gpi_calibration_text is not None else None,
     )
 
 
@@ -592,6 +664,8 @@ def load_resources() -> Resources:
         _resource_bytes(CLASS_MAP_FILE),
         _resource_bytes(KO_FILE),
         _resource_bytes("tf", "te_domains.tsv"),
+        _resource_bytes(*ko_ev.SPECIFICITY_PATH),
+        calibration_bytes(),
     )
 
 
@@ -603,8 +677,16 @@ def thresholds() -> dict[str, Any]:
 
 def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
     """The first part of the reconciliation version: the policies as applied (the file, the values it reads, the KO
-    list), §6.1 rule 2."""
-    return _sha256(_canonical({"policies": res.policies_sha256, "thresholds": dict(values), "kos": res.ko_sha256}))
+    list and the KO specificity table, and the GPI proxy's calibration when there is one), §6.1 rule 2."""
+    payload: dict[str, Any] = {
+        "policies": res.policies_sha256,
+        "thresholds": dict(values),
+        "kos": res.ko_sha256,
+        "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
+    }
+    if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
+        payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
+    return _sha256(_canonical(payload))
 
 
 def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
@@ -613,14 +695,32 @@ def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
 
 
 def resource_databases(res: Resources) -> list[AnnotationDatabase]:
-    """The three resources as the databases of reconciliation's tool run (their own ``version`` and sha256)."""
-    return [
+    """The resources as the databases of reconciliation's tool run (their own ``version`` and sha256): the policies, the class
+    map, the KO list and the KO specificity table, and the GPI proxy's calibration when there is one (T481)."""
+    specificity = res.ko_specificity
+    databases = [
         AnnotationDatabase(name=POLICIES_FILE, version=res.versions["policies"], sha256=res.policies_sha256, version_source="live"),
         AnnotationDatabase(name=CLASS_MAP_FILE, version=res.versions["class_map"], sha256=res.class_map_sha256, version_source="live"),
         AnnotationDatabase(
             name=KO_FILE, version=res.versions["primary_metabolism_kos"], sha256=res.ko_sha256, version_source="live"
         ),
+        AnnotationDatabase(
+            name=KO_SPECIFICITY_FILE,
+            version=specificity.version if specificity is not None else "none",
+            sha256=specificity.sha256 if specificity is not None else None,
+            version_source="live",
+        ),
     ]
+    if res.gpi_calibration is not None:
+        databases.append(
+            AnnotationDatabase(
+                name=GPI_CALIBRATION_NAME,
+                version=str(res.gpi_calibration.record.get("measured_on") or "unrecorded"),
+                sha256=res.gpi_calibration.sha256,
+                version_source="live",
+            )
+        )
+    return databases
 
 
 # --------------------------------------------------------------------------- the rows
@@ -662,6 +762,7 @@ class Row:
     q_coverage: float | None = None
     t_coverage: float | None = None
     db_name: str | None = None
+    tool_version: str | None = None
 
     @classmethod
     def of(cls, evidence: AnnotationEvidence) -> Row:
@@ -682,6 +783,7 @@ class Row:
             q_coverage=evidence.q_coverage,
             t_coverage=evidence.t_coverage,
             db_name=evidence.db_name,
+            tool_version=evidence.tool_version,
         )
 
 
@@ -843,6 +945,21 @@ class ProteinCall:
     #: that consensus adds to the ones the rows give without it.
     cazy_consensus: dict[str, CazyConsensus] = field(default_factory=dict)
     cazy_added_classes: list[str] = field(default_factory=list)
+    #: What is known about each ``kegg_ko`` row of the protein, by evidence id (card T493): its specificity flags and whether a
+    #: KofamScan row supports it. A row with ``withheld`` set informs no level; the orthology vote (P17, T474) and the naming
+    #: (T476) read this to leave such a row out, and P4 reads ``supported``.
+    ko_assessments: dict[str, ko_ev.KoAssessment] = field(default_factory=dict)
+    #: T481: the localization values beside ``localization`` (the top and sorted labels, the share of the protein DeepLoc read), the
+    #: GPI proxy's reading and the classical-secretion class with its reasons and whether the proxy was usable for this gene.
+    localization_top: str | None = None
+    localization_set: str | None = None
+    localization_fraction_read: float | None = None
+    localization_partial: bool | None = None
+    plastid_only: bool = False
+    gpi_proxy: str | None = None
+    gpi_usability: tuple[bool, str] | None = None
+    secretion_class: str | None = None
+    secretion_reasons: list[str] = field(default_factory=list)
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1104,6 +1221,18 @@ def call_protein(
     leveled = [(row, *row_level(row, res, values)) for row in rows]
     levels = {row.evidence_id: level for row, level, _ in leveled}
     informing = [row for row, level, _ in leveled if informs_level(row, level, res)]
+    # T493 (decisions 58 and 59, row A08): an eggNOG-mapper KEGG ortholog specific to one pathway or compound (R1-R4) that no
+    # KofamScan row supports informs no level; the row stays evidence, and the summary says why.
+    assert res.ko_rule is not None and res.ko_specificity is not None
+    ko_assessments = ko_ev.assess(
+        rows,
+        res.ko_rule,
+        res.ko_specificity,
+        min_ratio=float(values[res.ko_rule.min_ratio_key]),
+        support_ran=res.ko_rule.support_annotator in tools_done,
+    )
+    ko_withheld = {evidence_id for evidence_id, assessment in ko_assessments.items() if assessment.withheld}
+    informing = [row for row in informing if row.evidence_id not in ko_withheld]
     notes: list[str] = []
     flags: dict[str, AnnotationFlag] = {}
     conflicts: list[AnnotationConflict] = []
@@ -1116,6 +1245,9 @@ def call_protein(
                 f"MEROPS family {row.feature_id} counts at most E4: its best hit covers {100 * (row.t_coverage or 0.0):.1f} % "
                 f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
             )
+
+    for evidence_id in sorted(ko_withheld, key=lambda i: (ko_assessments[i].ko, i)):
+        notes.append(f"{ko_assessments[evidence_id].words()}; it informs no level and is not read by the orthology vote or the naming (card T493).")
 
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
@@ -1472,8 +1604,21 @@ def call_protein(
     ec_rows = [row for row in rows if row.feature_type == "ec_number"]
     ecs, ec_dropped = _gene_ecs(ec_rows)
     notes.extend(ec_dropped)
-    loc_value, loc_rows = _localization(rows, res, levels)
-    evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
+    loc = _localization(rows, res, values)
+    secretion = _secretion(rows, res, values, tool_runs_done)
+    if loc.partial:
+        notes.append(
+            f"Localisation from {100 * (loc.fraction_read or 0.0):.0f}% of the sequence: DeepLoc 2.1's Fast model reads at most 1,022 "
+            "residues (the first and last 511 of a longer protein)."
+        )
+    if secretion.klass not in (None, "not_secreted"):
+        notes.append(
+            f"Secretion class {secretion.klass}"
+            + (f" ({', '.join(secretion.reasons)})" if secretion.reasons else "")
+            + f" ({SECRETION_METHOD}, hint {SECRETION_LEVEL_HINT}; it sets no role)."
+        )
+    evidence.update(row.evidence_id for row in [*ec_rows, *loc.rows, *tm_rows, *secretion.rows, *e2_rows])
+    evidence.update(ko_withheld)
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
@@ -1498,7 +1643,7 @@ def call_protein(
         integrity_by_pfam=by_pfam,
         reaction_class=reaction_class,
         ec=ecs,
-        localization=loc_value,
+        localization=loc.value,
         tm_count=tm_count,
         flags=flags,
         conflicts=conflicts,
@@ -1514,6 +1659,16 @@ def call_protein(
         class_vote=class_vote,
         cazy_consensus=consensus,
         cazy_added_classes=cazy_added,
+        ko_assessments=ko_assessments,
+        localization_top=loc.top,
+        localization_set=loc.label_set,
+        localization_fraction_read=loc.fraction_read,
+        localization_partial=loc.partial,
+        plastid_only=loc.plastid_only,
+        gpi_proxy=secretion.gpi_proxy,
+        gpi_usability=secretion.usability,
+        secretion_class=secretion.klass,
+        secretion_reasons=secretion.reasons,
     )
 
 
@@ -1587,32 +1742,193 @@ def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row
     return [row for row in level_rows if row.feature_type == first]
 
 
+def _tm_source(res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> Mapping[str, Any] | None:
+    """The first TM source of ``tm_count_sources`` whose tool run is done (T275), or ``None`` when none is."""
+    for source in res.policies.get("tm_count_sources") or ():
+        if (LOCALIZATION_ANNOTATOR, source["tool"]) in tool_runs_done:
+            return source
+    return None
+
+
 def _tm_count(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> tuple[int | None, list[Row]]:
     """The transmembrane segments of the first TM source whose tool run is done (T275), ``None`` when none is."""
-    for source in res.policies.get("tm_count_sources") or ():
-        if (LOCALIZATION_ANNOTATOR, source["tool"]) not in tool_runs_done:
-            continue
-        found = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])]
-        return len(found), found
-    return None, []
+    source = _tm_source(res, tool_runs_done)
+    if source is None:
+        return None, []
+    found = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])]
+    return len(found), found
 
 
-def _localization(rows: Sequence[Row], res: Resources, levels: Mapping[str, str]) -> tuple[str | None, list[Row]]:
-    """DeepLoc 2.1's called localizations that apply to a fungal cell (its rows at the level ``localization.max_level``
-    or better; a Plastid call is hinted E5), joined by ``; `` in order of probability."""
+@dataclass(frozen=True)
+class LocalizationCall:
+    """What DeepLoc 2.1's localization rows of one protein say (T275, T481): the value (``localization``), its rows, the label
+    of the highest probability and the labels sorted alphabetically, and how much of the protein DeepLoc's Fast model read."""
+
+    value: str | None = None
+    rows: list[Row] = field(default_factory=list)
+    top: str | None = None
+    label_set: str | None = None
+    fraction_read: float | None = None
+    partial: bool | None = None
+    plastid_only: bool = False
+
+
+def _label(row: Row) -> str:
+    return row.feature_label or row.feature_id.split(":", 1)[-1]
+
+
+def _localization(rows: Sequence[Row], res: Resources, values: Mapping[str, Any]) -> LocalizationCall:
+    """DeepLoc 2.1's called localizations that apply to a fungal cell (its rows at the level ``localization.max_level`` or
+    better; a Plastid call is hinted E5), joined by ``; `` in order of probability (``localization``), the label of the highest
+    probability (``localization_top``) and the labels sorted alphabetically (``localization_set``: the same labels give the same
+    string whatever their probabilities, comparison row C10). A call whose every label does not apply to a fungus is not "no
+    call": ``localization`` then says ``none applicable (Plastid only)``, so an empty value means DeepLoc did not run (C09). The
+    share of the protein the Fast model read (``residues_read / sequence_length``) and whether it is under
+    ``localization_partial_min_fraction`` come from the same rows (C04)."""
     rule = res.policies["localization"]
-    called = [
+    made = [
         row
         for row in rows
         if row.feature_type == rule["feature_type"]
         and row.tool == rule["tool"]
         and row.qualifiers.get(rule["call_qualifier"]) == rule["call_value"]
-        and _rank(row.level_hint) <= _rank(rule["max_level"])
     ]
+    if not made:
+        return LocalizationCall()
+    length, read = made[0].qualifiers.get(rule["length_qualifier"]), made[0].qualifiers.get(rule["residues_qualifier"])
+    fraction = round(read / length, 3) if isinstance(length, int) and length > 0 and isinstance(read, int) else None
+    partial = None if fraction is None else fraction < float(values[rule["partial_min_fraction"]])
+    called = [row for row in made if _rank(row.level_hint) <= _rank(rule["max_level"])]
     if not called:
-        return None, []
+        inapplicable = [row for row in made if row.qualifiers.get(rule["not_applicable_qualifier"])]
+        if not inapplicable:
+            return LocalizationCall(fraction_read=fraction, partial=partial)
+        labels = sorted({_label(row) for row in inapplicable})
+        return LocalizationCall(
+            value=rule["none_applicable"].format(labels=", ".join(labels)),
+            rows=inapplicable,
+            fraction_read=fraction,
+            partial=partial,
+            plastid_only=True,
+        )
     ordered = sorted(called, key=lambda r: (-(r.score or 0.0), r.feature_label or r.feature_id))
-    return "; ".join(row.feature_label or row.feature_id.split(":", 1)[-1] for row in ordered), called
+    labels = [_label(row) for row in ordered]
+    return LocalizationCall(
+        value="; ".join(labels),
+        rows=called,
+        top=labels[0],
+        label_set="; ".join(sorted(labels, key=lambda label: (label.casefold(), label))),
+        fraction_read=fraction,
+        partial=partial,
+    )
+
+
+@dataclass(frozen=True)
+class SecretionCall:
+    """The classical-secretion class of one protein (T481): ``klass`` (``None``: SignalP did not run), the reasons, the GPI proxy's
+    reading, whether the proxy was usable for this protein with the sentence that says why, and the rows the class rests on."""
+
+    klass: str | None = None
+    reasons: list[str] = field(default_factory=list)
+    gpi_proxy: str | None = None
+    usability: tuple[bool, str] | None = None
+    rows: list[Row] = field(default_factory=list)
+
+
+def _secretion(
+    rows: Sequence[Row], res: Resources, values: Mapping[str, Any], tool_runs_done: frozenset[tuple[str, str]]
+) -> SecretionCall:
+    """The classical-secretion class of a protein from its rows (``funsuite-heuristic:classical-secretion``, spec §14.10), a hint
+    at E4 that never sets a role: SignalP Sec/SPI, no transmembrane helix starting after the signal peptide, no ER-retention
+    ``[HKR]DEL`` and no GPI anchor. The GPI anchor is read by a proxy, SignalP's signal peptide with DeepLoc's membrane type
+    "Lipid anchor", which decides only while its measured PPV reaches ``gpi_proxy_min_ppv`` under the DeepLoc model and release
+    that wrote the rows; a proxy that fails is recorded on the gene and not used, and a protein that would be classical is then
+    ``gpi_not_assessed``. A protein whose transmembrane topology was not assessed (DeepTMHMM2 gave it no full-length topology, or no
+    TM source ran) and has no reason against is ``topology_not_assessed``. A protein with no SignalP signal peptide is
+    ``deeploc_extracellular_only`` when DeepLoc called Extracellular (definition B, reported and never merged), else
+    ``not_secreted``; with SignalP not run, the class is ``None``."""
+    policy = res.policies["secretion"]
+    sp_cfg = policy["signal_peptide"]
+    if (LOCALIZATION_ANNOTATOR, sp_cfg["tool"]) not in tool_runs_done:
+        return SecretionCall()
+    deeploc = policy["deeploc"]
+    loc_rule = res.policies["localization"]
+    deeploc_ran = (LOCALIZATION_ANNOTATOR, deeploc["tool"]) in tool_runs_done
+    deeploc_rows = [row for row in rows if row.tool == deeploc["tool"] and row.feature_type == loc_rule["feature_type"]]
+    extracellular = [
+        row
+        for row in deeploc_rows
+        if row.qualifiers.get(loc_rule["call_qualifier"]) == loc_rule["call_value"]
+        and _label(row) == deeploc["extracellular_label"]
+        and _rank(row.level_hint) <= _rank(loc_rule["max_level"])
+    ]
+    signal_peptides = [
+        row
+        for row in rows
+        if row.feature_type == sp_cfg["feature_type"] and row.tool == sp_cfg["tool"] and row.feature_id in set(sp_cfg["feature_ids"])
+    ]
+    if not signal_peptides:
+        return SecretionCall("deeploc_extracellular_only" if extracellular else "not_secreted", [], None, None, extracellular)
+    signal_end = max(row.q_end or 0 for row in signal_peptides)
+    evidence: list[Row] = list(signal_peptides)
+
+    tm_source = _tm_source(res, tool_runs_done)
+    helices: list[Row] = []
+    topology_checks: list[Row] = []
+    if tm_source is not None:
+        wanted = set(policy["tm_helix_feature_ids"][tm_source["tool"]])
+        helices = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in wanted and (row.q_start or 0) > signal_end]
+        if tm_source["tool"] == policy["topology_check"]["tool"]:
+            topology_checks = [row for row in rows if row.feature_type == policy["topology_check"]["feature_type"]]
+    er_cfg = policy["er_retention"]
+    er_rows = [
+        row
+        for row in rows
+        if row.feature_type == er_cfg["feature_type"] and row.qualifiers.get(er_cfg["qualifier"]) == er_cfg["value"]
+    ]
+
+    # The GPI proxy: read whenever DeepLoc ran on a protein with a signal peptide, used only while it is calibrated.
+    lipid_id = f"{deeploc['tool']}:{deeploc['membrane_call']}:{'_'.join(deeploc['membrane_type'].split())}"
+    lipid_rows = [row for row in deeploc_rows if row.feature_id == lipid_id and row.qualifiers.get(loc_rule["call_qualifier"]) == deeploc["membrane_call"]]
+    reading: str | None = None
+    usability: tuple[bool, str] | None = None
+    if deeploc_ran and deeploc_rows:
+        reading = "positive" if lipid_rows else "negative"
+        first = deeploc_rows[0]
+        usability = proxy_usability(
+            res.gpi_calibration, float(values[policy["gpi_proxy_min_ppv"]]), first.qualifiers.get("model"), first.tool_version
+        )
+    elif deeploc_ran:
+        usability = (False, "DeepLoc made no row for this protein")
+
+    reasons: list[str] = []
+    if helices:
+        reasons.append("tm_helix_after_signal_peptide")
+        evidence.extend(helices)
+    if er_rows:
+        reasons.append("er_retention_signal")
+        evidence.extend(er_rows)
+    if reading == "positive" and usability is not None and usability[0]:
+        reasons.append("gpi_anchor_proxy")
+        evidence.extend(lipid_rows)
+    if reasons:
+        return SecretionCall("sp_retained", reasons, reading, usability, evidence)
+
+    unassessed: list[str] = []
+    if tm_source is None:
+        unassessed.append("no_tm_source_run")
+    elif topology_checks:
+        unassessed.append("deeptmhmm2_no_full_length_topology")
+        evidence.extend(topology_checks)
+    if reading is None:
+        unassessed.append("deeploc_not_run")
+    elif usability is not None and not usability[0]:
+        unassessed.append("gpi_proxy_not_used")
+        evidence.extend(lipid_rows)
+    if not unassessed:
+        return SecretionCall("classical", [], reading, usability, evidence)
+    topology = {"no_tm_source_run", "deeptmhmm2_no_full_length_topology"} & set(unassessed)
+    return SecretionCall("topology_not_assessed" if topology else "gpi_not_assessed", unassessed, reading, usability, evidence)
 
 
 def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, list[Row]]:
@@ -1699,6 +2015,18 @@ def _ko_words(rows: Sequence[Row], res: Resources) -> str:
     return "; ".join(f"{ko} ({', '.join(res.ko_maps[ko])})" if res.ko_maps.get(ko) else ko for ko in kos)
 
 
+def _ko_supported(call: ProteinCall, row: Row) -> bool:
+    """Whether a KofamScan row supports the KEGG ortholog row of the gene (card T493: what P4 requires before a role moves); a
+    row reconciliation did not assess (one of an ignored annotator) is supported by nothing."""
+    assessed = call.ko_assessments.get(row.evidence_id)
+    return assessed is not None and assessed.supported
+
+
+def _ko_reason(call: ProteinCall, row: Row) -> str:
+    assessed = call.ko_assessments.get(row.evidence_id)
+    return (assessed.reason if assessed is not None else None) or "reconciliation ignores this row's annotator"
+
+
 def _summary_text(
     call: ProteinCall | None,
     gene: GeneInput,
@@ -1719,6 +2047,7 @@ def _summary_text(
             f"{ROLE_WORDS['unknown']} (E5): no row of the {len(tools_run)} annotator(s) that ran informs a role or a level"
             + (f"; {len(flags)} flag(s): {', '.join(flag.flag for flag in flags)}" if flags else "")
             + "."
+            + "".join(f" {note}" for note in call.notes)  # a note says what was set aside (card T493: a withheld KEGG ortholog)
         )
     words = [f"{ROLE_WORDS[role]} ({call.level})."]
     if call.klass is not None:
@@ -1839,7 +2168,14 @@ def reconcile(
         p4_words = None
         if ko_rows:
             orthologs = _ko_words(ko_rows, res)
-            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, f"a primary-metabolism KEGG ortholog (P4): {orthologs}")
+            # T493 (decisions 58 and 59, row A09): a KO that no KofamScan row supports does not move a role (require_ko_support).
+            unsupported = [row for row in ko_rows if p4["require_ko_support"] and not _ko_supported(call, row)]
+            unsupported_ids = {row.evidence_id for row in unsupported}
+            corroborated = [row for row in ko_rows if row.evidence_id not in unsupported_ids]
+            reason = f"a primary-metabolism KEGG ortholog (P4): {orthologs}"
+            if unsupported:
+                reason += "; uncorroborated eggNOG KO: " + "; ".join(f"{row.feature_id} ({_ko_reason(call, row)})" for row in unsupported)
+            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, reason)
             if is_edge and role == res.policy("P5")["role"]:
                 p4_words = f"P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
@@ -1848,9 +2184,14 @@ def reconcile(
                     f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level} (card T392), at a BGC edge with the "
                     f"primary-metabolism KEGG ortholog {orthologs}."
                 )
+            elif is_edge and not corroborated:
+                p4_words = (
+                    f"P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}: it is an "
+                    "uncorroborated eggNOG KO, which no KofamScan row supports (card T493)."
+                )
             elif is_edge:
                 role = "housekeeping_likely"
-                p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {orthologs}."
+                p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {_ko_words(corroborated, res)}."
         if is_edge:
             # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
             p13 = res.policy("P13")
@@ -1898,6 +2239,13 @@ def reconcile(
             integrity=call.integrity,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
             tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
+            localization_top=call.localization_top,
+            localization_set=call.localization_set,
+            localization_fraction_read=call.localization_fraction_read,
+            localization_partial_sequence=call.localization_partial,
+            gpi_proxy=call.gpi_proxy,
+            secretion_class=call.secretion_class,
+            secretion_reasons=call.secretion_reasons,
             flags=flag_list,
             conflicts=sorted(call.conflicts, key=lambda c: (int(c.policy[1:]), c.evidence_ids, c.note)),
             evidence_ids=sorted(evidence_ids),
@@ -2015,6 +2363,136 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
     }
 
 
+def _secretion_summary(
+    res: Resources, values: Mapping[str, Any], genes: Sequence[GeneAnnotation], calls: Sequence[tuple[GeneInput, ProteinCall | None]]
+) -> dict[str, Any]:
+    """``metadata.reconciliation.secretion`` (T481): how the classical-secretion class was decided and what it found: its method and
+    hint, the GPI proxy's calibration and whether it was usable (one sentence for each distinct case among the genes), the
+    genes per class, per reason and per proxy reading, and the genes whose DeepLoc call rests on under
+    ``localization_partial_min_fraction`` of the sequence or on a Plastid call only."""
+    policy = res.policies["secretion"]
+    loc_rule = res.policies["localization"]
+    classes = {name: sum(1 for gene in genes if gene.secretion_class == name) for name in policy["classes"]}
+    reasons: dict[str, int] = {}
+    for gene in genes:
+        for reason in gene.secretion_reasons:
+            reasons[reason] = reasons.get(reason, 0) + 1
+    usability: dict[str, int] = {}
+    for _gene, call in calls:
+        if call is not None and call.gpi_usability is not None:
+            key = ("used: " if call.gpi_usability[0] else "not used: ") + call.gpi_usability[1]
+            usability[key] = usability.get(key, 0) + 1
+    calibration = res.gpi_calibration
+    minimum = float(values[policy["gpi_proxy_min_ppv"]])
+    return {
+        "method": SECRETION_METHOD,
+        "level_hint": SECRETION_LEVEL_HINT,
+        "sets_role": False,
+        "genes_by_class": classes,
+        "genes_without_class": sum(1 for gene in genes if gene.secretion_class is None),
+        "genes_by_reason": dict(sorted(reasons.items())),
+        "gpi_proxy": {
+            "method": GPI_PROXY_METHOD,
+            "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'",
+            "minimum_ppv": minimum,
+            "calibration": (
+                {
+                    "sha256": calibration.sha256,
+                    "deeploc_model": calibration.deeploc_model,
+                    "deeploc_version": calibration.deeploc_version,
+                    "measured_on": calibration.record.get("measured_on"),
+                    "set": calibration.gate_set,
+                    "positives": calibration.positives,
+                    "negatives": calibration.negatives,
+                    "sensitivity": calibration.sensitivity,
+                    "ppv": calibration.ppv,
+                }
+                if calibration is not None
+                else None
+            ),
+            "genes_by_usability": dict(sorted(usability.items())),
+            "readings": {
+                name: sum(1 for gene in genes if gene.gpi_proxy == name) for name in ("positive", "negative")
+            },
+            "note": (
+                "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration "
+                "(tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV "
+                "reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed"
+            ),
+        },
+        "localization": {
+            "partial_sequence_min_fraction": float(values[loc_rule["partial_min_fraction"]]),
+            "partial_sequence_genes": sum(1 for gene in genes if gene.localization_partial_sequence),
+            "plastid_only_genes": sum(1 for _gene, call in calls if call is not None and call.plastid_only),
+        },
+    }
+
+
+def _ko_summary(
+    res: Resources, values: Mapping[str, Any], genes: Sequence[GeneAnnotation], calls: Sequence[tuple[GeneInput, ProteinCall | None]]
+) -> dict[str, Any]:
+    """``metadata.reconciliation.ko_evidence`` (card T493): the specificity table in force, the support rule, and what they
+    did to the genes' ``kegg_ko`` rows (counted per gene row): the rows flagged, the eggNOG-mapper rows by KofamScan support,
+    the rows withheld from the level (and the KOs with the genes they sit on), and the genes P4 flagged without moving."""
+    rule, table = res.ko_rule, res.ko_specificity
+    assert rule is not None and table is not None
+    rows = flagged = checked = withheld = 0
+    by_support = {value: 0 for value in ko_ev.SUPPORT_VALUES}
+    by_flag = {flag: 0 for flag in ko_ev.FLAGS}
+    withheld_genes: dict[str, set[str]] = {}
+    for gene, call in calls:
+        if call is None:
+            continue
+        for assessment in call.ko_assessments.values():
+            rows += 1
+            flagged += 1 if assessment.flags else 0
+            for flag in assessment.flags:
+                by_flag[flag] += 1
+            if assessment.support is None:
+                continue
+            checked += 1
+            by_support[assessment.support] += 1
+            if assessment.withheld:
+                withheld += 1
+                withheld_genes.setdefault(assessment.ko, set()).add(gene.locus_tag)
+    uncorroborated = sum(
+        1 for gene in genes if any(f.flag == "housekeeping_candidate" and "uncorroborated eggNOG KO" in (f.reason or "") for f in gene.flags)
+    )
+    header = table.header
+    release = header.get("release")
+    return {
+        "specificity_table": {
+            "file": KO_SPECIFICITY_FILE,
+            "version": table.version,
+            "sha256": table.sha256,
+            "curation_status": header.get("curation_status"),
+            "kegg_release": release.get("kegg") if isinstance(release, Mapping) else None,
+            "kos_flagged": len(table.flags),
+            "decision_card": header.get("decision_card"),
+        },
+        "support": {
+            "annotator": rule.support_annotator,
+            "min_score_ratio": float(values[rule.min_ratio_key]),
+            "withhold_unsupported_flagged": rule.withhold_unsupported_flagged,
+            "p4_requires_support": bool(res.policy("P4")["require_ko_support"]),
+        },
+        "ko_rows_on_genes": rows,
+        "ko_rows_flagged": flagged,
+        "ko_rows_flagged_by": by_flag,
+        "ko_rows_checked": checked,
+        "ko_rows_by_support": by_support,
+        "ko_rows_withheld": withheld,
+        "genes_with_withheld_ko": len({tag for found in withheld_genes.values() for tag in found}),
+        "withheld_kos": {ko: len(found) for ko, found in sorted(withheld_genes.items())},
+        "genes_p4_flagged_uncorroborated": uncorroborated,
+        "note": (
+            f"an eggNOG-mapper KEGG ortholog that the specificity table ({KO_SPECIFICITY_FILE}, {table.version}) flags and that "
+            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO (card T493, "
+            "decisions 58 and 59)"
+        ),
+    }
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
@@ -2046,6 +2524,11 @@ def _run_summary(
             POLICIES_FILE: {"version": res.versions["policies"], "sha256": res.policies_sha256},
             CLASS_MAP_FILE: {"version": res.versions["class_map"], "sha256": res.class_map_sha256, "curation_status": "proposed"},
             KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},
+            KO_SPECIFICITY_FILE: {
+                "version": res.ko_specificity.version if res.ko_specificity is not None else None,
+                "sha256": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
+                "curation_status": "proposed",
+            },
         },
         "thresholds": dict(values),
         "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},
@@ -2070,6 +2553,8 @@ def _run_summary(
             ),
         },
         "cazy_consensus": _cazy_summary(res, calls),
+        "secretion": _secretion_summary(res, values, genes, calls),
+        "ko_evidence": _ko_summary(res, values, genes, calls),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),
@@ -2103,6 +2588,9 @@ def reconciliation_line(report: Any) -> str:
         line += "; flags " + ", ".join(f"{flag} {count}" for flag, count in flags.items())
     if conflicts:
         line += "; conflicts " + ", ".join(f"{policy} {count}" for policy, count in conflicts.items())
+    ko_evidence = summary.get("ko_evidence") or {}
+    if ko_evidence.get("ko_rows_withheld"):
+        line += f"; KO evidence: {ko_evidence['ko_rows_withheld']} unsupported pathway-specific eggNOG KO row(s) withheld from the level"
     p4 = summary.get("p4") or {}
     if not p4.get("kos"):
         line += f"; P4: {p4.get('note', 'no primary-metabolism KO list')} (card {p4.get('decision_card') or 'T346'})"
