@@ -172,6 +172,7 @@ AnnotationFlagName = Literal[
     "core_ml_only",
     "core_disagreement",
     "membership_support_weak",
+    "tm_unchecked",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
 #: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no

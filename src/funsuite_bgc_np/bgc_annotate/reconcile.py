@@ -108,6 +108,7 @@ THRESHOLD_KEYS = (
     "reconcile_merops_min_unit_coverage",
     "reconcile_class_from_capped_rows",
     "reconcile_p7_family_level",
+    "reconcile_p7_require_tm_source",
     "reconcile_ignored_reference_databases",
     "reconcile_ignored_annotators",
     "reconcile_ignored_interproscan_members",
@@ -129,6 +130,7 @@ SWITCH_CARDS = {
     "reconcile_merops_min_unit_coverage": "T340",
     "reconcile_class_from_capped_rows": "T477",
     "reconcile_p7_family_level": "T342",
+    "reconcile_p7_require_tm_source": "T485",
     "reconcile_ignored_reference_databases": "T336",
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
@@ -499,6 +501,15 @@ def parse_resources(
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
     p7 = policies["policies"]["P7"]
     _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
+    caps = p7.get("family_caps")
+    _require(isinstance(caps, Mapping), "P7 family_caps is a mapping (T485)")
+    _require(caps.get("unchecked_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 family_caps names no unchecked_switch")
+    _require(caps.get("unchecked_flag") in vocab.flags, "P7 family_caps unchecked_flag is no flag of the vocabulary")
+    _require(caps.get("max_level") in _LEVELS and bool(caps.get("levels")), "P7 family_caps has a max_level and the TC levels it caps")
+    _require(
+        bool(caps.get("putative_tc_classes")) and set(caps["putative_tc_classes"]) <= set(p7.get("membrane_tc_classes") or ()),
+        "P7 family_caps putative_tc_classes are membrane classes (P7 membrane_tc_classes)",
+    )
     for key in ("abc_nbd_pfam", "abc_tmd_pfam"):
         _require(bool(p7.get(key)) and all(_is_pfam(a) for a in p7[key]), f"P7 {key} lists Pfam accessions")
     orders = p7.get("abc_domain_order")
@@ -1267,6 +1278,18 @@ def call_protein(
     ]
     rows = sorted(rows, key=lambda r: r.evidence_id)
     leveled = [(row, *row_level(row, res, values)) for row in rows]
+    # T485 (comparison rows B16, B17): a TC family row of TCDB class 9, or of a membrane class when no TM source ran, counts at
+    # most P7's family_caps.max_level (E4); the rows are unchanged, a subfamily row is not capped.
+    p7 = res.policy("P7")
+    p7_caps = p7["family_caps"]
+    unchecked_rows = _p7_unchecked_rows(rows, res, values, tool_runs_done)
+    unchecked_ids = frozenset(row.evidence_id for row in unchecked_rows)
+    tc_capped: dict[str, list[str]] = {}
+    for index, (row, level, capped) in enumerate(leveled):
+        why = _p7_family_caps(row, res, unchecked_ids)
+        if why and _rank(p7_caps["max_level"]) > _rank(level):
+            leveled[index] = (row, p7_caps["max_level"], [*capped, "P7"])
+            tc_capped[row.evidence_id] = why
     levels = {row.evidence_id: level for row, level, _ in leveled}
     informing = [row for row, level, _ in leveled if informs_level(row, level, res)]
     # T493 (decisions 58 and 59, row A08): an eggNOG-mapper KEGG ortholog specific to one pathway or compound (R1-R4) that no
@@ -1296,6 +1319,19 @@ def call_protein(
 
     for evidence_id in sorted(ko_withheld, key=lambda i: (ko_assessments[i].ko, i)):
         notes.append(f"{ko_assessments[evidence_id].words()}; it informs no level and is not read by the orthology vote or the naming (card T493).")
+
+    # T485: the summary says why a TC family counts at most E4 (its row keeps its E3 hint).
+    subfamilies = sorted({row.feature_id for row in rows if row.feature_type == p7["feature_type"] and row.qualifiers.get("tc_level") == "subfamily"})
+    for row, _level, capped in leveled:
+        if "P7" in capped and row.evidence_id in tc_capped:
+            reasons = {
+                "putative": f"TCDB class {row.qualifiers.get('tc_class')} holds incompletely characterized transport systems and "
+                + (f"only the TC subfamily {_and(subfamilies)} is not capped" if subfamilies else "no TC subfamily is reached"),
+                "unchecked": "no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked",
+            }
+            notes.append(
+                f"TC family {row.feature_id} counts at most {p7_caps['max_level']}: {'; '.join(reasons[w] for w in tc_capped[row.evidence_id])} (P7, card T485)."
+            )
 
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
@@ -1377,6 +1413,14 @@ def call_protein(
                     f"{order_rows[1].q_start})",
                 )
             )
+    if unchecked_rows:
+        flags[p7_caps["unchecked_flag"]] = _flag(
+            p7_caps["unchecked_flag"],
+            unchecked_rows,
+            "no transmembrane source (DeepTMHMM2, Phobius) ran, so "
+            + _and(sorted({f"TC {row.qualifiers.get('tc_level')} {row.feature_id}" for row in unchecked_rows}))
+            + " could not be checked against a membrane segment (P7)",
+        )
     # The summary says which TC rows give no transport role, at this place among the notes, once the role is known: a
     # protein another class makes a transporter (an MFS_1 domain) keeps the role, and then only the conflict says it.
     p7_note = (len(notes), sorted(mismatched, key=lambda r: r.feature_id)) if family_switch and mismatched else None
@@ -1809,6 +1853,34 @@ def _tm_count(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tup
         return None, []
     found = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])]
     return len(found), found
+
+
+def _p7_unchecked_rows(rows: Sequence[Row], res: Resources, values: Mapping[str, Any], tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:
+    """The TC rows of a membrane class that P7 would check against a membrane segment and could not (T485, comparison row B16):
+    none unless ``reconcile_p7_require_tm_source`` asks for a TM source and no TM source ran (:func:`_tm_source`)."""
+    p7 = res.policy("P7")
+    if not values.get(p7["family_caps"]["unchecked_switch"]) or _tm_source(res, tool_runs_done) is not None:
+        return []
+    levels = set(p7.get("levels_checked") or ()) | ({"family"} if values.get(p7["family_level_switch"]) else set())
+    membrane = set(p7.get("membrane_tc_classes") or ())
+    return [
+        row
+        for row in rows
+        if row.feature_type == p7["feature_type"]
+        and row.qualifiers.get("tc_level") in levels
+        and str(row.qualifiers.get("tc_class")) in membrane
+    ]
+
+
+def _p7_family_caps(row: Row, res: Resources, unchecked: frozenset[str]) -> list[str]:
+    """Why a TC family row counts at most ``family_caps.max_level`` (T485, P7): ``putative`` (TCDB class 9, comparison row B17)
+    and/or ``unchecked`` (its evidence id is in ``unchecked``: no TM source ran, row B16); empty for any other row, and for a
+    subfamily row (the level that lifts both caps)."""
+    caps = res.policy("P7")["family_caps"]
+    if row.feature_type != res.policy("P7")["feature_type"] or row.qualifiers.get("tc_level") not in set(caps["levels"]):
+        return []
+    why = ["putative"] if str(row.qualifiers.get("tc_class")) in set(caps["putative_tc_classes"]) else []
+    return [*why, *(["unchecked"] if row.evidence_id in unchecked else [])]
 
 
 @dataclass(frozen=True)

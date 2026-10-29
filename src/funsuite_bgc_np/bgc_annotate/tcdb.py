@@ -9,7 +9,8 @@ subclasses, as TCDB served them on the pinned date) with the card's ``diamond bl
 
 A protein's **best hit** (highest bit score, then lowest E-value, then TCDB id) transfers what its identity and coverages
 allow, each level with its own thresholds (``TOOL_DEFAULTS["bgc_annotate"]``, the annotation pack's card A06, calibrated
-by T282): the TC **family** (``2.A.1``) at identity >= 0.25 with query coverage >= 0.60, the **subfamily** (``2.A.1.2``)
+by T282): the TC **family** (``2.A.1``) at identity >= 0.25 with query coverage >= 0.60 and target coverage >= 0.40 (T485: a
+subject-coverage floor, so a hit to a piece of a long TCDB entry is no family), the **subfamily** (``2.A.1.2``)
 at identity >= 0.40 with query and target coverage >= 0.70 (two ``transporter_tc`` rows, level hint ``E3``: spec §5 makes
 a TCDB family or subfamily E3 without a verified site), and the system's **substrates** (one ``transporter_substrate``
 row per ChEBI id TCDB gives the system, level hint ``E4``: TCDB's substrates rarely name a fungal metabolite) at identity
@@ -50,8 +51,9 @@ ANNOTATOR = "tcdb"
 TOOL = "DIAMOND"
 TRANSPORTER_TC = "transporter_tc"
 TRANSPORTER_SUBSTRATE = "transporter_substrate"
-#: The version of the row rules below: in the cache key, so a change annotates every protein again.
-ROWS_VERSION = "1"
+#: The version of the row rules below: in the cache key, so a change annotates every protein again. "2" (T485): a TC family
+#: needs the target (subject) coverage floor ``tcdb_family_min_t_coverage`` as well.
+ROWS_VERSION = "2"
 #: Spec §5: a TCDB family or subfamily without a verified catalytic site is E3; a transferred substrate is weak evidence.
 TC_LEVEL_HINT = "E3"
 SUBSTRATE_LEVEL_HINT = "E4"
@@ -75,6 +77,7 @@ def thresholds() -> dict[str, float]:
     return {
         "family_min_identity": float(section["tcdb_family_min_identity"]),
         "family_min_q_coverage": float(section["tcdb_family_min_q_coverage"]),
+        "family_min_t_coverage": float(section["tcdb_family_min_t_coverage"]),
         "subfamily_min_identity": float(section["tcdb_subfamily_min_identity"]),
         "subfamily_min_coverage": float(section["tcdb_subfamily_min_coverage"]),
         "substrate_min_identity": float(section["tcdb_substrate_min_identity"]),
@@ -85,8 +88,9 @@ def thresholds() -> dict[str, float]:
 def level_rules(limits: Mapping[str, float]) -> dict[str, str]:
     return {
         "family": (
-            f"E3: the TC family of DIAMOND's best hit at identity >= {limits['family_min_identity']:g} and query coverage >= "
-            f"{limits['family_min_q_coverage']:g} (spec §5: a TCDB family without a verified site)"
+            f"E3: the TC family of DIAMOND's best hit at identity >= {limits['family_min_identity']:g}, query coverage >= "
+            f"{limits['family_min_q_coverage']:g} and target coverage >= {limits['family_min_t_coverage']:g} "
+            "(spec §5: a TCDB family without a verified site)"
         ),
         "subfamily": (
             f"E3: the TC subfamily of DIAMOND's best hit at identity >= {limits['subfamily_min_identity']:g} and query and "
@@ -103,7 +107,11 @@ def levels_reached(identity: float, q_coverage: float, t_coverage: float, limits
     """The TC levels a hit transfers: ``family``, ``subfamily``, ``substrate``, each with its own thresholds (a level
     needs the ones before it)."""
     reached: list[str] = []
-    if identity >= limits["family_min_identity"] and q_coverage >= limits["family_min_q_coverage"]:
+    if (
+        identity >= limits["family_min_identity"]
+        and q_coverage >= limits["family_min_q_coverage"]
+        and t_coverage >= limits["family_min_t_coverage"]
+    ):
         reached.append("family")
         if identity >= limits["subfamily_min_identity"] and min(q_coverage, t_coverage) >= limits["subfamily_min_coverage"]:
             reached.append("subfamily")

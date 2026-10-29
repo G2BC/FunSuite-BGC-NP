@@ -339,7 +339,7 @@ class TestTheResources:
         # the scaffold classes come first, the TCDB-only classes last (§6.1 rule 3: precedence)
         ids = [k.id for k in res.classes]
         assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
-        assert ids[-2:] == ["tcdb_transport_system", "tcdb_accessory_factor"]
+        assert ids[-3:] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]  # T485 split class 9 off
         # the TE families are the TF annotator's table, read, never copied
         te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
         assert res.klass("transposable_element").any.pfam == te and "PF00078" in te
@@ -772,7 +772,8 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.16.0"  # T488 (T474 is 1.15.0, T483 1.14.0, T481 1.13.0, T493 1.12.0)
+        version = yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"]
+        assert tuple(int(part) for part in version.split(".")) >= (1, 16, 0)  # T488 took 1.16.0 (T485: 1.19.0); a later card moves it on
 
 
 class TestP4KeepsAClassRole:
@@ -1394,10 +1395,15 @@ class TestP7Transporters:
         gene = gene_of(run([family, *tm(n=1)]))
         assert (gene.role, gene.protein_class, gene.subclass) == ("transport", "tcdb_transport_system", "1.A.115")
         assert not gene.conflicts and "T342" not in gene.summary
-        # with no TM source run, P7 checks nothing
+        # with no TM source run, P7 cannot check: no conflict, and (card T485, below) the family counts at most E4 and is flagged
         runs = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
         gene = gene_of(run([family], tool_runs=runs))
-        assert gene.role == "transport" and not gene.conflicts and gene.tm_count is None
+        assert gene.role == "unknown_conserved" and gene.level == "E4" and not gene.conflicts and gene.tm_count is None
+        assert gene.flag_names == {"tm_unchecked"} and gene.protein_class == "tcdb_transport_system"
+        # ... and with the switch off (T485's reconcile_p7_require_tm_source) P7 checks nothing, as T279 built it
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_require_tm_source", False)
+        gene = gene_of(run([family], tool_runs=runs))
+        assert gene.role == "transport" and gene.level == "E3" and not gene.conflicts and not gene.flag_names
         # the switch off (P7 as T279 built it): the subfamily level only, and the family gives the role
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
         gene = gene_of(run([family]))
@@ -1477,10 +1483,11 @@ class TestP7Transporters:
             # the TCDB class is among the other classes of the MFS's evidence only: the five dropped it
             assert ("transport system (TCDB family)" in gene.summary) == (tag == "AFUA_6G06730"), tag
         assert genes["AFUA_6G06730"].subclass == "2.A.1" and genes["AFUA_6G06730"].tm_count == 12
-        # the switch off: the GRASP is a TCDB transport system and nothing is a conflict
+        # the switch off: the GRASP is a TCDB putative transport system and nothing is a conflict
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
         before = {gene.locus_tag: gene for gene in self._chromosome_6().genes}
-        assert (before["AFUA_6G08620"].role, before["AFUA_6G08620"].protein_class) == ("transport", "tcdb_transport_system")
+        # T485: a family of TCDB class 9 is the putative transport system, capped at E4, which gives no role
+        assert (before["AFUA_6G08620"].role, before["AFUA_6G08620"].protein_class) == ("unknown_conserved", "tcdb_putative_transport_system")
         assert not [tag for tag, gene in before.items() if gene.conflicts]
         assert {tag for tag in self.CHROMOSOME_6 if (before[tag].role, before[tag].protein_class) != (genes[tag].role, genes[tag].protein_class)} == {"AFUA_6G08620"}
 
@@ -1571,6 +1578,154 @@ class TestP7Transporters:
             "orders": {},
             "note": "no TC subfamily's ABC domain order is recorded (card T347): P7 compares the TM count only",
         }
+
+
+class TestP7TransporterCaps:
+    """T485 (decision 58, comparison rows B15, B16, B17): TCDB class 9 is a putative transport system, a TC family counts at most
+    E4 where it is class 9 or where no transmembrane source ran, and a TC subfamily lifts the cap."""
+
+    NO_TM_SOURCE = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
+
+    def test_a_class_9_family_is_a_putative_transport_system_at_e4_with_no_role(self):
+        family = tc("9.A.48", tc_class="9")
+        gene = gene_of(run([family, *tm(n=6)]))
+        assert (gene.protein_class, gene.level, gene.role, gene.subclass) == ("tcdb_putative_transport_system", "E4", "unknown_conserved", "9.A.48")
+        assert not gene.conflicts and not gene.flags and gene.tm_count == 6
+        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached (P7, card T485)." in gene.summary
+        assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids  # the row is unchanged
+        # a class of 1 to 5 is not capped by its class
+        assert (gene_of(run([tc("2.A.57", tc_class="2"), *tm(n=6)])).level, gene_of(run([tc("2.A.57", tc_class="2"), *tm(n=6)])).role) == ("E3", "transport")
+
+    def test_a_tc_subfamily_of_class_9_reaches_e3_and_the_transport_role(self):
+        rows = [tc("9.A.48", tc_class="9"), tc("9.A.48.1", level="subfamily", tc_class="9", family="9.A.48"), *tm(n=6)]
+        gene = gene_of(run(rows))
+        assert (gene.protein_class, gene.level, gene.role, gene.subclass) == ("tcdb_putative_transport_system", "E3", "transport", "9.A.48.1")
+        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and only the TC subfamily 9.A.48.1 is not capped (P7, card T485)." in gene.summary
+        assert all(row.evidence_id in gene.evidence_ids for row in rows[:2])  # ... and the subfamily row decides the level
+
+    def test_a_class_9_family_with_no_tm_source_gives_both_reasons_in_one_note(self):
+        gene = gene_of(run([tc("9.A.48", tc_class="9")], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.protein_class, gene.level, gene.role, gene.flag_names) == ("tcdb_putative_transport_system", "E4", "unknown_conserved", {"tm_unchecked"})
+        assert (
+            "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached; "
+            "no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)."
+        ) in gene.summary
+
+    def test_a_class_9_family_with_no_membrane_segment_is_still_a_p7_conflict(self):
+        gene = gene_of(run([tc("9.A.48", tc_class="9")]))
+        assert [c.policy for c in gene.conflicts] == ["P7"] and gene.protein_class is None and gene.role == "unknown_conserved"
+
+    def test_with_no_tm_source_a_family_counts_at_most_e4_and_the_gene_is_flagged(self, monkeypatch):
+        family = tc("2.A.57", tc_class="2")
+        gene = gene_of(run([family], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.protein_class, gene.level, gene.role, gene.tm_count) == ("tcdb_transport_system", "E4", "unknown_conserved", None)
+        (flag,) = gene.flags
+        assert flag.flag == "tm_unchecked" and flag.evidence_ids == [family.evidence_id]
+        assert flag.reason == "no transmembrane source (DeepTMHMM2, Phobius) ran, so TC family 2.A.57 could not be checked against a membrane segment (P7)"
+        assert "TC family 2.A.57 counts at most E4: no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)." in gene.summary
+        assert not gene.conflicts and family.evidence_id in gene.evidence_ids
+        # a TM source that ran leaves the family at E3 and the gene unflagged: with helices, and with none (a conflict instead)
+        assert (gene_of(run([family, *tm(n=1)])).level, gene_of(run([family, *tm(n=1)])).flag_names) == ("E3", frozenset())
+        assert gene_of(run([family])).flag_names == frozenset() and [c.policy for c in gene_of(run([family])).conflicts] == ["P7"]
+        # Phobius alone is a TM source too
+        phobius = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"] + [done("localization", "Phobius")]
+        assert gene_of(run([family], tool_runs=phobius)).flag_names == frozenset()
+        # a class 8 accessory factor is no membrane class, so nothing is unchecked
+        assert gene_of(run([tc("8.A.11", tc_class="8")], tool_runs=self.NO_TM_SOURCE)).flag_names == frozenset()
+        # the switch off: P7 checks nothing when no TM source ran (as T279 built it)
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_require_tm_source", False)
+        gene = gene_of(run([family], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.level, gene.role, gene.flag_names) == ("E3", "transport", frozenset())
+        assert "T485" not in gene.summary
+
+    def test_a_subfamily_is_not_capped_by_the_missing_tm_source_but_is_flagged(self):
+        rows = [tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")]
+        gene = gene_of(run(rows, tool_runs=self.NO_TM_SOURCE))
+        assert (gene.level, gene.role, gene.subclass) == ("E3", "transport", "3.A.1.201")
+        (flag,) = gene.flags
+        assert flag.flag == "tm_unchecked" and len(flag.evidence_ids) == 2
+        assert "TC family 3.A.1 counts at most E4" in gene.summary and "TC subfamily 3.A.1.201 counts" not in gene.summary
+
+    def test_a_domain_class_keeps_the_role_a_capped_tc_family_does_not_give(self):
+        gene = gene_of(run([tc("2.A.1", tc_class="2"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.protein_class, gene.level, gene.role) == ("mfs_transporter", "E3", "transport")
+        assert gene.flag_names == {"tm_unchecked"}  # the TCDB call is still unchecked
+
+    def test_an_sdr_with_a_1a115_row_keeps_its_class_whatever_the_tm_source_says(self):
+        """Comparison row B15: TCDB 1.A.115 (Ayr1) attracts short-chain dehydrogenases. The SDR domain class precedes the TCDB-only
+        class, so the gene stays a short_chain_dehydrogenase (tailoring) with a TM source that saw no helix (a P7 conflict) and with
+        no TM source at all (the family is capped at E4 and flagged, nothing is a conflict)."""
+        sdr = [tc("1.A.115", tc_class="1"), pfam("PF13561"), pfam("PF00106", start=10, end=150)]
+        for rows, runs, conflicts, flags in (
+            ([*sdr, *tm(n=0)], None, ["P7"], frozenset()),
+            (sdr, self.NO_TM_SOURCE, [], frozenset({"tm_unchecked"})),
+        ):
+            gene = gene_of(run(rows, tool_runs=runs))
+            assert (gene.protein_class, gene.role, gene.level) == ("short_chain_dehydrogenase", "tailoring", "E3")
+            assert [c.policy for c in gene.conflicts] == conflicts and gene.flag_names == flags
+
+    def test_the_policies_and_the_run_summary_say_the_switch_and_the_class_map_splits_class_9(self):
+        res = rc.load_resources()
+        p7 = res.policy("P7")
+        assert p7["family_caps"] == {
+            "levels": ["family"],
+            "max_level": "E4",
+            "putative_tc_classes": ["9"],
+            "unchecked_switch": "reconcile_p7_require_tm_source",
+            "unchecked_flag": "tm_unchecked",
+        }
+        assert vocabulary().flags["tm_unchecked"] == "P7" and "tm_unchecked" in res.policies["flags"]
+        assert set(p7["family_caps"]["putative_tc_classes"]) <= set(p7["membrane_tc_classes"])
+        putative = res.klass("tcdb_putative_transport_system")
+        assert (putative.label, putative.role, putative.enzyme) == ("putative transport system", "transport", False)
+        assert {v for f in putative.any.features for _k, values in f.qualifier for v in values} == {"9"}
+        assert "9" not in {v for f in res.klass("tcdb_transport_system").any.features for _k, values in f.qualifier for v in values}
+        result = run([tc("9.A.48", tc_class="9"), *tm(n=6)])
+        assert result.summary["switches"]["reconcile_p7_require_tm_source"] == {"value": True, "card": "T485"}
+
+    def test_the_policies_are_checked_at_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        for old, new, says in (
+            ("      unchecked_flag: tm_unchecked\n", "      unchecked_flag: no_such_flag\n", "unchecked_flag is no flag"),
+            ("      unchecked_switch: reconcile_p7_require_tm_source\n", "      unchecked_switch: no_such_switch\n", "unchecked_switch"),
+            ('      putative_tc_classes: ["9"]\n', '      putative_tc_classes: ["8"]\n', "putative_tc_classes are membrane classes"),
+        ):
+            assert text.count(old) == 1
+            with pytest.raises(rc.ReconciliationResourceError, match=says):
+                resources_with(policies=text.replace(old, new))
+
+    MUTANTS = {
+        "the class 9 cap is not applied": (
+            'why = ["putative"] if str(row.qualifiers.get("tc_class")) in',
+            'why = ["putative"] if False and str(row.qualifiers.get("tc_class")) in',
+            lambda module: gene_of(run([tc("9.A.48", tc_class="9"), *tm(n=6)], module=module)).level,
+            "E4",
+        ),
+        "the missing TM source caps nothing": (
+            'return [*why, *(["unchecked"] if row.evidence_id in unchecked else [])]',
+            "return why",
+            lambda module: gene_of(run([tc("2.A.57", tc_class="2")], tool_runs=TestP7TransporterCaps.NO_TM_SOURCE, module=module)).level,
+            "E4",
+        ),
+        "the missing TM source flags nothing": (
+            "    if unchecked_rows:\n        flags[",
+            "    if False:\n        flags[",
+            lambda module: sorted(gene_of(run([tc("2.A.57", tc_class="2")], tool_runs=TestP7TransporterCaps.NO_TM_SOURCE, module=module)).flag_names),
+            ["tm_unchecked"],
+        ),
+        "a subfamily is capped too": (
+            'row.qualifiers.get("tc_level") not in set(caps["levels"])',
+            'False',
+            lambda module: gene_of(run([tc("9.A.48", tc_class="9"), tc("9.A.48.1", level="subfamily", tc_class="9", family="9.A.48"), *tm(n=6)], module=module)).level,
+            "E3",
+        ),
+    }
+
+    @pytest.mark.parametrize("mutant", sorted(MUTANTS))
+    def test_each_mutant_is_caught(self, mutant, monkeypatch):
+        old, new, read, expected = self.MUTANTS[mutant]
+        assert read(None) == expected  # the package passes it
+        assert read(mutant_reconcile(monkeypatch, old, new)) != expected, f"the mutant {mutant!r} changed no decision"
 
 
 class TestP8Cazy:
@@ -2402,7 +2557,7 @@ class TestCarboxylesteraseClass:
     def test_the_class_map_names_the_family_and_its_version_moved(self):
         res = rc.load_resources()
         assert "PF00135" in res.klass("alpha_beta_hydrolase").any.pfam
-        assert res.versions["class_map"] == "1.3.0"
+        assert tuple(int(part) for part in res.versions["class_map"].split(".")) >= (1, 3, 0)  # T486 took 1.3.0 (T485: 1.4.0)
         ids = [k.id for k in res.classes]
         assert ids.index("alpha_beta_hydrolase") < ids.index("tcdb_accessory_factor")  # the domain class precedes the TCDB-only one
 

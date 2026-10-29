@@ -113,7 +113,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # reference at `ref_hit_e1_min_identity` with query and target coverage >= `ref_hit_e1_min_coverage` is an E1
     # candidate, another hit at `ref_hit_e3_min_identity` is E3, one below it E4 (the annotation pack's card A03). The
     # TCDB annotator (T274, `transporter_tc` / `transporter_substrate`, spec §21): DIAMOND's best hit to a TCDB protein
-    # transfers its TC family at `tcdb_family_min_identity` with query coverage >= `tcdb_family_min_q_coverage`, its
+    # transfers its TC family at `tcdb_family_min_identity` with query coverage >= `tcdb_family_min_q_coverage` and target
+    # (subject) coverage >= `tcdb_family_min_t_coverage` (T485, comparison row B13), its
     # subfamily at `tcdb_subfamily_min_identity` with query and target coverage >= `tcdb_subfamily_min_coverage`, and its
     # system's substrates at `tcdb_substrate_min_identity` with both coverages >= `tcdb_substrate_min_coverage` (the
     # annotation pack's card A06). The P450 annotator (T278, spec §22): a characterized reference names a P450's
@@ -130,6 +131,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_e3_min_identity": 0.30,
         "tcdb_family_min_identity": 0.25,
         "tcdb_family_min_q_coverage": 0.60,
+        # T485 (annotation pack of 2026-10-28, comparison row B13): the share of the TCDB protein the alignment must cover for a TC
+        # family (the R. edulis report required 40 % of query and subject); the card's 0.40, T282 calibrates it. It is a threshold of
+        # the rows, so a cached tcdb tree searches again (the cache key holds the thresholds).
+        "tcdb_family_min_t_coverage": 0.40,
         "tcdb_subfamily_min_identity": 0.40,
         "tcdb_subfamily_min_coverage": 0.70,
         "tcdb_substrate_min_identity": 0.60,
@@ -242,6 +247,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # of a class that counts as transport, on a protein with no transmembrane segment, is a P7 conflict and gives no
         # transport role (False: the subfamily level only, spec P7 as T279 built it). The transporter_tc rows are unchanged.
         "reconcile_p7_family_level": True,
+        # T485 (comparison row B16): with no transmembrane source run (neither DeepTMHMM2 nor Phobius), a TC family of a membrane
+        # class counts at most E4 and the gene is flagged `tm_unchecked` (P7), because nothing could check it against a membrane
+        # segment (False: P7 checks nothing then, as T279 built it). The transporter_tc rows are unchanged.
+        "reconcile_p7_require_tm_source": True,
         # T336 / T338: sources reconciliation reads (empty: every reference database and annotator, as built). Option B
         # of T336 would ignore the FunBGCs references ("FunBGCs"), of T338 the dbcan annotator ("dbcan").
         "reconcile_ignored_reference_databases": [],

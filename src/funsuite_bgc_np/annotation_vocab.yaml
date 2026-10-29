@@ -18,12 +18,13 @@
 # T493, never informs a level); `kegg_ko` gains KofamScan as its second emitter. 1.9.0 (T481, decision 58): the feature types
 # `er_retention_signal` (the C-terminal [HKR]DEL rule and, as a reporting flag, PROSITE PS00014's broader pattern) and
 # `tm_topology_check` (a protein DeepTMHMM2 gave no full-length topology, T482's check made a row), both of `localization`, so
-# that reconciliation's classical-secretion class reads them from the rows.
+# that reconciliation's classical-secretion class reads them from the rows. 1.12.0 (T485, decision 58): the flag `tm_unchecked` (P7: a
+# TC family of a membrane class on a gene, in a run where no transmembrane source ran, so nothing could check it).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.9.0"
+version: "1.12.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -581,3 +582,5 @@ flags:
     set_by: P10
   membership_support_weak:
     set_by: P13
+  tm_unchecked:
+    set_by: P7

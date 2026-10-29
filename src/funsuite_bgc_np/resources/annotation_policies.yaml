@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.16.0"  # 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase,
+version: "1.19.0"  # 1.19.0 (T485, decision 58): P7 caps a TC family row at E4 when no transmembrane source ran (flag tm_unchecked) and a TCDB class 9 family row always (the putative transport system class, a TC subfamily lifts the cap); 1.16.0 (T488, decision 58): P8's AA families gain AA4 (vanillyl-alcohol oxidase: the CAZy fold of the class map's vao_bbe_flavin_oxidase,
 # PF08031 + PF01565) and cazy_families.SM_OVERLAP_FAMILIES reads this list (one source), and P11 states which tools' signal_peptide rows make its exception
 # (exception_gene_sources: SignalP, then DeepTMHMM2 or Phobius only when SignalP did not run; not applied until T283/T291 are built); 1.15.0 (T474, decision 58
 # U2): P17, the EC consensus: GeneAnnotation.ec holds only the ECs at least two independent method families (orthology, characterised reference, learned
@@ -199,12 +199,31 @@ policies:
       transport class on a protein with no transmembrane segment is a mismatch (checked when the TM source ran); with card
       T342's switch a TC family row is checked too, and a class that mismatched TC rows alone name is not the protein's, so
       a TCDB family counts as transport only with a membrane segment (decision 42). An ABC transporter whose TC subfamily
-      has a recorded domain order and whose own NBD/TMD order differs is a mismatch.
+      has a recorded domain order and whose own NBD/TMD order differs is a mismatch. T485 (decision 58): when no TM source
+      ran, the check cannot be made, so a TC family row of a membrane class counts at most E4 and the gene is flagged
+      tm_unchecked (the switch reconcile_p7_require_tm_source); and a family of TCDB class 9 (incompletely characterized
+      transport systems) counts at most E4 whatever the TM source says, so its class gives no role unless a TC subfamily is
+      reached (family_caps).
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
-    # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family class counts as
-    # transport (tcdb_transport_system; tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its
+    # T485 (decision 58, comparison rows B16 and B17): two caps on the TC rows, both on the family level only (a TC subfamily is the
+    # "reached" level that lifts them, and its own row is not capped), applied by reconciliation to the rows' levels (the
+    # transporter_tc rows are unchanged). `max_level` is what a capped family row counts for; a gene whose class comes from capped
+    # rows alone is at E4 and, E4 being above role_giving_max_level, gives no role. (1) putative_tc_classes: TCDB class 9,
+    # "Incompletely Characterized Transport Systems", is the class map's tcdb_putative_transport_system. (2) With no transmembrane
+    # source run (neither DeepTMHMM2 nor Phobius: tm_count_sources), a family row of a membrane class could not be checked against a
+    # membrane segment, so it is capped as well and the gene carries `unchecked_flag`; `unchecked_switch` (TOOL_DEFAULTS) turns
+    # that off (P7 then checks nothing when no TM source ran, as T279 built it).
+    family_caps:
+      levels: [family]
+      max_level: E4
+      putative_tc_classes: ["9"]
+      unchecked_switch: reconcile_p7_require_tm_source
+      unchecked_flag: tm_unchecked
+    # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family classes count as
+    # transport (tcdb_transport_system for 1-5, and since T485 tcdb_putative_transport_system for 9;
+    # tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its
     # TC-System page, https://www.tcdb.org/browse.php, as T274 pinned it on 2026-10-21, tcdb_db.SYSTEM_PAGE): 1
     # Channels/Pores, 2 Electrochemical Potential-driven Transporters, 3 Primary Active Transporters, 4 Group
     # Translocators, 5 Transmembrane Electron Carriers and, since T342 (decision 42: a TCDB family counts as transport
@@ -503,4 +522,4 @@ secretion:
   classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, deeploc_extracellular_only, not_secreted]
 
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
-flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak]
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked]
