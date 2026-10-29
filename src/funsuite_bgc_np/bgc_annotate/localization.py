@@ -39,8 +39,10 @@ change, and DeepLoc is not run again for the others):
 * **A topology DeepTMHMM2 did not give** (``tm_topology_check``, ``funsuite-heuristic:deeptmhmm2-full-length-check``): T482's
   full-length check names the proteins DeepTMHMM2 returned no full-length topology for; DeepTMHMM2 writes a record only for
   membrane proteins, so such a protein would otherwise read as having no transmembrane segment. One row per such protein
-  (E5), the problem in the qualifiers; reconciliation reads it as "not assessed" (the classical-secretion class,
-  ``secretion_class``).
+  (E5), the problem in the qualifiers; reconciliation reads it as "not assessed" (T501: the gene's ``tm_count`` is ``null``
+  where no other transmembrane source answers, it carries the flag ``tm_topology_not_assessed``, no P7 mismatch is made of it, and
+  the classical-secretion class, ``secretion_class``, does not count it as having no helix). The run's record names every such
+  protein (``not_full_length`` and ``not_full_length_rest``), however many.
 
 The runner caches every protein's rows under one cache key (the InterProScan release and members, the rules, DeepLoc's
 installed copy and the FunSuite version) and, per protein, a digest of the rows its own result in the run gives
@@ -423,15 +425,16 @@ def topology_check_row(problem: str | None, length: int | None, md5: str | None)
 
 
 def topology_failures(record: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], int]:
-    """The proteins the run's full-length check names (``results.deeptmhmm2.not_full_length``: the sequence md5 with its length and
-    problem) and how many the check counted in all. The list holds at most 200: a larger count is told to the reader by
-    :func:`topology_notes`; card T501 reads the rest from the kept predictions."""
+    """The proteins the run's full-length check names (the sequence md5 with its length and problem) and how many the check
+    counted in all. The run of the scope names every one: ``results.deeptmhmm2.not_full_length`` holds the first 200 and
+    ``not_full_length_rest`` the others (T501, from the kept predictions of each chunk). A record made before that card has
+    the first 200 only, so a larger count is told to the reader by :func:`topology_notes`."""
     check = (record.get("results") or {}).get("deeptmhmm2")
     if not isinstance(check, Mapping):
         return {}, 0
     named = {
         str(item["md5"]).upper(): {"problem": item.get("problem"), "length": item.get("length")}
-        for item in check.get("not_full_length") or []
+        for item in [*(check.get("not_full_length") or []), *(check.get("not_full_length_rest") or [])]
         if isinstance(item, Mapping) and item.get("md5")
     }
     return named, int(check.get("not_full_length_total") or 0)
@@ -799,8 +802,10 @@ def _topology_summary(check: Mapping[str, Any] | None) -> dict[str, Any]:
 def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
     """The notes of a run whose DeepTMHMM2 topologies are not all full-length (the report's ``bgc_annotate_warnings``):
     never silent, because DeepTMHMM2 gives a protein it calls no membrane protein no record, so a protein without a topology
-    reads, downstream, as one with no transmembrane segment. Each such protein has a ``tm_topology_check`` row (T481), which
-    the classical-secretion class reads as "not assessed"; ``tm_count`` still counts it as none (card T501)."""
+    would read, downstream, as one with no transmembrane segment. Each such protein has a ``tm_topology_check`` row (T481),
+    which reconciliation reads as "not assessed" (card T501): its ``tm_count`` is ``null`` (Phobius's count where Phobius
+    ran), it carries the flag ``tm_topology_not_assessed``, and the secretion class does not count it as having no
+    transmembrane helix after the signal peptide."""
     if check is None:
         return []
     notes = []
@@ -811,14 +816,16 @@ def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
             f"DeepTMHMM2 gave no full-length topology for {check.get('not_full_length_total')} protein(s) of the scope "
             f"(longest {max((int(item.get('length') or 0) for item in failing), default=0)} residues; genes "
             f"{', '.join(genes[:_TOPOLOGY_NAMED])}{', ...' if len(genes) > _TOPOLOGY_NAMED else ''}): their transmembrane "
-            "segments are unknown; each has a tm_topology_check row and the secretion class does not count it as having no "
-            "transmembrane helix after the signal peptide, but tm_count still counts it as none (card T501)"
+            "segments are unknown; each has a tm_topology_check row, so reconciliation leaves its transmembrane count "
+            "not assessed (null, or Phobius's where Phobius ran), flags the gene tm_topology_not_assessed and does not "
+            "count it as having no transmembrane helix after the signal peptide (card T501)"
         )
-        if int(check.get("not_full_length_total") or 0) > len(failing):
+        named = len(failing) + len(check.get("not_full_length_rest") or [])
+        if int(check.get("not_full_length_total") or 0) > named:
             notes.append(
-                f"the run's record names {len(failing)} of the {check.get('not_full_length_total')} proteins DeepTMHMM2 gave no "
-                "full-length topology (its list is capped); the others have no tm_topology_check row (card T501 reads them from the "
-                "kept predictions)"
+                f"the run's record names {named} of the {check.get('not_full_length_total')} proteins DeepTMHMM2 gave no "
+                "full-length topology (a record made before card T501 lists at most 200); the others have no "
+                "tm_topology_check row and their transmembrane count is not marked as not assessed"
             )
     for state in check.get("chunks") or []:
         if isinstance(state, Mapping) and state.get("state") == "could_not_check":

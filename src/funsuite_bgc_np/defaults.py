@@ -276,6 +276,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # on the gene and not used, and a secretion class that needs it is `gpi_not_assessed` (decision 58, U6; the card's 0.80).
         "localization_partial_min_fraction": 0.5,
         "gpi_proxy_min_ppv": 0.80,
+        # T487 (annotation pack of 2026-10-28, comparison rows A21 and A16): the eggNOG-mapper summary reports the seed ortholog's
+        # DIAMOND identity beside every KEGG-ortholog and P4 statistic (the Af293 statistics are best cases: the median seed
+        # identity of its P4 KO rows is 1.0). The distribution is counted in the bands these edges cut (an identity below the first,
+        # between each pair, at or above the last); the last edge is the self-hit identity of A21 (a reference or seed at or above
+        # it is the protein's own entry in eggNOG's database or a near-identical copy). A report-only constant: it decides no row, role or level, and is in no cache key.
+        "eggnog_seed_identity_edges": [0.30, 0.50, 0.70, 0.90, 0.99],
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

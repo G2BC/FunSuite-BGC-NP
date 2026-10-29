@@ -7,7 +7,10 @@ import type {
   EvidenceLevel,
   GeneFeature,
   IntegrityStatus,
+  SecretionClass,
+  SecretionReason,
 } from '../types/bgc';
+import { NO_PRODUCT_RECORDED } from './geneProduct.ts';
 import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
 
 /**
@@ -41,6 +44,12 @@ import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps
  *   (`geneEvidenceFromResponse`, `geneEvidenceOf`): loading, the server's refusal, "opened from a file", or the rows the gene's
  *   `evidence_ids` name, each with tool, version, method, level hint and qualifiers, and the ids the tables hold no row for, said
  *   apart (never a row invented for them).
+ *
+ * - A GENE'S PRODUCT (T509, T475, T476): the input file's label is an identity label and BGC Annotate keeps an informative one verbatim
+ *   (`product_source` `input_annotation`); FunSuite names only the rest (`funsuite:<rung>`), else the placeholder is FunSuite's word
+ *   (`none`). `geneProduct` gives the product shown, where it comes from and the name FunSuite predicts beside an input-kept one, worded
+ *   by what the producer recorded; a gene written before T475 is `not_recorded` and shows the input's label as the views always did.
+ *   The one place that reads the product fields (`frontendGuidelines.test.mjs`, T310 and T281 scans).
  *
  * Pure: types and the step catalogue only are imported, so `annotationRecord.test.mjs` runs it without a browser.
  */
@@ -163,7 +172,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
 export const DEGRADED_NOTE =
   'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
 
-/** The eleven flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The twelve flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -176,6 +185,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'possible_split_tf',
   'dbd_motif_noncanonical',
   'possible_fused_gene_model',
+  'tm_topology_not_assessed',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -191,6 +201,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   possible_split_tf: 'P12',
   dbd_motif_noncanonical: 'P12',
   possible_fused_gene_model: '§6.1',
+  tm_topology_not_assessed: 'P7',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */
@@ -928,6 +939,21 @@ export interface ConflictView {
   evidenceIds: string[];
 }
 
+/** The T481 values of a gene summary as recorded (`docs/bgc_annotate.md` §14.10), unchanged; the views below word them. */
+export interface GeneLocalizationRecord {
+  /** The summary carries at least one of the seven T481 keys. A dump of a report written before them holds them as null, so this alone does not say they were recorded. */
+  keysPresent: boolean;
+  top: string | null;
+  set: string | null;
+  /** The share of the protein DeepLoc's Fast model read, 0 to 1. */
+  fractionRead: number | null;
+  /** The share is under the policy's minimum (`localization_partial_min_fraction`). */
+  partial: boolean | null;
+  gpiProxy: string | null;
+  secretionClass: string | null;
+  secretionReasons: string[];
+}
+
 /** A value only one annotator sets: not run on the gene, recorded as none, or the value. */
 export type OneAnnotatorValue<T> = { state: 'not_run'; annotator: string } | { state: 'none' } | { state: 'value'; value: T };
 
@@ -943,6 +969,29 @@ export interface EcVoteView {
   /** The evidence rows behind the vote. */
   sources: { family: string; annotator: string; evidenceId: string; ec: string; note: string | null }[];
 }
+
+/**
+ * The transmembrane count of a gene (T501): a number (`0` is a count), "not run" where `localization` did not search the gene, or NOT ASSESSED
+ * where it did and recorded no count (`tm_count` null: no TM source assessed the protein; never read as zero helices). `flagged` is the gene
+ * carrying `tm_topology_not_assessed` (DeepTMHMM2 gave the protein no full-length topology and no other source answered); `words` are then
+ * the flag's recorded reason, unchanged, after `TM_NOT_ASSESSED_LEAD`, else the fixed sentence `TM_NOT_ASSESSED_WORDS`.
+ */
+export type TmCountView =
+  | { state: 'not_run'; annotator: string }
+  | { state: 'not_assessed'; flagged: boolean; words: string }
+  | { state: 'value'; value: number };
+
+/** What leads the flag's recorded reason where the drawer shows a count that was never made (the reason follows unchanged). */
+export const TM_NOT_ASSESSED_LEAD = 'Not assessed:';
+
+/** A null `tm_count` with no `tm_topology_not_assessed` flag: the report records no transmembrane count for a gene `localization` searched. */
+export const TM_NOT_ASSESSED_WORDS = 'Not assessed: no transmembrane count is recorded for this protein.';
+
+/** The same, in a dataset that records no tool run of the annotator, where nothing says which source did not assess the protein. */
+export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane count; neither DeepTMHMM2 nor Phobius ran on this gene.';
+
+/** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
+export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
 
 export interface GeneSummaryView {
   locusTag: string;
@@ -966,7 +1015,12 @@ export interface GeneSummaryView {
   ecVotes: EcVoteView[];
   integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean }>;
   localization: OneAnnotatorValue<string>;
-  tmCount: OneAnnotatorValue<number>;
+  tmCount: TmCountView;
+  /**
+   * What the summary records of the localization call and the secretion class (T481). Read through `geneLocalization` and `geneSecretion`,
+   * which need the run's record to tell a report that predates the values from a gene that has none.
+   */
+  localizationRecord: GeneLocalizationRecord;
   flags: FlagView[];
   conflicts: ConflictView[];
   /** The reason of the `no_usable_translation` flag: no annotator ran on the gene. */
@@ -1014,6 +1068,17 @@ function ecVoteViews(value: unknown): EcVoteView[] {
   });
 }
 
+/** The seven keys T481 added to a gene summary (`GeneAnnotation`, data dictionary §8.B). */
+const LOCALIZATION_KEYS = [
+  'localization_top',
+  'localization_set',
+  'localization_fraction_read',
+  'localization_partial_sequence',
+  'gpi_proxy',
+  'secretion_class',
+  'secretion_reasons',
+] as const;
+
 function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): GeneSummaryView {
   const searched = strings(raw.tools_run);
   const role = text(raw.role) ?? '';
@@ -1057,8 +1122,28 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
         ? { state: 'none' }
         : { state: 'not_run', annotator: 'localization' };
   const tm = count(raw.tm_count);
+  const notAssessedFlag = flags.find((flag) => flag.flag === 'tm_topology_not_assessed');
   const tmCount: GeneSummaryView['tmCount'] =
-    tm !== null ? { state: 'value', value: tm } : searched.includes('localization') ? { state: 'none' } : { state: 'not_run', annotator: 'localization' };
+    tm !== null
+      ? { state: 'value', value: tm }
+      : searched.includes('localization')
+        ? {
+            state: 'not_assessed',
+            flagged: notAssessedFlag !== undefined,
+            words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS,
+          }
+        : { state: 'not_run', annotator: 'localization' };
+  const fraction = count(raw.localization_fraction_read);
+  const localizationRecord: GeneLocalizationRecord = {
+    keysPresent: LOCALIZATION_KEYS.some((key) => key in raw),
+    top: text(raw.localization_top),
+    set: text(raw.localization_set),
+    fractionRead: fraction !== null && fraction >= 0 && fraction <= 1 ? fraction : null,
+    partial: typeof raw.localization_partial_sequence === 'boolean' ? raw.localization_partial_sequence : null,
+    gpiProxy: text(raw.gpi_proxy),
+    secretionClass: text(raw.secretion_class),
+    secretionReasons: strings(raw.secretion_reasons),
+  };
 
   return {
     locusTag: text(raw.locus_tag) ?? '',
@@ -1080,6 +1165,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     integrity,
     localization,
     tmCount,
+    localizationRecord,
     flags,
     conflicts,
     noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,
@@ -1104,6 +1190,188 @@ export function geneAnnotation(
   const raw: unknown = gene.annotation;
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
   return { state: 'annotated', gene: geneSummary(raw, bgcRun) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A gene's product, where it comes from and the name FunSuite predicts beside it (T509; T475, T476, decision 58 U3)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * `product_source` of a gene that keeps the input file's own product (`PRODUCT_SOURCE_INPUT` of `consolidation/models.py`), of a gene
+ * no rung names (`PRODUCT_SOURCE_NONE`) and the prefix of one FunSuite named (`PRODUCT_SOURCE_FUNSUITE_PREFIX`, then the rung that gave
+ * the name): `annotationRecord.test.mjs` compares each with `models.py`.
+ */
+export const PRODUCT_SOURCE_INPUT = 'input_annotation';
+export const PRODUCT_SOURCE_NONE = 'none';
+export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
+
+/** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
+export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
+  N1_enzyme_name: 'ENZYME accepted name of the consensus EC',
+  N2_core_architecture_name: 'core-enzyme architecture name',
+  N3_reference_name: 'characterised reference name',
+  N4_family_name: 'curated family name',
+  N5_ko_definition: 'corroborated KEGG ortholog definition',
+  N6_interpro_name: 'InterPro entry name',
+};
+
+/** The source of a product in a few words (the caption under it in a table), by the kind of source. */
+export const PRODUCT_SOURCE_SHORT = {
+  input_annotation: 'Input annotation',
+  funsuite: 'Named by FunSuite',
+  none: 'No name found',
+} as const;
+
+/** What a source means, in a sentence: the unchanged input label, FunSuite's rung and rule version, or no name at all. */
+export const PRODUCT_INPUT_WORDS =
+  "Kept from the input annotation, unchanged: the input file annotated this gene with an informative product, and an input product is an identity label, never evidence (decisions 34 and 38).";
+export const PRODUCT_NONE_WORDS =
+  "No name found. This is FunSuite's word, not the input file's: the input file's label is missing or uninformative and no rung of FunSuite's naming rule (policy P18) names this gene.";
+/** An input label that was not kept: the naming rule keeps only an informative one (spec §29). */
+export const productNotKeptWords = (label: string): string =>
+  `The input file's label, “${label}”, was not kept: the naming rule keeps only an informative input product (spec section 29).`;
+export const PRODUCT_INPUT_NO_LABEL = 'The input file gave no product label for this gene.';
+/** A gene that keeps its input product and for which no rung of the ladder yields a name: the prediction ran and found none. */
+export const PREDICTED_NONE_WORDS = "FunSuite predicts no name for this gene: no rung of the naming rule (policy P18) names it.";
+/** The label of a predicted name beside an input-kept product: a prediction, never the gene's product. */
+export const PREDICTED_BESIDE_WORDS = "FunSuite's predicted name (a prediction: the gene keeps the input annotation's product)";
+export const PREDICTED_SAME_WORDS = "FunSuite's predicted name is the same as the input annotation's product";
+/** The rows a predicted name rests on are asked for with the gene's other evidence rows: one request, one state. */
+export const GENE_PRODUCT_ROWS_TOGETHER =
+  "These rows are asked for together with the gene's other evidence rows above, so the state above (loading, the server's refusal, or a dataset opened from a file) is theirs too.";
+
+export type ProductSourceKind = 'input_annotation' | 'funsuite' | 'none' | 'other';
+
+/** The name FunSuite predicts for a gene (policy P18): the name, the rung that gave it, the rule version and the rows it rests on. */
+export interface PredictedProductView {
+  name: string;
+  /** `funsuite:N4_family_name`, as recorded. */
+  source: string;
+  /** The rung (`N4_family_name`), or null when the source does not name one. */
+  rung: string | null;
+  /** The rung's label in policy P18's words (`curated family name`); a rung the mirror does not know is printed as recorded, never mapped. */
+  rungWords: string | null;
+  ruleVersion: string | null;
+  /** The evidence rows behind the name, sorted as recorded; the page shows them from the evidence tables (`geneEvidenceOf`). */
+  evidenceIds: string[];
+  /** The INSDC `/inference` values that cite the evidence in the GenBank export. */
+  inferences: string[];
+  /** `is_product`: the gene's product is this name (a FunSuite-named gene); `beside_input`: the gene keeps the input's product and this is a prediction; `same_as_input`: the prediction reads as the input's product. */
+  relation: 'is_product' | 'beside_input' | 'same_as_input';
+  /** `curated family name (N4_family_name), naming rule version 1`. */
+  words: string;
+}
+
+/**
+ * A gene's product as the gene table, the gene panel, the evidence drawer and the track show it. `name` is always the text to print:
+ * BGC Annotate's final product where the report records one, else (`not_recorded`: BGC Annotate has no summary of the gene, or its report
+ * was written before T475) the input file's label as it is, or `NO_PRODUCT_RECORDED` where the input gave none: what the views always showed.
+ */
+export type GeneProductView =
+  | { state: 'not_recorded'; name: string; labelText: string }
+  | {
+      state: 'recorded';
+      name: string;
+      /** `${name} (${sourceShort})`: the gene's accessible name and the popover. */
+      labelText: string;
+      kind: ProductSourceKind;
+      /** `product_source` as recorded. */
+      source: string;
+      sourceShort: string;
+      sourceWords: string;
+      /** The rung and rule version of a FunSuite-named product, in words; null otherwise. */
+      namedBy: string | null;
+      /** The input file's gene name (FunSuite assigns none), or null. */
+      geneName: string | null;
+      /** The input file's label of a gene whose product is not it, in the producer's words, or null where the input annotation is the product. */
+      inputWords: string | null;
+      predicted: PredictedProductView | null;
+      /** What to say when the product is the input's and the ladder named nothing; null otherwise. */
+      predictedNone: string | null;
+    };
+
+function rungWordsOf(rung: string | null): string | null {
+  if (rung === null) return null;
+  return Object.prototype.hasOwnProperty.call(PRODUCT_RUNG_LABELS, rung) ? PRODUCT_RUNG_LABELS[rung] : rung;
+}
+
+function predictedProduct(raw: Record<string, unknown>, product: string): PredictedProductView | null {
+  const name = text(raw.predicted_product);
+  const source = text(raw.predicted_product_source);
+  if (name === null || source === null) return null;
+  const rung = source.startsWith(PRODUCT_SOURCE_FUNSUITE_PREFIX) && source.length > PRODUCT_SOURCE_FUNSUITE_PREFIX.length ? source.slice(PRODUCT_SOURCE_FUNSUITE_PREFIX.length) : null;
+  const ruleVersion = text(raw.predicted_product_rule_version);
+  const rungWords = rungWordsOf(rung);
+  const productSource = text(raw.product_source);
+  const relation: PredictedProductView['relation'] =
+    productSource === source && name === product ? 'is_product' : name === product ? 'same_as_input' : 'beside_input';
+  const rungPart = rungWords === null ? source : rung !== null && rungWords !== rung ? `${rungWords} (${rung})` : rungWords;
+  return {
+    name,
+    source,
+    rung,
+    rungWords,
+    ruleVersion,
+    evidenceIds: strings(raw.predicted_product_evidence_ids),
+    inferences: strings(raw.predicted_product_inferences),
+    relation,
+    words: ruleVersion === null ? rungPart : `${rungPart}, naming rule version ${ruleVersion}`,
+  };
+}
+
+/**
+ * The product of one gene, from BGC Annotate's summary of it. Nothing is inferred: a gene whose summary records no product (a report
+ * written before T475, or no summary) is `not_recorded` and shows the input file's label; a `product_source` that is not
+ * `input_annotation`, `none` or `funsuite:<rung>` is shown as recorded; the predicted name is shown only where it was recorded.
+ */
+export function geneProduct(gene: Pick<GeneFeature, 'product' | 'annotation'>): GeneProductView {
+  const input = text(gene.product);
+  const raw: unknown = gene.annotation;
+  const product = isObject(raw) ? text(raw.product) : null;
+  const source = isObject(raw) ? text(raw.product_source) : null;
+  if (!isObject(raw) || product === null || source === null) {
+    const name = input ?? NO_PRODUCT_RECORDED;
+    return { state: 'not_recorded', name, labelText: name };
+  }
+  const kind: ProductSourceKind =
+    source === PRODUCT_SOURCE_INPUT ? 'input_annotation' : source === PRODUCT_SOURCE_NONE ? 'none' : source.startsWith(PRODUCT_SOURCE_FUNSUITE_PREFIX) ? 'funsuite' : 'other';
+  const predicted = predictedProduct(raw, product);
+  const rung = kind === 'funsuite' && source.length > PRODUCT_SOURCE_FUNSUITE_PREFIX.length ? source.slice(PRODUCT_SOURCE_FUNSUITE_PREFIX.length) : null;
+  const namedBy = kind === 'funsuite' ? (predicted?.words ?? rungWordsOf(rung)) : null;
+  const rungWords = rungWordsOf(rung);
+  const sourceShort = kind === 'other' ? source : kind === 'funsuite' ? `${PRODUCT_SOURCE_SHORT.funsuite}${rungWords ? `: ${rungWords}` : ''}` : PRODUCT_SOURCE_SHORT[kind];
+  const sourceWords =
+    kind === 'input_annotation'
+      ? PRODUCT_INPUT_WORDS
+      : kind === 'none'
+        ? PRODUCT_NONE_WORDS
+        : kind === 'funsuite'
+          ? `Named by FunSuite${namedBy ? `: ${namedBy}` : ''}.`
+          : `Source as recorded: ${source}.`;
+  return {
+    state: 'recorded',
+    name: product,
+    labelText: `${product} (${sourceShort})`,
+    kind,
+    source,
+    sourceShort,
+    sourceWords,
+    namedBy,
+    geneName: text(raw.gene_name),
+    inputWords: kind !== 'funsuite' && kind !== 'none' ? null : input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),
+    predicted,
+    predictedNone: kind === 'input_annotation' && predicted === null ? PREDICTED_NONE_WORDS : null,
+  };
+}
+
+/** Does the person's search (any case) match the gene's product: the final one, the predicted name or the input file's label? */
+export function geneProductMatches(gene: Pick<GeneFeature, 'product' | 'annotation'>, term: string): boolean {
+  const needle = term.toLowerCase();
+  if (needle === '') return true;
+  const view = geneProduct(gene);
+  const input = text(gene.product);
+  const texts = view.state === 'recorded' ? [view.name, view.predicted?.name ?? null, input] : [input];
+  return texts.some((value) => value !== null && value.toLowerCase().includes(needle));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1200,6 +1468,8 @@ export type AnnotateStatesView =
       state: 'recorded';
       /** The report's `status`: `annotated`, or `no_annotator_run`. */
       reportStatus: string;
+      /** The vocabulary version the report was written under: the last part of its `reconciliation_version` (`null`: reconciliation recorded none). */
+      vocabularyVersion: string | null;
       annotators: AnnotatorStateView[];
       reconciliation: ReconciliationStateView;
       notPlaced: NotPlacedView | null;
@@ -1278,7 +1548,7 @@ export function bgcAnnotateStates(metadata?: unknown, served = false): AnnotateS
           words: `${STEP}'s report names ${bgcs} ${bgcs === 1 ? 'BGC' : 'BGCs'} and ${genes} ${genes === 1 ? 'gene' : 'genes'} the loaded dataset does not hold${first === '' ? '' : ` (first: ${first})`}, so those summaries were not placed. Re-run ${STEP} on this ${stepTitle(BGC_MINING)} result.`,
         }
       : null;
-  return { state: 'recorded', reportStatus: text(raw.status) ?? '', annotators, reconciliation, notPlaced };
+  return { state: 'recorded', reportStatus: text(raw.status) ?? '', vocabularyVersion: vocabularyVersionOf(text(raw.reconciliation_version)), annotators, reconciliation, notPlaced };
 }
 
 /** The state of one annotator, or `null` when the dataset records none for it (no record at all, or an annotator the report does not list). */
@@ -1370,31 +1640,411 @@ export function annotationAbsenceNote(view: AnnotateStatesView, state: 'not_in_d
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Where a protein goes, as far as it is known: the localization call and the classical-secretion class (T505; spec §14.10)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * T481 (decision 58, comparison rows C04 to C10) put seven values on every gene summary: the top label and the label set of DeepLoc's call, the
+ * share of the protein its Fast model read and whether it is under half, the GPI proxy's reading, and the classical-secretion class with its
+ * reasons. A reader of `Extracellular` in the localization cell was missing what the R. edulis comparison showed: it is not a secretion call
+ * (179 SignalP-negative proteins carried it), and a call made from 12 % of a polyketide synthase looks like one made from the whole protein.
+ * This section is the ONE reader of the seven values (`frontendGuidelines.test.mjs`); a view gets the views below, never the record.
+ *
+ * - THE WORDS are the producer's (`annotationRecord.test.mjs` compares each with `docs/bgc_annotate.md` §14.10): a class's meaning is its row
+ *   of the spec's table, a reason is the spec's sentence for it, and the labels the page prints for them are the ones the spec lists. A value
+ *   this build does not know (a newer vocabulary) is printed as recorded.
+ * - THREE STATES, as every value only one annotator sets (T432): `not_run` (SignalP, or the localization annotator, did not search the gene: the
+ *   state it recorded is said), `value`, and `not_recorded`, a report written before vocabulary 1.9.0. The server dumps such a report through the
+ *   current model, so the keys are there as null and the gene would read as "SignalP did not run": the vocabulary version in the report's
+ *   `reconciliation_version` is what tells them apart. Never "none found" for a value that was not recorded.
+ * - THE SECRETION CLASS IS A HINT (E4): it sets no role and no level, and DeepLoc's `Extracellular` is reported apart from it, never merged.
+ */
+
+/** The vocabulary version that added the T481 values to a gene summary (`annotation_vocab.yaml`, 1.9.0): a report written under an earlier one holds none. */
+export const LOCALIZATION_VOCABULARY_VERSION = '1.9.0';
+
+/** The classes of the classical-secretion class, strongest claim first (spec §14.10's table, `resources/annotation_policies.yaml` `secretion.classes`). */
+export const SECRETION_CLASSES: readonly SecretionClass[] = [
+  'classical',
+  'sp_retained',
+  'topology_not_assessed',
+  'gpi_not_assessed',
+  'deeploc_extracellular_only',
+  'not_secreted',
+];
+
+/** How the page names a class (spec §14.10, "The web's words"). */
+export const SECRETION_CLASS_WORDS: Readonly<Record<SecretionClass, string>> = {
+  classical: 'Classical secretion',
+  sp_retained: 'Signal peptide retained',
+  topology_not_assessed: 'Topology not assessed',
+  gpi_not_assessed: 'GPI anchor not assessed',
+  deeploc_extracellular_only: 'DeepLoc Extracellular only',
+  not_secreted: 'Not secreted',
+};
+
+/** What a class means: the "Meaning" cell of its row in spec §14.10's table, its backticks left out. */
+export const SECRETION_CLASS_MEANINGS: Readonly<Record<SecretionClass, string>> = {
+  classical:
+    "a SignalP Sec/SPI signal peptide, no TM_HELIX of the TM source (the one tm_count uses) starting after the signal peptide's end, no ER-retention [HKR]DEL, no GPI proxy, and each of these assessed",
+  sp_retained: 'a signal peptide and a reason: tm_helix_after_signal_peptide, er_retention_signal, gpi_anchor_proxy (the proxy usable and positive)',
+  topology_not_assessed:
+    'a signal peptide, no reason against, and the helix half not assessed: deeptmhmm2_no_full_length_topology (a tm_topology_check row and no other TM source answering the protein, T501) or no_tm_source_run',
+  gpi_not_assessed:
+    'the same, topology assessed, and the GPI half not: gpi_proxy_not_used (never measured, measured under another model or release, or PPV under the minimum) or deeploc_not_run',
+  deeploc_extracellular_only: 'no SignalP signal peptide, DeepLoc called Extracellular',
+  not_secreted: 'no SignalP signal peptide and no DeepLoc Extracellular call',
+};
+
+/** How the page words each reason of a class (spec §14.10, "The web's words"): the sentence after "because". */
+export const SECRETION_REASON_WORDS: Readonly<Record<SecretionReason, string>> = {
+  tm_helix_after_signal_peptide: 'a transmembrane helix starts after the signal peptide',
+  er_retention_signal: 'the protein ends in an ER-retention signal, [HKR]DEL',
+  gpi_anchor_proxy: "the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor",
+  no_tm_source_run: 'no transmembrane source ran (DeepTMHMM2 or Phobius), so helices after the signal peptide are not assessed',
+  deeptmhmm2_no_full_length_topology: 'DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed',
+  deeploc_not_run: 'DeepLoc did not run, so the GPI proxy was not read',
+  gpi_proxy_not_used: 'the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum)',
+};
+
+/** The class is a hint (spec §14.10: `funsuite-heuristic:classical-secretion`, hint E4; it never sets a role or a level). */
+export const SECRETION_HINT_NOTE = 'A hint from a FunSuite rule (funsuite-heuristic:classical-secretion, level hint E4): it sets no role and no level.';
+
+/** DeepLoc's `Extracellular` is the R. edulis report's definition B, reported apart and never merged with the classical class (spec §14.10). */
+export const SECRETION_APART_NOTE = "DeepLoc's Extracellular is reported apart from the classical class and never merged with it: this protein has no SignalP signal peptide.";
+
+/** The reach of DeepLoc 2.1's Fast model (spec §14.10, the sentence the template summary of a partial call carries). */
+export const LOCALIZATION_FAST_MODEL_NOTE = "DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein).";
+
+/** A call whose every label does not apply to a fungal cell (spec §14.10: a Plastid row, hint E5). */
+export const LOCALIZATION_PLASTID_NOTE = 'DeepLoc called only a localization that does not apply to a fungal cell (a Plastid row, hint E5), so no top label or label set is recorded.';
+
+/** The GPI proxy: no GPI predictor is available (NetGPI is a web service only), so a SignalP signal peptide and DeepLoc's membrane type stand for it (spec §14.10). */
+export const GPI_PROXY_RULE_WORDS = "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type Lipid anchor";
+
+/** What the spec says of the proxy's measured PPV (spec §14.10: the calibration entries were probably in DeepLoc 2.1's training data). */
+export const GPI_PROXY_OPTIMISM_NOTE = "The calibration entries were probably in DeepLoc 2.1's training data, so the measured PPV is optimistic by an amount that set cannot give.";
+
+/** The report holds no calibration record for the proxy (`metadata.reconciliation.secretion.gpi_proxy.calibration` is null: it was never measured). */
+export const GPI_PROXY_NEVER_MEASURED = 'The report records no calibration of the GPI proxy: it was never measured, so it decides nothing.';
+
+/** The dataset carries no secretion record of the run (an older server, or a dataset opened from a file written before it). */
+export const SECRETION_RECORD_NOT_IN_DATASET = "The loaded dataset carries no record of the run's secretion calibration (metadata.reconciliation.secretion).";
+
+/** The dataset carries a secretion record of the run with no GPI proxy record in it. */
+export const SECRETION_RECORD_NO_PROXY = "The run's secretion record holds no GPI proxy record.";
+
+/** The vocabulary version of a report: the last of the three parts of its `reconciliation_version`, `<sha256 of policies>-<sha256 of class map>-<vocabulary version>`. */
+export function vocabularyVersionOf(reconciliationVersion: string | null): string | null {
+  if (reconciliationVersion === null) return null;
+  const parts = reconciliationVersion.split('-');
+  const last = parts[parts.length - 1];
+  return parts.length === 3 && /^\d+(\.\d+)*$/.test(last) ? last : null;
+}
+
+/** Is dotted version `a` older than `b`? */
+export function versionBefore(a: string, b: string): boolean {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const x = left[index] ?? 0;
+    const y = right[index] ?? 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+/** The sentence for a gene whose report does not hold the T481 values; `vocabulary` is the report's version when it records one. */
+export function localizationNotRecorded(vocabulary: string | null): string {
+  return vocabulary !== null && versionBefore(vocabulary, LOCALIZATION_VOCABULARY_VERSION)
+    ? `Not recorded: this report was written under vocabulary ${vocabulary}, before ${LOCALIZATION_VOCABULARY_VERSION} added the top label, the label set, the share of the sequence read and the secretion class.`
+    : `Not recorded: this gene's summary carries none of the values vocabulary ${LOCALIZATION_VOCABULARY_VERSION} added (top label, label set, share of the sequence read, secretion class).`;
+}
+
+/** Are the T481 values recorded for this gene? A report written under an earlier vocabulary is not, whatever its dump holds; with no version recorded, the keys decide. */
+function localizationRecorded(record: GeneLocalizationRecord, states: AnnotateStatesView): { recorded: boolean; vocabulary: string | null } {
+  const vocabulary = states.state === 'recorded' ? states.vocabularyVersion : null;
+  if (vocabulary !== null && versionBefore(vocabulary, LOCALIZATION_VOCABULARY_VERSION)) return { recorded: false, vocabulary };
+  return { recorded: record.keysPresent, vocabulary };
+}
+
+/**
+ * A fraction as the template summary words it: `{100 * fraction:.0f}` of Python's format, which rounds an exact half to the even number
+ * (0.125 is 12 %, 0.375 is 38 %), where `Math.round` goes up.
+ */
+export function percentOfSequence(fraction: number): number {
+  const scaled = 100 * fraction;
+  const floor = Math.floor(scaled);
+  if (scaled - floor === 0.5) return floor % 2 === 0 ? floor : floor + 1;
+  return Math.round(scaled);
+}
+
+/** When a call counts as partial, from the run's record of the policy (`localization.partial_sequence_min_fraction`); `null` when the dataset carries none. */
+export function partialRuleWords(record: SecretionRecordView): string | null {
+  return record.state === 'recorded' && record.partialMinFraction !== null
+    ? `A call is partial when it rests on under ${percentOfSequence(record.partialMinFraction)}% of the sequence.`
+    : null;
+}
+
+const NONE_APPLICABLE = /^none applicable \((.+) only\)$/;
+
+export interface LocalizationDetailView {
+  /** `localization` as recorded: the called labels, most probable first, or `none applicable (Plastid only)`. */
+  value: string;
+  plastidOnly: boolean;
+  /** The label of the highest probability; `null` for a call that applies to no fungal cell. */
+  top: string | null;
+  /** The called labels, sorted alphabetically (`localization_set`, `; `-joined as recorded) and as a list. */
+  set: string | null;
+  labels: string[];
+  fractionRead: number | null;
+  /** `46% of the sequence`: the share DeepLoc's Fast model read. */
+  shareWords: string | null;
+  partial: boolean;
+  /** `From 46% of the sequence`, for a call from under the policy's minimum share. */
+  partialWords: string | null;
+}
+
+export type LocalizationDetail = { state: 'not_recorded'; note: string } | { state: 'recorded'; detail: LocalizationDetailView };
+
+/**
+ * The T481 detail of a gene's localization call, or `null` when the gene has no call (its `localization` is `not_run` or `none`: the cell says
+ * which, T432). `not_recorded` for a report written under a vocabulary before 1.9.0: the call is shown as it was and nothing is added to it.
+ */
+export function geneLocalization(gene: GeneSummaryView, states: AnnotateStatesView): LocalizationDetail | null {
+  if (gene.localization.state !== 'value') return null;
+  const { recorded, vocabulary } = localizationRecorded(gene.localizationRecord, states);
+  if (!recorded) return { state: 'not_recorded', note: localizationNotRecorded(vocabulary) };
+  const record = gene.localizationRecord;
+  const value = gene.localization.value;
+  const share = record.fractionRead === null ? null : `${percentOfSequence(record.fractionRead)}% of the sequence`;
+  const partial = record.partial === true;
+  return {
+    state: 'recorded',
+    detail: {
+      value,
+      plastidOnly: NONE_APPLICABLE.test(value),
+      top: record.top,
+      set: record.set,
+      labels: record.set === null ? [] : record.set.split('; '),
+      fractionRead: record.fractionRead,
+      shareWords: share,
+      partial,
+      partialWords: partial && share !== null ? `From ${share}` : null,
+    },
+  };
+}
+
+export interface SecretionReasonView {
+  reason: string;
+  words: string;
+}
+
+export interface SecretionValueView {
+  /** The class as recorded and the page's words for it (the id itself for one this build does not know). */
+  klass: string;
+  word: string;
+  meaning: string | null;
+  reasons: SecretionReasonView[];
+  /** `deeploc_extracellular_only`: reported apart from the classical class, never merged. */
+  reportedApart: boolean;
+  /** The GPI proxy's reading, recorded whether or not the proxy decides: `positive` or `negative`. */
+  gpiProxy: string | null;
+}
+
+export type SecretionView =
+  | { state: 'not_recorded'; note: string }
+  /** SignalP (`tool` set), or the localization annotator itself (`tool` null: it did not search the gene), gave the gene no class. */
+  | { state: 'not_run'; annotator: string; tool: string | null }
+  | { state: 'value'; secretion: SecretionValueView };
+
+const isSecretionClass = (value: string): value is SecretionClass => (SECRETION_CLASSES as readonly string[]).includes(value);
+const isSecretionReason = (value: string): value is SecretionReason => value in SECRETION_REASON_WORDS;
+
+/** The tool whose absence leaves a gene with no secretion class: SignalP (`secretion.signal_peptide.tool` of the policies). */
+export const SECRETION_TOOL = 'SignalP';
+
+/**
+ * The words of one reason. `gpi_proxy_not_used` is three cases in one word (never measured, measured under another DeepLoc model or release, PPV under
+ * the minimum): where the dataset records exactly one case of the proxy not being used, the reason is that sentence of the run, unchanged
+ * (`metadata.reconciliation.secretion.gpi_proxy.genes_by_usability`, `not used: <why>`); with none or several it is the page's generic sentence, and
+ * the run's own sentences are listed under the proxy's reading.
+ */
+export function secretionReasonWords(reason: string, record: SecretionRecordView): string {
+  if (!isSecretionReason(reason)) return reason;
+  if (reason === 'gpi_proxy_not_used' && record.state === 'recorded' && record.proxy !== null) {
+    const notUsed = record.proxy.usability.filter((entry) => entry.sentence.startsWith(NOT_USED_PREFIX));
+    if (notUsed.length === 1) return `the GPI proxy is not used: ${notUsed[0].sentence.slice(NOT_USED_PREFIX.length)}`;
+  }
+  return SECRETION_REASON_WORDS[reason];
+}
+
+/** The prefix the run gives the sentence of a case in which the proxy was not used (`reconcile._secretion_summary`: `"used: "` / `"not used: "`). */
+const NOT_USED_PREFIX = 'not used: ';
+
+/** A gene's classical-secretion class, its reasons and the GPI proxy's reading, in the three states above. */
+export function geneSecretion(gene: GeneSummaryView, states: AnnotateStatesView, run: SecretionRecordView = NO_SECRETION_RECORD): SecretionView {
+  const { recorded, vocabulary } = localizationRecorded(gene.localizationRecord, states);
+  if (!recorded) return { state: 'not_recorded', note: localizationNotRecorded(vocabulary) };
+  const record = gene.localizationRecord;
+  if (record.secretionClass === null) return { state: 'not_run', annotator: 'localization', tool: gene.searched.includes('localization') ? SECRETION_TOOL : null };
+  const klass = record.secretionClass;
+  return {
+    state: 'value',
+    secretion: {
+      klass,
+      word: isSecretionClass(klass) ? SECRETION_CLASS_WORDS[klass] : klass,
+      meaning: isSecretionClass(klass) ? SECRETION_CLASS_MEANINGS[klass] : null,
+      reasons: record.secretionReasons.map((reason) => ({ reason, words: secretionReasonWords(reason, run) })),
+      reportedApart: klass === 'deeploc_extracellular_only',
+      gpiProxy: record.gpiProxy,
+    },
+  };
+}
+
+/** One tool run of an annotator that did not run (`SignalP` of `localization`): its state word and the reason the report records, or `null` when it ran or the dataset records nothing of it. */
+export function annotatorToolNotRun(states: AnnotateStatesView, annotator: string, tool: string): AnnotatorToolView | null {
+  const entry = annotatorTools(states, annotator)?.find((candidate) => candidate.tool === tool) ?? null;
+  return entry !== null && entry.status !== 'done' ? entry : null;
+}
+
+/** The calibration of the GPI proxy as the run recorded it (`metadata.reconciliation.secretion.gpi_proxy.calibration`). */
+export interface GpiCalibrationView {
+  set: string | null;
+  model: string | null;
+  version: string | null;
+  measuredOn: string | null;
+  positives: number | null;
+  negatives: number | null;
+  sensitivity: number | null;
+  ppv: number | null;
+  /** One sentence: `PPV 0.82, sensitivity 0.97 (extended set: 36 positives, 300 negatives; DeepLoc 2.1 Fast; measured on 2026-10-29)`. */
+  words: string;
+}
+
+export interface GpiProxyRecordView {
+  minimumPpv: number | null;
+  /** `null`: the report records a proxy that was never measured. */
+  calibration: GpiCalibrationView | null;
+  /** The run's own sentences on the proxy's use, `used: ...` / `not used: ...`, each with the genes it concerned. */
+  usability: { sentence: string; genes: number }[];
+}
+
+export type SecretionRecordView =
+  | { state: 'not_in_dataset'; note: string }
+  | {
+      state: 'recorded';
+      /** The GPI proxy's record; `null` when the dataset carries a secretion record without one. */
+      proxy: GpiProxyRecordView | null;
+      /** The share of the protein under which a localization call is partial (`localization.partial_sequence_min_fraction`), 0 to 1. */
+      partialMinFraction: number | null;
+    };
+
+/** The run's secretion record of a dataset that carries none. */
+const NO_SECRETION_RECORD: SecretionRecordView = { state: 'not_in_dataset', note: SECRETION_RECORD_NOT_IN_DATASET };
+
+const decimals = (value: number, digits: number): string => value.toFixed(digits);
+
+function calibrationView(raw: Record<string, unknown>): GpiCalibrationView {
+  const set = text(raw.set);
+  const model = text(raw.deeploc_model);
+  const version = text(raw.deeploc_version);
+  const measuredOn = text(raw.measured_on);
+  const positives = count(raw.positives);
+  const negatives = count(raw.negatives);
+  const sensitivity = count(raw.sensitivity);
+  const ppv = count(raw.ppv);
+  const parts = [
+    set === null ? null : `${set} set`,
+    positives !== null && negatives !== null ? `${positives} positives, ${negatives} negatives` : null,
+    model === null ? null : `DeepLoc ${version === null ? '' : `${version} `}${model}`,
+    measuredOn === null ? null : `measured on ${measuredOn}`,
+  ].filter((part): part is string => part !== null);
+  const measures = [ppv === null ? null : `PPV ${decimals(ppv, 2)}`, sensitivity === null ? null : `sensitivity ${decimals(sensitivity, 2)}`].filter((part): part is string => part !== null);
+  return {
+    set,
+    model,
+    version,
+    measuredOn,
+    positives,
+    negatives,
+    sensitivity,
+    ppv,
+    words: `${measures.join(', ')}${parts.length > 0 ? ` (${parts.join('; ')})` : ''}`.trim(),
+  };
+}
+
+/**
+ * The run's record of the GPI proxy (`metadata.reconciliation.secretion` of the dataset, the server's pass-through of the report's own): the minimum
+ * PPV it must reach, the calibration it was measured with and the run's sentence for each case of its use. Nothing is computed here; a record that
+ * is not what reconciliation writes is `not_in_dataset`.
+ */
+export function secretionRecord(metadata?: unknown): SecretionRecordView {
+  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
+  const secretion = isObject(reconciliation) ? reconciliation.secretion : undefined;
+  if (!isObject(secretion)) return NO_SECRETION_RECORD;
+  const proxy = secretion.gpi_proxy;
+  const localization = secretion.localization;
+  const minimum = isObject(localization) ? count(localization.partial_sequence_min_fraction) : null;
+  const usability =
+    isObject(proxy) && isObject(proxy.genes_by_usability)
+      ? Object.entries(proxy.genes_by_usability).flatMap(([sentence, genes]) => (typeof genes === 'number' && Number.isFinite(genes) ? [{ sentence, genes }] : []))
+      : [];
+  return {
+    state: 'recorded',
+    proxy: isObject(proxy) ? { minimumPpv: count(proxy.minimum_ppv), calibration: isObject(proxy.calibration) ? calibrationView(proxy.calibration) : null, usability } : null,
+    partialMinFraction: minimum !== null && minimum >= 0 && minimum <= 1 ? minimum : null,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The gene table's columns: one that no gene has a value for is not drawn (T432)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** A column of the gene table: drawn, or left out because no gene has a value (`not_run`: no gene was searched by the annotator that fills it). */
-export type GeneColumnState = { shown: true } | { shown: false; why: 'not_run'; annotator: string } | { shown: false; why: 'no_value' };
+/**
+ * A column of the gene table: drawn, or left out because no gene has a value (`not_run`: no gene was searched by the annotator that fills it, or, with a
+ * `tool`, the annotator ran and that tool did not; `not_recorded`: the report was written before the values existed; T505).
+ */
+export type GeneColumnState =
+  | { shown: true }
+  | { shown: false; why: 'not_run'; annotator: string; tool?: string }
+  | { shown: false; why: 'not_recorded'; note: string }
+  | { shown: false; why: 'no_value' };
 
 export interface GeneColumnsView {
   proteinClass: GeneColumnState;
   integrity: GeneColumnState;
   localization: GeneColumnState;
+  /** The classical-secretion class (T505): drawn when some gene of the cluster has one. */
+  secretion: GeneColumnState;
   flags: GeneColumnState;
 }
 
 /**
  * Which of the optional columns of the BGC tab's gene table have a value for some gene of the cluster. A column in which no gene has one is not
  * drawn (a column of "Not run" or of dashes is an empty component): a line above the table says why, in the annotator's recorded state. The
- * genes counted are those the summary lists; a gene it does not list has no value in any column.
+ * genes counted are those the summary lists; a gene it does not list has no value in any column. `states` (the dataset's record of the run) tells a
+ * report written before the secretion class from a run SignalP did not take part in.
  */
-export function geneColumns(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'>): GeneColumnsView {
+export function geneColumns(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'>, states: AnnotateStatesView = ANNOTATE_STATES_NOT_RECORDED_VIEW): GeneColumnsView {
   const views = (bgc.genes ?? []).map((gene) => geneAnnotation(gene, bgc)).flatMap((view) => (view.state === 'annotated' ? [view.gene] : []));
   const column = (has: (gene: GeneSummaryView) => boolean, notRun?: { annotator: string; every: (gene: GeneSummaryView) => boolean }): GeneColumnState => {
     if (views.some(has)) return { shown: true };
     if (notRun && views.length > 0 && views.every(notRun.every)) return { shown: false, why: 'not_run', annotator: notRun.annotator };
     return { shown: false, why: 'no_value' };
   };
+  const secretions = views.map((gene) => geneSecretion(gene, states));
+  let secretion: GeneColumnState;
+  if (secretions.some((view) => view.state === 'value')) secretion = { shown: true };
+  else if (secretions.length > 0 && secretions.every((view) => view.state === 'not_recorded')) {
+    const first = secretions[0];
+    secretion = { shown: false, why: 'not_recorded', note: first.state === 'not_recorded' ? first.note : '' };
+  } else if (secretions.length > 0 && secretions.every((view) => view.state === 'not_run')) {
+    const tools = secretions.map((view) => (view.state === 'not_run' ? view.tool : null));
+    if (tools.every((tool) => tool === SECRETION_TOOL)) secretion = { shown: false, why: 'not_run', annotator: 'localization', tool: SECRETION_TOOL };
+    else if (tools.every((tool) => tool === null)) secretion = { shown: false, why: 'not_run', annotator: 'localization' };
+    else secretion = { shown: false, why: 'no_value' };
+  } else secretion = { shown: false, why: 'no_value' };
   return {
     proteinClass: column((gene) => gene.classWord !== null),
     integrity: column((gene) => gene.integrity.state === 'value', { annotator: 'catalytic_integrity', every: (gene) => gene.integrity.state === 'not_run' }),
@@ -1402,6 +2052,7 @@ export function geneColumns(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'>):
       annotator: 'localization',
       every: (gene) => gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run',
     }),
+    secretion,
     flags: column((gene) => gene.flags.length > 0 || gene.conflicts.length > 0),
   };
 }

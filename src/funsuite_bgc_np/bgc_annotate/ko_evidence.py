@@ -39,6 +39,7 @@ import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from importlib import resources
 from typing import Any
 
@@ -149,6 +150,21 @@ def load_specificity() -> SpecificityTable:
     for part in SPECIFICITY_PATH:  # chained: Traversable.joinpath takes several arguments only from Python 3.11 (T449a)
         node = node.joinpath(part)
     return parse_specificity(node.read_bytes())
+
+
+@cache
+def primary_metabolism_kos() -> frozenset[str]:
+    """P4's KEGG orthologs (``resources/primary_metabolism_kos.yaml``, card T346): read here so an annotator's summary can say how
+    many of its KO rows are on the list (T487). Reconciliation reads and checks the file itself and alone decides P4; this
+    loader only lists the ``kos`` of the committed file."""
+    import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
+
+    node = resources.files("funsuite_bgc_np").joinpath("resources").joinpath("primary_metabolism_kos.yaml")
+    document = yaml.safe_load(node.read_bytes())
+    kos = document.get("kos") if isinstance(document, Mapping) else None
+    if not isinstance(kos, list) or not all(isinstance(ko, str) and _KO.fullmatch(ko) for ko in kos):
+        raise KoEvidenceError("primary_metabolism_kos.yaml: kos is a list of K##### ids")
+    return frozenset(kos)
 
 
 # --------------------------------------------------------------------------- the rule (the policies' ``ko_evidence``)

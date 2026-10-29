@@ -1915,16 +1915,20 @@ def read_deeptmhmm2_predictions(work_dir: str | Path) -> dict[str, Any]:
 
 
 def check_deeptmhmm2_topologies(
-    expected: Mapping[str, tuple[int, Sequence[str]]], predictions: Mapping[str, Mapping[str, Any]]
+    expected: Mapping[str, tuple[int, Sequence[str]]],
+    predictions: Mapping[str, Mapping[str, Any]],
+    *,
+    listed: int | None = _TOPOLOGY_LISTED,
 ) -> dict[str, Any]:
     """Whether every protein sent to DeepTMHMM2 has a full-length topology (T482, comparison row C21).
 
     ``expected`` maps each distinct :func:`sequence_md5` to ``(length, the genes that carry it)``; ``predictions`` are the
     records of :func:`read_deeptmhmm2_predictions` by id. Returns the counts (``sequences``, ``predicted``,
     ``full_length``, ``unexpected_predictions``), ``not_full_length`` (the proteins that fail
-    :func:`deeptmhmm2_prediction_problem`, longest first, at most :data:`_TOPOLOGY_LISTED` of them, with
-    ``not_full_length_total`` counting all) and ``longest`` (the longest protein sent and its own verdict: a PKS or NRPS
-    of 8,515 residues is the case that matters)."""
+    :func:`deeptmhmm2_prediction_problem`, longest first, at most ``listed`` of them, :data:`_TOPOLOGY_LISTED` by default and
+    every one for ``None`` (T501: the run of the scope turns every one of them into a row), with ``not_full_length_total``
+    counting all) and ``longest`` (the longest protein sent and its own verdict: a PKS or NRPS of 8,515 residues is the
+    case that matters)."""
     failing: list[dict[str, Any]] = []
     longest: dict[str, Any] | None = None
     predicted = 0
@@ -1944,7 +1948,7 @@ def check_deeptmhmm2_topologies(
         "full_length": len(expected) - len(failing),
         "unexpected_predictions": len(set(predictions) - set(expected)),
         "not_full_length_total": len(failing),
-        "not_full_length": failing[:_TOPOLOGY_LISTED],
+        "not_full_length": failing if listed is None else failing[:listed],
         "longest": longest,
     }
 
