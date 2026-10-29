@@ -65,7 +65,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.5.0"  # 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.6.0"  # 1.6.0 (T539, the user's decision of 2026-10-29): a TCDB row names a transport class only when it casts a transport vote (tcdb_transport_vote, written by reconciliation from resources/tcdb/transport_calls.yaml: the solute subclasses 1.A, 1.B, 2.A, 3.A minus a list of families and entries that hold enzymes or machinery), so tcdb_transport_system takes no class 4 or 5, 1.C, 1.I or 3.D family and tcdb_putative_transport_system (class 9) matches nothing while the data lists no putative class; 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -380,12 +380,13 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}  # T539: a TC family that is no transport call is no subclass of a transporter
     match:
       any:
         pfam: [PF07690, PF00083]  # MFS_1, Sugar_tr
         feature:  # TCDB's 2.A.1, The Major Facilitator Superfamily (MFS), and its subfamilies
-          - {type: transporter_tc, ids: ["2.A.1"]}
-          - {type: transporter_tc, prefixes: ["2.A.1."]}
+          - {type: transporter_tc, ids: ["2.A.1"], qualifier: {tcdb_transport_vote: [true]}}
+          - {type: transporter_tc, prefixes: ["2.A.1."], qualifier: {tcdb_transport_vote: [true]}}
   - id: abc_transporter
     label: ABC transporter
     role: transport
@@ -393,12 +394,13 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
         pfam: [PF00664, PF01061]  # ABC_membrane, ABC2_membrane
         feature:  # TCDB's 3.A.1, The ATP-binding Cassette (ABC) Superfamily, and its subfamilies
-          - {type: transporter_tc, ids: ["3.A.1"]}
-          - {type: transporter_tc, prefixes: ["3.A.1."]}
+          - {type: transporter_tc, ids: ["3.A.1"], qualifier: {tcdb_transport_vote: [true]}}
+          - {type: transporter_tc, prefixes: ["3.A.1."], qualifier: {tcdb_transport_vote: [true]}}
   - id: secondary_transporter
     label: membrane transporter (permease, channel or cation efflux)
     role: transport
@@ -406,6 +408,7 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
         pfam: [PF13520, PF00324, PF02535, PF00230, PF01545]  # AA_permease_2, AA_permease, Zip, MIP, Cation_efflux
@@ -416,12 +419,13 @@ classes:
     enzyme: true
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
         pfam: [PF00122, PF00689, PF00690]  # E1-E2_ATPase, Cation_ATPase_C, Cation_ATPase_N
         feature:  # TCDB's 3.A.3, The P-type ATPase (P-ATPase) Superfamily, and its subfamilies
-          - {type: transporter_tc, ids: ["3.A.3"]}
-          - {type: transporter_tc, prefixes: ["3.A.3."]}
+          - {type: transporter_tc, ids: ["3.A.3"], qualifier: {tcdb_transport_vote: [true]}}
+          - {type: transporter_tc, prefixes: ["3.A.3."], qualifier: {tcdb_transport_vote: [true]}}
   # ---------------------------------------------------------------- other_enzymatic (an enzyme family whose role the class does not tell)
   - id: adenylate_forming_enzyme
     label: adenylate-forming enzyme (AMP-binding, no thiolation domain)
@@ -499,9 +503,13 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
-        feature: [{type: transporter_tc, qualifier: {tc_class: ["1", "2", "3", "4", "5"]}}]
+        # T539 (the user's decision of 2026-10-29): a TC family of the solute-transport subclasses 1.A, 1.B, 2.A and 3.A that is not on the list of families and
+        # entries that hold enzymes or machinery (resources/tcdb/transport_calls.yaml). Reconciliation writes tcdb_transport_vote on its view of each TCDB row from
+        # that data, so this class, P7 and the BGC summary share ONE answer; a row that does not vote stays evidence and names no class.
+        feature: [{type: transporter_tc, qualifier: {tcdb_transport_vote: [true], tc_class: ["1", "2", "3", "4", "5"]}}]
   # TCDB class 9, "Incompletely Characterized Transport Systems" (T485, comparison row B17): a family of it names a transport system
   # that TCDB itself does not characterize, so the policies cap its family rows at E4 (P7: a TC subfamily lifts the cap), and at E4
   # the class gives no role (role_giving_max_level); at E3, through a subfamily, it is a transport role as class 1-5 are.
@@ -512,9 +520,11 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
+    subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
-        feature: [{type: transporter_tc, qualifier: {tc_class: ["9"]}}]
+        # T539: only while the transport-call data lists class 9 among its putative_classes (it lists none: 2 true to 57 false calls with a helix), so this class matches nothing.
+        feature: [{type: transporter_tc, qualifier: {tcdb_transport_vote: [true], tc_class: ["9"]}}]
   - id: tcdb_accessory_factor
     label: accessory factor of a transport system (TCDB class 8)
     role: null

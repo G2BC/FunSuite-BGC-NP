@@ -26,7 +26,17 @@ kinds of error, because no floor separates them:
    best hit that reaches the floors (T538 measured it: no gain in the target clade's recall at the calibrated floors, 108 more false calls), is a
    change of rule, not of a floor.
 
-## Decision for the user
+## The user's answer (2026-10-29): A and B together
+
+"A TCDB call counts as transport only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A (excluded: 1.C toxins, 1.I nuclear pore, 3.D
+respiratory complexes, class 4 group translocators, class 5 electron carriers), and within those subclasses a named list of families does not
+count (enzyme- or machinery-holding families measured from the record's `false_calls_by_family`; each with its reason, the list is data,
+`curation_status: proposed`, the threshold for listing a family stated and measured). This applies everywhere a TCDB call makes transport: the
+class map's transport classes and P7's TCDB call (T522's gate). The TC rows of excluded families stay as evidence. **And** a TCDB hit at an
+identity of at least X waives the coverage floors of a TC family call, X measured on T538's gold set and hold-out by a rule in the spirit of T538
+("do not miss a transporter" first, then precision); if no X helps without real damage, say so with the numbers and set the switch off by default."
+
+## The decision as it was put to the user (2026-10-29, before the answer)
 
 - **A.** TCDB families that name no solute transport system give no transport class: the class map's `tcdb_transport_system` takes TCDB
   subclasses 1.A, 1.B, 2.A and 3.A (not 1.C toxins, 1.I nuclear pore, 3.D respiratory complexes, class 4 group translocators, class 5

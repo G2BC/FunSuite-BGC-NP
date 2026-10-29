@@ -11,7 +11,11 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.25.0"  # 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
+version: "1.30.0"  # 1.30.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
+# TCDB families and entries that hold enzymes or machinery (resources/tcdb/transport_calls.yaml, curation_status: proposed; tcdb_transport.TransportRules.verdict is the one answer, written by reconciliation on
+# its view of each transporter_tc row as tcdb_transport_vote); the class map's transport classes, P7's mismatch check, caps and transport gate (T522) and the BGC summary's TC families read that vote, not a TC
+# class: a TCDB class 4 or 5, 1.C, 1.I or 3.D family, a listed family or entry and, while the data lists no putative class, TCDB class 9 stay evidence (the row, its level) and give no transport class or
+# vote (the summary says so); and the identity waiver of the tcdb annotator's coverage floors (a row, not a policy). 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
 # statement alone (ref_hit_e1_claim_categories: activity, activity_hedged, pathway_membership, phenotype); the REF family of the EC consensus proposes every EC of the best
 # Swiss-Prot Fungi hit again, as T474 built it (ec_ref_require_shown_activity false, against the orchestrator's recommendation: the 19 ECs the switch withheld on Af293 come
 # back); an EC number tagged ECO:0000269 only on the DESCRIPTION line of an entry that claims no activity transfers no reaction class (ref_hit_ec_own_evidence_transfers
@@ -261,7 +265,12 @@ policies:
       TCDB call (a transporter_tc family or subfamily row of a membrane transport class, membrane_tc_classes) and a membrane segment
       (tm_count of at least 1 from the TM source that assessed the protein, or a segment of a partial DeepTMHMM2 prediction); with
       either missing the protein keeps its class, the role is not transport, and the gene carries the flag transport_role_withheld
-      with the missing half in its reason (transport_role; its switch reconcile_transport_requires_tcdb_and_tm).
+      with the missing half in its reason (transport_role; its switch reconcile_transport_requires_tcdb_and_tm). T539 (the user's decision
+      of 2026-10-29): "a TCDB row of a membrane transport class" above means a row that casts a transport vote (tcdb_transport_vote, the
+      verdict of tcdb_transport.TransportRules from resources/tcdb/transport_calls.yaml): TCDB subclass 1.A, 1.B, 2.A or 3.A, and not a family or
+      entry of the list (enzymes and machinery TCDB holds); the other TC rows (classes 4 and 5, 1.C toxins, 1.I the nuclear pore, 3.D the
+      respiratory complexes, class 9 while the data lists no putative class, the listed families and entries) are evidence, and give no
+      transport class, no transport vote, no P7 mismatch and no cap, and the summary names each.
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
@@ -302,6 +311,8 @@ policies:
     # no transmembrane segment (AFUA_6G08620, chromosome 6) was the one of T342's six soluble proteins the class map
     # counted as transport. Class 8, Accessory Factors Involved in Transport, gives no transport role (the class map's
     # tcdb_accessory_factor), so a soluble FKBP of 8.A.11 is no mismatch.
+    # T539: the classes whose rows the transport-call data (resources/tcdb/transport_calls.yaml) judges; a row of one of them casts a transport vote only for a
+    # solute subclass that is not on its list (tcdb_transport_vote), and the P7 checks above read that vote.
     membrane_tc_classes: ["1", "2", "3", "4", "5", "9"]
     abc_nbd_pfam: [PF00005]
     # PF12698 (ABC-2 family transporter protein) is the TMD of the ABC-A transporters of 3.A.1.211 (T347): InterPro's Pfam
