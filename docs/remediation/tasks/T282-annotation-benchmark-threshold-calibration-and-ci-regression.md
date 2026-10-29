@@ -1,6 +1,6 @@
 # T282 · Annotation: benchmark, threshold calibration and CI regression
 
-**Status:** todo
+**Status:** todo (its transporter part is done by card T538: the TCDB family floors `tcdb_family_min_identity`, `tcdb_family_min_q_coverage` and `tcdb_family_min_t_coverage` were measured on held-out fungal proteins and set from `resources/tcdb/floor_calibration.json`; what stays here is everything else this card lists: the benchmark against antiSMASH alone, the other annotators' thresholds, the TC subfamily and substrate floors, the gold labels and the CI lock)
 
 **Decision made (2026-10-21, decision 42):** T264's gold-label review is answered (G1–G4, T264's Decided section), so this card is unblocked; T348 (decided A) first confirms the class map with the PI. The answers are not yet applied to `gold/gold_expected.tsv` (every label is still `curation_status=auto`, on which step 5 publishes no metric). Decided cards that wait for this card's measurements: T330 (the PTS1 / PTS2 extensions), T337 (a faster DIAMOND mode for eggNOG-mapper), T340 (calibrate the MEROPS unit-coverage floor, set to 0.5).
 

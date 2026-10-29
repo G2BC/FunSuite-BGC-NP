@@ -8,9 +8,10 @@ subclasses, as TCDB served them on the pinned date) with the card's ``diamond bl
 --max-target-seqs 10 --max-hsps 1`` (``TOOL_DEFAULTS["tcdb"]``), the DIAMOND of ``funsuite-mibig-blast``.
 
 A protein's **best hit** (highest bit score, then lowest E-value, then TCDB id) transfers what its identity and coverages
-allow, each level with its own thresholds (``TOOL_DEFAULTS["bgc_annotate"]``, the annotation pack's card A06, calibrated
-by T282): the TC **family** (``2.A.1``) at identity >= 0.25 with query coverage >= 0.60 and target coverage >= 0.40 (T485: a
-subject-coverage floor, so a hit to a piece of a long TCDB entry is no family), the **subfamily** (``2.A.1.2``)
+allow, each level with its own thresholds (``TOOL_DEFAULTS["bgc_annotate"]``, the annotation pack's card A06): the TC **family**
+(``2.A.1``) at identity >= 0.20 with query coverage >= 0.40 and target coverage >= 0.40 (the three floors calibrated by T538 on held-out
+fungal proteins, ``resources/tcdb/floor_calibration.json``; T485 added the subject-coverage floor, so a hit to a piece of a long TCDB
+entry is no family), the **subfamily** (``2.A.1.2``)
 at identity >= 0.40 with query and target coverage >= 0.70 (two ``transporter_tc`` rows, level hint ``E3``: spec §5 makes
 a TCDB family or subfamily E3 without a verified site), and the system's **substrates** (one ``transporter_substrate``
 row per ChEBI id TCDB gives the system, level hint ``E4``: TCDB's substrates rarely name a fungal metabolite) at identity
@@ -72,7 +73,8 @@ def options() -> dict[str, Any]:
 
 
 def thresholds() -> dict[str, float]:
-    """The identity and coverages each TC level needs (``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282)."""
+    """The identity and coverages each TC level needs (``TOOL_DEFAULTS["bgc_annotate"]``: the family's three floors calibrated by T538,
+    the subfamily's and the substrates' the annotation pack's)."""
     section = TOOL_DEFAULTS["bgc_annotate"]
     return {
         "family_min_identity": float(section["tcdb_family_min_identity"]),
