@@ -3090,6 +3090,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_p7_require_tm_source": True,  # T485
+            "reconcile_transport_requires_tcdb_and_tm": True,  # T522 (decision 61)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332
@@ -3606,6 +3607,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_p7_require_tm_source": True,  # T485
+            "reconcile_transport_requires_tcdb_and_tm": True,  # T522 (decision 61)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
             "reconcile_ignored_interproscan_members": [],  # T332

@@ -451,8 +451,10 @@ reading departs from the decided wording; card T335 asks the user to confirm it 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
 (P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
 `tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484),
-`possible_fused_gene_model` (§6.1 rule 3, T484) and `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
-full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed); the four of T484 are review
+`possible_fused_gene_model` (§6.1 rule 3, T484), `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
+full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
+`transport_role_withheld` (P7, T522: a class or a reference would give the transport role and the TCDB call or the transmembrane segment
+it needs is missing; the class stays, the reason names the missing half); the four of T484 are review
 flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
@@ -686,6 +688,29 @@ ingested at all since T370).
   source answered", not that no source ran), unless a segment of its partial prediction exists: that is a membrane segment, so
   the family is consistent and not capped (the segments are a lower bound, never the count). The classical-secretion class (§14.10) reads the same source. A protein the check does
   not name, and every protein of a run whose proteins all have a full-length topology, is unchanged.
+  *The transport role needs a TCDB call and a membrane segment (T522, board decision 61, the user's rule of 2026-10-29: "Transporters must
+  be covered by TCDB AND contain transmembrane").* A gene gets the role `transport`, from a transport class of the class map (the Pfam and
+  InterPro families MFS_1, ABC, permease, P-type ATPase as well as the TCDB classes) or from a characterized reference's category, only when
+  (a) a `transporter_tc` row, family or subfamily, of a membrane transport class (`membrane_tc_classes`: 1 to 5 and 9, so a class 8 accessory
+  factor is no call) covers it and (b) a TM source that assessed the protein found at least one transmembrane segment (`tm_count` of 1 or
+  more; a segment of a partial DeepTMHMM2 prediction counts too, T501). When either half is missing the vote for `transport` is not cast: the
+  protein keeps its class and its level (the evidence of what it looks like is not hidden), the role is what the other evidence gives
+  (`unknown_conserved` where nothing else does) and the gene carries the flag **`transport_role_withheld`** (P7; a flag, not a conflict,
+  because no evidence contradicts another: the rule asks for a second kind of evidence), whose reason names the half: "no TCDB call covers
+  the protein (no TC family or subfamily of a membrane transport class)" (or "tcdb did not run, so ..."), "the protein has no transmembrane
+  segment", or "no transmembrane source (DeepTMHMM2, Phobius) ran, so its transmembrane segments are not assessed" (DeepTMHMM2 gave the
+  protein no full-length topology and nothing else answered). The summary says "The role transport that the class ... would give is withheld:
+  ... (P7, decision 61, card T522)." *The user's answer for an unknown topology (2026-10-29, "Keep the role, flagged"):* when no TM source
+  assessed the protein (none ran, or T501's case) a **TC subfamily** row keeps the role, flagged `tm_unchecked` (T485), exactly as before; a
+  family-only TCDB row with an unknown topology stays under T485's cap and gives no role, even where an MFS_1 domain would, and a protein a TM
+  source assessed and found no segment in gives none (the P7 mismatch, unchanged). TCDB class 8 and class 9 behave as before (class 9's family
+  rows are still capped at E4). The switch `reconcile_transport_requires_tcdb_and_tm` (`TOOL_DEFAULTS["bgc_annotate"]`, **true**) turns the rule off
+  (a class or a reference gives the role alone, as before); it is independent of `reconcile_p7_require_tm_source`, so a run that turns T485's
+  switch off still withholds the role from a family-only call. The rows are unchanged (policies 1.24.0, vocabulary 1.15.0; the class map
+  is not changed). *Measured* (Af293, 1,066 genes, the cached tree, DeepTMHMM2 ran on every protein): `transport` 97 to 89 genes; the eight
+  genes that lose it keep their class and level and carry the flag, all with 5 to 13 helices and no TCDB row: `AFUA_3G02610`,
+  `AFUA_3G15300`, `AFUA_4G00260`, `AFUA_4G01480`, `AFUA_5G10140`, `AFUA_7G00220`, `AFUA_8G00140` (MFS_1) and the cation diffusion facilitator
+  `AFUA_6G00440` (its best TCDB hit, `2.A.4`, misses T485's coverage floors); no other gene, level, class, conflict or flag changes.
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -4038,6 +4063,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    a P7 conflict and gives no transport role, §6.2 P7; `false` checks subfamily rows only), `reconcile_p7_require_tm_source`
    (**true**, the annotation pack's card T485, board decision 58: when no transmembrane source ran, a TC family of a membrane class
    counts at most E4 and the gene is flagged `tm_unchecked`; `false` is P7 checking nothing then, as T279 built it),
+   `reconcile_transport_requires_tcdb_and_tm` (**true**, card T522, board decision 61: the role `transport` needs a TCDB call and a transmembrane
+   segment, else the class stays, the role is withheld and the gene is flagged `transport_role_withheld`, §6.2 P7; `false` lets a class or a
+   reference give the role alone, as before),
    `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338
    `dbcan`),
    `reconcile_ignored_interproscan_members` (`[]`; T332's option C would leave out PIRSF and PIRSR; no rule reads an

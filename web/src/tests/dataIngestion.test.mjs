@@ -1064,6 +1064,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(tmRow, 'data dictionary GeneAnnotation must document tm_count');
     assert.ok(/NOT ASSESSED, never zero/.test(tmRow) && tmRow.includes('`tm_topology_not_assessed`'), 'the dictionary says a null tm_count is not assessed and names its flag');
     assert.ok(pyLiteral('AnnotationFlagName').includes('tm_topology_not_assessed') && tsUnion('AnnotationFlagName').includes('tm_topology_not_assessed'));
+    // T522: the flag of a transport role withheld (a class or a reference would give it; the TCDB call or the membrane segment is missing)
+    assert.ok(pyLiteral('AnnotationFlagName').includes('transport_role_withheld') && tsUnion('AnnotationFlagName').includes('transport_role_withheld'));
+    assert.ok(dictionary.includes('`transport_role_withheld`'), 'the dictionary names the flag');
 
     // The dictionary's §8 lists every term of the file: the feature types (each in a row of its own), the annotators,
     // the roles, the flags, the integrity values and each evidence class with its ECO id.

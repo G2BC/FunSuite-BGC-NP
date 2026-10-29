@@ -192,6 +192,7 @@ class TestTheVocabularyIsTheSpec:
             "dbd_motif_noncanonical": "P12",
             "possible_fused_gene_model": "§6.1",
             "tm_topology_not_assessed": "P7",  # T501
+            "transport_role_withheld": "P7",  # T522
         }
 
     @pytest.mark.parametrize(
@@ -892,7 +893,7 @@ class TestARetiredFeatureType:
         # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)
         # 1.9.0 er_retention_signal and tm_topology_check (T481)
         # 1.10.0 mibig_entry_similarity (T480; renumbered at merge from 1.11.0); 1.11.0 the flag tm_unchecked (T485; renumbered
-        # at merge from 1.12.0); 1.12.0 four review flags (T484); 1.13.0 the flag tm_topology_not_assessed (T501);
+        # at merge from 1.12.0); 1.12.0 four review flags (T484); 1.13.0 the flag tm_topology_not_assessed (T501); 1.15.0 the flag transport_role_withheld (T522);
         # a later card moves it on
         assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 13, 0)
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])

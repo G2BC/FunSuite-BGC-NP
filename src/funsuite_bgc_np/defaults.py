@@ -333,6 +333,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # class counts at most E4 and the gene is flagged `tm_unchecked` (P7), because nothing could check it against a membrane
         # segment (False: P7 checks nothing then, as T279 built it). The transporter_tc rows are unchanged.
         "reconcile_p7_require_tm_source": True,
+        # T522 (decision 61, the user's rule of 2026-10-29: "Transporters must be covered by TCDB AND contain transmembrane"): a gene gets the
+        # role `transport` only when a TCDB call (a TC family or subfamily of a membrane transport class) covers it and a transmembrane
+        # segment was found by a TM source that assessed the protein; with either half missing the protein keeps its class, gets no
+        # transport role and carries the flag `transport_role_withheld` (False: a transport class or reference gives the role alone, as
+        # before). The transporter_tc and tm_topology rows are unchanged.
+        "reconcile_transport_requires_tcdb_and_tm": True,
         # T336 / T338: sources reconciliation reads (empty: every reference database and annotator, as built). Option B
         # of T336 would ignore the FunBGCs references ("FunBGCs"), of T338 the dbcan annotator ("dbcan").
         "reconcile_ignored_reference_databases": [],
