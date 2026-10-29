@@ -96,9 +96,10 @@ transporters; `putative_classes: ["9"]` in `transport_calls.yaml` restores T485)
 has no call to that family (TCDB's own entry names, independent of the gold set; 5 families); (3) a waived TC row whose hit casts no vote is ignored by reconciliation (the waiver mints no evidence for
 non-transporters: without it the waiver added E3 rows to 30 non-transport genes); (4) the list's unit is the TCDB protein, not the system.
 
-**ConTP (T540's vote counts the nearest prototype's TCDB class 1-5).** Same subclass restriction? 20 of Af293's 154 ConTP calls have a class 1-5 prototype in a non-solute subclass (all enzymes or
-nuclear pore proteins), none has the role or a transport flag, so applying the restriction changes no Af293 gene; it would be the consistent rule (ConTP prototypes read through the same data) but is not
-changed here.
+**ConTP (the user agreed on 2026-10-29, after the report).** A ConTP call votes through the same data, by its nearest TC prototype (`TransportRules.prototype_verdict`, one data source for both
+votes): a prototype of 1.A, 1.B, 2.A or 3.A that is not in a family on the list; entries (TCDB proteins) do not apply to a prototype. Reconciliation writes `tcdb_transport_vote` on a called ConTP row;
+T540's `contp` vote reads it (`qualifier: {status: called, tcdb_transport_vote: true}`, `tc_classes` gone). On Af293, 20 of the 154 ConTP calls have a class 1-5 prototype in a non-solute subclass; none had
+the role or a transport flag, and re-running reconciliation alone on the same rows changes no gene.
 
 **Not verified**: the web (nothing changed), the gold set's target labels (keyword and GO based), Swiss-Prot's `FT TRANSMEM` for DeepTMHMM2, the list on genomes other than Af293 (it is measured
 on the negatives it is derived from; the cross-validation is the out-of-sample number), a full pipeline run (the user was running one).

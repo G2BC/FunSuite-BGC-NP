@@ -1515,10 +1515,13 @@ def _row_name(row: Row) -> str:
 
 
 def _with_transport_vote(row: Row, res: Resources) -> Row:
-    """``row`` with the qualifiers that say whether a TCDB row counts as a transport vote (card T539; the evidence row is unchanged)."""
-    if row.feature_type != res.policy("P7")["feature_type"]:
-        return row
-    return replace(row, qualifiers=res.tc_calls.qualifiers_for(row.qualifiers))
+    """``row`` with the qualifiers that say whether a TCDB row, or a ConTP call through its nearest TC prototype, counts as a transport vote (card T539;
+    the evidence row is unchanged). One data source decides both (``resources/tcdb/transport_calls.yaml``)."""
+    if row.feature_type == res.policy("P7")["feature_type"]:
+        return replace(row, qualifiers=res.tc_calls.qualifiers_for(row.qualifiers))
+    if row.feature_type == tcdb_tr.CONTP_FEATURE_TYPE and row.qualifiers.get("status") == "called":
+        return replace(row, qualifiers=res.tc_calls.prototype_qualifiers_for(row.feature_id, row.qualifiers))
+    return row
 
 
 def _waived_without_vote(row: Row, res: Resources) -> bool:
@@ -2560,7 +2563,7 @@ def _transport_gate(
     """P7's transport requirement (T522, decision 61; T540, the user's answers of 2026-10-29): a transmembrane segment (``tm_count`` of at
     least 1 from the TM source that assessed the protein, or a segment of the partial DeepTMHMM2 prediction: a lower bound that proves a
     membrane segment, T501) **and** at least ``with_segment.min_votes`` of the votes of ``transport_role.votes``: a TCDB call (a TC family or
-    subfamily row of a membrane transport class), a ConTP call (its nearest TC prototype within the cut-off, of TCDB class 1 to 5) or a Pfam
+    subfamily row of a membrane transport class), a ConTP call (its nearest TC prototype within the cut-off, of a solute-transport subclass not on T539's list) or a Pfam
     transporter family (a ``domain`` row of the listed accessions; ``curation_status: proposed``). A TM source that assessed the protein and
     found none withholds the role (P7's mismatch), whatever the votes. When no TM source assessed the protein (none ran, or DeepTMHMM2 gave no
     full-length topology and nothing else answered) the role is kept, flagged, for a TC *subfamily* row (the user's answer "keep the role,

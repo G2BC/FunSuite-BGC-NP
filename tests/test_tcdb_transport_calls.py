@@ -127,6 +127,42 @@ class TestTheVerdict:
         voting = rules.qualifiers_for(row("2.A.1.3.68"))
         assert voting[tt.VOTE_QUALIFIER] is True and tt.REASON_QUALIFIER not in voting
 
+    @pytest.mark.parametrize(
+        ("prototype", "vote", "basis"),
+        [
+            ("2.A.1.2", True, tt.SOLUTE_SUBCLASS),
+            ("3.A.1.201", True, tt.SOLUTE_SUBCLASS),
+            ("2.A.57.3", True, tt.SOLUTE_SUBCLASS),  # a prototype never names an entry: the family's other entries are untouched
+            ("4.C.1.1", False, tt.SUBCLASS_NOT_SOLUTE),
+            ("1.I.1.1", False, tt.SUBCLASS_NOT_SOLUTE),
+            ("3.D.1.6", False, tt.SUBCLASS_NOT_SOLUTE),
+            ("5.B.2.2", False, tt.SUBCLASS_NOT_SOLUTE),
+            ("1.A.115.1", False, tt.EXCLUDED_FAMILY),
+            ("3.A.5.1", False, tt.EXCLUDED_FAMILY),
+            ("8.A.11.1", False, tt.CLASS_NOT_TRANSPORT),
+            ("9.B.313.1", False, tt.CLASS_NOT_TRANSPORT),
+        ],
+    )
+    def test_a_conp_prototype_is_judged_by_the_same_data(self, rules, prototype, vote, basis):
+        """The user's agreement of 2026-10-29: a ConTP call votes only through a nearest TC prototype the data counts as transport."""
+        verdict = rules.prototype_verdict(prototype)
+        assert (verdict.vote, verdict.basis) == (vote, basis)
+        added = rules.prototype_qualifiers_for(prototype, {"status": "called", "tc_class": prototype.split(".")[0]})
+        assert added[tt.VOTE_QUALIFIER] is vote and added[tt.BASIS_QUALIFIER] == basis and added["status"] == "called"
+        assert (tt.REASON_QUALIFIER in added) is (not vote)
+
+    def test_a_prototype_that_names_a_listed_entry_loses_the_vote(self, rules):
+        """Entries are TCDB proteins: they apply to a prototype only when its id names one (``<TC number>|<accession>``)."""
+        assert rules.prototype_verdict("2.A.57.3.3|OXN28687").basis == tt.EXCLUDED_ENTRY
+        assert rules.prototype_verdict("2.A.57.3.3").vote is True
+
+    def test_the_conp_vote_of_the_policies_reads_that_data_and_no_class_list_of_its_own(self):
+        from funsuite_bgc_np.bgc_annotate import reconcile as rc
+
+        votes = {vote["id"]: vote for vote in rc.load_resources().policy("P7")["transport_role"]["votes"]}
+        for vote_id in ("tcdb", "contp"):
+            assert votes[vote_id]["qualifier"][tt.VOTE_QUALIFIER] is True and "tc_classes" not in votes[vote_id] and "tc_classes_from" not in votes[vote_id], vote_id
+
     def test_every_basis_a_verdict_can_state_is_in_the_list(self):
         assert set(tt.BASES) == {tt.SOLUTE_SUBCLASS, tt.PUTATIVE_CLASS, tt.EXCLUDED_ENTRY, tt.EXCLUDED_FAMILY, tt.SUBCLASS_NOT_SOLUTE, tt.CLASS_NOT_TRANSPORT}
 

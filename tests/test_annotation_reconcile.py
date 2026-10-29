@@ -2060,7 +2060,7 @@ class TestTransportRoleVotes:
     FLAG = "transport_role_withheld"
     NO_TM_SOURCE = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
     NO_TCDB = "no TCDB call covers the protein (no TC family or subfamily of a solute-transport subclass (1.A, 1.B, 2.A, 3.A) that is not on the list of families and entries that hold enzymes or machinery)"  # T539
-    NO_CONTP = "no ConTP call covers the protein (its nearest TC prototype is beyond the cut-off or of a class that is no transport system)"
+    NO_CONTP = "no ConTP call covers the protein (its nearest TC prototype is beyond the cut-off, or is not in a solute-transport subclass (1.A, 1.B, 2.A, 3.A) or is in a family on the list of families that hold enzymes or machinery)"  # T539
     NO_PFAM = "no Pfam transporter family matches the protein (none of the listed Pfam accessions is among its InterProScan matches)"
     NO_VOTE = f"{NO_TCDB}; {NO_CONTP}; {NO_PFAM}"
 
@@ -2122,6 +2122,29 @@ class TestTransportRoleVotes:
             gene = gene_of(run(rows))
             assert gene.role == "transport" and not gene.flags and not gene.conflicts and gene.level == "E3"
             assert "withheld" not in gene.summary and "card T540" not in gene.summary
+
+    def test_a_contp_call_votes_only_through_a_prototype_the_tcdb_data_counts_as_transport(self):
+        """T539 (the user's decision of 2026-10-29, after T540): a ConTP call votes by its nearest TC prototype, through the SAME data as a TCDB row
+        (``resources/tcdb/transport_calls.yaml``): a prototype of the solute subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list. A prototype of
+        4.C (acyl-CoA ligases), 1.I (the nuclear pore), 3.D (the respiratory complexes), 5.B or a listed family (2.A.127) casts no vote, whatever its class 1-5;
+        entries (TCDB proteins) do not apply to a prototype, so a prototype of an entry's family keeps its vote."""
+        reference = self.transport_reference()
+        for tcid in ("2.A.1.2", "3.A.1.201", "1.A.8.6", "1.B.1.1", "2.A.57.3"):
+            gene = gene_of(run([reference, contp(0.3, tcid), *tm(n=12)]))
+            assert (gene.role, self.flags(gene)) == ("transport", frozenset()), tcid
+            assert f"ConTP's nearest TC prototype {tcid} at distance 0.3" in gene.summary, tcid
+        for tcid in ("4.C.1.1", "1.I.1.1", "3.D.1.6", "5.B.2.2", "4.D.3.1", "1.C.137.1", "2.A.127.1", "3.A.5.1"):
+            gene = gene_of(run([reference, contp(0.2, tcid), *tm(n=12)]))
+            assert (gene.role, self.flags(gene)) == ("unknown_conserved", {self.FLAG}), tcid
+            assert self.NO_CONTP in self.flag_of(gene).reason, tcid
+        # the verdict is the data's: with TCDB class 9 listed as putative (T485's data) a class 9 prototype votes again, and a non-solute 4.C one still does not
+        putative = putative_class_9()
+        assert gene_of(run([reference, contp(0.2, "9.B.313.1"), *tm(n=12)], res=putative)).role == "transport"
+        assert gene_of(run([reference, contp(0.2, "4.C.1.1"), *tm(n=12)], res=putative)).role == "unknown_conserved"
+        # ... and ConTP with a TCDB vote and an unknown topology keeps the role only for a prototype that votes
+        no_source = self.NO_TM_SOURCE
+        assert gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.3, "2.A.1.2")], tool_runs=no_source)).role == "transport"
+        assert gene_of(run([pfam("PF07690"), tc("2.A.1"), contp(0.3, "4.C.1.1")], tool_runs=no_source)).role == "unknown_conserved"
 
     def test_a_contp_row_of_class_8_or_9_is_no_vote_and_a_not_assessed_row_is_said(self):
         reference = self.transport_reference()
@@ -2246,7 +2269,7 @@ class TestTransportRoleVotes:
             ("          annotator: contp\n", "          annotator: no_such_annotator\n", "annotator is no annotator"),
             ("          feature_type: transporter_contp\n", "          feature_type: no_such_type\n", "feature_type is no feature type"),
             ("          tc_levels: [family, subfamily]\n", "          tc_levels: [class]\n", "tc_levels are TC levels"),
-            ('          tc_classes: ["1", "2", "3", "4", "5"]\n', '          tc_classes: ["1", "7"]\n', "tc_classes are membrane classes"),
+            ("          qualifier: {status: called, tcdb_transport_vote: true}\n", '          qualifier: {status: called, tcdb_transport_vote: true}\n          tc_classes: ["1", "7"]\n', "tc_classes are membrane classes"),
             ("            PF07690: Major Facilitator Superfamily (MFS_1)\n", "            XX07690: Major Facilitator Superfamily (MFS_1)\n", "accessions are Pfam accessions"),
             ("        min_votes: 1\n", "        min_votes: 4\n", "min_votes is a count of the votes"),
             ("        subfamily_of: tcdb\n", "        subfamily_of: nobody\n", "subfamily_of is a vote id"),
@@ -2282,6 +2305,18 @@ class TestTransportRoleVotes:
             '        if False:\n            withheld_votes.append(vote)',
             lambda module: gene_of(run([ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
             "unknown_conserved",
+        ),
+        "every called ConTP row votes whatever its prototype": (
+            "return replace(row, qualifiers=res.tc_calls.prototype_qualifiers_for(row.feature_id, row.qualifiers))",
+            "return replace(row, qualifiers={**row.qualifiers, tcdb_tr.VOTE_QUALIFIER: True})",
+            lambda module: gene_of(run([TestTransportRoleVotes.transport_reference(None), contp(0.2, "4.C.1.1"), *tm(n=12)], module=module)).role,
+            "unknown_conserved",
+        ),
+        "no ConTP row is judged": (
+            "return replace(row, qualifiers=res.tc_calls.prototype_qualifiers_for(row.feature_id, row.qualifiers))",
+            "return row",
+            lambda module: gene_of(run([TestTransportRoleVotes.transport_reference(None), contp(0.3, "2.A.1.2"), *tm(n=12)], module=module)).role,
+            "transport",
         ),
         "no vote is required": (
             '    if len(cast) < min_votes:',

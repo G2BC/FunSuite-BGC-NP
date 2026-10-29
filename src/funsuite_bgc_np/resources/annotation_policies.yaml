@@ -17,7 +17,7 @@ version: "1.29.0"  # 1.29.0 (T539, the user's decision of 2026-10-29: options A 
 # class: a TCDB class 4 or 5, 1.C, 1.I or 3.D family, a listed family or entry and, while the data lists no putative class, TCDB class 9 stay evidence (the row, its level) and give no transport class or
 # vote (the summary says so); and the identity waiver of the tcdb annotator's coverage floors (a row, not a policy).
 # 1.28.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
-# ConTP call (transporter_contp: the nearest TC prototype within 0.55, TCDB class 1-5) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
+# ConTP call (transporter_contp: the nearest TC prototype within 0.55, of a solute-transport subclass not on T539's list) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
 # flagged, for a TC subfamily or for ConTP and TCDB together; a protein a TM source found soluble stays withheld; transporter_contp is in never_informs_level.
 # 1.27.0 (T437, board decisions 56 and 57, audit C03): every reference hit carries the taxon relation of its organism to the genome (R0 own record, R1 same strain, R2 same species, R3 same genus, R4 same family or order, R5 other, or not_assessed; the pinned NCBI taxonomy and the reviewed resources/refhits/taxon_synonyms.tsv; qualifier taxon_relation of the ref_hit row), so P17's REF family and P18's rung N3 read the real relation where they read not_assessed (the most conservative row) before; a hit to the same strain or species is flagged non_independent (it counts: decision 56) and reconciliation reads each gene a second time without such hits (GeneAnnotation.level_independent, BgcAnnotationSummary.level_counts_independent, metadata.reconciliation.donor_independence: "E1: 72 (29 with non-self donors)"); a FunSuite-named CDS cites such a hit as INSDC "similar to AA sequence (same species)"; no role, class or flag changes;
 # 1.26.0 (T438, board decision 56, Q2 D-A1 and D-A2): TRANSFER RELIABILITY IS SEPARATED FROM CATALYTIC INTEGRITY. P16's E1 no longer needs integrity competent or
@@ -333,18 +333,18 @@ policies:
           absent: no TCDB call covers the protein
           absent_detail: no TC family or subfamily of a solute-transport subclass (1.A, 1.B, 2.A, 3.A) that is not on the list of families and entries that hold enzymes or machinery
         # ConTP has no non-transporter output: its row exists only for a protein whose nearest TC prototype lies within the annotator's cut-off
-        # (`TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]`, 0.55, a FunSuite rule, provisional: T282 / T538), and a call counts only into TCDB
-        # classes 1 to 5 (channels, secondary carriers, primary active transporters, group translocators, electron carriers): class 8 (accessory
-        # factors) and class 9 (incompletely characterized systems) give no vote, as T485 treats TCDB's own class 9 rows.
+        # (`TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"]`, 0.55, a FunSuite rule, provisional: T282 / T538), and a call counts only through its
+        # nearest TC prototype, by the SAME data as a TCDB row (T539, the user's decision of 2026-10-29: tcdb_transport.TransportRules.prototype_verdict,
+        # resources/tcdb/transport_calls.yaml): a prototype of the solute-transport subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list. A
+        # prototype of 4.C, 1.I, 3.D, class 5, 8 or 9 casts no vote (T540 had counted classes 1 to 5 whole). Reconciliation writes tcdb_transport_vote on the row.
         - id: contp
           name: ConTP
           label: a ConTP call
           annotator: contp
           feature_type: transporter_contp
-          qualifier: {status: called}
-          tc_classes: ["1", "2", "3", "4", "5"]
+          qualifier: {status: called, tcdb_transport_vote: true}
           absent: no ConTP call covers the protein
-          absent_detail: its nearest TC prototype is beyond the cut-off or of a class that is no transport system
+          absent_detail: its nearest TC prototype is beyond the cut-off, or is not in a solute-transport subclass (1.A, 1.B, 2.A, 3.A) or is in a family on the list of families that hold enzymes or machinery
         # A Pfam transporter family (InterProScan's Pfam matches, the `domain` rows of `interproscan_ingest`): an independent method and knowledge base
         # (an HMM, not TCDB). `curation_status: proposed`: the principal investigator reviews the list. The accessions are the Pfam families the class map's
         # transport classes name (mfs_transporter, abc_transporter, secondary_transporter, p_type_atpase: a test keeps the list inside theirs) plus PF12698,

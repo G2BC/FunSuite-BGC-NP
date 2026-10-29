@@ -38,6 +38,10 @@ lists a family such as 2.A.127, the "Enterobacterial Cardiolipin Transporter" fa
 protein happens to call). The record keeps the rule's cross-validation (the list derived without a fold and applied to it) and the effect
 of other thresholds.
 
+**ConTP** (the user's decision of 2026-10-29, after T540): a ConTP call votes through the same data, by its nearest TC prototype
+(:meth:`TransportRules.prototype_verdict`): only a prototype of the solute subclasses that is not on the list, so a prototype of 4.C, 1.I or 3.D casts no vote
+and one data source serves both votes.
+
 **The waiver** (B, ``TOOL_DEFAULTS["bgc_annotate"]["tcdb_family_coverage_waiver_min_identity"]``) is the annotator's
 (:func:`.tcdb.levels_reached`): a best hit at an identity of at least X gets its TC family whatever its coverages. X is chosen by
 :func:`choose_waiver`: *do not miss a transporter* first, then precision.
@@ -62,7 +66,9 @@ RECORD_FILE = ("tcdb", "transport_call_calibration.json")
 RULES_FORMAT = "1"
 RECORD_FORMAT = "1"
 
-#: The qualifiers reconciliation writes on its view of a ``transporter_tc`` row (the evidence row is unchanged).
+#: The feature type of ConTP's rows (T540); a ``called`` row is judged by its nearest TC prototype (:meth:`TransportRules.prototype_verdict`).
+CONTP_FEATURE_TYPE = "transporter_contp"
+#: The qualifiers reconciliation writes on its view of a ``transporter_tc`` row, and of a called ``transporter_contp`` row (the evidence row is unchanged).
 #: The qualifier of the row's own, written by the ``tcdb`` annotator when the identity waiver of the coverage floors gave it its TC family.
 WAIVED_QUALIFIER = "family_floors_waived"
 VOTE_QUALIFIER = "tcdb_transport_vote"
@@ -261,6 +267,23 @@ class TransportRules:
         if subclass is None and family:
             subclass = ".".join(str(family).split(".")[:2])
         return self.verdict_of(tc_class, subclass, family, ref_id, qualifiers.get("tc_subclass_name"))
+
+    def prototype_verdict(self, feature_id: str) -> TransportVerdict:
+        """The verdict for a TC *prototype* ConTP names (``feature_id`` its TC number, ``2.A.1.2``): the same data as a TCDB row, by the prototype's class,
+        subclass and family; a prototype is an entry of the list only when its id is one (``<TC number>|<accession>``), which a ConTP prototype never is."""
+        number = str(feature_id).split("|")[0]
+        parts = number.split(".")
+        family = ".".join(parts[:3]) if len(parts) >= 3 else None
+        subclass = ".".join(parts[:2]) if len(parts) >= 2 else None
+        return self.verdict_of(parts[0], subclass, family, str(feature_id) if "|" in str(feature_id) else None)
+
+    def prototype_qualifiers_for(self, feature_id: str, qualifiers: Mapping[str, Any]) -> dict[str, Any]:
+        """``qualifiers`` of a ConTP row and the vote, its basis and reason (as :meth:`qualifiers_for` adds to a TCDB row)."""
+        verdict = self.prototype_verdict(feature_id)
+        extra: dict[str, Any] = {VOTE_QUALIFIER: verdict.vote, BASIS_QUALIFIER: verdict.basis}
+        if verdict.reason:
+            extra[REASON_QUALIFIER] = verdict.reason
+        return {**qualifiers, **extra}
 
     def qualifiers_for(self, qualifiers: Mapping[str, Any]) -> dict[str, Any]:
         """``qualifiers`` and what reconciliation adds to its view of a ``transporter_tc`` row: the vote, its basis and, without a vote, the reason."""
