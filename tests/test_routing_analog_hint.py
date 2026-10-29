@@ -302,6 +302,32 @@ class TestAnalogHit:
         two = analog_hits(old_style, FunbgcsSimilarBgc(accession="FPROT00007", description="other", similarity=1.0))
         assert [h.accession for h in two] == ["FPROT00007", "FBGC00372"]
 
+    def test_a_mibig_hit_that_may_not_name_the_bgc_is_never_an_analog_hit(self) -> None:
+        """T479 (decisions 56, 58): the consolidation judges the BGC's top hit; an ineligible one (a reference of two genes,
+        no core gene hit, ...) is evidence in BGC Mining's report and BGC Annotate, and no analog hit here."""
+        case = real_case(GCF, "052")
+        eligible = {**case["mibig_top_hit"], "label_eligible": True, "label_reason": "eligible"}
+        (kept,) = analog_hits(eligible, None)
+        assert (kept.accession, kept.label_eligible, kept.label_reason) == (case["mibig_top_hit"]["accession"], True, "eligible")
+        (borderline,) = analog_hits({**eligible, "label_eligible": "borderline", "label_reason": "eligible_at_the_one_to_one_floor"}, None)
+        assert borderline.label_eligible == "borderline" and borderline.label_reason == "eligible_at_the_one_to_one_floor"
+        refused = {**case["mibig_top_hit"], "label_eligible": False, "label_reason": "weak_small_reference"}
+        assert analog_hits(refused, None) == []
+        # FunBGCeX's Similar BGC is another source and is not judged by this rule
+        funbgcs = FunbgcsSimilarBgc(accession="FBGC00058", description="gliotoxin", similarity=0.8)
+        (only,) = analog_hits(refused, funbgcs)
+        assert only.source == "funbgcex_similar_bgc" and only.label_eligible is None
+
+    def test_a_hit_that_records_no_eligibility_is_read_as_it_always_was(self) -> None:
+        """A report written before T479 (or a hit the rule could not assess): nothing is inferred, the hit stays an analog hit."""
+        case = real_case(GCF, "052")
+        for label in (None, "absent"):
+            hit = {k: v for k, v in case["mibig_top_hit"].items() if k != "label_eligible"}
+            if label is None:
+                hit["label_eligible"] = None
+            (kept,) = analog_hits(hit, None)
+            assert kept.label_eligible is None and kept.label_reason is None and kept.accession == hit["accession"]
+
     def test_a_bgc_with_neither_has_no_analog_hit(self) -> None:
         case = real_case(DEMO, "002")
         assert case["mibig_top_hit"] is None and case["funbgcs_similar_bgc"] is None
@@ -315,6 +341,7 @@ class TestAnalogHit:
     def test_no_analog_hit_ever_holds_a_structure(self) -> None:
         assert set(AnalogHit.model_fields) == {
             "source", "accession", "name", "cluster_type", "similarity", "similarity_basis", "scope", "structure", "method",
+            "label_eligible", "label_reason",  # T479: the consolidation's verdict on a MIBiG hit, copied
         }
         with pytest.raises(ValidationError):
             AnalogHit(source="mibig_knownclusterblast", accession="BGC0000001.1", structure="CC(=O)O")  # type: ignore[arg-type]

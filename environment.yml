@@ -20,6 +20,10 @@
 # The antiSMASH databases live outside every environment (third_party/antismash/databases, or
 # FUNSUITE_ANTISMASH_DIR).
 #
+# scipy (T479): the one-to-one similarity of a MIBiG hit is a maximum bipartite matching
+# (`scipy.sparse.csgraph.maximum_bipartite_matching`, `consolidation/mibig_label.py`), made in BGC Mining's consolidation and
+# BGC Annotate, which run in this env; scikit-learn already brings it, declared so that it stays.
+#
 # Pins: python >=3.11 and biopython 1.81 as in the antiSMASH and BiG-SCAPE environments, whose
 # GenBank output this environment reads (conda-forge builds biopython 1.81 for python 3.12, so
 # the solver picks 3.12); pyhmmer >=0.12 (HMMER 3.4), because `funsuite setup` presses the
@@ -41,6 +45,7 @@ dependencies:
   - numpy>=1.26
   - pandas>=2.0
   - scikit-learn>=1.4
+  - scipy>=1.11
   - snakemake-minimal>=8.0
   - pyyaml>=6.0
   - rdkit>=2024.3

@@ -332,7 +332,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `corefinder_gene_role` | T269 | ml_prediction | CoreFinder gene role (§13) |
 | `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
-| `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit as consolidation recorded it (`mibig_top_hit`: antiSMASH's KnownClusterBlast, or consolidation's MIBiG search); names only |
+| `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -965,7 +965,7 @@ predictions) and has one reader per module for the rest.
    | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
    | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
-   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
+   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit` and, for the BGC the row is written on, its coverage metrics, one-to-one similarity and label eligibility, T479, §13.9), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
    | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
    | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
 
@@ -1416,7 +1416,7 @@ outputs consolidation recorded.
    | `starship_captain` | E3 | `starfish_captains` | one for a candidate captain that is a gene of a consolidated BGC: an `existing` captain (starfish renamed metaeuk's model to the input gene it overlaps) whose `gene_id` is that gene's locus tag on the BGC's scaffold. `feature_id` `captain:<family>` (`captain:no_family_hit` without a family hit), the family's full-sequence bit score and E-value from `YRsuperfams.p1-512.hmm` (`db_version` `starfish-<version>`, pinned); qualifiers: the captain gene, its coordinates and strand as starfish gave them, `gene_origin`, `scope`, `boundary_method` (`not_computed`) and the policy (P5). Decision 36: nothing about an element, its cargo, its naves or a position inside one; the `sketch` neighbourhood is not copied |
    | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
-   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` | one per BGC with a hit: `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first. Names only, never a structure (D4) |
+   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
 
 2. **The core calls, measured** (spec §4.1 `miner_core_call`). The report records a gene as a core gene of a tool
@@ -1497,6 +1497,36 @@ outputs consolidation recorded.
    role comes from its characterized reference, is unchanged. The evidence tables are byte-identical, the reconciliation
    version moves with the policies' sha256, and the gene exports follow the summaries; a re-run wrote the same summaries
    and exports.
+
+9. **MIBiG hits: eligibility, one-to-one similarity and the choice of the analogue** (T479, board decisions 56 and 58, comparison rows C14-C16).
+   KnownClusterBlast's similarity (antiSMASH 8.0.4 `core.py:518-540`, and FunSuite's port) is
+   `int(100 * |reference genes hit by ANY query| / |reference genes|)`: a gene hit twice counts once, but two reference genes hit by one query
+   gene count twice, and a reference of one or two genes reads "100 %" from a single hit (MIBiG 4.0's KnownClusterBlast set holds 65 references of one
+   gene and 53 of two). antiSMASH's number and score stay as they are; `consolidation/mibig_label.py` adds, beside them and from the hit's
+   own recorded pairs (`synteny_genes`) and the reference's gene count (`ref_genes_total`, new in the hit record: `len(tags)`):
+   the coverage metrics (`funsuite-heuristic:kcb-coverage`: `ref_genes_total`, `ref_genes_hit`, `query_genes_hit` / `query_genes_in_bgc`, `core_gene_hit`),
+   the **one-to-one similarity** (`funsuite-heuristic:mibig-one-to-one`: a maximum bipartite matching, `scipy.sparse.csgraph.maximum_bipartite_matching`,
+   Hopcroft and Karp 1973, doi:10.1137/0202019; `similarity_one_to_one`, `overcount`) and the **eligibility**
+   (`funsuite-heuristic:mibig-label-eligibility`): `label_eligible` is `true` when the reference has at least `mibig_label_min_ref_genes` (3) genes, a core
+   gene of the BGC is among the paired genes (`mibig_label_require_core_match`), the paired genes are at least `mibig_label_min_query_coverage` (0.20) of the
+   BGC's genes and the one-to-one similarity is at least `mibig_label_min_similarity_one_to_one` (0.50); `"borderline"` when it is exactly 0.50; `false`
+   otherwise, with `label_reason` (`weak_small_reference` for the first three checks, decision 56; `below_one_to_one_floor`, decision 58) and the checks failed. For
+   a RiPP reference whose core gene no query matched (a fungal RiPP's precursor is a short peptide) the core check is waived and the hit carries
+   `ripp_core_rule_exempt`. The four numbers are `TOOL_DEFAULTS["bgc_annotate"]` `mibig_label_*`, provisional, recorded in
+   `metadata.mibig_label_rule`. The rule runs in **BGC Mining's consolidation** (`merger.judge_mibig_hits`), because Chemical Structure reads it from the
+   consolidated report and never from BGC Annotate: each tool prediction's rank-1 hit is judged against the BGC's own genes, the BGC's `mibig_top_hit`
+   is the hit that may name it with the highest KnownClusterBlast score (else the best one, as evidence, `label_eligible` `false`), and Chemical
+   Structure's `analog_hit` lists no hit that may not (`structure_routing.analog_hits`; `chemical_structure_routing.md` §3.5). This annotator **reads** the
+   verdicts into the rows above; the summary's `sources.mibig.known_cluster` groups the BGCs by `known_cluster` (decision 56): `curated_match` (the top hit
+   may name the BGC), `weak_similarity` (it may not) and `no_reference_match` (no hit, and the consolidated report records that the MIBiG search ran;
+   "No qualifying match in MIBiG <release> or FunBGCs. Absence of a match is not evidence of novelty ..."), apart from `not_assessed` (the search was
+   skipped, or the report records none), `funbgcs_entry_only` (FunBGCeX names a FunBGCs entry, which this rule does not judge) and `not_recorded` (a report
+   written before T479). `antismash_harvest` (§11) applies the same functions to every ranked KnownClusterBlast reference of a region for each BGC that holds
+   it, with antiSMASH's `biosynthetic` CDS as the core genes. Measured on *A. fumigatus* Af293 (T479, 2026-10-28; fixtures in
+   `tests/fixtures/mibig_label/`): of the 27 BGC top hits of the unsplit consolidation 14 pass the *R. edulis* rule (3 genes, 50 % one-to-one, a core gene)
+   and a 15th (asperipin 2a, a RiPP, 2 of 4 genes) is borderline; with decision 56's query-coverage floor of 0.20 on the whole BGC it is 10 and the
+   borderline one, because four clear hits (nidulanin A, fumiquinazoline A, hancockinone A, sartorypyrone A) cover 8 to 19 % of the 27 to 38 genes of their
+   BGC (card T503); 0 of the 123 ranked entries of the genome count a gene twice. With the T443 part (c) split the 61 BGCs hold 29 hits (12 may name their BGC).
 
 ## 14. The localization annotator (`localization`, T275)
 
