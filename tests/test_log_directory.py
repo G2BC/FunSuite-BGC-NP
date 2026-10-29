@@ -49,6 +49,7 @@ def _under(*parts: str) -> Callable[[Path], Path]:
 #: ``logs/`` is expected when only the command's own default applies; ``None``: ``logs/`` of the
 #: current directory). A command missing here fails ``test_every_command_has_a_row``.
 ROWS: dict[str, Row] = {
+    "gene-prediction": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "bgc-mining": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "antismash": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "fbgm": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),

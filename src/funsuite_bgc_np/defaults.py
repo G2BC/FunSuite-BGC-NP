@@ -506,6 +506,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "max_target_seqs": 10,
         "max_hsps": 1,
     },
+    # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
+    # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
+    # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
+    # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
+    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it. A constant of
+    # the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and the Snakemake config key
+    # (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default strategy's
+    # name is `gene_prediction.DEFAULT_STRATEGY`.
+    "gene_prediction": {"policy_version": "1.0.0", "max_sequence_bp": 1192580},
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
@@ -528,6 +537,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "contp",
         "merops",
         "tcdb",
+        "gene_prediction",
     }
 )
 

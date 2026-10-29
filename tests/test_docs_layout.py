@@ -31,6 +31,7 @@ MOVED = {
 }
 #: Each step guide and the step it documents.
 GUIDES = {
+    "gene_prediction.md": "gene_prediction",
     "bgc_mining.md": "bgc_mining",
     "bgc_annotate.md": "bgc_annotate",
     "chemical_structure.md": "chemical_structure",

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.defaults import available_cpus
-from funsuite_bgc_np.pipeline_steps import STEPS, pipeline_step
+from funsuite_bgc_np.pipeline_steps import ANALYSIS_STEPS, pipeline_step
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
@@ -709,12 +709,13 @@ class TestServerEndpoints:
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
         assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk"}
-        # Five stages, one per pipeline step, from the one step map (T253, `pipeline_steps.STEPS`): the kebab id, the
-        # number as the order and the badge, the title, what each waits for, and what it runs without a card.
+        # Five stages, one per analysis step, from the one step map (T253, `pipeline_steps.ANALYSIS_STEPS`): the kebab id, the
+        # number as the order and the badge, the title, what each waits for, and what it runs without a card. Opt-in Step 0
+        # (Gene Prediction, T546) has no stage until the web gets its box (T553).
         assert data["pipeline_layout"] == 5 and "steps" not in data
         assert [(s["id"], s["order"], s["badge"], s["title"], s["after"]) for s in data["stages"]] == [
             (step.kebab, step.number, f"Step {step.number}", step.title, [pipeline_step(a).kebab for a in step.after])
-            for step in STEPS
+            for step in ANALYSIS_STEPS
         ]
         # BGC Annotate and Chemical Structure wait for BGC Mining only: they run side by side (§5).
         after = {s["id"]: s["after"] for s in data["stages"]}
