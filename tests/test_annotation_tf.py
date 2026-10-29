@@ -349,10 +349,11 @@ class TestTheList:
             "ref_hit_e1_min_identity": 0.50,  # T270
             "ref_hit_e1_min_coverage": 0.80,
             "ref_hit_e3_min_identity": 0.30,
-            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype", "localisation", "other"],  # T468 (decision 61)
+            "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "pathway_membership", "phenotype"],  # T468 (decision 61), T526: no localisation, no other
             "ref_hit_activity_claim_categories": ["activity"],
             "ref_hit_activity_methods": {"MIBiG": ["Activity assay", "Heterologous expression"]},
-            "ec_ref_require_shown_activity": True,
+            "ref_hit_ec_own_evidence_transfers": False,  # T526
+            "ec_ref_require_shown_activity": False,  # T526 (decision 61)
             "tcdb_family_min_identity": 0.25,  # T274
             "tcdb_family_min_q_coverage": 0.60,
             "tcdb_family_min_t_coverage": 0.40,  # T485

@@ -140,7 +140,7 @@ export const LEVEL_NAMES: Readonly<Record<EvidenceLevel, string>> = {
 
 /** A level's definition: `levels.<level>.definition` of `annotation_vocab.yaml`. */
 export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
-  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype, pathway or localisation experiment gives the level and no reaction class, EC number or name).',
+  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).',
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
   E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).",
