@@ -579,7 +579,9 @@ ingested at all since T370).
   (`annotation_policies.yaml` P4 `class_role_kept: true`; `false` is T346's rule).
   *Only a supported KO moves a role (card T493, board decisions 58 and 59, comparison row A09; policies 1.12.0).* eggNOG-mapper
   transfers its KEGG orthologs with no score of their own: of the 101 listed-KO rows on the flagged genes of the Af293 tree
-  40 had eggNOG confidence `low` and 5 of the 29 `housekeeping_likely` genes of its tree rested on one. P4 now asks of every
+  40 had eggNOG confidence `low` and 5 of the 29 `housekeeping_likely` genes of its tree rested on one (the seed identity beside this
+  count, T487: P4's pool, the 105 Af293 genes with a KEGG ortholog of its list, has a median seed identity of 1.0 and 91 of them, 86.7 %,
+  are at 0.99 or above, because most of Af293's proteins are eggNOG seeds themselves; the count is a best case, §18 item 6 and 9). P4 now asks of every
   listed KO what the specificity flags of §18 ask of every pathway-specific one: that a KofamScan row of the same KO on the same
   protein supports it (S1, §27.9: an assigned `kegg_ko` row, or a `kegg_ko_candidate` whose score is at least
   `ko_support_min_score_ratio`, 0.5, of the KO's threshold). `P4.require_ko_support: true`. A KO that is not supported (a KO
@@ -1029,7 +1031,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM, icsbgc and FunBGCeX name | T269, T327 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3; FunBGCeX's core calls: its own fungal core-enzyme profiles and domain rules, E3, a `RiPP PP` precursor (a signal-peptide model and a repeat search) E4 (§13) | as `docs/third_party_licenses.md` records |
-| DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
+| DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`; the pre-flight of `refhits`, `merops`, `tcdb` and `tf_known_regulators` requires the runtime's version to equal the one that built their databases, T487, §17 item 2; the exact env pin `diamond==2.2.8` is owed to T450. eggNOG-mapper's own DIAMOND is 2.1.24, the one exception to the newest-release rule: §18 item 2) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
@@ -2061,7 +2063,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
    with the DIAMOND of `funsuite-mibig-blast` (`FUNSUITE_MIBIG_BLAST_ENV`) in `third_party/tf_known_regulators`
    (`FUNSUITE_TF_KNOWN_REGULATORS_DIR`), whose manifest names the list's sha256. The pre-flight (`tf_known_regulators`,
-   `required_tools` of the annotator) verifies DIAMOND and that installation (the manifest, the files it records, the
+   `required_tools` of the annotator) verifies DIAMOND, that its version is the one the manifest records (T487, §17 item 2) and that installation (the manifest, the files it records, the
    pinned sequence keys); nothing is downloaded or built at run time. The search is `diamond blastp --very-sensitive
    --evalue 0.001 --max-target-seqs 0` (DIAMOND's wiki: the very-sensitive mode covers identities under 40 %, and
    `-k 0` reports every target, measured: 69 targets a query against a database holding each regulator three times),
@@ -2446,8 +2448,17 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    (`SetupStep.requires`): the fungal MIBiG scope is resolved with the pinned NCBI Taxonomy, installed first. The pre-flight (`refhits`, the
    annotator's `required_tools`; `required_tools_for_step("bgc_annotate")` lists `refhits` alone, never `taxdump`) verifies DIAMOND and that the
    manifest names this builder, these pins, the package's leakage list, the sha256 of the committed MIBiG content manifest and the sha256 of
-   the taxonomy archive the fungal entries were chosen with, and that every file has the recorded size; nothing runs and the taxonomy index
-   is not read.
+   the taxonomy archive the fungal entries were chosen with, and that every file has the recorded size; nothing is built and the taxonomy index
+   is not read. **The DIAMOND that searches is the DIAMOND that built the databases** (T487, annotation pack of 2026-10-28, comparison row A17):
+   the pre-flight runs `diamond version` in `funsuite-mibig-blast` and compares it with the manifest's `diamond_version`, and any difference (or a
+   manifest that records none) fails it, naming both versions and `funsuite setup --tools refhits`, which finds the installation not ready and
+   builds the databases again with the DIAMOND now installed (`diamond_build_problem` of `mibig_blast.py`; `check_refhits_health` reports
+   `diamond_version` and `diamond_version_at_build`). The runner's cache key already held the runtime version; until T487 two installs could
+   still search the same references with different releases. The same check guards the other DIAMOND databases of the same env, which record the
+   same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file still says `diamond>=2.1.21` (`workflow/envs/mibig_blast.yaml`;
+   the host here has 2.2.8): the exact pin `diamond==2.2.8` is **owed to T450** with the other env-file changes, because a comment-only edit of that file
+   renames Snakemake's env on every host; once it is made, a host whose env was built with another DIAMOND fails this check until `funsuite setup`
+   rebuilds its four databases (about 112 MB downloaded for `refhits`).
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
@@ -2750,7 +2761,20 @@ its `kegg_ko` rows.
    checksum-verified" and goes on). Measured below: the download succeeded.
 2. **The environment** (`workflow/envs/eggnog.yaml`, conda env `funsuite-eggnog`, `FUNSUITE_EGGNOG_ENV`, a helper env
    without the funsuite package): Python 3.12.15 and DIAMOND 2.1.24, the interpreter and the DIAMOND of upstream's own
-   Apptainer image for the tag (`apptainer/eggnog-mapper.def`), plus biopython, psutil and xlsxwriter (`setup.cfg`'s
+   Apptainer image for the tag (`apptainer/eggnog-mapper.def`). **DIAMOND 2.1.24 is a justified exception to the newest-release rule**
+   (decisions 33 and 37; T487, annotation pack of 2026-10-28, comparison row A16): the newest DIAMOND is 2.2.8 (2026-09-20, read on
+   2026-10-29 from the GitHub API); the other annotators run `funsuite-mibig-blast`'s DIAMOND (2.2.8 on this host, §17) or, for `run_dbcan`, the
+   newest release with an osx-64 build (2.2.6, §19). The reason is upstream's own pin, read on 2026-10-29 from the tag's sources
+   (`https://github.com/eggnogdb/eggnog-mapper/blob/v3.0.0-beta6/apptainer/eggnog-mapper.def`, git blob `9181ad0`, the raw file's sha256
+   `dc8da6e8d55d...`): the `%arguments` block (line 8) sets `DIAMOND_VERSION=2.1.24` and the image downloads DIAMOND's release `v2.1.24` from
+   DIAMOND's own repository. The tag's README and `setup.cfg` state no DIAMOND version and its `eggnogmapper/common.py`
+   (`get_diamond_version`) only prints the one it finds, so the image is the only statement of the release upstream built the tag with. What is
+   **not** known is whether a later DIAMOND would change eggNOG-mapper's output: the 40-minute search of the 23 GB eggNOG database was not
+   repeated with one (for `run_dbcan`, DIAMOND 2.2.8 wrote the same bytes as the pinned 2.2.6 on 177 proteins, §19), so the exception rests on
+   upstream's pin and on nothing measured. The pre-flight keeps the pin exact (it fails on any other DIAMOND in the env) and every summary of
+   the annotator carries the exception (`eggnog_mapper.diamond_pin`: `exception_to`, `diamond_version`, `newest_diamond_when_recorded`,
+   `reason`, `source`, `source_detail`, `source_sha256`, `read_on`, `not_measured`; `eggnog.DIAMOND_PIN_EXCEPTION`). Revisiting it is a card: pin
+   a later DIAMOND, repeat the search on Af293 and compare the four output files. The env also holds biopython, psutil and xlsxwriter (`setup.cfg`'s
    `install_requires`), setuptools and wheel; `eggnog.post-deploy.sh` installs the tag's source archive
    (`archive/refs/tags/v3.0.0-beta6.tar.gz`, sha256 `dd01913f...`) with `pip install --no-deps --no-build-isolation
    --require-hashes`, then `pip check`. Cython is left out on purpose: upstream's `setup.py` then builds no extension and
@@ -2868,7 +2892,19 @@ its `kegg_ko` rows.
 6. **Coverage.** `metadata.annotator_summaries.eggnog_mapper`: the genes in scope, with a seed ortholog, with a row and
    dropped (per reason); per feature type the gene rows and the genes; genes per taxid of the primary group; genes per
    CAZy family (`cazy_families`, T395); genes per COG letter; the level hint; the columns not turned into rows; and `eggnog_mapper` (version, commit, data and database
-   release, DIAMOND's version, the options, proteins searched now and from the cache, wall time). One tool run,
+   release, DIAMOND's version and, since T487, `diamond_pin` (the exception of item 2), the options, proteins searched now and from the cache,
+   wall time). **Since T487 (comparison rows A21 and A16) the summary says the seed ortholog's identity beside every KEGG-ortholog and P4
+   statistic** (`seed_identity`, method `funsuite-heuristic:seed-identity-distribution`, bands `TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"]`
+   0.30, 0.50, 0.70, 0.90 and 0.99, the last the self-hit identity of A21): the Af293 statistics are best cases, most of its proteins being eggNOG seeds
+   themselves, and a count of KEGG orthologs reads very differently at identity 1.0 and at 0.4. Five distributions, each with `n`, `no_identity` (a row
+   with no recorded identity, counted apart and never as 0), `min`, `q1`, `median`, `q3`, `max`, `mean`, the genes or rows `bands` and the share at
+   or above the self-hit identity: `genes_with_row` (the baseline), `genes_with_kegg_ko` (beside `genes_with.kegg_ko`), `kegg_ko_rows` (beside
+   `rows_by_feature_type.kegg_ko`, one value per gene row), `genes_with_p4_kegg_ko` and `p4_kegg_ko_rows` (the same for the KEGG orthologs of
+   P4's primary-metabolism list, `primary_metabolism_kos.yaml`, `p4_kos_listed` of them: the pool P4 flags from; whether P4 then flags a gene or
+   moves its role also needs a KofamScan row and a BGC edge, so these are P4's candidates and not the genes it flagged, whose counts are
+   `metadata.reconciliation.ko_evidence`). The identity is read from the rows (every row of a protein carries its seed's), so the numbers need no
+   raw file and are made on every run, from the cache too: the cache key and the reading key do not change, and a cached tree runs and re-reads
+   nothing because of it. One tool run,
    `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
    database, its pinned release and sha256).
 7. **Cache and wiring.** The cache key holds the version, the options, DIAMOND's version, the data release, every data
@@ -2939,6 +2975,18 @@ its `kegg_ko` rows.
    also has `orthology_og` rows at E3, so none had the `S` as its only informing row. The 630 summaries count one informative
    row fewer ("7 support item(s) in 8 informative row(s)" for "8 in 9") and the 185 genes whose `evidence_ids` cited the `S`
    row cite the orthology rows instead.
+   *Card T487* (2026-10-29; the same Af293 tree as T484's, 1,066 genes, 1,065 proteins in one cached chunk; main's code and the branch's
+   both run on a clone with `eggnog_mapper`'s search forbidden: the chunk was re-read from its kept `.emapper.*` files by both, 44.5 s
+   and 42.4 s, 1.9 GB at most, and DIAMOND did not run): **the seed identity of the Af293 statistics is that of a best case.** Of the 1,026 genes
+   with an eggNOG row, the median seed identity is 1.0 (first quartile 1.0, minimum 0.406, mean 0.987) and 886 (86.4 %) are at 0.99 or
+   above, the bands of item 6 being `<0.3` 0, `0.3-0.5` 2, `0.5-0.7` 10, `0.7-0.9` 25, `0.9-0.99` 103, `>=0.99` 886. The 535 genes with a KEGG
+   ortholog: median 1.0, minimum 0.476, 459 (85.8 %) at 0.99 or above (the bands 0, 1, 8, 8, 59, 459), and the 801 KO rows 678 (84.6 %). P4's
+   pool, the genes with a KEGG ortholog of its list: 105 genes, median 1.0, minimum 0.659, 91 (86.7 %) at 0.99 or above (the bands 0, 0, 4,
+   1, 9, 91), 111 rows of which 97 (87.4 %); the comparison's "median seed identity of P4 KO rows is 1.0" is reproduced, and it is the
+   proteins' own entries (or near-identical copies), not a transfer from a relative, that make most of these KEGG orthologs. Nothing else moves: the genes (roles, levels,
+   classes, flags, conflicts, summaries), the BGC summaries, every evidence table, export and table are identical byte for byte, and the
+   two reports differ in `metadata.annotator_summaries.eggnog_mapper` (the new `seed_identity` and `diamond_pin`) and the wall times of the tool
+   runs only. A genome whose proteins are not in eggNOG's database is the check the comparison asks for (the held-out genomes of T441).
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
@@ -3166,8 +3214,9 @@ catalytic-integrity annotator's (T277, §16).
    `manifest.json` (the builder version, DIAMOND's version, the pins, parse counts, the units per catalytic type, the
    `non_peptidase_homologue_units` with the rule and their count per kind of family, the
    sha256 of the FASTA and the metadata, every file's size); everything lands only once all of it is built, and the
-   downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND and that the manifest
-   names this builder, this release and these pins and that every file has the recorded size; nothing runs. `current_release`
+   downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND, that its version is the one the
+   manifest records (T487, §17 item 2) and that the manifest names this builder, this release and these pins and that every file has the
+   recorded size; nothing is built. `current_release`
    is a moving directory: when MEROPS publishes another release the pins stop matching, setup fails saying so, and the
    upgrade is a card.
 3. **The search** (`TOOL_DEFAULTS["merops"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --sensitive --evalue
@@ -3337,9 +3386,9 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    `tcdb_benchmark.faa` / `.dmnd` and `benchmark_excluded.tsv` (item 6), then `manifest.json` (the builder version,
    DIAMOND's version, the pins with what was downloaded, parse counts, the proteins per class, the sha256 of the FASTA and
    the metadata, every file's size); everything lands only once all of it is built, and the downloads are deleted. The
-   pre-flight (`tcdb`, the annotator's `required_tools`) verifies DIAMOND and that the manifest names this builder, this
-   snapshot and these pins, that every file has the recorded size and that the benchmark copy was built from the package's
-   leakage list; nothing runs.
+   pre-flight (`tcdb`, the annotator's `required_tools`) verifies DIAMOND, that its version is the one the manifest records (T487,
+   §17 item 2) and that the manifest names this builder, this snapshot and these pins, that every file has the recorded size and that
+   the benchmark copy was built from the package's leakage list; nothing is built.
 3. **The search** (`TOOL_DEFAULTS["tcdb"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --more-sensitive
    --evalue 1e-5 --max-target-seqs 10 --max-hsps 1 --outfmt 6 qseqid sseqid pident length qlen slen qstart qend sstart send
    evalue bitscore qcovhsp scovhsp --threads <CPUs>` on chunks of 500 proteins named by sequence key, each chunk with every

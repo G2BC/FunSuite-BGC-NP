@@ -565,6 +565,20 @@ class TestSetup:
         health = tdb.check_tcdb_health()
         assert health["binaries"]["diamond"] is False and "funsuite-mibig-blast" in " ".join(health["errors"])
 
+    def test_a_runtime_diamond_other_than_the_one_that_built_the_database_is_refused(self, tmp_path, monkeypatch, fake_diamond):
+        """T487 (row A17): the manifest's ``diamond_version`` must be the version the runtime prints."""
+        root = tmp_path / "tcdb"
+        monkeypatch.setenv("FUNSUITE_TCDB_DIR", str(root))
+        manifest = tdb.build_database(root, fetch=fake_diamond, threads=2)
+        assert manifest["diamond_version"] == "2.2.8" and tdb.check_tcdb_health()["ready"]
+        monkeypatch.setattr(tdb, "diamond_version", lambda limit: "2.2.9")
+        health = tdb.check_tcdb_health()
+        error = next(e for e in health["errors"] if "DIAMOND" in e)
+        assert not health["ready"] and "built with DIAMOND 2.2.8" in error and "is 2.2.9" in error and "funsuite setup --tools tcdb" in error
+        monkeypatch.setattr(tdb, "diamond_version", lambda limit: "2.2.8")
+        (root / "manifest.json").write_text(json.dumps({k: v for k, v in manifest.items() if k != "diamond_version"}))
+        assert "record no DIAMOND version" in " ".join(tdb.check_tcdb_health()["errors"])
+
     def test_an_installation_of_other_pins_files_or_leakage_is_refused(self, tmp_path, monkeypatch, fake_diamond):
         root = tmp_path / "tcdb"
         monkeypatch.setenv("FUNSUITE_TCDB_DIR", str(root))

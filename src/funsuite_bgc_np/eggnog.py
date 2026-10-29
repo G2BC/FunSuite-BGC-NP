@@ -74,6 +74,32 @@ EMAPPER_SOURCE_URL = f"{EMAPPER_REPO_URL}/archive/refs/tags/{EMAPPER_TAG}.tar.gz
 EMAPPER_SOURCE_SHA256 = "dd01913f7790b2342b7a94b3695254d537986c7226fdb6a42a13e1b3589f5b38"
 #: DIAMOND of upstream's Apptainer image for this tag (``apptainer/eggnog-mapper.def``), pinned in the env file.
 DIAMOND_VERSION = "2.1.24"
+#: T487 (annotation pack of 2026-10-28, comparison row A16): the one DIAMOND that is not the newest release, recorded as a
+#: justified exception to the newest-release rule (decisions 33 and 37) in every summary of the annotator
+#: (``metadata.annotator_summaries.eggnog_mapper.eggnog_mapper.diamond_pin``) and in ``docs/bgc_annotate.md`` §18 item 2. The
+#: reason is upstream's own pin, read on 2026-10-29 from the tag's sources (the file's sha256 is the one of the raw file at that
+#: tag, git blob ``9181ad0``): the container image eggNOG-mapper's authors build for ``v3.0.0-beta6`` installs DIAMOND 2.1.24
+#: (``%arguments`` line 8 ``DIAMOND_VERSION=2.1.24``, downloaded from DIAMOND's own release ``v2.1.24``); the tag's README and
+#: ``setup.cfg`` state no DIAMOND version and its code (``eggnogmapper/common.py`` ``get_diamond_version``) only prints the one it finds.
+#: What is *not* known is whether a later DIAMOND would change eggNOG-mapper's output: the 40-minute search of the 23 GB eggNOG
+#: database was not repeated with one (for ``run_dbcan``, DIAMOND 2.2.8 wrote the same bytes as the pinned 2.2.6 on the 177
+#: BGC proteins of NC_007199.1, ``docs/bgc_annotate.md`` §19), so the exception rests on upstream's pin and nothing more.
+DIAMOND_PIN_EXCEPTION: dict[str, str] = {
+    "exception_to": "the newest release of every tool (board decisions 33 and 37)",
+    "diamond_version": DIAMOND_VERSION,
+    "newest_diamond_when_recorded": "2.2.8 (2026-09-20)",
+    "reason": (
+        f"the container image upstream builds for eggNOG-mapper {EMAPPER_VERSION} installs DIAMOND {DIAMOND_VERSION}; this "
+        "helper env uses the same release, the one upstream built and published the tag with"
+    ),
+    "source": f"{EMAPPER_REPO_URL}/blob/{EMAPPER_TAG}/apptainer/eggnog-mapper.def",
+    "source_detail": f"%arguments, line 8: DIAMOND_VERSION={DIAMOND_VERSION}",
+    "source_sha256": "dc8da6e8d55de087c3a1f0f94f3ea3ea04996a9faaa769099817ad1b5ae5a8e6",
+    "read_on": "2026-10-29",
+    "not_measured": (
+        "whether a later DIAMOND changes eggNOG-mapper's output: the search of the eggNOG database was not repeated with one"
+    ),
+}
 
 #: The eggNOG release the tag targets (``__DB_VERSION__``) and the data release it downloads (``MAJOR.MINOR``:
 #: every 3.0.x reuses it), on upstream's data server.
