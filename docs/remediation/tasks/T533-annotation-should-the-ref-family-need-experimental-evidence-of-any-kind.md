@@ -1,6 +1,6 @@
 # T533 · Annotation: should the REF family of the EC consensus need experimental evidence of some kind? (decision card for the user)
 
-**Status:** todo (decision: one switch to build once decided; no rebuild and no new search)
+**Status:** closed (the user's answer of 2026-10-29, board decision 63: "any best hit (all 19)" is the switch as T526 built it; nothing to build)
 
 **Feature:** BGC Annotate (Step 2), EC consensus (P17) · found by T526
 
