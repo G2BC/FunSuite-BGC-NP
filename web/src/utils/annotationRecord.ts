@@ -131,7 +131,7 @@ export const EVIDENCE_LEVELS: readonly EvidenceLevel[] = ['E1', 'E2', 'E3', 'E4'
 
 /** A level's name: `levels.<level>.name` of `annotation_vocab.yaml`. */
 export const LEVEL_NAMES: Readonly<Record<EvidenceLevel, string>> = {
-  E1: 'Characterized reference, integrity competent',
+  E1: 'Characterized reference, no catalytic site lost',
   E2: 'Specialized classifier or curated model, catalytic site verified',
   E3: 'Family from sequence models or orthology',
   E4: 'ML, structural or heuristic only',
@@ -140,7 +140,7 @@ export const LEVEL_NAMES: Readonly<Record<EvidenceLevel, string>> = {
 
 /** A level's definition: `levels.<level>.definition` of `annotation_vocab.yaml`. */
 export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
-  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).',
+  E1: 'A ref_hit to a protein with experimental evidence of its function at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, and no catalytic domain of the gene degraded (since T438 an integrity that is not assessed or not applicable does not block it). The only path to a reaction_class, which transfers only from a shown activity (a phenotype or pathway experiment gives the level and no reaction class, EC number or name; a localisation experiment alone gives no level).',
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
   E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).",
@@ -191,6 +191,8 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'possible_fused_gene_model',
   'tm_topology_not_assessed',
   'transport_role_withheld',
+  'e1_without_integrity_check',
+  'e1_truncated_integrity',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -208,6 +210,8 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   possible_fused_gene_model: '§6.1',
   tm_topology_not_assessed: 'P7',
   transport_role_withheld: 'P7',
+  e1_without_integrity_check: 'P16',
+  e1_truncated_integrity: 'P16',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */
@@ -999,6 +1003,23 @@ export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane 
 /** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
 export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
 
+/** `GeneAnnotation.level_independent` as the views show it: the level, whether it is lower than the gene's level, and the words. */
+export interface LevelIndependentView {
+  level: string;
+  lowered: boolean;
+  words: string;
+}
+
+export const LEVEL_INDEPENDENT_LOWERED = 'Without hits to references of the same strain or species:';
+export const LEVEL_INDEPENDENT_SAME = 'Same level without hits to references of the same strain or species';
+
+const levelIndependentView = (level: string, value: unknown): LevelIndependentView | null => {
+  const independent = text(value);
+  if (independent === null || !isLevel(independent)) return null;
+  const lowered = isLevel(level) && EVIDENCE_LEVELS.indexOf(independent) > EVIDENCE_LEVELS.indexOf(level);
+  return { level: independent, lowered, words: independent === level ? LEVEL_INDEPENDENT_SAME : `${LEVEL_INDEPENDENT_LOWERED} ${independent}` };
+};
+
 export interface GeneSummaryView {
   locusTag: string;
   proteinId: string | null;
@@ -1015,6 +1036,8 @@ export interface GeneSummaryView {
   reactionClass: string | null;
   /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
   functionWithheld: string | null;
+  /** The level without the hits to references of the same strain or species (T437, decision 56); null where it is not assessed or the report predates the field. */
+  levelIndependent: LevelIndependentView | null;
   /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
   /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
@@ -1168,6 +1191,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
+    levelIndependent: levelIndependentView(level, raw.level_independent),
     ec: strings(raw.ec),
     ecConsensus: text(raw.ec_rule_version) !== null,
     ecVotes: ecVoteViews(raw.ec_votes),

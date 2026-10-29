@@ -94,8 +94,8 @@ def go(term: str, gene: str = "G1", *, db_name: str = "InterPro") -> AnnotationE
     return ev("interproscan_ingest", "go_term", term, gene, db_name=db_name, db_version=release, qualifiers={"source": db_name})
 
 
-def integrity(pfam_accession: str, status: str, gene: str = "G1") -> AnnotationEvidence:
-    return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True)
+def integrity(pfam_accession: str, status: str, gene: str = "G1", **qualifiers: Any) -> AnnotationEvidence:
+    return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True, qualifiers=qualifiers or None)
 
 
 def merops_row(
@@ -143,12 +143,14 @@ def ref(
     category: list[str] | None = None,
     mite_reaction: list[dict[str, Any]] | None = None,
     withheld: str | None = None,
+    relation: str | None = None,
 ) -> AnnotationEvidence:
     """A ``ref_hit`` row as T270 writes it, with T468's level and function flags: hint E1 for an E1 candidate, E3 at identity >= 0.30,
     else E4. ``experimental`` is the level (any experimental evidence of the function), ``activity`` the function that transfers
     (a shown activity; default: the same as ``experimental``), ``ec_transferable`` the ECs that may transfer (default: all of ``ec``
     where an activity is shown, else none). ``withheld`` is the ``function_withheld`` reason the annotator writes on an E1 hit whose
-    reference shows no activity."""
+    reference shows no activity. ``relation`` (T437) is the taxon relation of the reference's organism to the genome (R0-R5 or ``not_assessed``) as
+    ``reference_homology`` writes it: the row then carries ``taxon_relation`` and ``non_independent`` (R0-R2); ``None``: a row written before T437."""
     hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
     activity = experimental if activity is None else activity
     if ec_transferable is None:
@@ -175,6 +177,7 @@ def ref(
             "mibig_category": category or [],
             "mite_reaction": mite_reaction or [],
             **({"function_withheld": withheld} if withheld else {}),
+            **({"taxon_relation": relation, "non_independent": relation in ("R0", "R1", "R2")} if relation else {}),
         },
     )
 
@@ -588,12 +591,84 @@ class TestLevels:
         row = Row(evidence_id="a" * 20, annotator="x", tool="t", feature_type="domain", feature_id="PF00067", feature_label=None, evidence_class="sequence_model_match", level_hint="E1")
         assert rc.row_level(row, rc.load_resources(), rc.thresholds())[0] == "E3"
 
-    def test_levels_are_only_e1_to_e5_and_e1_needs_integrity(self):
+    def test_levels_are_only_e1_to_e5_and_e1_needs_no_destroyed_catalytic_site(self):
+        # T438 (board decision 56): an integrity nothing assessed does not block E1; the gene says no residue check read it
         result = run([pfam("PF00891"), ref(ec=["2.1.1.-"])])
-        assert gene_of(result).level == "E3" and gene_of(result).integrity == "not_assessed"
-        assert "not E1: integrity not_assessed (P16)" in gene_of(result).summary
+        gene = gene_of(result)
+        assert gene.level == "E1" and gene.integrity == "not_assessed" and gene.reaction_class == "EC 2.1.1.-"
+        assert gene.integrity_checked is False and [flag.flag for flag in gene.flags] == ["e1_without_integrity_check"]
+        assert "Flags: e1_without_integrity_check" in gene.summary and "not E1" not in gene.summary
         result = run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent")])
-        assert gene_of(result).level == "E1" and gene_of(result).reaction_class == "EC 2.1.1.-"
+        gene = gene_of(result)
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-" and gene.integrity_checked is True and not gene.flags
+
+
+class TestDonorIndependence:
+    """T437 (board decision 56, audit C03): a reference hit to the same strain or species counts, flagged ``non_independent``, and the gene is read
+    a second time without such hits (``level_independent``), so both numbers are shown."""
+
+    BASE = [pfam("PF00891"), integrity("PF00891", "competent")]
+
+    def test_an_e1_that_rests_on_a_same_species_donor_alone_is_lower_without_it(self):
+        gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")]))
+        assert gene.level == "E1" and gene.level_independent == "E3"  # the family evidence stays, the experimental reference does not
+
+    def test_the_same_strain_and_the_genome_s_own_record_are_non_independent_too(self):
+        for relation in ("R0", "R1"):
+            assert gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)])).level_independent == "E3", relation
+
+    def test_a_donor_of_another_genus_leaves_the_level_where_it_is(self):
+        for relation in ("R3", "R4", "R5"):
+            gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)]))
+            assert gene.level == "E1" and gene.level_independent == "E1", relation
+
+    def test_a_second_independent_e1_donor_keeps_the_level(self):
+        rows = [*self.BASE, ref(accession="P00001", identity=0.99, ec=["2.1.1.-"], relation="R2"), ref(accession="P00002", identity=0.7, ec=["2.1.1.-"], relation="R3")]
+        gene = gene_of(run(rows))
+        assert (gene.level, gene.level_independent) == ("E1", "E1")
+
+    def test_a_hit_whose_relation_is_not_assessed_gives_no_independent_level_never_a_guess(self):
+        for relation in ("not_assessed", None):  # the genome records no taxon / a row written before T437
+            gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)]))
+            assert gene.level == "E1" and gene.level_independent is None, relation
+        # a weak hit (hint E4) cannot inform a level: its missing relation does not stop the call
+        weak = gene_of(run([*self.BASE, ref(e1=False, identity=0.2, activity=False, relation=None)]))
+        assert weak.level_independent == weak.level
+
+    def test_a_gene_with_no_reference_hit_rests_on_no_donor_and_a_run_without_the_search_assesses_nothing(self):
+        gene = gene_of(run(self.BASE))
+        assert gene.level_independent == gene.level
+        without = [done(name) for name in ("antismash_harvest", "interproscan_ingest", "catalytic_integrity")]
+        assert gene_of(run(self.BASE, tool_runs=without)).level_independent is None
+
+    def test_the_bgc_counts_the_independent_levels_and_are_absent_when_a_gene_could_not_be_assessed(self):
+        rows = [*self.BASE, ref(ec=["2.1.1.-"], relation="R2")]
+        result = run(rows, ["G1", "G2"])
+        (bgc,) = result.bgcs
+        assert bgc.level_counts["E1"] == 1 and bgc.level_counts_independent is not None
+        assert bgc.level_counts_independent["E1"] == 0 and sum(bgc.level_counts_independent.values()) == 2
+        unassessed = run([*self.BASE, ref(ec=["2.1.1.-"], relation="not_assessed")], ["G1", "G2"])
+        assert unassessed.bgcs[0].level_counts_independent is None
+
+    def test_the_run_summary_says_both_numbers_and_the_reason_when_none_could_be_assessed(self):
+        result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])
+        block = result.summary["donor_independence"]
+        assert block["assessed"] is True and block["e1"] == {"all_genes": 1, "assessed_genes": 1, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 0}
+        assert block["genes_with_lower_level_without_donors"] == 1 and block["lower_level_locus_tags"] == ["G1"]
+        assert "E1 1 of 1 gene(s) assessed, 0 without same-strain or same-species donors" in rc.reconciliation_line(report_of(result))
+        none = run([*self.BASE, ref(ec=["2.1.1.-"], relation=None)]).summary["donor_independence"]
+        assert none["assessed"] is False and "genome records no NCBI taxid" in none["reason"]
+        no_search = run(self.BASE, tool_runs=[done("catalytic_integrity"), done("interproscan_ingest")]).summary["donor_independence"]
+        assert no_search["assessed"] is False and "did not run" in no_search["reason"]
+
+    def test_an_independent_level_is_a_level_and_the_report_validates_its_counts(self):
+        result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])
+        with pytest.raises(ValueError):
+            GeneAnnotation.model_validate({**gene_of(result).model_dump(), "level_independent": "E9"})
+        broken = result.bgcs[0].model_dump()
+        broken["level_counts_independent"] = {**broken["level_counts_independent"], "E5": 5}
+        with pytest.raises(ValueError, match="level_counts_independent"):
+            type(result.bgcs[0]).model_validate(broken)
 
 
 # --------------------------------------------------------------------------- the policies, one by one
@@ -623,7 +698,7 @@ class TestP1References:
         assert why not in confirmed.summary and "Swiss-Prot Fungi:P00002" in confirmed.summary
         # an EC with experimental evidence of its own transfers from a reference that shows no activity
         own = gene_of(run([*rows, ref(ec=["2.1.1.-", "2.1.1.4"], activity=False, ec_transferable=["2.1.1.4"], withheld=None)]))
-        assert own.reaction_class == "EC 2.1.1.4" and own.function_withheld is None
+        assert own.reaction_class == "EC 2.1.1.-" and own.function_withheld is None  # cut to the three fields identity 0.95 allows (T438)
         # no E1 at all (a weak hit): nothing to say
         weak = gene_of(run([*rows, ref(e1=False, identity=0.4, activity=False)]))
         assert weak.level == "E3" and weak.function_withheld is None and "transfer no function" not in weak.summary
@@ -633,7 +708,8 @@ class TestP1References:
         closer = ref(accession="P00001", identity=0.99, ec=["2.1.1.-"], activity=False, withheld="its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity")
         farther = ref(accession="P00002", identity=0.7, ec=["2.1.1.7"])
         gene = gene_of(run([*rows, closer, farther]))
-        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.7" and "Swiss-Prot Fungi:P00002" in gene.summary and gene.function_withheld is None
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-" and "Swiss-Prot Fungi:P00002" in gene.summary and gene.function_withheld is None
+        assert "EC 2.1.1.7 gives EC 2.1.1.-" in gene.summary  # T438: identity 0.70 transfers three EC fields
 
     def test_a_knocked_out_mibig_gene_is_e1_keeps_its_role_vote_and_transfers_no_function(self):
         # decision 61 keeps P1's role votes from MIBiG categories for E1 candidates; MIBiG has no reaction class to give either way
@@ -652,14 +728,16 @@ class TestP1References:
         mite = [{"description": "x", "evidence": ["Knock-out studies"], "tailoring": ["Methylation"]}]
         result = run([pfam("PF00891"), integrity("PF00891", "competent"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
         assert gene_of(result).reaction_class == "Methylation" and gene_of(result).level == "E1"
-        result = run([pfam("PF00891"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
+        result = run([pfam("PF00891"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite, e1=False, identity=0.4)])
+        assert gene_of(result).reaction_class is None and gene_of(result).level == "E3"
+        result = run([pfam("PF00891"), integrity("PF00891", "degraded"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
         assert gene_of(result).reaction_class is None and gene_of(result).level == "E3"
 
     def test_a_characterized_mibig_gene_s_own_category_decides_over_a_core_call_and_its_class(self):
         # fmqC (MIBiG BGC0000355): an NRPS MIBiG curates as Tailoring; antiSMASH and SMIPS call it a core gene
         rows = [pfam("PF00668"), pfam("PF00501", start=300, end=700), core("antiSMASH"), core("SMIPS"), ref(database="MIBiG", accession="BGC0000355:X", category=["Tailoring"])]
         gene = gene_of(run(rows))
-        assert gene.role == "tailoring" and gene.level == "E3" and gene.protein_class == "nonribosomal_peptide_synthetase"
+        assert gene.role == "tailoring" and gene.level == "E1" and gene.protein_class == "nonribosomal_peptide_synthetase"  # T438: no residue rule, still E1
         assert [c.policy for c in gene.conflicts] == ["P1", "P10"]
 
     def test_a_weaker_reference_or_one_without_experiment_gives_no_role(self):
@@ -880,7 +958,7 @@ class TestP4KeepsAClassRole:
         (p13,) = [f for f in tailoring.flags if f.flag == "membership_support_weak"]
         assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other")
         spt = self.measured("AFUA_6G00300")  # E1 from its reference; the role is its PLP class's
-        assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.1.50")
+        assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.-.-")  # T438: identity under 0.60, two EC fields
         assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3 (card T392)" in spt.summary
         none = self.measured("AFUA_6G00260")
         assert none.protein_class is None and "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)." in none.summary
@@ -923,7 +1001,7 @@ class TestP4KeepsAClassRole:
         rows = [pfam("PF04082"), mibig, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         assert gene_of(run(rows[:2])).role == "tailoring"
         gene = gene_of(run(rows, ["G1", "G2"]))
-        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak", "e1_without_integrity_check"}
 
     def test_the_captain_keeps_its_role_and_carries_both_flags(self):
         captain = ev("context_ingest", "starship_captain", "captain:YR1")
@@ -1410,8 +1488,10 @@ class TestP5Captain:
 class TestP6Resistance:
     def test_resistance_only_from_a_confirmed_e1_reference(self):
         resistance = ref(database="MIBiG", accession="BGC1:R", category=["Resistance/immunity"])
-        not_confirmed = gene_of(run([pfam("PF00891"), resistance]))  # an enzyme with no integrity rule: not_assessed
+        not_confirmed = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), resistance]))  # a destroyed catalytic site: not E1
         assert not_confirmed.role == "tailoring" and "(P6)" in not_confirmed.summary
+        unchecked = gene_of(run([pfam("PF00891"), resistance]))  # an enzyme with no integrity rule: E1 since T438, flagged
+        assert unchecked.role == "resistance_immunity" and unchecked.level == "E1" and unchecked.flag_names == {"e1_without_integrity_check"}
         confirmed = gene_of(run([pfam("PF07690"), resistance]))  # a transporter: integrity not_applicable, so E1
         assert confirmed.role == "resistance_immunity" and confirmed.level == "E1"
 
@@ -1440,9 +1520,9 @@ class TestP7Transporters:
         assert "TC family 1.A.115 gives no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
         assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids
         # the sentence sits where P7 is decided, before the references P1 does not confirm (as on the ligase AFUA_6G13920)
-        ligase = gene_of(run([tc("4.C.1", tc_class="4"), pfam("PF00501"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
+        ligase = gene_of(run([tc("4.C.1", tc_class="4"), pfam("PF00501"), integrity("PF00501", "degraded"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
         assert (ligase.role, ligase.protein_class) == ("other_enzymatic", "adenylate_forming_enzyme")
-        assert ligase.summary.index("TC family 4.C.1 gives no transport role") < ligase.summary.index("not E1: integrity not_assessed (P16)")
+        assert ligase.summary.index("TC family 4.C.1 gives no transport role") < ligase.summary.index("not E1: integrity degraded (PF00501")
         # one transmembrane segment is enough: the same family is a transport system
         gene = gene_of(run([family, *tm(n=1)]))
         assert (gene.role, gene.protein_class, gene.subclass) == ("transport", "tcdb_transport_system", "1.A.115")
@@ -3282,6 +3362,131 @@ class TestP15Bacterial:
             assert (gene.role, gene.level) == ("unknown_conserved", "E4"), row.feature_type
 
 
+class TestP16E1Gate:
+    """T438 (board decision 56, Q2 D-A1 and D-A2): transfer reliability and catalytic integrity are two axes. Only a destroyed catalytic site
+    blocks E1; an integrity nothing assessed does not, and the gene says so."""
+
+    def test_a_degraded_domain_blocks_e1_and_says_which(self):
+        gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "degraded", lost_essential_sites=["his"])]))
+        assert gene.level == "E3" and gene.reaction_class is None and gene.integrity == "degraded" and gene.integrity_checked is None
+        assert not gene.flags
+        assert "not E1: integrity degraded (PF00891: an essential residue is lost) (P16)" in gene.summary
+
+    def test_a_truncated_domain_blocks_e1_only_when_the_truncation_covers_the_catalytic_position(self):
+        reaches = [pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model", uncovered_essential_sites=[], lost_essential_sites=[], coverage=0.55)]
+        gene = gene_of(run(reaches))
+        assert gene.level == "E1" and gene.integrity == "truncated_model" and gene.integrity_checked is True
+        (flag,) = gene.flags
+        assert flag.flag == "e1_truncated_integrity" and "PF00891" in flag.reason and "55%" in flag.reason and "essential site" in flag.reason
+        assert integrity_row_ids(reaches) <= set(flag.evidence_ids)
+        for key in ("uncovered_essential_sites", "lost_essential_sites"):
+            qualifiers = {"uncovered_essential_sites": [], "lost_essential_sites": [], key: ["ser"]}
+            gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model", **qualifiers)]))
+            assert gene.level == "E3" and gene.integrity_checked is None and not gene.flags
+            assert "not E1: integrity truncated_model (PF00891: the truncation covers the catalytic position, essential site(s) ser not reached or lost) (P16)" in gene.summary
+        # a row that records neither list (a report written before T277 recorded them) is a truncation that reaches its sites
+        assert gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model")])).level == "E1"
+
+    def test_the_most_severe_domain_decides_one_degraded_domain_blocks_a_gene_with_a_competent_one(self):
+        rows = [pfam("PF00891"), pfam("PF00067", start=300, end=500), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent"), integrity("PF00067", "degraded")]
+        assert gene_of(run(rows)).level == "E3"
+
+    def test_no_residue_rule_for_the_gene_is_e1_with_the_flag_and_not_applicable_is_e1_with_nothing_to_say(self):
+        unread = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00067", "not_assessed")]))
+        assert unread.level == "E1" and unread.integrity == "not_assessed" and unread.integrity_checked is False
+        assert [flag.flag for flag in unread.flags] == ["e1_without_integrity_check"]
+        assert "no residue rule covers its domains" in unread.flags[0].reason
+        # a transporter has no catalytic site to check: E1, no P16 flag, integrity_checked not set (with no TCDB call and no transmembrane
+        # segment T522's transport_role_withheld is its only flag)
+        transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
+        assert (transporter.level, transporter.integrity, transporter.integrity_checked) == ("E1", "not_applicable", None)
+        assert [flag.flag for flag in transporter.flags] == ["transport_role_withheld"]
+        # a gene whose only domains were assessed elsewhere and one not assessed here: the read domain counts as checked
+        mixed = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent"), integrity("PF00067", "not_assessed")]))
+        assert mixed.level == "E1" and mixed.integrity == "not_assessed" and mixed.integrity_checked is True and not mixed.flags
+
+    def test_without_catalytic_integrity_the_gene_keeps_its_e1_and_the_flag_says_the_annotator_did_not_run(self):
+        runs = [done(name) for name in ("reference_homology", "interproscan_ingest", "context_ingest")]
+        gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"])], tool_runs=runs))
+        assert gene.integrity is None and gene.level == "E1" and gene.integrity_checked is False
+        assert "catalytic_integrity did not run" in gene.flags[0].reason
+
+    def test_a_gene_that_is_not_e1_has_no_integrity_checked_and_a_competent_e1_none_of_the_flags(self):
+        gene = gene_of(run([pfam("PF00891"), integrity("PF00891", "competent")]))
+        assert gene.level == "E3" and gene.integrity_checked is None and not gene.flags
+
+    def test_e2_still_needs_competent(self):
+        clade = ev("p450", "cyp_clade", "PTHR24287", q_start=30, q_end=500)
+        assert gene_of(run([clade, pfam("PF00067"), integrity("PF00067", "not_assessed")])).level == "E3"
+
+    @pytest.mark.parametrize(
+        ("edit", "says"),
+        [
+            (("    e1_blocking_integrity: [degraded]\n", "    e1_blocking_integrity: []\n"), "e1_blocking_integrity"),
+            (("    e1_blocking_integrity: [degraded]\n", "    e1_blocking_integrity: [competent]\n"), "e1_blocking_integrity"),
+            (("{status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}", "{status: truncated_model, qualifiers: []}"), "e1_truncated_blocks_when"),
+            (("    e1_unchecked_flag: e1_without_integrity_check\n", "    e1_unchecked_flag: no_such_flag\n"), "e1_unchecked_flag"),
+            (("    e1_truncated_flag: e1_truncated_integrity\n", "    e1_truncated_flag: no_such_flag\n"), "e1_truncated_flag"),
+        ],
+    )
+    def test_a_malformed_p16_gate_is_refused(self, edit, says):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError) as refused:
+            resources_with(policies=text.replace(*edit))
+        assert says in str(refused.value)
+
+
+def integrity_row_ids(rows) -> set[str]:
+    return {row.evidence_id for row in rows if row.feature_type == "integrity_status"}
+
+
+class TestP1ReactionClassDepth:
+    """T438 (board decision 56, comparison row C09): the EC a reference transfers as the reaction class is cut to the fields decision 56's table
+    gives for its identity, the table and the function P17's REF family reads."""
+
+    ROWS = [pfam("PF00891"), integrity("PF00891", "competent")]
+
+    def test_a_compound_specific_ec_is_cut_to_the_depth_its_identity_allows(self):
+        # the synthetic hit records no taxon relation (T437): R4's row, 3 fields from 0.60, 2 from 0.40
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.293"])]))
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-"
+        assert "is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438)." in gene.summary
+        low = gene_of(run([*self.ROWS, ref(identity=0.55, ec=["2.1.1.293"])]))
+        assert low.reaction_class == "EC 2.1.-.-" and "cut to 2 EC field(s)" in low.summary
+
+    def test_an_ec_the_reference_states_to_the_depth_allowed_is_not_cut_and_says_nothing(self):
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.-"])]))
+        assert gene.reaction_class == "EC 2.1.1.-" and "is cut to" not in gene.summary
+
+    def test_each_ec_is_cut_and_the_duplicates_merge(self):
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.7", "2.1.1.293", "2.1.2.1"])]))
+        assert gene.reaction_class == "EC 2.1.1.-, 2.1.2.-"
+
+    def test_the_table_is_decision_56s_and_a_taxon_relation_row_would_give_four_fields(self, monkeypatch):
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_depth_default_relation", "R0")
+        gene = gene_of(run([*self.ROWS, ref(identity=0.99, ec=["2.1.1.293"])]))
+        assert gene.reaction_class == "EC 2.1.1.293" and "is cut to" not in gene.summary
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_depth_default_relation", "R4")
+        assert gene_of(run([*self.ROWS, ref(identity=0.99, ec=["2.1.1.293"])])).reaction_class == "EC 2.1.1.-"
+
+    def test_the_reaction_class_and_the_ec_consensus_read_one_depth(self):
+        from funsuite_bgc_np.bgc_annotate import ec_consensus as ec_con
+
+        res = rc.load_resources()
+        values = rc.thresholds()
+        for identity, digits in ((0.99, 3), (0.6, 3), (0.59, 2), (0.4, 2), (0.39, 0)):
+            row = rc.Row.of(ref(identity=identity, ec=["2.1.1.293"]))
+            assert ec_con.reference_ec_depth(row, res.ec_rule, values)[0] == digits
+        assert ec_con.cut_ec("2.1.1.293", 3) == "2.1.1.-" and ec_con.cut_ec("2.1.1.293", 4) == "2.1.1.293" and ec_con.cut_ec("2.1.1.-", 4) == "2.1.1.-"
+        assert ec_con.cut_ec("2.1.1.293", 0) is None and ec_con.cut_ec("not an ec", 2) == "not an ec"
+
+    def test_a_mite_reaction_is_not_an_ec_and_is_not_cut(self):
+        mite = ref(database="MITE", accession="MITE0001", identity=0.95, mite_reaction=[{"tailoring": ["methylation"]}], ec=[])
+        gene = gene_of(run([*self.ROWS, mite]))
+        assert gene.level == "E1" and gene.reaction_class == "methylation" and "is cut to" not in gene.summary
+
+
 class TestP16E2:
     def test_a_specialized_family_with_its_site_verified_is_e2(self):
         clade = ev("p450", "cyp_clade", "PTHR24287", q_start=30, q_end=500)
@@ -3681,7 +3886,7 @@ class TestTheSummaries:
         gene = gene_of(run(rows))
         ids = {row.evidence_id for row in rows}
         assert set(gene.evidence_ids) <= ids and {rows[1].evidence_id, rows[2].evidence_id} <= set(gene.evidence_ids)
-        assert gene.summary.startswith("Tailoring (E1). Class: cytochrome P450.") and "Reaction class EC 1.14.14.1." in gene.summary
+        assert gene.summary.startswith("Tailoring (E1). Class: cytochrome P450.") and "Reaction class EC 1.14.14.-." in gene.summary
         assert gene.method == "funsuite-heuristic:annotation-reconcile"
 
 

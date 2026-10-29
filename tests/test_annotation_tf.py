@@ -388,6 +388,9 @@ class TestTheList:
             "product_family_min_coverage": 0.60,
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
+            "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
+            "taxon_own_record_min_coverage": 0.95,
+            "reference_non_independent_relations": ["R0", "R1", "R2"],
             # T479 (decisions 56 and 58): the rule that lets a MIBiG KnownClusterBlast hit name its BGC (consolidation.mibig_label)
             "mibig_label_min_ref_genes": 3,
             "mibig_label_require_core_match": True,

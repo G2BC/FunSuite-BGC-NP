@@ -117,6 +117,27 @@ def _synthetic_enzyme_release(
 
 
 @pytest.fixture(scope="session")
+def synthetic_taxonomy_dir(tmp_path_factory) -> Path:
+    """Directory holding a synthetic NCBI taxonomy index (``tests/taxon_testkit.py``: invented ``Fict...`` taxa in NCBI's line format)."""
+    from taxon_testkit import write_taxonomy
+
+    return write_taxonomy(tmp_path_factory.mktemp("taxdump"))
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_taxonomy(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, synthetic_taxonomy_dir: Path, _no_host_tool_envs: None
+) -> None:
+    """``reference_homology`` gives every reference hit its taxon relation to the genome (T437) from the NCBI taxonomy index ``funsuite setup
+    --tools taxdump`` installs; a unit test has none, so every test reads the small synthetic index above, in every tier but ``integration``,
+    which keeps the host's. It is not the pinned archive's, so ``check_tool_health("taxdump")`` reports it not ready unless the test says
+    otherwise."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    monkeypatch.setenv("FUNSUITE_TAXDUMP_DIR", str(synthetic_taxonomy_dir))
+
+
+@pytest.fixture(scope="session")
 def synthetic_go_dir(tmp_path_factory) -> Path:
     """Directory holding a small Gene Ontology release (``tests/go_testkit.py``: 160 verbatim stanzas of the pinned ``go-basic.obo``)
     and the manifest the installer writes."""

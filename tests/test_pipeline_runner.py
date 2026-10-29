@@ -3071,6 +3071,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "product_family_min_coverage": 0.60,
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
+            "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
+            "taxon_own_record_min_coverage": 0.95,
+            "reference_non_independent_relations": ["R0", "R1", "R2"],
             "mibig_label_min_ref_genes": 3,  # T479, decisions 56 and 58
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,
@@ -3588,6 +3591,9 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "product_family_min_coverage": 0.60,
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
+            "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
+            "taxon_own_record_min_coverage": 0.95,
+            "reference_non_independent_relations": ["R0", "R1", "R2"],
             "mibig_label_min_ref_genes": 3,  # T479, decisions 56 and 58
             "mibig_label_require_core_match": True,
             "mibig_label_min_query_coverage": 0.20,

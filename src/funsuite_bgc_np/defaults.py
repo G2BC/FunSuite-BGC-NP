@@ -214,9 +214,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Decision 56 (development plan §7 Q2, T438): EC digits by the reference's taxon relation (T437) and the hit's identity, as
         # [minimum identity, digits] rows from the strictest down (the first row the identity reaches decides; an identity under
         # every row gives no EC, decision 56's "any | below 0.40 | none"). R2 and R3 share their rows. The family-specific rows
-        # stay empty until T441 and T282 calibrate them. T437 (the taxon relation of a reference hit) is not built: a hit's
-        # relation is `not_assessed` and `ec_depth_default_relation` says which row it takes, R4, the most conservative; so
-        # does a relation this table does not list (decision 56 gives R5 no row).
+        # stay empty until T441 and T282 calibrate them. The relation is the `taxon_relation` qualifier of a `ref_hit` row (T437,
+        # `taxon_relation`); a hit whose relation is `not_assessed` (the genome records no taxon, or the reference's taxon does not
+        # resolve) takes the row `ec_depth_default_relation` says, R4, the most conservative; so does a relation this table does
+        # not list (decision 56 gives R5 no row).
         "ec_depth_default_relation": "R4",
         "ec_depth_by_relation": {
             "R0": [[0.98, 4]],
@@ -228,8 +229,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Predicted product names (policy P18, T476, board decision 58 U3, spec section 29; PROVISIONAL, T441 and T282 calibrate every
         # number here). Rung N3 names a gene from its confirmed E1 Swiss-Prot Fungi reference only when the hit's identity reaches the
         # floor of the hit's taxon relation (decision 56's four-digit identities, `product_ref_min_identity_by_relation`: R0 and R1
-        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; T437, the taxon relation of a reference hit, is
-        # not built, so a hit is `not_assessed` and takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
+        # 0.80, R2 and R3 0.70; a relation with no row, R4 and R5, transfers no name; a hit whose relation is `not_assessed` (T437:
+        # the genome's taxon is not recorded, or the reference's does not resolve) takes the 0.80 row) and both coverages reach `product_ref_min_coverage`. A name
         # specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the gene's own record: identity
         # at least `product_own_record_min_identity` and both coverages at least `product_own_record_min_coverage`. Rung N6 names a
         # gene after an InterPro Family entry when the member signatures of the entry cover at least `product_family_min_coverage`
@@ -242,6 +243,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "product_family_min_coverage": 0.60,
         "product_enzyme_max_ecs": 2,
         "product_max_inferences": 4,
+        # The taxon relation of a reference hit to the genome (T437, board decisions 56 and 57, audit C03; `taxon_relation`,
+        # PROVISIONAL, the principal investigator may revise a number without a code change). R0 (the genome's own record) is the
+        # same strain-level taxid with the hit's identity at least `taxon_own_record_min_identity` and BOTH coverages at least
+        # `taxon_own_record_min_coverage` (plan §7 Q4). `reference_non_independent_relations`: the relations whose hits count by
+        # default but are flagged `non_independent` (decision 56: same strain and same species), and that reconciliation leaves out of
+        # the second reading it makes for `level_independent` ("E1: 72 (29 with non-self donors)").
+        "taxon_own_record_min_identity": 0.98,
+        "taxon_own_record_min_coverage": 0.95,
+        "reference_non_independent_relations": ["R0", "R1", "R2"],
         # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
         # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
         # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the
