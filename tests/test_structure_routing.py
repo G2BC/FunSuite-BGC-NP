@@ -535,6 +535,105 @@ class TestG3TheIterativeSignature:
         assert [c.structure_route for c in result.cores] == [B_HOMOLOGY, B_HOMOLOGY]
 
 
+class TestG3ReadsTheMibigVerdict:
+    """T524 (the user's decision of 2026-10-29): a MIBiG hit the consolidation judged ``label_eligible`` ``false`` may not name its BGC,
+    so it nominates nothing at gate G3. ``true``, ``"borderline"`` (the rule's pass exactly on the floor, as ``label_allows`` reads
+    it everywhere) and a hit that records no eligibility nominate as they always did."""
+
+    ACCESSION = "BGC0000342.4"  # an active entry of table G3a
+
+    def hit(self, **verdict: Any) -> dict[str, Any]:
+        return {"accession": self.ACCESSION, "synteny_genes": [{"source_locus": "N", "target_locus": "x", "identity": 50}], **verdict}
+
+    @pytest.mark.parametrize("accession", sorted(mapping.active_mibig_accessions()))
+    def test_an_ineligible_hit_nominates_nothing_for_every_active_accession(self, accession: str) -> None:
+        refused = {**TestG3TheIterativeSignature().hit(f"{accession}.3", "N"), "label_eligible": False, "label_reason": "weak_small_reference"}
+        result = run([nrps("N")], mibig_top_hit=refused)
+        assert result.structure_route == A_ASSEMBLE and result.cores[0].iterative_risk == "unknown"
+        assert nrps_never_reads_it_as_mibig(result)
+        assert routing.g3_nominators([nrps("N")], ["N"], refused, None) == []
+
+    @pytest.mark.parametrize("verdict", [{"label_eligible": True}, {"label_eligible": "borderline"}, {}, {"label_eligible": None}])
+    def test_an_eligible_borderline_unrecorded_or_unassessed_hit_nominates_as_it_always_did(self, verdict: dict[str, Any]) -> None:
+        result = run([nrps("N")], mibig_top_hit=self.hit(**verdict))
+        assert result.structure_route == B_HOMOLOGY and "iterative_nrps_signature:accession:BGC0000342" in codes(result)
+        assert result.cores[0].iterative_risk == "signature"
+
+    def test_borderline_is_read_by_the_one_function_every_other_reader_uses(self) -> None:
+        from funsuite_bgc_np.consolidation.mibig_label import label_allows
+
+        for value, allowed in ((True, True), ("borderline", True), (False, False), (None, None)):
+            hit = self.hit(label_eligible=value)
+            assert label_allows(hit) is allowed
+            assert bool(routing.g3_nominators([nrps("N")], ["N"], hit, None)) is (allowed is not False)
+
+    def test_the_ineligible_hit_is_set_aside_in_words_on_the_unknown_risk_reason_and_nowhere_else(self) -> None:
+        refused = self.hit(label_eligible=False, label_reason="weak_small_reference", label_failed=["reference_below_min_genes"])
+        result = run([nrps("N")], mibig_top_hit=refused)
+        (unknown,) = [r for r in result.route_reasons if r.code == "iterative_risk_unknown"]
+        assert unknown.gate == "G3" and unknown.message.startswith("no curated iterative NRPS matches this assembly line (the MIBiG hit BGC0000342.4")
+        assert "holds N, but it may not name this BGC (weak_small_reference: the reference cluster has too few genes (reference_below_min_genes))" in unknown.message
+        assert unknown.message.endswith("so it nominates nothing)")
+        # a hit that is not set aside leaves the sentence byte for byte what it was
+        for hit in (None, self.hit(), self.hit(label_eligible=True), {"accession": "BGC0000342.4", "label_eligible": False, "synteny_genes": []}):
+            (plain,) = [r for r in run([nrps("N")], mibig_top_hit=hit).route_reasons if r.code == "iterative_risk_unknown"] or [None]
+            if plain is not None:
+                assert plain.message == "no curated iterative NRPS matches this assembly line"
+        # an unlisted accession or one holding none of the group's genes is not "set aside": it never matched
+        assert routing.g3_set_aside(["N"], {"accession": "BGC0000900.2", "label_eligible": False, "synteny_genes": [{"source_locus": "N"}]}) is None
+        assert routing.g3_set_aside(["M"], refused) is None
+
+    def test_the_other_nominators_are_not_judged_by_the_mibig_rule(self) -> None:
+        """FunBGCeX's Similar BGC and the metallophore label are other sources: an ineligible MIBiG hit beside them changes nothing."""
+        refused = self.hit(label_eligible=False)
+        assert run([nrps("N")], mibig_top_hit=refused, funbgcs_similar_bgc=FunbgcsSimilarBgc(accession="FBGC00374")).structure_route == B_HOMOLOGY
+        assert run([nrps("N"), make_core("E", "AS:NRP-metallophore")], mibig_top_hit=refused).structure_route == B_HOMOLOGY
+        old = {"accession": "FBGC00374", "description": "SidD", "label_eligible": False}  # a pre-T134 FunBGCs entry in mibig_top_hit
+        assert run([nrps("N")], mibig_top_hit=old).structure_route == B_HOMOLOGY
+
+    #: The NRPS cores of the two Af293 BGCs whose top hit is an active entry of table G3a (read from the real Chemical Structure report
+    #: of the 61-BGC consolidation: `cores[]` with `canonical_class` NRPS_MODULAR). Both BGCs route B_HOMOLOGY by the FunBGCs list (G3b).
+    AF293_NRPS_CORES_UNDER_AN_ACTIVE_HIT = {"BGC_005_NC_007194.1": ["AFUA_1G17200"], "BGC_014_NC_007196.1": ["AFUA_3G03350", "AFUA_3G03420"]}
+
+    def test_the_real_af293_hits_cannot_change_a_route(self) -> None:
+        """The card's A/B on Af293's 27 top hits (``tests/fixtures/mibig_label``, each hit carrying the verdict of the rule as built).
+        Two name an active entry (BGC0002710.2, both judged ``weak_small_reference``); the NRPS cores of those two BGCs are not among
+        the hit's synteny genes, so the MIBiG nominator never fired for them with or without the verdict: no Af293 route moves."""
+        from funsuite_bgc_np.consolidation.mibig_label import LabelRule, annotate_hit
+
+        tops = json.loads((Path(__file__).parent / "fixtures" / "mibig_label" / "af293_top_hits.json").read_text(encoding="utf-8"))
+        rule = LabelRule.from_defaults()
+        assert len(tops) == 27
+        active: dict[str, dict[str, Any]] = {}
+        for top in tops:
+            judged = annotate_hit(top["hit"], bgc_genes=top["genes"], core_genes=top["core_genes"], core_extent_genes=top["core_extent_genes"], rule=rule)
+            if str(top["hit"]["accession"]).split(".")[0] in mapping.active_mibig_accessions():
+                active[top["bgc_id"]] = judged
+        assert sorted(active) == sorted(self.AF293_NRPS_CORES_UNDER_AN_ACTIVE_HIT)
+        for bgc_id, judged in active.items():
+            assert judged["accession"] == "BGC0002710.2" and judged["label_eligible"] is False and judged["label_reason"] == "weak_small_reference"
+            paired = {gene["source_locus"] for gene in judged["synteny_genes"]}
+            for core_tag in self.AF293_NRPS_CORES_UNDER_AN_ACTIVE_HIT[bgc_id]:
+                assert core_tag not in paired, (bgc_id, core_tag)
+                for hit in (judged, {k: v for k, v in judged.items() if not k.startswith("label_")}):
+                    assert routing.g3_nominators([nrps(core_tag)], [core_tag], hit, None) == []
+                    assert routing.g3_set_aside([core_tag], hit) is None  # it never matched: nothing to set aside
+
+    def test_an_af293_ineligible_hit_with_its_genes_set_to_an_active_accession_is_set_aside(self) -> None:
+        """The counterfactual on the same real records: give the weak sesterfisherol hit of BGC_044 an active accession and it is set aside."""
+        from funsuite_bgc_np.consolidation.mibig_label import LabelRule, annotate_hit
+
+        tops = {t["bgc_id"]: t for t in json.loads((Path(__file__).parent / "fixtures" / "mibig_label" / "af293_top_hits.json").read_text(encoding="utf-8"))}
+        top = tops["BGC_044_NC_007199.1"]
+        hit = {**top["hit"], "accession": "BGC0002710.2"}
+        judged = annotate_hit(hit, bgc_genes=top["genes"], core_genes=top["core_genes"], core_extent_genes=top["core_extent_genes"], rule=LabelRule.from_defaults())
+        assert judged["label_eligible"] is False
+        paired = sorted({g["source_locus"] for g in judged["synteny_genes"]})
+        assert paired and routing.g3_nominators([nrps(paired[0])], [paired[0]], hit, None)  # no verdict: nominates, as before T524
+        assert routing.g3_nominators([nrps(paired[0])], [paired[0]], judged, None) == []
+        assert "may not name this BGC" in (routing.g3_set_aside([paired[0]], judged) or "")
+
+
 def nrps_never_reads_it_as_mibig(result: routing.RoutingResult) -> bool:
     return not any(code.startswith("iterative_nrps_signature:accession") for code in codes(result))
 

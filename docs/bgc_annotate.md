@@ -1878,7 +1878,7 @@ outputs consolidation recorded.
    5 of 19, 5 of 31; sartorypyrone A: 6 of 17, 6 of 31), none of the 12 that fail is lost to the coverage alone, and no BGC has an empty core. With the split (61
    BGCs) the 29 hits are 14 `true`, 1 `borderline` and 14 `false`. Chemical Classification gives no `mibig_chemical_class` from a hit with `label_eligible`
    `false` (`chemical_classification.mibig_class_of_hit`), the web words every BGC by its status (`web/src/utils/knownCluster.ts`) and the consolidation's
-   exports say it in `mibig_known_cluster`.
+   exports say it in `mibig_known_cluster`. Chemical Structure's gate G3 (an iterative-NRPS signature, `chemical_structure_routing.md` §5.1) matches no hit with `label_eligible` `false` either (T524, the user's decision of 2026-10-29; `borderline` passes), so a hit that names nothing nominates nothing; on Af293 (53 BGCs, 61 with the split) no route changes.
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -4724,7 +4724,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     the BGC rows of the annotators that finished and reads no number of its own (eligibility is in the rows); a summary written before
     has `null`, which says nothing. The annotated BGC table gets `annotation_mibig_analogue`, `_source`, `_release`, `_similarity` and
     `annotation_mibig_known_cluster` (data dictionary §8.K). Chemical Structure and the steps after do not read it (decision 30;
-    Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web does not read `mibig_analogue` yet: it words the consolidation's verdict on the BGC's top hit through `web/src/utils/knownCluster.ts` (T503).
+    Chemical Structure keeps T479's `analog_hit` from the consolidated report). The web reads it since T524, in ONE place, `web/src/utils/annotationRecord.ts` `mibigAnalogue()` (the T281 and T503 one-reader scans keep `.annotation` and `mibig_analogue` there and the consolidation's top hit out of that file); `web/src/utils/knownCluster.ts` `bgcKnownCluster()` joins it to the verdict on the top hit: a chosen analogue makes the BGC a curated match named by it, and the cell, the dashboard's top-hits table, the Explorer, the network's drawer and the BGC Annotate tab say which reference names the BGC, which source said so (KnownClusterBlast, or the similarity to the fungal MIBiG entries) and the MIBiG release the hit records (`5.0rc1 (pre-release)`; since T536 KnownClusterBlast itself may be 5.0rc1); the top hit stays beside it as evidence. An analogue that is `none_eligible` or `not_assessed` changes no status and is said in the wording. Similarity of gene content, never an identification or a novelty claim.
     Since T523 (decision 61) the `mibig_entry_similarity` rows it reads are those with at least two matched genes (§17 item 13): none
     of the dropped rows could be eligible, so the chosen analogue and its alternatives are the same on Af293 (53 of 53), and the entries
     left out are counted per BGC in `judged_below_floor` (reconciliation's `mibig_below_floor`, from the annotator's summary) and count

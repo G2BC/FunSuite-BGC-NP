@@ -1,6 +1,12 @@
 import React from 'react';
 import { ClipboardList } from 'lucide-react';
-import { SUMMARY_LISTS_NO_GENE, type AnnotateStatesView, type AnnotatorListView, type BgcSummaryView } from '../../utils/annotationRecord';
+import {
+  SUMMARY_LISTS_NO_GENE,
+  type AnnotateStatesView,
+  type AnnotatorListView,
+  type BgcSummaryView,
+  type MibigAnalogueView,
+} from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun, AnnotatorStatesPanel } from './AnnotatorStates';
 
@@ -82,6 +88,25 @@ export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; state
     </ul>
   );
 };
+
+/**
+ * BGC Annotate's MIBiG analogue of the cluster (T480, drawn since T524): the reference that may name it with its source and MIBiG release (5.0rc1 is
+ * a pre-release), the other references that qualify, or why there is none. Similarity of gene content: never an identification, never a novelty claim.
+ */
+export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view }) => (
+  <div data-testid="mibig-analogue-block" data-state={view.state} className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+    <p>{view.note}</p>
+    {view.state === 'chosen' && view.alternatives.length > 0 && (
+      <ul className="space-y-1 list-none">
+        {view.alternatives.map((alternative) => (
+          <li key={`${alternative.source}-${alternative.accession}`} className="text-slate-700 dark:text-slate-300">
+            Also qualifies: {alternative.words}
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
 
 export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: AnnotateStatesView }> = ({ summary, states }) => (
   <section
@@ -176,6 +201,11 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: Anno
         <Heading>Transporter families (TCDB)</Heading>
         <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" states={states} />
       </div>
+    </div>
+
+    <div className="space-y-1.5" data-testid="bgc-annotation-mibig-analogue">
+      <Heading>MIBiG analogue</Heading>
+      <MibigAnalogueBlock view={summary.mibigAnalogue} />
     </div>
 
     <div className="space-y-1.5" data-testid="bgc-annotation-annotators">
