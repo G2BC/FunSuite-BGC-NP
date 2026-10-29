@@ -33,6 +33,7 @@ from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 from .tcdb import TcdbAdapter
+from .tiberius import TiberiusAdapter
 
 __all__ = [
     "ToolAdapter",
@@ -66,5 +67,6 @@ __all__ = [
     "RefHitsAdapter",
     "StarfishAdapter",
     "TcdbAdapter",
+    "TiberiusAdapter",
 ]
 

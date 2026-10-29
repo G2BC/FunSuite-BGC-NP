@@ -26,7 +26,7 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -141,19 +141,25 @@ def write_guarded_sequence(guard: GuardResult, output_dir: Path, *, compressed: 
     return path
 
 
-def read_fasta(path: Path) -> dict[str, str]:
-    """``{first word of the header: sequence}`` of a FASTA file, in file order (a tool's protein file; no Biopython needed)."""
+def read_fasta(path: Path, key: Callable[[str], str] | None = None) -> dict[str, str]:
+    """``{key of the header: sequence}`` of a FASTA file, in file order (a tool's protein file; no Biopython needed).
+
+    The key is the first word of the header, or ``key(first word)`` when a tool names its records otherwise (Tiberius writes
+    ``>g1|g1_t1|contig:4856-6096(+)`` for the transcript ``g1_t1``)."""
     records: dict[str, list[str]] = {}
     name: str | None = None
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             line = line.rstrip("\n")
             if line.startswith(">"):
-                name = line[1:].split()[0] if line[1:].split() else ""
+                words = line[1:].split()
+                name = words[0] if words else ""
+                if key is not None:
+                    name = key(name)
                 records.setdefault(name, [])
             elif name is not None and line.strip():
                 records[name].append(line.strip())
-    return {key: "".join(parts) for key, parts in records.items()}
+    return {record: "".join(parts) for record, parts in records.items()}
 
 
 # ---------------------------------------------------------------------------------------------

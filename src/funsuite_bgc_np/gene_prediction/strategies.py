@@ -18,6 +18,7 @@ from ..reporting import TimeLimit
 from .geneml import run_geneml
 from .input_guard import GuardResult
 from .runner import PredictorResult
+from .tiberius import run_tiberius
 
 #: A predictor's runner: ``run_<tool>(guard, output_dir, *, cpus, limit, required) -> PredictorResult``.
 PredictorRunner = Callable[..., PredictorResult]
@@ -25,12 +26,14 @@ PredictorRunner = Callable[..., PredictorResult]
 #: The runners of the predictors wrapped so far, by the predictor's id (which is also the name of its single-predictor strategy).
 PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
     "geneml": run_geneml,
+    "tiberius": run_tiberius,
 }
 
 
 #: The name a person reads for each predictor (the run record's ``label``).
 PREDICTOR_LABELS: dict[str, str] = {
     "geneml": "geneML",
+    "tiberius": "Tiberius",
 }
 
 

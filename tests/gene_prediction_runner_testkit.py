@@ -284,3 +284,144 @@ def geneml_gff3(seqid: str, length: int, genes: list[KnownGene], *, variants: tu
 
 def protein_fasta(items: dict[str, str]) -> str:
     return "".join(f">{name}\n{protein}\n" for name, protein in items.items())
+
+
+# ---------------------------------------------------------------------------------------------
+# Tiberius, in the format of the real tool (Tiberius v2.0.9, read on 2026-10-29)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``python`` of a fake Tiberius environment: it is started as ``python -I -m tiberius.main --genome ... --out a.gff3 b.gtf --protseq ...
+#: --codingseq ...``, records what it was given (the genome's name, size, sha256 and, for a gzip file, what it decompresses to) and writes what the scenario says.
+FAKE_TIBERIUS = '''#!{python}
+import gzip, hashlib, json, os, sys
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def values(flag):
+    out = []
+    if flag in argv:
+        for item in argv[argv.index(flag) + 1:]:
+            if item.startswith("--"):
+                break
+            out.append(item)
+    return out
+genome = (values("--genome") or [None])[0]
+info = {{}}
+if genome:
+    data = open(genome, "rb").read()
+    info = {{"genome": genome, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "gzip": genome.endswith(".gz")}}
+    if info["gzip"]:
+        info["text"] = gzip.decompress(data).decode()
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k.startswith("TF_NUM") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "genome": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+tmpdir = os.environ.get("TMPDIR")
+if scenario.get("tmp_leftover") and tmpdir:
+    open(os.path.join(tmpdir, "leftover.tmp"), "w").write("x")
+sys.stdout.write(scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+outs = values("--out")
+for key, suffix in (("gff3", ".gff3"), ("gtf", ".gtf")):
+    path = next((o for o in outs if o.endswith(suffix)), None)
+    if scenario.get(key) is not None and path:
+        open(path, "w").write(scenario[key])
+for key, flag in (("faa", "--protseq"), ("fna", "--codingseq")):
+    path = (values(flag) or [None])[0]
+    if path:
+        open(path, "w").write(scenario.get(key) or "")
+if scenario.get("log") is not None and outs:
+    open(os.path.splitext(outs[0])[0] + ".log", "w").write(scenario["log"])
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_tiberius_environment(root: Path) -> Path:
+    """A helper environment whose ``python`` is a fake Tiberius (see :data:`FAKE_TIBERIUS`). Returns the prefix."""
+    bin_dir = root / "env-tiberius" / "bin"
+    bin_dir.mkdir(parents=True)
+    command = bin_dir / "python"
+    command.write_text(FAKE_TIBERIUS.format(python=sys.executable))
+    command.chmod(command.stat().st_mode | stat.S_IXUSR)
+    return root / "env-tiberius"
+
+
+def _phases(strand: int, segments: tuple[tuple[int, int], ...]) -> list[int]:
+    """The GFF3 phase of each segment (ascending order), counting the bases of the segments before it in transcript order."""
+    ordered = list(segments) if strand == 1 else list(reversed(segments))
+    consumed, by_segment = 0, {}
+    for low, high in ordered:
+        by_segment[(low, high)] = (3 - consumed % 3) % 3
+        consumed += high - low + 1
+    return [by_segment[segment] for segment in segments]
+
+
+def tiberius_gff3(seqid: str, genes: list[KnownGene]) -> str:
+    """Tiberius' GFF3 for ``genes``: one transcript per gene (``g1``, ``g1_t1``), a distinct ``ID`` on every ``CDS`` and ``exon`` line, no score, ascending lines."""
+    rows = ["##gff-version 3"]
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        start, end = gene.segments[0][0], gene.segments[-1][1]
+        rows.append("\t".join([seqid, "Tiberius", "gene", str(start), str(end), ".", strand, ".", f"ID=g{index};Name=g{index}"]))
+        rows.append("\t".join([seqid, "Tiberius", "mRNA", str(start), str(end), ".", strand, ".", f"ID=g{index}_t1;Name=g{index}_t1;Parent=g{index}"]))
+        for number, ((low, high), phase) in enumerate(zip(gene.segments, _phases(gene.strand, gene.segments), strict=True), start=1):
+            rows.append("\t".join([seqid, "Tiberius", "CDS", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.CDS.{number};Parent=g{index}_t1"]))
+            rows.append("\t".join([seqid, "Tiberius", "exon", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.exon.{number};Parent=g{index}_t1"]))
+    return "\n".join(rows) + "\n"
+
+
+def tiberius_proteins(seqid: str, genes: list[KnownGene]) -> str:
+    """Tiberius' protein file: ``>g1|g1_t1|<seqid>:<start-1>-<end>(<strand>)``."""
+    out = ""
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        out += f">g{index}|g{index}_t1|{seqid}:{gene.segments[0][0] - 1}-{gene.segments[-1][1]}({strand})\n{gene.protein}\n"
+    return out
+
+
+def tiberius_log(
+    *,
+    genes: int = 0,
+    after: int | None = None,
+    sequences: int = 1,
+    nucleotides: int = 3000,
+    maximal_chunk: int = 100080,
+    chunk: int = 100080,
+    clamped: int | None = None,
+    batch: int = 16,
+    group_chunk: int | None = 100080,
+    finished: bool = True,
+    seqid: str = "SYN000001.1",
+) -> str:
+    """Tiberius' own log (``<first output>.log``) in the format of the real tool: the settings, the group block, the ``Finished`` banner and the counts."""
+    rule = "-" * 99
+    out = f"{rule}\n|{'Tiberius genome annotation':^97}|\n{rule}\n\n"
+    out += "> target genome file: /run/input.fa.gz\n> output annotation file: /run/raw/tiberius.gff3\n"
+    out += f"> maximal chunk length: {maximal_chunk}\n> forced divisors of the chunk length: [2, 9, 278]\n> minimal sequence size: 1000\n"
+    out += "> group size limit: 100000000\n> reprediction factor: 0.5\n> repredict exons near boundaries: None\n> postprocessing: True\n"
+    out += f"> Model path: /assets/tiberius/fungi\n> chunk length: {chunk}\n> batch size: {batch}\n> minimum sequence length: 1000\n> Softmasking: False\n"
+    if clamped is not None:
+        out += f"> chunk length (clamped to longest contig): {clamped}\n"
+    out += "> HMM parallel factor: 278\n\n"
+    if sequences:
+        out += "Given file is an archive and has to be extracted.\n> using temporary file location:\n\t/run/raw/tiberius/tmp/tmpabcd1234\n"
+        out += f"Split {sequences} sequence into 1 group.\n\n{'=' * 14}Group 1{'=' * 14}\n> sequences: {sequences}\n             {seqid}\n"
+        out += f"> chunk length: {group_chunk}\n\n[0.0101s] Start initial prediction of 1 chunks.\n[7.0073s] Searching for errors.\n"
+        out += f"[7.0086s] Predicted {genes} genes. Calling postprocessing function.\n[7.0128s] Done.\n\n"
+    else:
+        out += "Split 0 sequences into 0 groups.\n\n"
+    if finished:
+        out += f"{rule}\n|{'Finished':^97}|\n{rule}\n"
+        out += f"> genes predicted by Tiberius: {genes}\n> genes after postprocessing: {genes if after is None else after}\n"
+        out += f"> annotated sequences: {sequences} ({nucleotides:,} nt)\n> time: 7s\n> peak memory: 1.24 GiB\n{rule}\n"
+    return out
+
+
+CLAMP_CONSOLE = (
+    "2026-10-29 22:48:44,368 - nvidia-smi not found. Cannot auto-detect GPU memory.\nBatch size is set to the default value of 16.\n"
+    "2026-10-29 22:48:44,374 - Longest contig ({length} nt) is shorter than seq_len (100080); clamping seq_len to {clamped} to avoid "
+    "over-padding short contigs (issue #115).\n"
+)

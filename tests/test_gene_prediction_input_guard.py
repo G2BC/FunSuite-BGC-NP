@@ -383,9 +383,9 @@ class TestTheCommand:
         assert code == 1
         assert "SYN000001.1" in out  # the guard accepted the input
         assert "'combined' cannot run" in err and "no runner yet" in err
-        for card in ("T550", "T551", "T559"):  # the cards that build what is missing (geneML's runner, T549, is built)
+        for card in ("T551", "T559"):  # the cards that build what is missing (the runners of geneML, T549, and Tiberius, T550, are built)
             assert card in err
-        assert "strategies that can run: geneml" in err
+        assert "strategies that can run: geneml, tiberius" in err
         assert "Step 0/5 failed — Gene Prediction" in out
         assert not output.exists()  # nothing is predicted and nothing is written but the run log
 

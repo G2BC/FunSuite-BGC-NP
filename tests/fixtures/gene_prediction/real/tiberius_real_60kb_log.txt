@@ -1,0 +1,47 @@
+---------------------------------------------------------------------------------------------------
+|                                   Tiberius genome annotation                                    |
+---------------------------------------------------------------------------------------------------
+
+> target genome file: /run/input/Af293_chr1_200001_260000.fa.gz
+> output annotation file: /run/raw/tiberius/tiberius.gff3
+> maximal chunk length: 100080
+> forced divisors of the chunk length: [2, 9, 278]
+> minimal sequence size: 1000
+> group size limit: 100000000
+> reprediction factor: 0.5
+> repredict exons near boundaries: None
+> postprocessing: True
+> Model path: /assets/tiberius/fungi
+> chunk length: 100080
+> batch size: 16
+> minimum sequence length: 1000
+> Softmasking: False
+> HMM parallel factor: 278
+
+Given file is an archive and has to be extracted.
+> using temporary file location:
+	/run/raw/tiberius/tmp/tmpne4keu9y
+Split 1 sequence into 1 group.
+
+==============================================Group 1==============================================
+> sequences: 1
+             Af293_chr1_200001_260000
+> chunk length: 100080
+
+[0.0054s] Start initial prediction of 1 chunks.
+[7.1196s] Searching for errors.
+[7.1228s] Forming transcripts.
+[7.1238s] Creating annotation.
+[7.1240s] Predicted 14 genes. Calling postprocessing function.
+[7.1283s] Removed 0 genes by postprocessing. Writing annotation containing 14 genes to file.
+[7.1285s] Done.
+
+---------------------------------------------------------------------------------------------------
+|                                            Finished                                             |
+---------------------------------------------------------------------------------------------------
+> genes predicted by Tiberius: 14
+> genes after postprocessing: 14
+> annotated sequences: 1 (60,000 nt)
+> time: 7s
+> peak memory: 1.17 GiB
+---------------------------------------------------------------------------------------------------

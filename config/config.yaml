@@ -215,6 +215,7 @@ timeouts:
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
   gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549); no rule runs Step 0 until T552
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
+  tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9, T550)
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default

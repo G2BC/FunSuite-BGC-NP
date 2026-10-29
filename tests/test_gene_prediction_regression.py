@@ -30,7 +30,10 @@ from funsuite_bgc_np.reporting import TimeLimit
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL = REPO_ROOT / "tests" / "fixtures" / "gene_prediction" / "real"
 INPUT = REAL / "af293_chr1_frag60k.fasta"
-GOLDEN = {"geneml": REAL / "geneml_af293_chr1_frag60k.cds_structures.txt"}
+GOLDEN = {
+    "geneml": REAL / "geneml_af293_chr1_frag60k.cds_structures.txt",
+    "tiberius": REAL / "tiberius_af293_chr1_frag60k.cds_structures.txt",
+}
 HEADER = "candidate_id\tgene_id\tstrand\tsegments\ttranscript_variant"
 
 

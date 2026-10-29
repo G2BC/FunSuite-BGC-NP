@@ -6,7 +6,7 @@ skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the i
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
-(:mod:`.strategies`). Tiberius' runner comes with T550. The intact-model gate, the other predictors and the outputs come with the cards the
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``). The intact-model gate, the other predictors and the outputs come with the cards the
 specification names (T551, T555-T559, T562-T570).
 """
 
@@ -20,8 +20,8 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 DEFAULT_STRATEGY = "combined"
 
 #: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the other
-#: single-predictor strategy, the gate and the outputs, and the default strategy. (geneML's runner is T549, built.)
-STRATEGY_CARDS = "T550 (Tiberius runner), T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
+#: single-predictor strategy, the gate and the outputs, and the default strategy. (The runners of geneML, T549, and Tiberius, T550, are built.)
+STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far

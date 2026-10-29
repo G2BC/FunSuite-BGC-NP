@@ -563,6 +563,7 @@ def run_geneml(
             genes_called=genes,
             wall_time_s=round(elapsed, 3),
             raw_dir=f"raw/{TOOL}",
+            note=f"{genes} gene model(s) proposed in {len(candidates)} transcript(s); score threshold {log.label} ({log.threshold_value:g})",
         )
         files = {
             "sequence": sequence,

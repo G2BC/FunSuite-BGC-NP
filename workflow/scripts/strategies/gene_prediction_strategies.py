@@ -1,4 +1,4 @@
-"""Step 0, Gene Prediction strategies (T549): the single-predictor strategies ``geneml`` (T549) and, with T550, ``tiberius``.
+"""Step 0, Gene Prediction strategies (T549): the single-predictor strategies ``geneml`` (T549) and ``tiberius`` (T550).
 
 Each runs ``funsuite gene-prediction --strategy <name>`` (the guard, the predictor, its candidates), the workflow's single way into
 the package: the strategy imports none of it. The default ``combined`` (T559) is registered when it exists.
@@ -52,3 +52,10 @@ class GenemlGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
     """geneML alone (``funsuite gene-prediction --strategy geneml``)."""
 
     name: str = "geneml"
+
+
+class TiberiusGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
+    """Tiberius alone (``funsuite gene-prediction --strategy tiberius``): the sequence is given gzip-compressed and the run fails if Tiberius clamped
+    its chunk length anyway."""
+
+    name: str = "tiberius"

@@ -615,9 +615,10 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # bgc-annotate` (the tcdb annotator) it runs under bgc_annotate.
     "tcdb": 1440,
     # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
-    # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` bounds the standalone `funsuite geneml`.
+    # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,
     "geneml": 1440,
+    "tiberius": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

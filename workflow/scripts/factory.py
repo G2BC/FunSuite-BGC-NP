@@ -43,6 +43,7 @@ try:
         SmipsAdapter,
         StarfishAdapter,
         TcdbAdapter,
+        TiberiusAdapter,
         ToolAdapter,
     )
     from .strategies import (
@@ -60,6 +61,7 @@ try:
         MiningStrategy,
         RaichuStructureStrategy,
         StructurePredictionStrategy,
+        TiberiusGenePredictionStrategy,
     )
 except (ImportError, ValueError):
     from adapters import (
@@ -93,6 +95,7 @@ except (ImportError, ValueError):
         SmipsAdapter,
         StarfishAdapter,
         TcdbAdapter,
+        TiberiusAdapter,
         ToolAdapter,
     )
     from strategies import (
@@ -110,6 +113,7 @@ except (ImportError, ValueError):
         MiningStrategy,
         RaichuStructureStrategy,
         StructurePredictionStrategy,
+        TiberiusGenePredictionStrategy,
     )
 
 logger = logging.getLogger(__name__)
@@ -220,6 +224,10 @@ class ToolAdapterFactory:
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
+        # Tiberius (T550, Step 0 · Gene Prediction): `funsuite tiberius`, `python -m tiberius.main` as its own process in the funsuite-tiberius helper env with the
+        # local weights (never --model_cfg), on the one sequence the Step 0 guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
+        # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
+        "tiberius": TiberiusAdapter,
     }
 
     @classmethod
@@ -282,6 +290,7 @@ class StrategyFactory:
     # in the config with T552.
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
         "geneml": GenemlGenePredictionStrategy,
+        "tiberius": TiberiusGenePredictionStrategy,
     }
 
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {

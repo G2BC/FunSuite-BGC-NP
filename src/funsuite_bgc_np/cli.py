@@ -898,6 +898,21 @@ def build_parser() -> argparse.ArgumentParser:
     _add_timeout_option(geneml_parser, "geneml", "the geneML run")
     _add_log_dir_option(geneml_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
+    # Tiberius standalone command (T550): the single-predictor strategy `tiberius` without the step around it
+    tiberius_parser = subparsers.add_parser(
+        "tiberius",
+        help="Tiberius (Gabriel et al. 2024, v2.0.9, model fungi; MIT code, weights of an unstated licence, run only as its own process in the "
+        "funsuite-tiberius environment with the local weights `funsuite setup` installed): predict the protein-coding genes of ONE small genomic "
+        "sequence (the same single-sequence guard as `funsuite gene-prediction`). The sequence is given to Tiberius gzip-compressed, because Tiberius "
+        "clamps its chunk length to the longest contig of a plain file shorter than the model's 100,080 bp (issue #115) and the run fails if it clamped "
+        "anyway. Keeps Tiberius' own files under <output-dir>/raw/tiberius/ and writes every transcript it proposed as a candidate (candidates/tiberius.tsv, a "
+        "normalised candidates/tiberius.gff3 and candidates/tiberius.run.json); the intact-model gate that keeps genes is not built yet.",
+    )
+    _add_gene_prediction_input_options(tiberius_parser, check_input=False)
+    _add_cpus_option(tiberius_parser, "Tiberius may use (OMP and TensorFlow thread pools; the output does not depend on it)")
+    _add_timeout_option(tiberius_parser, "tiberius", "the Tiberius run")
+    _add_log_dir_option(tiberius_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
         "bgc-mining",
@@ -3452,10 +3467,9 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
         reporter.close(ok=False)
         return 1
-    facts = run.parameters
     reporter.progress(
         f"{run.label} {run.version} proposed {result.transcripts} transcript(s) in {result.genes} gene(s) in {run.wall_time_s:.1f} s; "
-        f"score threshold: {facts.get('threshold_label')} ({facts.get('threshold_value')}); method {run.method}",
+        f"{run.note}; method {run.method}",
         log_file=plog,
     )
     reporter.progress(f"Candidates: {result.files['candidates_tsv']}; run record: {result.files['run_json']}", log_file=plog)
@@ -3629,7 +3643,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command in ("gene-prediction", "geneml"):
+    elif args.command in ("gene-prediction", "geneml", "tiberius"):
         return _gene_prediction_command(parser, args)
 
     elif args.command == "antismash":

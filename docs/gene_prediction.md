@@ -6,15 +6,15 @@
 >
 > - **§1–§3 describe what exists** (T546, T549): the registry entry, the `funsuite gene-prediction` command and the input guard.
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
-> - **§4.2 describes what exists** (T549): the shape of a predictor runner and geneML's runner, `funsuite geneml` and the
->   single-predictor strategy `geneml`.
+> - **§4.2 describes what exists** (T549, T550): the shape of a predictor runner, the runners of geneML and Tiberius,
+>   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
 >
-> What a run does today: `funsuite gene-prediction --strategy geneml` (or `funsuite geneml`) checks the input with the guard,
-> runs geneML on the one sequence and writes geneML's own files, its normalised GFF3 and one **candidate** for every transcript
-> it proposed. It keeps no gene yet: the intact-model gate, the locus tags, the GenBank and `gene_prediction.json` are T551's.
+> What a run does today: `funsuite gene-prediction --strategy geneml` or `--strategy tiberius` (or `funsuite geneml`, `funsuite
+> tiberius`) checks the input with the guard, runs the predictor on the one sequence and writes its own files, its normalised
+> GFF3 and one **candidate** for every transcript it proposed. It keeps no gene yet: the intact-model gate, the locus tags, the GenBank and `gene_prediction.json` are T551's.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
 > stops, saying so. No command writes the report yet: the models, the status rule and the merge into the dataset are built and
 > tested on reports made by hand.
@@ -119,21 +119,22 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
-    (`geneml` so far; `tiberius` with T550) writes its candidates (§4.2) and exits 0, saying that no gene is kept yet (T551). A strategy
+    (`geneml` and `tiberius`) writes its candidates (§4.2) and exits 0, saying that no gene is kept yet (T551). A strategy
     with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
     is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason.
   - Exit 2 is a usage error: neither or both of the sample folder and `--assembly`, no `--output-dir` without `--check-input`,
     or a strategy name that is not one of the strategies.
-- Command, as built (T549): `funsuite geneml (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N] [--cpus N]
-  [--timeout-min M] [--log-dir DIR]`: the single-predictor strategy `geneml` without the step around it, with the same guard.
+- Commands, as built (T549, T550): `funsuite geneml` and `funsuite tiberius (<sample_dir> | --assembly FILE) --output-dir DIR
+  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the single-predictor strategy of that name without the step
+  around it, with the same guard.
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
   sha256 differs from the sample's input.
 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
-> **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1) and T549 (the shape of a predictor runner and
-> geneML's runner, §4.2). **Not built yet:** T550 (Tiberius runner), T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition),
+> **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
+> geneML's runner, §4.2) and T550 (Tiberius' runner, §4.3). **Not built yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition),
 > T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
@@ -159,7 +160,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - all other inputs use a fixed 0.50.
 - **Tiberius reads gzip input.** Its `clamp_seq_len_to_genome` (`tiberius/main.py`, v2.0.9) returns early for `.gz`/`.bgz`
   paths, so the model's default chunk length (100,080 for `fungi`) is used, as in benchmark v1. A log line "clamping
-  seq_len" is a failure.
+  seq_len" is a failure (T550, §4.2: shown with a run that a plain 50 kb file is clamped and its gzip copy is not).
 - **Strategies** are registered in `StrategyFactory` and selected by `gene_prediction.strategy`.
   - The default is `combined`: the five predictors → MetaEuk + miniprot → consensus (TSEBRA or EVM, N7) → host curation →
     rescue → related-species projection → family-domain choice → gate → locus tags → uncurated starfish-family domains.
@@ -187,7 +188,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   skipped, and the directory's `model_config.json` and `weights.h5` are loaded. A run therefore always takes its arguments from
   `gene_prediction.tiberius.tiberius_model_arguments()`: `--model <root>/fungi --seq_len 100080 --no_softmasking` (the configuration's
   `default_seq_len` and `softmasking`, read from the pinned `model_cfg/fungi.yaml`), and never `--model_cfg`. The run is
-  `python -m tiberius.main --genome <sample>.fa.gz <those arguments> --out ...` (T550). Tested with the network closed (unit) and denied by the
+  `python -I -m tiberius.main --genome <sample>.fa.gz <those arguments> --out ...` (T550). Tested with the network closed (unit) and denied by the
   operating system (integration: `sandbox-exec` on macOS).
 - **Pre-flight** (`check_tool_health("geneml")`, `("tiberius")`; `required_tools_for_step("gene_prediction", strategy=…)` lists the predictors of
   a strategy): the helper environment's interpreter and packages at their pinned versions (Tiberius' own version string, 2.0.9, among them), and the
@@ -197,7 +198,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 
 ### 4.2 The predictor runners and geneML (T549)
 
-**The shape every runner has** (`gene_prediction/runner.py`, `candidates.py`; T550 follows it):
+**The shape every runner has** (`gene_prediction/runner.py`, `candidates.py`; geneML's runner set it and Tiberius' follows it):
 
 - A predictor runs **as its own process** in its helper environment (never imported), on the guard's uppercased single-record sequence
   (`input/<record id>.fa`, the exact sequence the report's `input.sequence_sha256` names), under a `TimeLimit` (`reporting.run_process`:
@@ -225,8 +226,8 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - **Three paths.** `funsuite <tool>` (the standalone command), the Snakemake adapter `workflow/scripts/adapters/<tool>.py` (`ToolAdapterFactory`;
   no rule runs it until T552) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
   `funsuite gene-prediction --strategy <tool>`; for tests and comparison, the default is `combined`).
-- **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml` the standalone
-  `funsuite geneml`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here).
+- **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml` and `timeouts.tiberius`
+  the standalone `funsuite geneml` and `funsuite tiberius`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here, Tiberius 10 s on 60 kb).
 
 **geneML 1.3.2** (`gene_prediction/geneml.py`, `run_geneml`):
 
@@ -255,6 +256,36 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   (`tests/fixtures/gene_prediction/real/`, `tests/test_gene_prediction_regression.py`; it detects a change, it does not measure accuracy).
 - The dynamic and fallback messages are read from the source of 1.3.2, not from a run: the unit tests parse them in the format of the real log. No run of
   100 kb or more has been made here.
+
+### 4.3 Tiberius (T550)
+
+`gene_prediction/tiberius.py`, `run_tiberius`; the shape is §4.2's. What is Tiberius' own:
+
+- **The command** is `python -I -m tiberius.main --genome input/<record id>.fa.gz --model <root>/fungi --seq_len 100080 --no_softmasking --out raw/tiberius/tiberius.gff3
+  raw/tiberius/tiberius.gtf --protseq raw/tiberius/tiberius.faa --codingseq raw/tiberius/tiberius.cds.fna` in `FUNSUITE_TIBERIUS_ENV` (flags read from `--help` and
+  `tiberius/main.py` at v2.0.9). The model arguments are `tiberius_model_arguments()` and never `--model_cfg` (which downloads when it finds no weights, §4.1); the batch
+  size is Tiberius' own (16 without a GPU, computed from the GPU memory with one) and is recorded. The process runs with `-I` (no `PYTHON*` variable, no working directory
+  on the path) and `TMPDIR` set to `raw/tiberius/tmp`, where Tiberius extracts the gzip genome; the directory is removed after the run.
+- **The sequence is given gzip-compressed, and the run fails if Tiberius clamped anyway.** `clamp_seq_len_to_genome` lowers `seq_len` to the longest contig when every contig is
+  shorter than it (console: `Longest contig (N nt) is shorter than seq_len (100080); clamping seq_len to M ... (issue #115)`; log: `maximal chunk length: M`, `chunk length (clamped to longest contig):
+  M`), and returns before that for a path ending in `.gz` or `.bgz`. 3,958 of the 4,673 Starships are shorter than 100,080 bp. **Measured (2026-10-29, a 50 kb slice of Af293 chromosome 1):** the plain file
+  is clamped to 49,986 (console and log say so) and the gzip copy of the same sequence is not (chunk length 100,080); here the two outputs were byte-identical, so the clamp did not change this
+  sequence's genes, which is not what the benchmark found for one Starship (1 of 38 transcripts). The written gzip has no timestamp or name in its header: the same bytes every time (its sha256 is in the run record).
+  `chunk_length_problems` fails the run on any of three signs: the clamp message in the console, the `clamped` line in the log, or a `maximal chunk length` / `chunk length` in the log that is not the model's
+  `default_seq_len` (read from the pinned `model_cfg/fungi.yaml`). The record keeps `chunk_length`, `maximal_chunk_length`, `default_seq_len`, `clamped`, the chunk lengths of the groups
+  (`group_chunk_lengths`: `annotate_genome` pads a short sequence to a length of its own, 5,004 for 3,000 bp, which is not the clamp), `batch_size`, `softmasking` and the totals of the log.
+- **Threads.** `--cpus` sets `OMP_NUM_THREADS` and the other pools of `defaults.thread_environment` and `TF_NUM_INTRAOP_THREADS` / `TF_NUM_INTEROP_THREADS` (Tiberius has no thread option; TensorFlow
+  uses every core otherwise). Measured on a 50 kb slice: 1 thread 12.7 s (user 12.0 s), 4 threads 8.6 s (user 17.1 s), and the GFF3 and protein files are byte-identical for 1 thread, 4 threads and no
+  variable at all; the tests repeat it on the 60 kb fragment (a rerun, 1 and 4 CPUs).
+- **Zero genes and skipped sequences.** A sequence Tiberius annotated and found no gene in gives a GFF3 with its header only (`##gff-version 3`), empty protein and coding files and exit 0: an answer
+  with no candidate. A sequence under its `--min_genome_seqlen` (1000 bp) is skipped with exit 0, no GFF3 and the log line `annotated sequences: 0`: **the run fails** ("Tiberius annotated 0 sequence(s) ...
+  so this input was not predicted on"), because nothing was predicted. The totals of the log (`genes after postprocessing`, `annotated sequences`) must equal the GFF3's, or the run fails.
+- **Postprocessing is Tiberius' own:** it removes genes with a coding length under 200 bases and genes with an in-frame stop (`check_min_coding_length`, `check_inframe_stop_codons` in `main.py`), before the
+  gate sees anything; `genes predicted by Tiberius` and `genes after postprocessing` are both in the run record.
+- **Candidates.** One transcript per gene (`g1_t1`), no score (`null`: Tiberius writes `.`), no variant. The protein file names a transcript as `>g1|g1_t1|contig:start-end(strand)`; the candidate's protein is the
+  second field's. As for geneML, the CDS lines get one `ID` per transcript in the normalised copy, and the CDS of each candidate translates to Tiberius' own protein (checked on the 14 transcripts of the 60 kb fragment).
+- **Validated** on the 6 kb synthetic fixture (a gene-free answer), a poly-A input (an answer with no gene), a 800 bp input (a failure), the 60 kb fragment (14 genes in 10 s) and a 50 kb slice, with the network denied by the
+  operating system (`sandbox-exec`), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/tiberius_af293_chr1_frag60k.cds_structures.txt`).
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 
