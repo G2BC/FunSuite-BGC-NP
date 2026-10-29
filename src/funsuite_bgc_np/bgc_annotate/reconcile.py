@@ -3008,6 +3008,26 @@ def _ko_summary(
     uncorroborated = sum(
         1 for gene in genes if any(f.flag == "housekeeping_candidate" and "uncorroborated eggNOG KO" in (f.reason or "") for f in gene.flags)
     )
+    # T520: the seed identity of the eggNOG-mapper KO rows on the genes P4 flagged or moved and of the rows T493 withheld
+    # (comparison row A21: a median of 1.0 says the KO came from the protein's own record); summary only, nothing moves.
+    from .eggnog import identity_distribution  # local: the annotator module is not imported by reconciliation at load time
+
+    summaries = {gene.locus_tag: gene for gene in genes}
+    seed: dict[str, list[float | None]] = {"housekeeping_candidate": [], "housekeeping_likely": [], "withheld": []}
+    for gene, call in calls:
+        summary = summaries.get(gene.locus_tag)
+        if call is None or summary is None:
+            continue
+        egg = [row for row in call.rows if row.annotator == "eggnog_mapper" and row.feature_type == "kegg_ko"]
+        if not egg:
+            continue
+        if any(flag.flag == "housekeeping_candidate" for flag in summary.flags):
+            seed["housekeeping_candidate"].extend(row.identity for row in egg)
+        if summary.role == "housekeeping_likely":
+            seed["housekeeping_likely"].extend(row.identity for row in egg)
+        held = {evidence_id for evidence_id, assessment in call.ko_assessments.items() if assessment.withheld}
+        seed["withheld"].extend(row.identity for row in egg if row.evidence_id in held)
+    edges = list(TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"])
     header = table.header
     release = header.get("release")
     return {
@@ -3035,6 +3055,13 @@ def _ko_summary(
         "genes_with_withheld_ko": len({tag for found in withheld_genes.values() for tag in found}),
         "withheld_kos": {ko: len(found) for ko, found in sorted(withheld_genes.items())},
         "genes_p4_flagged_uncorroborated": uncorroborated,
+        "seed_identity": {
+            "method": "funsuite-heuristic:seed-identity-distribution",
+            "edges": edges,
+            "rows_on_housekeeping_candidate_genes": identity_distribution(seed["housekeeping_candidate"], edges),
+            "rows_on_housekeeping_likely_genes": identity_distribution(seed["housekeeping_likely"], edges),
+            "rows_withheld": identity_distribution(seed["withheld"], edges),
+        },
         "note": (
             f"an eggNOG-mapper KEGG ortholog that the specificity table ({KO_SPECIFICITY_FILE}, {table.version}) flags and that "
             f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO (card T493, "

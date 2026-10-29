@@ -1213,6 +1213,21 @@ class TestKoWithheldFromTheLevel:
         assert "KO evidence: 1 unsupported pathway-specific eggNOG KO row(s) withheld from the level" in rc.reconciliation_line(report_of(result))
         assert "KO evidence" not in rc.reconciliation_line(report_of(run([egg_ko("K00001")])))  # nothing to say: nothing said
 
+    def test_ko_support_the_run_summary_gives_the_seed_identity_of_the_rows_p4_and_t493_acted_on(self):
+        """T520: the seed identity of the eggNOG-mapper KO rows on the genes P4 flagged or moved and of the rows T493
+        withheld, beside the counts; an empty group has None statistics, never 0, and nothing else moves."""
+        rows = [egg_ko(LOVB, "G1", identity=0.66), egg_ko("K00001", "G3", identity=1.0)]
+        seed = run(rows, ["G1", "G3"]).summary["ko_evidence"]["seed_identity"]
+        assert seed["method"] == "funsuite-heuristic:seed-identity-distribution"
+        assert seed["rows_withheld"]["n"] == 1 and seed["rows_withheld"]["median"] == 0.66
+        assert seed["edges"] == list(TOOL_DEFAULTS["bgc_annotate"]["eggnog_seed_identity_edges"])
+        empty = run([egg_ko("K00001", "G3", identity=1.0)], ["G3"]).summary["ko_evidence"]["seed_identity"]["rows_withheld"]
+        assert empty["n"] == 0 and empty["median"] is None
+        with_identity, without = run(rows, ["G1", "G3"]), run([egg_ko(LOVB, "G1"), egg_ko("K00001", "G3")], ["G1", "G3"])
+        assert [(g.role, g.level, [f.flag for f in g.flags]) for g in with_identity.genes] == [
+            (g.role, g.level, [f.flag for f in g.flags]) for g in without.genes
+        ]
+
     def test_ko_specificity_the_table_is_part_of_the_reconciliation_version_and_of_its_tool_run(self):
         res = rc.load_resources()
         text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
