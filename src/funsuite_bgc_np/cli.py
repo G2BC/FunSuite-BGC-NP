@@ -91,6 +91,7 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
     MASPR_DEFAULT_FLANK,
@@ -2465,6 +2466,16 @@ def build_parser() -> argparse.ArgumentParser:
         "licence notice (installation only; the environment comes from `funsuite setup --tools contp`).",
     )
     _add_log_dir_option(bootstrap_contp_parser, LOGS_IN_CWD)
+
+    # No bootstrap-geneml (as for FunBGCeX, T74): geneML has nothing to download, its trained model is a file of the wheel the helper
+    # environment installs (hash-checked by geneml.post-deploy.sh); `funsuite setup --tools geneml` verifies it.
+    bootstrap_tiberius_parser = subparsers.add_parser(
+        "bootstrap-tiberius",
+        help="Download the Tiberius `fungi` weights (fungi.tar.gz, 29,803,826 bytes) and two files of the v2.0.9 tag (model_cfg/fungi.yaml and the "
+        "MIT LICENSE) into third_party/tiberius, each verified against its pinned size and sha256, and print the notice that the weight file's "
+        "licence is not stated (installation only; the environment comes from `funsuite setup --tools tiberius`).",
+    )
+    _add_log_dir_option(bootstrap_tiberius_parser, LOGS_IN_CWD)
 
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
@@ -5483,6 +5494,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_contp(reporter=reporter)
         reporter.progress("ConTP files and ESM-2 650M verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap ConTP Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-tiberius":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Tiberius Assets")
+        reporter.progress("Downloading the Tiberius `fungi` weights and two files of the v2.0.9 tag (the weight file's licence is not stated: the notice follows)...", log_file=log)
+        bootstrap_tiberius(reporter=reporter)
+        reporter.progress("Tiberius weights and tag files verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Tiberius Assets")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":

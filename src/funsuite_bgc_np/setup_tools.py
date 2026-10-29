@@ -18,7 +18,7 @@ import shlex
 import shutil
 import sys
 import urllib.request
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -94,6 +94,8 @@ from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
 from .contp import bootstrap_contp, check_contp_health
+from .gene_prediction.geneml import bootstrap_geneml, check_geneml_health, geneml_deep_problems
+from .gene_prediction.tiberius import bootstrap_tiberius, check_tiberius_health, tiberius_deep_problems
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -412,6 +414,16 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
     # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
     SetupStep("go"),
+    # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
+    # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
+    # (FUNSUITE_GENEML_ENV: python 3.13, conda-forge's TensorFlow 2.21.0 CPU build); its wheel, with the trained model inside it, is
+    # pinned by size and sha256 in geneml.post-deploy.sh, and the model's sha256 is verified here. No asset directory: nothing to download.
+    SetupStep("geneml", helpers=("geneml",)),
+    # Tiberius v2.0.9 (MIT) in funsuite-tiberius (FUNSUITE_TIBERIUS_ENV: python 3.12, conda-forge's TensorFlow 2.19.1 CPU build; the tag's archive,
+    # bricks2marble and hidten are hash-checked by tiberius.post-deploy.sh), and the weights of its `fungi` model (29.8 MB; the authors' licence
+    # for the weight file is not stated: setup prints the notice) with the tag's model configuration and licence, each pinned by size and
+    # sha256, in third_party/tiberius (FUNSUITE_TIBERIUS_DIR). Every run names those local weights, so Tiberius never downloads.
+    SetupStep("tiberius", helpers=("tiberius",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -468,6 +480,8 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "mmseqs2",
         "hitec",
         "contp",
+        "geneml",
+        "tiberius",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -502,6 +516,7 @@ def required_tools_for_step(
     deeppk: bool = False,
     paras: bool = False,
     annotators: Sequence[str] | None = None,
+    strategy: str | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -511,6 +526,8 @@ def required_tools_for_step(
     composite ``chemical_structure`` / ``chemical_classification`` health checks used by the
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
+
+    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius`` or ``combined``; ``None``: none).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -523,9 +540,12 @@ def required_tools_for_step(
     it (``refhits``, ``enzyme``, ``taxdump``).
     """
     if step == GENE_PREDICTION:
-        # Opt-in Step 0 (T546): no predictor is installed yet, so a run has nothing to verify. The predictors' setup steps and
-        # their pre-flight come with the cards that wrap them (T548 geneML and Tiberius, T555-T557, T562-T563).
-        return []
+        # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
+        # `tiberius`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
+        # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
+        from .gene_prediction import strategy_tools
+
+        return strategy_tools(strategy)
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
@@ -1363,6 +1383,16 @@ def check_tool_health(
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
         return check_hitec_health()
 
+    elif name == "geneml":
+        # geneML of Step 0 (T548): its helper environment's interpreter and `geneml` command, the packages at their pinned versions and the
+        # trained model of the wheel (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_geneml_health()
+
+    elif name == "tiberius":
+        # Tiberius of Step 0 (T548): its helper environment, the packages at their pinned versions (Tiberius' version string among them)
+        # and the `fungi` weights, model files and tag files (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_tiberius_health()
+
     elif name == "contp":
         # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
         # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -1822,6 +1852,12 @@ def bootstrap_tool(
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
         return True
+    elif name == "geneml":
+        bootstrap_geneml(reporter=reporter)
+        return True
+    elif name == "tiberius":
+        bootstrap_tiberius(reporter=reporter)
+        return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
@@ -2226,6 +2262,14 @@ class SetupReport:
         )
 
 
+#: The tools whose model files the run-time pre-flight only sizes and ``funsuite setup`` / ``--check-only`` also compare by sha256
+#: (the licensed tools' own check is :func:`deep_licensed_problems`): each entry returns the problems found (T548).
+DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
+    "geneml": geneml_deep_problems,
+    "tiberius": tiberius_deep_problems,
+}
+
+
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
     """``check_tool_health`` of ``step`` where the tool runs.
 
@@ -2246,9 +2290,9 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
     health = check_tool_health(step.tool)
-    if step.licensed and health.get("ready"):
-        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293).
-        deep = deep_licensed_problems(step.tool)
+    if health.get("ready"):
+        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Step 0 predictors' models, T548).
+        deep = deep_licensed_problems(step.tool) if step.licensed else DEEP_SHA256_CHECKS.get(step.tool, lambda: [])()
         if deep:
             health = {**health, "ready": False, "errors": [*health.get("errors", []), *deep]}
     return health

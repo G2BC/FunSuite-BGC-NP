@@ -14,6 +14,7 @@ from .pipeline_steps import (
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
     pipeline_step,
 )
 from .reporting import PipelineReporter
@@ -93,6 +94,12 @@ class BaseTool(ABC):
 
 #: The canonical order of each step's registered tools, keyed by the step id (``pipeline_steps``).
 STEP_TOOL_ORDER: dict[str, list[str]] = {
+    # Step 0, Gene Prediction (T548, opt-in): the predictors wrapped so far, in the order the strategies list them. The runners (T549 geneML,
+    # T550 Tiberius) and the other members (T555-T558) extend it; no BaseTool is registered for them (they are not Step 1 mining tools).
+    GENE_PREDICTION: [
+        "geneml",
+        "tiberius",
+    ],
     # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
     BGC_MINING: [
         "antismash",
