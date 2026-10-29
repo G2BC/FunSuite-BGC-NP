@@ -1,6 +1,6 @@
 # T468 · Annotation: E1 is split into the level and the function that transfers (a MIBiG knock-out alone, a Swiss-Prot phenotype alone)
 
-**Status:** in progress (wip, this commit: code, tests (targeted pytest files and `npm --prefix web test` green; the last full `pytest -m "not integration"` ran before the final edits and had only the 4 literal-threshold failures since fixed), docs and the Af293 A/B are done, see Outcome; left: one full `pytest -m "not integration"` and `ruff check` re-run, the final Conventional Commits commit and removing the worktree; decision levers are in card T526)
+**Status:** done (t468-e1-split-level-and-function, wip 0a0084c5 and this commit; the split rule decided by the user, board decision 61: E1 from any experimental evidence of a fungal Swiss-Prot entry or a MIBiG gene at the E1 thresholds, reaction class, EC (the EC consensus's REF vote, P17 rule version 2) and reference product name only from a shown activity, GeneAnnotation.function_withheld saying why; Af293 A/B on cached rows with no DIAMOND search: E1 31 to 77 (46 in, none out), no role, class, flag or predicted-name change, 2 reaction classes gained from ECs with their own experimental evidence, 19 accepted ECs lost to the REF gate (ec_ref_require_shown_activity), 3 new P1 conflicts; full gates run by the orchestrator at merge; follow-up card T526)
 
 **Feature:** BGC Annotate
 
