@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from .annotation_contract import NoUsableTranslation, sequence_key
-from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, resolve_binary
+from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, diamond_build_problem, resolve_binary
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, unset_variable_note
@@ -386,8 +386,9 @@ def bootstrap_tf_known_regulators(reporter: PipelineReporter | None = None) -> P
 
 def check_tf_known_regulators_health() -> dict[str, Any]:
     """The pre-flight of the known-regulator search: DIAMOND, and an installation built from this list (its manifest
-    names the list's sha256, the FASTA holds exactly the pinned sequences and the database is the one built from it).
-    Nothing runs and nothing is downloaded."""
+    names the list's sha256, the FASTA holds exactly the pinned sequences and the database is the one built from it), with
+    the DIAMOND that is installed (T487: the manifest's ``diamond_version`` is the runtime's ``diamond version``). Nothing is
+    downloaded or built; the one process is that version probe."""
     status: dict[str, Any] = {"name": TOOL, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
     problem = diamond_problem()
     status["binaries"]["diamond"] = problem is None
@@ -427,6 +428,19 @@ def check_tf_known_regulators_health() -> dict[str, Any]:
     if errors:
         status["ready"] = False
         status["errors"].append("; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}")
+    # T487 (comparison row A17): the DIAMOND that searches is the DIAMOND that built these databases
+    if problem is None:
+        try:
+            runtime = diamond_version(TimeLimit.probe("'diamond version' of the known-regulator pre-flight"))
+        except (RuntimeError, OSError) as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
+        else:
+            status["diamond_version"] = runtime
+            mismatch = diamond_build_problem(TOOL, root, manifest.get("diamond_version"), runtime, SETUP_HINT)
+            if mismatch:
+                status["ready"] = False
+                status["errors"].append(mismatch + asset_root_hint(TOOL))
     status["entries"] = len(pinned)
     status["diamond_version_at_build"] = manifest.get("diamond_version")
     return status

@@ -333,6 +333,31 @@ def diamond_binary_problem() -> str | None:
     )
 
 
+def diamond_build_problem(tool: str, root: Path, recorded: object, runtime: str, setup_hint: str) -> str | None:
+    """Why the DIAMOND databases a setup tool installed in ``root`` are not searched by this runtime's DIAMOND (``None``:
+    they are; T487, annotation pack of 2026-10-28, comparison row A17).
+
+    ``recorded`` is the ``diamond_version`` the tool's manifest wrote when ``funsuite setup`` built the ``.dmnd`` files with
+    the DIAMOND of the ``funsuite-mibig-blast`` env, ``runtime`` the version that env's DIAMOND prints now. The two must be
+    equal: a search is reproducible only by the DIAMOND that built its databases, and the runner's cache key records the
+    runtime version, so two installs would otherwise search the same references with different releases. The message names
+    both versions and the way out (``setup_hint``: the tool's own ``funsuite setup --tools <tool>``, which builds the
+    databases again with the DIAMOND installed, or an env whose DIAMOND is the recorded one). A manifest that records no
+    version is refused too: nothing says which DIAMOND built it."""
+    if isinstance(recorded, str) and recorded.strip() and recorded == runtime:
+        return None
+    if not isinstance(recorded, str) or not recorded.strip():
+        return (
+            f"the {tool} DIAMOND databases in {root} record no DIAMOND version of their build, so they cannot be tied to the "
+            f"DIAMOND {runtime} of the env '{MIBIG_BLAST_ENV_NAME}'. {setup_hint} Setup builds them again with the DIAMOND now installed."
+        )
+    return (
+        f"the {tool} DIAMOND databases in {root} were built with DIAMOND {recorded}, but the DIAMOND of the env "
+        f"'{MIBIG_BLAST_ENV_NAME}' is {runtime}: a search must use the DIAMOND release that built its databases. {setup_hint} "
+        f"Setup builds them again with the DIAMOND now installed; or point {MIBIG_BLAST_ENV_VAR} at an env whose DIAMOND is {recorded}."
+    )
+
+
 def _knownclusterblast_dir(candidate: Path) -> Path | None:
     """Directory holding ``proteins.dmnd`` and ``clusters.txt`` under ``candidate``.
 

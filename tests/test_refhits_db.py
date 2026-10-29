@@ -526,6 +526,58 @@ class TestTheBuild:
         monkeypatch.setattr(refdb, "pinned_taxonomy_sha256", lambda: "d" * 64)
         assert any("chosen with another NCBI Taxonomy" in p for p in refdb.manifest_problems(manifest, root))
 
+    def test_the_preflight_refuses_a_runtime_diamond_other_than_the_one_that_built_the_databases(self, tmp_path, taxonomy_index, monkeypatch, fake_diamond):
+        """T487 (comparison row A17): the manifest records the DIAMOND that ran ``makedb`` (2.2.8 here); a runtime that prints
+        another version is a pre-flight error naming both versions and ``funsuite setup --tools refhits``, so setup builds the
+        databases again (``bootstrap_refhits`` keeps an installation only when the pre-flight is ready)."""
+        root = tmp_path / "refhits"
+        monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(root))
+        manifest = self.build(root, taxonomy_index, monkeypatch)
+        assert manifest["diamond_version"] == "2.2.8"
+        # (this build holds the MIBiG source alone, so the pre-flight has other things to say; only DIAMOND's sentence is read)
+        health = refdb.check_refhits_health()
+        assert health["diamond_version"] == "2.2.8" and health["diamond_version_at_build"] == "2.2.8"
+        assert not [e for e in health["errors"] if "DIAMOND" in e]
+        monkeypatch.setattr(refdb, "diamond_version", lambda limit: "2.2.9")
+        health = refdb.check_refhits_health()
+        assert health["ready"] is False and health["diamond_version"] == "2.2.9"
+        error = next(e for e in health["errors"] if "DIAMOND" in e)
+        assert "built with DIAMOND 2.2.8" in error and "is 2.2.9" in error and "funsuite setup --tools refhits" in error
+        assert "FUNSUITE_MIBIG_BLAST_ENV" in error and "FUNSUITE_REFHITS_DIR names this directory" in error
+        # the manifest on disk is what is compared: another recorded version, or none, with the runtime that built it
+        monkeypatch.setattr(refdb, "diamond_version", lambda limit: "2.2.8")
+        path = root / refdb.MANIFEST_FILE
+        for recorded in ("2.1.24", None, ""):
+            changed = {**json.loads(path.read_text()), "diamond_version": recorded}
+            path.write_text(json.dumps(changed))
+            errors = [e for e in refdb.check_refhits_health()["errors"] if "DIAMOND" in e]
+            assert errors, recorded
+            if recorded:
+                assert f"built with DIAMOND {recorded}" in errors[0] and "is 2.2.8" in errors[0]
+            else:
+                assert "record no DIAMOND version" in errors[0]
+        # a runtime whose version cannot be read is a failure too, never a pass
+        monkeypatch.setattr(refdb, "diamond_version", lambda limit: (_ for _ in ()).throw(RuntimeError("'diamond version' gave no version (exit 1)")))
+        health = refdb.check_refhits_health()
+        assert health["ready"] is False and "'diamond version' gave no version" in " ".join(health["errors"])
+        # no DIAMOND at all: the pre-flight says so once, and does not probe a version
+        monkeypatch.setattr(refdb, "diamond_problem", lambda: "DIAMOND was not found")
+        probed: list[object] = []
+        monkeypatch.setattr(refdb, "diamond_version", lambda limit: probed.append(limit) or "2.2.8")
+        refdb.check_refhits_health()
+        assert probed == []
+
+    def test_diamond_build_problem_names_both_versions_and_the_way_out(self):
+        from funsuite_bgc_np.mibig_blast import diamond_build_problem
+
+        hint = "Run 'funsuite setup --tools merops'."
+        assert diamond_build_problem("merops", Path("/x"), "2.2.8", "2.2.8", hint) is None
+        message = diamond_build_problem("merops", Path("/x"), "2.2.8", "2.2.9", hint)
+        assert message is not None and "DIAMOND 2.2.8" in message and "is 2.2.9" in message and hint in message
+        assert "FUNSUITE_MIBIG_BLAST_ENV" in message and "funsuite-mibig-blast" in message
+        for recorded in (None, "", "  ", 2.2):
+            assert "record no DIAMOND version" in (diamond_build_problem("merops", Path("/x"), recorded, "2.2.8", hint) or "")
+
     def test_the_annotator_records_the_mibig_release_beside_the_data_version_of_kcb(self):
         from funsuite_bgc_np.bgc_annotate.refhits import mibig_release_record
 
