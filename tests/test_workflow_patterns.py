@@ -525,6 +525,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
     "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
+    "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -597,6 +598,7 @@ HELPER_ENVS = {
     "mmseqs2.yaml",
     "hitec.yaml",
     "hitec_macos.yaml",
+    "contp.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -2673,6 +2675,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "catalytic_integrity",
             "p450",
             "ec_predictor_hitec",
+            "contp",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)
@@ -4233,6 +4236,7 @@ _TIMEOUT_COMMANDS = {
     "cazy": "cazy",
     "cupp": "cupp",
     "hitec": "hitec",
+    "contp": "contp",
     "merops": "merops",
     "tcdb": "tcdb",
 }
@@ -4263,6 +4267,7 @@ _TIMEOUT_ADAPTERS = {
     "cazy": ({}, "cazy"),
     "cupp": ({}, "cupp"),
     "hitec": ({}, "hitec"),
+    "contp": ({}, "contp"),
     "merops": ({}, "merops"),
     "tcdb": ({}, "tcdb"),
 }
@@ -4518,6 +4523,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/paras.py", "predict"),
             ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("src/funsuite_bgc_np/hitec.py", "predict"),
+            ("src/funsuite_bgc_np/contp.py", "predict"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []

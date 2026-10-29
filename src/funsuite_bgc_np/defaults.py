@@ -182,7 +182,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
-        # The transporter annotator (T540, spec §28, the user's answers of 2026-10-29): ConTP has NO "not a transporter" output (it names the nearest
+        # The transporter annotator (T540, spec §30, the user's answers of 2026-10-29): ConTP has NO "not a transporter" output (it names the nearest
         # of its 1,064 TC prototypes for every protein), so a ConTP "call" is a rule of FunSuite's (`funsuite-heuristic:contp-distance-cutoff`):
         # the distance from the protein's projected embedding to its nearest TC prototype (the Euclidean distance between L2-normalised vectors, 0 to
         # 2) is at most this value. PROVISIONAL until T282 / T538 calibrate it on held-out genomes: 0.55 is the 99th percentile of the distance of
@@ -433,7 +433,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "stride": 512,
         "batch_size": 8,
     },
-    # BGC Annotate's ConTP annotator (T540, spec docs/bgc_annotate.md §28): the constants of every `contp` run, a constant of the code (see
+    # BGC Annotate's ConTP annotator (T540, spec docs/bgc_annotate.md §30): the constants of every `contp` run, a constant of the code (see
     # FIXED_SECTIONS). `max_residues`: a protein longer than this is `not_assessed` (never scored, never given a distance: ESM-2's attention
     # grows with the square of the length, ConTP's training sequences have at most 1,049 residues and the longest BGC transporters measured
     # on Af293 have 1,467; 2,000 is a ceiling of memory and of what the head was fitted on, provisional). `batch_tokens`: the padded residues

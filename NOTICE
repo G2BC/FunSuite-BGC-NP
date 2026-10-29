@@ -282,6 +282,22 @@ licences. FunSuite's licence does not change any of these terms.
   patterns (CUPP) online platform. Nucleic Acids Research 48(W1): W110-W115 (2020), DOI
   10.1093/nar/gkaa375. tests/fixtures/annotation/cupp/ holds CUPP's output table for a few
   A. fumigatus proteins (CUPP groups, families, EC and subfamily strings, positions), not the library.
+- ConTP 1.0.0, a transporter function predictor (T540, the user's decision of 2026-10-29;
+  https://github.com/Wonka1999/ConTP, tag v1.0.0 = 943033b4b312380402db0a0edf983d48483aa613; Feng C,
+  He W, ..., Gao X. ConTP reshapes transporter functional space to resolve substrate specificity beyond
+  evolutionary proximity. Communications Biology 2026, DOI 10.1038/s42003-026-11044-8), run by `funsuite
+  setup --tools contp` and BGC Annotate's `contp` annotator. NON-COMMERCIAL: the "ConTP Research and
+  Non-Commercial License" (Copyright (c) 2026 Wenjia He, the LICENSE of the tag, kept in
+  third_party/contp at setup) permits research, teaching and internal evaluation and does NOT permit
+  Commercial Use (a commercial product, a paid or revenue-generating service, paid analysis or
+  computation for third parties, a commercial production system) without the written authorisation of
+  the copyright holder (wenjia.he@kaust.edu.sa); it allows distribution only for non-commercial research
+  and with a copy of the licence. It covers the checkpoints and class prototypes, which are files of the
+  repository. `funsuite setup` prints that notice before it downloads; FunSuite never redistributes the
+  files. ConTP is a default annotator (the KOfam precedent): `--no-contp`, `bgc_annotate.contp.enabled:
+  false` or a web job's JSON boolean `contp: false` leave it out. Flagged for the AGPL-3.0 public-release
+  review (board decision 13, still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
+  its embedding comes from.
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by

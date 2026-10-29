@@ -1,5 +1,5 @@
 """BGC Annotate (Step 2): the TC family and substrate ConTP 1.0.0 names for each protein, and the transporter vote it may cast (T540;
-spec ``docs/bgc_annotate.md`` §3, §4.1, §5 and §28, "The transporter annotator"; the user's answers of 2026-10-29).
+spec ``docs/bgc_annotate.md`` §3, §4.1, §5 and §30, "The transporter annotator"; the user's answers of 2026-10-29).
 
 The annotator ``contp`` scores every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of every BGC Mining
 tool) with ConTP (Feng, He, ..., Gao, *Communications Biology*, 2026), whose released checkpoints, class prototypes and code
@@ -148,6 +148,7 @@ def protein_rows(entry: Mapping[str, Any], cutoff: float, min_probability: float
                 {
                     "status": STATUS_NOT_ASSESSED,
                     "reason": str(entry.get("reason") or "no reason recorded"),
+                    "reason_code": entry.get("reason_code"),
                     "length": int(entry.get("length") or 0),
                     "max_residues": int(TOOL_DEFAULTS["contp"]["max_residues"]),
                     "model": MODEL_LABEL,
@@ -264,7 +265,7 @@ def score_proteins(
 
 @register_annotator
 class Contp(Annotator):
-    """``contp`` (T540, spec §8 and §28): ConTP 1.0.0's TC prototype and substrates, a transporter vote for P7."""
+    """``contp`` (T540, spec §8 and §30): ConTP 1.0.0's TC prototype and substrates, a transporter vote for P7."""
 
     name = ANNOTATOR
     tool = TOOL
@@ -380,7 +381,7 @@ def distance_bins(distances: Sequence[float]) -> dict[str, int]:
     """The histogram of nearest-prototype distances in bins of :data:`DISTANCE_BIN` (``"0.0-0.1"``..., ``"1.0+"``)."""
     bins: dict[str, int] = {}
     for value in distances:
-        index = min(int(value / DISTANCE_BIN), int(1.0 / DISTANCE_BIN))
+        index = min(int(value / DISTANCE_BIN + 1e-9), int(1.0 / DISTANCE_BIN))  # 0.3 / 0.1 is 2.9999999999999996
         low = index * DISTANCE_BIN
         key = f"{low:.1f}+" if index >= int(1.0 / DISTANCE_BIN) else f"{low:.1f}-{low + DISTANCE_BIN:.1f}"
         bins[key] = bins.get(key, 0) + 1
@@ -397,7 +398,7 @@ def summarize(
         return proteins[key].locus_tags if key in proteins else ()
 
     called: set[str] = set()
-    not_assessed: dict[str, str] = {}
+    not_assessed: dict[str, str] = {}  # sequence key -> reason code
     genes_called: set[str] = set()
     by_class: dict[str, int] = {}
     by_family: dict[str, int] = {}
@@ -407,7 +408,7 @@ def summarize(
         for row in protein_rows_:
             qualifiers = row.get("qualifiers") or {}
             if qualifiers.get("status") == STATUS_NOT_ASSESSED:
-                not_assessed[key] = str(qualifiers.get("reason") or "")
+                not_assessed[key] = str(qualifiers.get("reason_code") or "unknown")
             elif qualifiers.get("status") == STATUS_CALLED:
                 called.add(key)
                 genes_called.update(tags(key))

@@ -3847,14 +3847,15 @@ def _main(argv: list[str] | None = None) -> int:
         names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
         # an opt-in annotator asked for by its own flag (decision 38, following decision 15) joins the list (T339)
         names = with_opt_in(names, ["cupp"] if args.cupp else [])
+        explicit_names = names
         # the HIT-EC EC predictor is a default annotator that --no-hitec turns off (T471, decision 58)
         if args.no_hitec:
-            if names is not None and EcPredictorHitec.name in names:
+            if explicit_names is not None and EcPredictorHitec.name in explicit_names:
                 parser.error(f"--no-hitec: --annotators names {EcPredictorHitec.name}, which it turns off; drop one of the two")
             names = [name for name in (default_annotator_names() if names is None else names) if name != EcPredictorHitec.name]
         # the ConTP transporter annotator is a default annotator that --no-contp turns off (T540, the user's answers of 2026-10-29)
         if args.no_contp:
-            if names is not None and Contp.name in names:
+            if explicit_names is not None and Contp.name in explicit_names:
                 parser.error(f"--no-contp: --annotators names {Contp.name}, which it turns off; drop one of the two")
             names = [name for name in (default_annotator_names() if names is None else names) if name != Contp.name]
         try:

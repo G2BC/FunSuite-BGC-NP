@@ -42,6 +42,7 @@ import pickle
 import sys
 import time
 import traceback
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -72,18 +73,24 @@ class BatchError(RuntimeError):
 # --------------------------------------------------------------------------------------------------------------------
 # Pure functions (no torch)
 
-def not_assessed_reason(sequence: str, max_residues: int, alphabet: set[str] | None) -> str | None:
-    """Why ``sequence`` is not scored, or ``None`` when it is: empty, longer than ``max_residues``, or a residue the ESM-2
-    alphabet (``alphabet``: its letters, or ``None`` when not known yet) does not know. Never a guess: such a protein gets no
+#: The codes of the reasons a protein is not assessed (``reason_code`` of an entry): the summary counts by them.
+NOT_ASSESSED_CODES = ("empty", "too_long", "unknown_residue")
+
+
+def not_assessed_reason(sequence: str, max_residues: int, alphabet: set[str] | None) -> tuple[str, str] | None:
+    """``(code, why)`` for a sequence that is not scored, or ``None`` when it is: empty, longer than ``max_residues``, or a residue the
+    ESM-2 alphabet (``alphabet``: its letters, or ``None`` when not known yet) does not know. Never a guess: such a protein gets no
     distance."""
     if not sequence:
-        return "the protein has no residue"
+        return "empty", "the protein has no residue"
     if len(sequence) > max_residues:
-        return f"the protein has {len(sequence)} residues, more than the ceiling of {max_residues} (ConTP's training sequences have at most 1,049)"
+        return "too_long", (
+            f"the protein has {len(sequence)} residues, more than the ceiling of {max_residues} (ConTP's training sequences have at most 1,049)"
+        )
     if alphabet is not None:
         unknown = sorted({letter for letter in sequence if letter not in alphabet})
         if unknown:
-            return f"the sequence has residue letters the ESM-2 alphabet does not know: {''.join(unknown)}"
+            return "unknown_residue", f"the sequence has residue letters the ESM-2 alphabet does not know: {''.join(unknown)}"
     return None
 
 
@@ -241,7 +248,10 @@ def load_upstream(request: dict[str, Any], device: str) -> dict[str, Any]:
     heads["substrate_labels"] = label_table(root / LABELS["substrate"], ("substrate",))
     heads["tc_labels"] = label_table(root / LABELS["tc"], ("tcid", "family_id", "family", "superfamily", "description"))
     model_path = hub / f"{request['esm_model']}.pt"
-    esm_model, alphabet = esm.pretrained.load_model_and_alphabet_local(str(model_path))
+    with warnings.catch_warnings():
+        # fair-esm 2.0.0 calls torch.load without weights_only: torch 2.5.1 (pinned below 2.6 for it) says so on every load
+        warnings.simplefilter("ignore", FutureWarning)
+        esm_model, alphabet = esm.pretrained.load_model_and_alphabet_local(str(model_path))
     esm_model.eval().to(device)
     heads["esm"] = esm_model
     heads["alphabet"] = alphabet
@@ -337,18 +347,20 @@ def run_batch(
     scorable: list[int] = []
     for index, item in enumerate(sequences):
         sequence = str(item["sequence"])
-        reason = not_assessed_reason(sequence, max_residues, alphabet)
+        found = not_assessed_reason(sequence, max_residues, alphabet)
+        reason_code, reason = found if found else (None, None)
         entries.append(
             {
                 "id": str(item["id"]),
                 "length": len(sequence),
-                "status": "not_assessed" if reason else "scored",
+                "status": "not_assessed" if found else "scored",
+                "reason_code": reason_code,
                 "reason": reason,
                 "tc": None,
                 "substrates": None,
             }
         )
-        if reason is None:
+        if found is None:
             scorable.append(index)
     done = 0
     for group in batches([len(str(sequences[i]["sequence"])) for i in scorable], batch_tokens):
