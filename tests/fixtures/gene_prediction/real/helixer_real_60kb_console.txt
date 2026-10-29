@@ -1,0 +1,30 @@
+Helixer.py config:
+{'batch_size': 32,
+ 'compression': 'gzip',
+ 'config_path': 'config/helixer_config.yaml',
+ 'deterministic': False,
+ 'downloaded_model_path': None,
+ 'edge_threshold': 0.1,
+ 'fasta_path': '/run/input/Af293_chr1_200001_260000.fa',
+ 'gff_output_path': '/run/raw/helixer/helixer.gff3',
+ 'lineage': None,
+ 'min_coding_length': 60,
+ 'model_filepath': '/assets/helixer/fungi/fungi_v0.3_a_0100.h5',
+ 'no_multiprocess': True,
+ 'no_overlap': False,
+ 'overlap': True,
+ 'overlap_core_length': 16038,
+ 'overlap_offset': 10692,
+ 'peak_threshold': 0.8,
+ 'species': 'unknown',
+ 'subsequence_length': 21384,
+ 'temporary_dir': '/run/raw/helixer/tmp',
+ 'window_size': 100,
+ 'write_by': 20000000}
+
+2026-10-30 00:33:35, I: Testing whether helixer_post_bin is correctly installed
+HelixerPost <genome.h5> <predictions.h5> <windowSize> <edgeThresh> <peakThresh> <minCodingLength> <gff>
+
+[... Helixer's data-conversion and neural-network logs, 500 lines, left out ...]
+
+Helixer successfully finished the annotation of /run/input/Af293_chr1_200001_260000.fa in 0.12 minutes. GFF file written to /run/raw/helixer/helixer.gff3.

@@ -216,6 +216,7 @@ timeouts:
   gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549); no rule runs Step 0 until T552
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
   tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9, T550)
+  helixer: 1440 # standalone `funsuite helixer` (Helixer v0.3.7 with HelixerPost v0.3.0, T556; about 30 s on a 60 kb fragment)
   vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Step 0)
 
 # ------------------------------------------------------------------------------

@@ -134,7 +134,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) and T555 (Vipsania: environment, model, pre-flight and runner, §4.4). **Not built yet:** T556 (Helixer),
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) T555 (Vipsania: environment, model, pre-flight and runner, §4.4) and T556 (Helixer + HelixerPost, §4.5). **Not built yet:**
 > T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
@@ -143,7 +143,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 | Tiberius | v2.0.9, model `fungi` | predictor | MIT (weights: licence not stated upstream) |
 | ANNEVO | v2.3.2 | predictor; installed by default with the licence notice; `--skip annevo` opts out | ANNEVO Non-Commercial License v1.0 |
 | Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.4) | MIT (weights: licence not stated; `docs/third_party_licenses.md` §7.6) |
-| Helixer + HelixerPost | v0.3.7 + v0.3.0, model `fungi_v0.3_a_0100` | predictor (low EVM weight) | GPL-3.0 (model CC-BY-4.0) |
+| Helixer + HelixerPost | v0.3.7 + v0.3.0, model `fungi_v0.3_a_0100` | predictor (low EVM weight; the quickest: ~30 s for 60 kb, 1.6 GB) | GPL-3.0 (model CC-BY-4.0) |
 | MetaEuk | 7-bba0d80 | protein search over all evidence; pre-selection for miniprot; EVM protein track; never a lesion caller or a gene source | GPL-3.0 |
 | miniprot | 0.18-r281 | protein alignment (permissive): intact evidence, and lesion loci | MIT |
 | OrthoDB Pezizomycotina partition | v13.0 (1,425 organisms, 16,547,483 proteins) | evidence | CC-BY-4.0 |
@@ -331,6 +331,49 @@ its GFF3, protein file and log have Tiberius' formats (`bricks2marble_log.py` re
   standalone command and `timeouts.gene_prediction` each predictor run of the step.
 - **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input, an 800 bp input (a failure) and the 60 kb fragment (18 genes), against the recorded CDS
   structures (`tests/fixtures/gene_prediction/real/vipsania_af293_chr1_frag60k.cds_structures.txt`).
+
+### 4.5 Helixer + HelixerPost (T556)
+
+`gene_prediction/helixer.py`, `run_helixer`; the shape is §4.2's. Helixer (Holst et al., *Nature Methods* 2025, doi:10.1038/s41592-025-02939-1) predicts base-wise class
+probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them into gene models with a hidden Markov model. Both are GPL-3.0 and run only as their own processes.
+
+- **Installation** (`funsuite setup --tools helixer`): the helper environment `funsuite-helixer` (`workflow/envs/helixer.yaml`, variable `FUNSUITE_HELIXER_ENV`): conda-forge python 3.10.14,
+  TensorFlow 2.15.0 `cpu_py310*`, keras 2.15.0, **HDF5 1.12.1 and h5py 3.6.0**, numpy 1.26.4, rust 1.99.1, coreutils 9.12 and git 2.45.1. `helixer.post-deploy.sh` then installs, hash-checked and
+  without dependency resolution, tensorflow-addons 0.23.0 (the wheel), keras-layer-normalization 0.16.0 and SQLAlchemy 1.3.22 (the sdists; the latter without its C extension) and the GitHub archives of
+  dustdas v0.2, GeenuFF v0.3.2 and Helixer v0.3.7; and builds HelixerPost v0.3.0 from its checked archive (546,712 bytes) with `cargo build --release --locked`.
+  The model `fungi_v0.3_a_0100` (Zenodo 10836346, CC-BY-4.0; 25,089,032 bytes, sha256 `8771f071...2cf`) goes to `third_party/helixer/fungi/` (`FUNSUITE_HELIXER_DIR`). Native on osx-arm64
+  (built and run), solved for linux-64; no Intel macOS (no TensorFlow build).
+- **Why HDF5 1.12.1.** HelixerPost reads Helixer's HDF5 files through the Rust crate `hdf5` 0.8.1, whose `hdf5-sys` 0.8.1 accepts HDF5 1.8.5-1.8.21, 1.10.0-1.10.8 and 1.12.0-1.12.1 and rejects 1.14.x
+  and 2.x. The environment therefore pins HDF5 1.12.1, and h5py 3.6.0 with it (the newest h5py conda-forge builds against 1.12.1; Helixer's `requirements.3.10.txt` has 3.10.0, which needs 1.14), and
+  conda-forge's TensorFlow 2.15.0 accepts it (tensorflow-base 2.15 requires `h5py` without a version). The binary links `libhdf5.200.dylib` through an rpath to the environment's `lib/`
+  (`RUSTFLAGS`), and `$CONDA_PREFIX/share/funsuite/helixer_post_build.txt` records the rustc, cargo, HDF5 and lock used. **HelixerPost's archive has no `Cargo.lock`**: `workflow/envs/helixer_post.Cargo.lock`
+  (sha256 `f4dcd71a...`, 43 crates, written by `cargo generate-lockfile` on 2026-10-30) is pinned beside the script, and cargo checks every crate it downloads at setup against its checksums.
+  `HTSeq`, which Helixer declares, is imported only by `helixer/evaluation/rnaseq.py` and has no cp310 wheel for macOS arm64: it is not installed, `pip check` may name it and nothing else
+  (`UNUSED_REQUIREMENTS`), and the pre-flight leaves it out of the unmet requirements.
+- **No download at run time.** Read at the tag (`Helixer.py`, `helixer/core/data.py`): with `--lineage` Helixer fetches the model list from GitHub and downloads models into
+  `~/.local/share/Helixer`; with `--model-filepath` it does neither (and needs `--subsequence-length`). Every run passes `--model-filepath <root>/fungi/fungi_v0.3_a_0100.h5 --subsequence-length 21384`
+  (`helixer_model_arguments()`). The pre-flight (`check_tool_health("helixer")`) checks the packages at their pinned versions, Helixer's declared requirements, the HDF5 version, the four programs
+  `Helixer.py` needs in the environment's `bin/` (`helixer_post_bin` must print its usage and exit 1) and the model's size (a run) and sha256 (`funsuite setup`, `--check-only`).
+- **`md5sum` and `git`.** `Helixer.py` runs `md5sum <model>` (HelixerModel.py) and `git` by name. macOS has no `md5sum`, and without it the run died after the data conversion with
+  `FileNotFoundError: 'md5sum'` (found in the first real run); the environment carries coreutils and git, and the runner's `PATH` starts with its `bin/`.
+- **The command** is `python -I <env>/bin/Helixer.py --model-filepath ... --subsequence-length 21384 --batch-size 32 --window-size 100 --edge-threshold 0.1 --peak-threshold 0.8 --min-coding-length 60
+  --no-multiprocess --species <name> --fasta-path input/<id>.fa --gff-output-path raw/helixer/helixer.gff3 --temporary-dir raw/helixer/tmp`, the numbers being `TOOL_DEFAULTS["gene_prediction"]["helixer"]`
+  (Helixer's own defaults, stated). The run compares the configuration `Helixer.py` prints at its start with these (`config_problems`) and fails on a difference. `--no-multiprocess` keeps the numerification
+  (a process pool only for a sequence of 1 Mb or more) independent of the host's core count. A sequence is predicted as chunks of 21,384 bp (a multiple of the model's timestep width, 9) with an overlap of
+  half a chunk whose core is three quarters of it.
+- **`Helixer.py` exits 0 when HelixerPost fails** (it prints "An error occurred during post processing. Exiting." and returns normally). The run is accepted only when the console holds
+  `Helixer successfully finished the annotation` and the GFF3 exists; otherwise it fails with the console's last lines and the error line. (Tested against a stand-in that does exactly that.)
+- **`--species` is a label.** It names the temporary files, the `##species` header line and prefixes the gene ids (`<species>_<sequence>_000001`). The run passes the input's organism (letters, digits,
+  `.`, `_`, `-`; at most 60 characters) or `unknown`. **Measured (2026-10-30, the 60 kb fragment):** with the label `Aspergillus_fumigatus` against `unknown` the ids differ and the gene, mRNA and CDS
+  coordinates, strands and phases are identical.
+- **Threads.** `--cpus` sets `OMP_NUM_THREADS` and the other pools of `defaults.thread_environment` and `TF_NUM_INTRAOP_THREADS` / `TF_NUM_INTEROP_THREADS` (Helixer has no thread option). The GFF3 and the
+  candidates table are byte-identical for 1 and 4 CPUs and for a rerun (integration test). No GPU is used (decision T543 D4).
+- **Candidates.** One transcript per gene, no score, no protein file (the gate derives its own translation), and UTR lines the reader ignores. Helixer's CDS lines each have an `ID`; the normalised copy
+  gives a transcript's lines one (§4.2). Helixer predicts genes that start or end at the sequence's edge or lack a start or a stop codon (the first gene of the fragment starts at position 1 with a one-base CDS):
+  whether a model is intact is the gate's question.
+- **Resources.** About 30 s and 1.6 GB (peak resident set) for the 60 kb fragment at 4 CPUs, the quickest predictor of Step 0. `timeouts.helixer` (1440 min) bounds the standalone command.
+- **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input (an answer with no gene), an 800 bp input (an answer with no gene) and the 60 kb fragment
+  (27 genes in 27 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/helixer_af293_chr1_frag60k.cds_structures.txt`).
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 

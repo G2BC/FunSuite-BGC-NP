@@ -516,3 +516,89 @@ def vipsania_log(
         out += f"> genes predicted by Vipsania: {genes}\n> genes after postprocessing: {genes if after is None else after}\n"
         out += f"> annotated sequences: {sequences} ({nucleotides:,} nt)\n> time: 1m 30s\n> peak memory: 3.39 GiB\n{rule}\n"
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Helixer, in the format of the real tool (Helixer v0.3.7 with HelixerPost v0.3.0, read on 2026-10-30)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``Helixer.py`` of a fake Helixer environment: it is started as ``python -I <env>/bin/Helixer.py --model-filepath ... --gff-output-path ...``, prints the configuration
+#: block the real script prints (from its own arguments), records what it was given and writes the GFF3 and the console lines the scenario says. Like the real script it exits 0 when
+#: HelixerPost fails: ``post_fails`` prints the error line and writes no GFF3.
+FAKE_HELIXER = '''import hashlib, json, os, sys
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag, default=None):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+sequence = value("--fasta-path")
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k.startswith("TF_NUM") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+config = dict(scenario.get("config", {{}}))
+numbers = {{"batch_size": int(value("--batch-size", 32)), "subsequence_length": int(value("--subsequence-length", 0)), "window_size": int(value("--window-size", 100)),
+            "edge_threshold": float(value("--edge-threshold", 0.1)), "peak_threshold": float(value("--peak-threshold", 0.8)),
+            "min_coding_length": int(value("--min-coding-length", 60)), "overlap": True, "overlap_offset": int(value("--subsequence-length", 0)) // 2,
+            "overlap_core_length": int(int(value("--subsequence-length", 0)) * 3 / 4), "no_multiprocess": "--no-multiprocess" in argv, "species": value("--species", "")}}
+numbers.update(config)
+sys.stdout.write("Helixer.py config:\\n")
+items = sorted(numbers.items())
+for index, (key, item) in enumerate(items):
+    shown = repr(item)
+    sys.stdout.write(("{{" if index == 0 else " ") + repr(key) + ": " + shown + ("}}" if index == len(items) - 1 else ",") + "\\n")
+sys.stdout.write("\\n" + scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("--gff-output-path")
+if scenario.get("post_fails"):
+    sys.stderr.write("An error occurred during post processing. Exiting.\\n")
+else:
+    if scenario.get("gff3") is not None and out:
+        open(out, "w").write(scenario["gff3"])
+    if scenario.get("success", True):
+        sys.stdout.write("Helixer successfully finished the annotation of " + str(sequence) + " in 0.12 minutes. GFF file written to " + str(out) + ".\\n")
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_helixer_environment(root: Path) -> Path:
+    """A helper environment holding a fake ``Helixer.py`` (run by a ``python`` that is this interpreter) and the files the pre-flight looks for. Returns the prefix."""
+    bin_dir = root / "env-helixer" / "bin"
+    bin_dir.mkdir(parents=True)
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(python.stat().st_mode | stat.S_IXUSR)
+    (bin_dir / "Helixer.py").write_text(FAKE_HELIXER.format())
+    for name in ("helixer_post_bin", "md5sum", "git"):
+        (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / name).chmod((bin_dir / name).stat().st_mode | stat.S_IXUSR)
+    return root / "env-helixer"
+
+
+def helixer_gff3(seqid: str, length: int, genes: list[KnownGene], species: str = "unknown", utr: bool = True) -> str:
+    """Helixer's GFF3 for ``genes``: the header with the model's md5 and the sequence region, one ``gene`` / ``mRNA`` per gene, ``exon`` and ``CDS`` lines with their own ``ID`` each
+    (``<species>_<seqid>_000001.1.CDS.1``), and a five prime and a three prime UTR on each strand's ends."""
+    rows = ["##gff-version 3.2.1", f"##species {species}", "# c62d9615e722c2f927a0de3f4fcf5b70  /assets/helixer/fungi/fungi_v0.3_a_0100.h5", f"##sequence-region {seqid} 1 {length}"]
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        gene_id = f"{species}_{seqid}_{index:06d}"
+        transcript = f"{gene_id}.1"
+        start, end = gene.segments[0][0], gene.segments[-1][1]
+        rows.append("\t".join([seqid, "Helixer", "gene", str(start), str(end), ".", strand, ".", f"ID={gene_id}"]))
+        rows.append("\t".join([seqid, "Helixer", "mRNA", str(start), str(end), ".", strand, ".", f"ID={transcript};Parent={gene_id}"]))
+        ordered = list(gene.segments) if gene.strand == 1 else list(reversed(gene.segments))
+        phases = _phases(gene.strand, gene.segments)
+        by_segment = dict(zip(gene.segments, phases, strict=True))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "Helixer", "exon", str(low), str(high), ".", strand, ".", f"ID={transcript}.exon.{number};Parent={transcript}"]))
+            rows.append("\t".join([seqid, "Helixer", "CDS", str(low), str(high), ".", strand, str(by_segment[(low, high)]), f"ID={transcript}.CDS.{number};Parent={transcript}"]))
+        if utr:
+            rows.append("\t".join([seqid, "Helixer", "three_prime_UTR" if gene.strand == 1 else "five_prime_UTR", str(end + 1), str(end + 5), ".", strand, ".", f"ID={transcript}.utr.1;Parent={transcript}"]))
+    return "\n".join(rows) + "\n"

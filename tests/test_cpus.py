@@ -147,6 +147,7 @@ CPU_COMMANDS = {
     "geneml": "cpus",
     "tiberius": "cpus",
     "vipsania": "cpus",
+    "helixer": "cpus",
     "bgc-mining": "cpus",
     "antismash": "cpus",
     "fbgm": "cpus",
@@ -432,6 +433,7 @@ class TestAdaptersAndStrategies:
         "geneml": ({}, "--cpus"),
         "tiberius": ({}, "--cpus"),
         "vipsania": ({}, "--cpus"),
+        "helixer": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

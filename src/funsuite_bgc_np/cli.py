@@ -92,6 +92,7 @@ from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
+from .gene_prediction.helixer import bootstrap_helixer
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .gene_prediction.vipsania import bootstrap_vipsania
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -927,6 +928,20 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(vipsania_parser, "Vipsania may use (OMP and TensorFlow thread pools; the output does not depend on it)")
     _add_timeout_option(vipsania_parser, "vipsania", "the Vipsania run")
     _add_log_dir_option(vipsania_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # Helixer standalone command (T556): the single-predictor strategy `helixer` without the step around it
+    helixer_parser = subparsers.add_parser(
+        "helixer",
+        help="Helixer v0.3.7 + HelixerPost v0.3.0 (Holst et al. 2025, model fungi_v0.3_a_0100; GPL-3.0 programs run only as their own processes in the funsuite-helixer "
+        "environment, CC-BY-4.0 model `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same single-sequence guard as "
+        "`funsuite gene-prediction`). Always run with the local model file (--model-filepath; Helixer's --lineage would download models). The quickest predictor of Step 0 and "
+        "the lowest in precision in benchmark v1. Keeps Helixer's own files under <output-dir>/raw/helixer/ and writes every transcript it proposed as a candidate "
+        "(candidates/helixer.tsv, a normalised candidates/helixer.gff3 and candidates/helixer.run.json).",
+    )
+    _add_gene_prediction_input_options(helixer_parser, check_input=False)
+    _add_cpus_option(helixer_parser, "Helixer may use (OMP and TensorFlow thread pools; the output does not depend on it)")
+    _add_timeout_option(helixer_parser, "helixer", "the Helixer run")
+    _add_log_dir_option(helixer_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -2538,6 +2553,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_vipsania_parser, LOGS_IN_CWD)
 
+    bootstrap_helixer_parser = subparsers.add_parser(
+        "bootstrap-helixer",
+        help="Download the Helixer fungi_v0.3_a_0100 model (Zenodo record 10836346, 25,089,032 bytes, CC-BY-4.0) into third_party/helixer, verified against its pinned size and sha256 "
+        "(installation only; the environment, HelixerPost included, comes from `funsuite setup --tools helixer`).",
+    )
+    _add_log_dir_option(bootstrap_helixer_parser, LOGS_IN_CWD)
+
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
         help="Download the HIT-EC v2.0.0 checkpoint (model.ckpt, 445,155,959 bytes) and keep four files of the tag's code archive in "
@@ -3666,7 +3688,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania"):
+    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania", "helixer"):
         return _gene_prediction_command(parser, args)
 
     elif args.command == "antismash":
@@ -5633,6 +5655,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_vipsania(reporter=reporter)
         reporter.progress("Vipsania weights and configuration verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap Vipsania Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-helixer":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Helixer Assets")
+        reporter.progress("Downloading the Helixer fungi_v0.3_a_0100 model (CC-BY-4.0)...", log_file=log)
+        bootstrap_helixer(reporter=reporter)
+        reporter.progress("Helixer model verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Helixer Assets")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":

@@ -518,7 +518,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # batch size needs a GPU) and `context` (`-T`, the maximal chunk length: upstream's own default, 200,000, stated so that a run records it). The batch size is
     # 1, not benchmark v1's 4: Vipsania fills a batch with copies of its last chunk, so a sequence of up to 200 kb (one chunk) at `-B 4` is computed four times
     # (60 kb fragment of Af293: 474 s and 10.1 GB at -B 4, 94 s and 3.6 GB (3.4 GiB at the process) at -B 1, byte-identical GFF3, protein and coding files). 1.1.0: T555 adds them.
-    "gene_prediction": {"policy_version": "1.1.0", "max_sequence_bp": 1192580, "vipsania": {"batch_size": 1, "context": 200000}},
+    # `helixer` (T556) holds the numbers a Helixer run passes (`gene_prediction/helixer.py`): `subsequence_length` (`--subsequence-length`: the fungi lineage's value in
+    # `Helixer.py`, a multiple of the model's timestep width 9, which `--model-filepath` requires to be named), `batch_size` (`--batch-size`) and the four HelixerPost
+    # parameters (`window_size`, `edge_threshold`, `peak_threshold`, `min_coding_length`), all Helixer's own defaults, stated so that a run records them. 1.2.0: T556 adds them.
+    "gene_prediction": {
+        "policy_version": "1.2.0",
+        "max_sequence_bp": 1192580,
+        "vipsania": {"batch_size": 1, "context": 200000},
+        "helixer": {
+            "subsequence_length": 21384,
+            "batch_size": 32,
+            "window_size": 100,
+            "edge_threshold": 0.1,
+            "peak_threshold": 0.8,
+            "min_coding_length": 60,
+        },
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
@@ -625,6 +640,8 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "tiberius": 1440,
     # `vipsania` (T555) is the slowest predictor of Step 0 (about 9 min on a 60 kb fragment, 2,777 CPU-s/Mb in benchmark v1).
     "vipsania": 1440,
+    # `helixer` (T556): Helixer v0.3.7 and HelixerPost on a CPU, about 30 s for a 60 kb fragment, the quickest predictor of Step 0.
+    "helixer": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

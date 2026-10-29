@@ -119,7 +119,7 @@ class TestThePinsAgreeWithTheSpec:
 
     def test_the_numbers_a_run_passes_are_in_the_defaults(self):
         assert vp.vipsania_parameters() == {"batch_size": 1, "context": CONTEXT}
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.1.0"
+        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.2.0"
         assert TOOL_TIMEOUTS_MIN["vipsania"] == 1440
 
 
@@ -156,8 +156,8 @@ class TestTheRegistries:
                 assert variable in text, (document, variable)
 
     def test_combined_lists_vipsania_as_a_member_and_it_is_the_steps_third_predictor(self):
-        assert "vipsania" in strategy_tools("combined") == ["geneml", "tiberius", "vipsania"]
-        assert required_tools_for_step(GENE_PREDICTION, strategy="combined")[-1] == "vipsania"
+        assert "vipsania" in strategy_tools("combined")
+        assert strategy_tools("combined")[:3] == ["geneml", "tiberius", "vipsania"]
         assert required_tools_for_step(GENE_PREDICTION, strategy="vipsania") == ["vipsania"]
         assert STEP_TOOL_ORDER[GENE_PREDICTION][2] == "vipsania" and STRATEGY_TOOLS["vipsania"] == ("vipsania",)
 

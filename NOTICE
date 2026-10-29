@@ -359,11 +359,24 @@ licences. FunSuite's licence does not change any of these terms.
   docs/third_party_licenses.md and NOT SENT (the maintainer sends it). Flagged for the AGPL-3.0 public-release
   review (board decision 13, still open). Every run names the local model (--model_dir), so Vipsania never
   downloads at run time.
-- The runtime of the three predictors above (conda-forge and bioconda builds, read from the environments'
+- Helixer v0.3.7 and HelixerPost v0.3.0, a deep-learning gene finder (T556, Step 0; https://github.com/weberlab-hhu/Helixer, tag v0.3.7 =
+  d17bb496b8842542590644b2437798711c0125d5, and https://github.com/usadellab/HelixerPost, tag v0.3.0 =
+  77e77102d0ab8affa7046ffc3947e5a065d59fe0; Holst et al. Helixer: ab initio prediction of primary eukaryotic gene models combining deep
+  learning and a hidden Markov model. Nature Methods 2025, DOI 10.1038/s41592-025-02939-1), installed by `funsuite setup --tools helixer` and run
+  only as their own processes: GPL-3.0 (the LICENSE of each repository; GitHub API licence: GPL-3.0), as are their dependencies GeenuFF v0.3.2
+  (weberlab-hhu/GeenuFF) and dustdas v0.2 (gglyptodon/dustdas), installed from hash-checked tag archives by `helixer.post-deploy.sh`. FunSuite
+  imports none of it, so the GPL-3.0 does not reach the package. HelixerPost is compiled at setup from its checked archive and a pinned
+  Cargo.lock (43 crates, each MIT, Apache-2.0, BSD-3-Clause or ISC by `cargo metadata`). The trained model `fungi_v0.3_a_0100.h5`
+  (Zenodo record 10836346, "Helixer - ab initio Prediction of Primary Eukaryotic Gene Models Combining Deep Learning and a Hidden Markov Model.
+  Trained models", version v0.3, 2024-03-19) is CC-BY-4.0: attribution to the Helixer authors (Holst, Bolger, Kindel, Gunther, Mass, Triesch, Kiel,
+  Saadat, Ebenhoeh, Usadel, Schwacke, Weber, Bolger, Denton). It is downloaded at setup into third_party/helixer, never redistributed by FunSuite.
+  Every run names the local model (--model-filepath), so Helixer never downloads at run time.
+- The runtime of the four predictors above (conda-forge and bioconda builds, read from the environments'
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
   0.68.0 BSD-2-Clause; enlighten 1.14.1 MPL-2.0; helperlibs 0.2.2 GPL-3.0; and, in Vipsania's, wandb 0.30.0
-  MIT (declared by Vipsania, never imported by an annotation run). They run inside the three helper
-  environments and are not part of this package.
+  MIT (declared by Vipsania, never imported by an annotation run). The Helixer helper environment also holds
+  coreutils 9.12 (GPL-3.0-or-later, for md5sum), git 2.45.1 (GPL-2.0-or-later and LGPL-2.1-or-later), rust 1.99.1 (MIT, to compile HelixerPost)
+  and HDF5 1.12.1 (the HDF Group's licence). They run inside the four helper environments and are not part of this package.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
@@ -407,7 +420,7 @@ licences. FunSuite's licence does not change any of these terms.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
-CHAMOIS, geneML, metaeuk, hmmer2 and muscle GPL; MMseqs2, Tiberius and Vipsania MIT). They run as separate programs and are not part of this package. If you redistribute a conda
+CHAMOIS, geneML, Helixer, HelixerPost, metaeuk, hmmer2 and muscle GPL; MMseqs2, Tiberius and Vipsania MIT). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run
 build` and not shipped in the sdist or wheel) contains react, react-dom and scheduler (MIT),

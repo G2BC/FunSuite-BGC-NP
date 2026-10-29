@@ -12,8 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius'
-  and Vipsania's (Step 0, T548, T555), the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius',
+  Vipsania's and Helixer's (Step 0, T548, T555, T556), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -72,6 +72,7 @@ from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
+from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .gene_prediction.vipsania import VIPSANIA_ENV_FILE, VIPSANIA_ENV_NAME, VIPSANIA_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
@@ -300,6 +301,18 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         VIPSANIA_ENV_NAME,
         carries_funsuite=False,
         variable=VIPSANIA_ENV_VAR,
+    ),
+    # The runtime of the Helixer wrapper (T556, Step 0 · Gene Prediction): Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) on
+    # conda-forge's TensorFlow 2.15.0 CPU build and HDF5 1.12.1 (the newest hdf5-sys 0.8.1 accepts), python 3.10, with rustc and cargo to build HelixerPost; Helixer, GeenuFF,
+    # dustdas, tensorflow-addons, keras-layer-normalization and SQLAlchemy 1.3.22 are installed hash-checked and HelixerPost is built from its checked archive and a pinned
+    # Cargo.lock by helixer.post-deploy.sh. Step 0's Helixer runner starts `Helixer.py` from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # no Intel-macOS TensorFlow (osx-64).
+    CondaEnvSpec(
+        "helixer",
+        HELIXER_ENV_FILE,
+        HELIXER_ENV_NAME,
+        carries_funsuite=False,
+        variable=HELIXER_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

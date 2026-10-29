@@ -20,6 +20,7 @@ from .fbgm import FbgmAdapter
 from .kofamscan import KofamscanAdapter
 from .funbgcex import FunBgcExAdapter
 from .geneml import GenemlAdapter
+from .helixer import HelixerAdapter
 from .contp import ContpAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
@@ -70,5 +71,6 @@ __all__ = [
     "TcdbAdapter",
     "TiberiusAdapter",
     "VipsaniaAdapter",
+    "HelixerAdapter",
 ]
 

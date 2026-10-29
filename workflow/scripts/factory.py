@@ -29,6 +29,7 @@ try:
         FbgmAdapter,
         FunBgcExAdapter,
         GenemlAdapter,
+        HelixerAdapter,
         KofamscanAdapter,
         ContpAdapter,
         HitecAdapter,
@@ -58,6 +59,7 @@ try:
         EnsembleStructureStrategy,
         GenePredictionStrategy,
         GenemlGenePredictionStrategy,
+        HelixerGenePredictionStrategy,
         MasprStructureStrategy,
         MiningStrategy,
         RaichuStructureStrategy,
@@ -83,6 +85,7 @@ except (ImportError, ValueError):
         FbgmAdapter,
         FunBgcExAdapter,
         GenemlAdapter,
+        HelixerAdapter,
         KofamscanAdapter,
         ContpAdapter,
         HitecAdapter,
@@ -112,6 +115,7 @@ except (ImportError, ValueError):
         EnsembleStructureStrategy,
         GenePredictionStrategy,
         GenemlGenePredictionStrategy,
+        HelixerGenePredictionStrategy,
         MasprStructureStrategy,
         MiningStrategy,
         RaichuStructureStrategy,
@@ -236,6 +240,10 @@ class ToolAdapterFactory:
         # local model (--model_dir, so Vipsania never downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
         # `funsuite gene-prediction --strategy vipsania` (the "vipsania" gene-prediction strategy below) runs the same predictor.
         "vipsania": VipsaniaAdapter,
+        # Helixer + HelixerPost (T556, Step 0 · Gene Prediction): `funsuite helixer`, `Helixer.py` and `helixer_post_bin` as their own processes in the funsuite-helixer helper env with the
+        # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
+        # `funsuite gene-prediction --strategy helixer` (the "helixer" gene-prediction strategy below) runs the same predictor.
+        "helixer": HelixerAdapter,
     }
 
     @classmethod
@@ -294,12 +302,13 @@ class StrategyFactory:
     }
 
     # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The single-predictor strategies exist
-    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
+    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555, helixer with T556); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
     # in the config with T552.
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
         "geneml": GenemlGenePredictionStrategy,
         "tiberius": TiberiusGenePredictionStrategy,
         "vipsania": VipsaniaGenePredictionStrategy,
+        "helixer": HelixerGenePredictionStrategy,
     }
 
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {

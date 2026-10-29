@@ -95,6 +95,7 @@ from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.geneml import bootstrap_geneml, check_geneml_health, geneml_deep_problems
+from .gene_prediction.helixer import bootstrap_helixer, check_helixer_health, helixer_deep_problems
 from .gene_prediction.tiberius import bootstrap_tiberius, check_tiberius_health, tiberius_deep_problems
 from .gene_prediction.vipsania import bootstrap_vipsania, check_vipsania_health, vipsania_deep_problems
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
@@ -430,6 +431,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # prints the notice), pinned by size and sha256, in third_party/vipsania (FUNSUITE_VIPSANIA_DIR). Every run names that directory (--model_dir), so Vipsania
     # never downloads (T555).
     SetupStep("vipsania", helpers=("vipsania",)),
+    # Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) in funsuite-helixer (FUNSUITE_HELIXER_ENV: python 3.10, conda-forge's TensorFlow 2.15.0
+    # CPU build, HDF5 1.12.1; the sources are hash-checked and HelixerPost is built by helixer.post-deploy.sh), and the model `fungi_v0.3_a_0100` (25.1 MB, CC-BY-4.0), pinned by
+    # size and sha256, in third_party/helixer (FUNSUITE_HELIXER_DIR). Every run names that file (--model-filepath, never --lineage, which downloads), so Helixer never downloads (T556).
+    SetupStep("helixer", helpers=("helixer",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -489,6 +494,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "geneml",
         "tiberius",
         "vipsania",
+        "helixer",
         "refhits",
         "eggnog",
         "kofamscan",
@@ -534,7 +540,7 @@ def required_tools_for_step(
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
 
-    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania`` or ``combined``; ``None``: none).
+    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania``, ``helixer`` or ``combined``; ``None``: none).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -548,7 +554,7 @@ def required_tools_for_step(
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
-        # `tiberius`, `vipsania`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
+        # `tiberius`, `vipsania`, `helixer`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
@@ -1405,6 +1411,11 @@ def check_tool_health(
         # and configuration (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_vipsania_health()
 
+    elif name == "helixer":
+        # Helixer + HelixerPost of Step 0 (T556): the helper environment, the packages at their pinned versions (Helixer's own among them), the HDF5 HelixerPost shares with h5py,
+        # the programs Helixer.py runs by name (helixer_post_bin must print its usage) and the model (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_helixer_health()
+
     elif name == "contp":
         # ConTP of BGC Annotate's contp annotator (T540): the ten pinned files (size and sha256), ESM-2 650M in torch's hub cache (size), the
         # helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -1873,6 +1884,9 @@ def bootstrap_tool(
     elif name == "vipsania":
         bootstrap_vipsania(reporter=reporter)
         return True
+    elif name == "helixer":
+        bootstrap_helixer(reporter=reporter)
+        return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
@@ -2283,6 +2297,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "geneml": geneml_deep_problems,
     "tiberius": tiberius_deep_problems,
     "vipsania": vipsania_deep_problems,
+    "helixer": helixer_deep_problems,
 }
 
 

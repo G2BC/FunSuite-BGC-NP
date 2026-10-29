@@ -436,6 +436,7 @@ TIMEOUT_CONFIG_KEYS = (
     "geneml",
     "tiberius",
     "vipsania",
+    "helixer",
 )
 #: Keys that every rule's own section takes besides its tool's settings: `threads`, the optional
 #: override `rule_cpus` reads (T100), and `mem_mb` / `time_min`, the rule's `resources:`.
