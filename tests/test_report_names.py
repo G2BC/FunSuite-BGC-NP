@@ -28,6 +28,7 @@ from funsuite_bgc_np.pipeline_steps import (
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
     STEP_IDS,
 )
 from funsuite_bgc_np.reporting import PipelineReporter
@@ -90,10 +91,18 @@ class TestTheResultsTreeIsNamedByFunction:
         # BGC Mining's report keeps its name (§3.6): the consolidation output.
         assert step_reports.BGC_MINING_REPORT == Path("consolidated") / "fungi_bgc_consolidated.json"
         assert step_reports.BGC_MINING_WITH_STRUCTURES_REPORT == Path(CHEMICAL_STRUCTURE) / "fungi_bgc_consolidated_with_structures.json"
-        assert step_reports.REPORT_DIRECTORIES == {"consolidated", *(s for s in ANALYSIS_STEP_IDS if s != BGC_MINING)}
+        # opt-in Step 0 (T547): its directory and report are named after the step too
+        assert step_reports.GENE_PREDICTION_REPORT == Path(GENE_PREDICTION) / f"{GENE_PREDICTION}.json"
+        assert step_reports.REPORT_DIRECTORIES == {"consolidated", GENE_PREDICTION, *(s for s in ANALYSIS_STEP_IDS if s != BGC_MINING)}
 
     def test_the_sample_of_a_report_is_the_parent_of_its_step_directory(self, tmp_path):
-        for report in (CHEMICAL_STRUCTURE_REPORT, CHEMICAL_CLASSIFICATION_REPORT, BIOACTIVITY_PROPERTIES_REPORT, step_reports.BGC_MINING_REPORT):
+        for report in (
+            CHEMICAL_STRUCTURE_REPORT,
+            CHEMICAL_CLASSIFICATION_REPORT,
+            BIOACTIVITY_PROPERTIES_REPORT,
+            step_reports.BGC_MINING_REPORT,
+            step_reports.GENE_PREDICTION_REPORT,
+        ):
             assert sample_dir_of_report(tmp_path / "S1" / report) == tmp_path / "S1"
         # an old directory is no step directory any more: its file is read as a loose report
         assert sample_dir_of_report(tmp_path / "S1" / OLD_STRUCTURE) == tmp_path / "S1" / "structures"
@@ -104,6 +113,7 @@ class TestTheResultsTreeIsNamedByFunction:
         assert pipeline_runner.CHEMICAL_STRUCTURE_JSON is CHEMICAL_STRUCTURE_REPORT
         assert pipeline_runner.CHEMICAL_CLASSIFICATION_JSON is CHEMICAL_CLASSIFICATION_REPORT
         assert pipeline_runner.BIOACTIVITY_PROPERTIES_JSON is BIOACTIVITY_PROPERTIES_REPORT
+        assert pipeline_runner.GENE_PREDICTION_JSON is step_reports.GENE_PREDICTION_REPORT
         for name in ("CHEMICAL_STRUCTURE_STACHELHAUS_TSV", "CHEMICAL_STRUCTURE_ROUTES_TSV", "CHEMICAL_STRUCTURE_SVG_DIR"):
             assert getattr(pipeline_runner, name).parent == step_reports.CHEMICAL_STRUCTURE_DIR
         assert pipeline_runner.CHEMICAL_CLASSIFICATION_TSV.parent == step_reports.CHEMICAL_CLASSIFICATION_DIR

@@ -2,7 +2,8 @@
 
 Predicts the protein-coding genes of one small genomic sequence per input file before BGC Mining, when a run asks for it.
 Built so far: the input guard (:mod:`.input_guard`, one sequence per file, a configurable size limit), the command's
-skeleton (``funsuite gene-prediction``) and, since T548, the installation and pre-flight of the first two predictors
+skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the input block, the closing of a report with its status
+level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``) and, since T548, the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`; the runners come with T549 and T550). The
 intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T555-T559, T562-T570).
 """
@@ -10,6 +11,7 @@ intact-model gate, the other predictors and the outputs come with the cards the 
 from __future__ import annotations
 
 from .input_guard import GuardRefusal, GuardResult, check_single_sequence_input
+from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_prediction_summary, input_block
 
 #: The default strategy (the user's answer U9 of 2026-10-29: the combination of the predictors). Built by T559; named by
 #: ``funsuite gene-prediction --strategy`` and, with T552, by the config key ``gene_prediction.strategy``.
@@ -46,10 +48,14 @@ def strategy_tools(strategy: str | None) -> list[str]:
 
 __all__ = [
     "DEFAULT_STRATEGY",
+    "GENE_PREDICTION_SUMMARY_KEY",
     "STRATEGY_CARDS",
     "STRATEGY_TOOLS",
     "strategy_tools",
     "GuardRefusal",
     "GuardResult",
     "check_single_sequence_input",
+    "finalize_report",
+    "gene_prediction_summary",
+    "input_block",
 ]

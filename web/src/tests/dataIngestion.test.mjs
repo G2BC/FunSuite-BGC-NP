@@ -3112,7 +3112,8 @@ describe('Each step records a status level, in all three places (T452)', () => {
     assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('step_status'));
     assert.match(runner, /STEP_STATUS_KEY = "step_status"/);
     assert.match(runner, /metadata\[STEP_STATUS_KEY\] = statuses/);
-    assert.ok(types.includes("export type StepStatusRecord = Partial<Record<'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;"));
+    // the opt-in Step 0 (T547) has its own id in the record, first, beside the five
+    assert.ok(types.includes("export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;"));
     assert.match(jobs, /"stage_status": \{stage: self\.stage_status\[stage\] for stage in STAGE_IDS if stage in self\.stage_status\}/);
     assert.ok(api.includes('stage_status: Partial<Record<StepId, StepStatus>>;'));
   });
@@ -3234,5 +3235,154 @@ describe('the split of a BGC is the same in models.py, bgc.ts and the data dicti
     assert.ok(split.includes('two anchors that share a FunBGCeX cluster are still independent'), 'split.py must say decision 57');
     assert.match(defaults, /"prevented_by_types": \[\]\}/);
     assert.match(split, /return \[f"BGC_\{cluster_idx:03d\}\{letter\}_\{scaffold\}" for letter in part_letters\(count\)\]/);
+  });
+});
+
+// T547 (board decision 65): the report of the opt-in Step 0, Gene Prediction (`GenePredictionReport`, docs/gene_prediction.md §7). models.py declares
+// the entities, bgc.ts types them, the dictionary (§14) documents them, and `genePrediction.report.json` holds four reports built by the real
+// models (`tests/gene_prediction_testkit.py`, kept equal to the file by a Python test) whose every key must be a field of the entity it sits in.
+describe('the Step 0 report is the same in models.py, bgc.ts and the data dictionary (T547)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const stepReports = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step_reports.py'), 'utf-8');
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.report.json'), 'utf-8'));
+
+  const ENTITIES = [
+    'GenePredictionReport', 'GenePredictionInput', 'GenePredictionMember', 'GenePredictorRun', 'PredictedGene', 'GenePredictionSegment',
+    'PredictedGeneSource', 'PredictedGeneSupport', 'RejectedModel', 'LesionLocus', 'UnsupportedCandidate', 'EvidenceSetRecord', 'EvidenceFile',
+    'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
+  ];
+
+  // The words of a `Name = Literal[...]` in models.py and of an `export type Name = ...;` in bgc.ts.
+  const pyWords = (name) => {
+    const match = models.match(new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`));
+    assert.ok(match, `models.py must define ${name}`);
+    return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  };
+  const tsWords = (name) => {
+    const start = types.indexOf(`export type ${name} =`);
+    assert.ok(start >= 0, `bgc.ts must declare ${name}`);
+    return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  };
+
+  it('declares the same fields of all 19 entities in models.py and bgc.ts, and documents each one', () => {
+    for (const entity of ENTITIES) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §14 must document ${entity}.${field}`);
+    }
+  });
+
+  it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
+      'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'flags', 'metadata', 'step_status',
+    ]);
+    assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
+      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags',
+    ]);
+    // a Step 0 gene carries identity and provenance only: nothing functional (decision 34)
+    for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Step 0 field`);
+  });
+
+  it('names every closed vocabulary once in models.py, once in bgc.ts and once in the dictionary', () => {
+    const vocabularies = [
+      ['GenePredictionRole', 'GenePredictionRole'], ['GenePredictorState', 'GenePredictorState'], ['GenePredictionInputFormat', 'GenePredictionInputFormat'],
+      ['GenePredictionGeneFlag', 'GenePredictionGeneFlag'], ['GenePredictionReportFlag', 'GenePredictionReportFlag'], ['HostModelsSource', 'HostModelsSource'],
+      ['HostModelsStatus', 'HostModelsStatus'], ['HostAnnotationSource', 'HostAnnotationSource'], ['CurationKind', 'CurationKind'],
+    ];
+    for (const [py, ts] of vocabularies) {
+      const words = pyWords(py);
+      assert.ok(words.length >= 1, `${py} lists its words`);
+      assert.deepStrictEqual(tsWords(ts), words, `bgc.ts ${ts} must list the words of models.py ${py}, in order`);
+      // the dictionary names every word (in backticks) somewhere in §14
+      const section = dictionary.slice(dictionary.indexOf('## 14. Step 0'));
+      for (const word of words) assert.ok(section.includes(`\`${word}\``), `data dictionary §14 must name ${py}: ${word}`);
+    }
+    // the tuples the code reads equal the literals (the Python test compares them to `get_args`)
+    assert.deepStrictEqual(pyWords('GenePredictionRole')[0], 'predictor');
+    assert.match(models, /GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"/);
+  });
+
+  it('records the status of Step 0 by its own id beside the other steps', () => {
+    assert.match(types, /export type StepStatusRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'chemical_classification' \| 'bioactivity_properties', StepStatus>>;/);
+    assert.match(runner, /GENE_PREDICTION_JSON = GENE_PREDICTION_REPORT/);
+    assert.match(runner, /metadata\[GENE_PREDICTION_SUMMARY_KEY\] = gene_prediction_summary\(gene_prediction_report\)\.model_dump\(mode="json"\)/);
+    assert.match(runner, /statuses\[GENE_PREDICTION\] = gene_prediction_report\.step_status\.model_dump\(mode="json"\)/);
+    assert.match(stepReports, /GENE_PREDICTION_REPORT = GENE_PREDICTION_DIR \/ "gene_prediction\.json"/);
+    for (const key of ['`metadata.gene_prediction`', '`metadata.step_status.gene_prediction`', '`gene_prediction/gene_prediction.json`']) {
+      assert.ok(dictionary.includes(key), `data dictionary must name ${key}`);
+    }
+    assert.ok(dictionary.includes('`input.path`'), 'the input path is documented as provenance (§0b)');
+  });
+
+  it('is built from the real models: every key of the four reports is a field of the entity it sits in', () => {
+    const exact = (value, entity, where) => {
+      assert.ok(value && typeof value === 'object' && !Array.isArray(value), `${where} must be an object`);
+      assert.deepStrictEqual(Object.keys(value).sort(), [...tsInterfaceFields(types, entity)].sort(), `${where}: keys of ${entity}`);
+    };
+    const each = (list, entity, where) => list.forEach((value, index) => exact(value, entity, `${where}[${index}]`));
+    assert.deepStrictEqual(Object.keys(golden).sort(), ['complete', 'degraded', 'failed', 'zero_genes']);
+    for (const [name, report] of Object.entries(golden)) {
+      exact(report, 'GenePredictionReport', name);
+      exact(report.input, 'GenePredictionInput', `${name}.input`);
+      each(report.strategy_members, 'GenePredictionMember', `${name}.strategy_members`);
+      each(report.predictors, 'GenePredictorRun', `${name}.predictors`);
+      for (const run of report.predictors) each(run.reasons, 'StepStatusReason', `${name}.${run.tool}.reasons`);
+      each(report.genes, 'PredictedGene', `${name}.genes`);
+      for (const g of report.genes) {
+        each(g.segments, 'GenePredictionSegment', `${name}.${g.locus_tag}.segments`);
+        each(g.sources, 'PredictedGeneSource', `${name}.${g.locus_tag}.sources`);
+        if (g.support !== null) exact(g.support, 'PredictedGeneSupport', `${name}.${g.locus_tag}.support`);
+      }
+      each(report.rejected, 'RejectedModel', `${name}.rejected`);
+      each(report.deferred_lesion_loci, 'LesionLocus', `${name}.deferred_lesion_loci`);
+      each(report.unsupported_candidates, 'UnsupportedCandidate', `${name}.unsupported_candidates`);
+      each(report.evidence, 'EvidenceSetRecord', `${name}.evidence`);
+      for (const set of report.evidence) each(set.files, 'EvidenceFile', `${name}.${set.name}.files`);
+      if (report.host_models !== null) {
+        exact(report.host_models, 'HostModelsRecord', `${name}.host_models`);
+        if (report.host_models.placement !== null) exact(report.host_models.placement, 'HostPlacement', `${name}.host_models.placement`);
+        each(report.host_models.fetches, 'HostFetch', `${name}.host_models.fetches`);
+      }
+      each(report.curation, 'CurationRecord', `${name}.curation`);
+      exact(report.step_status, 'StepStatus', `${name}.step_status`);
+      each(report.step_status.tools, 'StepToolStatus', `${name}.step_status.tools`);
+      // every word the report uses is one of the vocabularies' words
+      for (const run of report.predictors) {
+        assert.ok(tsWords('GenePredictionRole').includes(run.role) && tsWords('GenePredictorState').includes(run.state), `${name}.${run.tool}`);
+      }
+      for (const flag of report.flags) assert.ok(tsWords('GenePredictionReportFlag').includes(flag));
+      assert.ok(['complete', 'degraded', 'failed'].includes(report.step_status.level));
+    }
+  });
+
+  it('holds the four cases the status rule distinguishes, with the sentence the producer wrote', () => {
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(golden).map(([name, r]) => [name, [r.step_status.level, r.flags.length, r.genes.length]])), {
+      complete: ['complete', 0, 4],
+      degraded: ['degraded', 0, 1],
+      zero_genes: ['complete', 1, 0],
+      failed: ['failed', 0, 0],
+    });
+    assert.deepStrictEqual(golden.zero_genes.flags, ['no_gene_predicted']);
+    assert.ok(golden.zero_genes.step_status.summary.endsWith('No gene was predicted (no_gene_predicted).'));
+    // a member the user opted out of at setup is not requested, never a failure
+    const annevo = golden.complete.step_status.tools.find((tool) => tool.tool === 'annevo');
+    assert.strictEqual(annevo.state, 'not_requested');
+    assert.ok(dictionary.includes(annevo.reasons[0].reason), 'the opted-out reason is the dictionary\'s sentence');
+    assert.strictEqual(golden.complete.strategy_members.find((m) => m.tool === 'annevo').opted_out, true);
+    // coordinates are 1-based inclusive, strand 1 or -1, and every gene lies within the input
+    for (const report of Object.values(golden)) {
+      for (const g of report.genes) {
+        assert.ok(g.start >= 1 && g.end <= report.input.length_bp && g.start <= g.end);
+        assert.ok(g.strand === 1 || g.strand === -1);
+        assert.strictEqual(g.segments[0].start, g.start);
+        assert.strictEqual(g.segments[g.segments.length - 1].end, g.end);
+      }
+    }
   });
 });

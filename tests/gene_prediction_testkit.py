@@ -1,0 +1,258 @@
+"""Builders of Step 0 reports for the tests (T547): the contract tests, the status tests and the web's golden file.
+
+**Nothing here is real data and no tool wrote it.** The input is an invented 80,000 bp record with checksums of fixed text, the
+proteins are invented strings (the models do not translate), and the tools' versions and parameters are the ones the specification
+names (``docs/gene_prediction.md`` §4), written by hand. The point is the shape of the contract and the status each case gives, through
+the same functions a producer uses (:func:`funsuite_bgc_np.gene_prediction.report.finalize_report`).
+
+:func:`scenarios` builds the four reports that ``web/src/tests/genePrediction.report.json`` holds (a complete combined run with every part
+of the record, a degraded one, one with zero genes and a failed single-predictor one). ``tests/test_gene_prediction_report.py`` fails when
+the committed file differs from what this module builds; ``python tests/gene_prediction_testkit.py`` rewrites it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.consolidation.models import (
+    CurationRecord,
+    EvidenceFile,
+    EvidenceSetRecord,
+    GenePredictionInput,
+    GenePredictionMember,
+    GenePredictionReport,
+    GenePredictionSegment,
+    GenePredictorRun,
+    HostFetch,
+    HostModelsRecord,
+    HostPlacement,
+    LesionLocus,
+    PredictedGene,
+    PredictedGeneSource,
+    PredictedGeneSupport,
+    RejectedModel,
+    StepStatusReason,
+    UnsupportedCandidate,
+)
+from funsuite_bgc_np.gene_prediction.report import finalize_report
+
+GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
+
+CREATED_AT = "2026-10-29T12:00:00+00:00"
+RECORD_ID = "SYN000001.1"
+LENGTH_BP = 80_000
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def key(protein: str) -> str:
+    return sequence_key(protein)
+
+
+def input_block(record_id: str = RECORD_ID, length: int = LENGTH_BP) -> GenePredictionInput:
+    return GenePredictionInput(
+        path=f"/data/synthetic/{record_id}.gbk",
+        file_format="genbank",
+        record_id=record_id,
+        length_bp=length,
+        file_sha256=sha("synthetic input file"),
+        sequence_sha256=sha("synthetic input sequence"),
+        non_acgt_bp=12,
+        organism="synthetic construct",
+        taxonomy=["other sequences", "artificial sequences"],
+        tax_id="taxon:32630",
+    )
+
+
+def member(tool: str, label: str, role: str = "predictor", **flags: bool) -> GenePredictionMember:
+    """A strategy member that is installed and ran, unless ``flags`` say otherwise."""
+    return GenePredictionMember(tool=tool, label=label, role=role, **{"installed": True, "run": True, **flags})  # type: ignore[arg-type]
+
+
+def opted_out(tool: str, label: str) -> GenePredictionMember:
+    return member(tool, label, installed=False, run=False, opted_out=True)
+
+
+def run(tool: str, label: str, role: str = "predictor", state: str = "answered", **fields: Any) -> GenePredictorRun:
+    return GenePredictorRun(tool=tool, label=label, role=role, state=state, **fields)  # type: ignore[arg-type]
+
+
+def failure(reason: str) -> list[StepStatusReason]:
+    return [StepStatusReason(reason=reason, count=1)]
+
+
+def gene(tag: str, start: int, end: int, strand: int, protein: str, *parts: tuple[int, int, int | None], **fields: Any) -> PredictedGene:
+    """A kept gene; ``parts`` are its CDS segments as ``(start, end, phase)`` (one segment spanning the gene by default)."""
+    segments = [GenePredictionSegment(start=a, end=b, phase=p) for a, b, p in (parts or ((start, end, 0),))]  # type: ignore[arg-type]
+    return PredictedGene(
+        locus_tag=tag, start=start, end=end, strand=strand, segments=segments, protein_key=key(protein), **fields  # type: ignore[arg-type]
+    )
+
+
+def complete_report() -> GenePredictionReport:
+    """A combined run in which every tool answered but ANNEVO, which the user opted out of at setup, with a record of every part."""
+    sources = [
+        PredictedGeneSource(tool="geneml", method="upstream:geneml@1.3.2", candidate_id="geneml_g1.t1"),
+        PredictedGeneSource(tool="tiberius", method="upstream:tiberius@2.0.9", candidate_id="tiberius.1"),
+    ]
+    genes = [
+        gene(
+            "SYN000001.1_g00010", 1, 420, 1, "MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVTCDQRF", (1, 420, 1),
+            codon_start=2, partial_5=True, sources=sources[:1],
+            support=PredictedGeneSupport(predictors_agreeing=1, protein_alignments_intact=0, protein_alignments_lesion=0),
+        ),
+        gene(
+            "SYN000001.1_g00020", 1200, 2100, -1, "MAHLLIGVSGSGKSTLAQLLAEEYGWKQLSAGDLLRAEVNA",
+            (1200, 1500, 0), (1600, 2100, 1), sources=sources,
+            support=PredictedGeneSupport(predictors_agreeing=2, protein_alignments_intact=3, protein_alignments_lesion=0),
+        ),
+        gene(
+            "SYN000001.1_g00030", 5000, 5900, 1, "MKXLVVAGTDRASNFGARQ", sources=sources, flags=["ambiguous_residues"],
+            support=PredictedGeneSupport(predictors_agreeing=2, protein_alignments_intact=1, protein_alignments_lesion=1),
+        ),
+        gene(
+            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, sources=sources[1:],
+            support=PredictedGeneSupport(predictors_agreeing=1),
+        ),
+    ]
+    report = GenePredictionReport(
+        sample_id="SYN000001",
+        created_at=CREATED_AT,
+        input=input_block(),
+        max_sequence_bp_used=1_192_580,
+        strategy="combined",
+        policy_version="1.0.0",
+        strategy_members=[
+            member("geneml", "geneML"),
+            member("tiberius", "Tiberius"),
+            opted_out("annevo", "ANNEVO"),
+            member("metaeuk", "MetaEuk", "protein_evidence"),
+            member("miniprot", "miniprot", "protein_evidence"),
+            member("tsebra", "TSEBRA", "consensus"),
+        ],
+        predictors=[
+            run(
+                "geneml", "geneML", method="upstream:geneml@1.3.2", version="1.3.2", model_sha256=sha("geneml model"), argv=["geneml", "--input", "input.fasta"],
+                parameters={"threshold_mode": "fixed 0.5 (<100 kb)", "threshold": 0.5}, genes_called=4, wall_time_s=41.5, raw_dir="raw/geneml",
+            ),
+            run(
+                "tiberius", "Tiberius", method="upstream:tiberius@2.0.9", version="2.0.9", model_name="fungi", model_sha256=sha("tiberius fungi"),
+                parameters={"chunk_length": 100_080, "gzip_input": True}, genes_called=3, wall_time_s=88.0, raw_dir="raw/tiberius",
+            ),
+            run("metaeuk", "MetaEuk", "protein_evidence", method="upstream:metaeuk@7-bba0d80", version="7-bba0d80", genes_called=5),
+            run("miniprot", "miniprot", "protein_evidence", method="upstream:miniprot@0.18-r281", version="0.18-r281"),
+            run(
+                "tsebra", "TSEBRA", "consensus", required=True, method="upstream:tsebra@1.1.2.5", version="1.1.2.5",
+                note="2 predictors combined; 1 candidate without support set aside",
+            ),
+        ],
+        genes=genes,
+        rejected=[
+            RejectedModel(
+                tool="tiberius", start=30_000, end=31_200, strand=-1, rule="internal_stop",
+                reason="an internal stop codon in the reading frame", value="stop at codon 57", candidate_id="tiberius.2",
+            )
+        ],
+        deferred_lesion_loci=[
+            LesionLocus(start=40_000, end=41_500, strand=1, alignments=3, signals=["frameshift"], tool="miniprot", reason="no intact model in the locus")
+        ],
+        unsupported_candidates=[
+            UnsupportedCandidate(tool="geneml", start=60_000, end=60_300, strand=1, reason="overlaps a kept gene of another structure", overlaps_locus_tag="SYN000001.1_g00030")
+        ],
+        evidence=[
+            EvidenceSetRecord(
+                name="OrthoDB Pezizomycotina partition", release="v13.0", licence="CC-BY-4.0", filter="Pezizomycotina (NCBI taxid 147545)",
+                record_count=16_547_483, files=[EvidenceFile(name="odb13v0_aa_fasta.gz", md5="0" * 32, sha256=sha("orthodb"), size_bytes=39_200_000_000)],
+            ),
+            EvidenceSetRecord(name="MetaEuk database", details={"bytes": 8_270_000_000, "build_seconds": 3600}),
+        ],
+        host_models=HostModelsRecord(
+            source="ncbi", status="used", annotation_source="refseq", assembly_accession="GCF_000000000.1", annotation_release="RS_2026_01",
+            accessions=["NC_000000.1"], placement=HostPlacement(route="minimap2", identity=0.998, accession="NC_000000.1", start=1_200_000, end=1_280_000, strand=1),
+            fetches=[HostFetch(url="https://example.org/ncbi/genomic.gbff", retrieved_at=CREATED_AT, size_bytes=1_000_000, sha256=sha("fetch"))],
+            models_lifted=5, models_intact=4, defects_by_reason={"internal_stop": 1},
+        ),
+        curation=[
+            CurationRecord(kind="host_recovered", start=1200, end=2100, strand=-1, locus_tag="SYN000001.1_g00020", host_source="refseq", intact_alignments=3),
+        ],
+        metadata={"cpus": 4},
+    )
+    return finalize_report(report)
+
+
+def degraded_report() -> GenePredictionReport:
+    """geneML answered; Tiberius failed with a reason; the combination still made a model."""
+    return finalize_report(
+        GenePredictionReport(
+            sample_id="SYN000002",
+            created_at=CREATED_AT,
+            input=input_block("SYN000002.1", 25_000),
+            max_sequence_bp_used=1_192_580,
+            strategy="combined",
+            policy_version="1.0.0",
+            strategy_members=[member("geneml", "geneML"), member("tiberius", "Tiberius")],
+            predictors=[
+                run("geneml", "geneML", method="upstream:geneml@1.3.2", version="1.3.2", genes_called=1),
+                run("tiberius", "Tiberius", state="failed", method="upstream:tiberius@2.0.9", version="2.0.9", reasons=failure("tiberius exited with status 1: out of memory")),
+            ],
+            genes=[gene("SYN000002.1_g00010", 2000, 3500, 1, "MSTNPKPQRKTKRNT", sources=[PredictedGeneSource(tool="geneml", method="upstream:geneml@1.3.2")])],
+        )
+    )
+
+
+def zero_genes_report() -> GenePredictionReport:
+    """One predictor, which answered and proposed nothing: a result, flagged ``no_gene_predicted``, complete."""
+    return finalize_report(
+        GenePredictionReport(
+            sample_id="SYN000003",
+            created_at=CREATED_AT,
+            input=input_block("SYN000003.1", 5_000),
+            max_sequence_bp_used=1_192_580,
+            strategy="geneml",
+            policy_version="1.0.0",
+            strategy_members=[member("geneml", "geneML")],
+            predictors=[run("geneml", "geneML", required=True, method="upstream:geneml@1.3.2", version="1.3.2", genes_called=0)],
+        )
+    )
+
+
+def failed_report() -> GenePredictionReport:
+    """The one predictor of a single-predictor strategy failed: the step failed, and no gene flag says otherwise."""
+    return finalize_report(
+        GenePredictionReport(
+            sample_id="SYN000004",
+            created_at=CREATED_AT,
+            input=input_block("SYN000004.1", 5_000),
+            max_sequence_bp_used=1_192_580,
+            strategy="tiberius",
+            policy_version="1.0.0",
+            strategy_members=[member("tiberius", "Tiberius")],
+            predictors=[run("tiberius", "Tiberius", state="failed", required=True, version="2.0.9", reasons=failure("the model clamped the chunk length (a gzip input was expected)"))],
+        )
+    )
+
+
+def scenarios() -> dict[str, dict[str, Any]]:
+    """The four reports as JSON, by name (the file ``web/src/tests/genePrediction.report.json``)."""
+    reports = {
+        "complete": complete_report(),
+        "degraded": degraded_report(),
+        "zero_genes": zero_genes_report(),
+        "failed": failed_report(),
+    }
+    return {name: report.model_dump(mode="json") for name, report in reports.items()}
+
+
+def golden_text() -> str:
+    return json.dumps(scenarios(), indent=2, ensure_ascii=False) + "\n"
+
+
+if __name__ == "__main__":
+    GOLDEN.write_text(golden_text(), encoding="utf-8")
+    print(f"wrote {GOLDEN}")

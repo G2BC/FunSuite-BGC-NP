@@ -42,7 +42,7 @@ Several string fields of the reports hold a file-system path, written as the too
 
 **A link inside the tree, written relative (T245).** `hint_smiles[].svg` of a Chemical Structure record (§7.T) names PIKAChU's drawing of antiSMASH's core structure as a POSIX path relative to the sample's results tree (the parent of the report's directory: `chemical_structure/hints/<bgc>_hint_<n>.svg`), so it survives a move; the server reads it only when it stays inside that tree.
 
-**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
+**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: Step 0's `input.path` (`gene_prediction/gene_prediction.json`, §14.B: the sequence file as the guard saw it), the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
 
 ---
 
@@ -53,6 +53,7 @@ Every directory and report of `results/<sample>/` is named by the step that writ
 | Directory | Report | Written by |
 | :--- | :--- | :--- |
 | `consolidated/` | `fungi_bgc_consolidated.json` (+ `.tsv`, `.gff3`, `.gbk`) | BGC Mining (`funsuite bgc-mining` / `consolidate`) |
+| `gene_prediction/` | `gene_prediction.json` (T547, §14; opt-in Step 0, before BGC Mining; its GenBank, GFF3, protein FASTA, rejection tables and `raw/<tool>/` come with the cards that write them, `docs/gene_prediction.md` §6) | Gene Prediction (`funsuite gene-prediction`) |
 | `bgc_annotate/` | `bgc_annotate.json` (+ `evidence/<annotator>.tsv`, `evidence/<annotator>.bgc.tsv`, `tables/<annotator>.<table>.tsv`, `exports/` (T280: `fungi_bgc_annotated.tsv`, `.gff3`, `fungi_bgc_annotated_genes.tsv`, `clusters/<consolidated_id>.gbk`; §8.K), `raw/<annotator>/`, `cache/<annotator>/`; §8, T263, T276) | BGC Annotate (`funsuite bgc-annotate`, Snakemake rule `bgc_annotate`, T265) |
 | `merged/` | `fungi_bgc_merged.json` (T368): BGC Mining's report with the results of every step that has run merged in (§8, §2 to §3 and §9 to §11: the dataset `GET /api/results` serves, on disk; a BGC's `context_rows` are left out) | `funsuite merge-reports`, the Snakemake rule `merged_dataset`, a web job (one function, `write_merged_dataset`); `consolidated/` is never rewritten |
 | `chemical_structure/` | `chemical_structure.json` (+ `stachelhaus_nn_predictions.tsv`, `structure_routes.tsv`, `raichu/`, `hints/`, `fungi_bgc_consolidated_with_structures.json`) | Chemical Structure (`funsuite chemical-structure`) |
@@ -2335,4 +2336,273 @@ ClassyFire and Deep-PK are REST services: what they answer depends on the server
 
 ### E. In the dataset the web loads, and in a web job
 
-The server's merge (`merge_step_reports`) copies the status each report records into `metadata.step_status` of the merged dataset, by step id (`bgc_mining`, `bgc_annotate`, `chemical_structure`, `chemical_classification`, `bioactivity_properties`); a step whose report records none has no entry (a status that breaks the contract is a merge warning and is not merged). A web job's record carries `stage_status` (`Job.to_dict`): the level each stage ended with, by stage id (`bgc-mining` ...), `failed` with the job's error for a stage the job failed in, absent for a stage that has not ended or whose report records none. The web reads them through one file, `web/src/utils/stepStatus.ts`; a level is never inferred.
+The server's merge (`merge_step_reports`) copies the status each report records into `metadata.step_status` of the merged dataset, by step id (`gene_prediction` for the opt-in Step 0, §14; `bgc_mining`, `bgc_annotate`, `chemical_structure`, `chemical_classification`, `bioactivity_properties`); a step whose report records none has no entry (a status that breaks the contract is a merge warning and is not merged). A web job's record carries `stage_status` (`Job.to_dict`): the level each stage ended with, by stage id (`bgc-mining` ...), `failed` with the job's error for a stage the job failed in, absent for a stage that has not ended or whose report records none. The web reads them through one file, `web/src/utils/stepStatus.ts`; a level is never inferred.
+
+---
+
+## 14. Step 0 · Gene Prediction entities (T547)
+
+The report of the opt-in Step 0 (`docs/gene_prediction.md` §7; board decision 65), `gene_prediction/gene_prediction.json` (`step_reports.GENE_PREDICTION_REPORT`), and the summary the server's merge puts into the dataset the web loads. The models are `consolidation/models.py`'s, mirrored in `web/src/types/bgc.ts`; `web/src/tests/dataIngestion.test.mjs` compares the field names of all three places for every entity below, and `web/src/tests/genePrediction.report.json` (four reports built by `tests/gene_prediction_testkit.py` and kept equal to it by a test) is the example. Every model refuses a field it does not name (`extra="forbid"`): a Step 0 report carries no functional note, no product and no annotation, because functional annotation is BGC Annotate's (decision 34).
+
+Conventions as everywhere: coordinates are **1-based inclusive** and strand is `1` or `-1`; a value a tool did not give is `null` (a count the step did not make is `null`, never `0`); `method` follows §0. **A report written before this section did not exist** (Step 0 had no report), and no other report gained a field: the five analysis steps' reports and the consolidated report load exactly as before. A tree with no `gene_prediction/` merges unchanged (no key is added to the dataset).
+
+**The status level** is `step_status` (§13): the unit is one run (`tool_run`), one entry for each tool of the strategy that the report records a run for and one `not_requested` entry for each member the user opted out of at setup. `failed` when a tool the strategy marks `required` failed, when every predictor failed, or when no predictor was asked to run (the entry `predictors` then says so); `degraded` when a member failed and the strategy still ran (a predictor, or a tool that works on their output); `complete` otherwise. A member the user opted out of at setup (ANNEVO) is `not_requested` with the reason `opted out at setup; it is not part of this run`, never a failure. **Zero kept genes is a result**: the level is the tools', the report is flagged `no_gene_predicted` and the summary sentence says so (`gene_prediction.finalize_report` decides the flag and the level, the one place). The end-of-step line is `✓ Step 0/5 complete — Gene Prediction: Every asked tool answered every eligible item (geneML, Tiberius). 4 intact gene model(s) kept.` Only a `predictor` counts as the step having made something: the other roles work on a predictor's output or beside it (`supporting`).
+
+### A. Top-Level Entity: `GenePredictionReport`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample_id` | `string` | Yes | The sample the report belongs to. |
+| `created_at` | `string` | Yes | ISO 8601 timestamp of the report. |
+| `input` | `GenePredictionInput` | Yes | The input the guard accepted (§14.B). |
+| `max_sequence_bp_used` | `integer` | Yes | The size limit the guard applied (`--max-sequence-bp`, else `TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`, 1,192,580). The input is within it. |
+| `strategy` | `string` | Yes | The strategy that ran (`combined`, `geneml`, `tiberius` ...). |
+| `strategy_members` | `list[GenePredictionMember]` | No | The tools the strategy is made of: installed, run, opted out (§14.C). |
+| `policy_version` | `string` | Yes | `TOOL_DEFAULTS["gene_prediction"]["policy_version"]` (`<major>.<minor>.<patch>`) when the step ran: what the gate, the combination and the curation rules were. |
+| `predictors` | `list[GenePredictorRun]` | No | How each tool the strategy asked for fared, with the facts of its run (§14.D). |
+| `genes` | `list[PredictedGene]` | No | The intact gene models Step 0 kept (§14.E). One per locus tag. |
+| `rejected` | `list[RejectedModel]` | No | Candidates the intact-model gate rejected (`rejected_models.tsv`; §14.I). |
+| `deferred_lesion_loci` | `list[LesionLocus]` | No | Loci where protein alignments signal a lesion and no intact model exists: listed here, never written as features (§14.J). |
+| `unsupported_candidates` | `list[UnsupportedCandidate]` | No | Candidates that passed the gate and were not kept (`unsupported_candidates.tsv`; §14.K). |
+| `evidence` | `list[EvidenceSetRecord]` | No | The provenance of the protein-evidence sets used (T562; §14.L). |
+| `host_models` | `HostModelsRecord \| null` | No | The host-genome models of the run (T564; §14.O). `null`: not recorded, or the run did not ask. |
+| `curation` | `list[CurationRecord]` | No | What happened to a locus when the consensus was curated (T565; §14.Q). |
+| `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
+| `metadata` | `object` | No | Free-form facts of the run (CPUs, timings). Nothing reads it for a decision. |
+| `step_status` | `StepStatus \| null` | No | Step 0's status level (§13). `null` = not recorded, never `complete`. |
+
+The model checks what it can: the input is within `max_sequence_bp_used`; the locus tags are unique and every gene lies within the input; every member has at most one run record and every run record a member of the same role; a member that ran has a run record and an opted-out member has none; the flag and the status agree with the genes; the recorded level follows from its tools (§13).
+
+### B. Sub-Entity: `GenePredictionInput`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `path` | `string` | Yes | The sequence file as the guard saw it (absolute, links not followed). Provenance (§0b): left as it was when a tree is moved. |
+| `file_format` | `string` | Yes | `genbank` or `fasta`. |
+| `record_id` | `string` | Yes | The id of the one record. |
+| `length_bp` | `integer` | Yes | Its length. |
+| `file_sha256` | `string` | Yes | The sha256 of the input file's bytes: what BGC Mining compares to refuse a Step 0 output made from another input. |
+| `sequence_sha256` | `string` | Yes | The sha256 of the uppercased sequence the predictors received. |
+| `non_acgt_bp` | `integer \| null` | No | How many bases are N or an ambiguity code. |
+| `organism` | `string \| null` | No | As `consolidation.genome_io.extract_taxonomic_metadata` reads it (a FASTA gives none: nothing is taken from a header). |
+| `strain` | `string \| null` | No | Likewise. |
+| `taxonomy` | `list[string]` | No | Likewise (the lineage). |
+| `tax_id` | `string \| null` | No | Likewise (`taxon:NNN`). |
+| `method` | `string` | Yes | `funsuite-heuristic:gene-prediction-input-guard`. |
+
+### C. Sub-Entity: `GenePredictionMember`
+
+One tool the strategy is made of. A member that ran is installed; an opted-out member is neither installed nor run.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool's id (`geneml`, `tiberius`, `annevo`, `metaeuk` ...). |
+| `label` | `string` | Yes | The name a person reads. |
+| `role` | `string` | Yes | `predictor` (makes the models), `protein_evidence`, `consensus`, `host_curation`, `projection`, `domain_scan` or `family_finder`. |
+| `installed` | `boolean` | Yes | Whether `funsuite setup` installed it. |
+| `run` | `boolean` | Yes | Whether it ran in this report. |
+| `opted_out` | `boolean` | No | The user opted out of it at setup (ANNEVO, T543 D3): not installed, not run, not a failure. Default `false`. |
+
+### D. Sub-Entity: `GenePredictorRun`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The member's id. |
+| `label` | `string` | Yes | The name a person reads. |
+| `role` | `string` | Yes | As the member's. |
+| `state` | `string` | Yes | `answered` (it ran and gave its output, possibly no gene), `failed`, or `not_requested` (the strategy did not ask for it in this run: no host to curate with). |
+| `required` | `boolean` | No | A tool the strategy cannot do without: when it fails the step is `failed`. Default `false`. |
+| `reasons` | `list[StepStatusReason]` | No | Why it failed or was not asked, verbatim (§13.C). Empty for `answered`. |
+| `note` | `string \| null` | No | What the tool produced, in a sentence. |
+| `method` | `string \| null` | No | `upstream:<tool>@<version>` for a tool's own output, `funsuite-heuristic:<name>` for a FunSuite rule. |
+| `version` | `string \| null` | No | The tool's version. |
+| `commit` | `string \| null` | No | The commit the tool was installed at. |
+| `model_name` | `string \| null` | No | The model used (`fungi` for Tiberius). |
+| `model_sha256` | `string \| null` | No | The sha256 of the weights. |
+| `argv` | `list[string]` | No | The command line the tool was started with. |
+| `parameters` | `object` | No | The facts of the run that decide its output (geneML's threshold mode and value, Tiberius' chunk length), as the tool or FunSuite recorded them. |
+| `genes_called` | `integer \| null` | No | How many gene models the tool proposed, before the gate. Only a tool that answered has any. |
+| `wall_time_s` | `number \| null` | No | Wall time of the run. |
+| `raw_dir` | `string \| null` | No | The tool's own files, kept unchanged, relative to `gene_prediction/` (`raw/geneml`). |
+
+### E. Sub-Entity: `PredictedGene`
+
+One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's identity from here on (decision 34).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The gene's locus tag (no whitespace). |
+| `start` | `integer` | Yes | First base of the CDS (1-based inclusive). |
+| `end` | `integer` | Yes | Last base of the CDS. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `segments` | `list[GenePredictionSegment]` | Yes | The CDS parts, ascending whatever the strand, not overlapping, spanning `start`-`end` (§14.F). One for a gene with no intron. |
+| `codon_start` | `integer` | No | The GenBank `/codon_start` (1, 2 or 3); 2 or 3 only for a model cut at its 5' end (`partial_5`). Default 1. |
+| `partial_5` | `boolean` | No | The ORF runs off the sequence end at its 5' end (transcript orientation: the low coordinate on `+`, the high one on `-`). A model that is partial anywhere else is not intact and is not kept. |
+| `partial_3` | `boolean` | No | Likewise at its 3' end. |
+| `protein_key` | `string` | Yes | FunSuite's sequence key of the translation (the sha256 of the normalised protein, `docs/bgc_annotate.md` §1.5): the key BGC Annotate searches by. The protein itself is in the `.faa` and the GenBank. |
+| `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
+| `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
+| `flags` | `list[string]` | No | `ambiguous_residues` (an IUPAC codon translates to `X`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments). Each listed once. |
+
+### F. Sub-Entity: `GenePredictionSegment`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `start` | `integer` | Yes | First base of the segment (1-based inclusive). |
+| `end` | `integer` | Yes | Last base. |
+| `phase` | `integer \| null` | No | The GFF3 phase (0, 1 or 2); `null` where the producer does not record it. |
+
+### G. Sub-Entity: `PredictedGeneSource`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool that proposed the model. |
+| `method` | `string` | Yes | The provenance of its proposal (`upstream:geneml@1.3.2`). |
+| `candidate_id` | `string \| null` | No | The id the tool's own output gave the candidate. |
+
+### H. Sub-Entity: `PredictedGeneSupport`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | Yes | `funsuite-heuristic:gene-prediction-support`. |
+| `predictors_agreeing` | `integer \| null` | No | How many predictors proposed this very CDS structure. |
+| `protein_alignments_intact` | `integer \| null` | No | How many protein alignments match it. |
+| `protein_alignments_lesion` | `integer \| null` | No | How many protein alignments flag a lesion over it. |
+
+### I. Sub-Entity: `RejectedModel`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool whose candidate was rejected. |
+| `start` | `integer` | Yes | First base (1-based inclusive). |
+| `end` | `integer` | Yes | Last base. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `rule` | `string` | Yes | The id of the gate rule it broke (lower case, letters, digits and underscore: `internal_stop`). |
+| `reason` | `string` | Yes | The reason in words. |
+| `value` | `string \| null` | No | The value measured. |
+| `candidate_id` | `string \| null` | No | The id the tool's output gave the candidate. |
+
+### J. Sub-Entity: `LesionLocus`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `start` | `integer` | Yes | First base (1-based inclusive). |
+| `end` | `integer` | Yes | Last base. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `alignments` | `integer` | Yes | How many flagged alignments overlap the locus. |
+| `signals` | `list[string]` | No | What they flagged (`frameshift`, `internal_stop`). |
+| `tool` | `string \| null` | No | The aligner. |
+| `reason` | `string \| null` | No | Why it is deferred. |
+
+### K. Sub-Entity: `UnsupportedCandidate`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool that proposed it. |
+| `start` | `integer` | Yes | First base (1-based inclusive). |
+| `end` | `integer` | Yes | Last base. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `reason` | `string` | Yes | Why it was not kept. |
+| `overlaps_locus_tag` | `string \| null` | No | The kept gene it lost to. |
+| `candidate_id` | `string \| null` | No | The id the tool's output gave the candidate. |
+
+### L. Sub-Entity: `EvidenceSetRecord`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | The set (`OrthoDB Pezizomycotina partition`, `MetaEuk database`). |
+| `release` | `string \| null` | No | The set's own version (`v13.0`). |
+| `source` | `string \| null` | No | Where it comes from. |
+| `licence` | `string \| null` | No | Its licence. |
+| `filter` | `string \| null` | No | The rule that cut it (the light set's filter). |
+| `record_count` | `integer \| null` | No | How many proteins it holds. |
+| `files` | `list[EvidenceFile]` | No | Its files with checksums (§14.M). |
+| `details` | `object` | No | Tool-specific build facts (a database's bytes and build time), as recorded. |
+
+### M. Sub-Entity: `EvidenceFile`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | The file's name. |
+| `md5` | `string \| null` | No | Its md5, where the source publishes one. |
+| `sha256` | `string \| null` | No | Its sha256. |
+| `size_bytes` | `integer \| null` | No | Its size. |
+
+### N. Sub-Entity: `HostFetch`
+
+One fetch of host-genome data at run time (T564; the exception to the rule of no download at run time, decided by the user on 2026-10-29: cached, recorded, loud on failure, `--offline` disables it).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `url` | `string` | Yes | What was asked. |
+| `retrieved_at` | `string \| null` | No | When. |
+| `size_bytes` | `integer \| null` | No | The bytes received. |
+| `sha256` | `string \| null` | No | Their sha256. |
+| `cached` | `boolean` | No | The answer came from the run's cache and no request was made. Default `false`. |
+
+### O. Sub-Entity: `HostModelsRecord`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `ncbi` (fetched at run time), `file` (`--host-models FILE`) or `none`. |
+| `status` | `string` | Yes | `used`, `not_requested`, `no_host`, `unavailable` (the fetch failed: step `degraded`, with `reason`) or `placement_failed`. |
+| `reason` | `string \| null` | No | Why, when `status` is not `used`. |
+| `annotation_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`, in that order of precedence. |
+| `assembly_accession` | `string \| null` | No | The host assembly. |
+| `annotation_release` | `string \| null` | No | The annotation's release. |
+| `accessions` | `list[string]` | No | The host sequences used. |
+| `placement` | `HostPlacement \| null` | No | Where the input lies on the host (§14.P). |
+| `fetches` | `list[HostFetch]` | No | Every fetch (§14.N). |
+| `models_lifted` | `integer \| null` | No | How many host models were lifted onto the input. |
+| `models_intact` | `integer \| null` | No | How many passed the gate. |
+| `defects_by_reason` | `object` | No | The host models that failed the gate, counted by reason. |
+
+### P. Sub-Entity: `HostPlacement`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `route` | `string` | Yes | How the input was placed (`minimap2` ...). |
+| `identity` | `number \| null` | No | The placement's identity (0 to 1). |
+| `accession` | `string \| null` | No | The host sequence it lies on. |
+| `start` | `integer \| null` | No | First base on it (1-based inclusive). |
+| `end` | `integer \| null` | No | Last base on it. |
+| `strand` | `integer \| null` | No | `1` or `-1`. |
+
+### Q. Sub-Entity: `CurationRecord`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `kind` | `string` | Yes | `host_recovered`, `host_corrected`, `host_model_conflict`, `host_model_defect`, `single_source` or `homology_projected` (spec §5a). |
+| `start` | `integer` | Yes | First base (1-based inclusive). |
+| `end` | `integer` | Yes | Last base. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `locus_tag` | `string \| null` | No | The kept gene it concerns (`null` for a host model that was not kept). |
+| `host_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`. |
+| `reason` | `string \| null` | No | The reason in words. |
+| `intact_alignments` | `integer \| null` | No | How many intact protein alignments bear on it. |
+
+### R. In the dataset the web loads: `GenePredictionSummary`
+
+The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/gene_prediction.json` whole against `GenePredictionReport` and puts, derived from it and nothing else, `metadata.gene_prediction` (`GenePredictionSummary`, below) and, when the report records a level, `metadata.step_status.gene_prediction` (§13.E; first among the steps). A report that breaks the contract is a merge failure naming the report, and none of it is merged. A sample with no Step 0 report merges exactly as before. The web reads neither before its Step 0 box and stage exist (T553).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `strategy` | `string` | Yes | The strategy that ran. |
+| `policy_version` | `string` | Yes | The Step 0 policy version. |
+| `max_sequence_bp_used` | `integer` | Yes | The size limit applied. |
+| `input_record_id` | `string` | Yes | The input's record id. |
+| `input_length_bp` | `integer` | Yes | Its length. |
+| `gene_count` | `integer` | Yes | How many genes the step kept. |
+| `predictors` | `list[GenePredictorSummary]` | No | The tools of the strategy with their versions (§14.S). |
+| `flags` | `list[string]` | No | The report's flags (`no_gene_predicted`). |
+| `status_level` | `string \| null` | No | The level the report records (`complete`, `degraded`, `failed`); `null`: not recorded. Equal to `metadata.step_status.gene_prediction.level`. |
+
+### S. Sub-Entity: `GenePredictorSummary`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool's id. |
+| `label` | `string` | Yes | The name a person reads. |
+| `role` | `string` | Yes | The tool's role (§14.C). |
+| `state` | `string` | Yes | `answered`, `failed` or `not_requested`. |
+| `version` | `string \| null` | No | The version it ran. |

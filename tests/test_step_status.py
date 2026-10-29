@@ -16,6 +16,19 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from gene_prediction_testkit import (
+    complete_report,
+    degraded_report,
+    failed_report,
+    failure,
+    gene,
+    input_block,
+    member,
+    opted_out,
+    run,
+    zero_genes_report,
+)
+
 from funsuite_bgc_np import step_status
 from funsuite_bgc_np.bgc_annotate.reconcile import RECONCILE_ANNOTATOR
 from funsuite_bgc_np.consolidation.models import (
@@ -28,13 +41,15 @@ from funsuite_bgc_np.consolidation.models import (
     ChemicalClassificationReport,
     ChemicalStructureReport,
     ConsolidatedSampleReport,
+    GenePredictionReport,
     RestResponse,
     StepStatus,
     StepToolStatus,
     TierAStructurePrediction,
     level_for_tools,
 )
-from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION
+from funsuite_bgc_np.gene_prediction import finalize_report
+from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, GENE_PREDICTION
 from funsuite_bgc_np.reporting import STEP_STATUS_LOG, PipelineReporter
 
 REPO = Path(__file__).resolve().parents[1]
@@ -454,3 +469,153 @@ class TestRestProvenance:
         assert summary.service_versions == ["2.1"] and summary.server_headers == ["waitress"] and summary.sources == ["https://m"]
         assert summary.reproducible is False and summary.note == REST_NOT_REPRODUCIBLE_NOTE
         assert step_status.rest_summary("ClassyFire", []) is None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Step 0, Gene Prediction (T547): failed, degraded, complete and zero genes
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _report(strategy: str, members: list[Any], runs: list[Any], genes: list[Any] | None = None) -> GenePredictionReport:
+    """A Step 0 report that is not closed: no status and no flag, so ``gene_prediction_status`` is asked about what the tools did."""
+    return GenePredictionReport(
+        sample_id="S",
+        created_at="t",
+        input=input_block(),
+        max_sequence_bp_used=1_192_580,
+        strategy=strategy,
+        policy_version="1.0.0",
+        strategy_members=members,
+        predictors=runs,
+        genes=genes or [],
+    )
+
+
+def _kept(tag: str = "S_g1") -> Any:
+    return gene(tag, 10, 400, 1, "MKVLAAGIV")
+
+
+class TestGenePredictionStatus:
+    def test_every_asked_tool_answering_is_complete_and_the_line_says_so(self) -> None:
+        report = _report("combined", [member("geneml", "geneML"), member("tiberius", "Tiberius")], [run("geneml", "geneML", genes_called=1), run("tiberius", "Tiberius", genes_called=1)], [_kept()])
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "complete" and status.unit == "tool_run" and status.method == "funsuite-heuristic:step-status"
+        assert status.summary == "Every asked tool answered every eligible item (geneML, Tiberius). 1 intact gene model(s) kept."
+        line = step_status.status_line(GENE_PREDICTION, status)
+        assert line.startswith("✓ Step 0/5 complete — Gene Prediction: Every asked tool answered") and "1 intact gene model(s) kept." in line
+        assert [(tool.tool, tool.state, tool.note) for tool in status.tools] == [("geneml", "answered", "1 gene model(s) proposed"), ("tiberius", "answered", "1 gene model(s) proposed")]
+
+    def test_the_status_is_a_valid_step_status_that_survives_a_round_trip(self) -> None:
+        status = step_status.gene_prediction_status(complete_report())
+        assert StepStatus.model_validate(status.model_dump(mode="json")) == status
+
+    def test_a_predictor_that_failed_while_another_made_models_is_degraded_with_the_recorded_reason(self) -> None:
+        status = degraded_report().step_status
+        assert status is not None and status.level == "degraded"
+        assert status.summary.startswith("Tiberius failed (tiberius exited with status 1: out of memory). Answered every eligible item: geneML.")
+        line = step_status.status_line(GENE_PREDICTION, status)
+        assert line.startswith("⚠ Step 0/5 degraded — Gene Prediction: Tiberius failed (tiberius exited with status 1")
+        tiberius = next(tool for tool in status.tools if tool.tool == "tiberius")
+        assert tiberius.state == "failed" and tiberius.reasons[0].reason == "tiberius exited with status 1: out of memory"
+
+    def test_a_supporting_tool_that_failed_degrades_the_step_but_does_not_fail_it(self) -> None:
+        report = _report(
+            "combined",
+            [member("geneml", "geneML"), member("miniprot", "miniprot", "protein_evidence")],
+            [run("geneml", "geneML", genes_called=1), run("miniprot", "miniprot", "protein_evidence", state="failed", reasons=failure("miniprot exited with status 1"))],
+            [_kept()],
+        )
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "degraded" and "miniprot failed (miniprot exited with status 1)" in status.summary
+
+    def test_the_required_tool_of_the_strategy_failing_fails_the_step_whatever_else_answered(self) -> None:
+        report = _report(
+            "combined",
+            [member("geneml", "geneML"), member("tsebra", "TSEBRA", "consensus")],
+            [run("geneml", "geneML", genes_called=3), run("tsebra", "TSEBRA", "consensus", state="failed", required=True, reasons=failure("TSEBRA wrote no output"))],
+        )
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "failed" and "TSEBRA failed (TSEBRA wrote no output)" in status.summary
+        assert "gene model(s) kept" not in status.summary and "no_gene_predicted" not in status.summary  # a failed step claims no result
+
+    def test_the_one_predictor_of_a_single_predictor_strategy_failing_is_failed(self) -> None:
+        status = failed_report().step_status
+        assert status is not None and status.level == "failed" and status.tools[0].required
+        assert step_status.status_line(GENE_PREDICTION, status).startswith("✗ Step 0/5 failed — Gene Prediction: Tiberius failed (the model clamped")
+
+    def test_every_predictor_failing_is_failed_even_when_none_is_required(self) -> None:
+        report = _report(
+            "combined",
+            [member("geneml", "geneML"), member("tiberius", "Tiberius")],
+            [run("geneml", "geneML", state="failed", reasons=failure("a")), run("tiberius", "Tiberius", state="failed", reasons=failure("b"))],
+        )
+        assert step_status.gene_prediction_status(report).level == "failed"
+
+    def test_no_predictor_answering_because_none_was_asked_is_failed_and_says_so(self) -> None:
+        """Every predictor opted out, or only supporting tools asked: no predictor answered (spec §7)."""
+        for members, runs in (
+            ([opted_out("annevo", "ANNEVO")], []),
+            ([opted_out("annevo", "ANNEVO"), member("miniprot", "miniprot", "protein_evidence")], [run("miniprot", "miniprot", "protein_evidence")]),
+            ([], []),
+        ):
+            status = step_status.gene_prediction_status(_report("combined", members, runs))
+            assert status.level == "failed", members
+            assert [tool.tool for tool in status.tools if tool.state == "failed"] == ["predictors"]
+            assert status.tools[-1].reasons[0].reason == step_status.GENE_PREDICTION_NO_PREDICTOR_REASON
+            assert step_status.GENE_PREDICTION_NO_PREDICTOR_REASON in status.summary
+
+    def test_a_member_the_user_opted_out_of_is_not_requested_and_never_a_failure(self) -> None:
+        status = complete_report().step_status
+        assert status is not None and status.level == "complete"
+        annevo = next(tool for tool in status.tools if tool.tool == "annevo")
+        assert annevo.state == "not_requested" and annevo.label == "ANNEVO"
+        assert annevo.reasons[0].reason == step_status.GENE_PREDICTION_OPTED_OUT_REASON
+        assert "Not requested: ANNEVO." in status.summary
+
+    def test_opting_out_of_one_predictor_does_not_make_the_step_fail_when_another_answers(self) -> None:
+        report = _report("combined", [member("geneml", "geneML"), opted_out("annevo", "ANNEVO")], [run("geneml", "geneML", genes_called=0)])
+        assert step_status.gene_prediction_status(report).level == "complete"
+
+    def test_a_tool_the_strategy_did_not_ask_for_in_this_run_is_not_requested(self) -> None:
+        report = _report(
+            "combined",
+            [member("geneml", "geneML"), member("hostcuration", "Host curation", "host_curation", run=False)],
+            [run("geneml", "geneML", genes_called=1), run("hostcuration", "Host curation", "host_curation", state="not_requested", reasons=failure("no host found"))],
+            [_kept()],
+        )
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "complete" and "Not requested: Host curation." in status.summary
+
+    def test_zero_genes_is_a_complete_result_flagged_no_gene_predicted(self) -> None:
+        report = zero_genes_report()
+        assert report.step_status is not None and report.step_status.level == "complete"
+        assert report.flags == ["no_gene_predicted"] and report.genes == []
+        assert report.step_status.summary.endswith("No gene was predicted (no_gene_predicted).")
+        assert step_status.status_line(GENE_PREDICTION, report.step_status).startswith("✓ Step 0/5 complete — Gene Prediction:")
+
+    def test_zero_genes_with_a_failed_member_is_degraded_and_flagged(self) -> None:
+        report = finalize_report(
+            _report("combined", [member("geneml", "geneML"), member("tiberius", "Tiberius")], [run("geneml", "geneML", genes_called=0), run("tiberius", "Tiberius", state="failed", reasons=failure("boom"))])
+        )
+        assert report.step_status is not None and report.step_status.level == "degraded" and report.flags == ["no_gene_predicted"]
+
+    def test_the_level_follows_the_tools_by_the_one_rule(self) -> None:
+        for built in (complete_report(), degraded_report(), zero_genes_report(), failed_report()):
+            assert built.step_status is not None
+            assert built.step_status.level == level_for_tools(built.step_status.tools)
+
+    def test_a_failed_tool_with_no_recorded_reason_is_said_without_inventing_one(self) -> None:
+        report = _report("combined", [member("geneml", "geneML"), member("tiberius", "Tiberius")], [run("geneml", "geneML", genes_called=1), run("tiberius", "Tiberius", state="failed")], [_kept()])
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "degraded" and status.summary.startswith("Tiberius failed. Answered every eligible item: geneML.")
+        assert [tool.reasons for tool in status.tools if tool.tool == "tiberius"] == [[]]  # no reason recorded: none is made up
+
+    def test_the_reporter_prints_the_step_0_line_and_appends_it_to_the_steps_log(self, tmp_path: Path, capsys) -> None:
+        reporter = PipelineReporter(tmp_path)
+        reporter.start_tool(GENE_PREDICTION, 1, 1, "x")
+        reporter.complete_step(GENE_PREDICTION, degraded_report().step_status)
+        assert "⚠ Step 0/5 degraded — Gene Prediction: Tiberius failed" in capsys.readouterr().out
+        log = reporter.run_dir / GENE_PREDICTION / STEP_STATUS_LOG
+        assert "degraded — Gene Prediction" in log.read_text(encoding="utf-8")
+        reporter.complete_step(GENE_PREDICTION)  # no status: the plain line, nothing claimed
+        assert "✓ Step 0/5 complete — Gene Prediction\n" in capsys.readouterr().out

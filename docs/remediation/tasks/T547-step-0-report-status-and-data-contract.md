@@ -1,6 +1,6 @@
 # T547 · Step 0 report, step status and the data contract (`GenePredictionReport`)
 
-**Status:** todo
+**Status:** done (branch `t547-step0-report-status-contract`, this commit; unit tier 8300 passed, web 2078 passed and build green after the merge of origin/main; no producer writes the report yet, so the merge and the status run on reports built by hand; the web does not read the new keys yet)
 
 **Feature:** Step 0 · Gene Prediction · lane Core, position 2
 
@@ -65,4 +65,16 @@ Commit: `feat(gene-prediction): Step 0 report, status and data contract (T547)`
 
 ## Outcome
 
-*Written by the session that runs this card.*
+**Built.**
+
+- `consolidation/models.py`: `GenePredictionReport` (19 models with its parts: `GenePredictionInput`, `GenePredictionMember`, `GenePredictorRun`, `PredictedGene` with `GenePredictionSegment`, `PredictedGeneSource` and `PredictedGeneSupport`, `RejectedModel`, `LesionLocus`, `UnsupportedCandidate`, `EvidenceSetRecord`/`EvidenceFile`, `HostModelsRecord`/`HostPlacement`/`HostFetch`, `CurationRecord`, and the dataset's `GenePredictionSummary`/`GenePredictorSummary`), all `extra="forbid"`. The report checks what it can without a tool: the input is within `max_sequence_bp_used`, locus tags are unique, genes lie within the input and their segments span them, members and run records agree (an opted-out member has none), the flag `no_gene_predicted` and the recorded level agree with the genes.
+- `step_status.gene_prediction_status` (unit: one tool run): `failed` when a required tool failed, every predictor failed, or none was asked (a required failed entry `predictors` says so, because `level_for_tools` alone would call a step with nothing asked `complete`); `degraded` when a member failed and the strategy still ran; `complete` otherwise. A member opted out at setup is `not_requested` with the reason "opted out at setup; it is not part of this run", never a failure. Only the `predictor` role counts as making something. Zero genes is complete and the sentence says so. The line is `✓ Step 0/5 complete — Gene Prediction: ...` (`status_line` and the reporter already counted Step 0 since T546).
+- `gene_prediction/report.py`: `input_block(guard)`, `finalize_report(report)` (the one place the level and the flag are decided; T551 calls it last) and `gene_prediction_summary(report)`.
+- `step_reports.GENE_PREDICTION_DIR/REPORT` (in `REPORT_DIRECTORIES`), `base.NON_MINING_RESULT_DIRS` gains `gene_prediction`.
+- `server/pipeline_runner.merge_step_reports`: a Step 0 report is validated whole and its summary goes to `metadata.gene_prediction`, its level to `metadata.step_status.gene_prediction` (first among the steps); one that breaks the contract is a failure and none of it is merged; a tree without one merges exactly as before.
+- Contract: `web/src/types/bgc.ts` (all entities and vocabularies, `StepStatusRecord` gains `gene_prediction`), `docs/data_dictionary.md` §14 (+ §0b `input.path` as provenance, §0c row, §13.E), `docs/gene_prediction.md` §7 (as built), `docs/pipeline_five_steps.md` §5.1, CLAUDE.md, README.
+- Tests: `tests/test_gene_prediction_report.py` (50), `TestGenePredictionStatus` in `tests/test_step_status.py` (16: failed, degraded, complete, zero genes, opted out, no predictor asked, required supporting tool), `tests/gene_prediction_testkit.py` (invented reports; builds `web/src/tests/genePrediction.report.json`, four reports kept equal to the file by a test), `dataIngestion.test.mjs` (the 19 entities field by field in models.py, bgc.ts and the dictionary, the nine vocabularies, every key of the four golden reports; four mutants of the three places are caught). `test_report_names.py` and `test_consolidation.py` follow the two directory sets.
+
+**Decisions taken inside the card (reversible, for the later cards to extend).** `evidence`, `host_models` and `curation` are typed from what T562, T564 and T565 list; those cards add their fields to the same three places. `PredictedGene` carries no `curation`/`host_source` (T565 adds them). Gene flags are a closed list (`ambiguous_residues`, `possible_truncation_at_lesion`); a new flag is added in the three places. The Step 0 policy version stays 1.0.0 (no rule changed).
+
+**Not verified.** No command writes the report yet (T551), so `merge_step_reports` and the status run on reports from the testkit, not on a tool's output. The web renders nothing of Step 0 (T553); only types and tests changed there. No live run (the card needs no tool).
