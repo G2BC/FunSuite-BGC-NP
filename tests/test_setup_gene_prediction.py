@@ -172,7 +172,7 @@ class TestTheRegistries:
         assert {tool for tools in STRATEGY_TOOLS.values() for tool in tools} <= set(SETUP_STEP_BY_TOOL) & KNOWN_TOOLS
 
     def test_the_sha256_check_of_setup_is_registered_for_both(self):
-        assert set(setup_tools.DEEP_SHA256_CHECKS) == {"geneml", "tiberius"}
+        assert {"geneml", "tiberius"} <= set(setup_tools.DEEP_SHA256_CHECKS)  # T562 adds the evidence sets
 
     def test_bootstrap_tiberius_is_a_command_and_geneml_has_none(self):
         from funsuite_bgc_np.cli import build_parser

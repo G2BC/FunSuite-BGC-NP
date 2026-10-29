@@ -6,10 +6,12 @@ skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the i
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
-(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); and, since T551, the intact-model gate
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); since T562, the protein
+evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
+database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563); and, since T551, the intact-model gate
 (:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
 and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report). The other predictors and the combination come with the cards the
-specification names (T555-T559, T562-T570).
+specification names (T555-T559, T563-T570).
 """
 
 from __future__ import annotations

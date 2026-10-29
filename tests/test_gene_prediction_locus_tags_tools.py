@@ -8,7 +8,7 @@ BiG-SCAPE on it through the ``funsuite`` commands, then reads each tool's own ou
 1.3.2 predicted on it, recorded in ``fixtures/gene_prediction/real/geneml_af293_chr6_gliotoxin60k.cds_structures.txt``, so no predictor runs here.
 
 Each test skips, naming the variable, when the tool's helper environment is not stored (``funsuite setup``, then a fresh activation). They take minutes
-(antiSMASH ``full`` about 10 minutes, BiG-SCAPE with its MIBiG scan about as long).
+(antiSMASH ``full`` about 13 minutes on 2 CPUs, ``cassis.pl`` about 4, BiG-SCAPE with its scan of the 2,632 MIBiG references more than an hour).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -84,8 +85,9 @@ def test_antismash_8_with_cassis_reads_and_names_the_dotted_tags(step0: SimpleNa
     _require("FUNSUITE_ANTISMASH_ENV")
     result = _funsuite("antismash", str(step0.sample), "--output-dir", str(tmp_path / "out"), "--cpus", "2", cwd=tmp_path, timeout=3600)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
-    out = tmp_path / "out" / "sample" / "antismash"
-    document = json.loads(next(out.glob("*.json")).read_text(encoding="utf-8"))
+    json_file = next((tmp_path / "out").rglob(f"{RECORD_ID}.json"))  # where under the output directory depends on the sample's name: find it
+    out = json_file.parent
+    document = json.loads(json_file.read_text(encoding="utf-8"))
     cds_tags = {
         feature["qualifiers"]["locus_tag"][0]
         for record in document["records"]
@@ -106,12 +108,11 @@ def test_funbgcex_reads_the_dotted_tags_and_names_them_in_its_tables(step0: Simp
     _require("FUNSUITE_FUNBGCEX_ENV")
     result = _funsuite("funbgcex", str(step0.sample), "--output-dir", str(tmp_path / "out"), cwd=tmp_path, timeout=1800)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
-    base = tmp_path / "out" / "funbgcex"
-    analysis = base / "results" / f"{RECORD_ID}_results" / "CSVs" / f"{RECORD_ID}_analysis.csv"
+    analysis = next((tmp_path / "out").rglob(f"{RECORD_ID}_analysis.csv"))
     with open(analysis, encoding="utf-8", newline="") as handle:
         tags = {row["locus_tag"] for row in csv.DictReader(handle)}
     assert tags == step0.tags  # none renamed to FunBGCeX's own PROTEIN<digits> (it does that for a CDS with no tag)
-    with open(base / "allBGCs.csv", encoding="utf-8", newline="") as handle:
+    with open(next((tmp_path / "out").rglob("allBGCs.csv")), encoding="utf-8", newline="") as handle:
         bgcs = list(csv.DictReader(handle))
     assert bgcs and all(row["Locus tag start"].startswith(DOTTED) and row["Locus tag end"].startswith(DOTTED) for row in bgcs)
 
@@ -136,7 +137,14 @@ def test_bigscape_clusters_the_dotted_tags(step0: SimpleNamespace, tmp_path: Pat
     _require("FUNSUITE_FUNBGCEX_ENV")
     mined = _funsuite("funbgcex", str(step0.sample), "--output-dir", str(tmp_path / "mined"), cwd=tmp_path, timeout=1800)
     assert mined.returncode == 0, mined.stdout[-2000:] + mined.stderr[-2000:]
-    result = _funsuite("bigscape", str(tmp_path / "mined"), "--output-dir", str(tmp_path / "bigscape"), "--cpus", "2", cwd=tmp_path, timeout=3600)
+    result = _funsuite("bigscape", str(tmp_path / "mined"), "--output-dir", str(tmp_path / "bigscape"), "--cpus", "2", cwd=tmp_path, timeout=14400)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
-    produced = "".join(path.read_text(encoding="utf-8", errors="replace") for path in (tmp_path / "bigscape").rglob("*") if path.suffix in {".json", ".tsv", ".csv", ".txt"})
-    assert RECORD_ID in produced
+    log = next((tmp_path / "bigscape").glob("funsuite_*[0-9].log")).read_text(encoding="utf-8", errors="replace")
+    assert "Loading 2 query GBKs" in log  # the two BGCs FunBGCeX found, each a GenBank whose locus tags hold a dot
+    assert " ERROR " not in log
+    # its database holds the CDS of the two query BGCs (the genes FunBGCeX counts), whose GenBank names carry the dotted tags
+    with open(next((tmp_path / "mined").rglob("allBGCs.csv")), encoding="utf-8", newline="") as handle:
+        genes = sum(int(row["Number of genes"]) for row in csv.DictReader(handle))
+    with sqlite3.connect(str(next((tmp_path / "bigscape").glob("*.db")))) as database:
+        stored = database.execute("select count(*) from cds where gbk_id in (select id from gbk where path like ?)", (f"%{DOTTED}%",)).fetchone()[0]
+    assert stored == genes > 0

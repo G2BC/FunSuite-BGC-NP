@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.consolidation.models import (
     CurationRecord,
     EvidenceFile,
@@ -38,11 +39,12 @@ from funsuite_bgc_np.consolidation.models import (
     StepStatusReason,
     UnsupportedCandidate,
 )
-from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.gene_prediction.report import finalize_report
 
-#: The Step 0 policy version the hand-built reports record: the defaults' (T551 bumped it to 1.1.0 with the gate).
+#: The Step 0 policy version of the day (T562 moves it with the evidence sets): the test reports follow the defaults, never a literal.
 POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
+
+
 GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
 
 CREATED_AT = "2026-10-29T12:00:00+00:00"

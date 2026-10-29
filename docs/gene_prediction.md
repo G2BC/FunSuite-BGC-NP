@@ -8,6 +8,8 @@
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
 > - **§4.2 describes what exists** (T549, T550): the shape of a predictor runner, the runners of geneML and Tiberius,
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
+> - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
+>   `funsuite setup` and only read by a run.
 > - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads. §5a is design.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
@@ -139,8 +141,8 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2) and T550 (Tiberius' runner, §4.3). **Not built yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition),
-> T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) and T562 (the protein evidence sets and the MetaEuk environment, §4.4). **Not built
+> yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T563 (the MetaEuk search), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -292,6 +294,86 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - **Validated** on the 6 kb synthetic fixture (a gene-free answer), a poly-A input (an answer with no gene), a 800 bp input (a failure), the 60 kb fragment (14 genes in 10 s) and a 50 kb slice, with the network denied by the
   operating system (`sandbox-exec`), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/tiberius_af293_chr1_frag60k.cds_structures.txt`).
 
+### 4.4 The protein evidence sets (T562)
+
+`funsuite setup` builds three assets (opt-in governs running, never installing); a run only reads them (`gene_prediction/evidence_sets.py`,
+`gene_prediction/metaeuk.py`). Nothing downloads at run time.
+
+| Setup tool | What it installs | Where | Variable |
+| --- | --- | --- | --- |
+| `metaeuk` | the helper environment `funsuite-metaeuk` (`workflow/envs/metaeuk.yaml`): bioconda's MetaEuk **7.bba0d80** (release `7-bba0d80` of 2024-05-30, the newest on 2026-10-29; GPL-3.0, run only as its own process); no database | conda env | `FUNSUITE_METAEUK_ENV` |
+| `orthodb_pezizomycotina` | the OrthoDB v13.0 Pezizomycotina partition, `v13.0/Pezizomycotina_odb13.fa`, and OrthoDB's four small files | `third_party/orthodb` | `FUNSUITE_ORTHODB_DIR` |
+| `gene_evidence` (requires the three above, `refhits` and `taxdump`) | the light set (`light_set.faa`, `light_set.tsv`) and the MetaEuk target database `metaeuk/targetDB` over the light set and the partition | `third_party/gene_evidence` | `FUNSUITE_GENE_EVIDENCE_DIR` |
+
+**The partition.** Evidence of the user's decision of 2026-10-29 (U10, T561 N4 option A): OrthoDB's latest release, v13.0, restricted to
+the Pezizomycotina organisms.
+
+- **The organism list is pinned**, not selected from the NCBI taxonomy: `resources/gene_prediction/odb13_pezizomycotina_organisms.txt`, 1,425
+  OrthoDB organism ids (sha256 `f0d1faf5...6800f`; its lineage table beside it, for T566). Pezizomycotina (taxid 147538) is not an OrthoDB v13
+  level, so the list was made from the species table and the then-current NCBI lineage on 2026-10-25; FunSuite never selects again, so the
+  partition does not drift. A list that is not the pinned one is a refusal.
+- **The rule** is that of `selectClade.py` (tomasbruna/orthodb-clades, commit `3163c23`): a record is kept when the second
+  whitespace-separated field of its header (`>100_0:000000<TAB>100_0`, the organism id) is in the list; header and sequence lines are copied
+  verbatim.
+- **One pass, nothing stored.** The official `odb13v0_aa_fasta.gz` (39,201,798,719 bytes, md5 `845271a4638ac3ca784c568af19a8e21`) is
+  streamed through the md5 of the compressed bytes, the gunzip and the selection together; the archive is never written. This differs from the
+  card's "download, select, delete" and was chosen so that a setup needs the partition (8.27 GB), the MetaEuk database and a margin, not 39.2 GB
+  more. `funsuite setup --tools orthodb_pezizomycotina --keep-source` stores the archive instead (resumable: a `.part` file continued with a
+  `Range` request) and selects from the file. A stream that breaks cannot resume (the md5 and the inflater cannot restart in the middle), so it
+  starts again, up to `TOOL_DEFAULTS["gene_prediction"]["orthodb_stream_attempts"]` times; a rerun with `--keep-source` resumes.
+- **Verified before anything is installed**: the four small files by size and md5, every id of the list against the release's
+  `odb13v0_species.tab.gz`, then the archive's size and md5 and the partition's 164,066,413 records scanned, 16,547,483 records selected,
+  1,425 organisms, 7,815,867,604 residues, 8,269,117,541 bytes, md5 `b5c7a3ed8ab185401e76dc6c11089494`, and the census of records with an X
+  (40,929), B (238), J (156) and Z (85). Any difference deletes the partition (`.part`) and fails naming it.
+- **`--from-file PATH`** registers an existing partition (size, then md5, must be the pinned ones; hard-linked into place on one disk, else
+  copied) and downloads nothing; any other file is refused and nothing is installed. `--from-file` and `--keep-source` are exclusive and
+  neither combines with `--check-only`.
+- **Disk.** Before a download the free space under `FUNSUITE_ORTHODB_DIR` must hold the partition, the MetaEuk database
+  (`metaeuk_database_bytes_estimate`) and a margin (`orthodb_free_space_margin_bytes`), plus the 39.2 GB archive with `--keep-source`; during the
+  build it must stay above `orthodb_min_free_bytes`, or the build stops and deletes its part.
+- Data are CC-BY-4.0: Tegenfeldt et al., *Nucleic Acids Research* 53(D1):D516-D522 (2025), online 2024, doi:10.1093/nar/gkae987.
+
+**The light set** (the user's rule of 2026-10-25): Swiss-Prot Fungi (UniProtKB 2026_03, 38,451 entries) **whole**, and the MIBiG 5.0rc1
+(pre-release) proteins whose entry's taxon has **Ascomycota (NCBI taxid 4890)** in its lineage. Both are read from the installed `refhits`
+databases through `refhits_db`'s own helpers; the MIBiG build carries each protein's `taxon_id` (the entry's NCBI taxid as MIBiG records it),
+and the lineage comes from the pinned NCBI Taxonomy (`taxdump`): a protein without a taxon, or a taxid the pinned taxonomy cannot resolve, stops
+the build, because the taxonomy of an entry is read, never inferred. The kept and left-out counts (by phylum) are in the manifest.
+`light_set.tsv` gives each protein's source, release, taxon and organism.
+
+**The MetaEuk target database** is `metaeuk createdb light_set.faa Pezizomycotina_odb13.fa targetDB --dbtype 1` (one thread: `createdb` has no
+thread option; MMseqs2's seeded shuffle is kept, and two builds of the same FASTA are byte-identical). The lookup file's third column is the
+number of the input FASTA (0: the light set; 1: the partition), so a hit's source needs no second table. Built on 2026-10-29 over the 42,385 light-set proteins (file 0 of the lookup) and the 16,547,483 partition proteins (file 1): **9,483,113,338 bytes** (`targetDB` 7,871,448,339 of sequences; the headers 437,110,853 and their index 349,628,027; the index 385,188,941; the lookup 439,737,128), **31.5 s** for `createdb` on one thread and 37.8 s for the whole `gene_evidence` step (the export of the light set and the sha256 of every file included), at a peak of about 1.2 GB resident (measured on a 1 GB subset).
+
+**Residues B, J, Z and X** (checked at the pinned versions on 2026-10-29, in the sources and on real records of the partition). No record
+fails or is dropped, so no rule is applied:
+
+- *MetaEuk 7.bba0d80 / MMseqs2*: `createdb` stores the sequence bytes as given (`convert2fasta` returns them unchanged); at search time
+  `SubstitutionMatrix::setupLetterMapping` reads a B as D, a J as L, a Z as E and U, O, X and any other letter as the unknown X. A target with
+  60 of 300 residues among B, J, Z, X, U and O was still found (bit score 541 against 688 for the clean protein), and the 30 real partition
+  records holding B, J, Z or X each found themselves at identity 1.0 and coverage 1.0.
+- *miniprot 0.18-r281*: every letter outside `ARNDCQEGHILKMFPSTWYV*` is the ambiguous X (`ns_tab_aa20`), which also breaks the seed k-mers; the
+  same 30 records, back-translated onto a contig, each aligned (30 of 30, identity 0.9925 or more).
+- The partition's census (records holding each code, the U found in the first gigabyte) is in the manifest and in the report's evidence record.
+
+**A precomputed index (`metaeuk createindex`).** MetaEuk's `predictexons` search uses an index beside the database (it prints `Index version:
+16`) and the output is byte-identical; on a 1 GB subset of the partition (1,997,471 proteins) a 100 kb query took 5.5 s with the index against
+56.4 s without (4 threads, peak RSS 7.3 and 7.2 GB). But the index is 8.35 GB for that 1 GB subset (8.8 times the database), so about 83 GB for
+the whole partition: more than the disk and the memory of the machines this runs on. Setup therefore does **not** build it, and T563 searches
+without it, with `--split-memory-limit` set (the default of the search is all memory). One baseline on the real database (T562, 2026-10-29, macOS arm64,
+`metaeuk easy-predict` of a 100,000 bp fragment of *A. fumigatus* Af293 (NC_007194.1, 1,000,001-1,100,000) against the 9.5 GB database, `--threads 4
+--split-memory-limit 5G`, defaults otherwise): **824 s wall (13.7 min), 1,697 CPU-s, peak 6.5 GB resident, 34 predictions**, all of them OrthoDB
+proteins (Af293's own, organism 330879_0, is in the partition). The time is dominated by building the k-mer index of each of the 20-odd target splits (21 temporary result sets were counted
+while it ran), not by the query; T563 measures the Starships.
+
+**The provenance a report records** (`evidence_records()`, `GenePredictionReport.evidence`): the partition (release, the md5 of each official
+file, the organism list's sha256, the counts, the licence and citation), the light set (releases, the filter, what it kept and left out, the
+taxonomy and `refhits` identities) and the MetaEuk database (version, argv, build time, bytes, the sha256 of each file).
+
+**Pre-flight.** A run sizes every file and compares each manifest with what is installed (the partition's organism-list sha256, the refhits
+databases the light set was exported from, the MetaEuk version); `funsuite setup` and `--check-only` also compare the md5 and sha256 of the
+partition and the sha256 of every light-set and database file. `T563` adds `metaeuk` and `gene_evidence` to the strategy's required tools when
+it wraps the search.
+
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
 > **As built (T551).** The user's scope: only intact protein-coding models are written; pseudogenes and degraded models with an internal stop or a
@@ -299,7 +381,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 > (upper-case) sequence and starts no tool, reads no file and writes none. `check_candidate` judges one.
 
 Every value is `TOOL_DEFAULTS["gene_prediction"]["gate"]` (a constant of the code: no option sets it) and the Step 0 policy version that records
-them is 1.1.0 (T546 made 1.0.0 with the guard alone):
+them is 1.2.0 (T546 made 1.0.0 with the guard alone, T562 1.1.0 with the evidence sets):
 
 | Value | Decision | Meaning |
 | --- | --- | --- |
@@ -460,7 +542,9 @@ and no transcript with more than one `ID` appears, and no exported CDS holds an 
 
 **The dot question (T544 D9; integration test).** A Step 0 GenBank of a record named `SSB000001.1` (a 60 kb slice of Af293 chromosome 6 around the gliotoxin cluster, the
 24 genes geneML 1.3.2 predicts on it) was read by antiSMASH 8.0.4 (profile `full`, CASSIS included), FunBGCeX, `cassis.pl` and BiG-SCAPE through their `funsuite`
-commands. Results are in the card's Outcome; none of them needed the fallback.
+commands. **None refused a dot, so the fallback is not applied:** antiSMASH (1 region, NRPS + NRPS-like) kept all 24 tags in its JSON, region GenBank and CASSIS promoter tables; FunBGCeX kept all 24 in its analysis
+table and found 2 BGCs (one is the gliotoxin cluster); `cassis.pl` ran on the anchor `SSB000001.1_g00110`; BiG-SCAPE 2.0.3 loaded the two BGCs and stored their 18 CDS (428 of the 2,632 MIBiG GenBank files it scans in every run
+have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integration tests (`tests/test_gene_prediction_locus_tags_tools.py`; antiSMASH `full` takes about 13 minutes, `cassis.pl` 4); BiG-SCAPE's test takes over 40.
 
 ## 7. Report, status and provenance
 

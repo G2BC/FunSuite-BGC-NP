@@ -1,6 +1,6 @@
 # T551 · Intact-model gate, locus tags and the Step 0 outputs (annotated GenBank, GFF3, proteins) that BGC Mining reads
 
-**Status:** done (branch `t551-step0-intact-gate-locus-tags-outputs`, stacked on `t550-step0-tiberius-runner`, this commit; verified: 77 gate tests, 28 writer tests, 11 identity round-trip tests, 22 mutants of the gate, writers and locus tags all killed, the full unit tier (8,587 passed), ruff 0, snakefmt, `snakemake -n`, web tests (2,078 passed, 0 failed) and build; real runs: geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` on the Af293 fragment, the gliotoxin slice and the Starbase exports SSB000004.1 and SSB000002.1, both identity routes equal on each; the `.` in a locus tag accepted by antiSMASH 8.0.4 (profile `full`), FunBGCeX and `cassis.pl`; unverified: BiG-SCAPE to completion, Tiberius end to end, a Starship of 100 kb or more, the lesion evidence of T558 on real alignments)
+**Status:** done (branch `t551-step0-intact-gate-locus-tags-outputs`, stacked on `t550-step0-tiberius-runner`, this commit; verified: 77 gate tests, 28 writer tests, 11 identity round-trip tests, 22 mutants of the gate, writers and locus tags all killed, the full unit tier (8,587 passed), ruff 0, snakefmt, `snakemake -n`, web tests (2,078 passed, 0 failed) and build; real runs: geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` on the Af293 fragment, the gliotoxin slice and the Starbase exports SSB000004.1 and SSB000002.1, both identity routes equal on each; the `.` in a locus tag accepted by antiSMASH 8.0.4 (profile `full`), FunBGCeX, `cassis.pl` and BiG-SCAPE 2.0.3 (the integration tests of the first three passed; BiG-SCAPE's was run by hand); unverified: the BiG-SCAPE integration test as a test (its run takes 43 minutes), Tiberius end to end, a Starship of 100 kb or more, the lesion evidence of T558 on real alignments)
 
 **Feature:** Step 0 · Gene Prediction · lane Core, position 3
 
@@ -81,7 +81,7 @@ Commit: `feat(gene-prediction): intact-model gate, locus tags and annotated outp
 
 ## Outcome
 
-Stacked on T550 (`t550-step0-tiberius-runner`, e93f27b0, which holds T549); `origin/main` (T562, 8fb20168) merged before the commit. Files: `gene_prediction/gate.py`, `locus_tags.py`, `outputs.py`
+Stacked on T550 (`t550-step0-tiberius-runner`, e93f27b0, which holds T549); `origin/main` (T562, 8fb20168) merged after the feature commit (conflicts in `defaults.py`, `__init__.py`, the README and the specification: both cards' text kept; the policy version, 1.1.0 in T562, is 1.2.0). Files: `gene_prediction/gate.py`, `locus_tags.py`, `outputs.py`
 and `step.py` (new), `defaults.py`, `consolidation/genome_io.py`, `consolidation/models.py`, `cli.py`, `docs/gene_prediction.md` §5-§7, and the tests listed in the card plus a synthetic-gene
 kit (`tests/gene_prediction_gate_testkit.py`) and an integration test (`tests/test_gene_prediction_locus_tags_tools.py`).
 
@@ -96,15 +96,15 @@ kit (`tests/gene_prediction_gate_testkit.py`) and an integration test (`tests/te
 - **Decisions taken inside the card (reversible).** (1) When a gene's first-ranked transcript is defective and another is intact, the gene is kept with the intact one (the card says "the predictor's own first
   rank"; keeping the gene loses fewer genes and the count says it happened). On the real data this never occurred. (2) A partial end is defined by room: the sequence must have no room for the missing
   bases (3 for a start codon or a stop, `3 - p` for a codon cut at phase `p`). (3) `phase_mismatch` rejects a CDS whose declared GFF3 phase disagrees with its lengths. (4) `boundary_partial` is a gene flag
-  (D2 names it; the contract gained it in `models.py`, `bgc.ts`, the dictionary and `dataIngestion.test.mjs`, set exactly when `partial_5` or `partial_3` is). (5) The Step 0 policy version is 1.1.0
-  (T544 and this card say "policy version 1.0.0" for the gate; T546 had made 1.0.0 with the guard alone, and the pack's rule is that a card that adds a rule bumps it; the hand-built reports of the web follow the
-  defaults). (6) IUPAC codons are flagged by their bases and translate as Biopython's standard table does (`X`, the one residue every resolution gives, or `B`/`Z`/`J`), not always `X`.
+  (D2 names it; the contract gained it in `models.py`, `bgc.ts`, the dictionary and `dataIngestion.test.mjs`, set exactly when `partial_5` or `partial_3` is). (5) The Step 0 policy version is 1.2.0
+  (T544 and this card say "policy version 1.0.0" for the gate; T546 had made 1.0.0 with the guard alone, T562 moved it to 1.1.0 for the evidence sets, and the pack's rule is that a card that adds a rule bumps it; the
+  hand-built reports of the web follow the defaults). (6) IUPAC codons are flagged by their bases and translate as Biopython's standard table does (`X`, the one residue every resolution gives, or `B`/`Z`/`J`), not always `X`.
 - **Locus tags** (`locus_tags.py`): `<record id>_g<NNNNN>`, steps of ten by start position; the pairs `-T` and `.t` of a record id lose their separator because the FASTA + GFF3 reader cuts a locus tag there (the
   identity test fails without it: on a record id such as `Scaf-T9.t4` the two routes read different tags).
 - **The `.` in a tag (D9, integration test).** A 60 kb slice of Af293 chromosome 6 around the gliotoxin cluster, named `SSB000001.1`, with the 24 genes geneML predicts: antiSMASH 8.0.4 profile `full`
   (CASSIS stage included; 1 region, NRPS + NRPS-like) kept all 24 tags in its JSON, region GenBank and promoter tables; FunBGCeX kept all 24 in its analysis table (none became `PROTEIN<n>`) and found 2 BGCs
-  (one is the gliotoxin cluster, similarity 98.8 to FBGC00058); `cassis.pl` ran on the anchor `SSB000001.1_g00110` and exited 0 on the contig `SSB000001.1`; BiG-SCAPE 2.0.3 loaded the two dotted BGCs and began its
-  Pfam scan (see below). **No tool refused a dot, so the fallback B is not applied** (`keep_dots` stays true).
+  (one is the gliotoxin cluster, similarity 98.8 to FBGC00058); `cassis.pl` ran on the anchor `SSB000001.1_g00110` and exited 0 on the contig `SSB000001.1`; BiG-SCAPE 2.0.3 (run by hand, 42.5 minutes with its scan of the 2,632 MIBiG references) loaded the two dotted BGCs of FunBGCeX and stored their 18 CDS beside the 42,558
+  of MIBiG. (428 of the 2,632 MIBiG GenBank files that BiG-SCAPE scans in every run have a locus tag with a dot, `AAS90022.1`.) The integration tests of antiSMASH, FunBGCeX and `cassis.pl` passed (antiSMASH and CASSIS together 10 min 42 s, FunBGCeX 10 s). **No tool refused a dot, so the fallback B is not applied** (`keep_dots` stays true).
 - **Outputs** (§6): `<sample>.gbk` (the input record read back, parsed content equal on the two Starbase exports, plus `gene`/`mRNA`/`CDS`), `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv`,
   `gene_prediction.json` (closed last with `finalize_report`; a failed predictor gives a `failed` report and no gene file; the files of an earlier run are removed first).
 - **Real runs** (geneML 1.3.2, rebuilt in a scratch environment from `workflow/envs/geneml.yaml`; Tiberius not rebuilt, its recorded structures were used): Af293 chromosome 1 fragment (60 kb): geneML 36 candidates in
@@ -115,6 +115,6 @@ kit (`tests/gene_prediction_gate_testkit.py`) and an integration test (`tests/te
 - **Beyond the card:** the standalone `funsuite geneml` and `funsuite tiberius` stay at the candidates and say which command gates them; `funsuite gene-prediction` shows a third tool line (gate, tags, outputs); the sample
   id of a report is the folder's name or the stem of the `--assembly` file; a record id longer than 16 characters widens the GenBank `LOCUS` line (Biopython's warning is silenced there); a 60 kb gliotoxin-slice
   fixture (`tests/fixtures/gene_prediction/real/af293_chr6_gliotoxin60k.fasta` and its recorded structures) was added for the integration test.
-- **Not verified:** BiG-SCAPE to completion (its MIBiG scan of 42,576 proteins is long); Tiberius through the new step on a real run (its environment was not rebuilt; the candidates of its recorded run go through the
+- **Not verified:** the BiG-SCAPE integration test as a test (more than 40 minutes; its assertions were checked by hand against the manual run's log and database); Tiberius through the new step on a real run (its environment was not rebuilt; the candidates of its recorded run go through the
   same code and both routes); a Starship of 100 kb or more (geneML's dynamic threshold); the lesion rules on real miniprot alignments (T558); an input with an ambiguity code or a model cut by the sequence's end from a real predictor
   (none occurred; synthetic tests only); the web (nothing reads Step 0 yet, T553).

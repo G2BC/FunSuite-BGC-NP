@@ -13,7 +13,7 @@ here from the pinned specs in ``workflow/envs/``:
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
   driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's and Tiberius'
-  (Step 0, T548), the runtime of the
+  (Step 0, T548), MetaEuk's (Step 0, T562), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -72,6 +72,7 @@ from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
+from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
@@ -288,6 +289,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         TIBERIUS_ENV_NAME,
         carries_funsuite=False,
         variable=TIBERIUS_ENV_VAR,
+    ),
+    # The runtime of Step 0's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
+    # process) and nothing else; no funsuite package and no database. `funsuite setup --tools gene_evidence` runs its `createdb` over the
+    # light set and the OrthoDB partition, and Step 0's MetaEuk runner (T563) starts its `easy-predict`. Every platform has a bioconda build
+    # (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "metaeuk",
+        METAEUK_ENV_FILE,
+        METAEUK_ENV_NAME,
+        carries_funsuite=False,
+        variable=METAEUK_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

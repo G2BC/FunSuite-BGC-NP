@@ -95,6 +95,7 @@ from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
+from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
@@ -2521,6 +2522,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_tiberius_parser, LOGS_IN_CWD)
 
+    bootstrap_orthodb_parser = subparsers.add_parser(
+        "bootstrap-orthodb-pezizomycotina",
+        help="Build Step 0's OrthoDB v13.0 Pezizomycotina partition (1,425 organisms, 16,547,483 proteins, 8,269,117,541 bytes, md5 "
+        "b5c7a3ed8ab185401e76dc6c11089494) in third_party/orthodb (FUNSUITE_ORTHODB_DIR): stream the official odb13v0_aa_fasta.gz (39.2 GB) through "
+        "md5, gunzip and the pinned organism list in one pass, or register an existing file with --from-file (installation only; CC-BY-4.0).",
+    )
+    bootstrap_orthodb_parser.add_argument(
+        "--from-file",
+        default=None,
+        metavar="PATH",
+        help="Register an existing Pezizomycotina_odb13.fa after its md5 check (b5c7a3ed8ab185401e76dc6c11089494); nothing is downloaded.",
+    )
+    bootstrap_orthodb_parser.add_argument(
+        "--keep-source",
+        action="store_true",
+        help="Store the 39.2 GB archive (resumable) instead of streaming it without writing it. Needs 39.2 GB more free disk space.",
+    )
+    _add_log_dir_option(bootstrap_orthodb_parser, LOGS_IN_CWD)
+
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
         help="Download the HIT-EC v2.0.0 checkpoint (model.ckpt, 445,155,959 bytes) and keep four files of the tag's code archive in "
@@ -3169,6 +3189,26 @@ def build_parser() -> argparse.ArgumentParser:
             "Do not pre-build Snakemake's rule environments (<repo>/.snakemake/conda). Only for "
             "hosts that never run the Snakemake workflow: 'snakemake --use-conda' would otherwise "
             "build them on its first run."
+        ),
+    )
+    setup_parser.add_argument(
+        "--from-file",
+        dest="orthodb_from_file",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Register an existing OrthoDB v13.0 Pezizomycotina partition (Pezizomycotina_odb13.fa, 8,269,117,541 bytes) for Step 0's protein "
+            "evidence instead of building it (tool 'orthodb_pezizomycotina', T562): its md5 must be b5c7a3ed8ab185401e76dc6c11089494; nothing is "
+            "downloaded. It is hard-linked into third_party/orthodb (FUNSUITE_ORTHODB_DIR) when on the same disk, else copied."
+        ),
+    )
+    setup_parser.add_argument(
+        "--keep-source",
+        action="store_true",
+        help=(
+            "Store the 39.2 GB OrthoDB archive odb13v0_aa_fasta.gz (resumable) while building the Pezizomycotina partition, instead of "
+            "streaming it through md5, gunzip and the selection in one pass without ever writing it (the default; tool "
+            "'orthodb_pezizomycotina', T562). Needs 39.2 GB more free disk space."
         ),
     )
     _add_log_dir_option(setup_parser, LOGS_IN_CWD)
@@ -3962,6 +4002,8 @@ def _main(argv: list[str] | None = None) -> int:
                 tools=tools,
                 snakemake_envs=not args.skip_snakemake_envs,
                 licensed_packages=packages or None,
+                orthodb_from_file=args.orthodb_from_file,
+                keep_source=args.keep_source,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -5658,6 +5700,21 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_tiberius(reporter=reporter)
         reporter.progress("Tiberius weights and tag files verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap Tiberius Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-orthodb-pezizomycotina":
+        if args.from_file and args.keep_source:
+            parser.error("--from-file downloads nothing, so --keep-source has nothing to keep: use one of them")
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap OrthoDB Pezizomycotina Partition")
+        reporter.progress(
+            "Registering the OrthoDB Pezizomycotina partition..." if args.from_file else "Streaming the OrthoDB v13.0 archive and selecting the Pezizomycotina organisms (39.2 GB; about an hour)...",
+            log_file=log,
+        )
+        bootstrap_orthodb_pezizomycotina(reporter=reporter, from_file=args.from_file, keep_source=args.keep_source)
+        reporter.progress("OrthoDB Pezizomycotina partition verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap OrthoDB Pezizomycotina Partition")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":

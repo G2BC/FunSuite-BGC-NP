@@ -33,6 +33,7 @@ from pydantic import ValidationError
 
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.consolidation.models import (
     GENE_PREDICTION_GENE_FLAGS,
     GENE_PREDICTION_NO_GENE_FLAG,
@@ -47,7 +48,6 @@ from funsuite_bgc_np.consolidation.models import (
     PredictedGene,
     StepStatus,
 )
-from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.gene_prediction import check_single_sequence_input, finalize_report, gene_prediction_summary, input_block as guard_input_block
 from funsuite_bgc_np.gene_prediction.input_guard import GUARD_METHOD
 from funsuite_bgc_np.gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY
