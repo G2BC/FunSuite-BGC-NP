@@ -89,6 +89,7 @@ from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from . import naming
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
+from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -2395,6 +2396,10 @@ def reconcile(
                 context_rows=dict(sorted(context.items())),
                 nearest_captain=bgc.nearest_captain,
                 tools_run=sorted(ran),
+                # T480: the BGC's MIBiG analogue across the two MIBiG sources, from the BGC rows of the annotators that finished
+                mibig_analogue=choose_mibig_analogue(
+                    context.values(), {"knownclusterblast": "context_ingest" in searchers, "reference_homology": "reference_homology" in searchers}
+                ),
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )

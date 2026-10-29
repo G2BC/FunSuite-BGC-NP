@@ -254,11 +254,45 @@ export interface GeneAnnotation {
   method: MethodLabel;
 }
 
+/** One MIBiG reference that may name a BGC (T480; `MibigAnalogueHit` of `models.py`, data dictionary §8.E): an eligible `mibig_hit` or `mibig_entry_similarity` row. Similarity, never an identification or a novelty claim. */
+export interface MibigAnalogueHit {
+  accession: string;
+  name: string | null;
+  source: 'knownclusterblast' | 'reference_homology';
+  release: string;
+  release_status: 'final' | 'pre-release';
+  similarity_one_to_one: number | null;
+  ref_genes_total: number | null;
+  ref_genes_matched: number | null;
+  label_eligible: boolean | 'borderline';
+  evidence_id: string;
+}
+
+/**
+ * A BGC's MIBiG analogue across KnownClusterBlast (MIBiG 4.0, all taxa) and the fungal entries of MIBiG 5.0rc1, a pre-release
+ * (T480; `MibigAnalogue` of `models.py`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
+ * ran and no hit may name the BGC) or `not_assessed` (neither source ran). `sources` says which source ran, `judged` and `eligible`
+ * count the hits of each; `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim. Absent in a summary written
+ * before the card.
+ */
+export interface MibigAnalogue {
+  status: 'chosen' | 'none_eligible' | 'not_assessed';
+  analogue: MibigAnalogueHit | null;
+  alternatives: MibigAnalogueHit[];
+  sources: Record<'knownclusterblast' | 'reference_homology', boolean>;
+  judged: Record<'knownclusterblast' | 'reference_homology', number>;
+  eligible: Record<'knownclusterblast' | 'reference_homology', number>;
+  known_cluster: 'curated_match' | 'weak_similarity' | null;
+  method: MethodLabel;
+  rule: string;
+}
+
 /**
  * BGC Annotate's summary of a BGC (spec §2.2): `ConsolidatedBGC.annotation`. The counts have every role and level
  * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
  * `unknown_fraction` is (unknown + unknown_conserved) / genes. `nearest_captain` is the BGC's
  * `mobilome.nearest_captain` as the consolidation recorded it; `tools_run` is `[]` when the run ran no annotator.
+ * `mibig_analogue` (T480) is absent in a summary written before it, which says nothing; no view reads it yet.
  */
 export interface BgcAnnotationSummary {
   bgc_id: string;
@@ -273,6 +307,7 @@ export interface BgcAnnotationSummary {
   context_rows: Record<string, AnnotationEvidence>;
   nearest_captain: CaptainProximity | null;
   tools_run: string[];
+  mibig_analogue?: MibigAnalogue | null;
   method: MethodLabel;
 }
 
