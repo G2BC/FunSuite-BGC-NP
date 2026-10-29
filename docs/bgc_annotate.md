@@ -159,7 +159,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
    `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, since T352, the rows behind a BGC's
    genes' summaries from `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`, §8.M): the lines of the gene tables
-   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` name, read line by line and validated as §3.1 declares, never a
+   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` and `predicted_product_evidence_ids` (T509) name, read line by line and validated as §3.1 declares, never a
    table whole. It reads a file only when it resolves inside the sample's results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
@@ -4844,7 +4844,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     pathway-specific without a MIBiG stem ("5-dehydro-6-demethoxyfumagillol dioxygenase", "versiconal hemiacetal acetate reductase") were refused by
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
-11. **Not done.** The web does not show the names (card T509). T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
+11. **Not done.** T437 (the taxon relation of a reference hit) and T441 (leave-own-species-out) are not built: a hit is
     `not_assessed` and takes the 0.80 row; card T512 re-measures with them. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
@@ -4858,6 +4858,18 @@ uninformative input that no rung names stays `hypothetical protein`.
    byte for byte (the consolidation's own, no naming note, no `/inference`), 271 are `hypothetical protein` and differ from the base
    only in `/product` (265) and, for the 6 with accepted ECs (AFUA_3G01460, AFUA_4G12010, AFUA_5G12690, AFUA_5G15020, AFUA_6G00310,
    AFUA_6G09790), in one `/note` that names the EC; no `/gene` is added or changed.
+
+13. **The web shows the product, its source and the predicted name** (card T509; `web/src/utils/annotationRecord.ts` `geneProduct`, the one reader). The gene
+   table's Product cell prints the final `product` with its source under it (`Input annotation` for `input_annotation`, `Named by FunSuite: <rung label>` for
+   `funsuite:<rung>`, `No name found` for `none`: FunSuite's word, never the input's); the gene panel and the evidence drawer say the source in full (the
+   unchanged input product, a rung of §6.2 P18 with the naming-rule version, or no name), what became of an input label that was not kept (or that the input
+   gave none), the predicted name beside an input-kept product labelled a prediction (never the gene's product), the INSDC `/inference` values the cluster
+   GenBank cites for it, and the evidence rows it rests on, in the same table as the gene's other rows. A name's evidence is not a value of the gene, so
+   `evidence_ids` does not list it (on Af293, 294 of the 745 genes with a predicted name cite a row outside `evidence_ids`): the server's
+   `GET /api/results/annotation-evidence` (data dictionary §8.M) cites `predicted_product_evidence_ids` after `evidence_ids`. A gene whose summary records no
+   product (a dataset written before T475) shows the input's label as the views always did and nothing beside it. The searches (the gene table's, the BGC
+   Explorer's) find a gene by the input's label, the final product and the predicted name. The track's popover and arrow names carry the product and its
+   source.
 
 ## Status level (T452)
 

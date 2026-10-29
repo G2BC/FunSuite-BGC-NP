@@ -10269,8 +10269,8 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     const arrowAt = track.indexOf('const GeneArrow');
     const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
     if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
-    // T310: a gene the input gave no product says so in the helper's words, never "uncharacterized protein"
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+    // T310, T509: a gene the input gave no product says so in the helper's words (geneProduct), never "uncharacterized protein"
+    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
       found.push('the arrow\'s accessible name is the name, the role with its source (T371), product, coordinates and strand');
     }
     if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
@@ -12048,7 +12048,7 @@ describe('A gene shows what the input file names it and no functional annotation
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its panel hold no link');
     // T353: the note also says what the BGC Mining role is built from, and that the identity is never read for a role
-    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\. The role combines the pipeline\\'s evidence: (?:[^'\\]|\\.)*\. Each role names its source\. No functional annotation is read from the input file\.';/.test(code)) {
+    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, coordinates and strand as the input file gives them, never read for a role\. The product is BGC Annotate\\'s where it recorded one \(the input file\\'s own, kept, or a name FunSuite gives a gene the input did not annotate: its source is under it\), else the input file\\'s label\. The role combines the pipeline\\'s evidence: (?:[^'\\]|\\.)*\. Each role names its source\. No functional annotation is read from the input file\.';/.test(code)) {
       found.push('GENE_IDENTITY_NOTE says what the table holds and that no functional annotation is read from the input file');
     }
     if (!/<p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">\s*\{GENE_IDENTITY_NOTE\}\s*<\/p>/.test(code)) {
@@ -12058,8 +12058,8 @@ describe('A gene shows what the input file names it and no functional annotation
     if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
       found.push('the table search says what it searches: the identity');
     }
-    if (!/g\.locus_tag\.toLowerCase\(\)\.includes\(term\) \|\|\s*\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(term\)\) \|\|\s*\(g\.product && g\.product\.toLowerCase\(\)\.includes\(term\)\)\s*\);/.test(code)) {
-      found.push('the table search reads the locus tag, the gene name and the product, and nothing else');
+    if (!/g\.locus_tag\.toLowerCase\(\)\.includes\(term\) \|\|\s*\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(term\)\) \|\|\s*geneProductMatches\(g, term\)\s*\);/.test(code)) {
+      found.push('the table search reads the locus tag, the gene name and the product (the helper\'s, T509), and nothing else');
     }
     if (/Pathway & Orthology|Structural & Transport|Gene Ontology|No KEGG|No EggNOG|No BUSCO|No GO terms|No secretory|No transmembrane/.test(code)) {
       found.push('the gene panel holds no annotation card and no empty-state sentence about an annotation of the input file');
@@ -12068,17 +12068,17 @@ describe('A gene shows what the input file names it and no functional annotation
     if (!/<div className="flex min-w-0 items-center gap-2">\s*<Dna className="w-5 h-5 shrink-0 text-cyan-600 dark:text-cyan-400" \/>\s*<div className="min-w-0">\s*<h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-x-2 gap-y-1">\s*<span className="\[overflow-wrap:anywhere\]">\{selectedGene\.locus_tag\}<\/span>/.test(code)) {
       found.push('the gene panel heading is a flex-wrap row in a min-w-0 block, its locus tag breaking anywhere');
     }
-    if (!/font-normal \[overflow-wrap:anywhere\]">\(\{selectedGene\.gene_name\}\)/.test(code) || !/mt-0\.5 \[overflow-wrap:anywhere\]">\s*\{selectedGene\.product/.test(code)) {
+    if (!/font-normal \[overflow-wrap:anywhere\]">\(\{selectedGene\.gene_name\}\)/.test(code) || !/mt-0\.5 \[overflow-wrap:anywhere\]">\s*\{selectedProduct\?\.name\} • Coordinates:/.test(code)) {
       found.push('the gene name and the product line of the panel break anywhere');
     }
     const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
     const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
     if (JSON.stringify(rows) !== JSON.stringify(['Role from', 'Product'])) found.push(`the track popover says the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
-    if (!/\(g\.product && g\.product\.toLowerCase\(\)\.includes\(q\)\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
+    if (!/\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(q\)\) \|\|\s*geneProductMatches\(g, q\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
     if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
       found.push('the explorer search names what it searches, no Pfam or CAZyme');
     }
-    if (!/Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID\. A gene is found by what the input file names it: FunSuite reads no functional annotation \(Pfam, CAZyme, GO \.\.\.\) from the input file\./.test(help)) {
+    if (!/Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID\. A gene is found by what the input file names it and by the product BGC Annotate gives it \(the input&apos;s own, or the name FunSuite predicts\): FunSuite reads no functional annotation \(Pfam, CAZyme, GO \.\.\.\) from the input file\./.test(help)) {
       found.push('the Help page says what the global search reads');
     }
     return found;
@@ -12113,15 +12113,15 @@ describe('A gene shows what the input file names it and no functional annotation
       ['a type field', () => fieldFindings(new Map([['x.ts', '  cazyme?: string[];']]))],
       ['a column back', () => viewFindings({ ...v, table: v.table.replace('<th scope="col" className="py-3">Product</th>', '<th scope="col" className="py-3">Product</th>\n<th scope="col" className="py-3">KEGG</th>') })],
       ['a cell back', () => viewFindings({ ...v, table: v.table.replace('                  </tr>', '<td className="py-3">-</td>\n                  </tr>') })],
-      ['a chip link back', () => viewFindings({ ...v, table: v.table.replace('{gene.product || ', '<a href="https://enzyme.expasy.org/EC/1">EC</a>{gene.product || ') })],
+      ['a chip link back', () => viewFindings({ ...v, table: v.table.replace('<div data-testid="gene-product-name">{productView.name}</div>', '<a href="https://enzyme.expasy.org/EC/1">EC</a><div data-testid="gene-product-name">{productView.name}</div>') })],
       ['the note gone', () => viewFindings({ ...v, table: v.table.replace('{GENE_IDENTITY_NOTE}', '') })],
       ['the heading back', () => viewFindings({ ...v, table: v.table.replace('Consolidated Gene Catalog\n', 'Consolidated Gene Catalog & Biological Annotations\n') })],
       ['a panel card back', () => viewFindings({ ...v, table: v.table.replace('Selected Gene Feature', 'Selected Gene Feature</span><span>Pathway & Orthology Databases') })],
-      ['the table search wider', () => viewFindings({ ...v, table: v.table.replace('(g.product && g.product.toLowerCase().includes(term))\n', '(g.product && g.product.toLowerCase().includes(term)) || (g.annotations !== undefined)\n') })],
+      ['the table search wider', () => viewFindings({ ...v, table: v.table.replace('geneProductMatches(g, term)\n', 'geneProductMatches(g, term) || (g.annotations !== undefined)\n') })],
       ['a popover row back', () => viewFindings({ ...v, track: v.track.replace('<div className="font-mono text-slate-700 dark:text-slate-300">', '<div><span className="text-slate-500 dark:text-slate-400 font-medium">Pfam: </span></div>\n              <div className="font-mono text-slate-700 dark:text-slate-300">') })],
       ['the panel heading on one line again', () => viewFindings({ ...v, table: v.table.replace('flex flex-wrap items-center gap-x-2 gap-y-1', 'flex items-center gap-2') })],
       ['the product line unbreakable', () => viewFindings({ ...v, table: v.table.replace('mt-0.5 [overflow-wrap:anywhere]', 'mt-0.5') })],
-      ['the global search wider', () => viewFindings({ ...v, context: v.context.replace('(g.product && g.product.toLowerCase().includes(q))\n', '(g.product && g.product.toLowerCase().includes(q)) || (g.annotations !== undefined)\n') })],
+      ['the global search wider', () => viewFindings({ ...v, context: v.context.replace('geneProductMatches(g, q)\n', 'geneProductMatches(g, q) || (g.annotations !== undefined)\n') })],
       ['the explorer placeholder back', () => viewFindings({ ...v, filters: v.filters.replace('Search BGC, gene, product, GCF...', 'Search BGC, gene, Pfam, CAZyme...') })],
       ['the Help sentence back', () => viewFindings({ ...v, help: v.help.replace('a gene&apos;s locus tag, name or product', 'a gene&apos;s locus tag, name, product, Pfam accession') })],
     ];
@@ -12276,7 +12276,19 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
         return ts.isCallExpression(call) && call.expression === includes && call.arguments.length === 1 &&
           ts.isIdentifier(call.arguments[0]) && !literalNames.has(call.arguments[0].text);
       };
+      // T509: the one reader (utils/annotationRecord.ts) copies a label into a view through its own `text()` helper, as a variable's value, an
+      // object property's value, the left of a `??` or a conditional's branch; a method call or a comparison on the copy is no copy
+      const isViewCopy = (node) => {
+        if (rel !== path.join('utils', 'annotationRecord.ts')) return false;
+        const call = node.parent;
+        if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== 'text' || call.arguments.length !== 1 || call.arguments[0] !== node) return false;
+        const holder = call.parent;
+        return ts.isVariableDeclaration(holder) || ts.isPropertyAssignment(holder) ||
+          (ts.isBinaryExpression(holder) && holder.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken && holder.left === call) ||
+          (ts.isConditionalExpression(holder) && holder.condition !== call);
+      };
       const classify = (node) => {
+        if (isViewCopy(node)) return 'copied into a view';
         if (isSearch(node)) return 'search';
         const p = node.parent;
         if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.left === node) {
@@ -12396,9 +12408,12 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.deepStrictEqual(found, []);
     const kinds = new Set(reads.map((r) => r.kind));
     for (const kind of ['shown', 'search', 'search guard', 'shown if given']) assert.ok(kinds.has(kind), `the scan sees a read that is ${kind}`);
+    // T509: the views print `geneProduct()`'s name, so the table and the track read no product themselves; the one reader copies the labels
     const table = reads.filter((r) => r.rel === path.join('components', 'inspector', 'GeneFeatureTable.tsx'));
-    assert.ok(table.filter((r) => r.label === 'product').length >= 6, 'the scan sees the gene table\'s product reads');
-    assert.ok(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')).length >= 4, 'and the track\'s');
+    assert.deepStrictEqual(table.filter((r) => r.label === 'product'), [], 'the gene table reads no product: it prints the view\'s name');
+    assert.ok(table.filter((r) => r.label === 'gene_name').length >= 4, 'the scan sees the gene table\'s gene name reads');
+    assert.ok(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')).length >= 2, 'and the track\'s');
+    assert.ok(reads.filter((r) => r.rel === path.join('utils', 'annotationRecord.ts') && r.kind === 'copied into a view').length >= 4, 'and the reader\'s copies into a view');
     assert.ok(reads.some((r) => r.rel === path.join('context', 'BgcDataContext.tsx') && r.kind === 'search'), 'and the global search');
     assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('utils', 'colorScales.ts')), [], 'colorScales.ts reads no label');
   });
@@ -12485,7 +12500,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     const table = read('components/inspector/GeneFeatureTable.tsx');
     const note = table.match(/export const GENE_IDENTITY_NOTE =\s*'((?:[^'\\]|\\.)*)';/)?.[1];
     assert.ok(note, 'the gene table keeps its note');
-    assert.match(note, /^Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\./);
+    assert.match(note, /^Locus tag, name, coordinates and strand as the input file gives them, never read for a role\. The product is BGC Annotate\\'s where it recorded one \(the input file\\'s own, kept, or a name FunSuite gives a gene the input did not annotate: its source is under it\), else the input file\\'s label\. The role combines/);
     // T371 (decision 42, C353): BGC Annotate's role where it has a summary of the gene, which weighs every annotator and the BGC
     // Mining tools' calls; the BGC Mining tools' role otherwise, read as T353 made it; each role names its source
     assert.match(note, /where BGC Annotate has a summary of the gene it is BGC Annotate\\'s role and level, which its reconciliation decides from every annotator \(transcription factors and their known regulators, TCDB families with a membrane segment, characterized references, domains, orthology\) and the BGC Mining tools\\' calls\./);
@@ -12500,6 +12515,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     const files = sources();
     const colours = files.get(path.join('utils', 'colorScales.ts'));
     const tableRel = path.join('components', 'inspector', 'GeneFeatureTable.tsx');
+    const helperRel = path.join('utils', 'annotationRecord.ts');
     const scan = (rel, code) => labelReads(new Map([[rel, code]])).found;
     const mutants = [
       ['the base reading restored', () => scan('utils/colorScales.ts', colours.replace("  if (gene.is_core) return ROLE_COLORS.core;\n", "  if (gene.is_core) return ROLE_COLORS.core;\n  const prod = (gene.product || '').toLowerCase();\n  if (prod.includes('p450')) return ROLE_COLORS.tailoring;\n"))],
@@ -12520,8 +12536,18 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
       ['a presence that picks a role', () => scan('x.ts', 'const r = gene.product ? ROLE_COLORS.tailoring : ROLE_COLORS.other;')],
       ['a guard that decides', () => scan('x.ts', 'const r = gene.product && ROLE_COLORS.tailoring;')],
       ['a decision in the gene table', () => scan(tableRel, files.get(tableRel).replace('const role = geneRole(gene, bgc);', "const role = gene.product?.includes('P450') ? ROLE_COLORS.tailoring : geneRole(gene, bgc);"))],
+      // T509: the one reader may copy a label into a view, and do nothing else with it
+      ['a keyword test on the reader\'s copy', () => scan(helperRel, files.get(helperRel).replace('const input = text(gene.product);', "const input = text(gene.product)?.toLowerCase().includes('p450') ? 'x' : null;"))],
+      ['a method call on the reader\'s copy', () => scan(helperRel, files.get(helperRel).replace('const input = text(gene.product);', 'const input = text(gene.product)?.toLowerCase();'))],
+      ['a comparison on the reader\'s copy', () => scan(helperRel, files.get(helperRel).replace('isObject(raw) ? text(raw.product) : null', "isObject(raw) ? text(raw.product) === 'x' : null"))],
+      ['a copy of the summary\'s gene name that decides', () => scan(helperRel, files.get(helperRel).replace('geneName: text(raw.gene_name),', "geneName: text(raw.gene_name)?.startsWith('gli') ? 'x' : null,"))],
+      ['a copy in another file', () => scan('components/x.tsx', 'const p = text(gene.product);')],
+      ['the reader reading a product raw', () => scan(helperRel, files.get(helperRel).replace('const input = text(gene.product);', "const input = gene.product === 'p450' ? 'x' : null;"))],
     ];
     for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+    // the reader as it is passes, and its copies are seen (a scan that finds nothing in it would pass every mutant above for the wrong reason)
+    assert.deepStrictEqual(scan(helperRel, files.get(helperRel)), []);
+    assert.ok(labelReads(new Map([[helperRel, files.get(helperRel)]])).reads.some((r) => r.kind === 'copied into a view'));
     // the shown reads stay shown: a mutant the scan must let pass, so it does not catch everything
     assert.deepStrictEqual(scan('x.tsx', "import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';\nconst c = <td title={gene.product || NO_PRODUCT_RECORDED}>{gene.product || NO_PRODUCT_RECORDED}{gene.gene_name && <i>{gene.gene_name}</i>}</td>;"), []);
 
@@ -12553,20 +12579,32 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.deepStrictEqual(missing, []);
     const { NO_PRODUCT_RECORDED } = await import('../utils/geneProduct.ts');
     assert.strictEqual(NO_PRODUCT_RECORDED, 'No product recorded');
-    // the places the card names: the table's cell (and its title) and row name, the gene panel, the track's popover and arrow name
+    // the places the card names: the table's cell and row name, the gene panel, the track's popover and arrow name. Since T509 each prints
+    // the view `geneProduct()` of utils/annotationRecord.ts gives, which is BGC Annotate's product where the report records one and
+    // otherwise the input's label or the helper's words: no view reads a product itself, and the one reader copies the labels
     const tableRel = path.join('components', 'inspector', 'GeneFeatureTable.tsx');
     const trackRel = path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+    const helperRel = path.join('utils', 'annotationRecord.ts');
     const shownProducts = (rel) => reads.filter((r) => r.rel === rel && r.label === 'product' && r.kind === 'shown').length;
-    assert.strictEqual(shownProducts(tableRel), 4, 'the gene table shows the product in its cell, the cell\'s title, the row name and the panel');
-    assert.strictEqual(shownProducts(trackRel), 2, 'the track shows it in the arrow\'s name and the popover');
+    assert.strictEqual(shownProducts(tableRel), 0, 'the gene table prints the view\'s name, not a product it reads');
+    assert.strictEqual(shownProducts(trackRel), 0, 'and so does the track');
+    assert.deepStrictEqual(
+      reads.filter((r) => r.rel === helperRel).map((r) => `${r.label}:${r.kind}`).sort(),
+      ['gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
+      'the reader copies the input\'s label twice and the summary\'s product and gene name once each',
+    );
     const table = read('components/inspector/GeneFeatureTable.tsx');
     const track = read('components/visualizer/GenomicTrackCanvas.tsx');
-    assert.match(table, /<td className="py-3 text-slate-800 dark:text-slate-200 max-w-xs truncate text-xs" title=\{gene\.product \|\| NO_PRODUCT_RECORDED\}>\s*\{gene\.product \|\| NO_PRODUCT_RECORDED\}\s*<\/td>/);
+    const helper = read('utils/annotationRecord.ts');
+    // the helper's words stand when neither the summary nor the input gives a product
+    assert.match(helper, /import \{ NO_PRODUCT_RECORDED \} from '\.\/geneProduct\.ts';/);
+    assert.match(helper, /const name = input \?\? NO_PRODUCT_RECORDED;\n\s*return \{ state: 'not_recorded', name, labelText: name \};/);
+    assert.match(table, /<div data-testid="gene-product-name">\{productView\.name\}<\/div>/);
     // a gene with no name is still named by its locus tag (T207, T193), then by its product or these words
-    assert.match(table, /aria-label=\{`Inspect gene \$\{gene\.gene_name \|\| gene\.locus_tag\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}`\}/);
-    assert.match(table, /\{selectedGene\.product \|\| NO_PRODUCT_RECORDED\} • Coordinates:/);
-    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, /);
-    assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredGene\.product \|\| NO_PRODUCT_RECORDED\}\s*<\/span>/);
+    assert.match(table, /aria-label=\{`Inspect gene \$\{gene\.gene_name \|\| gene\.locus_tag\}, \$\{productView\.labelText\}`\}/);
+    assert.match(table, /\{selectedProduct\?\.name\} • Coordinates:/);
+    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /);
+    assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredProduct\?\.name\}\s*<\/span>/);
     // the data dictionary says it in the same words, and the GenBank a CDS is rebuilt in carries no placeholder product either
     const repo = path.resolve(webDir, '..');
     assert.match(fs.readFileSync(path.join(repo, 'docs', 'data_dictionary.md'), 'utf-8'), /"No product recorded"/);
@@ -12589,14 +12627,14 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
       return missingIn(rel, code.replace(from, to));
     };
     const mutants = [
-      ['the cell back to its placeholder', () => mutate(tableRel, '{gene.product || NO_PRODUCT_RECORDED}\n', "{gene.product || 'Uncharacterized protein'}\n")],
-      ['the cell\'s title as nothing', () => mutate(tableRel, 'title={gene.product || NO_PRODUCT_RECORDED}', "title={gene.product || ''}")],
-      ['the row name back', () => mutate(tableRel, '${gene.product || NO_PRODUCT_RECORDED}`', "${gene.product || 'Uncharacterized'}`")],
-      ['the panel back', () => mutate(tableRel, '{selectedGene.product || NO_PRODUCT_RECORDED}', "{selectedGene.product || 'Uncharacterized protein'}")],
-      ['the helper not imported', () => mutate(tableRel, "import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';\n", '')],
-      ['the arrow name back', () => mutate(trackRel, '${gene.product || NO_PRODUCT_RECORDED}', "${gene.product || 'uncharacterized protein'}")],
-      ['the popover back', () => mutate(trackRel, '{hoveredGene.product || NO_PRODUCT_RECORDED}', "{hoveredGene.product || 'Uncharacterized protein'}")],
-      ['the popover with no fallback', () => mutate(trackRel, '{hoveredGene.product || NO_PRODUCT_RECORDED}', '{hoveredGene.product}')],
+      ['the cell back to its placeholder', () => mutate(tableRel, '{productView.name}</div>', "{gene.product || 'Uncharacterized protein'}</div>")],
+      ['the cell reading the product with no fallback', () => mutate(tableRel, '{productView.name}</div>', '{gene.product}</div>')],
+      ['the row name back', () => mutate(tableRel, '${productView.labelText}`', "${gene.product || 'Uncharacterized'}`")],
+      ['the panel back', () => mutate(tableRel, '{selectedProduct?.name}', "{selectedGene.product || 'Uncharacterized protein'}")],
+      ['the panel reading the product with no fallback', () => mutate(tableRel, '{selectedProduct?.name}', '{selectedGene.product}')],
+      ['the arrow name back', () => mutate(trackRel, '${geneProduct(gene).labelText}', "${gene.product || 'uncharacterized protein'}")],
+      ['the popover back', () => mutate(trackRel, '{hoveredProduct?.name}', "{hoveredGene.product || 'Uncharacterized protein'}")],
+      ['the popover with no fallback', () => mutate(trackRel, '{hoveredProduct?.name}', '{hoveredGene.product}')],
       ['a constant of the same name in the file', () => missingIn('x.tsx', "const NO_PRODUCT_RECORDED = 'Hypothetical protein';\nconst c = <b>{gene.product || NO_PRODUCT_RECORDED}</b>;")],
       ['a local that shadows the helper\'s words', () => missingIn('x.tsx', `${IMPORT}const f = (NO_PRODUCT_RECORDED: string) => <b>{gene.product || NO_PRODUCT_RECORDED}</b>;`)],
       ['an aliased import', () => missingIn('x.tsx', "import { NO_PRODUCT_RECORDED as NONE } from '../../utils/geneProduct';\nconst c = <b>{gene.product || NONE}</b>;")],
@@ -12673,6 +12711,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T481: the localization values and the secretion class are read nowhere in the web yet; when a view shows one it goes through the helper
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
     'secretion_reasons',
+    // T509: the product the summary records (the input file's `product` and `gene_name` are the T310 / T353 scan's); a view shows them through `geneProduct`
+    'product_source', 'predicted_product', 'predicted_product_source', 'predicted_product_evidence_ids', 'predicted_product_rule_version',
+    'predicted_product_inferences',
   ];
   const files = () =>
     Object.fromEntries(
@@ -12780,7 +12821,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const drawer = sources[`${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`] ?? '';
     if (!/tabIndex=\{-1\}\s+data-testid="annotation-evidence-drawer"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400[^"]*focus-visible:outline-none"/.test(drawer)) found.push('the drawer can take the focus and draws its own ring');
     if (!/aria-labelledby=\{headingId\}/.test(drawer) || !/aria-label=\{`Close the evidence of \$\{gene\.locusTag\}`\}/.test(drawer)) found.push('the drawer is a labelled section with a named Close button');
-    if (!/\{GENE_EVIDENCE_SCOPE\}/.test(drawer) || !/\{GENE_EVIDENCE_NOT_FOUND\}/.test(drawer)) found.push('the drawer says what its rows are and where the others are, and that an id has no row in the tables');
+    // (the not-found sentence is said under the gene's rows and, since T509, under the rows behind a predicted name)
+    if (!/\{GENE_EVIDENCE_SCOPE\}/.test(drawer) || (drawer.match(/\{GENE_EVIDENCE_NOT_FOUND\}/g) ?? []).length !== 2) found.push('the drawer says what its rows are and where the others are, and that an id has no row in the tables');
     if (!/const rows = geneEvidenceOf\(evidence, gene\.locusTag, gene\.evidenceIds\);/.test(drawer)) found.push('the drawer resolves the gene\'s ids against the rows the server gave for this gene');
     if (!/<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="annotation-gene-evidence-state" onRetry=\{onRetryEvidence\} \/>\s*<IdList ids=\{gene\.evidenceIds\}/.test(drawer)) found.push('while the rows are not in, the drawer says which state and lists the ids');
     if (!/<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the summary of \$\{gene\.locusTag\}`\} testId="annotation-gene-evidence-rows" \/>/.test(drawer)) found.push('the gene\'s rows are the evidence rows table, labelled by the gene');
@@ -12845,6 +12887,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the drawer reading the raw votes', mutate('AnnotationEvidenceDrawer.tsx', 'const accepted = gene.ecVotes.filter', 'const raw = gene.ec_votes; const accepted = gene.ecVotes.filter')],
       ['the drawer with no ring of its own', mutate('AnnotationEvidenceDrawer.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', '')],
       ['the not-found sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}', '')],
+      ['the not-found sentence gone under a predicted name\'s rows', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}\n                  </p>\n                  <IdList ids={productRows.notFound}', '\n                  </p>\n                  <IdList ids={productRows.notFound}')],
       ['the rows-scope sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_SCOPE}', '')],
       ['the drawer reading the BGC-level rows again', mutate('AnnotationEvidenceDrawer.tsx', 'const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);', 'const rows = geneEvidenceOf(contextRows, gene.locusTag, gene.evidenceIds);')],
       ['the drawer not asking for the gene\'s own rows', mutate('AnnotationEvidenceDrawer.tsx', 'geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds)', 'geneEvidenceOf(evidence, name ?? \'\', gene.evidenceIds)')],
@@ -13215,7 +13258,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
       ['the synteny legend gone from the page', mutate(SYNTENY, '<ul aria-label="Query gene roles"', '<ul')],
       ['the synteny legend not wrapping', mutate(SYNTENY, 'className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"', 'className="flex items-center gap-x-3 text-xs"')],
       ['the synteny legend in one theme only', mutate(SYNTENY, '<span className="text-slate-700 dark:text-slate-300 font-medium">Query gene: {entry.label}</span>', '<span className="text-slate-700 font-medium">Query gene: {entry.label}</span>')],
-      ['the arrow named by its role alone', mutate(TRACK, '${roleCol.named}, ${gene.product', '${roleCol.label}, ${gene.product')],
+      ['the arrow named by its role alone', mutate(TRACK, '${roleCol.named}, ${geneProduct(gene)', '${roleCol.label}, ${geneProduct(gene)')],
       ['the popover\'s source gone', mutate(TRACK, '{colourOf(hoveredGene).sourceWords}', '')],
       ['the track\'s legend without its source', mutate(TRACK, "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => (", "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => ({ ...entry, label: entry.label.replace(/ \\(.*\\)$/, '') })).map((entry) => (")],
     ];
@@ -14890,8 +14933,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
   it('knows every component of the annotation folder: a new one is checked by the T281 scan and listed here', () => {
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
-      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneRoleTable.tsx', 'RowsStateNote.tsx',
+      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'RowsStateNote.tsx',
     ]);
+    // GeneProductDetails.tsx (T509) draws nothing for a gene whose summary records no product (`geneProduct` is `not_recorded`: BGC Annotate has no
+    // summary of the gene, or its report was written before T475), so a sample BGC Annotate did not run on shows the input's label as before
     for (const name of fs.readdirSync(path.join(webSrcDir, ANNOTATION_DIR))) assert.ok(known.has(name), `${name} is new: say in this block what it draws when its annotator did not run (T432)`);
   });
 
@@ -15555,5 +15600,126 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
     caught(drop(NOTE, 'font-sans text-xs font-normal text-slate-700 dark:text-slate-300', 'font-sans text-xs font-normal text-slate-500 dark:text-slate-300'), 'under 4.5:1 on white');
     caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
     caught(drop(GRID, '<SplitFromTag bgc={bgc} />', '<SplitFromTag bgc={bgc} /><SplitFromTag bgc={bgc} />'), 'exactly one tag per row');
+  });
+});
+
+describe('A gene\'s product shows where it comes from and the name FunSuite predicts beside it, read in one place (T509; T475, T476, decision 58 U3)', () => {
+  // The input file's product is an identity label (decisions 34 and 38): BGC Annotate keeps an informative one verbatim and names the rest, so a
+  // gene's product has a source (`input_annotation`, `funsuite:<rung>`, `none`) and FunSuite's prediction runs beside an input-kept product.
+  // `utils/annotationRecord.ts` `geneProduct` is the ONE reader of the summary's product fields (the T281 scan lists them; the input's `product` and
+  // `gene_name` are the T310 / T353 scan's, which lets the reader copy them into a view and nothing else). The gene table, the gene panel, the
+  // evidence drawer and the track print the view; nothing is drawn for a dataset that records no product, which shows the input's label as before.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const TABLE = 'components/inspector/GeneFeatureTable.tsx';
+  const DETAILS = 'components/annotation/GeneProductDetails.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const ROLES = 'components/annotation/GeneRoleTable.tsx';
+  const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const CONTEXT = 'context/BgcDataContext.tsx';
+  const HELPER = 'utils/annotationRecord.ts';
+  const sources = () => Object.fromEntries([TABLE, DETAILS, DRAWER, ROLES, TRACK, CONTEXT, HELPER].map((rel) => [rel, read(rel)]));
+
+  function findings(all) {
+    const found = [];
+    const table = all[TABLE];
+    const details = all[DETAILS];
+    const drawer = all[DRAWER];
+    // the gene table: the view's name, its source under it, the panel's details; the input's label only for a dataset that records no product
+    if (!/import \{[^}]*\bgeneProduct\b[^}]*\bgeneProductMatches\b[^}]*\} from '\.\.\/\.\.\/utils\/annotationRecord';/.test(table)) found.push('the gene table reads the product through geneProduct and geneProductMatches');
+    if (/NO_PRODUCT_RECORDED/.test(table)) found.push('the gene table spells the helper\'s words itself: geneProduct gives the text');
+    if (!/const productView = geneProduct\(gene\);/.test(table)) found.push('each row of the gene table asks geneProduct');
+    if (!/aria-label=\{`Inspect gene \$\{gene\.gene_name \|\| gene\.locus_tag\}, \$\{productView\.labelText\}`\}/.test(table)) found.push('the row\'s accessible name says the product and where it comes from');
+    if (!/<td className="py-3 min-w-\[12rem\] max-w-xs text-slate-800 dark:text-slate-200 text-xs \[overflow-wrap:anywhere\]">\s*<div data-testid="gene-product-name">\{productView\.name\}<\/div>\s*\{productView\.state === 'recorded' && \(\s*<div data-testid="gene-product-source" className="mt-0\.5 text-caption text-slate-600 dark:text-slate-400">\s*\{productView\.sourceShort\}\s*<\/div>\s*\)\}\s*<\/td>/.test(table)) {
+      found.push('the Product cell prints the name and, under it, where it comes from, wrapping a long name (a truncated name hid its source)');
+    }
+    if (/\btruncate\b/.test(table.slice(table.indexOf('gene-product-name') - 400, table.indexOf('gene-product-name') + 600))) found.push('the Product cell does not truncate');
+    if (!/<GeneProductDetails\s+view=\{selectedProduct\}\s+onShowEvidence=\{selectedAnnotation\?\.state === 'annotated' \? \(\) => onShowAnnotation\(selectedGene\) : undefined\}\s*\/>/.test(table)) {
+      found.push('the gene panel shows the product\'s details, with the way to the evidence rows only where BGC Annotate has a summary of the gene');
+    }
+    if (!/const selectedProduct = selectedGene \? geneProduct\(selectedGene\) : null;/.test(table)) found.push('the gene panel asks geneProduct for the selected gene');
+    // the details: a printer of the view, in both themes, nothing for a dataset that records no product
+    if (!/if \(view\.state !== 'recorded'\) return null;/.test(details)) found.push('GeneProductDetails draws nothing for a gene whose summary records no product');
+    if (!/<span className="font-semibold text-slate-800 dark:text-slate-200">Product source:<\/span> \{view\.sourceWords\}/.test(details)) found.push('GeneProductDetails prints the source in the view\'s words');
+    if (!/\{view\.inputWords !== null && <p data-testid="gene-product-input-words">\{view\.inputWords\}<\/p>\}/.test(details)) found.push('GeneProductDetails says what became of the input file\'s label');
+    if (!/\{predicted\.relation === 'same_as_input' \? PREDICTED_SAME_WORDS : PREDICTED_BESIDE_WORDS\}:/.test(details)) found.push('a predicted name beside the input\'s product is labelled a prediction, from the helper\'s words');
+    if (!/const beside = predicted !== null && predicted\.relation !== 'is_product';/.test(details)) found.push('a FunSuite-named product is not repeated as a prediction');
+    if (!/\{view\.predictedNone !== null && <p data-testid="gene-product-predicted-none">\{view\.predictedNone\}<\/p>\}/.test(details)) found.push('a prediction that found nothing says so');
+    if (!/<button\s+type="button"\s+onClick=\{onShowEvidence\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(details)) found.push('the way to the evidence rows is a real button with the ring pair');
+    if (!/\{onShowEvidence && hasRows && \(/.test(details)) found.push('the way to the evidence rows is offered only for a name that rests on some');
+    if (/\btruncate\b|overflow-hidden|dangerouslySetInnerHTML|opacity-/.test(details)) found.push('GeneProductDetails truncates, clips, injects markup or dims text');
+    for (const m of details.matchAll(/className="([^"]*)"/g)) {
+      const tokens = m[1].split(/\s+/);
+      if (tokens.some((t) => /^text-slate-[3-9]00$/.test(t)) && !tokens.some((t) => t.startsWith('dark:text-'))) found.push(`GeneProductDetails: a text colour has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^text-slate-[45]00$/.test(t))) found.push(`GeneProductDetails: a bare ${m[1]} is under 4.5:1 on white`);
+    }
+    // the drawer: the product term, and the rows behind the predicted name in the same table as the other rows
+    if (!/productView: GeneProductView;/.test(drawer)) found.push('the drawer takes the gene\'s product view (a required prop)');
+    if (!/<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-product">\s*<Term>Product<\/Term>/.test(drawer)) found.push('the drawer has a Product term across both columns');
+    if (!/const productRows = predicted \? geneEvidenceOf\(evidence, gene\.locusTag, predicted\.evidenceIds\) : null;/.test(drawer)) found.push('the rows behind the predicted name are resolved against the rows the server gave for this gene');
+    if (!/<EvidenceRowsTable\s+rows=\{productRows\.shown\}\s+label=\{`Evidence rows behind the name of \$\{gene\.locusTag\}`\}\s+testId="annotation-gene-product-evidence-rows"\s*\/>/.test(drawer)) found.push('the rows behind the name are the evidence rows table, labelled by the gene');
+    if (!/\{GENE_PRODUCT_ROWS_TOGETHER\}/.test(drawer)) found.push('while the rows are not in, the drawer says they come with the gene\'s other rows');
+    if (!/The record lists no evidence row for this name\./.test(drawer)) found.push('a name that rests on no row says so');
+    if (!/<GeneProductDetails view=\{productView\} \/>/.test(drawer)) found.push('the drawer prints the same details as the panel');
+    if (!/productView=\{geneProduct\(openGene\)\}/.test(all[ROLES])) found.push('the gene role table hands the drawer the open gene\'s product view');
+    // the track and the searches
+    const track = all[TRACK];
+    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /.test(track)) found.push('the arrow\'s accessible name says the product and where it comes from');
+    if (!/const hoveredProduct = hoveredGene \? geneProduct\(hoveredGene\) : null;/.test(track)) found.push('the popover asks geneProduct for the gene shown');
+    if (!/\{hoveredProduct\?\.state === 'recorded' && \(\s*<span className="block text-slate-600 dark:text-slate-400">\{hoveredProduct\.sourceShort\}<\/span>\s*\)\}/.test(track)) found.push('the popover says where the product comes from');
+    if (!/geneProductMatches\(g, q\)/.test(all[CONTEXT])) found.push('the global search finds a gene by the product shown and the name predicted');
+    return found;
+  }
+
+  it('prints the view of the product where the gene table, the gene panel, the evidence drawer and the track show one', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('reads the product fields of a summary in the helper alone', () => {
+    // the T281 scan lists them (FIELDS above): a read in a component fails there; here the list itself is pinned
+    const scan = read('tests/frontendGuidelines.test.mjs');
+    for (const field of ['product_source', 'predicted_product', 'predicted_product_source', 'predicted_product_evidence_ids', 'predicted_product_rule_version', 'predicted_product_inferences']) {
+      assert.ok(scan.includes(`'${field}'`), `${field} is in the one-reader scan`);
+    }
+    for (const [rel, code] of Object.entries(sources())) {
+      if (rel === HELPER) continue;
+      assert.doesNotMatch(code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /\.(?:product_source|predicted_product\w*)\b/, `${rel} reads no product field`);
+    }
+  });
+
+  it('catches a view that reads the fields itself, spells the words again, loses its source or its wiring (mutants)', () => {
+    const all = sources();
+    const mutate = (rel, from, to) => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return findings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    const mutants = [
+      ['the cell back to the input\'s label', () => mutate(TABLE, '{productView.name}</div>', "{gene.product || 'x'}</div>")],
+      ['the source caption gone', () => mutate(TABLE, '{productView.sourceShort}', '')],
+      ['the source caption shown for every gene', () => mutate(TABLE, "{productView.state === 'recorded' && (\n                        <div data-testid=\"gene-product-source\"", "{productView.state !== 'x' && (\n                        <div data-testid=\"gene-product-source\"")],
+      ['the cell truncating its name', () => mutate(TABLE, 'text-slate-800 dark:text-slate-200 text-xs [overflow-wrap:anywhere]">\n                      <div data-testid="gene-product-name">', 'text-slate-800 dark:text-slate-200 text-xs truncate">\n                      <div data-testid="gene-product-name">')],
+      ['the row named by the input\'s label alone', () => mutate(TABLE, '${productView.labelText}`', '${gene.product}`')],
+      ['the helper\'s words spelled in the table', () => mutate(TABLE, 'geneProduct, geneProductMatches }', 'geneProduct, geneProductMatches, NO_PRODUCT_RECORDED }')],
+      ['the panel without its details', () => mutate(TABLE, '<GeneProductDetails\n                      view={selectedProduct}', '<GeneProductDetails\n                      view={null}')],
+      ['the evidence button offered with no summary', () => mutate(TABLE, "selectedAnnotation?.state === 'annotated' ? () => onShowAnnotation(selectedGene) : undefined", '() => onShowAnnotation(selectedGene)')],
+      ['the details drawn for a gene with no recorded product', () => mutate(DETAILS, "if (view.state !== 'recorded') return null;", '')],
+      ['the prediction labelled as the gene\'s product', () => mutate(DETAILS, 'PREDICTED_SAME_WORDS : PREDICTED_BESIDE_WORDS', 'PREDICTED_SAME_WORDS : PREDICTED_SAME_WORDS')],
+      ['a FunSuite name repeated as a prediction', () => mutate(DETAILS, "predicted.relation !== 'is_product'", "predicted.relation !== 'x'")],
+      ['the input\'s label not accounted for', () => mutate(DETAILS, '{view.inputWords !== null && <p data-testid="gene-product-input-words">{view.inputWords}</p>}', '')],
+      ['a prediction that found nothing unsaid', () => mutate(DETAILS, '{view.predictedNone !== null && <p data-testid="gene-product-predicted-none">{view.predictedNone}</p>}', '')],
+      ['the evidence button with no type', () => mutate(DETAILS, '<button\n          type="button"\n', '<button\n')],
+      ['the evidence button offered for a name that rests on no row', () => mutate(DETAILS, '{onShowEvidence && hasRows && (', '{onShowEvidence && (')],
+      ['the caption in one theme only', () => mutate(DETAILS, 'text-caption text-slate-600 dark:text-slate-400', 'text-caption text-slate-600')],
+      ['a bare slate-500 caption', () => mutate(DETAILS, 'text-caption text-slate-600 dark:text-slate-400', 'text-caption text-slate-500 dark:text-slate-400')],
+      ['the details truncating', () => mutate(DETAILS, 'space-y-1.5 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]', 'space-y-1.5 text-xs text-slate-700 dark:text-slate-300 truncate')],
+      ['the drawer without the product', () => mutate(DRAWER, '<GeneProductDetails view={productView} />', '')],
+      ['the drawer not asking for the name\'s own rows', () => mutate(DRAWER, 'geneEvidenceOf(evidence, gene.locusTag, predicted.evidenceIds)', 'geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds)')],
+      ['the rows behind the name shown without their table', () => mutate(DRAWER, 'rows={productRows.shown}', 'rows={[]}')],
+      ['the state of the rows unsaid', () => mutate(DRAWER, '{GENE_PRODUCT_ROWS_TOGETHER}', '')],
+      ['the gene role table not handing the view', () => mutate(ROLES, 'productView={geneProduct(openGene)}', 'productView={null}')],
+      ['the arrow named by the input\'s label', () => mutate(TRACK, '${geneProduct(gene).labelText}', '${gene.product}')],
+      ['the popover without the source', () => mutate(TRACK, '{hoveredProduct.sourceShort}', '')],
+      ['the global search back to the input\'s label', () => mutate(CONTEXT, 'geneProductMatches(g, q)', '(g.product && g.product.toLowerCase().includes(q))')],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
   });
 });

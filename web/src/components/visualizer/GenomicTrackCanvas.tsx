@@ -17,7 +17,7 @@ import {
   readableTextColor,
 } from '../../utils/colorScales';
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
-import { annotationShortCause, bgcAnnotateStates, bgcAnnotation } from '../../utils/annotationRecord';
+import { annotationShortCause, bgcAnnotateStates, bgcAnnotation, geneProduct } from '../../utils/annotationRecord';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
@@ -51,7 +51,6 @@ import {
   zoomView,
 } from '../../utils/trackLayout';
 import { GENE_HEAD_MAX, geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
-import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import {
   CAPTAIN_SIDE_SENTENCE,
   CAPTAIN_SIDE_SHORT,
@@ -212,7 +211,7 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
     const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
 
     const name = gene.gene_name || gene.locus_tag;
-    const label = `${name}, ${roleCol.named}, ${gene.product || NO_PRODUCT_RECORDED}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
+    const label = `${name}, ${roleCol.named}, ${geneProduct(gene).labelText}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
 
     return (
       <g
@@ -852,6 +851,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const colourMode: GeneColourMode = chosenColourMode && modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
   const colours = useMemo(() => new Map(bgc.genes.map((gene) => [gene.locus_tag, geneColour(gene, bgc, colourMode)])), [bgc, colourMode]);
   const colourOf = (gene: GeneFeature): GeneColour => colours.get(gene.locus_tag) ?? geneColour(gene, bgc, colourMode);
+  // T509: the product the popover prints, with where it comes from (BGC Annotate's, else the input file's label)
+  const hoveredProduct = hoveredGene ? geneProduct(hoveredGene) : null;
 
   // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
   // is the one tab stop) and Left / Right / Home / End along the cluster in coordinate order.
@@ -1683,8 +1684,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               <div>
                 <span className="text-slate-500 dark:text-slate-400 font-medium">Product: </span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">
-                  {hoveredGene.product || NO_PRODUCT_RECORDED}
+                  {hoveredProduct?.name}
                 </span>
+                {hoveredProduct?.state === 'recorded' && (
+                  <span className="block text-slate-600 dark:text-slate-400">{hoveredProduct.sourceShort}</span>
+                )}
               </div>
               <div className="font-mono text-slate-700 dark:text-slate-300">
                 <span className="text-slate-500 dark:text-slate-400 font-sans">Coordinates: </span>

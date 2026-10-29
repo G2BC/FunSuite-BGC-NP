@@ -6,6 +6,7 @@ import {
   geneAbsenceNote,
   geneAnnotation,
   geneColumns,
+  geneProduct,
   type AnnotateStatesView,
   type GeneColumnState,
   type GeneSummaryView,
@@ -273,6 +274,7 @@ export const GeneRoleTable: React.FC<{
           id={drawerId}
           gene={openView.gene}
           name={openGene.gene_name ?? null}
+          productView={geneProduct(openGene)}
           evidence={evidence}
           states={states}
           onRetryEvidence={askAgain}
