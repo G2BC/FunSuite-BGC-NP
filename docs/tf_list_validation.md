@@ -114,6 +114,16 @@ reading of the list that is not an InterPro entry's. Kept (board decision 42, qu
 through that signature and stays `conditional`; matching it through the TBP-domain superfamily entry
 (IPR012295) or dropping it, the two other ways the card named, were not chosen.
 
+**Checked by a test (card T488, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
+the six deleted accessions and of every accession they match through (the fixture
+`tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0
+data InterProScan installs; an `integration` twin re-derives it from an installed release) and fails a deleted accession
+that the release still holds, one that resolves to itself or to another deleted entry, a target the release does not
+hold, and a `no_successor_entry` issue that does not match what the release has. The *R. edulis* Methods Report v2 lists
+the same six deleted accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to
+IPR012295 (the choice above) and IPR000005 to IPR018060 only, where this list also matches through IPR018062 and IPR020449,
+the entries that now integrate the entry's other former signatures (PS00041, PR00032).
+
 ## Homologous superfamilies (14)
 
 The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,

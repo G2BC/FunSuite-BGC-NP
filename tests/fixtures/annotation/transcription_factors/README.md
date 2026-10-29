@@ -56,6 +56,17 @@ this run's results (and SMIPS table) for the proteins the chunk sent, so FunSuit
 assembly code runs as it does for real. The files themselves are unchanged: they are still the genome-wide run described
 above.
 
+## The InterPro 110.0 resolution of the deleted accessions (T488)
+
+`interpro_110_resolution.tsv` is not InterProScan output on proteins: it is the InterPro 110.0 catalogue's own state of the six
+accessions the list names that the release no longer holds (`in_interpro_110` `no`) and of every accession they match through
+(`yes`, with the catalogue's `database`, `type`, `name`, `description` and `integrated_in`). `tests/test_annotation_tf.py`
+reads it in the unit tier, so the test needs no network and no install. Made by
+`python tests/fixtures/annotation/transcription_factors/trim_interpro_resolution.py <InterProScan install>/data/interpro/110.0/entries.json
+tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (the same input gives the same bytes), and the
+`integration` test `test_the_installed_interpro_110_agrees_with_the_resolution_fixture` re-derives it from an installed release.
+The file is `.tsv`, so `git add -f` it.
+
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)

@@ -270,7 +270,7 @@ class TestTheRuleIsData:
         assert res.ec_rule.method == EC_CONSENSUS_METHOD == "funsuite-heuristic:ec-consensus" and res.ec_rule.rule_version == "1"
         assert [f.id for f in res.ec_rule.families] == ["ORTH", "REF", "ML", "FAM"]
         assert [f.kind for f in res.ec_rule.families] == ["orthology", "reference", "prediction", "family"]
-        assert res.policy("P17")["rule"] and yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"
+        assert res.policy("P17")["rule"] and tuple(map(int, yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"].split("."))) >= (1, 15, 0)  # T474 took 1.15.0; later cards bump on
 
     def test_every_member_names_the_places_its_annotator_declares_in_ec_fields(self):
         """The runner stamps the places an annotator declares; the policies read those same places."""

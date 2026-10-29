@@ -510,6 +510,25 @@ def parse_resources(
         )
 
     cazy = _cazy_rule(policies["policies"]["P8"], vocab)
+    aa_families = policies["policies"]["P8"].get("cazy_families")
+    _require(
+        isinstance(aa_families, list) and bool(aa_families) and len(set(map(str, aa_families))) == len(aa_families)
+        and all(str(f).startswith("AA") and str(f)[2:].isdigit() for f in aa_families),
+        "P8 cazy_families lists CAZy auxiliary-activity families (AA<n>), once each (T488: cazy_families.SM_OVERLAP_FAMILIES reads it)",
+    )
+    # T488 (comparison row C20): P11's exception names whose signal_peptide rows open it; applied once T283/T291 are built.
+    listed: list[str] = []
+    p11_sources = policies["policies"]["P11"].get("exception_gene_sources")
+    _require(isinstance(p11_sources, list) and bool(p11_sources), "P11 exception_gene_sources lists the tools whose signal_peptide rows open the exception")
+    for entry in p11_sources:
+        tool = entry.get("tool") if isinstance(entry, Mapping) else None
+        _require(isinstance(tool, str) and bool(tool) and tool not in listed, f"P11 exception_gene_sources: {entry!r} names a tool once")
+        fallback_for = entry.get("only_when_not_run") or []
+        _require(
+            isinstance(fallback_for, list) and set(fallback_for) <= set(listed),
+            f"P11 exception_gene_sources: {tool} reads only when tools listed before it did not run, not {fallback_for!r}",
+        )
+        listed.append(tool)
     _require(
         policies["policies"]["P14"].get("same_cazy_family_from") in (None, "P8"),
         "P14 same_cazy_family_from names P8's consensus sources, or is absent",
@@ -1584,7 +1603,7 @@ def call_protein(
     if rule_core and corefinder_core:
         notes.append("CoreFinder's biosynthetic label agrees with the core call (P10 support).")
 
-    # P8: CAZy AA1/AA3/AA7 never override an SM oxidoreductase class. A label is dbCAN's own row or a family of the
+    # P8: CAZy AA1/AA3/AA4/AA7 never override an SM oxidoreductase class. A label is dbCAN's own row or a family of the
     # consensus (decision 45, card T395), which names the annotators that agreed.
     p8 = set(res.policy("P8")["cazy_families"])
     aa_rows = {row.evidence_id: row for row in rows if row.feature_type == "cazy_family" and row.feature_id in p8}

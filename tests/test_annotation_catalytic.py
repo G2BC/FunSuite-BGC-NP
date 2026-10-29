@@ -899,6 +899,41 @@ class TestTheRows:
         (cys,) = _rows(sample, "AFUA_6G09730", "catalytic_site")
         assert cys["qualifiers"]["state"] == PRESENT and cys["qualifiers"]["observed"] == "C"
 
+    def test_the_heme_cysteine_row_says_whether_its_motif_is_the_canonical_one(self, annotated):
+        """T488 (comparison row B22): the ``catalytic_site`` row of the P450 heme-thiolate Cys carries ``motif_canonical``: do the
+        ten residues F-x-x-G-x-R-x-C-x-G around it hold? Evidence beside the label, which rests on the Cys alone: R. edulis has
+        the Cys in 57 of 59 P450s and the canonical motif in 45."""
+        sample, _ = annotated
+        proteins = _proteins()
+        for tag, canonical in (("AFUA_6G09670", True), ("AFUA_6G09730", False)):
+            (cys,) = _rows(sample, tag, "catalytic_site")
+            q, position = cys["qualifiers"], int(cys["q_start"])
+            window = proteins[tag][position - 8 : position + 2]
+            assert (cys["feature_id"], q["observed"], q["state"]) == ("p450_heme_thiolate:heme_cys", "C", PRESENT)
+            assert q["motif"] == "FxxGxRxCxG" and q["motif_window"] == window and window[7] == "C"
+            by_hand = window[0] == "F" and window[3] == "G" and window[5] == "R" and window[9] == "G"
+            assert q["motif_canonical"] is by_hand is canonical, (tag, window)
+            assert "evidence only" in q["motif_note"] and q["motif_source"].startswith("the P450 heme-binding signature")
+        # the integrity label is the Cys alone: a domain with a non-canonical motif is not degraded for it
+        (status,) = _rows(sample, "AFUA_6G09670", "integrity_status")
+        assert status["qualifiers"]["status"] == COMPETENT and "motif_canonical" not in status["qualifiers"]
+        # no other rule's site carries a motif
+        assert not [r for r in _table(sample) if r["feature_type"] == "catalytic_site" and r["feature_id"] != "p450_heme_thiolate:heme_cys" and "motif" in r["qualifiers"]]
+
+    def test_the_motif_of_the_references_and_its_edges(self):
+        motif = catalytic.HEME_MOTIF
+        bm3, nor = REFERENCES["P14779"], REFERENCES["P23295"]  # heme Cys401 and Cys352
+        assert motif.qualifiers(bm3, 401)["motif_window"] == "FGNGQRACIG" and motif.qualifiers(bm3, 401)["motif_canonical"] is True
+        assert motif.qualifiers(nor, 352)["motif_window"] == "FGFGDHRCIA" and motif.qualifiers(nor, 352)["motif_canonical"] is False
+        # one residue of the signature changed: no longer canonical; a lower-case residue is read as its upper case
+        assert motif.qualifiers(mutated(bm3, 394, "A"), 401)["motif_canonical"] is False
+        assert motif.qualifiers(bm3[:393] + bm3[393:403].lower() + bm3[403:], 401)["motif_canonical"] is True
+        # the window is outside the protein: not assessable, never False
+        edge = motif.qualifiers(bm3, 5)
+        assert edge["motif_window"] is None and edge["motif_canonical"] is None
+        assert motif.qualifiers(bm3[:402], 401)["motif_canonical"] is None
+        assert catalytic.SITE_MOTIFS == {"p450_heme_thiolate:heme_cys": motif}
+
     def test_the_rules_t334_added_on_real_domains(self, annotated):
         """The three families T334 gave a rule, on their real Af293 domains, and the GD motif of the FAD monooxygenases."""
         sample, _ = annotated

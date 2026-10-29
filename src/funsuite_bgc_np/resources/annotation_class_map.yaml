@@ -36,7 +36,7 @@
 #                 that names an enzyme is not consistent with a transcription factor). Transporters take EC 7
 #                 (translocases).
 #   core_compatible: true for a class a BGC Mining miner may call a core gene (P10: such a call is not contradicted by it).
-#   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA7 labels.
+#   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA4/AA7 labels (P8's cazy_families).
 #   subclass_from: the feature type whose feature_id is the gene's subclass (the first such row, sorted).
 #   subclass_qualifier: the qualifiers (qualifier -> accepted values) a row of `subclass_from` must carry to give the subclass
 #                 (T477: a MEROPS non-peptidase homologue is not a peptidase's family); absent: every row of the type.
