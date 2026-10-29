@@ -11,7 +11,6 @@ import threading
 import urllib.error
 import urllib.request
 import zipfile
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,7 +31,7 @@ from funsuite_bgc_np.pipeline_steps import (
 )
 from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.server import pipeline_runner
-from funsuite_bgc_np.server.app import FunSuiteServerHandler
+from funsuite_bgc_np.server.app import FunSuiteHTTPServer, FunSuiteServerHandler
 from funsuite_bgc_np.server.job_manager import JobManager
 from funsuite_bgc_np.step_reports import (
     BIOACTIVITY_PROPERTIES_REPORT,
@@ -336,7 +335,7 @@ def server(tmp_path):
     def handler(*args, **kwargs):
         return FunSuiteServerHandler(*args, dist_dir=dist_dir, results_dir=results_dir, upload_dir=upload_dir, job_manager=jm, **kwargs)
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", _free_port()), handler)
+    httpd = FunSuiteHTTPServer(("127.0.0.1", _free_port()), handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", results_dir
