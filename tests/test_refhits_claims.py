@@ -288,9 +288,15 @@ class TestTheE1Candidate:
         assert refhits.level_hint(1.0, 1.0, 1.0, evidence.experimental, self.THRESHOLDS) == "E1"
         assert evidence.function_withheld == "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity"
         assert "membership of a pathway or gene cluster and a phenotype, not of an activity" in self.evidence("CUFA_ASPFU").function_withheld
-        # MirD's EC (7.-.-.-) has experimental evidence of its own: it transfers although no activity is claimed
+        # MirD's EC (7.-.-.-) has experimental evidence of its own on the description line only (no CATALYTIC ACTIVITY line): since T526 (the
+        # user's answer "Only CATALYTIC ACTIVITY") it transfers nothing, and the reason names the EC tag beside the claims
         mird = self.evidence("MIRD_ASPFU")
-        assert mird.experimental and not mird.experimental_activity and mird.ec_transferable == ("7.-.-.-",) and mird.function_withheld is None
+        assert mird.experimental and not mird.experimental_activity and mird.ec_transferable == ()
+        assert mird.function_withheld == "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, a phenotype and an EC number of its name, not of an activity"
+        # the T468 reading (an EC with experimental evidence of its own transfers) is one switch, no rebuild
+        kept = refhits.EvidenceRules(self.RULES.e1_claim_categories, self.RULES.activity_claim_categories, self.RULES.activity_methods, True)
+        old = refhits.reference_evidence(refdb.swissprot_reference(ENTRIES["MIRD_ASPFU"]).meta, kept)
+        assert old.ec_transferable == ("7.-.-.-",) and old.function_withheld is None
 
     def test_every_category_of_claim_gives_the_level_and_only_an_activity_gives_the_function(self):
         for mnemonic in ("GLIZ_ASPFU", "GLIA_ASPFU", "CUFA_ASPFU", "ATO1_OMPOL", "GLIM_ASPFU"):  # a phenotype, a hedged activity, a pathway
@@ -304,11 +310,18 @@ class TestTheE1Candidate:
     def test_the_ec_numbers_transfer_with_a_shown_activity_or_with_evidence_of_their_own(self):
         shown = refdb.swissprot_reference(ENTRIES["3SHD_NEUCR"]).meta
         assert shown["ec"] and refhits.reference_evidence(shown, self.RULES).ec_transferable == tuple(shown["ec"])
-        # an entry whose only evidence is its EC number: the level is E1, the EC (experimental) transfers, no activity is claimed
+        # an entry whose only evidence is the tag of its EC number: the level is E1, no activity is claimed and (T526) the EC transfers nothing
         alone = refdb.swissprot_reference(ENTRIES["SCPY_MOLSC"]).meta
         evidence = refhits.reference_evidence(alone, self.RULES)
         assert alone["ec_experimental"] and evidence.experimental and not evidence.experimental_activity
+        assert evidence.ec_transferable == () and evidence.function_withheld == "its Swiss-Prot entry has experimental evidence of an EC number of its name, not of an activity"
+        # ... unless the PI turns ref_hit_ec_own_evidence_transfers on (T468's first reading)
+        kept = refhits.EvidenceRules(self.RULES.e1_claim_categories, self.RULES.activity_claim_categories, self.RULES.activity_methods, True)
+        evidence = refhits.reference_evidence(alone, kept)
         assert evidence.ec_transferable == tuple(alone["ec_experimental"]) and evidence.function_withheld is None
+        # an EC of a CATALYTIC ACTIVITY line with ECO:0000269 makes the entry an activity: all its ECs transfer under the default rules
+        catalytic = refdb.swissprot_reference(ENTRIES["PEPS_ASPPH"]).meta
+        assert catalytic["ec_experimental"] and refhits.reference_evidence(catalytic, self.RULES).ec_transferable == tuple(catalytic["ec"])
         # an EC that rests on similarity does not transfer from a reference whose experiments show no activity
         meta = {**refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta, "ec": ["1.1.1.1"], "ec_experimental": []}
         evidence = refhits.reference_evidence(meta, self.RULES)
@@ -345,10 +358,28 @@ class TestTheE1Candidate:
         assert (funbgcs.experimental, funbgcs.experimental_activity, funbgcs.function_withheld) == (False, False, None)
 
     def test_the_rules_are_the_defaults_and_are_checked(self, monkeypatch):
-        assert self.RULES.e1_claim_categories == set(rc.CATEGORIES) and self.RULES.activity_claim_categories == {"activity"}
-        assert self.RULES.activity_methods == {"MIBiG": {"Activity assay", "Heterologous expression"}}
-        # narrowing the level (the PI's lever) takes the category out of the E1 candidates, and needs no rebuild
+        # T526 (the user's answer of 2026-10-29): a localisation or an "other" statement alone is no level; the four claims about the function are
+        assert self.RULES.e1_claim_categories == {"activity", "activity_hedged", "pathway_membership", "phenotype"}
+        assert self.RULES.e1_claim_categories == set(rc.CATEGORIES) - {rc.LOCALISATION, rc.OTHER} and self.RULES.activity_claim_categories == {"activity"}
+        assert self.RULES.activity_methods == {"MIBiG": {"Activity assay", "Heterologous expression"}} and self.RULES.ec_own_evidence_transfers is False
+        # every rule is in the reading key (so a change of one re-reads the cached tables and runs no search)
+        assert refhits.reading_parameters()["evidence_rules"] == self.RULES.record() and self.RULES.record()["ec_own_evidence_transfers"] is False
+        for claims in (["localisation"], ["other"], ["localisation", "other"]):
+            meta = {**refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta, "experimental_claims": claims, "ec_experimental": []}
+            evidence = refhits.reference_evidence(meta, self.RULES)
+            assert (evidence.experimental, evidence.experimental_activity, evidence.function_withheld) == (False, False, None), claims
+        # the six categories of T468 are one line of TOOL_DEFAULTS, no rebuild: a localisation then gives the level again
         original = dict(refhits.TOOL_DEFAULTS["bgc_annotate"])
+        monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_e1_claim_categories": list(rc.CATEGORIES)})
+        wide = refhits.EvidenceRules.from_defaults()
+        meta = {**refdb.swissprot_reference(ENTRIES["GLIM_ASPFU"]).meta, "experimental_claims": ["localisation"], "ec_experimental": []}
+        evidence = refhits.reference_evidence(meta, wide)
+        assert evidence.experimental and evidence.function_withheld == "its Swiss-Prot entry has experimental evidence of its localisation, not of an activity"
+        monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_ec_own_evidence_transfers": "yes"})
+        with pytest.raises(ValueError, match="true or false"):
+            refhits.EvidenceRules.from_defaults()
+        # narrowing the level (the PI's lever) takes the category out of the E1 candidates, and needs no rebuild
+        monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", original)
         monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "other"]})
         narrow = refhits.EvidenceRules.from_defaults()
         assert refhits.reference_evidence(refdb.swissprot_reference(ENTRIES["GLIZ_ASPFU"]).meta, narrow).experimental is False

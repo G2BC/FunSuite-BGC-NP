@@ -94,8 +94,8 @@ def go(term: str, gene: str = "G1", *, db_name: str = "InterPro") -> AnnotationE
     return ev("interproscan_ingest", "go_term", term, gene, db_name=db_name, db_version=release, qualifiers={"source": db_name})
 
 
-def integrity(pfam_accession: str, status: str, gene: str = "G1") -> AnnotationEvidence:
-    return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True)
+def integrity(pfam_accession: str, status: str, gene: str = "G1", **qualifiers: Any) -> AnnotationEvidence:
+    return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True, qualifiers=qualifiers or None)
 
 
 def merops_row(
@@ -591,12 +591,16 @@ class TestLevels:
         row = Row(evidence_id="a" * 20, annotator="x", tool="t", feature_type="domain", feature_id="PF00067", feature_label=None, evidence_class="sequence_model_match", level_hint="E1")
         assert rc.row_level(row, rc.load_resources(), rc.thresholds())[0] == "E3"
 
-    def test_levels_are_only_e1_to_e5_and_e1_needs_integrity(self):
+    def test_levels_are_only_e1_to_e5_and_e1_needs_no_destroyed_catalytic_site(self):
+        # T438 (board decision 56): an integrity nothing assessed does not block E1; the gene says no residue check read it
         result = run([pfam("PF00891"), ref(ec=["2.1.1.-"])])
-        assert gene_of(result).level == "E3" and gene_of(result).integrity == "not_assessed"
-        assert "not E1: integrity not_assessed (P16)" in gene_of(result).summary
+        gene = gene_of(result)
+        assert gene.level == "E1" and gene.integrity == "not_assessed" and gene.reaction_class == "EC 2.1.1.-"
+        assert gene.integrity_checked is False and [flag.flag for flag in gene.flags] == ["e1_without_integrity_check"]
+        assert "Flags: e1_without_integrity_check" in gene.summary and "not E1" not in gene.summary
         result = run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent")])
-        assert gene_of(result).level == "E1" and gene_of(result).reaction_class == "EC 2.1.1.-"
+        gene = gene_of(result)
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-" and gene.integrity_checked is True and not gene.flags
 
 
 class TestDonorIndependence:
@@ -694,7 +698,7 @@ class TestP1References:
         assert why not in confirmed.summary and "Swiss-Prot Fungi:P00002" in confirmed.summary
         # an EC with experimental evidence of its own transfers from a reference that shows no activity
         own = gene_of(run([*rows, ref(ec=["2.1.1.-", "2.1.1.4"], activity=False, ec_transferable=["2.1.1.4"], withheld=None)]))
-        assert own.reaction_class == "EC 2.1.1.4" and own.function_withheld is None
+        assert own.reaction_class == "EC 2.1.1.-" and own.function_withheld is None  # cut to the three fields identity 0.95 allows (T438)
         # no E1 at all (a weak hit): nothing to say
         weak = gene_of(run([*rows, ref(e1=False, identity=0.4, activity=False)]))
         assert weak.level == "E3" and weak.function_withheld is None and "transfer no function" not in weak.summary
@@ -704,7 +708,8 @@ class TestP1References:
         closer = ref(accession="P00001", identity=0.99, ec=["2.1.1.-"], activity=False, withheld="its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity")
         farther = ref(accession="P00002", identity=0.7, ec=["2.1.1.7"])
         gene = gene_of(run([*rows, closer, farther]))
-        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.7" and "Swiss-Prot Fungi:P00002" in gene.summary and gene.function_withheld is None
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-" and "Swiss-Prot Fungi:P00002" in gene.summary and gene.function_withheld is None
+        assert "EC 2.1.1.7 gives EC 2.1.1.-" in gene.summary  # T438: identity 0.70 transfers three EC fields
 
     def test_a_knocked_out_mibig_gene_is_e1_keeps_its_role_vote_and_transfers_no_function(self):
         # decision 61 keeps P1's role votes from MIBiG categories for E1 candidates; MIBiG has no reaction class to give either way
@@ -723,14 +728,16 @@ class TestP1References:
         mite = [{"description": "x", "evidence": ["Knock-out studies"], "tailoring": ["Methylation"]}]
         result = run([pfam("PF00891"), integrity("PF00891", "competent"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
         assert gene_of(result).reaction_class == "Methylation" and gene_of(result).level == "E1"
-        result = run([pfam("PF00891"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
+        result = run([pfam("PF00891"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite, e1=False, identity=0.4)])
+        assert gene_of(result).reaction_class is None and gene_of(result).level == "E3"
+        result = run([pfam("PF00891"), integrity("PF00891", "degraded"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
         assert gene_of(result).reaction_class is None and gene_of(result).level == "E3"
 
     def test_a_characterized_mibig_gene_s_own_category_decides_over_a_core_call_and_its_class(self):
         # fmqC (MIBiG BGC0000355): an NRPS MIBiG curates as Tailoring; antiSMASH and SMIPS call it a core gene
         rows = [pfam("PF00668"), pfam("PF00501", start=300, end=700), core("antiSMASH"), core("SMIPS"), ref(database="MIBiG", accession="BGC0000355:X", category=["Tailoring"])]
         gene = gene_of(run(rows))
-        assert gene.role == "tailoring" and gene.level == "E3" and gene.protein_class == "nonribosomal_peptide_synthetase"
+        assert gene.role == "tailoring" and gene.level == "E1" and gene.protein_class == "nonribosomal_peptide_synthetase"  # T438: no residue rule, still E1
         assert [c.policy for c in gene.conflicts] == ["P1", "P10"]
 
     def test_a_weaker_reference_or_one_without_experiment_gives_no_role(self):
@@ -951,7 +958,7 @@ class TestP4KeepsAClassRole:
         (p13,) = [f for f in tailoring.flags if f.flag == "membership_support_weak"]
         assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other")
         spt = self.measured("AFUA_6G00300")  # E1 from its reference; the role is its PLP class's
-        assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.1.50")
+        assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.-.-")  # T438: identity under 0.60, two EC fields
         assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3 (card T392)" in spt.summary
         none = self.measured("AFUA_6G00260")
         assert none.protein_class is None and "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)." in none.summary
@@ -994,7 +1001,7 @@ class TestP4KeepsAClassRole:
         rows = [pfam("PF04082"), mibig, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         assert gene_of(run(rows[:2])).role == "tailoring"
         gene = gene_of(run(rows, ["G1", "G2"]))
-        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak", "e1_without_integrity_check"}
 
     def test_the_captain_keeps_its_role_and_carries_both_flags(self):
         captain = ev("context_ingest", "starship_captain", "captain:YR1")
@@ -1481,8 +1488,10 @@ class TestP5Captain:
 class TestP6Resistance:
     def test_resistance_only_from_a_confirmed_e1_reference(self):
         resistance = ref(database="MIBiG", accession="BGC1:R", category=["Resistance/immunity"])
-        not_confirmed = gene_of(run([pfam("PF00891"), resistance]))  # an enzyme with no integrity rule: not_assessed
+        not_confirmed = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), resistance]))  # a destroyed catalytic site: not E1
         assert not_confirmed.role == "tailoring" and "(P6)" in not_confirmed.summary
+        unchecked = gene_of(run([pfam("PF00891"), resistance]))  # an enzyme with no integrity rule: E1 since T438, flagged
+        assert unchecked.role == "resistance_immunity" and unchecked.level == "E1" and unchecked.flag_names == {"e1_without_integrity_check"}
         confirmed = gene_of(run([pfam("PF07690"), resistance]))  # a transporter: integrity not_applicable, so E1
         assert confirmed.role == "resistance_immunity" and confirmed.level == "E1"
 
@@ -1511,9 +1520,9 @@ class TestP7Transporters:
         assert "TC family 1.A.115 gives no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
         assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids
         # the sentence sits where P7 is decided, before the references P1 does not confirm (as on the ligase AFUA_6G13920)
-        ligase = gene_of(run([tc("4.C.1", tc_class="4"), pfam("PF00501"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
+        ligase = gene_of(run([tc("4.C.1", tc_class="4"), pfam("PF00501"), integrity("PF00501", "degraded"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
         assert (ligase.role, ligase.protein_class) == ("other_enzymatic", "adenylate_forming_enzyme")
-        assert ligase.summary.index("TC family 4.C.1 gives no transport role") < ligase.summary.index("not E1: integrity not_assessed (P16)")
+        assert ligase.summary.index("TC family 4.C.1 gives no transport role") < ligase.summary.index("not E1: integrity degraded (PF00501")
         # one transmembrane segment is enough: the same family is a transport system
         gene = gene_of(run([family, *tm(n=1)]))
         assert (gene.role, gene.protein_class, gene.subclass) == ("transport", "tcdb_transport_system", "1.A.115")
@@ -1523,8 +1532,12 @@ class TestP7Transporters:
         gene = gene_of(run([family], tool_runs=runs))
         assert gene.role == "unknown_conserved" and gene.level == "E4" and not gene.conflicts and gene.tm_count is None
         assert gene.flag_names == {"tm_unchecked"} and gene.protein_class == "tcdb_transport_system"
-        # ... and with the switch off (T485's reconcile_p7_require_tm_source) P7 checks nothing, as T279 built it
+        # ... and with the switch off (T485's reconcile_p7_require_tm_source) P7 checks nothing, as T279 built it; the transport role
+        # still needs a membrane segment (T522), so it is the second switch that gives the role back
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_require_tm_source", False)
+        gene = gene_of(run([family], tool_runs=runs))
+        assert (gene.role, gene.level, gene.flag_names) == ("unknown_conserved", "E3", {"transport_role_withheld"}) and not gene.conflicts
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
         gene = gene_of(run([family], tool_runs=runs))
         assert gene.role == "transport" and gene.level == "E3" and not gene.conflicts and not gene.flag_names
         # the switch off (P7 as T279 built it): the subfamily level only, and the family gives the role
@@ -1541,13 +1554,19 @@ class TestP7Transporters:
         assert (gene.role, gene.protein_class) == ("unknown_conserved", None) and [c.policy for c in gene.conflicts] == ["P7", "P7"]
         assert "TC family 2.A.1 and TC subfamily 2.A.1.3 give no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
         domain = gene_of(run([*rows, pfam("PF07690")]))
-        assert (domain.role, domain.protein_class, domain.subclass) == ("transport", "mfs_transporter", "2.A.1.3")
-        assert [c.policy for c in domain.conflicts] == ["P7", "P7"] and "no transport role" not in domain.summary
+        # T522: the class is the protein's, and no membrane segment withholds the role MFS_1 would give (the TCDB call is there)
+        assert (domain.role, domain.protein_class, domain.subclass) == ("unknown_conserved", "mfs_transporter", "2.A.1.3")
+        assert [c.policy for c in domain.conflicts] == ["P7", "P7"] and domain.flag_names == {"transport_role_withheld"}
+        withheld = gene_of(run([*rows, pfam("PF07690"), *tm(n=12)]))  # ... with the segments the same protein is a transporter
+        assert (withheld.role, withheld.protein_class, withheld.subclass) == ("transport", "mfs_transporter", "2.A.1.3")
         # the switch off: the subfamily alone is a conflict, and with no class dropped the TC rows give the role
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
         gene = gene_of(run(rows))
-        assert (gene.role, gene.protein_class) == ("transport", "mfs_transporter") and [c.policy for c in gene.conflicts] == ["P7"]
-        assert "T342" not in gene.summary
+        assert gene.protein_class == "mfs_transporter" and [c.policy for c in gene.conflicts] == ["P7"] and "T342" not in gene.summary
+        # ... no class is dropped, but the protein has no membrane segment, so (T522) the role stays withheld until that switch is off too
+        assert (gene.role, gene.flag_names) == ("unknown_conserved", {"transport_role_withheld"})
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
+        assert gene_of(run(rows)).role == "transport"
 
     def test_p7_checks_every_tcdb_class_the_class_map_counts_as_transport(self):
         """Card T342: every TC class a transport class of the class map can match is one P7 checks (TCDB class 9 since
@@ -1755,24 +1774,30 @@ class TestP7TransporterCaps:
         assert gene_of(run([family], tool_runs=phobius)).flag_names == frozenset()
         # a class 8 accessory factor is no membrane class, so nothing is unchecked
         assert gene_of(run([tc("8.A.11", tc_class="8")], tool_runs=self.NO_TM_SOURCE)).flag_names == frozenset()
-        # the switch off: P7 checks nothing when no TM source ran (as T279 built it)
+        # the switch off: P7 checks nothing when no TM source ran (as T279 built it); the transport role still needs a membrane
+        # segment (T522), whose own switch gives the role back
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_require_tm_source", False)
         gene = gene_of(run([family], tool_runs=self.NO_TM_SOURCE))
-        assert (gene.level, gene.role, gene.flag_names) == ("E3", "transport", frozenset())
+        assert (gene.level, gene.role, gene.flag_names) == ("E3", "unknown_conserved", {"transport_role_withheld"})
         assert "T485" not in gene.summary
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
+        gene = gene_of(run([family], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.level, gene.role, gene.flag_names) == ("E3", "transport", frozenset())
 
     def test_a_subfamily_is_not_capped_by_the_missing_tm_source_but_is_flagged(self):
         rows = [tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")]
         gene = gene_of(run(rows, tool_runs=self.NO_TM_SOURCE))
-        assert (gene.level, gene.role, gene.subclass) == ("E3", "transport", "3.A.1.201")
+        # T522 (the user's answer, "keep the role, flagged"): a TC subfamily whose topology is unknown keeps the role, as before the rule
+        assert (gene.level, gene.role, gene.subclass, gene.protein_class) == ("E3", "transport", "3.A.1.201", "abc_transporter")
         (flag,) = gene.flags
         assert flag.flag == "tm_unchecked" and len(flag.evidence_ids) == 2
         assert "TC family 3.A.1 counts at most E4" in gene.summary and "TC subfamily 3.A.1.201 counts" not in gene.summary
 
-    def test_a_domain_class_keeps_the_role_a_capped_tc_family_does_not_give(self):
+    def test_a_domain_class_keeps_its_class_but_not_the_role_when_no_tm_source_assessed_the_protein(self):
         gene = gene_of(run([tc("2.A.1", tc_class="2"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
-        assert (gene.protein_class, gene.level, gene.role) == ("mfs_transporter", "E3", "transport")
-        assert gene.flag_names == {"tm_unchecked"}  # the TCDB call is still unchecked
+        # T522: before it, the MFS_1 class gave the role the capped TC family could not; the role needs a membrane segment too
+        assert (gene.protein_class, gene.level, gene.role) == ("mfs_transporter", "E3", "unknown_conserved")
+        assert gene.flag_names == {"tm_unchecked", "transport_role_withheld"}  # the TCDB call is still unchecked
 
     def test_an_sdr_with_a_1a115_row_keeps_its_class_whatever_the_tm_source_says(self):
         """Comparison row B15: TCDB 1.A.115 (Ayr1) attracts short-chain dehydrogenases. The SDR domain class precedes the TCDB-only
@@ -1851,6 +1876,214 @@ class TestP7TransporterCaps:
         assert read(mutant_reconcile(monkeypatch, old, new)) != expected, f"the mutant {mutant!r} changed no decision"
 
 
+class TestTransportRoleNeedsTcdbAndTm:
+    """T522 (board decision 61, the user's rule of 2026-10-29: "Transporters must be covered by TCDB AND contain transmembrane"):
+    the role transport needs a TCDB call (a TC family or subfamily row of a membrane transport class) and a transmembrane segment
+    from a TM source that assessed the protein. With a half missing the class stays, the role does not, and the flag
+    ``transport_role_withheld`` names the half. His answer for a TC subfamily whose topology is unknown: "keep the role, flagged"."""
+
+    FLAG = "transport_role_withheld"
+    NO_TM_SOURCE = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
+    NO_TCDB = "no TCDB call covers the protein (no TC family or subfamily of a membrane transport class)"
+
+    def flag_of(self, gene):
+        return next(f for f in gene.flags if f.flag == self.FLAG)
+
+    def test_a_transport_class_with_no_tcdb_row_keeps_its_class_but_not_the_role(self, monkeypatch):
+        domain = pfam("PF07690")
+        gene = gene_of(run([domain, *tm(n=12)]))
+        assert (gene.protein_class, gene.level, gene.role, gene.tm_count) == ("mfs_transporter", "E3", "unknown_conserved", 12)
+        assert gene.flag_names == {self.FLAG} and not gene.conflicts
+        flag = self.flag_of(gene)
+        assert flag.reason == (
+            f"the class major facilitator superfamily transporter would give the role transport, which needs both a TCDB call and a "
+            f"transmembrane segment: {self.NO_TCDB} (P7)"
+        )
+        assert domain.evidence_id in flag.evidence_ids and domain.evidence_id in gene.evidence_ids
+        assert f"The role transport that the class major facilitator superfamily transporter would give is withheld: {self.NO_TCDB} (P7, decision 61, card T522)." in gene.summary
+        assert "Role from no role-giving class: the class major facilitator superfamily transporter would give transport, withheld" in gene.summary
+        # the MFS class, the P-type ATPase, the ABC class and the secondary-transporter class all behave alike
+        for accession, klass in (("PF00122", "p_type_atpase"), ("PF00664", "abc_transporter"), ("PF13520", "secondary_transporter")):
+            other = gene_of(run([pfam(accession), *tm(n=8)]))
+            assert (other.protein_class, other.role, other.flag_names) == (klass, "unknown_conserved", {self.FLAG})
+        # the switch off: the class gives the role alone, as before the rule
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
+        gene = gene_of(run([domain, *tm(n=12)]))
+        assert (gene.role, gene.flag_names) == ("transport", frozenset())
+
+    def test_the_tcdb_call_and_the_membrane_segment_together_give_the_role(self):
+        for rows in (
+            [pfam("PF07690"), tc("2.A.1"), *tm(n=12)],
+            [tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1"), pfam("PF07690"), *tm(n=12)],
+            [tc("2.A.57"), *tm(n=1)],
+        ):
+            gene = gene_of(run(rows))
+            assert gene.role == "transport" and not gene.flags and not gene.conflicts and gene.level == "E3"
+            assert "withheld" not in gene.summary
+
+    def test_a_tcdb_row_with_no_membrane_segment_withholds_the_role_and_says_so(self):
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), *tm(n=0)]))
+        assert (gene.protein_class, gene.role, gene.tm_count) == ("mfs_transporter", "unknown_conserved", 0)
+        assert [c.policy for c in gene.conflicts] == ["P7"] and gene.flag_names == {self.FLAG}
+        assert self.flag_of(gene).reason.endswith("transmembrane segment: the protein has no transmembrane segment (P7)")
+        assert "TCDB" not in self.flag_of(gene).reason.split("segment:")[1]  # only the membrane half is missing
+
+    def test_both_halves_missing_are_both_said(self):
+        gene = gene_of(run([pfam("PF07690")]))
+        assert gene.flag_names == {self.FLAG}
+        assert self.flag_of(gene).reason.endswith(f"{self.NO_TCDB}; the protein has no transmembrane segment (P7)")
+
+    def test_a_class_8_accessory_row_is_no_tcdb_call_and_tcdb_not_run_is_said(self):
+        gene = gene_of(run([pfam("PF07690"), tc("8.A.11", tc_class="8"), *tm(n=12)]))
+        assert (gene.protein_class, gene.role) == ("mfs_transporter", "unknown_conserved")
+        assert self.NO_TCDB in self.flag_of(gene).reason
+        no_tcdb = [r for r in ALL_DONE if r.annotator != "tcdb"]
+        gene = gene_of(run([pfam("PF07690"), *tm(n=12)], tool_runs=no_tcdb))
+        assert "tcdb did not run, so no TCDB call covers the protein" in self.flag_of(gene).reason
+
+    def test_a_subfamily_with_an_unknown_topology_keeps_the_role_flagged(self):
+        """The user's answer (2026-10-29): "Keep the role, flagged". No TM source ran, or DeepTMHMM2 gave no full-length topology and
+        nothing else answered: the TC subfamily keeps the transport role with T485's / T501's flags, exactly as before T522."""
+        subfamily = [tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")]
+        gene = gene_of(run(subfamily, tool_runs=self.NO_TM_SOURCE))
+        assert (gene.role, gene.protein_class, gene.tm_count, gene.flag_names) == ("transport", "abc_transporter", None, {"tm_unchecked"})
+        # ... also with a domain class beside the subfamily
+        gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.role, gene.protein_class, gene.flag_names) == ("transport", "mfs_transporter", {"tm_unchecked"})
+        # DeepTMHMM2 ran and gave the protein no full-length topology (T501), nothing else answered
+        gene = gene_of(run([*subfamily, tm_check()]))
+        assert (gene.role, gene.tm_count, gene.flag_names) == ("transport", None, {"tm_unchecked", "tm_topology_not_assessed"})
+
+    def test_a_family_only_with_an_unknown_topology_stays_under_the_cap_and_gives_no_role(self):
+        gene = gene_of(run([tc("2.A.57", tc_class="2")], tool_runs=self.NO_TM_SOURCE))  # T485's cap: E4, no role, no class vote
+        assert (gene.role, gene.level, gene.flag_names) == ("unknown_conserved", "E4", {"tm_unchecked"})
+        # a domain class would give the role at E3; with a TC family alone and the topology unknown, T522 withholds it
+        gene = gene_of(run([tc("2.A.1"), pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
+        assert (gene.protein_class, gene.role, gene.flag_names) == ("mfs_transporter", "unknown_conserved", {"tm_unchecked", self.FLAG})
+        assert "only a TC subfamily keeps the role while they are" in self.flag_of(gene).reason
+        # no TCDB row at all and an unknown topology: the missing TCDB call is said, and the topology too
+        gene = gene_of(run([pfam("PF07690")], tool_runs=self.NO_TM_SOURCE))
+        assert gene.flag_names == {self.FLAG} and self.NO_TCDB in self.flag_of(gene).reason
+        assert "not assessed" in self.flag_of(gene).reason
+
+    def test_a_segment_of_a_partial_prediction_is_a_membrane_segment(self):
+        partial = tm(n=1)  # DeepTMHMM2 wrote a partial prediction (a segment) for a protein with no full-length topology
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), tm_check(), *partial]))
+        assert (gene.role, gene.tm_count) == ("transport", None) and gene.flag_names == {"tm_topology_not_assessed"}
+
+    def test_a_characterized_reference_s_transport_category_needs_the_same_two_halves(self):
+        reference = ref(database="MIBiG", accession="BGC1:T", category=["Transport"])
+        gene = gene_of(run([pfam("PF07690"), reference, *tm(n=12)]))
+        assert (gene.role, gene.flag_names) == ("unknown_conserved", {self.FLAG})
+        assert "the characterized reference" in self.flag_of(gene).reason
+        gene = gene_of(run([pfam("PF07690"), tc("2.A.1"), reference, *tm(n=12)]))
+        assert (gene.role, gene.flag_names) == ("transport", frozenset())
+        # a withheld vote of one kind leaves the others: a tailoring reference still decides the role
+        other = gene_of(run([pfam("PF07690"), ref(database="MIBiG", accession="BGC1:U", category=["Tailoring"]), *tm(n=12)]))
+        assert other.role == "tailoring" and self.FLAG in other.flag_names
+
+    def test_the_role_is_withheld_from_the_p4_edge_class_vote_too(self):
+        rows = [pfam("PF07690"), *assigned_ko("K00001"), *tm(n=12)]
+        gene = gene_of(run(rows))
+        assert gene.flag_names >= {self.FLAG}
+
+    def test_the_bgc_summary_counts_the_withheld_gene_as_unknown_conserved(self):
+        result = run([pfam("PF07690", "G1"), *tm("G1", n=12), pfam("PF07690", "G2"), tc("2.A.1", "G2"), *tm("G2", n=12)], ["G1", "G2"])
+        (bgc,) = result.bgcs
+        assert {k: v for k, v in bgc.role_counts.items() if v} == {"transport": 1, "unknown_conserved": 1}
+        assert bgc.tc_families == ["2.A.1"]
+        assert result.summary["flags"][self.FLAG] == 1
+
+    def test_the_switch_and_the_policy_are_checked_and_reported(self):
+        res = rc.load_resources()
+        rule = res.policy("P7")["transport_role"]
+        assert rule == {
+            "switch": "reconcile_transport_requires_tcdb_and_tm",
+            "role": "transport",
+            "flag": "transport_role_withheld",
+            "tcdb_annotator": "tcdb",
+            "tcdb_levels": ["family", "subfamily"],
+        }
+        assert vocabulary().flags[self.FLAG] == "P7" and self.FLAG in res.policies["flags"]
+        assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_transport_requires_tcdb_and_tm"] is True
+        assert run([pfam("PF07690")]).summary["switches"]["reconcile_transport_requires_tcdb_and_tm"] == {"value": True, "card": "T522"}
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        for old, new, says in (
+            ("      flag: transport_role_withheld\n", "      flag: no_such_flag\n", "transport_role flag is no flag"),
+            ("      switch: reconcile_transport_requires_tcdb_and_tm\n", "      switch: no_such_switch\n", "transport_role names no switch"),
+            ("      role: transport\n", "      role: no_such_role\n", "transport_role role is no role"),
+            ("      tcdb_annotator: tcdb\n", "      tcdb_annotator: no_such_annotator\n", "tcdb_annotator is no annotator"),
+            ("      tcdb_levels: [family, subfamily]\n", "      tcdb_levels: [class]\n", "tcdb_levels are TC levels"),
+        ):
+            assert text.count(old) == 1, old
+            with pytest.raises(rc.ReconciliationResourceError, match=says):
+                resources_with(policies=text.replace(old, new))
+
+    MUTANTS = {
+        "a class vote is cast whatever the gate says": (
+            '        if cast.role == gate.role and gate.withholds:\n            withheld_votes.append(cast)',
+            '        if False:\n            withheld_votes.append(cast)',
+            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+            "unknown_conserved",
+        ),
+        "a reference vote is cast whatever the gate says": (
+            '        if role == gate.role and gate.withholds:\n            withheld_votes.append(vote)',
+            '        if False:\n            withheld_votes.append(vote)',
+            lambda module: gene_of(run([pfam("PF07690"), ref(database="MIBiG", accession="BGC1:T", category=["Transport"]), *tm(n=12)], module=module)).role,
+            "unknown_conserved",
+        ),
+        "the TCDB half is not required": (
+            '    tcdb_missing = None\n    if not tcdb:',
+            '    tcdb_missing = None\n    if False:',
+            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+            "unknown_conserved",
+        ),
+        "no membrane segment is not a failure": (
+            '    elif tm_count == 0:\n        tm_missing = "the protein has no transmembrane segment"',
+            '    elif tm_count == 0:\n        tm_missing = None',
+            lambda module: gene_of(run([pfam("PF07690"), tc("2.A.1"), *tm(n=0)], module=module)).role,
+            "unknown_conserved",
+        ),
+        "an unknown topology never keeps the role": (
+            '    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):',
+            '    elif False:',
+            lambda module: gene_of(run([tc("3.A.1", tc_class="3"), tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1")], tool_runs=TestTransportRoleNeedsTcdbAndTm.NO_TM_SOURCE, module=module)).role,
+            "transport",
+        ),
+        "a family keeps the role while the topology is unknown": (
+            '    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):',
+            '    elif tcdb:',
+            lambda module: gene_of(run([tc("2.A.1"), pfam("PF07690")], tool_runs=TestTransportRoleNeedsTcdbAndTm.NO_TM_SOURCE, module=module)).role,
+            "unknown_conserved",
+        ),
+        "the flag is not set": (
+            '    if withheld_votes and not captain_rows:',
+            '    if False:',
+            lambda module: sorted(gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).flag_names),
+            ["transport_role_withheld"],
+        ),
+        "the switch is ignored": (
+            '    if not values.get(rule["switch"]):\n        return TransportGate(role=rule["role"], enforced=False)',
+            '    if False:\n        return TransportGate(role=rule["role"], enforced=False)',
+            lambda module: gene_of(run([pfam("PF07690"), *tm(n=12)], module=module)).role,
+            "transport",
+        ),
+    }
+
+    @pytest.mark.parametrize("name", sorted(MUTANTS))
+    def test_a_mutant_of_the_gate_is_caught(self, monkeypatch, name):
+        old, new, observe, expected = self.MUTANTS[name]
+        if name == "the switch is ignored":
+            monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
+        module = mutant_reconcile(monkeypatch, old, new)
+        # the mutant must change what the real module answers (the test of the rule above would fail)
+        real = observe(rc)
+        mutated = observe(module)
+        assert real != mutated or name == "the switch is ignored", f"{name}: the mutant changed nothing"
+        if name != "the switch is ignored":
+            assert real == expected
+
+
 def tm_check(gene: str = "G1", problem: str = "DeepTMHMM2 wrote no prediction for it") -> AnnotationEvidence:
     """The ``tm_topology_check`` row ``localization`` makes for a protein T482's check found no full-length DeepTMHMM2 topology for."""
     return ev(
@@ -1896,7 +2129,7 @@ class TestTransmembraneCountNotAssessed:
         assert (with_check.level, with_check.role, with_check.protein_class) == (bare.level, bare.role, bare.protein_class)
         # a protein DeepTMHMM2 did predict is unchanged: its helices are its count, and none is a count of zero
         assert (gene_of(run([*tm(n=3)])).tm_count, gene_of(run([*tm(n=3)])).flag_names) == (3, frozenset())
-        assert (gene_of(run([pfam("PF07690")])).tm_count, gene_of(run([pfam("PF07690")])).flag_names) == (0, frozenset())
+        assert (gene_of(run([pfam("PF00067")])).tm_count, gene_of(run([pfam("PF00067")])).flag_names) == (0, frozenset())
 
     def test_the_next_source_counts_when_it_ran_and_the_summary_says_whose_count_it_is(self):
         check = tm_check()
@@ -3129,6 +3362,131 @@ class TestP15Bacterial:
             assert (gene.role, gene.level) == ("unknown_conserved", "E4"), row.feature_type
 
 
+class TestP16E1Gate:
+    """T438 (board decision 56, Q2 D-A1 and D-A2): transfer reliability and catalytic integrity are two axes. Only a destroyed catalytic site
+    blocks E1; an integrity nothing assessed does not, and the gene says so."""
+
+    def test_a_degraded_domain_blocks_e1_and_says_which(self):
+        gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "degraded", lost_essential_sites=["his"])]))
+        assert gene.level == "E3" and gene.reaction_class is None and gene.integrity == "degraded" and gene.integrity_checked is None
+        assert not gene.flags
+        assert "not E1: integrity degraded (PF00891: an essential residue is lost) (P16)" in gene.summary
+
+    def test_a_truncated_domain_blocks_e1_only_when_the_truncation_covers_the_catalytic_position(self):
+        reaches = [pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model", uncovered_essential_sites=[], lost_essential_sites=[], coverage=0.55)]
+        gene = gene_of(run(reaches))
+        assert gene.level == "E1" and gene.integrity == "truncated_model" and gene.integrity_checked is True
+        (flag,) = gene.flags
+        assert flag.flag == "e1_truncated_integrity" and "PF00891" in flag.reason and "55%" in flag.reason and "essential site" in flag.reason
+        assert integrity_row_ids(reaches) <= set(flag.evidence_ids)
+        for key in ("uncovered_essential_sites", "lost_essential_sites"):
+            qualifiers = {"uncovered_essential_sites": [], "lost_essential_sites": [], key: ["ser"]}
+            gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model", **qualifiers)]))
+            assert gene.level == "E3" and gene.integrity_checked is None and not gene.flags
+            assert "not E1: integrity truncated_model (PF00891: the truncation covers the catalytic position, essential site(s) ser not reached or lost) (P16)" in gene.summary
+        # a row that records neither list (a report written before T277 recorded them) is a truncation that reaches its sites
+        assert gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "truncated_model")])).level == "E1"
+
+    def test_the_most_severe_domain_decides_one_degraded_domain_blocks_a_gene_with_a_competent_one(self):
+        rows = [pfam("PF00891"), pfam("PF00067", start=300, end=500), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent"), integrity("PF00067", "degraded")]
+        assert gene_of(run(rows)).level == "E3"
+
+    def test_no_residue_rule_for_the_gene_is_e1_with_the_flag_and_not_applicable_is_e1_with_nothing_to_say(self):
+        unread = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00067", "not_assessed")]))
+        assert unread.level == "E1" and unread.integrity == "not_assessed" and unread.integrity_checked is False
+        assert [flag.flag for flag in unread.flags] == ["e1_without_integrity_check"]
+        assert "no residue rule covers its domains" in unread.flags[0].reason
+        # a transporter has no catalytic site to check: E1, no P16 flag, integrity_checked not set (with no TCDB call and no transmembrane
+        # segment T522's transport_role_withheld is its only flag)
+        transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
+        assert (transporter.level, transporter.integrity, transporter.integrity_checked) == ("E1", "not_applicable", None)
+        assert [flag.flag for flag in transporter.flags] == ["transport_role_withheld"]
+        # a gene whose only domains were assessed elsewhere and one not assessed here: the read domain counts as checked
+        mixed = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent"), integrity("PF00067", "not_assessed")]))
+        assert mixed.level == "E1" and mixed.integrity == "not_assessed" and mixed.integrity_checked is True and not mixed.flags
+
+    def test_without_catalytic_integrity_the_gene_keeps_its_e1_and_the_flag_says_the_annotator_did_not_run(self):
+        runs = [done(name) for name in ("reference_homology", "interproscan_ingest", "context_ingest")]
+        gene = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"])], tool_runs=runs))
+        assert gene.integrity is None and gene.level == "E1" and gene.integrity_checked is False
+        assert "catalytic_integrity did not run" in gene.flags[0].reason
+
+    def test_a_gene_that_is_not_e1_has_no_integrity_checked_and_a_competent_e1_none_of_the_flags(self):
+        gene = gene_of(run([pfam("PF00891"), integrity("PF00891", "competent")]))
+        assert gene.level == "E3" and gene.integrity_checked is None and not gene.flags
+
+    def test_e2_still_needs_competent(self):
+        clade = ev("p450", "cyp_clade", "PTHR24287", q_start=30, q_end=500)
+        assert gene_of(run([clade, pfam("PF00067"), integrity("PF00067", "not_assessed")])).level == "E3"
+
+    @pytest.mark.parametrize(
+        ("edit", "says"),
+        [
+            (("    e1_blocking_integrity: [degraded]\n", "    e1_blocking_integrity: []\n"), "e1_blocking_integrity"),
+            (("    e1_blocking_integrity: [degraded]\n", "    e1_blocking_integrity: [competent]\n"), "e1_blocking_integrity"),
+            (("{status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}", "{status: truncated_model, qualifiers: []}"), "e1_truncated_blocks_when"),
+            (("    e1_unchecked_flag: e1_without_integrity_check\n", "    e1_unchecked_flag: no_such_flag\n"), "e1_unchecked_flag"),
+            (("    e1_truncated_flag: e1_truncated_integrity\n", "    e1_truncated_flag: no_such_flag\n"), "e1_truncated_flag"),
+        ],
+    )
+    def test_a_malformed_p16_gate_is_refused(self, edit, says):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError) as refused:
+            resources_with(policies=text.replace(*edit))
+        assert says in str(refused.value)
+
+
+def integrity_row_ids(rows) -> set[str]:
+    return {row.evidence_id for row in rows if row.feature_type == "integrity_status"}
+
+
+class TestP1ReactionClassDepth:
+    """T438 (board decision 56, comparison row C09): the EC a reference transfers as the reaction class is cut to the fields decision 56's table
+    gives for its identity, the table and the function P17's REF family reads."""
+
+    ROWS = [pfam("PF00891"), integrity("PF00891", "competent")]
+
+    def test_a_compound_specific_ec_is_cut_to_the_depth_its_identity_allows(self):
+        # the synthetic hit records no taxon relation (T437): R4's row, 3 fields from 0.60, 2 from 0.40
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.293"])]))
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-"
+        assert "is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438)." in gene.summary
+        low = gene_of(run([*self.ROWS, ref(identity=0.55, ec=["2.1.1.293"])]))
+        assert low.reaction_class == "EC 2.1.-.-" and "cut to 2 EC field(s)" in low.summary
+
+    def test_an_ec_the_reference_states_to_the_depth_allowed_is_not_cut_and_says_nothing(self):
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.-"])]))
+        assert gene.reaction_class == "EC 2.1.1.-" and "is cut to" not in gene.summary
+
+    def test_each_ec_is_cut_and_the_duplicates_merge(self):
+        gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.7", "2.1.1.293", "2.1.2.1"])]))
+        assert gene.reaction_class == "EC 2.1.1.-, 2.1.2.-"
+
+    def test_the_table_is_decision_56s_and_a_taxon_relation_row_would_give_four_fields(self, monkeypatch):
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_depth_default_relation", "R0")
+        gene = gene_of(run([*self.ROWS, ref(identity=0.99, ec=["2.1.1.293"])]))
+        assert gene.reaction_class == "EC 2.1.1.293" and "is cut to" not in gene.summary
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ec_depth_default_relation", "R4")
+        assert gene_of(run([*self.ROWS, ref(identity=0.99, ec=["2.1.1.293"])])).reaction_class == "EC 2.1.1.-"
+
+    def test_the_reaction_class_and_the_ec_consensus_read_one_depth(self):
+        from funsuite_bgc_np.bgc_annotate import ec_consensus as ec_con
+
+        res = rc.load_resources()
+        values = rc.thresholds()
+        for identity, digits in ((0.99, 3), (0.6, 3), (0.59, 2), (0.4, 2), (0.39, 0)):
+            row = rc.Row.of(ref(identity=identity, ec=["2.1.1.293"]))
+            assert ec_con.reference_ec_depth(row, res.ec_rule, values)[0] == digits
+        assert ec_con.cut_ec("2.1.1.293", 3) == "2.1.1.-" and ec_con.cut_ec("2.1.1.293", 4) == "2.1.1.293" and ec_con.cut_ec("2.1.1.-", 4) == "2.1.1.-"
+        assert ec_con.cut_ec("2.1.1.293", 0) is None and ec_con.cut_ec("not an ec", 2) == "not an ec"
+
+    def test_a_mite_reaction_is_not_an_ec_and_is_not_cut(self):
+        mite = ref(database="MITE", accession="MITE0001", identity=0.95, mite_reaction=[{"tailoring": ["methylation"]}], ec=[])
+        gene = gene_of(run([*self.ROWS, mite]))
+        assert gene.level == "E1" and gene.reaction_class == "methylation" and "is cut to" not in gene.summary
+
+
 class TestP16E2:
     def test_a_specialized_family_with_its_site_verified_is_e2(self):
         clade = ev("p450", "cyp_clade", "PTHR24287", q_start=30, q_end=500)
@@ -3512,6 +3870,7 @@ class TestTheSummaries:
             ev("transcription_factors", "tf_dbd_family", "IPR001138", "G4", heuristic=True),
             tc("2.A.1", "G5"),
             pfam("PF07690", "G5"),
+            *tm("G5", n=12),  # T522: the transport role needs the TCDB call and a membrane segment
         ]
         result = run(rows, ["G1", "G2", "G3", "G4", "G5", "G6"])
         (bgc,) = result.bgcs
@@ -3527,7 +3886,7 @@ class TestTheSummaries:
         gene = gene_of(run(rows))
         ids = {row.evidence_id for row in rows}
         assert set(gene.evidence_ids) <= ids and {rows[1].evidence_id, rows[2].evidence_id} <= set(gene.evidence_ids)
-        assert gene.summary.startswith("Tailoring (E1). Class: cytochrome P450.") and "Reaction class EC 1.14.14.1." in gene.summary
+        assert gene.summary.startswith("Tailoring (E1). Class: cytochrome P450.") and "Reaction class EC 1.14.14.-." in gene.summary
         assert gene.method == "funsuite-heuristic:annotation-reconcile"
 
 

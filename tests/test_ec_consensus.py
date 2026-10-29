@@ -336,7 +336,7 @@ class TestTheRuleIsData:
             ("R2", 0.70, 4), ("R2", 0.69, 3), ("R2", 0.50, 3), ("R2", 0.49, 2), ("R2", 0.40, 2), ("R2", 0.39, 0),
             ("R3", 0.70, 4), ("R3", 0.45, 2),
             ("R4", 0.99, 3), ("R4", 0.60, 3), ("R4", 0.59, 2), ("R4", 0.40, 2), ("R4", 0.39, 0),
-            ("not_assessed", 1.0, 3), ("not_assessed", 0.55, 2), ("not_assessed", 0.30, 0),  # T437 is not built: the R4 row
+            ("not_assessed", 1.0, 3), ("not_assessed", 0.55, 2), ("not_assessed", 0.30, 0),  # no relation recorded: the R4 row
             ("R5", 0.99, 3),  # decision 56 gives R5 no row: the default relation's
         ],
     )
@@ -457,7 +457,7 @@ class TestTheConsensus:
 
 
 class TestTheReferenceFamily:
-    """REF: the best Swiss-Prot Fungi hit with both coverages at 0.80, its ECs cut to decision 56's depth (R4 row until T437)."""
+    """REF: the best Swiss-Prot Fungi hit with both coverages at 0.80, its ECs cut to decision 56's depth (R4 row for a hit with no taxon relation)."""
 
     def test_at_identity_065_the_reference_supports_depth_three_only(self):
         gene = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.65)]))

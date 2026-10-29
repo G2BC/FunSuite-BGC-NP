@@ -98,7 +98,10 @@ export type AnnotationFlagName =
   | 'possible_split_tf'
   | 'dbd_motif_noncanonical'
   | 'possible_fused_gene_model'
-  | 'tm_topology_not_assessed';
+  | 'tm_topology_not_assessed'
+  | 'transport_role_withheld'
+  | 'e1_without_integrity_check'
+  | 'e1_truncated_integrity';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),
@@ -214,7 +217,7 @@ export interface GeneAnnotation {
   protein_class: string | null;
   subclass: string | null;
   reaction_class: string | null;
-  /** Why a gene at the level E1 has no `reaction_class` (T468, decision 61): every E1 reference it rests on has experimental evidence of its function and none shows an activity (a phenotype, a pathway, a localisation, a knock-out ...). Null or absent: the function transfers, the gene is not E1, or the report was written before T468 (not recorded). */
+  /** Why a gene at the level E1 has no `reaction_class` (T468, decision 61): every E1 reference it rests on has experimental evidence of its function and none shows an activity (a phenotype, a pathway, a knock-out ...; T526: a localisation alone gives no level). Null or absent: the function transfers, the gene is not E1, or the report was written before T468 (not recorded). */
   function_withheld?: string | null;
   /** The ACCEPTED EC numbers (P17, T474): an EC at least two independent method families support. A report written before the consensus holds eggNOG-mapper's unfiltered union (`ec_rule_version` null or absent). */
   ec: string[];
@@ -226,6 +229,8 @@ export interface GeneAnnotation {
   /** T437 (decision 56): the level the gene would have without its hits to references of the same strain or species (`ref_hit` rows flagged `non_independent`); equal to `level` when it rests on none. Null or absent: not assessed (the genome's taxon is not recorded, a hit's relation is not assessed, or the report was written before T437). */
   level_independent?: EvidenceLevel | null;
   integrity: IntegrityStatus | null;
+  /** Whether a catalytic-integrity residue check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family or a report written before T438. */
+  integrity_checked?: boolean | null;
   localization: string | null;
   /**
    * T481: the called label of the highest probability, and the called labels sorted alphabetically (`; `-joined); the share of the

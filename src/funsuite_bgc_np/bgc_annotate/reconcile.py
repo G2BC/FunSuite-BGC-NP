@@ -47,7 +47,10 @@ How one gene is decided (§6.1):
 3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
    class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
-   class-consistent, reaches P1's P450 identity on a P450 and the integrity is competent or not_applicable; a specialized
+   class-consistent, reaches P1's P450 identity on a P450 and no catalytic domain of the gene is degraded (T438: an integrity that
+   is not_assessed or not recorded does not block it and the gene carries ``e1_without_integrity_check``; a truncated_model
+   domain blocks it only when the truncation covers an essential site); its reaction class is cut to the EC fields decision
+   56's table gives for its identity (``ec_depth_by_relation``); a specialized
    family (``cyp_clade``, a MEROPS S08/S09/S10 family that is no non-peptidase homologue, an ABC TC subfamily) is E2 only with its
    domain and the gene competent.
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
@@ -123,6 +126,7 @@ THRESHOLD_KEYS = (
     "reconcile_class_from_capped_rows",
     "reconcile_p7_family_level",
     "reconcile_p7_require_tm_source",
+    "reconcile_transport_requires_tcdb_and_tm",
     "reconcile_ignored_reference_databases",
     "reconcile_ignored_annotators",
     "reconcile_ignored_interproscan_members",
@@ -153,6 +157,7 @@ SWITCH_CARDS = {
     "reconcile_class_from_capped_rows": "T477",
     "reconcile_p7_family_level": "T342",
     "reconcile_p7_require_tm_source": "T485",
+    "reconcile_transport_requires_tcdb_and_tm": "T522",
     "reconcile_ignored_reference_databases": "T336",
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
@@ -535,6 +540,20 @@ def parse_resources(
     _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
     for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
+    # P16 (T438): E1 is blocked by these integrity labels only (and by a truncated one whose essential sites the alignment does not reach).
+    p16 = policies["policies"]["P16"]
+    severity = list((policies.get("integrity") or {}).get("severity") or ())
+    _require(
+        bool(p16.get("e1_blocking_integrity")) and set(p16["e1_blocking_integrity"]) <= set(severity) - {"competent"},
+        "P16 e1_blocking_integrity lists integrity labels that are not competent (T438)",
+    )
+    truncated = p16.get("e1_truncated_blocks_when")
+    _require(
+        isinstance(truncated, Mapping) and truncated.get("status") in severity and bool(truncated.get("qualifiers")),
+        "P16 e1_truncated_blocks_when names an integrity label and the qualifiers of the sites that make it block (T438)",
+    )
+    for key in ("e1_unchecked_flag", "e1_truncated_flag"):
+        _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary (T438)")
     p7 = policies["policies"]["P7"]
     _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
     caps = p7.get("family_caps")
@@ -542,6 +561,16 @@ def parse_resources(
     _require(caps.get("unchecked_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 family_caps names no unchecked_switch")
     _require(caps.get("unchecked_flag") in vocab.flags, "P7 family_caps unchecked_flag is no flag of the vocabulary")
     _require(p7.get("not_assessed_flag") in vocab.flags, "P7 not_assessed_flag is no flag of the vocabulary (T501)")
+    transport = p7.get("transport_role")
+    _require(isinstance(transport, Mapping), "P7 transport_role is a mapping (T522)")
+    _require(transport.get("switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 transport_role names no switch (T522)")
+    _require(transport.get("flag") in vocab.flags, "P7 transport_role flag is no flag of the vocabulary (T522)")
+    _require(transport.get("role") in vocab.roles, "P7 transport_role role is no role of the vocabulary (T522)")
+    _require(transport.get("tcdb_annotator") in vocab.annotators, "P7 transport_role tcdb_annotator is no annotator of the vocabulary (T522)")
+    _require(
+        bool(transport.get("tcdb_levels")) and set(transport["tcdb_levels"]) <= {"family", "subfamily"},
+        "P7 transport_role tcdb_levels are TC levels (family, subfamily) (T522)",
+    )
     _require(caps.get("max_level") in _LEVELS and bool(caps.get("levels")), "P7 family_caps has a max_level and the TC levels it caps")
     _require(
         bool(caps.get("putative_tc_classes")) and set(caps["putative_tc_classes"]) <= set(p7.get("membrane_tc_classes") or ()),
@@ -1128,6 +1157,8 @@ class ProteinCall:
     #: shows an activity (their experimental evidence is of a phenotype, a pathway, a localisation, a knock-out ...). ``None``: the
     #: function transfers from at least one E1 reference, or the gene is not E1.
     function_withheld: str | None = None
+    #: T438 (P16): whether a residue check read the gene of an E1 call (None: the gene is not E1, or its class is no enzyme family).
+    integrity_checked: bool | None = None
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1222,6 +1253,47 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     return min(by_pfam.values(), key=severity.index), by_pfam, used
 
 
+@dataclass(frozen=True)
+class E1IntegrityGate:
+    """What the gene's catalytic integrity says about an E1 call (P16, card T438): why it blocks E1 (``blocked``), whether a residue check
+    read the gene (``checked``: ``None`` for a class that is no enzyme family) and the truncated domains it only warns about."""
+
+    blocked: str | None
+    checked: bool | None
+    warned: tuple[Row, ...] = ()
+
+
+def _e1_integrity_gate(integrity: str | None, by_pfam: Mapping[str, str], integrity_rows: Sequence[Row], res: Resources) -> E1IntegrityGate:
+    """P16 since T438 (board decision 56, Q2 D-A1 and D-A2): transfer reliability and catalytic integrity are two axes. E1 is blocked only by
+    a ``degraded`` domain (an essential residue is lost) and by a ``truncated_model`` domain whose truncation covers the catalytic position
+    (an essential site is not reached by the alignment or is lost); a truncated domain that still reaches every essential site warns. An
+    integrity that is ``not_assessed``, ``not_applicable`` or not recorded (``catalytic_integrity`` did not run) does not block it."""
+    p16 = res.policy("P16")
+    blocking = tuple(p16["e1_blocking_integrity"])
+    rule = p16["e1_truncated_blocks_when"]
+    sites_by_row = {
+        row.evidence_id: sorted({str(site) for key in rule["qualifiers"] for site in (row.qualifiers.get(key) or ())}) for row in integrity_rows
+    }
+    degraded = sorted({pfam for pfam, status in by_pfam.items() if status in blocking})
+    truncated = [row for row in integrity_rows if row.feature_id.split(":", 1)[1] == rule["status"]]
+    covering = [row for row in truncated if sites_by_row[row.evidence_id]]
+    warned = tuple(row for row in truncated if not sites_by_row[row.evidence_id])
+    reasons = []
+    if degraded:
+        reasons.append(f"integrity {', '.join(blocking)} ({_and(degraded)}: an essential residue is lost) (P16)")
+    if covering:
+        sites = _and(sorted({site for row in covering for site in sites_by_row[row.evidence_id]}))
+        reasons.append(
+            f"integrity {rule['status']} ({_and(sorted({row.feature_id.split(':', 1)[0] for row in covering}))}: the truncation covers the catalytic position, "
+            f"essential site(s) {sites} not reached or lost) (P16)"
+        )
+    if integrity == "not_applicable":
+        checked = None
+    else:
+        checked = any(status in ("competent", rule["status"], *blocking) for status in by_pfam.values())
+    return E1IntegrityGate("; ".join(reasons) or None, checked, warned)
+
+
 def _ecs(row: Row) -> list[str]:
     return [str(value) for value in row.qualifiers.get("ec") or () if value]
 
@@ -1269,17 +1341,32 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _reaction_class(row: Row, res: Resources) -> str | None:
-    """The reaction class of a confirmed E1 reference (P1): its EC numbers (Swiss-Prot), its tailoring reaction (MITE)."""
+def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """The reaction class of a confirmed E1 reference (P1) and the note on its EC depth: its EC numbers (Swiss-Prot), each cut to the fields
+    decision 56's table gives for the hit's taxon relation and identity (T438, the table and the function P17's REF family reads), its
+    tailoring reaction (MITE)."""
     rule = (res.policy("P1").get("reaction_class") or {}).get(str(row.qualifiers.get("database") or ""))
     if not rule:
-        return None
+        return None, None
     values = row.qualifiers.get(rule["qualifier"]) or []
     if rule.get("reaction_key"):
         kinds = sorted({str(k) for reaction in values if isinstance(reaction, Mapping) for k in reaction.get(rule["reaction_key"]) or ()})
-        return ", ".join(kinds) or None
+        return ", ".join(kinds) or None, None
     ecs = sorted(str(value) for value in values if value)
-    return f"{rule.get('prefix', '')}{', '.join(ecs)}" if ecs else None
+    if not ecs:
+        return None, None
+    assert res.ec_rule is not None
+    digits, basis = ec_con.reference_ec_depth(row, res.ec_rule, thresholds)
+    cut = sorted({ec_con.cut_ec(ec, digits) for ec in ecs})
+    shown = [ec for ec in cut if ec]
+    note = None
+    if cut != ecs:
+        name = _row_name(row)
+        note = (
+            f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by decision 56's {basis}: "
+            f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1, card T438)."
+        )
+    return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), note
 
 
 def _transfers(row: Row, res: Resources) -> bool:
@@ -1593,8 +1680,10 @@ def call_protein(
     if fused is not None:
         flags[fused.flag] = fused
 
-    # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, integrity allowing it.
+    # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, and no destroyed catalytic site (T438: an
+    # integrity nothing assessed does not block it).
     p1 = res.policy("P1")
+    e1_gate = _e1_integrity_gate(integrity, by_pfam, integrity_rows, res)
     is_p450 = any(match.klass.id == p1["p450_class"] for match in matches)
     e1_rows: list[Row] = []
     not_e1: dict[str, list[str]] = {}
@@ -1612,8 +1701,8 @@ def call_protein(
         if not consistent:
             reasons.append(why or "class-inconsistent")
             conflicts.append(_conflict("P1", [row, *(chosen.rows if chosen else [])], f"{why}: it counts as family evidence, not E1"))
-        if integrity not in tuple(res.policy("P16")["e1_integrity"]):
-            reasons.append(f"integrity {integrity or 'not recorded (catalytic_integrity did not run)'} (P16)")
+        if e1_gate.blocked:
+            reasons.append(e1_gate.blocked)
         if reasons:
             not_e1.setdefault("; ".join(reasons), []).append(_row_name(row))
         else:
@@ -1673,6 +1762,10 @@ def call_protein(
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
     votes: list[Vote] = []
+    # T522 (decision 61): a vote for the role transport (a reference's category, a class) needs both a TCDB call and a membrane segment;
+    # without either it is not cast, and the gene carries the flag (below). The class stays the gene's.
+    gate = _transport_gate(rows, res, values, tools_done, tool_runs_done, tm_count, tm_rows)
+    withheld_votes: list[Vote] = []
     p5 = res.policy("P5")
     captain_rows = [row for row in informing if row.feature_type == p5["feature_type"]]
     reference_votes: list[Vote] = []
@@ -1692,7 +1785,11 @@ def call_protein(
         if role == res.policy("P12")["role"] and not any(m.klass.id == res.policy("P12")["class"] for m in matches):
             notes.append(f"Reference {_row_name(row)} names regulation, which only a transcription-factor call gives (P12).")
             continue
-        reference_votes.append(Vote("reference", role, levels[row.evidence_id], [row], f"the characterized reference {_row_name(row)} ({what})"))
+        vote = Vote("reference", role, levels[row.evidence_id], [row], f"the characterized reference {_row_name(row)} ({what})")
+        if role == gate.role and gate.withholds:
+            withheld_votes.append(vote)
+            continue
+        reference_votes.append(vote)
     if reference_votes:
         votes.append(
             min(
@@ -1712,8 +1809,12 @@ def call_protein(
         votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
     class_vote = None
     if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
-        class_vote = Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}")
-        votes.append(class_vote)
+        cast = Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}")
+        if cast.role == gate.role and gate.withholds:
+            withheld_votes.append(cast)
+        else:
+            class_vote = cast
+            votes.append(class_vote)
     kind_order = {"reference": 0, "core_call": 1, "class": 2}
 
     role_source: str
@@ -1776,13 +1877,26 @@ def call_protein(
                 )
         elif level != "E5":
             role = "unknown_conserved"
-            role_source = (
-                "no role-giving class: "
-                + (f"the class {klass.label} gives no role" if klass is not None and klass.role is None else "family, orthology or support evidence only")
+            role_source = "no role-giving class: " + (
+                f"{_and(sorted({vote.what for vote in withheld_votes}))} would give {gate.role}, withheld ({gate.reason()}; P7, card T522)"
+                if withheld_votes
+                else f"the class {klass.label} gives no role"
+                if klass is not None and klass.role is None
+                else "family, orthology or support evidence only"
             )
         else:
             role = "unknown"
             role_source = "no informative evidence"
+
+    # T522: the role transport that a class or a reference would give is withheld: the flag names the missing half, the rows are unchanged.
+    if withheld_votes and not captain_rows:
+        what = _and(sorted({vote.what for vote in withheld_votes}))
+        flags[p7["transport_role"]["flag"]] = _flag(
+            p7["transport_role"]["flag"],
+            [row for vote in withheld_votes for row in vote.rows] + gate.tcdb_rows + gate.tm_rows,
+            f"{what} would give the role {gate.role}, which needs both a TCDB call and a transmembrane segment: {gate.reason()} (P7)",
+        )
+        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61, card T522).")
 
     if p7_note is not None and role != "transport":
         at, tc_named = p7_note
@@ -1846,8 +1960,31 @@ def call_protein(
     e1_reference = None
     if level == "E1" and e1_rows:
         e1_reference = max(function_rows or e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
-        reaction_class = _reaction_class(e1_reference, res) if function_rows else None
+        if function_rows:
+            reaction_class, cut_note = _reaction_class(e1_reference, res, values)
+            if cut_note:
+                notes.append(cut_note)
         evidence.add(e1_reference.evidence_id)
+        # T438 (decision 56): an E1 no residue rule read says so, and one whose truncated domain still reaches its essential sites warns.
+        p16 = res.policy("P16")
+        if e1_gate.checked is False:
+            flags[p16["e1_unchecked_flag"]] = _flag(
+                p16["e1_unchecked_flag"],
+                e1_rows,
+                (
+                    f"no catalytic-integrity residue check read the gene (integrity {integrity or 'not recorded'}: "
+                    + ("no residue rule covers its domains" if INTEGRITY_ANNOTATOR in tools_done else "catalytic_integrity did not run")
+                    + "), so E1 rests on the characterized reference alone (P16)"
+                ),
+            )
+        if e1_gate.warned:
+            flags[p16["e1_truncated_flag"]] = _flag(
+                p16["e1_truncated_flag"],
+                [*e1_rows, *e1_gate.warned],
+                "a catalytic domain is truncated ("
+                + _and(sorted({f"{row.feature_id.split(':', 1)[0]}, alignment {row.qualifiers.get('coverage') or 0:.0%} of the model's extent" for row in e1_gate.warned}))
+                + ") but the alignment reaches every essential site, so E1 stays (P16)",
+            )
     # P17 (card T474): the EC consensus, on the classes and integrity decided above.
     assert res.ec_rule is not None
     ec_decision = ec_con.decide(
@@ -1947,6 +2084,7 @@ def call_protein(
         rows=rows,
         e1_rows=e1_rows,
         function_withheld=function_withheld if level == "E1" else None,
+        integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
     )
 
 
@@ -2221,6 +2359,87 @@ def _tm_unchecked_cause(rows: Sequence[Row], res: Resources, tool_runs_done: fro
     if _tm_source(res, tool_runs_done) is None:
         return "no transmembrane source (DeepTMHMM2, Phobius) ran"
     return f"{_and(_tm_skipped_tools(rows, res, tool_runs_done))} gave the protein no full-length topology and no other transmembrane source answered"
+
+
+@dataclass(frozen=True)
+class TransportGate:
+    """Whether the role ``transport`` may be given to one protein (T522, decision 61, the user's rule "transporters must be covered
+    by TCDB AND contain transmembrane", and his answer "keep the role, flagged" for a TC subfamily whose topology is unknown).
+    ``tcdb_missing`` and ``tm_missing`` say, in words, which half fails (``None``: that half holds); ``tcdb_rows`` are the TC family
+    and subfamily rows of a membrane transport class and ``tm_rows`` the segments that satisfy the membrane half. ``topology_unknown``
+    is set when no TM source assessed the protein and the role is kept on a TC subfamily row (P7's ``tm_unchecked`` flag says so).
+    ``enforced`` is the switch."""
+
+    role: str
+    enforced: bool
+    tcdb_rows: list[Row] = field(default_factory=list)
+    tm_rows: list[Row] = field(default_factory=list)
+    tcdb_missing: str | None = None
+    tm_missing: str | None = None
+    topology_unknown: bool = False
+
+    @property
+    def withholds(self) -> bool:
+        return self.enforced and (self.tcdb_missing is not None or self.tm_missing is not None)
+
+    def reason(self) -> str:
+        return "; ".join(part for part in (self.tcdb_missing, self.tm_missing) if part)
+
+
+def _transport_gate(
+    rows: Sequence[Row],
+    res: Resources,
+    values: Mapping[str, Any],
+    tools_done: frozenset[str],
+    tool_runs_done: frozenset[tuple[str, str]],
+    tm_count: int | None,
+    tm_rows: Sequence[Row],
+) -> TransportGate:
+    """P7's transport requirement (T522, decision 61): a TCDB call (a TC family or subfamily row of a membrane transport class,
+    the annotator ``transport_role.tcdb_annotator``) and a transmembrane segment (``tm_count`` of at least 1 from the TM source that
+    assessed the protein, or, when none did, a segment of the partial DeepTMHMM2 prediction: a lower bound that proves a membrane
+    segment, T501). A TM source that assessed the protein and found none withholds the role (P7's mismatch). When no TM source assessed
+    the protein (none ran, or DeepTMHMM2 gave no full-length topology and nothing else answered) the user's answer of 2026-10-29,
+    "keep the role, flagged", applies to a TC *subfamily* row: the role is kept (``tm_unchecked``, T485, flags it); a TC family row
+    alone stays under T485's cap and T522 withholds the role from it. The rows are unchanged; the gate decides only whether a class or
+    a reference may give the role."""
+    p7 = res.policy("P7")
+    rule = p7["transport_role"]
+    if not values.get(rule["switch"]):
+        return TransportGate(role=rule["role"], enforced=False)
+    membrane = set(p7.get("membrane_tc_classes") or ())
+    levels = set(rule["tcdb_levels"])
+    tcdb = [
+        row
+        for row in rows
+        if row.feature_type == p7["feature_type"]
+        and row.annotator == rule["tcdb_annotator"]
+        and row.qualifiers.get("tc_level") in levels
+        and str(row.qualifiers.get("tc_class")) in membrane
+    ]
+    tcdb_missing = None
+    if not tcdb:
+        tcdb_missing = (
+            "no TCDB call covers the protein (no TC family or subfamily of a membrane transport class)"
+            if rule["tcdb_annotator"] in tools_done
+            else f"{rule['tcdb_annotator']} did not run, so no TCDB call covers the protein"
+        )
+    segments: list[Row] = []
+    tm_missing = None
+    if tm_count is not None and tm_count >= 1:
+        segments = list(tm_rows)
+    elif tm_count == 0:
+        tm_missing = "the protein has no transmembrane segment"
+    elif partial := _tm_partial_rows(rows, res, tool_runs_done):
+        segments = partial
+    elif any(row.qualifiers.get("tc_level") == "subfamily" for row in tcdb):
+        return TransportGate(rule["role"], True, tcdb, segments, tcdb_missing, None, topology_unknown=True)
+    else:
+        tm_missing = (
+            f"{_tm_unchecked_cause(rows, res, tool_runs_done)}, so its transmembrane segments are not assessed, "
+            "and only a TC subfamily keeps the role while they are"
+        )
+    return TransportGate(rule["role"], True, tcdb, segments, tcdb_missing, tm_missing)
 
 
 def _p7_unchecked_rows(rows: Sequence[Row], res: Resources, values: Mapping[str, Any], tool_runs_done: frozenset[tuple[str, str]]) -> list[Row]:
@@ -2820,6 +3039,7 @@ def reconcile(
             subclass=call.subclass if call.klass else None,
             reaction_class=call.reaction_class,
             function_withheld=call.function_withheld,
+            integrity_checked=call.integrity_checked,
             ec=call.ec,
             ec_votes=call.ec_votes,
             ec_rule_version=res.ec_rule.rule_version if res.ec_rule is not None else None,

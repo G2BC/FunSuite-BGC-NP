@@ -451,9 +451,12 @@ reading departs from the decided wording; card T335 asks the user to confirm it 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
 (P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
 `tm_unchecked` (P7, T485), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12, T484),
-`possible_fused_gene_model` (§6.1 rule 3, T484) and `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
-full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed); the four of T484 are review
-flags that change no role, level or class. A
+`possible_fused_gene_model` (§6.1 rule 3, T484), `tm_topology_not_assessed` (P7, T501: DeepTMHMM2 gave the protein no
+full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
+`transport_role_withheld` (P7, T522: a class or a reference would give the transport role and the TCDB call or the transmembrane segment
+it needs is missing; the class stays, the reason names the missing half), `e1_without_integrity_check`
+and `e1_truncated_integrity` (P16, T438: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites); the
+four of T484 and the two of T438 are review flags that change no role, level or class. A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -464,7 +467,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 
 | Level | Definition |
 |---|---|
-| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to a protein with experimental evidence of its function (since T468, board decision 61, §17 item 14: **the level** is any experimental evidence, a Swiss-Prot claim of any category read per claim, T445, an activity, membership of a pathway, a phenotype, a localisation or another statement, a MIBiG gene function with any evidence method; a function that rests on similarity never gives E1) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`, which **transfers only from a shown activity** (the function, P1): a gene whose E1 references show none keeps the level and says why (`function_withheld`). |
+| `E1` | **Characterized reference, no catalytic site lost.** A `ref_hit` (T270) to a protein with experimental evidence of its function (since T468, board decision 61, §17 item 14: **the level** is any experimental evidence, a Swiss-Prot claim read per claim, T445, of an activity, a hedged activity, membership of a pathway or a phenotype (T526: a localisation or another statement alone gives no level), a MIBiG gene function with any evidence method; a function that rests on similarity never gives E1) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and with **no catalytic domain of the gene degraded** (since T438, board decision 56, §23 item 18: an integrity that is `not_assessed`, `not_applicable` or not recorded does not block E1, and the gene carries the flag `e1_without_integrity_check` when no residue rule read it; a `truncated_model` domain blocks it only when the truncation covers an essential site). The only path to a `reaction_class`, which **transfers only from a shown activity** (the function, P1): a gene whose E1 references show none keeps the level and says why (`function_withheld`). |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a MEROPS family from a best hit that is a non-peptidase homologue (identifier `X.9nn`: a protein of a peptidase family that lacks catalytic residues; the row itself is hinted E4, card T477, §20.9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
@@ -541,18 +544,21 @@ ingested at all since T370).
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
   confirmed or not); a weaker hit gives a family, never its reference's role in its own cluster. A vote that differs from
   the gene's class role is a P1 conflict. The `reaction_class` is the confirmed reference's EC numbers (Swiss-Prot,
-  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
+  `EC 2.6.1.-`), **each cut to the EC fields decision 56's table gives for the hit's identity** (T438, row C09: `ec_depth_by_relation`, the table and function P17's REF family reads; the relation is the hit's `taxon_relation` since T437, and a hit whose relation is `not_assessed` takes the R4 row: three fields from 0.60, two from 0.40), or its MITE tailoring reaction; a MIBiG reference states none. *T445 (decision 56, policies 1.6.0) made a
   Swiss-Prot entry `experimental` only through an experimentally evidenced claim of an activity, and a hit whose entry has
   experimental evidence of cluster membership, a phenotype or a localisation counted E3 (`e1_withheld`).* **Since T468 (board
   decision 61, the user's answer of 2026-10-29, policies 1.23.0) E1 is split into the level and the function that transfers
   (§17 item 14).** *The level:* a hit at the E1 identity and coverages to a reference with **any** experimental evidence of its
-  function is an E1 candidate again, as before T445: a Swiss-Prot entry with an experimentally evidenced claim of any category
-  (`activity`, `activity_hedged`, `pathway_membership`, `phenotype`, `localisation`, `other`) or an EC number with experimental
+  function is an E1 candidate again, as before T445: a Swiss-Prot entry with an experimentally evidenced claim of a category of
+  `ref_hit_e1_claim_categories` (`activity`, `activity_hedged`, `pathway_membership`, `phenotype`; **T526, the user's answer of
+  2026-10-29: a `localisation` or an `other` statement alone gives no level**) or an EC number with experimental
   evidence of its own, a MIBiG gene function recorded with any evidence method (`Activity assay`, `Heterologous expression`,
   `Knock-out`, `Other in vivo study`), a MITE reaction with an evidence code other than inference; a function that rests on
   similarity (`ECO:0000250`, `ECO:0000305`) never gives E1. *The function:* **a reaction class, an EC number (P17's REF family) and a
   reference product name (P18, rung N3) transfer only from a shown activity**: a Swiss-Prot entry with an experimentally
-  evidenced `activity` claim (all its EC numbers), else only the EC numbers whose own evidence is experimental; a MIBiG gene
+  evidenced `activity` claim (a `CATALYTIC ACTIVITY` line with `ECO:0000269` is one; all its EC numbers transfer; **T526: an EC
+  tagged `ECO:0000269` on the description line alone, on an entry that claims no activity, transfers nothing**, switch
+  `ref_hit_ec_own_evidence_transfers`); a MIBiG gene
   function with an activity assay or a heterologous expression (a knock-out or another in vivo study shows that the gene is
   needed for a product, not what it does); a MITE reaction as before. The class check above still reads **every** EC number
   the reference states: it vetoes and transfers nothing. A gene whose E1 references show no activity keeps the level E1, has no
@@ -683,6 +689,29 @@ ingested at all since T370).
   source answered", not that no source ran), unless a segment of its partial prediction exists: that is a membrane segment, so
   the family is consistent and not capped (the segments are a lower bound, never the count). The classical-secretion class (§14.10) reads the same source. A protein the check does
   not name, and every protein of a run whose proteins all have a full-length topology, is unchanged.
+  *The transport role needs a TCDB call and a membrane segment (T522, board decision 61, the user's rule of 2026-10-29: "Transporters must
+  be covered by TCDB AND contain transmembrane").* A gene gets the role `transport`, from a transport class of the class map (the Pfam and
+  InterPro families MFS_1, ABC, permease, P-type ATPase as well as the TCDB classes) or from a characterized reference's category, only when
+  (a) a `transporter_tc` row, family or subfamily, of a membrane transport class (`membrane_tc_classes`: 1 to 5 and 9, so a class 8 accessory
+  factor is no call) covers it and (b) a TM source that assessed the protein found at least one transmembrane segment (`tm_count` of 1 or
+  more; a segment of a partial DeepTMHMM2 prediction counts too, T501). When either half is missing the vote for `transport` is not cast: the
+  protein keeps its class and its level (the evidence of what it looks like is not hidden), the role is what the other evidence gives
+  (`unknown_conserved` where nothing else does) and the gene carries the flag **`transport_role_withheld`** (P7; a flag, not a conflict,
+  because no evidence contradicts another: the rule asks for a second kind of evidence), whose reason names the half: "no TCDB call covers
+  the protein (no TC family or subfamily of a membrane transport class)" (or "tcdb did not run, so ..."), "the protein has no transmembrane
+  segment", or "no transmembrane source (DeepTMHMM2, Phobius) ran, so its transmembrane segments are not assessed" (DeepTMHMM2 gave the
+  protein no full-length topology and nothing else answered). The summary says "The role transport that the class ... would give is withheld:
+  ... (P7, decision 61, card T522)." *The user's answer for an unknown topology (2026-10-29, "Keep the role, flagged"):* when no TM source
+  assessed the protein (none ran, or T501's case) a **TC subfamily** row keeps the role, flagged `tm_unchecked` (T485), exactly as before; a
+  family-only TCDB row with an unknown topology stays under T485's cap and gives no role, even where an MFS_1 domain would, and a protein a TM
+  source assessed and found no segment in gives none (the P7 mismatch, unchanged). TCDB class 8 and class 9 behave as before (class 9's family
+  rows are still capped at E4). The switch `reconcile_transport_requires_tcdb_and_tm` (`TOOL_DEFAULTS["bgc_annotate"]`, **true**) turns the rule off
+  (a class or a reference gives the role alone, as before); it is independent of `reconcile_p7_require_tm_source`, so a run that turns T485's
+  switch off still withholds the role from a family-only call. The rows are unchanged (policies 1.24.0, vocabulary 1.15.0; the class map
+  is not changed). *Measured* (Af293, 1,066 genes, the cached tree, DeepTMHMM2 ran on every protein): `transport` 97 to 89 genes; the eight
+  genes that lose it keep their class and level and carry the flag, all with 5 to 13 helices and no TCDB row: `AFUA_3G02610`,
+  `AFUA_3G15300`, `AFUA_4G00260`, `AFUA_4G01480`, `AFUA_5G10140`, `AFUA_7G00220`, `AFUA_8G00140` (MFS_1) and the cation diffusion facilitator
+  `AFUA_6G00440` (its best TCDB hit, `2.A.4`, misses T485's coverage floors); no other gene, level, class, conflict or flag changes.
   (2) **TCDB class 9** (Incompletely Characterized Transport Systems) is its own class, `tcdb_putative_transport_system` (label
   "putative transport system", default role `transport`): its family rows count at most E4 whatever the TM source says, so the class gives no role,
   and a gene reaches the transport role only through a TC subfamily row (E3) of class 9 or another class's evidence. Class 8 and the
@@ -820,7 +849,7 @@ ingested at all since T370).
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
   bacterial regulator's; §11), so no row of them reaches reconciliation.
-- **P16 Levels exactly as §5**; `E1` additionally needs integrity `competent` or `not_applicable`. *Decided (decision 42,
+- **P16 Levels exactly as §5**; `E1` additionally needs **no destroyed catalytic site** (T438, board decision 56, Q2 D-A1 and D-A2: transfer reliability and catalytic integrity are two axes). `degraded` blocks it; `truncated_model` blocks it only when the `integrity_status` row lists an essential site the alignment does not reach or that is lost (`uncovered_essential_sites`, `lost_essential_sites`) and otherwise warns (the flag `e1_truncated_integrity`); `not_assessed`, `not_applicable` and an integrity not recorded (`catalytic_integrity` did not run) do not block it, and an E1 gene no residue check read carries the flag `e1_without_integrity_check` and `GeneAnnotation.integrity_checked` `false`. `E2` still needs `competent`. *Decided (decision 42,
   the user's choice of 2026-10-21, card T340, option B):* a MEROPS family (`peptidase_family`, T273) from a best hit that
   covers less than `TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]` (0.5) of its MEROPS unit
   (`t_coverage`) counts at most E4, so it gives no role and is never an E2 source; the row keeps the E3 hint the annotator
@@ -881,7 +910,7 @@ ingested at all since T370).
   | Family | Members | What it proposes |
   |---|---|---|
   | `ORTH` orthology | eggNOG-mapper `ec_number`; KofamScan `kegg_ko` (`ec_from_definition`) | their ECs, less an eggNOG EC that rests only on a withheld KEGG ortholog (below) |
-  | `REF` characterised reference | the best Swiss-Prot Fungi `ref_hit` with both coverages >= `ec_ref_min_coverage` (0.80) | its ECs **that transfer** (T468: the hit's `ec_transferable`, all the ECs of a reference with a shown activity, else those with experimental evidence of their own; `ec_ref_require_shown_activity`), each cut to the fields `ec_depth_by_relation` gives |
+  | `REF` characterised reference | the best Swiss-Prot Fungi `ref_hit` with both coverages >= `ec_ref_min_coverage` (0.80) | its ECs (T526: all of them; with `ec_ref_require_shown_activity` true only the hit's `ec_transferable`, T468), each cut to the fields `ec_depth_by_relation` gives |
   | `ML` learned | HIT-EC `ec_prediction` with probability >= `ec_ml_min_probability` (0.4) | complete ECs and the partial ECs the annotator writes |
   | `FAM` specialised family | CUPP `cupp_group` (`ec_best`, `ec_full`); dbCAN-sub `cazy_subfamily` (`ec`) | their ECs (CAZymes only) |
 
@@ -931,7 +960,7 @@ ingested at all since T370).
 
   | Rung (`funsuite:<id>`) | The name | Reads |
   |---|---|---|
-  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (until T437 builds the taxon relation no hit reaches it: the R4 row gives three) | the vote of P17 |
+  | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (since T437 a hit to the genome's own record, R0, at identity 0.98 or more; a hit whose relation is not assessed takes the R4 row, which gives three) | the vote of P17 |
   | `N2_core_architecture_name` | a scaffold class and the antiSMASH domains the harvest called (`antismash_nrps_pks_domain` feature ids) give a reviewed name: highly reducing PKS, non-reducing PKS, PKS-NRPS hybrid, NRPS, NRPS-like protein, terpene cyclase, UbiA family prenyltransferase, DMAT-family prenyltransferase, isocyanide synthase, type III PKS (`core_architecture_names.yaml`, first matching rule). No new detection | the classes reached at `class_level` (E3) and the domain rows |
   | `N3_reference_name` | the cleaned name of a **confirmed E1** Swiss-Prot Fungi reference **that shows an activity** (T468: `experimental_activity`; the level E1 on a phenotype or a pathway claim names nothing) whose identity reaches `product_ref_min_identity_by_relation` for its taxon relation (R0 and R1 0.80, R2 and R3 0.70; `not_assessed` 0.80; R4 and R5 no row: no name) and both coverages `product_ref_min_coverage` (0.80). The gene symbols of the entry (`GN` names, the entry-name mnemonic), its locus tags and ORF names, its organism, its location suffix and its hedge words are removed (§29). **A name specific to one pathway** (a biosynthesis protein, a cluster protein, a compound's name) transfers only from the gene's own record: identity at least `product_own_record_min_identity` (0.98) and both coverages `product_own_record_min_coverage` (0.95). MIBiG and FunBGCs names are never transferred | `ref_hit` rows of `swissprot_fungi`, `ProteinCall.e1_rows` |
   | `N4_family_name` | the family that gave the gene's class at E3 or stronger names it: a TCDB family (`family_name_templates.yaml` `tcdb`, only families of TC classes 1-3; class 8 and 9 give none), a transcription factor's DNA-binding domain (`tf`), a CAZy family (`cazy`: one catalytic family names the gene, two do not) or a MEROPS family (`merops`: `<family> family peptidase`, an inhibitor `<family> family peptidase inhibitor`; unit coverage at `reconcile_merops_min_unit_coverage`, never a non-peptidase homologue); else the class's `product_name` (`annotation_class_map.yaml`; P450: `cytochrome P450`, no CYP family is named, comparison row B19). A gene with an accepted **partial** EC takes its class name here | the class match rows |
@@ -2830,30 +2859,32 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       KnownClusterBlast are reached from the MIBiG 5 side (T503 then made the KnownClusterBlast side read the core extent too, item 9: the four pass there as well).
 
 14. **The level and the function that transfer (T468, board decision 61, the user's answer of 2026-10-29: "swiss-prot high similarity,
-    restricted to fungi taxonomy, should give E1", and "Split: level vs function"; policies 1.23.0, `ROWS_VERSION` 4, vocabulary 1.14.0).**
+    restricted to fungi taxonomy, should give E1", and "Split: level vs function"; policies 1.23.0, `ROWS_VERSION` 4, vocabulary 1.14.0; the four levers T468 left were decided by T526, policies 1.25.0, vocabulary 1.16.0: see the last bullet).**
     T445 (item 10) made E1 depend on an experimentally evidenced *activity*; card T468 found the same reading wanting for MIBiG
     (632 of its 908 experimental references rest on a knock-out or another in vivo study) and the user decided that a hit at the E1
     thresholds to any reference with experimental evidence of its function gives E1 again, while what the protein is *said to do*
     transfers only from a shown activity.
     - **The level** (`experimental` of the row): a Swiss-Prot Fungi entry read per claim (item 10) with an experimentally evidenced claim
-      of any category in `ref_hit_e1_claim_categories` (all six: `activity`, `activity_hedged`, `pathway_membership`, `phenotype`,
-      `localisation`, `other`, from the `FUNCTION` sentences and the `CATALYTIC ACTIVITY`, `PATHWAY`, `DISRUPTION PHENOTYPE` and
-      `SUBCELLULAR LOCATION` comments) or an EC number with experimental evidence of its own (`ec_experimental`, T490); a MIBiG gene
+      of a category in `ref_hit_e1_claim_categories` (as T468 built it all six: `activity`, `activity_hedged`, `pathway_membership`,
+      `phenotype`, `localisation`, `other`, from the `FUNCTION` sentences and the `CATALYTIC ACTIVITY`, `PATHWAY`, `DISRUPTION PHENOTYPE`
+      and `SUBCELLULAR LOCATION` comments; **since T526 the first four**) or an EC number with experimental evidence of its own (`ec_experimental`, T490); a MIBiG gene
       function recorded with any evidence method; a MITE reaction with an evidence code other than inference; never FunBGCs. A
       reference whose function rests on similarity (`ECO:0000250`, `ECO:0000305`) never gives E1. On the pinned release 15,656 of the
       38,451 Swiss-Prot entries have it (T270: 12,724; T445: 4,363; the three differ because T270 read the entry's whole text and the
       sections above are claims T445 reads on their own).
     - **The function** (`experimental_activity` and `ec_transferable` of the row): a reaction class (P1), an EC number (P17's REF
       family) and a reference product name (P18, rung N3) transfer only from a shown activity. Swiss-Prot: an experimentally
-      evidenced claim of a category in `ref_hit_activity_claim_categories` (`activity`), whose EC numbers all transfer; else only the
-      EC numbers with experimental evidence of their own (T490). MIBiG: a gene function whose methods include one of
+      evidenced claim of a category in `ref_hit_activity_claim_categories` (`activity`; a `CATALYTIC ACTIVITY` line with `ECO:0000269`
+      is one), whose EC numbers all transfer; T468 let an EC number with experimental evidence of its own (T490) transfer from an
+      entry that claims no activity, **T526 does not** (`ref_hit_ec_own_evidence_transfers` false). MIBiG: a gene function whose methods include one of
       `ref_hit_activity_methods` (`Activity assay`, `Heterologous expression`); the reference records the union of the methods of
       a gene's functions, so a gene with an assay on one function and a knock-out on another counts as showing an activity. MITE:
       as before (every experimental reaction code shows a reaction). An E1 hit whose reference shows no activity carries
       `function_withheld`, the reason ("its Swiss-Prot entry has experimental evidence of a phenotype, not of an activity"; "its MIBiG
       gene function is recorded with Knock-out, not with Activity assay or Heterologous expression"), reconciliation gives the gene
-      the level E1, no `reaction_class`, `GeneAnnotation.function_withheld` and a sentence in its summary, P17's REF family proposes
-      none of that reference's ECs (`ec_ref_require_shown_activity`; the summary names them) and P18 names nothing from it.
+      the level E1, no `reaction_class`, `GeneAnnotation.function_withheld` and a sentence in its summary, and P18 names nothing from
+      it; P17's REF family proposed none of that reference's ECs under T468 (`ec_ref_require_shown_activity` true; **false since T526**: it
+      proposes every EC of the best hit again).
     - **Where the rules are and what a user re-runs.** The categories, the methods and the switch are
       `TOOL_DEFAULTS["bgc_annotate"]` (the principal investigator's to narrow), applied when the rows are read from the reference
       metadata the databases already hold (`experimental_claims`, `ec_experimental`, `experimental_basis`): **no database is rebuilt
@@ -2882,6 +2913,23 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       accepted EC because the REF family no longer proposes the EC of a reference that shows no activity (with
       `ec_ref_require_shown_activity` false the ECs are exactly the base's); none gains one. P1 conflicts 3 to 6 (three
       class-inconsistent E1 candidates, all counted as E3).
+    - **The four levers, decided (T526, the user, 2026-10-29; policies 1.25.0, vocabulary 1.16.0; no rebuild, no new search: the cached
+      chunks were re-read from their kept DIAMOND tables).** (1) *Drop `localisation` and `other` from the level*
+      (`ref_hit_e1_claim_categories` is `activity`, `activity_hedged`, `pathway_membership`, `phenotype`): 30 reference rows of 27 genes
+      leave E1 (26 on a localisation alone, 1 on a localisation and `other`, 3 on `other` alone), four genes leave the level E1
+      (`AFUA_1G13210`, `AFUA_4G11240`, `AFUA_6G03580` to E3, `AFUA_5G14610` to E2: its S10 family and competent site) and the three genes
+      the card named for `other` (`AFUA_2G17960`, `AFUA_3G01400`, `AFUA_5G04080`) were E3 before and stay E3 (their E1 row goes). (2) *Any experimental
+      entry*: `ec_ref_require_shown_activity` is **false** (against the recommendation): the REF family proposes every EC of the best
+      Swiss-Prot Fungi hit, as T474 built it, and the 19 ECs T468 withheld are accepted again (the genes are listed in the card; the
+      ECs, and the `ec` of all 1,066 genes, equal the pre-T468 ones). Of the 19, nine rest on a best hit that has experimental evidence of some kind (none of an activity)
+      and ten on a best hit with none at all (a function transferred by similarity): the rule that the REF family needs experimental
+      evidence of any kind is not built (card T533). (3) *Only `CATALYTIC ACTIVITY`*: `ref_hit_ec_own_evidence_transfers` is false, an EC
+      tagged `ECO:0000269` on the description line alone transfers no reaction class: `AFUA_3G03440` (`EC 7.-.-.-`) and `AFUA_5G00120`
+      (`EC 1.-.-.-`) have none again: 25 genes with a `reaction_class`, the same genes and classes as before T468 (1,066 of 1,066
+      equal); their reason says "an EC number of its name". The level an EC tag gives is unchanged (one Af293 E1 reference row,
+      `P9WET1`, rests on it, and its gene is E3 for another reason). (4) *MIBiG's union of methods*: left as it is, nothing built.
+      Gene levels, T468 to T526: E1 77 to 73, E2 9 to 10, E3 943 to 946 (before T468: E1 31, E2 15, E3 983); no role, class, flag,
+      conflict or predicted product changes; 45 genes carry `function_withheld` (47 under T468).
 
 15. **The taxon relation of every reference hit, and E-levels with and without the same-species donors (T437, board decisions 56 and 57, development
     plan 2026-10-27 §7 "Q4", audit C03).** On Af293 most E1 genes cite a reference of the genome's own species (51 of the 72 E1 genes of the audit's run cite an
@@ -4038,7 +4086,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,
    transcription factors) and `not_assessed` otherwise; `null` when `catalytic_integrity` did not run.
 4. **The level** (§5, P16): the strongest level an informing row reaches, once P1 confirms an E1 candidate (class-consistent,
-   P1's P450 identity on a P450, integrity `competent` or `not_applicable`) and P16 an E2 source (`cyp_clade` with PF00067,
+   P1's P450 identity on a P450, no `degraded` domain and no `truncated_model` domain that misses an essential site, T438) and P16 an E2 source (`cyp_clade` with PF00067,
    a MEROPS S08 or S09 family with PF00082 or PF00326, a TC subfamily of `3.A.1` with PF00005, each `competent`, the gene
    too). The candidates P1 does not confirm are named in the summary with the reason.
 5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene; P4 changes no
@@ -4080,6 +4128,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    a P7 conflict and gives no transport role, §6.2 P7; `false` checks subfamily rows only), `reconcile_p7_require_tm_source`
    (**true**, the annotation pack's card T485, board decision 58: when no transmembrane source ran, a TC family of a membrane class
    counts at most E4 and the gene is flagged `tm_unchecked`; `false` is P7 checking nothing then, as T279 built it),
+   `reconcile_transport_requires_tcdb_and_tm` (**true**, card T522, board decision 61: the role `transport` needs a TCDB call and a transmembrane
+   segment, else the class stays, the role is withheld and the gene is flagged `transport_role_withheld`, §6.2 P7; `false` lets a class or a
+   reference give the role alone, as before),
    `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338
    `dbcan`),
    `reconcile_ignored_interproscan_members` (`[]`; T332's option C would leave out PIRSF and PIRSR; no rule reads an
@@ -4519,6 +4570,52 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     (`tests/test_annotation_reconcile.py::TestP9Dirigent`): a `degraded` PF00135 protein beside PF00394 is flagged, a `competent`,
     `truncated_model` or unlabelled one and one with a P450 or a multicopper oxidase of another BGC is not, and the state before the card
     (PF00135 in no list) does not flag.
+
+18. **Transfer reliability is separated from catalytic integrity: E1 needs no destroyed site, and the reaction class is cut by identity (T438, board
+    decision 56, Q2 D-A1 and D-A2, comparison rows C06 and C09; policies 1.26.0, vocabulary 1.17.0).** Until this card E1 needed a *positive*
+    integrity verdict (`competent` or `not_applicable`), so a characterized reference at 100 % identity gave nothing for a gene no residue rule
+    covers (gliP, the gliotoxin NRPS, with Swiss-Prot Q4WMJ7; gliT; 177 genes of Af293, whose domains no §16 rule covers) and a four-digit,
+    compound-specific EC transferred at identity 0.50 (below the 60 % Tian & Skolnick, J. Mol. Biol. 2003, give for the fourth digit; Addou et al.,
+    J. Mol. Biol. 2009). The user's decision of 2026-10-28 (decision 56): `not_assessed` no longer blocks E1 for any relation; only `degraded`
+    blocks it, and `truncated_model` warns unless the truncation covers the catalytic position.
+    - **The gate** (P16 in `annotation_policies.yaml`: `e1_blocking_integrity`, `e1_truncated_blocks_when`, `e1_unchecked_flag`,
+      `e1_truncated_flag`; `reconcile._e1_integrity_gate`). A characterized reference is E1 (P1's other conditions unchanged) unless a catalytic
+      domain of the gene is `degraded` (an essential residue of a T277 rule is lost), or is `truncated_model` **and** its `integrity_status` row lists
+      an essential site in `uncovered_essential_sites` (the alignment does not reach it) or `lost_essential_sites` (a substituted or deleted one):
+      the truncation then covers the catalytic position. A `truncated_model` domain whose essential sites are all reached (the alignment is only
+      shorter than `integrity_min_model_coverage` of the model's extent) keeps the E1 and the gene carries `e1_truncated_integrity`. An integrity that
+      is `not_assessed` (no rule covers the gene's domains), `not_applicable` (a class that is no enzyme family) or not recorded
+      (`catalytic_integrity` did not run) does not block; an E1 gene **no residue check read** carries `e1_without_integrity_check` and
+      `GeneAnnotation.integrity_checked` is `false` (`true` when at least one domain was assessed; `null` for a gene that is not E1, one whose class
+      is no enzyme family, and a report written before the card). The flags change no role, class or other level; E2 still needs `competent`. The
+      blocked references are named in the summary as before (`not E1: integrity degraded (PF00891: an essential residue is lost) (P16)`).
+    - **The depth** (P1, `reconcile._reaction_class`, `ec_consensus.reference_ec_depth` / `cut_ec`). The reaction class of an E1 reference that
+      shows an activity (T468) is its transferable EC numbers, **each cut to the number of fields decision 56's table gives** for the hit's taxon
+      relation and identity: the table and the function P17's REF family reads (`TOOL_DEFAULTS["bgc_annotate"]["ec_depth_by_relation"]`, the family
+      rows empty until T441 and T282 calibrate them). When T438 was built the taxon relation (T437) was not, so every hit took the R4 row: three fields from
+      identity 0.60, two from 0.40, none below; since T437 only a hit whose relation is `not_assessed` does. `EC 2.1.1.293` is `EC 2.1.1.-`; an EC the reference states with fewer fields is left as written
+      (`EC 1.-.-.-` stays); the summary says each cut (`The reaction class of ... is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not
+      assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438).`). T437 gave the relation through `reference_relation()`, the one function that
+      changed, and an own-species record (R0, identity 0.98 or more) transfers four fields again (`reference_ec_depth` words the relation's row). A MITE reaction is not an EC and is not cut.
+    - **Not done, split off (card T534):** the antiSMASH active-site finder as integrity evidence for PKS-type domains (spec Q2.5; `antismash_harvest`
+      reads `antismash.modules.active_site_finder` from the JSON), and a class for an E1 Swiss-Prot activity reference the class map has none for
+      (first through its EC, then a PI-signed `reference_name_to_class.tsv`): 79 of the 181 genes that enter E1 have no protein class and keep
+      the role their other evidence gives (68 of the 181 are `unknown_conserved`).
+    - **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes; base main `6d5bba36` against this branch, both on a copy of
+      the same tree with every other annotator read from its cache, no tool run). Gene levels, base to branch: **E1 77 to 258**, E2 9, E3 943 to
+      762, E5 37 (181 genes enter E1 from E3; none leaves). Of the 200 genes whose summary says a characterized reference was "not E1", 177 were
+      blocked by `not_assessed`, 4 by a `truncated_model` domain that still reaches its essential sites, 6 by `degraded` (they stay), 3 by a
+      `truncated_model` domain that misses an essential site (they stay), 8 by P450's identity (they stay) and 3 by a class-inconsistent EC
+      (they stay): the 177 and the 4 are the 181. Flags: `e1_without_integrity_check` 177, `e1_truncated_integrity` 4. **No role, class, subclass,
+      integrity, EC (`ec`, `ec_votes`) or other flag changes**; 3 genes' P1 conflict notes now say "the reference decides at E1" where they said E3. Reaction class: 27 to 138
+      genes (111 of the new E1 genes have one; 68 carry `function_withheld` instead of, or beside, one); 10 genes that were E1 have their
+      reaction class cut (`AFUA_8G00510` `EC 1.14.14.184` to `EC 1.14.14.-`, `AFUA_8G00200` `EC 2.1.1.293` to `EC 2.1.1.-`, `AFUA_8G00190`
+      `EC 1.14.14.118` to `EC 1.14.14.-`, `AFUA_6G00300` `EC 2.3.1.50` to `EC 2.3.-.-` at identity under 0.60), 17 keep it; no E1 gene carries a
+      four-field class. gliP `AFUA_6G09660` E3 to E1 (`nonribosomal_peptide_synthetase`, `EC 6.3.2.-`, `e1_without_integrity_check`), gliT
+      `AFUA_6G09740` E3 to E1 (`EC 1.8.1.-`; its role stays `unknown_conserved`, no class), gliJ `AFUA_6G09650` E3 to E1. Predicted product
+      names (P18, rung N3 reads the confirmed E1 Swiss-Prot hit): 35 genes change, all of them among the 181 (22 `N4_family_name`, 9 none, 5
+      `N6_interpro_name` and 2 `N5_ko_definition` give way to `N3_reference_name`, e.g. `AFUA_2G17580` "scytalone dehydratase",
+      `AFUA_2G17960` "chanoclavine-I aldehyde reductase").
 
 ## 24. The CUPP annotator (`cupp`, T339)
 

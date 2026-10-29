@@ -192,6 +192,9 @@ class TestTheVocabularyIsTheSpec:
             "dbd_motif_noncanonical": "P12",
             "possible_fused_gene_model": "§6.1",
             "tm_topology_not_assessed": "P7",  # T501
+            "transport_role_withheld": "P7",  # T522
+            "e1_without_integrity_check": "P16",  # T438
+            "e1_truncated_integrity": "P16",
         }
 
     @pytest.mark.parametrize(
@@ -503,6 +506,12 @@ class TestTheGeneSummary:
             level="E1", reaction_class="C-methylation", integrity="competent",
             tools_run=["antismash_harvest", "catalytic_integrity", "reference_homology"],
         ))
+        # T438: E1 needs no destroyed site, not a positive verdict; a gene no residue check read says so with its flag
+        ran = ["antismash_harvest", "catalytic_integrity", "reference_homology"]
+        unread = {"flag": "e1_without_integrity_check", "reason": "no residue rule covers its domains"}
+        GeneAnnotation.model_validate(gene_summary(level="E1", integrity="not_assessed", integrity_checked=False, flags=[unread], tools_run=ran))
+        GeneAnnotation.model_validate(gene_summary(level="E1", integrity="truncated_model", integrity_checked=True, tools_run=ran))
+        GeneAnnotation.model_validate(gene_summary(level="E1", integrity="not_applicable", tools_run=ran))
 
     @pytest.mark.parametrize(
         "overrides, message",
@@ -511,8 +520,11 @@ class TestTheGeneSummary:
             ({"role": "unknown"}, "E5 exactly when its role is unknown"),
             ({"evidence_ids": []}, "no evidence row is at E5"),
             ({"reaction_class": "C-methylation"}, "only from an E1 reference"),
-            ({"level": "E1", "integrity": "degraded", "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "E1 needs integrity"),
+            ({"level": "E1", "integrity": "degraded", "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "E1 needs no degraded"),
             ({"level": "E2", "integrity": "not_applicable", "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "E2 needs integrity competent"),
+            ({"integrity_checked": True}, "set only on an E1 gene"),
+            ({"level": "E1", "integrity": "not_assessed", "integrity_checked": False, "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "carries the flag e1_without_integrity_check"),
+            ({"level": "E1", "integrity": "competent", "integrity_checked": True, "tools_run": ["antismash_harvest", "catalytic_integrity"], "flags": [{"flag": "e1_without_integrity_check", "reason": "x"}]}, "carries the flag e1_without_integrity_check"),
             ({"integrity": "competent"}, "exactly when catalytic_integrity ran"),
             ({"tools_run": ["antismash_harvest", "catalytic_integrity"]}, "exactly when catalytic_integrity ran"),
             ({"tm_count": 2}, "from the localization annotator"),
@@ -892,7 +904,7 @@ class TestARetiredFeatureType:
         # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)
         # 1.9.0 er_retention_signal and tm_topology_check (T481)
         # 1.10.0 mibig_entry_similarity (T480; renumbered at merge from 1.11.0); 1.11.0 the flag tm_unchecked (T485; renumbered
-        # at merge from 1.12.0); 1.12.0 four review flags (T484); 1.13.0 the flag tm_topology_not_assessed (T501);
+        # at merge from 1.12.0); 1.12.0 four review flags (T484); 1.13.0 the flag tm_topology_not_assessed (T501); 1.15.0 the flag transport_role_withheld (T522);
         # a later card moves it on
         assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 13, 0)
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])

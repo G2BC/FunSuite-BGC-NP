@@ -388,7 +388,7 @@ const REAL = [
     const g = e1.gene;
     assert.deepStrictEqual(
       [g.role, g.roleWord, g.level, g.levelName, g.classId, g.classWord, g.reactionClass, g.ec],
-      ['other_enzymatic', 'Other enzymatic', 'E1', 'Characterized reference, integrity competent', 'plp_dependent_enzyme', "pyridoxal 5'-phosphate-dependent enzyme", 'EC 2.3.1.50', ['EC:2.3.1.50']],
+      ['other_enzymatic', 'Other enzymatic', 'E1', 'Characterized reference, no catalytic site lost', 'plp_dependent_enzyme', "pyridoxal 5'-phosphate-dependent enzyme", 'EC 2.3.1.50', ['EC:2.3.1.50']],
     );
     assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false } });
     assert.deepStrictEqual(g.localization, { state: 'value', value: 'Endoplasmic reticulum' });
@@ -572,6 +572,24 @@ const EDGES = [
     assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.strictEqual(m.TM_NOT_ASSESSED_CAPTION, 'TM segments: not assessed');
     assert.ok(m.TM_NOT_ASSESSED_UNRECORDED_WORDS.startsWith('Not assessed: '));
+  }],
+  ['an E1 gene no residue rule read carries its flag with the recorded reason, set by P16 (T438)', (m) => {
+    // BGC_002's first gene, DERIVED: the real tree of the card holds the flagged genes only in a run made after it
+    const bgc = bgcOf('BGC_002_NC_007199.1');
+    const gene = bgc.genes[0];
+    const unread = 'no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)';
+    const truncated = 'a catalytic domain is truncated (PF00067, alignment 55% of the model\'s extent) but the alignment reaches every essential site, so E1 stays (P16)';
+    gene.annotation.flags = [
+      { flag: 'e1_without_integrity_check', reason: unread, evidence_ids: [] },
+      { flag: 'e1_truncated_integrity', reason: truncated, evidence_ids: [] },
+    ];
+    const view = m.geneAnnotation(gene, bgc).gene;
+    assert.deepStrictEqual(view.flags.map((f) => [f.flag, f.setBy, f.reason]), [
+      ['e1_without_integrity_check', 'P16', unread],
+      ['e1_truncated_integrity', 'P16', truncated],
+    ]);
+    assert.ok(m.FLAG_NAMES.includes('e1_without_integrity_check') && m.FLAG_NAMES.includes('e1_truncated_integrity'));
+    assert.strictEqual(m.LEVEL_NAMES.E1, 'Characterized reference, no catalytic site lost');
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
@@ -1629,6 +1647,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the not-assessed flag\'s reason is replaced by the fixed words', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: TM_NOT_ASSESSED_WORDS'],
     ['the not-assessed flag\'s reason is reworded', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason}` : TM_NOT_ASSESSED_WORDS', 'words: notAssessedFlag?.reason ? `${TM_NOT_ASSESSED_LEAD} ${notAssessedFlag.reason.toLowerCase()}` : TM_NOT_ASSESSED_WORDS'],
     ['the not-assessed flag is not set by P7', "  tm_topology_not_assessed: 'P7',", "  tm_topology_not_assessed: 'P12',"],
+    ['the withheld-transport flag is not set by P7', "  transport_role_withheld: 'P7',", "  transport_role_withheld: 'P12',"],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
     // T505: the localization call, the partial-sequence flag and the secretion class
