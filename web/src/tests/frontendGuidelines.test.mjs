@@ -12840,7 +12840,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   const HELPER = 'utils/annotationRecord.ts';
   const FIELDS = [
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
-    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'tm_count',
+    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'level_independent', 'level_counts_independent', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
     // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',

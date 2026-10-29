@@ -21,8 +21,10 @@ reads no file and writes nothing; the policies (``resources/annotation_policies.
   definition that is known. A KO whose definition is not known neither ties nor excludes an EC.
 * ``REF`` (characterised reference): the best Swiss-Prot Fungi ``ref_hit`` with both coverages at least ``ec_ref_min_coverage``; its
   ECs, each cut to the number of fields decision 56's table (``ec_depth_by_relation``) gives for the hit's taxon relation and
-  identity. The taxon relation (T437) is not built: it is ``not_assessed`` and takes the row ``ec_depth_default_relation`` (R4, the most
-  conservative), so a self-hit at identity 1.0 gives three fields, not four. **Since T468 (board decision 61) only the ECs that
+  identity. The taxon relation is the hit's ``taxon_relation`` qualifier (T437: the pinned NCBI taxonomy, ``taxon_relation.py``); a hit whose
+  relation is ``not_assessed`` (the genome records no taxon, or the reference's does not resolve, or a row written before T437) takes the row
+  ``ec_depth_default_relation`` (R4, the most conservative), so a hit to a reference of an unassessed taxon at identity 1.0 gives three
+  fields, not four, and a hit to the genome's own record (R0) gives four. **Since T468 (board decision 61) only the ECs that
   transfer**: the hit's ``ec_transferable`` qualifier lists them (all the ECs of a reference with a shown activity, else those whose own
   evidence is experimental), so a reference that gives the level E1 on a phenotype or a pathway claim, or whose ECs rest on similarity,
   proposes none (``ec_ref_require_shown_activity``; false: every EC of the best hit proposes, as T474 built it).
@@ -53,6 +55,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from .. import ec_nomenclature as ecn
+from .. import taxon_relation as taxrel
 from ..consolidation.models import EC_CONSENSUS_METHOD, AnnotationConflict, EcVote, EcVoteSource
 from . import ko_evidence as ko_ev
 
@@ -410,9 +413,11 @@ def reference_digits(identity: float | None, relation: str, table: Mapping[str, 
 
 
 def reference_relation(row: RowLike) -> str:
-    """A reference hit's taxon relation (R0 to R5). T437 builds it; until then it is ``not_assessed`` and the policies' default
-    relation row decides (the most conservative)."""
-    return RELATION_NOT_ASSESSED
+    """A reference hit's taxon relation (R0 to R5, T437: the row's ``taxon_relation`` qualifier). A row with none (written before T437, or the
+    standalone search of a FASTA) or with a value no relation is called is ``not_assessed`` and the policies' default relation row decides
+    (the most conservative)."""
+    relation = row.qualifiers.get("taxon_relation")
+    return relation if relation in taxrel.RELATIONS else RELATION_NOT_ASSESSED
 
 
 def prefix_consistent(ec: str, prefix: str) -> bool:
@@ -689,7 +694,12 @@ def _reference_proposals(
             codes = best.qualifiers.get("ec_evidence")
             evidence_codes = codes.get(check.written) if isinstance(codes, Mapping) else None
             applied = relation if relation in table else default_relation
-            basis = f"{applied} row" + (" (taxon relation not assessed)" if relation == RELATION_NOT_ASSESSED else "")
+            if relation == RELATION_NOT_ASSESSED:
+                basis = f"{applied} row (taxon relation not assessed)"
+            elif relation in table:
+                basis = f"{applied} row ({taxrel.RELATION_NAMES[relation].replace('_', ' ')})"
+            else:
+                basis = f"{applied} row (relation {relation}, {taxrel.RELATION_NAMES[relation].replace('_', ' ')}, has no row of its own)"
             note = (
                 f"{name} at identity {best.identity:.2f}: {digits} EC field(s) by decision 56's {basis}"
                 + (f"; {check.normalised} cut to {ec}" if ec != check.normalised else "")

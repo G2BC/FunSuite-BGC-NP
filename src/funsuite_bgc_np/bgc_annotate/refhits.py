@@ -28,6 +28,15 @@ counts needs no database rebuild and no new search):
   as before). An E1 candidate whose reference shows no activity carries ``function_withheld``, the reason, and the gene's summary
   says it.
 
+**The taxon relation (T437, board decisions 56 and 57, audit C03).** Every row also says how the reference's organism is related to the
+genome being annotated: ``taxon_relation`` R0 (the genome's own record) to R5 (another order) or ``not_assessed``, ``taxon_relation_basis``,
+``non_independent`` (R0, R1 and R2: hits to the same strain or species count by default but are flagged), the reference's ``ref_taxid`` and
+how it was resolved (``ref_taxid_source``), from the pinned NCBI taxonomy and the reviewed ``taxon_synonyms.tsv``
+(:mod:`funsuite_bgc_np.taxon_relation`; ``funsuite-heuristic:taxon-relation``). The genome's own taxon is the consolidated report's (``tax_id``,
+else ``organism``); a genome that records neither gives every row ``not_assessed`` and the summary says so. The relation is made when the rows
+are read (it is in :func:`reading_parameters`), so no database is rebuilt and no search repeated; reconciliation leaves the non-independent
+rows out for the second reading that gives ``GeneAnnotation.level_independent``.
+
 Level hints (spec §5, thresholds in ``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282): ``E1`` for a hit to an
 experimental reference at identity >= 0.50 with query and target coverage >= 0.80 (an **E1 candidate**: it becomes a
 gene's E1 only after reconciliation, T279, which checks class consistency and P1's P450 identity, and integrity, T277);
@@ -57,6 +66,9 @@ from ..defaults import TOOL_DEFAULTS
 from .. import ec_nomenclature as ecn
 from .. import refhits_claims as claims_mod
 from .. import refhits_db as refdb
+from .. import taxon_relation as taxrel
+from ..taxonomy import TOOL as TAXONOMY_TOOL
+from ..taxonomy import Taxonomy
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -74,7 +86,7 @@ TOOL = "DIAMOND"
 REF_HIT = "ref_hit"
 #: The version of the row rules below (level hints, qualifiers): in the cache key, so a change annotates every protein
 #: again.
-ROWS_VERSION = "4"  # 4 (T468): the level and the function that transfers (``experimental``, ``experimental_activity``, ``ec_transferable``, ``function_withheld``; no ``e1_withheld``); 3 (T490): the per-EC qualifiers; 2 (T445): the claim-level ``experimental``
+ROWS_VERSION = "5"  # 5 (T437): the taxon relation of the hit to the genome (``taxon_relation`` and its siblings, ``non_independent``); 4 (T468): the level and the function that transfers (``experimental``, ``experimental_activity``, ``ec_transferable``, ``function_withheld``; no ``e1_withheld``); 3 (T490): the per-EC qualifiers; 2 (T445): the claim-level ``experimental``
 LEVEL_NOTE = (
     "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) "
     "confirm it (spec §5)"
@@ -240,11 +252,14 @@ def hit_rows(
     version: str,
     thresholds: Mapping[str, float],
     rules: EvidenceRules | None = None,
+    relations: taxrel.RelationContext | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """``ref_hit`` rows by query (sequence key or FASTA id): every DIAMOND hit, database by database in
     :data:`~funsuite_bgc_np.refhits_db.SOURCES` order, best first (bit score, then E-value, then reference id), each
     with its rank in its database and the reference's metadata. ``experimental`` of a row is the E1 level flag and
-    ``experimental_activity`` the function flag (:func:`reference_evidence`, T468)."""
+    ``experimental_activity`` the function flag (:func:`reference_evidence`, T468). ``relations`` (T437) gives every row the taxon relation of
+    its reference to the genome (:meth:`~funsuite_bgc_np.taxon_relation.RelationContext.qualifiers`); ``None`` (the standalone command on a
+    FASTA, which has no genome) writes none of those qualifiers: "not recorded", read as ``not_assessed``."""
     method = upstream_method("diamond", version)
     evidence_class = _evidence_class()
     rule = level_rule(thresholds)
@@ -283,6 +298,8 @@ def hit_rows(
                     "level_rule": rule,
                     "level_note": LEVEL_NOTE,
                 }
+                if relations is not None:
+                    qualifiers.update(relations.qualifiers(meta, identity, q_coverage, t_coverage))
                 if level == "E1" and evidence.function_withheld:
                     qualifiers["function_withheld"] = evidence.function_withheld
                 out.setdefault(query, []).append(
@@ -318,6 +335,7 @@ def search_rows(
     threads: int,
     limit: Any,
     version: str,
+    relations: taxrel.RelationContext | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], int, list[list[str]]]:
     """Search ``proteins`` (``(query id, sequence)``) and build their rows: ``(rows by query, hits, commands)``. The
     query FASTA is written outside ``workdir``, which keeps only DIAMOND's tables."""
@@ -332,22 +350,24 @@ def search_rows(
             raise ValueError(f"DIAMOND named the query {stray[0]!r} in {key}, which this search did not ask about")
     databases = search.databases()
     references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits.get(db.key) or []}) for db in databases}
-    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults())
+    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations)
     return rows, sum(len(found) for found in hits.values()), commands
 
 
-def reading_parameters() -> dict[str, Any]:
+def reading_parameters(relations: taxrel.RelationContext | None = None) -> dict[str, Any]:
     """What this annotator's rows depend on besides DIAMOND's own tables (the runner's reading key, T333, applied to this
     annotator by T468): the level-hint thresholds, the rules that say what counts as experimental evidence and as a shown
     activity, this module's rows version and the vocabulary that gives each row its evidence class. A change of any of them makes the
     runner read every cached chunk's kept tables again (:meth:`ReferenceHomology.reread`) instead of running DIAMOND again; none of
     them decides how DIAMOND runs, which is the cache key's (``describe``'s ``parameters``: its options, the databases, their
-    builder)."""
+    builder). **Since T437** it also holds the taxon relation's inputs (``relations``: the genome's taxon, the pinned taxonomy, the synonym table
+    and the relation rules), so a different genome taxon, a new taxonomy pin or an edited synonym table re-reads the chunks and runs no search."""
     return {
         "thresholds": ref_hit_thresholds(),
         "evidence_rules": EvidenceRules.from_defaults().record(),
         "rows_version": ROWS_VERSION,
         "vocabulary_version": vocabulary().version,
+        "taxon_relation": relations.record() if relations is not None else None,
     }
 
 
@@ -357,7 +377,9 @@ class ReferenceHomology(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = (refdb.TOOL, ecn.TOOL)  # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits; the ENZYME release that checks the references' ECs
+    # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits; the ENZYME release that checks the references' ECs;
+    # the pinned NCBI taxonomy index that gives each reference hit its taxon relation (T437)
+    required_tools = (refdb.TOOL, ecn.TOOL, TAXONOMY_TOOL)
     ec_fields = {"ref_hit": ("qualifiers.ec",)}  # T489: the reference's EC numbers as its source records them, checked against ENZYME by the runner
     chunk_size = 500
     cpus_per_chunk = None
@@ -377,15 +399,32 @@ class ReferenceHomology(Annotator):
         self._searched = 0
         self._hits = 0
         self._entry_summary: dict[str, Any] | None = None
+        self._relations: taxrel.RelationContext | None = None
+        self._taxonomy: Taxonomy | None = None
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         search = self.search_class(benchmark=self.benchmark)
         version = search.version(context.limit)
         databases = search.databases()
         manifest = search.manifest
+        # T437: the genome's taxon and the pinned taxonomy, once per run (a missing index is the pre-flight's failure; nothing downloads here)
+        taxonomy = Taxonomy.open_installed()
+        relations = taxrel.RelationContext.build(taxonomy, context.sample_taxon)
         with self._lock:
+            if self._taxonomy is not None:
+                self._taxonomy.close()
+            self._taxonomy, self._relations = taxonomy, relations
             self._search, self._version = search, version
             self._seconds, self._searched, self._hits = 0.0, 0, 0
+        genome = relations.sample
+        context.log(
+            f"{ANNOTATOR}: taxon relation of every hit to the genome: "
+            + (
+                f"{genome.name} (taxid {genome.taxid}, {genome.rank}; {genome.source})"
+                if genome.resolved
+                else f"not assessed ({genome.reason})"
+            )
+        )
         records = tuple(
             AnnotationDatabase(
                 name=f"{db.key}{refdb.BENCHMARK_SUFFIX}" if self.benchmark else db.key,
@@ -416,7 +455,7 @@ class ReferenceHomology(Annotator):
                 **mibig_release_record(),
             },
             # What decides only how DIAMOND's kept tables are read into rows (T468): a change re-reads the cached chunks.
-            reading_parameters=reading_parameters(),
+            reading_parameters=reading_parameters(relations),
             command=tuple(
                 refdb.blastp_command(
                     "diamond",
@@ -431,13 +470,13 @@ class ReferenceHomology(Annotator):
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
-            search, version = self._search, self._version
+            search, version, relations = self._search, self._version, self._relations
         assert search is not None, "annotate() before describe()"
         if not proteins:
             return {}
         started = time.monotonic()
         rows, hits, _commands = search_rows(
-            search, [(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit, version
+            search, [(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit, version, relations
         )
         elapsed = time.monotonic() - started
         with self._lock:
@@ -451,7 +490,7 @@ class ReferenceHomology(Annotator):
         every database, read and left as they are), by the same reading as :meth:`annotate` (T468): the runner calls it when only
         :func:`reading_parameters` changed, so DIAMOND does not run. A table that is not there is an error, and the chunk stays as it was."""
         with self._lock:
-            search, version = self._search, self._version
+            search, version, relations = self._search, self._version, self._relations
         assert search is not None, "reread() before describe()"
         wanted = {p.seq_key for p in proteins}
         databases = search.databases()
@@ -462,7 +501,7 @@ class ReferenceHomology(Annotator):
                 raise FileNotFoundError(f"{table.name} is not in {raw_dir}")
             hits[database.key] = [hit for hit in refdb.parse_hits(table.read_text(encoding="utf-8")) if str(hit["qseqid"]) in wanted]
         references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits[db.key]}) for db in databases}
-        rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults())
+        rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations)
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
     def derive_bgc_rows(
@@ -491,6 +530,9 @@ class ReferenceHomology(Annotator):
         assert search is not None, "finish() before describe()"
         databases = search.databases()
         summary = summarize(rows, context.proteins, databases, self.benchmark)
+        relations = self._relations
+        if relations is not None:
+            summary["taxon_relation"] = {**relations.record(), **summary["taxon_relation"]}
         # T490: the taxonomic scope each database was built for (the manifest's record), as the run read it.
         summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
         summary.update(mibig_release_record())
@@ -510,6 +552,12 @@ class ReferenceHomology(Annotator):
             f"{summary['genes_with_experimental_hit']} with an experimental reference, {summary['genes_with_e1_candidate']} "
             f"with an E1 candidate ({summary['genes_with_e1_function_withheld']} of them with no shown activity: the level is E1 and no "
             f"reaction class, EC number or name transfers)"
+        )
+        tr = summary["taxon_relation"]
+        context.log(
+            f"{ANNOTATOR}: E1 candidates {tr['e1_candidate_genes']}; with a donor of another species {tr['e1_candidate_genes_with_independent_donor']}, "
+            f"only same-strain or same-species donors {tr['e1_candidate_genes_only_non_independent_donors']}, relation not assessed "
+            f"{tr['e1_candidate_genes_relation_not_assessed']} (decision 56: both are shown)"
         )
         entry = self._entry_summary
         if entry and entry.get("derived"):
@@ -543,6 +591,10 @@ def summarize(
     fungal: set[str] = set()
     levels: dict[str, int] = {}
     gene_rows = 0
+    by_relation: dict[str, int] = {}
+    non_independent: set[str] = set()
+    e1_independent: set[str] = set()
+    e1_unassessed: set[str] = set()
     for key, protein_rows in rows.items():
         tags = proteins[key].locus_tags if key in proteins else ()
         for row in protein_rows:
@@ -553,6 +605,15 @@ def summarize(
             gene_rows += len(tags)
             genes.update(tags)
             levels[row["level_hint"]] = levels.get(row["level_hint"], 0) + len(tags)
+            relation = qualifiers.get("taxon_relation") or "not_recorded"
+            by_relation[relation] = by_relation.get(relation, 0) + len(tags)
+            if qualifiers.get("non_independent") is True:
+                non_independent.update(tags)
+            if row["level_hint"] == "E1":
+                if relation in (taxrel.NOT_ASSESSED, "not_recorded"):
+                    e1_unassessed.update(tags)
+                elif qualifiers.get("non_independent") is not True:
+                    e1_independent.update(tags)
             if qualifiers.get("experimental"):
                 experimental.update(tags)
                 entry["experimental_genes"].update(tags)
@@ -589,6 +650,15 @@ def summarize(
         "level_hints": dict(sorted(levels.items())),
         "thresholds": ref_hit_thresholds(),
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
+        # T437 (decision 56: count them, show both): the E1 candidates with and without the same-strain and same-species donors.
+        "taxon_relation": {
+            "gene_rows_by_relation": {code: by_relation[code] for code in (*taxrel.RELATIONS, taxrel.NOT_ASSESSED, "not_recorded") if code in by_relation},
+            "genes_with_non_independent_hit": len(non_independent),
+            "e1_candidate_genes": len(e1),
+            "e1_candidate_genes_with_independent_donor": len(e1_independent),
+            "e1_candidate_genes_only_non_independent_donors": len(e1 - e1_independent - e1_unassessed),
+            "e1_candidate_genes_relation_not_assessed": len(e1_unassessed - e1_independent),
+        },
     }
 
 

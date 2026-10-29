@@ -244,6 +244,9 @@ export const GeneRoleTable: React.FC<{
                       <td className="py-2.5 pr-3 min-w-[7rem]">
                         <EvidenceLevelBadge level={view.gene.level} />
                         {view.gene.levelName && <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">{view.gene.levelName}</div>}
+                        {view.gene.levelIndependent?.lowered && (
+                          <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">{view.gene.levelIndependent.words}</div>
+                        )}
                       </td>
                       {columns.integrity.shown && (
                         <td className="py-2.5 pr-3 text-slate-800 dark:text-slate-200">

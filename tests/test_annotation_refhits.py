@@ -51,6 +51,7 @@ from funsuite_bgc_np.bgc_annotate.refhits import ANNOTATOR, ReferenceHomology, h
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.reporting import TimeLimit
+import taxon_testkit
 from refhits_mibig_testkit import ARCHIVE_SHA, CONTENT, Ncbi, build_taxonomy_index
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -74,8 +75,9 @@ def _key(tag: str) -> str:
     return sequence_key(_proteins()[tag])
 
 
-def _tree(root: Path) -> Path:
-    """A BGC Mining report and GenBank of :data:`BGCS` (synthetic coordinates; the annotator reads the proteins)."""
+def _tree(root: Path, taxon: dict[str, str] | None = None) -> Path:
+    """A BGC Mining report and GenBank of :data:`BGCS` (synthetic coordinates; the annotator reads the proteins). ``taxon`` is what the
+    report records of the genome's taxon (``tax_id``, ``organism``, ``strain``; T437): none by default."""
     sample = root / SAMPLE
     (sample / "consolidated").mkdir(parents=True, exist_ok=True)
     proteins = _proteins()
@@ -109,6 +111,7 @@ def _tree(root: Path) -> Path:
             for bgc_id, members in BGCS.items()
         ],
         "metadata": {"tool_runs": {}},
+        **(taxon or {}),
     }
     (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
     return sample
@@ -691,7 +694,7 @@ class TestTheAnnotator:
         first = manifest()
         gliz = lambda: next(r for r in _rows(sample, "AFUA_6G09630") if r["feature_id"] == "swissprot_fungi:Q4WMK0")  # noqa: E731
         assert gliz()["level_hint"] == "E1" and "reading_key" in first and "thresholds" not in first["parameters"] and "rows_version" not in first["parameters"]
-        assert set(first["reading_parameters"]) == {"thresholds", "evidence_rules", "rows_version", "vocabulary_version"}
+        assert set(first["reading_parameters"]) == {"thresholds", "evidence_rules", "rows_version", "vocabulary_version", "taxon_relation"}
         table = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
         # the PI narrows the level: a phenotype no longer makes a reference an E1 reference
         section = dict(TOOL_DEFAULTS["bgc_annotate"])
@@ -710,6 +713,61 @@ class TestTheAnnotator:
         monkeypatch.setitem(TOOL_DEFAULTS, "bgc_annotate", section)
         _run(sample)
         assert FixtureSearch.calls == [9] and (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
+
+    # Af293 and its species, as the NCBI taxonomy has them (taxids 330879 and 746128): the fixture's Swiss-Prot entry of GliZ is Af293's own
+    AF293 = ((746128, 17, "species", "Aspergillus fumigatus"), (330879, 746128, "strain", "Aspergillus fumigatus Af293"))
+
+    def test_every_hit_says_how_its_organism_is_related_to_the_genome_t437(self, tmp_path, fixture_search, monkeypatch):
+        """T437 (decision 56, audit C03): the relation of each reference's organism to the genome, from the pinned taxonomy. GliZ's own Swiss-Prot
+        entry is Af293's (R0 at identity 1.0), a reference whose taxid the taxonomy does not know is ``not_assessed`` (never guessed), and the
+        summary counts both."""
+        taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", self.AF293)
+        sample = _tree(tmp_path / "t", {"tax_id": "taxon:330879", "organism": "Aspergillus fumigatus Af293", "strain": "Af293"})
+        report = _run(sample)
+        (top,) = [r for r in _rows(sample, "AFUA_6G09630") if r["feature_id"] == "swissprot_fungi:Q4WMK0"]
+        q = top["qualifiers"]
+        assert (q["taxon_relation"], q["taxon_relation_name"], q["taxon_relation_basis"], q["non_independent"]) == ("R0", "own_record", "same_taxid_own_record", True)
+        assert (q["ref_taxid"], q["ref_taxid_source"], q["ref_taxon_name"], q["ref_species"]) == (330879, "reference_record", "Aspergillus fumigatus Af293", "Aspergillus fumigatus")
+        assert q["taxon_relation_method"] == "funsuite-heuristic:taxon-relation" and q["taxonomy_snapshot"] == "2000-01-01"
+        assert top["method"] == "upstream:diamond@2.2.8"  # the relation is a FunSuite rule beside DIAMOND's own numbers, never instead of them
+        unknown = [r["qualifiers"] for r in _table(sample) if r["qualifiers"]["ref_taxid_source"] == "unresolved"]
+        assert unknown and all(u["taxon_relation"] == "not_assessed" and u["non_independent"] is False and u["ref_taxid"] is None for u in unknown)
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]["taxon_relation"]
+        assert summary["genome_taxon"]["taxid"] == 330879 and summary["genome_taxon"]["source"] == "sample_tax_id"
+        assert summary["gene_rows_by_relation"]["R0"] >= 1 and summary["gene_rows_by_relation"]["not_assessed"] >= 1
+        assert summary["e1_candidate_genes"] == summary["e1_candidate_genes_with_independent_donor"] + summary["e1_candidate_genes_only_non_independent_donors"] + summary["e1_candidate_genes_relation_not_assessed"]
+        assert summary["synonym_table"]["curation_status"] == "proposed" and summary["rules"]["non_independent_relations"] == ["R0", "R1", "R2"]
+
+    def test_a_genome_that_records_no_taxon_gives_every_row_not_assessed_and_the_summary_says_why(self, tmp_path, fixture_search, monkeypatch):
+        taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", self.AF293)
+        sample = _tree(tmp_path / "t")
+        report = _run(sample)
+        assert {r["qualifiers"]["taxon_relation"] for r in _table(sample)} == {"not_assessed"}
+        assert {r["qualifiers"]["taxon_relation_basis"] for r in _table(sample)} == {"genome_taxon_not_recorded"}
+        assert all(r["qualifiers"]["non_independent"] is False for r in _table(sample))
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]["taxon_relation"]
+        assert summary["genome_taxon"]["taxid"] is None and "neither an NCBI taxid nor an organism" in summary["genome_taxon"]["reason"]
+        assert set(summary["gene_rows_by_relation"]) == {"not_assessed"} and summary["e1_candidate_genes_relation_not_assessed"] == summary["e1_candidate_genes"]
+
+    def test_another_genome_taxon_re_reads_the_kept_tables_and_runs_no_search_t437(self, tmp_path, fixture_search, monkeypatch):
+        """The genome's taxon is part of the READING key (``taxon_relation`` of ``reading_parameters``): the same proteins of a genome at the species
+        rank read again from DIAMOND's kept tables, with the species relation instead of the strain's own record."""
+        taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", self.AF293)
+        sample = _tree(tmp_path / "t", {"tax_id": "taxon:330879"})
+        _run(sample)
+        key = lambda: json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text())  # noqa: E731
+        first = key()
+        relation = lambda: next(r for r in _rows(sample, "AFUA_6G09630") if r["feature_id"] == "swissprot_fungi:Q4WMK0")["qualifiers"]["taxon_relation"]  # noqa: E731
+        assert relation() == "R0"
+        report_path = sample / step_reports.BGC_MINING_REPORT
+        data = json.loads(report_path.read_text())
+        data["tax_id"] = "taxon:746128"  # the species: the strain of a record is not known
+        report_path.write_text(json.dumps(data), encoding="utf-8")
+        _run(sample)
+        again = key()
+        assert FixtureSearch.calls == [9], "DIAMOND ran again"
+        assert again["cache_key"] == first["cache_key"] and again["reading_key"] != first["reading_key"]
+        assert relation() == "R2"
 
     def test_a_chunk_whose_tables_are_gone_runs_again_and_a_missing_table_fails_the_re_read(self, tmp_path, fixture_search, monkeypatch):
         sample = _tree(tmp_path)

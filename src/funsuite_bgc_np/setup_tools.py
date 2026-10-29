@@ -381,7 +381,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
     # environment and no helper: the standard library reads it. The refhits setup step requires it (T491: it scopes MIBiG to Fungi
-    # while it builds); no step reads it at run time yet (required_tools_for_step does not list it, T437 and T444 will).
+    # while it builds); BGC Annotate's reference_homology reads it at run time since T437 (the taxon relation of each reference hit), so
+    # required_tools_for_step lists it for that annotator; T444 will read it for the MIBiG search.
     SetupStep("taxdump"),
     # The EC nomenclature of BGC Annotate's EC checks (T489, lane EC of the annotation pack of 2026-10-28): ExPASy ENZYME's
     # enzyme.dat and enzclass.txt (9.6 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/enzyme
@@ -497,8 +498,9 @@ def required_tools_for_step(
     annotator is a ``ValueError`` saying why. ``reference_homology`` lists ``refhits`` alone (T491): its
     pre-flight (``check_refhits_health``) verifies DIAMOND (its version must be the one that built the databases, T487), the four databases at their recorded sizes, the committed
     MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
-    fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``), not a
-    tool of the step: no run reads the taxonomy index before T437 and T444 do.
+    fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``) and, since T437, a tool of the
+    step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
+    it (``refhits``, ``enzyme``, ``taxdump``).
     """
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
@@ -1371,7 +1373,7 @@ def check_tool_health(
     elif name == "taxdump":
         # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
         # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
-        # in required_tools_for_step before T437; the refhits setup step requires it (T491).
+        # in required_tools_for_step for reference_homology since T437; the refhits setup step requires it too (T491).
         from .taxdump_db import check_taxdump_health
 
         return check_taxdump_health()

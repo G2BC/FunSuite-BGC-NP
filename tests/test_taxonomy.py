@@ -788,16 +788,19 @@ class TestTheWiring:
         assert setup_tools.bootstrap_tool("taxdump") is True
         assert seen == ["health", "bootstrap"]
 
-    def test_no_step_requires_it_before_t437(self):
-        """Nothing reads the taxonomy yet: setup installs it, a run does not verify it (T437 changes this with its reader)."""
+    def test_only_bgc_annotate_requires_it_since_t437_reads_it(self):
+        """Setup installs it; the one reader is BGC Annotate's reference_homology (T437: the taxon relation of each reference hit), so that is the one
+        step whose pre-flight verifies it (T444 will add the MIBiG search's)."""
         for step in STEPS:
             if step.id == "bgc_mining":  # a step with no pre-flight list of its own: consolidation's
                 continue
-            assert "taxdump" not in setup_tools.required_tools_for_step(step.id), step.id
+            assert ("taxdump" in setup_tools.required_tools_for_step(step.id)) == (step.id == "bgc_annotate"), step.id
         assert "taxdump" not in setup_tools.required_tools_for_consolidation()
 
-    def test_the_asset_root_is_third_party_taxdump(self):
+    def test_the_asset_root_is_third_party_taxdump(self, monkeypatch):
         from funsuite_bgc_np.tool_assets import default_asset_root
+
+        monkeypatch.delenv("FUNSUITE_TAXDUMP_DIR")  # the synthetic index of conftest's autouse fixture (T437)
 
         assert tx.taxdump_root() == default_asset_root("taxdump") and tx.taxdump_root().name == "taxdump"
 

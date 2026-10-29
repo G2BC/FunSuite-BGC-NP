@@ -223,6 +223,8 @@ export interface GeneAnnotation {
   /** The P17 rule that decided `ec` and `ec_votes` (`"2"` since T468, `"1"` before); null or absent before T474. */
   ec_rule_version?: string | null;
   level: EvidenceLevel;
+  /** T437 (decision 56): the level the gene would have without its hits to references of the same strain or species (`ref_hit` rows flagged `non_independent`); equal to `level` when it rests on none. Null or absent: not assessed (the genome's taxon is not recorded, a hit's relation is not assessed, or the report was written before T437). */
+  level_independent?: EvidenceLevel | null;
   integrity: IntegrityStatus | null;
   localization: string | null;
   /**
@@ -278,6 +280,9 @@ export interface MibigAnalogueHit {
   ref_genes_total: number | null;
   ref_genes_matched: number | null;
   label_eligible: boolean | 'borderline';
+  /** T437: the relation of the entry's organism to the genome (`R0` to `R5`) and whether the entry is of the same strain or species (`non_independent`). Null or absent: not assessed (no genome taxon, a KnownClusterBlast hit, or a summary from before the card). */
+  taxon_relation?: string | null;
+  non_independent?: boolean | null;
   evidence_id: string;
 }
 
@@ -315,6 +320,8 @@ export interface BgcAnnotationSummary {
   locus_tags: string[];
   role_counts: Record<AnnotationRole, number>;
   level_counts: Record<EvidenceLevel, number>;
+  /** T437: `level_counts` of the genes' `level_independent`; null or absent when any gene of the BGC has none (not assessed, or a report from before the card). */
+  level_counts_independent?: Record<EvidenceLevel, number> | null;
   tailoring_profile: Record<string, number>;
   tf_families: string[];
   tc_families: string[];

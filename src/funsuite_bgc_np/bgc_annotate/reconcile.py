@@ -17,6 +17,12 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
   T493, written once by ``resources/kegg/build_ko_specificity.py``; ``curation_status: proposed``). With the policies'
   ``ko_evidence`` rule and KofamScan's rows it decides which eggNOG-mapper KEGG orthologs are used (:mod:`.ko_evidence`).
 
+**Donor independence (T437, board decision 56, audit C03).** A ``ref_hit`` to a protein of the same strain or the same species as the genome
+(relations R0-R2 of :mod:`funsuite_bgc_np.taxon_relation`; the row's ``non_independent`` qualifier) counts as before, flagged; reconciliation
+then reads the gene's rows a second time without those hits and records the level that gives (``GeneAnnotation.level_independent``,
+``BgcAnnotationSummary.level_counts_independent``, ``metadata.reconciliation.donor_independence``), so both numbers are shown. It reads no taxonomy:
+the relation is on the rows.
+
 The EC numbers of a gene (``GeneAnnotation.ec``) are decided by P17, the EC consensus of :mod:`.ec_consensus` (card T474): an EC is
 reported when at least two independent method families (orthology, characterised reference, learned predictor, specialised family
 classifier) support it, and every other EC stays a vote (``ec_votes``). It reads the rows, the classes and the integrity labels
@@ -82,6 +88,7 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import Nomenclature
+from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
@@ -94,6 +101,8 @@ from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
+#: The annotator whose ``ref_hit`` rows carry the taxon relation and the ``non_independent`` flag (T437).
+REFERENCE_ANNOTATOR = "reference_homology"
 #: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
 POLICIES_FILE = "annotation_policies.yaml"
 GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
@@ -2582,6 +2591,36 @@ def _summary_text(
     return " ".join(words)
 
 
+def _non_independent_donor(row: Row) -> bool:
+    """A reference hit to a protein of the same strain or the same species as the genome (T437: the row's ``non_independent`` qualifier)."""
+    return row.feature_type == "ref_hit" and row.qualifiers.get("non_independent") is True
+
+
+def donor_independent_call(
+    rows: Sequence[Row],
+    call: ProteinCall,
+    res: Resources,
+    values: Mapping[str, Any],
+    tools_done: frozenset[str],
+    tool_runs_done: frozenset[tuple[str, str]],
+    nomenclature: Nomenclature | None = None,
+) -> ProteinCall | None:
+    """What reconciliation decides from the protein's rows without the hits to same-strain and same-species donors (T437), for
+    ``GeneAnnotation.level_independent``. ``call`` itself when the gene rests on no such hit; ``None`` (not assessed) when the reference
+    search did not run, or when a hit that can inform a level (its hint is not E4) has a relation that was not assessed (the genome
+    records no taxon, the reference's taxon does not resolve, or the row was written before T437): such a hit may be a same-species
+    donor, so the gene is not called independent."""
+    if REFERENCE_ANNOTATOR not in tools_done:
+        return None
+    refs = [row for row in rows if row.feature_type == "ref_hit"]
+    if any(row.level_hint != "E4" and row.qualifiers.get("taxon_relation") not in taxrel.RELATIONS for row in refs):
+        return None
+    donors = {row.evidence_id for row in refs if _non_independent_donor(row)}
+    if not donors:
+        return call
+    return call_protein([row for row in rows if row.evidence_id not in donors], res, values, tools_done, tool_runs_done, nomenclature)
+
+
 def reconcile(
     genes: Sequence[GeneInput],
     bgcs: Sequence[BgcContext],
@@ -2613,9 +2652,11 @@ def reconcile(
     tools_run = sorted(tools_done)
 
     calls: dict[str, ProteinCall] = {}
+    independent_calls: dict[str, ProteinCall | None] = {}
     for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
         rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
         calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature)
+        independent_calls[key] = donor_independent_call(rows, calls[key], res, values, tools_done, tool_runs_done, nomenclature)  # T437
 
     by_tag = {gene.locus_tag: gene for gene in genes}
     bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
@@ -2625,6 +2666,12 @@ def reconcile(
         if gene is None or gene.seq_key is None or not tools_done:
             return None
         return calls[gene.seq_key]
+
+    def independent_level_of(tag: str) -> str | None:
+        """The gene's level without the same-strain and same-species donors (T437), or ``None``: not assessed."""
+        gene = by_tag.get(tag)
+        found = independent_calls.get(gene.seq_key) if gene is not None and gene.seq_key is not None and tools_done else None
+        return found.level if found is not None else None
 
     # P4, P9, P13: the BGC-level policies, on the roles decided above.
     p4 = res.policy("P4")
@@ -2637,6 +2684,7 @@ def reconcile(
     gene_summaries: list[GeneAnnotation] = []
     role_of: dict[str, str] = {}
     level_of: dict[str, str] = {}
+    level_independent_of: dict[str, str | None] = {}
     integrity_of: dict[str, str | None] = {}
     class_of: dict[str, str | None] = {}
     decisions: dict[str, naming.ProductDecision] = {}
@@ -2671,6 +2719,7 @@ def reconcile(
             )
             gene_summaries.append(summary)
             role_of[gene.locus_tag], level_of[gene.locus_tag] = "unknown", "E5"
+            level_independent_of[gene.locus_tag] = None
             integrity_of[gene.locus_tag], class_of[gene.locus_tag] = None, None
             continue
         flags = dict(call.flags)
@@ -2775,6 +2824,7 @@ def reconcile(
             ec_votes=call.ec_votes,
             ec_rule_version=res.ec_rule.rule_version if res.ec_rule is not None else None,
             level=call.level,
+            level_independent=independent_level_of(gene.locus_tag),
             integrity=call.integrity,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
             tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
@@ -2795,6 +2845,7 @@ def reconcile(
         )
         gene_summaries.append(summary)
         role_of[gene.locus_tag], level_of[gene.locus_tag] = role, call.level
+        level_independent_of[gene.locus_tag] = independent_level_of(gene.locus_tag)
         integrity_of[gene.locus_tag] = call.integrity
         class_of[gene.locus_tag] = call.klass.id if call.klass else None
 
@@ -2805,6 +2856,7 @@ def reconcile(
         tags = list(dict.fromkeys(bgc.locus_tags))
         roles = [role_of[tag] for tag in tags]
         levels = [level_of[tag] for tag in tags]
+        independent_levels = [level_independent_of[tag] for tag in tags]
         tailoring: dict[str, int] = {}
         for tag in tags:
             if role_of[tag] == "tailoring" and class_of[tag]:
@@ -2839,6 +2891,11 @@ def reconcile(
                 locus_tags=tags,
                 role_counts={role: roles.count(role) for role in vocab.roles},
                 level_counts={level: levels.count(level) for level in vocab.levels},
+                level_counts_independent=(
+                    {level: independent_levels.count(level) for level in vocab.levels}
+                    if tags and None not in independent_levels
+                    else None
+                ),
                 tailoring_profile=dict(sorted(tailoring.items())),
                 tf_families=sorted(tf_families),
                 tc_families=sorted(tc_families),
@@ -3136,7 +3193,10 @@ def _ec_summary(
         "block_on_degraded": bool(values[rule.block_on_degraded_key]),
         "ml_min_probability": float(values["ec_ml_min_probability"]),
         "ref_min_coverage": float(values[rule.ref_min_coverage_key]),
-        "taxon_relation": f"{ec_con.RELATION_NOT_ASSESSED} (T437 is not built): the {values[rule.default_relation_key]} row of the depth table applies",
+        "taxon_relation": (
+            f"{ec_con.RELATION_NOT_ASSESSED} (the genome's taxon is not recorded, the reference's does not resolve, or the row predates T437) takes the "
+            f"{values[rule.default_relation_key]} row of the depth table; every other hit takes the row of its taxon relation (T437)"
+        ),
         "depth_by_relation": {relation: [list(row) for row in rows] for relation, rows in values[rule.depth_table_key].items()},
         "families": families,
         "genes_with_votes": genes_with_votes,
@@ -3212,6 +3272,44 @@ def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions:
     }
 
 
+def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset[str]) -> dict[str, Any]:
+    """``metadata.reconciliation.donor_independence`` (T437, decision 56: count them, show both): the genes' levels with every reference hit
+    counted and without the hits to same-strain and same-species donors. Only genes whose relations were all assessed (``level_independent`` set)
+    are compared; the others are counted apart, and the block says plainly when none could be."""
+    levels = vocabulary().levels
+    assessed = [gene for gene in genes if gene.level_independent is not None]
+    out: dict[str, Any] = {
+        "rule": (
+            "A reference hit to a protein of the same strain or the same species as the genome is flagged non_independent (R0, R1, R2 of the taxon relation): "
+            "it counts, as decision 56 says, and the gene's rows are read a second time without those hits to give level_independent."
+        ),
+        "assessed": bool(assessed),
+        "genes_assessed": len(assessed),
+        "genes_not_assessed": len(genes) - len(assessed),
+    }
+    if REFERENCE_ANNOTATOR not in tools_done:
+        out["reason"] = f"the {REFERENCE_ANNOTATOR} annotator did not run in this step run: no reference hit, no donor."
+    elif not assessed:
+        out["reason"] = (
+            "no gene could be assessed: the genome records no NCBI taxid or organism, or the references' taxa do not resolve, or the rows were "
+            "written before the taxon relation (T437). Re-run reference_homology on a genome with a recorded taxon."
+        )
+    else:
+        out["reason"] = None
+    lowered = sorted(gene.locus_tag for gene in assessed if levels.index(gene.level_independent) > levels.index(gene.level))  # type: ignore[arg-type]
+    out["by_level"] = {level: sum(1 for gene in assessed if gene.level == level) for level in levels}
+    out["by_level_independent"] = {level: sum(1 for gene in assessed if gene.level_independent == level) for level in levels}
+    out["genes_with_lower_level_without_donors"] = len(lowered)
+    out["lower_level_locus_tags"] = lowered
+    out["e1"] = {
+        "all_genes": sum(1 for gene in genes if gene.level == "E1"),
+        "assessed_genes": sum(1 for gene in assessed if gene.level == "E1"),
+        "not_assessed_genes": sum(1 for gene in genes if gene.level == "E1" and gene.level_independent is None),
+        "without_same_strain_or_species_donors": sum(1 for gene in assessed if gene.level_independent == "E1"),
+    }
+    return out
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
@@ -3266,6 +3364,7 @@ def _run_summary(
         "conflicts": dict(sorted(conflicts.items(), key=lambda item: int(item[0][1:]))),
         "with_reaction_class": sum(1 for gene in genes if gene.reaction_class),
         "with_function_withheld": sum(1 for gene in genes if gene.function_withheld),
+        "donor_independence": _independence_summary(genes, tools_done),
         "p4": {
             "kos": len(res.kos),
             "maps": len(ko_maps),
@@ -3317,6 +3416,13 @@ def reconciliation_line(report: Any) -> str:
         line += "; flags " + ", ".join(f"{flag} {count}" for flag, count in flags.items())
     if conflicts:
         line += "; conflicts " + ", ".join(f"{policy} {count}" for policy, count in conflicts.items())
+    donors = summary.get("donor_independence") or {}
+    if donors.get("assessed"):
+        e1 = donors["e1"]
+        line += (
+            f"; E1 {e1['assessed_genes']} of {e1['all_genes']} gene(s) assessed, {e1['without_same_strain_or_species_donors']} "
+            f"without same-strain or same-species donors (decision 56: both are shown)"
+        )
     ko_evidence = summary.get("ko_evidence") or {}
     if ko_evidence.get("ko_rows_withheld"):
         line += f"; KO evidence: {ko_evidence['ko_rows_withheld']} unsupported pathway-specific eggNOG KO row(s) withheld from the level"

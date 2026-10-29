@@ -143,12 +143,14 @@ def ref(
     category: list[str] | None = None,
     mite_reaction: list[dict[str, Any]] | None = None,
     withheld: str | None = None,
+    relation: str | None = None,
 ) -> AnnotationEvidence:
     """A ``ref_hit`` row as T270 writes it, with T468's level and function flags: hint E1 for an E1 candidate, E3 at identity >= 0.30,
     else E4. ``experimental`` is the level (any experimental evidence of the function), ``activity`` the function that transfers
     (a shown activity; default: the same as ``experimental``), ``ec_transferable`` the ECs that may transfer (default: all of ``ec``
     where an activity is shown, else none). ``withheld`` is the ``function_withheld`` reason the annotator writes on an E1 hit whose
-    reference shows no activity."""
+    reference shows no activity. ``relation`` (T437) is the taxon relation of the reference's organism to the genome (R0-R5 or ``not_assessed``) as
+    ``reference_homology`` writes it: the row then carries ``taxon_relation`` and ``non_independent`` (R0-R2); ``None``: a row written before T437."""
     hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
     activity = experimental if activity is None else activity
     if ec_transferable is None:
@@ -175,6 +177,7 @@ def ref(
             "mibig_category": category or [],
             "mite_reaction": mite_reaction or [],
             **({"function_withheld": withheld} if withheld else {}),
+            **({"taxon_relation": relation, "non_independent": relation in ("R0", "R1", "R2")} if relation else {}),
         },
     )
 
@@ -594,6 +597,74 @@ class TestLevels:
         assert "not E1: integrity not_assessed (P16)" in gene_of(result).summary
         result = run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent")])
         assert gene_of(result).level == "E1" and gene_of(result).reaction_class == "EC 2.1.1.-"
+
+
+class TestDonorIndependence:
+    """T437 (board decision 56, audit C03): a reference hit to the same strain or species counts, flagged ``non_independent``, and the gene is read
+    a second time without such hits (``level_independent``), so both numbers are shown."""
+
+    BASE = [pfam("PF00891"), integrity("PF00891", "competent")]
+
+    def test_an_e1_that_rests_on_a_same_species_donor_alone_is_lower_without_it(self):
+        gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")]))
+        assert gene.level == "E1" and gene.level_independent == "E3"  # the family evidence stays, the experimental reference does not
+
+    def test_the_same_strain_and_the_genome_s_own_record_are_non_independent_too(self):
+        for relation in ("R0", "R1"):
+            assert gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)])).level_independent == "E3", relation
+
+    def test_a_donor_of_another_genus_leaves_the_level_where_it_is(self):
+        for relation in ("R3", "R4", "R5"):
+            gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)]))
+            assert gene.level == "E1" and gene.level_independent == "E1", relation
+
+    def test_a_second_independent_e1_donor_keeps_the_level(self):
+        rows = [*self.BASE, ref(accession="P00001", identity=0.99, ec=["2.1.1.-"], relation="R2"), ref(accession="P00002", identity=0.7, ec=["2.1.1.-"], relation="R3")]
+        gene = gene_of(run(rows))
+        assert (gene.level, gene.level_independent) == ("E1", "E1")
+
+    def test_a_hit_whose_relation_is_not_assessed_gives_no_independent_level_never_a_guess(self):
+        for relation in ("not_assessed", None):  # the genome records no taxon / a row written before T437
+            gene = gene_of(run([*self.BASE, ref(ec=["2.1.1.-"], relation=relation)]))
+            assert gene.level == "E1" and gene.level_independent is None, relation
+        # a weak hit (hint E4) cannot inform a level: its missing relation does not stop the call
+        weak = gene_of(run([*self.BASE, ref(e1=False, identity=0.2, activity=False, relation=None)]))
+        assert weak.level_independent == weak.level
+
+    def test_a_gene_with_no_reference_hit_rests_on_no_donor_and_a_run_without_the_search_assesses_nothing(self):
+        gene = gene_of(run(self.BASE))
+        assert gene.level_independent == gene.level
+        without = [done(name) for name in ("antismash_harvest", "interproscan_ingest", "catalytic_integrity")]
+        assert gene_of(run(self.BASE, tool_runs=without)).level_independent is None
+
+    def test_the_bgc_counts_the_independent_levels_and_are_absent_when_a_gene_could_not_be_assessed(self):
+        rows = [*self.BASE, ref(ec=["2.1.1.-"], relation="R2")]
+        result = run(rows, ["G1", "G2"])
+        (bgc,) = result.bgcs
+        assert bgc.level_counts["E1"] == 1 and bgc.level_counts_independent is not None
+        assert bgc.level_counts_independent["E1"] == 0 and sum(bgc.level_counts_independent.values()) == 2
+        unassessed = run([*self.BASE, ref(ec=["2.1.1.-"], relation="not_assessed")], ["G1", "G2"])
+        assert unassessed.bgcs[0].level_counts_independent is None
+
+    def test_the_run_summary_says_both_numbers_and_the_reason_when_none_could_be_assessed(self):
+        result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])
+        block = result.summary["donor_independence"]
+        assert block["assessed"] is True and block["e1"] == {"all_genes": 1, "assessed_genes": 1, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 0}
+        assert block["genes_with_lower_level_without_donors"] == 1 and block["lower_level_locus_tags"] == ["G1"]
+        assert "E1 1 of 1 gene(s) assessed, 0 without same-strain or same-species donors" in rc.reconciliation_line(report_of(result))
+        none = run([*self.BASE, ref(ec=["2.1.1.-"], relation=None)]).summary["donor_independence"]
+        assert none["assessed"] is False and "genome records no NCBI taxid" in none["reason"]
+        no_search = run(self.BASE, tool_runs=[done("catalytic_integrity"), done("interproscan_ingest")]).summary["donor_independence"]
+        assert no_search["assessed"] is False and "did not run" in no_search["reason"]
+
+    def test_an_independent_level_is_a_level_and_the_report_validates_its_counts(self):
+        result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])
+        with pytest.raises(ValueError):
+            GeneAnnotation.model_validate({**gene_of(result).model_dump(), "level_independent": "E9"})
+        broken = result.bgcs[0].model_dump()
+        broken["level_counts_independent"] = {**broken["level_counts_independent"], "E5": 5}
+        with pytest.raises(ValueError, match="level_counts_independent"):
+            type(result.bgcs[0]).model_validate(broken)
 
 
 # --------------------------------------------------------------------------- the policies, one by one
