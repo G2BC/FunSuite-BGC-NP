@@ -27,6 +27,11 @@
 # A class:
 #   id:           the protein class a gene summary names (protein_class).
 #   label:        its words in a summary.
+#   product_name: the generic name of a gene of this class (policy P18, rung N4, T476; docs/bgc_annotate.md section 29), in the style
+#                 of the International Protein Nomenclature Guidelines and of NCBI's PGAP names ("SDR family oxidoreductase"), or
+#                 null when the class names no protein by itself (a transcription factor is named from its DNA-binding domain, a CAZy
+#                 family from its number). Required on every class. A reviewed name (curation_status below), read by no role, level or
+#                 flag.
 #   role:         the default role (§4.3), or null: a class that names the protein and gives no role (§6.1 rule 3:
 #                 a gene with family evidence and no role-giving class is unknown_conserved).
 #   enzyme:       false for a class that is no enzyme family: a gene of such a class with no integrity row is
@@ -60,7 +65,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.3.0"  # 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.4.0"  # 1.4.0 (T476): every class has a product_name (policy P18, rung N4); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -73,6 +78,7 @@ classes:
   - id: starship_captain
     label: candidate Starship captain (tyrosine recombinase)
     role: starship_machinery
+    product_name: null  # a candidate, not a call: the name is left to rung N6
     enzyme: true
     match:
       any:
@@ -80,6 +86,7 @@ classes:
   - id: polyketide_synthase
     label: type I polyketide synthase
     role: scaffold_biosynthesis
+    product_name: "polyketide synthase"
     enzyme: true
     ec_prefixes: ["2.3.1."]
     match:
@@ -89,6 +96,7 @@ classes:
   - id: type_iii_polyketide_synthase
     label: type III polyketide synthase
     role: scaffold_biosynthesis
+    product_name: "type III polyketide synthase"
     enzyme: true
     ec_prefixes: ["2.3.1."]
     match:
@@ -98,6 +106,7 @@ classes:
   - id: nonribosomal_peptide_synthetase
     label: nonribosomal peptide synthetase
     role: scaffold_biosynthesis
+    product_name: "nonribosomal peptide synthetase"
     enzyme: true
     ec_prefixes: ["6.", "1.2.1."]
     match:
@@ -107,6 +116,7 @@ classes:
   - id: nrps_like
     label: NRPS-like enzyme (adenylation and thiolation domains)
     role: scaffold_biosynthesis
+    product_name: "NRPS-like protein"
     enzyme: true
     ec_prefixes: ["6.", "1.2.1."]
     match:
@@ -116,6 +126,7 @@ classes:
   - id: terpene_cyclase
     label: terpene cyclase
     role: scaffold_biosynthesis
+    product_name: "terpene cyclase"
     enzyme: true
     ec_prefixes: ["4.2.3.", "5.4.99."]
     match:
@@ -126,6 +137,7 @@ classes:
   - id: dmats_prenyltransferase
     label: dimethylallyl tryptophan synthase-type prenyltransferase
     role: scaffold_biosynthesis
+    product_name: "dimethylallyl tryptophan synthase family prenyltransferase"
     enzyme: true
     ec_prefixes: ["2.5.1."]
     match:
@@ -135,6 +147,7 @@ classes:
   - id: isocyanide_synthase
     label: isocyanide synthase
     role: scaffold_biosynthesis
+    product_name: "isocyanide synthase"
     enzyme: true
     match:
       any:
@@ -144,6 +157,7 @@ classes:
   - id: transposable_element
     label: transposable-element-derived protein (transposase, integrase or reverse transcriptase)
     role: te_derived
+    product_name: null  # transposase, integrase and reverse transcriptase are three activities: the name is left to rung N6
     enzyme: true
     match:
       any:
@@ -152,6 +166,7 @@ classes:
   - id: cytochrome_p450
     label: cytochrome P450
     role: tailoring
+    product_name: "cytochrome P450"
     enzyme: true
     ec_prefixes: ["1."]
     subclass_from: cyp_clade
@@ -164,6 +179,7 @@ classes:
   - id: fad_monooxygenase
     label: FAD-dependent monooxygenase
     role: tailoring
+    product_name: "FAD-dependent monooxygenase"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -172,6 +188,7 @@ classes:
   - id: vao_bbe_flavin_oxidase
     label: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family
     role: tailoring
+    product_name: "FAD-binding oxidoreductase"
     enzyme: true
     ec_prefixes: ["1."]
     sm_oxidoreductase: true
@@ -181,6 +198,7 @@ classes:
   - id: gmc_oxidoreductase
     label: GMC oxidoreductase
     role: tailoring
+    product_name: "GMC family oxidoreductase"
     enzyme: true
     ec_prefixes: ["1."]
     sm_oxidoreductase: true
@@ -190,6 +208,7 @@ classes:
   - id: multicopper_oxidase
     label: multicopper oxidase
     role: tailoring
+    product_name: "multicopper oxidase"
     enzyme: true
     ec_prefixes: ["1."]
     sm_oxidoreductase: true
@@ -199,6 +218,7 @@ classes:
   - id: non_heme_iron_oxygenase
     label: non-heme iron, 2-oxoglutarate-dependent oxygenase
     role: tailoring
+    product_name: "2OG-Fe(II) oxygenase family protein"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -207,6 +227,7 @@ classes:
   - id: halogenase
     label: flavin-dependent halogenase
     role: tailoring
+    product_name: "flavin-dependent halogenase"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -216,6 +237,7 @@ classes:
   - id: methyltransferase
     label: SAM-dependent methyltransferase
     role: tailoring
+    product_name: "SAM-dependent methyltransferase"
     enzyme: true
     ec_prefixes: ["2.1.1."]
     match:
@@ -226,6 +248,7 @@ classes:
   - id: acyltransferase
     label: acyltransferase
     role: tailoring
+    product_name: "acyltransferase"
     enzyme: true
     ec_prefixes: ["2.3."]
     match:
@@ -234,6 +257,7 @@ classes:
   - id: glycosyltransferase
     label: glycosyltransferase
     role: tailoring
+    product_name: "glycosyltransferase"
     enzyme: true
     ec_prefixes: ["2.4."]
     match:
@@ -244,6 +268,7 @@ classes:
   - id: glutathione_s_transferase
     label: glutathione S-transferase
     role: tailoring
+    product_name: "glutathione S-transferase"
     enzyme: true
     ec_prefixes: ["2.5.1."]
     match:
@@ -252,6 +277,7 @@ classes:
   - id: short_chain_dehydrogenase
     label: short-chain dehydrogenase/reductase
     role: tailoring
+    product_name: "SDR family oxidoreductase"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -260,6 +286,7 @@ classes:
   - id: medium_chain_dehydrogenase
     label: medium-chain dehydrogenase/reductase
     role: tailoring
+    product_name: "zinc-binding alcohol dehydrogenase family protein"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -268,6 +295,7 @@ classes:
   - id: aldo_keto_reductase
     label: aldo/keto reductase
     role: tailoring
+    product_name: "aldo/keto reductase"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -276,6 +304,7 @@ classes:
   - id: flavin_amine_oxidase
     label: FAD-dependent amine or amino-acid oxidase
     role: tailoring
+    product_name: "FAD-dependent oxidoreductase"
     enzyme: true
     ec_prefixes: ["1."]
     match:
@@ -284,6 +313,7 @@ classes:
   - id: ustya_family_oxidase
     label: UstYa-family (DUF3328) oxidase
     role: tailoring
+    product_name: "UstYa family protein"
     enzyme: true
     match:
       any:
@@ -291,6 +321,7 @@ classes:
   - id: alpha_beta_hydrolase
     label: alpha/beta hydrolase
     role: tailoring
+    product_name: "alpha/beta hydrolase"
     enzyme: true
     ec_prefixes: ["3."]
     match:
@@ -299,6 +330,7 @@ classes:
   - id: ubia_prenyltransferase
     label: UbiA-family prenyltransferase
     role: tailoring
+    product_name: "UbiA family prenyltransferase"
     enzyme: true
     ec_prefixes: ["2.5.1."]
     core_compatible: true
@@ -310,6 +342,7 @@ classes:
   - id: polyprenyl_diphosphate_synthase
     label: polyprenyl diphosphate synthase
     role: precursor_biosynthesis
+    product_name: "polyprenyl synthetase family protein"
     enzyme: true
     ec_prefixes: ["2.5.1."]
     core_compatible: true
@@ -321,6 +354,7 @@ classes:
   - id: phosphopantetheinyl_transferase
     label: 4'-phosphopantetheinyl transferase
     role: activation_processing
+    product_name: "4'-phosphopantetheinyl transferase"
     enzyme: true
     ec_prefixes: ["2.7.8."]
     match:
@@ -330,6 +364,7 @@ classes:
   - id: transcription_factor
     label: transcription factor
     role: regulation
+    product_name: null  # named from its DNA-binding domain (family_name_templates.yaml tf), never from the class
     enzyme: false
     subclass_from: tf_dbd_family
     match:
@@ -341,6 +376,7 @@ classes:
   - id: mfs_transporter
     label: major facilitator superfamily transporter
     role: transport
+    product_name: "MFS transporter"
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
@@ -353,6 +389,7 @@ classes:
   - id: abc_transporter
     label: ABC transporter
     role: transport
+    product_name: "ABC transporter"
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
@@ -365,6 +402,7 @@ classes:
   - id: secondary_transporter
     label: membrane transporter (permease, channel or cation efflux)
     role: transport
+    product_name: null  # permease, channel and cation-efflux families: a generic name would say little (the TCDB table names the family)
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
@@ -374,6 +412,7 @@ classes:
   - id: p_type_atpase
     label: P-type ATPase
     role: transport
+    product_name: "P-type ATPase"
     enzyme: true
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
@@ -387,6 +426,7 @@ classes:
   - id: adenylate_forming_enzyme
     label: adenylate-forming enzyme (AMP-binding, no thiolation domain)
     role: other_enzymatic
+    product_name: "AMP-dependent synthetase/ligase"
     enzyme: true
     ec_prefixes: ["6.2.1."]
     match:
@@ -398,6 +438,7 @@ classes:
   - id: plp_dependent_enzyme
     label: pyridoxal 5'-phosphate-dependent enzyme
     role: other_enzymatic
+    product_name: "aminotransferase"
     enzyme: true
     match:
       any:
@@ -405,6 +446,7 @@ classes:
   - id: atp_grasp_enzyme
     label: ATP-grasp enzyme
     role: other_enzymatic
+    product_name: "ATP-grasp domain-containing protein"
     enzyme: true
     match:
       any:
@@ -412,6 +454,7 @@ classes:
   - id: peptidase
     label: peptidase
     role: other_enzymatic
+    product_name: "peptidase"
     enzyme: true
     ec_prefixes: ["3.4."]
     subclass_from: peptidase_family
@@ -428,6 +471,7 @@ classes:
   - id: carbohydrate_active_enzyme
     label: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase)
     role: other_enzymatic
+    product_name: null  # named from its CAZy family (family_name_templates.yaml cazy)
     enzyme: true
     subclass_from: cazy_family
     match:
@@ -437,6 +481,7 @@ classes:
   - id: cazy_auxiliary_activity
     label: CAZy auxiliary-activity enzyme
     role: other_enzymatic
+    product_name: null  # named from its CAZy family (family_name_templates.yaml cazy)
     enzyme: true
     cazy_auxiliary_activity: true
     subclass_from: cazy_family
@@ -450,6 +495,7 @@ classes:
   - id: tcdb_transport_system
     label: transport system (TCDB family)
     role: transport
+    product_name: null  # named from its TCDB family (family_name_templates.yaml tcdb)
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
@@ -459,6 +505,7 @@ classes:
   - id: tcdb_accessory_factor
     label: accessory factor of a transport system (TCDB class 8)
     role: null
+    product_name: null  # TCDB class 8 names accessory factors of many kinds: no name
     enzyme: true  # TCDB's class 8 holds enzymes too (8.A.11, FKBP-type peptidyl-prolyl isomerases): no EC check
     subclass_from: transporter_tc
     match:

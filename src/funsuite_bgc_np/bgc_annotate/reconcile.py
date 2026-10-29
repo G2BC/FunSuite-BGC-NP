@@ -88,6 +88,7 @@ from ..go_ontology import status_kind as go_status_kind
 from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from . import naming
+from . import product_names as pn
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
@@ -122,6 +123,13 @@ THRESHOLD_KEYS = (
     "ec_ref_min_coverage",
     "ec_depth_default_relation",
     "ec_depth_by_relation",
+    "product_ref_min_identity_by_relation",
+    "product_ref_min_coverage",
+    "product_own_record_min_identity",
+    "product_own_record_min_coverage",
+    "product_family_min_coverage",
+    "product_enzyme_max_ecs",
+    "product_max_inferences",
 )
 #: The secretion class's method (T481) and the hint its class carries: a FunSuite rule over DeepLoc's and SignalP's answers, E4,
 #: never a role or a level.
@@ -261,6 +269,8 @@ class ProteinClass:
     #: Qualifiers a row of ``subclass_from`` must carry to give the subclass (T477: a MEROPS non-peptidase homologue is not a
     #: peptidase's family); empty: every row of the type.
     subclass_qualifier: tuple[tuple[str, tuple[Any, ...]], ...] = ()
+    #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
+    product_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -339,6 +349,11 @@ class Resources:
     ec_rule: ec_con.EcRule | None = None
     #: The input products FunSuite does not keep (card T475), ``resources/naming/uninformative_products.yaml``.
     uninformative: naming.UninformativeProducts = field(default_factory=lambda: naming.load_uninformative_products())
+    #: P18, the predicted product names (card T476): the policy, and the four tables of ``resources/naming/`` it reads.
+    product_policy: pn.ProductPolicy | None = None
+    product_names: pn.ProductNameRules = field(default_factory=lambda: pn.load_rules())
+    #: The complete EC numbers the definitions of the flagged KEGG orthologs of the KO specificity table list (policy P18, N1).
+    product_specific_ecs: frozenset[str] = frozenset()
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -457,10 +472,12 @@ def parse_resources(
     ko_specificity_text: str | bytes,
     gpi_calibration_text: str | bytes | None = None,
     naming_text: str | bytes | None = None,
+    product_name_files: Mapping[str, str | bytes] | None = None,
 ) -> Resources:
     """The resources (the policies, the class map, P4's KO list, the TE table the class map names, the KO specificity
-    table and the naming resource, the package's own when ``naming_text`` is not given), checked against the vocabulary and
-    each other."""
+    table and the naming resource, the package's own when ``naming_text`` is not given, and the four naming tables of P18, the
+    package's own unless ``product_name_files`` replaces some of them by resource path), checked against the vocabulary and each
+    other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -474,7 +491,7 @@ def parse_resources(
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
-    _require(named == {f"P{n}" for n in range(1, 18)}, f"{POLICIES_FILE}: every policy P1-P17 is data, once ({sorted(named)})")
+    _require(named == {f"P{n}" for n in range(1, 19)}, f"{POLICIES_FILE}: every policy P1-P18 is data, once ({sorted(named)})")
     for name, entry in policies["policies"].items():
         _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
     _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
@@ -566,6 +583,9 @@ def parse_resources(
             and (not subclass_qualifier or subclass_from is not None),
             f"{where}: subclass_qualifier is a table (qualifier -> accepted values) of the subclass_from rows",
         )
+        _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18, card T476)")
+        product_name = raw["product_name"]
+        _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
         classes.append(
             ProteinClass(
                 id=class_id,
@@ -582,6 +602,7 @@ def parse_resources(
                 none=none_matcher,
                 precedence=index,
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
+                product_name=product_name,
             )
         )
     ids = [entry.id for entry in classes]
@@ -637,6 +658,15 @@ def parse_resources(
     try:
         ec_rule = ec_con.parse_rule(policies["policies"]["P17"], vocab, TOOL_DEFAULTS["bgc_annotate"])
     except ec_con.EcConsensusError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    try:
+        product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
+        product_rules = pn.parse_rules(product_name_files)
+        product_rules.check_classes((entry.id for entry in classes), product_policy.scaffold_classes)
+        named_products = [entry.product_name for entry in classes if entry.product_name] + product_rules.architecture.names() + product_rules.templates.names()
+        bad = [(name, why) for name in named_products if (why := product_rules.name_rules.qc(name))]
+        _require(not bad, f"{CLASS_MAP_FILE} and the naming tables write names that fail the QC of name_rules.yaml: {bad[:3]}")
+    except pn.ProductNameError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
 
     # T481: the localization additions and the secretion section name thresholds that exist, features of the vocabulary and
@@ -702,6 +732,11 @@ def parse_resources(
         uninformative=(
             naming.load_uninformative_products() if naming_text is None else naming.parse_uninformative_products(naming_text)
         ),
+        product_policy=product_policy,
+        product_names=product_rules,
+        product_specific_ecs=frozenset(
+            ec for ko in ko_specificity.flags for ec in ko_specificity.ecs_of(ko) if ec.count(".") == 3 and "-" not in ec
+        ),
     )
 
 
@@ -733,6 +768,7 @@ def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
         "kos": res.ko_sha256,
         "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
         "naming": res.uninformative.sha256,  # T475: the list decides which input product is kept, so it is part of the version
+        "product_names": res.product_names.sha256,  # T476: the four tables that decide the predicted names
     }
     if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
         payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
@@ -762,6 +798,10 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
             version_source="live",
         ),
         AnnotationDatabase(name=NAMING_FILE, version=res.uninformative.version, sha256=res.uninformative.sha256, version_source="live"),
+        *(
+            AnnotationDatabase(name=name, version=version, sha256=digest, version_source="live")
+            for name, version, digest, _status in res.product_names.tables()
+        ),
     ]
     if res.gpi_calibration is not None:
         databases.append(
@@ -1019,6 +1059,10 @@ class ProteinCall:
     ec_orth_withheld: list[tuple[str, str]] = field(default_factory=list)
     ec_not_an_ec: int = 0
     ec_rejection_kinds: dict[str, str] = field(default_factory=dict)
+    #: The protein's rows as reconciliation read them (ignored sources removed, sorted by evidence id) and the E1 candidates P1 and
+    #: P16 confirmed: what the predicted product name (policy P18, card T476) reads besides the call.
+    rows: list[Row] = field(default_factory=list)
+    e1_rows: list[Row] = field(default_factory=list)
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1758,6 +1802,8 @@ def call_protein(
         ec_orth_withheld=ec_decision.orth_withheld,
         ec_not_an_ec=ec_decision.not_an_ec,
         ec_rejection_kinds=ec_decision.rejection_kinds,
+        rows=rows,
+        e1_rows=e1_rows,
     )
 
 
@@ -2049,6 +2095,9 @@ class GeneInput:
     #: reconciliation does.
     gene_name: str | None = None
     product: str | None = None
+    #: The residues of the gene's translation (``None``: not known): rung N6 of the predicted names asks what share of the protein an
+    #: InterPro entry covers (policy P18, card T476). A fact of the sequence, not of the input's annotation.
+    protein_length: int | None = None
 
 
 @dataclass(frozen=True)
@@ -2213,7 +2262,7 @@ def reconcile(
             input_product=gene.product,
             input_gene_name=gene.gene_name,
             table=res.uninformative,
-            predicted=naming.predict_product(call, gene, res),
+            predicted=naming.predict_product(call, gene, res, values),
         )
         decisions[gene.locus_tag] = decision
         if call is None:
@@ -2689,6 +2738,12 @@ def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions:
         if judgement.matched:
             listed[judgement.matched] = listed.get(judgement.matched, 0) + 1
     table = res.uninformative
+    by_rung: dict[str, int] = {}
+    for gene in genes:
+        if gene.predicted_product_source:
+            rung = gene.predicted_product_source.removeprefix(naming.PRODUCT_SOURCE_FUNSUITE_PREFIX)
+            by_rung[rung] = by_rung.get(rung, 0) + 1
+    policy = res.product_policy
     return {
         "method": naming.UNINFORMATIVE_PRODUCT_METHOD,
         "list_version": table.version,
@@ -2700,11 +2755,22 @@ def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions:
         "uninformative_by_listed_name": dict(sorted(listed.items())),
         "by_product_source": dict(sorted(by_source.items())),
         "genes_with_predicted_product": predicted,
+        # P18 (T476): the rung that named each gene (the predicted name, whatever the input product is), in the ladder's order
+        "predicted_product_by_rung": {rung_id: by_rung[rung_id] for rung_id, _label in (policy.rungs if policy else ()) if rung_id in by_rung},
+        "predicted_product_method": policy.method if policy else None,
+        "predicted_product_rule_version": policy.rule_version if policy else None,
+        "predicted_product_tables": {
+            name: {"version": version, "curation_status": status, "sha256": digest}
+            for name, version, digest, status in res.product_names.tables()
+        },
         "genes_with_input_gene_name": with_gene_name,
         "note": (
-            "an input product that is not on the list is kept verbatim; FunSuite names only the rest "
-            + ("(policy P18 predicts no names yet, T476: they are 'hypothetical protein')" if not predicted else "")
-        ).strip(),
+            "an input product that is not on the list is kept verbatim; FunSuite names only the rest: the first rung of policy P18 "
+            "that yields a name that passes the cleaning rules (ENZYME names first), else 'hypothetical protein'. The predicted name "
+            "is computed for every gene and never replaces an input product. The naming tables are curation_status "
+            + "/".join(sorted({status for _n, _v, _d, status in res.product_names.tables()}))
+            + " until the principal investigator reviews them."
+        ),
     }
 
 
@@ -2747,6 +2813,10 @@ def _run_summary(
                 "curation_status": "proposed",
             },
             NAMING_FILE: {"version": res.uninformative.version, "sha256": res.uninformative.sha256, "curation_status": res.uninformative.curation_status},
+            **{
+                name: {"version": version, "sha256": digest, "curation_status": status}
+                for name, version, digest, status in res.product_names.tables()
+            },
         },
         "thresholds": dict(values),
         "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},

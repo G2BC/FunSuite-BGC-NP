@@ -197,10 +197,11 @@ class TestTheProductOfAGene:
             assert decide(product, None, predicted=NAME).gene_name is None
         assert decide("x", "   ").gene_name is None  # a blank name is no name
         assert decide("x", "").gene_name is None
-        assert naming.predict_product(None, None, None) is None  # T476 is not built: nothing is predicted
+        assert naming.predict_product(None, None, None) is None  # a gene no annotator searched has no call
 
     def test_the_predictor_is_the_one_seam(self):
-        # until policy P18 (T476) there is no name; the rule above is complete without it
+        # a gene no annotator searched has no call, and a resource without the policy names nothing
+        assert naming.predict_product(None, object(), rc.load_resources()) is None
         assert naming.predict_product(object(), object(), object()) is None
 
 
@@ -408,14 +409,15 @@ class TestReconciliation:
         by_tag = {gene.locus_tag: gene for gene in result.genes}
         expected = {
             "G1": ("putative MFS transporter", "input_annotation", "mfsA"),
-            "G2": (NO_NAME_PRODUCT, "none", None),
-            "G3": (NO_NAME_PRODUCT, "none", "gliP"),
+            "G2": ("cytochrome P450", "funsuite:N4_family_name", None),  # P18 (T476): the class's generic name
+            "G3": ("cytochrome P450", "funsuite:N4_family_name", "gliP"),
             "G4": ("DUF3328 domain-containing protein", "input_annotation", None),
-            "G5": (NO_NAME_PRODUCT, "none", None),
+            "G5": ("cytochrome P450", "funsuite:N4_family_name", None),
             "G6": ("Zn(II)2Cys6 transcription factor", "input_annotation", "gliZ"),
         }
         assert {tag: (gene.product, gene.product_source, gene.gene_name) for tag, gene in by_tag.items()} == expected
-        assert {gene.predicted_product for gene in result.genes} == {None}  # T476 fills it
+        # the predicted name is computed for every gene, an informative input included, and never replaces the input's product
+        assert {gene.predicted_product for gene in result.genes} == {"cytochrome P450"}
 
     def test_a_gene_with_no_usable_translation_keeps_its_input_product_and_stays_unknown(self):
         result = self.reconcile(keyless=("G1", "G2"))
@@ -458,10 +460,15 @@ class TestReconciliation:
         assert (summary["genes"], summary["informative_input"], summary["uninformative_input"]) == (6, 3, 3)
         assert summary["uninformative_by_reason"] == {"listed": 2, "missing": 1}
         assert summary["uninformative_by_listed_name"] == {"hypothetical protein": 1, "uncharacterized protein": 1}
-        assert summary["by_product_source"] == {"input_annotation": 3, "none": 3}
-        assert (summary["genes_with_predicted_product"], summary["genes_with_input_gene_name"]) == (0, 3)
+        assert summary["by_product_source"] == {"input_annotation": 3, "funsuite": 3}
+        assert (summary["genes_with_predicted_product"], summary["genes_with_input_gene_name"]) == (6, 3)
+        assert summary["predicted_product_by_rung"] == {"N4_family_name": 6}
+        assert summary["predicted_product_method"] == "funsuite-heuristic:product-name" and summary["predicted_product_rule_version"] == "1"
+        assert set(summary["predicted_product_tables"]) == {
+            "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml", "naming/mibig_compound_stems.yaml"
+        }
         assert summary["list_version"] == TABLE.version and summary["list_curation_status"] == "proposed"
-        assert "policy P18" in summary["note"]
+        assert "policy P18" in summary["note"] and "curation_status auto" in summary["note"]
         resources = self.reconcile().summary["resources"]
         assert resources[rc.NAMING_FILE]["sha256"] == TABLE.sha256
 

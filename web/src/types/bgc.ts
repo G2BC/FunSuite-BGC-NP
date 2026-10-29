@@ -162,7 +162,7 @@ export interface AnnotationFlag {
   evidence_ids: string[];
 }
 
-/** Two sources that disagree, recorded by the policy (P1-P17) that met them, never resolved silently. */
+/** Two sources that disagree, recorded by the policy (P1-P18) that met them, never resolved silently. */
 export interface AnnotationConflict {
   policy: string;
   evidence_ids: string[];
@@ -238,7 +238,7 @@ export interface GeneAnnotation {
   /**
    * T475 (decision 58 U3): the input file's gene name (FunSuite assigns none); the gene's final `product` and where it comes from
    * (`input_annotation`: the input's own product, kept verbatim; `funsuite:<rule>`: the name FunSuite predicted; `none`:
-   * "hypothetical protein"); the name FunSuite predicts for every gene beside it (policy P18, T476: null until then), its source,
+   * "hypothetical protein"); the name FunSuite predicts for every gene beside it (policy P18, T476: null for a gene no rung names), its source,
    * its evidence rows, the version of the naming rule and the INSDC `/inference` values that cite the evidence. Absent (not
    * recorded) in a dataset written before the card, never inferred.
    */

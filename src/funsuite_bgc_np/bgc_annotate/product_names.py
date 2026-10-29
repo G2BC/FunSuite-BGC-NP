@@ -1,0 +1,1165 @@
+"""BGC Annotate (Step 2): predicted product names, policy P18 (T476; spec ``docs/bgc_annotate.md`` §29 and §6.2 P18; board decision 58
+U3, the user's answer "product naming is high priority; enzyme names come from a specialised enzyme database, the other products
+from a ranked scientific method"; comparison rows A15, A12 and B19).
+
+Every gene gets a **predicted product name** (:class:`~.naming.PredictedProduct`): the first rung of a ladder that yields a name that
+passes the cleaning rules. The name becomes the gene's ``product`` only where the input product is uninformative (T475, ``naming``);
+no role, class, level, flag or conflict ever reads a name. The module is pure: it reads the rows of ONE protein, the classes and EC
+votes reconciliation decided, and four package tables (``resources/naming/``); it runs no tool, reads no network and writes nothing.
+
+The rungs (``source`` is ``funsuite:<rung id>``):
+
+* ``N1_enzyme_name``: one accepted complete consensus EC (P17) gives ENZYME's accepted name as written (``EcVote.enzyme_name``, from
+  the pinned release through :mod:`ec_nomenclature`: never typed), two give ``bifunctional <name 1>/<name 2>``, more give no N1 name.
+  A name that carries a compound's name (MIBiG's trivial names) is refused, and a gene of a scaffold-forming class takes an N1 name only
+  when the characterised-reference family supports the complete EC at four fields (those classes have serial ECs named after one
+  product: 2.3.1.161 lovastatin nonaketide synthase).
+* ``N2_core_architecture_name``: a scaffold class and the antiSMASH domains the harvest already called give a reviewed name.
+* ``N3_reference_name``: a confirmed E1 Swiss-Prot Fungi reference at the identity its taxon relation allows, its name cleaned. A name
+  specific to one pathway transfers only from the gene's own record.
+* ``N4_family_name``: the family that gave the gene's class names it (a TCDB family, a transcription factor's DNA-binding domain, a
+  CAZy family, a MEROPS family), else the class's ``product_name``.
+* ``N5_ko_definition``: the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper gives too.
+* ``N6_interpro_name``: an InterPro Family entry that covers the protein, else the Domain entry of the longest coverage.
+* N7 is no name: the gene's product is ``hypothetical protein`` (``product_source`` ``none``, decided by :mod:`.naming`).
+
+The cleaning rules (``name_rules.yaml``) apply the International Protein Nomenclature Guidelines (EMBL-EBI, NCBI, PIR, SIB; INSDC
+recommends them since 2018): American spelling, no diacritics, lower case except acronyms, no gene symbols, locus tags, organism
+names, EC numbers or database identifiers, no location suffix, no hedging word (the confidence is the gene's ``level`` and the name's
+``source``), a hard QC (no colon, balanced brackets, not a bare symbol, not "Uncharacterized X"). Every table name is held to the same QC
+by ``tests/test_product_names.py``. All four tables are ``curation_status: auto`` until the principal investigator reviews them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
+from typing import Any
+
+from ..consolidation.models import heuristic_method
+from .naming import PredictedProduct
+
+NAME_RULES_FILE = "naming/name_rules.yaml"
+ARCHITECTURE_FILE = "naming/core_architecture_names.yaml"
+TEMPLATES_FILE = "naming/family_name_templates.yaml"
+COMPOUND_STEMS_FILE = "naming/mibig_compound_stems.yaml"
+#: ``method`` of the ladder (the policy P18) and of each table.
+PRODUCT_NAME_METHOD = heuristic_method("product-name")
+CLEANING_METHOD = heuristic_method("product-name-cleaning")
+ARCHITECTURE_METHOD = heuristic_method("core-architecture-name")
+TEMPLATE_METHOD = heuristic_method("family-name-template")
+COMPOUND_STEMS_METHOD = heuristic_method("compound-stems")
+
+N1, N2, N3, N4, N5, N6 = (
+    "N1_enzyme_name",
+    "N2_core_architecture_name",
+    "N3_reference_name",
+    "N4_family_name",
+    "N5_ko_definition",
+    "N6_interpro_name",
+)
+RUNGS = (N1, N2, N3, N4, N5, N6)
+_LEVELS = ("E1", "E2", "E3", "E4", "E5")
+SWISSPROT_DATABASE = "swissprot_fungi"
+
+
+class ProductNameError(ValueError):
+    """A naming table or the policy P18 breaks its own rules (a programming error of the card that edited it)."""
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ProductNameError(message)
+
+
+def _resource_text(path: str) -> str:
+    node = resources.files("funsuite_bgc_np").joinpath("resources")
+    for part in path.split("/"):
+        node = node.joinpath(part)
+    return node.read_text(encoding="utf-8")
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _load_yaml(text: str, where: str) -> Mapping[str, Any]:
+    import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
+
+    document = yaml.safe_load(text)
+    _require(isinstance(document, Mapping), f"{where}: the file is not a mapping")
+    _require(bool(document.get("version")), f"{where}: no version")
+    return document
+
+
+def _squeeze(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _rank(level: str) -> int:
+    return _LEVELS.index(level)
+
+
+def _word_parts(text: str) -> list[str]:
+    """The words of a name and the parts of each hyphenated or underscored word ("biosynthesis-associated" gives both)."""
+    out: list[str] = []
+    for word in _words(text):
+        out.append(word)
+        out.extend(part for part in re.split(r"[-_]", word) if part and part != word)
+    return out
+
+
+def _words(text: str) -> list[str]:
+    """The lower-case words of a name (letters, digits and underscores; a hyphen inside a word keeps it one word)."""
+    return re.findall(r"[a-z0-9_]+(?:-[a-z0-9_]+)*", text.lower())
+
+
+# --------------------------------------------------------------------------- the cleaning rules (name_rules.yaml)
+
+
+@dataclass(frozen=True)
+class Cleaned:
+    """What :meth:`NameRules.clean` found: the cleaned ``name`` or ``None`` with the ``refusal`` (a short code) and the ``changes``
+    it made (codes, in order), for the evidence and the tests."""
+
+    name: str | None
+    changes: tuple[str, ...] = ()
+    refusal: str | None = None
+
+
+@dataclass(frozen=True)
+class NameRules:
+    """``name_rules.yaml`` parsed and compiled."""
+
+    version: str
+    curation_status: str
+    sha256: str
+    greek: Mapping[str, str]
+    latin_fold: Mapping[str, str]
+    location: tuple[re.Pattern[str], ...]
+    organism_min_word_length: int
+    identifier_patterns: tuple[tuple[str, re.Pattern[str]], ...]
+    trailing_symbol_patterns: tuple[tuple[str, re.Pattern[str]], ...]
+    symbol_exceptions: frozenset[str]
+    symbol_token_patterns: tuple[re.Pattern[str], ...]
+    symbol_token_exceptions: tuple[re.Pattern[str], ...]
+    forbid_comma_outside_digits: bool
+    protein_symbol: re.Pattern[str]
+    refuse_patterns: tuple[tuple[str, re.Pattern[str]], ...]
+    hedge: re.Pattern[str]
+    homolog: re.Pattern[str]
+    spelling: Mapping[str, str]
+    rewrites: tuple[tuple[str, re.Pattern[str], str], ...]
+    lower_min_piece: int
+    lower_words: frozenset[str]
+    keep_capital: frozenset[str]
+    forbidden_characters: tuple[str, ...]
+    balanced_pairs: tuple[tuple[str, str], ...]
+    max_length: int
+    forbidden_first_words: frozenset[str]
+    forbidden_names: frozenset[str]
+    forbidden_last_words: frozenset[str]
+    forbidden_phrases: tuple[str, ...]
+    forbidden_words: frozenset[str]
+    pathway_phrases: tuple[str, ...]
+    family_words: frozenset[str]
+    family_substrings: tuple[str, ...]
+
+    # ---- the steps
+    def fold(self, text: str) -> str:
+        """Greek letters in full, diacritics removed (the Guidelines 2.A and 2.E)."""
+        for letter, word in self.greek.items():
+            text = text.replace(letter, word)
+        for letter, replacement in self.latin_fold.items():
+            text = text.replace(letter, replacement)
+        decomposed = unicodedata.normalize("NFKD", text)
+        return unicodedata.normalize("NFC", "".join(ch for ch in decomposed if not unicodedata.combining(ch)))
+
+    def clean(
+        self,
+        text: str | None,
+        *,
+        symbols: Iterable[str] = (),
+        organism: str | None = None,
+        enzyme: bool = False,
+        partial: bool = False,
+    ) -> Cleaned:
+        """``text`` as a protein name, or the code that refuses it. ``symbols`` are the gene symbols of the reference (removed where
+        they stand as a word), ``organism`` the reference's organism (its genus and species words are removed). ``enzyme`` allows a
+        colon (an enzyme name such as ``phospholipid:diacylglycerol acyltransferase``) and skips the identifier removal. ``partial``
+        cleans the stem of a name that is not yet complete (an InterPro entry's name before "domain-containing protein" is added): the
+        checks that need a whole name are left to the caller's last :meth:`qc`."""
+        if text is None or not text.strip():
+            return Cleaned(None, refusal="empty")
+        changes: list[str] = []
+        name = _squeeze(self.fold(text))
+        if name != _squeeze(text):
+            changes.append("fold")
+        if any(ord(ch) > 127 for ch in name):
+            return Cleaned(None, tuple(changes), "non_ascii")
+        # identifiers the Guidelines list as to be avoided: refused, never half removed
+        for token in name.split():
+            core = token.strip(",;()[]")
+            for refusal, pattern in self.refuse_patterns:
+                if core and pattern.fullmatch(core):
+                    return Cleaned(None, tuple(changes), refusal)
+        # location suffixes
+        before = name
+        previous = None
+        while previous != name:
+            previous = name
+            for pattern in self.location:
+                name = pattern.sub("", name)
+        name = _squeeze(name)
+        if name != before:
+            changes.append("location")
+        # the organism and the gene symbols
+        removable = {s.casefold() for s in symbols if s and s.strip()}
+        organism_words = (
+            {w.casefold() for w in re.findall(r"[A-Za-z]+", organism or "") if len(w) >= self.organism_min_word_length}
+            if organism
+            else set()
+        )
+        kept: list[str] = []
+        for token in name.split():
+            core = token.strip(",;()[]")
+            folded = core.casefold()
+            if not core:
+                kept.append(token)
+                continue
+            if folded in organism_words and not enzyme:
+                changes.append("organism")
+                continue
+            if not enzyme and (folded in removable or any(p.fullmatch(core) for _, p in self.identifier_patterns)):
+                changes.append("identifier")
+                continue
+            kept.append(token)
+        name = _squeeze(" ".join(kept))
+        if not enzyme:
+            words_ = name.split()
+            last = words_[-1].strip(",;()[]") if words_ else ""
+            parts = last.split("/")  # "DDX19/DBP5": a symbol when every part is one
+            if (
+                len(words_) >= 2
+                and last not in self.symbol_exceptions
+                and all(any(pattern.fullmatch(part) for _, pattern in self.trailing_symbol_patterns) for part in parts)
+                and not any(part in self.symbol_exceptions for part in parts)
+            ):
+                changes.append("trailing_symbol")
+                name = _squeeze(" ".join(words_[:-1])).rstrip(" ,;")
+        # hedge words and homolog words
+        stripped = self.hedge.sub(" ", name)
+        stripped = self.homolog.sub(" ", stripped)
+        if _squeeze(stripped) != name:
+            changes.append("hedge_or_homolog")
+        name = _squeeze(stripped)
+        # American spelling
+        for british, american in self.spelling.items():
+            replaced = re.sub(rf"\b{re.escape(british)}\b", american, name, flags=re.IGNORECASE)
+            if replaced != name:
+                changes.append("spelling")
+                name = replaced
+        # rewrites
+        for rewrite_id, pattern, replacement in self.rewrites:
+            replaced = pattern.sub(replacement, name)
+            if replaced != name:
+                changes.append(rewrite_id)
+                name = _squeeze(replaced)
+        name = name.strip(" ,;.-")
+        # dangling punctuation left by a removal: a comma, a bracket pair with nothing in it
+        name = _squeeze(re.sub(r"\(\s*\)|\[\s*\]", "", name))
+        name = re.sub(r"\s+,", ",", name).strip(" ,;.-")
+        name = self._lower_pieces(name)
+        refusal = self.qc(name, enzyme=enzyme, partial=partial)
+        return Cleaned(None if refusal else name, tuple(dict.fromkeys(changes)), refusal)
+
+    def _lower_pieces(self, name: str) -> str:
+        """Lower every piece of the name that is one capital and at least ``lower_min_piece - 1`` lower-case letters (the Guidelines
+        2.E: lower case except acronyms and proper nouns); a piece with another capital or a digit, a short piece and a piece of
+        ``keep_capital`` stay."""
+
+        def lower(found: re.Match[str]) -> str:
+            piece = found.group(0)
+            if re.fullmatch(r"[A-Z][a-z]+", piece) and piece not in self.keep_capital and (len(piece) >= self.lower_min_piece or piece in self.lower_words):
+                return piece[0].lower() + piece[1:]
+            return piece
+
+        return re.sub(r"[A-Za-z0-9']+", lower, name)
+
+    def symbol_reason(self, name: str) -> str | None:
+        """The token of ``name`` that stamps it as named after one founding member or organism (Hri1, AsaB), else ``None``."""
+        for token in re.split(r"[\s/(),\-]+", name):
+            if token and any(pattern.fullmatch(token) for pattern in self.symbol_token_patterns):
+                if any(exception.fullmatch(token) for exception in self.symbol_token_exceptions):
+                    continue
+                return token
+        return None
+
+    def qc(self, name: str, *, enzyme: bool = False, partial: bool = False) -> str | None:
+        """The code of the first hard block a name meets (``None``: it passes). A name from a table of the package is held to it
+        too (``tests/test_product_names.py``)."""
+        if not name or not name.strip():
+            return "empty"
+        if any(ord(ch) > 127 for ch in name):
+            return "non_ascii"
+        if len(name) > self.max_length:
+            return "too_long"
+        for ch in self.forbidden_characters:
+            if ch in name and not (enzyme and ch in (":", ";")):
+                return "forbidden_character"
+        if self.forbid_comma_outside_digits and re.search(r"(?<![0-9]),|,(?![0-9])", name):
+            return "comma"
+        if self.protein_symbol.match(name):
+            return "protein_symbol"
+        for opening, closing in self.balanced_pairs:
+            if name.count(opening) != name.count(closing):
+                return "unbalanced_brackets"
+        words = _words(name)
+        if not words:
+            return "empty"
+        lowered = name.lower()
+        if not partial:
+            if len(words) == 1 and len(name) <= 6 and (any(ch.isdigit() for ch in name) or any(ch.isupper() for ch in name)):
+                return "bare_symbol"
+            if len(words) == 1 and words[0] in self.forbidden_names:
+                return "generic_word"
+            if words[-1] in self.forbidden_last_words:
+                return "dangling_last_word"
+        if words[0] in self.forbidden_first_words:
+            return "forbidden_first_word"
+        if lowered.count("domain-containing") > 1 or lowered.count("family protein") > 1:
+            return "duplicate_suffix"
+        for phrase in self.forbidden_phrases:
+            if re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", lowered):
+                return "forbidden_phrase"
+        if any(word in self.forbidden_words for word in words):
+            return "forbidden_word"
+        return None
+
+    # ---- the pathway test (rungs N1, N3, N5, N6)
+    def pathway_reason(self, name: str, stems: frozenset[str]) -> str | None:
+        """Why a name is specific to one pathway (a biosynthesis protein, a cluster protein, a compound's name), else ``None``."""
+        lowered = name.lower()
+        for phrase in self.pathway_phrases:
+            if phrase in lowered:
+                return f"the phrase {phrase!r}"
+        for word in _word_parts(name):
+            if word in stems:
+                return f"the compound name {word!r}"
+        return None
+
+    def family_reason(self, name: str, stems: frozenset[str]) -> str | None:
+        """Why an InterPro family's name is tied to a toxin, a cluster or an organism (so the domain name is used instead)."""
+        reason = self.pathway_reason(name, stems)
+        if reason:
+            return reason
+        symbol = self.symbol_reason(name)
+        if symbol:
+            return f"the founding-member name {symbol!r}"
+        for word in _word_parts(name):
+            if word in self.family_words or any(part in word for part in self.family_substrings):
+                return f"the word {word!r}"
+        return None
+
+
+def _compile(patterns: Iterable[Mapping[str, Any]], where: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    out: list[tuple[str, re.Pattern[str]]] = []
+    seen: set[str] = set()
+    for entry in patterns:
+        _require(isinstance(entry, Mapping) and entry.get("id") and entry.get("pattern"), f"{where}: an entry has an id and a pattern")
+        _require(entry["id"] not in seen, f"{where}: {entry['id']} is listed once")
+        seen.add(entry["id"])
+        try:
+            out.append((str(entry["id"]), re.compile(str(entry["pattern"]))))
+        except re.error as exc:
+            raise ProductNameError(f"{where}: {entry['id']}: {exc}") from exc
+    return tuple(out)
+
+
+def _word_pattern(words: Iterable[str]) -> re.Pattern[str]:
+    ordered = sorted({w for w in words}, key=lambda w: (-len(w), w))
+    _require(bool(ordered), "a word list is empty")
+    return re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(w) for w in ordered) + r")(?![A-Za-z0-9])", re.IGNORECASE)
+
+
+def parse_name_rules(text: str) -> NameRules:
+    document = _load_yaml(text, NAME_RULES_FILE)
+    _require(document.get("method") == CLEANING_METHOD, f"{NAME_RULES_FILE}: method must be {CLEANING_METHOD}")
+    qc = document.get("qc")
+    _require(isinstance(qc, Mapping), f"{NAME_RULES_FILE}: no qc section")
+    for key in (
+        "forbidden_characters",
+        "balanced_pairs",
+        "forbidden_first_words",
+        "forbidden_names",
+        "forbidden_last_words",
+        "forbidden_phrases",
+        "forbidden_words",
+        "pathway_phrases",
+        "family_words",
+        "family_substrings",
+    ):
+        _require(isinstance(qc.get(key), list) and bool(qc[key]), f"{NAME_RULES_FILE}: qc.{key} is a non-empty list")
+    _require(isinstance(qc.get("max_length"), int) and qc["max_length"] > 0, f"{NAME_RULES_FILE}: qc.max_length")
+    location = [
+        re.compile(rf"(?:\s*,\s*|\s*[(\[]\s*){re.escape(str(word))}\s*[)\]]?\s*$", re.IGNORECASE) for word in document["location_suffixes"]
+    ]
+    rewrites: list[tuple[str, re.Pattern[str], str]] = []
+    for entry in document.get("rewrites") or ():
+        _require(entry.get("id") and entry.get("pattern") is not None and "replace" in entry, f"{NAME_RULES_FILE}: a rewrite has id, pattern, replace")
+        try:
+            rewrites.append((str(entry["id"]), re.compile(str(entry["pattern"]), re.IGNORECASE), str(entry["replace"])))
+        except re.error as exc:
+            raise ProductNameError(f"{NAME_RULES_FILE}: rewrite {entry['id']}: {exc}") from exc
+    for key in ("greek", "latin_fold", "american_spelling"):
+        _require(isinstance(document.get(key), Mapping) and bool(document[key]), f"{NAME_RULES_FILE}: {key} is a table")
+    return NameRules(
+        version=str(document["version"]),
+        curation_status=str(document.get("curation_status") or "unrecorded"),
+        sha256=_sha256(text),
+        greek={str(k): str(v) for k, v in document["greek"].items()},
+        latin_fold={str(k): str(v) for k, v in document["latin_fold"].items()},
+        location=tuple(location),
+        organism_min_word_length=int(document["organism_min_word_length"]),
+        identifier_patterns=_compile(document["identifier_patterns"], NAME_RULES_FILE),
+        trailing_symbol_patterns=_compile(document["trailing_symbol_patterns"], NAME_RULES_FILE),
+        symbol_exceptions=frozenset(str(w) for w in document["symbol_exceptions"]),
+        symbol_token_patterns=tuple(re.compile(str(p)) for p in document["symbol_token_patterns"]),
+        symbol_token_exceptions=tuple(re.compile(str(p)) for p in document["symbol_token_exceptions"]),
+        forbid_comma_outside_digits=bool(qc["forbid_comma_outside_digits"]),
+        protein_symbol=re.compile(str(qc["protein_symbol"]), re.IGNORECASE),
+        refuse_patterns=_compile(document["refuse_patterns"], NAME_RULES_FILE),
+        hedge=_word_pattern(document["hedge_words"]),
+        homolog=_word_pattern(document["homolog_words"]),
+        spelling={str(k): str(v) for k, v in document["american_spelling"].items()},
+        rewrites=tuple(rewrites),
+        lower_min_piece=int(document["lower_piece_min_length"]),
+        lower_words=frozenset(str(w) for w in document["lower_words"]),
+        keep_capital=frozenset(str(w) for w in document["keep_capital"]),
+        forbidden_characters=tuple(str(c) for c in qc["forbidden_characters"]),
+        balanced_pairs=tuple((str(a), str(b)) for a, b in qc["balanced_pairs"]),
+        max_length=int(qc["max_length"]),
+        forbidden_first_words=frozenset(str(w).lower() for w in qc["forbidden_first_words"]),
+        forbidden_names=frozenset(str(w).lower() for w in qc["forbidden_names"]),
+        forbidden_last_words=frozenset(str(w).lower() for w in qc["forbidden_last_words"]),
+        forbidden_phrases=tuple(str(p).lower() for p in qc["forbidden_phrases"]),
+        forbidden_words=frozenset(str(w).lower() for w in qc["forbidden_words"]),
+        pathway_phrases=tuple(str(p).lower() for p in qc["pathway_phrases"]),
+        family_words=frozenset(str(w).lower() for w in qc["family_words"]),
+        family_substrings=tuple(str(w).lower() for w in qc["family_substrings"]),
+    )
+
+
+# --------------------------------------------------------------------------- N2: core architecture names
+
+
+@dataclass(frozen=True)
+class ArchitectureRule:
+    id: str
+    name: str
+    classes_all: tuple[str, ...] = ()
+    classes_none: tuple[str, ...] = ()
+    domains_all: tuple[str, ...] = ()
+    domains_any: tuple[str, ...] = ()
+    domains_none: tuple[str, ...] = ()
+
+    def matches(self, classes: frozenset[str], domains: frozenset[str]) -> bool:
+        return (
+            all(c in classes for c in self.classes_all)
+            and not any(c in classes for c in self.classes_none)
+            and all(d in domains for d in self.domains_all)
+            and (not self.domains_any or any(d in domains for d in self.domains_any))
+            and not any(d in domains for d in self.domains_none)
+        )
+
+
+@dataclass(frozen=True)
+class ArchitectureTable:
+    version: str
+    curation_status: str
+    sha256: str
+    domain_feature_type: str
+    rules: tuple[ArchitectureRule, ...]
+
+    def names(self) -> list[str]:
+        return [rule.name for rule in self.rules]
+
+    def first_match(self, classes: frozenset[str], domains: frozenset[str]) -> ArchitectureRule | None:
+        return next((rule for rule in self.rules if rule.matches(classes, domains)), None)
+
+
+def parse_architecture(text: str) -> ArchitectureTable:
+    document = _load_yaml(text, ARCHITECTURE_FILE)
+    _require(document.get("method") == ARCHITECTURE_METHOD, f"{ARCHITECTURE_FILE}: method must be {ARCHITECTURE_METHOD}")
+    rules: list[ArchitectureRule] = []
+    for entry in document.get("rules") or ():
+        _require(isinstance(entry, Mapping) and entry.get("id") and entry.get("name"), f"{ARCHITECTURE_FILE}: a rule has an id and a name")
+        listed = {key: tuple(str(v) for v in entry.get(key) or ()) for key in ("classes_all", "classes_none", "domains_all", "domains_any", "domains_none")}
+        _require(bool(listed["classes_all"]), f"{ARCHITECTURE_FILE}: rule {entry['id']} names a class (classes_all)")
+        rules.append(ArchitectureRule(str(entry["id"]), str(entry["name"]), **listed))
+    _require(bool(rules), f"{ARCHITECTURE_FILE}: no rule")
+    _require(len({r.id for r in rules}) == len(rules), f"{ARCHITECTURE_FILE}: a rule id is listed once")
+    return ArchitectureTable(
+        version=str(document["version"]),
+        curation_status=str(document.get("curation_status") or "unrecorded"),
+        sha256=_sha256(text),
+        domain_feature_type=str(document["domain_feature_type"]),
+        rules=tuple(rules),
+    )
+
+
+# --------------------------------------------------------------------------- N4: family templates
+
+
+@dataclass(frozen=True)
+class FamilyTemplates:
+    version: str
+    curation_status: str
+    sha256: str
+    tcdb: Mapping[str, str]
+    tf_dbd: Mapping[str, str]
+    cazy_classes: tuple[str, ...]
+    cazy_prefixes: Mapping[str, str]
+    cazy_binding: Mapping[str, str]
+    merops_class: str
+    merops_peptidase: str
+    merops_inhibitor: str
+
+    def names(self) -> list[str]:
+        """Every name the templates can produce (the number slot filled with ``1``), for the QC test."""
+        out = [*self.tcdb.values(), *self.tf_dbd.values()]
+        out += [t.format(n=1) for t in (*self.cazy_prefixes.values(), *self.cazy_binding.values())]
+        out += [self.merops_peptidase.format(family="S8"), self.merops_inhibitor.format(family="I9")]
+        return out
+
+
+def parse_templates(text: str) -> FamilyTemplates:
+    document = _load_yaml(text, TEMPLATES_FILE)
+    _require(document.get("method") == TEMPLATE_METHOD, f"{TEMPLATES_FILE}: method must be {TEMPLATE_METHOD}")
+    tcdb = (document.get("tcdb") or {}).get("families")
+    tf = (document.get("tf") or {}).get("dbd")
+    cazy = document.get("cazy") or {}
+    merops = document.get("merops") or {}
+    _require(isinstance(tcdb, Mapping) and bool(tcdb), f"{TEMPLATES_FILE}: tcdb.families is a table")
+    _require(isinstance(tf, Mapping) and bool(tf), f"{TEMPLATES_FILE}: tf.dbd is a table")
+    _require(all(re.fullmatch(r"[1-9]\.[A-Z]\.\d+", str(k)) for k in tcdb), f"{TEMPLATES_FILE}: a TCDB family is V.W.X (2.A.1)")
+    _require(not any(str(k).startswith(("8.", "9.")) for k in tcdb), f"{TEMPLATES_FILE}: a family of TC class 8 or 9 gets no name (decision of the card)")
+    for table, label in ((cazy.get("prefixes"), "cazy.prefixes"), (cazy.get("binding_module"), "cazy.binding_module")):
+        _require(isinstance(table, Mapping) and bool(table) and all("{n}" in str(v) for v in table.values()), f"{TEMPLATES_FILE}: {label} templates hold {{n}}")
+    _require(isinstance(cazy.get("classes"), list) and bool(cazy["classes"]), f"{TEMPLATES_FILE}: cazy.classes")
+    _require("{family}" in str(merops.get("peptidase")) and "{family}" in str(merops.get("inhibitor")), f"{TEMPLATES_FILE}: merops templates hold {{family}}")
+    return FamilyTemplates(
+        version=str(document["version"]),
+        curation_status=str(document.get("curation_status") or "unrecorded"),
+        sha256=_sha256(text),
+        tcdb={str(k): str(v) for k, v in tcdb.items()},
+        tf_dbd={str(k): str(v) for k, v in tf.items()},
+        cazy_classes=tuple(str(c) for c in cazy["classes"]),
+        cazy_prefixes={str(k): str(v) for k, v in cazy["prefixes"].items()},
+        cazy_binding={str(k): str(v) for k, v in cazy["binding_module"].items()},
+        merops_class=str(merops["class"]),
+        merops_peptidase=str(merops["peptidase"]),
+        merops_inhibitor=str(merops["inhibitor"]),
+    )
+
+
+# --------------------------------------------------------------------------- the compound stems
+
+
+@dataclass(frozen=True)
+class CompoundStems:
+    version: str
+    curation_status: str
+    sha256: str
+    database: str
+    stems: frozenset[str]
+
+
+def parse_compound_stems(text: str) -> CompoundStems:
+    document = _load_yaml(text, COMPOUND_STEMS_FILE)
+    _require(document.get("method") == COMPOUND_STEMS_METHOD, f"{COMPOUND_STEMS_FILE}: method must be {COMPOUND_STEMS_METHOD}")
+    stems = document.get("stems")
+    _require(isinstance(stems, Mapping) and bool(stems), f"{COMPOUND_STEMS_FILE}: stems is a table")
+    _require(all(isinstance(k, str) and k == k.lower() and k.isalpha() for k in stems), f"{COMPOUND_STEMS_FILE}: a stem is lower-case letters")
+    return CompoundStems(
+        version=str(document["version"]),
+        curation_status=str(document.get("curation_status") or "unrecorded"),
+        sha256=_sha256(text),
+        database=str((document.get("source") or {}).get("database") or "unrecorded"),
+        stems=frozenset(stems),
+    )
+
+
+# --------------------------------------------------------------------------- the four tables together
+
+
+@dataclass(frozen=True)
+class ProductNameRules:
+    """The naming tables of ``resources/naming/`` (all ``curation_status: auto`` until the PI reviews them)."""
+
+    name_rules: NameRules
+    architecture: ArchitectureTable
+    templates: FamilyTemplates
+    compounds: CompoundStems
+
+    def tables(self) -> list[tuple[str, str, str, str]]:
+        """``(file, version, sha256, curation_status)`` of each table, in a fixed order."""
+        return [
+            (NAME_RULES_FILE, self.name_rules.version, self.name_rules.sha256, self.name_rules.curation_status),
+            (ARCHITECTURE_FILE, self.architecture.version, self.architecture.sha256, self.architecture.curation_status),
+            (TEMPLATES_FILE, self.templates.version, self.templates.sha256, self.templates.curation_status),
+            (COMPOUND_STEMS_FILE, self.compounds.version, self.compounds.sha256, self.compounds.curation_status),
+        ]
+
+    @property
+    def sha256(self) -> str:
+        return _sha256("\n".join(f"{name}:{digest}" for name, _version, digest, _status in self.tables()))
+
+    def table_names(self, class_names: Iterable[str]) -> list[str]:
+        """Every name the tables write (the architecture names, the family templates and the classes' ``product_name``)."""
+        return [*self.architecture.names(), *self.templates.names(), *class_names]
+
+    def check_classes(self, class_ids: Iterable[str], scaffold_classes: Iterable[str]) -> None:
+        """The class ids the tables and the policy name exist in the class map."""
+        known = set(class_ids)
+        named = {c for rule in self.architecture.rules for c in (*rule.classes_all, *rule.classes_none)}
+        named |= set(self.templates.cazy_classes) | {self.templates.merops_class} | set(scaffold_classes)
+        missing = sorted(named - known)
+        _require(not missing, f"the naming tables name classes the class map lacks: {', '.join(missing)}")
+
+
+def parse_rules(files: Mapping[str, str | bytes] | None = None) -> ProductNameRules:
+    """The naming tables, the package's own unless ``files`` (by resource path) replaces some of them (tests)."""
+    files = files or {}
+
+    def text(path: str) -> str:
+        value = files.get(path)
+        if value is None:
+            return _resource_text(path)
+        return value.decode("utf-8") if isinstance(value, bytes) else value
+
+    return ProductNameRules(
+        name_rules=parse_name_rules(text(NAME_RULES_FILE)),
+        architecture=parse_architecture(text(ARCHITECTURE_FILE)),
+        templates=parse_templates(text(TEMPLATES_FILE)),
+        compounds=parse_compound_stems(text(COMPOUND_STEMS_FILE)),
+    )
+
+
+@cache
+def load_rules() -> ProductNameRules:
+    """The package's naming tables, read and checked once."""
+    return parse_rules()
+
+
+# --------------------------------------------------------------------------- the policy P18
+
+
+@dataclass(frozen=True)
+class InferenceRule:
+    annotator: str
+    feature_type: str
+    template: str
+    member: str | None = None
+    db_name: str | None = None
+    feature_id_prefix: str | None = None
+
+    def matches(self, row: Any) -> bool:
+        if row.annotator != self.annotator or row.feature_type != self.feature_type:
+            return False
+        if self.feature_id_prefix is not None and not row.feature_id.startswith(self.feature_id_prefix):
+            return False
+        if self.member is not None and str(row.qualifiers.get("member") or "") != self.member:
+            return False
+        return self.db_name is None or row.db_name == self.db_name
+
+
+_PLACEHOLDER = re.compile(r"\{(feature_id|q\.[a-z_]+)\}")
+
+
+@dataclass(frozen=True)
+class ProductPolicy:
+    """The policies' ``P18`` block, checked."""
+
+    method: str
+    rule_version: str
+    class_level: str
+    scaffold_classes: tuple[str, ...]
+    settings: Mapping[str, str]
+    rungs: tuple[tuple[str, str], ...]
+    inferences: tuple[InferenceRule, ...]
+    ko_flagged: str
+    n1_specific_ecs: str
+    rule_text: str = ""
+
+    def setting(self, name: str, values: Mapping[str, Any]) -> Any:
+        return values[self.settings[name]]
+
+
+SETTINGS = (
+    "ref_identity_by_relation",
+    "ref_coverage",
+    "own_record_identity",
+    "own_record_coverage",
+    "family_coverage",
+    "enzyme_max_ecs",
+    "max_inferences",
+)
+
+
+def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPolicy:
+    """The ``P18`` block of the policies against the vocabulary (each inference rule names an annotator that emits its feature type)
+    and ``TOOL_DEFAULTS["bgc_annotate"]`` (each setting it names exists and is a sane value)."""
+    _require(isinstance(raw, Mapping), "P18 is a table")
+    _require(raw.get("method") == PRODUCT_NAME_METHOD, f"P18 method is {PRODUCT_NAME_METHOD}, not {raw.get('method')!r}")
+    version = raw.get("rule_version")
+    _require(isinstance(version, (int, str)) and not isinstance(version, bool) and bool(str(version)), "P18 states its rule_version")
+    level = str(raw.get("class_level") or "")
+    _require(level in _LEVELS, f"P18 class_level is a level, not {level!r}")
+    scaffold = raw.get("scaffold_classes")
+    _require(isinstance(scaffold, list) and bool(scaffold) and len(set(scaffold)) == len(scaffold), "P18 scaffold_classes lists classes once")
+    settings = raw.get("settings")
+    _require(isinstance(settings, Mapping) and set(settings) == set(SETTINGS), f"P18 settings are exactly {', '.join(SETTINGS)}")
+    for key, name in settings.items():
+        _require(isinstance(name, str) and name in defaults, f"P18 setting {key} names no entry of TOOL_DEFAULTS['bgc_annotate'] ({name!r})")
+    table = defaults[settings["ref_identity_by_relation"]]
+    _require(
+        isinstance(table, Mapping) and bool(table) and all(isinstance(v, (int, float)) and 0 < v <= 1 for v in table.values()),
+        "P18: the identity-by-relation table maps a relation to an identity above 0 and at most 1",
+    )
+    for key in ("ref_coverage", "own_record_identity", "own_record_coverage", "family_coverage"):
+        value = defaults[settings[key]]
+        _require(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 1, f"P18: {key} is above 0 and at most 1")
+    for key in ("enzyme_max_ecs", "max_inferences"):
+        value = defaults[settings[key]]
+        _require(isinstance(value, int) and not isinstance(value, bool) and value >= 1, f"P18: {key} is a whole number of at least 1")
+    rungs = raw.get("rungs")
+    _require(
+        isinstance(rungs, list) and tuple(str(r.get("id")) for r in rungs) == RUNGS and all(r.get("label") for r in rungs),
+        f"P18 lists the rungs {', '.join(RUNGS)} in this order, each with a label",
+    )
+    ko_flagged = str(raw.get("ko_flagged") or "")
+    _require(ko_flagged in ("refuse", "allow"), "P18 ko_flagged is 'refuse' or 'allow'")
+    n1_specific = str(raw.get("n1_specific_ecs") or "")
+    _require(n1_specific in ("refuse", "allow"), "P18 n1_specific_ecs is 'refuse' or 'allow'")
+    rules: list[InferenceRule] = []
+    for entry in raw.get("inferences") or ():
+        annotator, feature_type = entry.get("annotator"), entry.get("feature_type")
+        _require(annotator in vocab.annotators and feature_type in vocab.feature_types, f"P18 inference {annotator!r}/{feature_type!r} is no annotator and feature type")
+        _require(
+            any(emitter.annotator == annotator for emitter in vocab.feature_types[feature_type].emitters),
+            f"P18 inference: {annotator} does not emit {feature_type}",
+        )
+        template = str(entry.get("template") or "")
+        _require(bool(_PLACEHOLDER.search(template)) and not re.sub(_PLACEHOLDER, "", template).strip() == "", "P18 inference template holds a placeholder")
+        rules.append(InferenceRule(str(annotator), str(feature_type), template, entry.get("member"), entry.get("db_name"), entry.get("feature_id_prefix")))
+    _require(bool(rules), "P18 lists its inference templates")
+    return ProductPolicy(
+        method=str(raw["method"]),
+        rule_version=str(version),
+        class_level=level,
+        scaffold_classes=tuple(str(c) for c in scaffold),
+        settings={str(k): str(v) for k, v in settings.items()},
+        rungs=tuple((str(r["id"]), str(r["label"])) for r in rungs),
+        inferences=tuple(rules),
+        ko_flagged=ko_flagged,
+        n1_specific_ecs=n1_specific,
+        rule_text=str(raw.get("rule") or ""),
+    )
+
+
+# --------------------------------------------------------------------------- the inputs and one gene's context
+
+
+def render_inference(policy: ProductPolicy, row: Any) -> str | None:
+    """The INSDC ``/inference`` value that cites ``row``, or ``None`` (no template matches, or a placeholder is empty)."""
+    rule = next((r for r in policy.inferences if r.matches(row)), None)
+    if rule is None:
+        return None
+    missing = False
+
+    def fill(found: re.Match[str]) -> str:
+        nonlocal missing
+        key = found.group(1)
+        value = row.feature_id if key == "feature_id" else row.qualifiers.get(key[2:])
+        if value is None or isinstance(value, (list, dict)) or not str(value).strip():
+            missing = True
+            return ""
+        return str(value).strip()
+
+    text = _PLACEHOLDER.sub(fill, rule.template)
+    return None if missing else text
+
+
+@dataclass
+class _Context:
+    call: Any
+    gene: Any
+    res: Any
+    values: Mapping[str, Any]
+    rules: ProductNameRules
+    policy: ProductPolicy
+    rows_by_id: Mapping[str, Any] = field(default_factory=dict)
+
+    def reached(self) -> dict[str, Any]:
+        """The class matches at ``class_level`` or stronger, by class id."""
+        limit = _rank(self.policy.class_level)
+        return {m.klass.id: m for m in self.call.class_matches if _rank(m.level) <= limit}
+
+    def inferences(self, rows: Iterable[Any]) -> tuple[str, ...]:
+        cited = sorted({text for row in rows if (text := render_inference(self.policy, row))})
+        return tuple(cited[: int(self.policy.setting("max_inferences", self.values))])
+
+    def product(self, rung: str, name: str, rows: Sequence[Any], cited: Iterable[Any] | None = None) -> PredictedProduct:
+        ids = tuple(sorted({row.evidence_id for row in rows}))
+        return PredictedProduct(
+            name=name,
+            source=f"funsuite:{rung}",
+            evidence_ids=ids,
+            rule_version=self.policy.rule_version,
+            inferences=self.inferences(rows if cited is None else cited),
+        )
+
+
+# --------------------------------------------------------------------------- the rungs
+
+
+def _enzyme_name(ctx: _Context) -> PredictedProduct | None:
+    """N1: the ENZYME accepted name of the accepted complete EC(s)."""
+    votes = [v for v in ctx.call.ec_votes if v.status == "accepted" and v.depth == 4 and v.enzyme_name]
+    if not votes or len(votes) > int(ctx.policy.setting("enzyme_max_ecs", ctx.values)):
+        return None
+    scaffold = set(ctx.reached()) & set(ctx.policy.scaffold_classes)
+    stems = ctx.rules.compounds.stems
+    for vote in votes:
+        reference_supports = "REF" in vote.families  # the characterised-reference family proposed the complete EC at four fields
+        if scaffold and not reference_supports:
+            return None  # serial ECs named after one product: only a close characterised reference supports them
+        if not (scaffold and reference_supports):
+            if ctx.rules.name_rules.pathway_reason(vote.enzyme_name, stems):
+                return None  # a compound's name is allowed only under the scaffold rule
+            if ctx.policy.n1_specific_ecs == "refuse" and vote.ec.removeprefix("EC:") in ctx.res.product_specific_ecs:
+                return None  # an EC the definition of a pathway-specific KEGG ortholog lists names a compound's enzyme
+        if not str(vote.enzyme_name).isascii():
+            return None  # ENZYME's names are ASCII; anything else is not "as written"
+    ordered = _in_domain_order(votes, ctx.rows_by_id)
+    names = list(dict.fromkeys(v.enzyme_name for v in ordered))
+    name = names[0] if len(names) == 1 else "bifunctional " + "/".join(names)
+    rows = [ctx.rows_by_id[s.evidence_id] for v in ordered for s in v.sources if s.evidence_id in ctx.rows_by_id]
+    ids_only = {s.evidence_id for v in ordered for s in v.sources}
+    product = ctx.product(N1, name, rows)
+    missing = ids_only - {r.evidence_id for r in rows}
+    if missing:  # a vote source whose row is not among the gene's rows (never in practice): keep its id
+        product = PredictedProduct(product.name, product.source, tuple(sorted(set(product.evidence_ids) | missing)), product.rule_version, product.inferences)
+    return product
+
+
+def _in_domain_order(votes: Sequence[Any], rows_by_id: Mapping[str, Any]) -> list[Any]:
+    """The votes in the order of their first position on the protein (the Guidelines 3.B: list the functions in the order of the
+    domains), else in EC order when a vote has no position."""
+    from .ec_consensus import ec_sort_key
+
+    def position(vote: Any) -> int | None:
+        starts = [rows_by_id[s.evidence_id].q_start for s in vote.sources if s.evidence_id in rows_by_id and rows_by_id[s.evidence_id].q_start]
+        return min(starts) if starts else None
+
+    positions = [position(v) for v in votes]
+    if all(p is not None for p in positions):
+        return [v for _, v in sorted(zip(positions, votes, strict=True), key=lambda pv: (pv[0], ec_sort_key(pv[1].ec)))]
+    return sorted(votes, key=lambda v: ec_sort_key(v.ec))
+
+
+def _architecture_name(ctx: _Context) -> PredictedProduct | None:
+    """N2: a scaffold class and the antiSMASH domains the harvest called."""
+    table = ctx.rules.architecture
+    matches = ctx.reached()
+    domain_rows = [r for r in ctx.call.rows if r.feature_type == table.domain_feature_type]
+    domains = frozenset(r.feature_id for r in domain_rows)
+    rule = table.first_match(frozenset(matches), domains)
+    if rule is None:
+        return None
+    used = {d for d in (*rule.domains_all, *rule.domains_any)}
+    rows = [row for cid in rule.classes_all for row in matches[cid].rows]
+    rows += [r for r in domain_rows if r.feature_id in used]
+    return ctx.product(N2, rule.name, rows)
+
+
+def _reference_name(ctx: _Context) -> PredictedProduct | None:
+    """N3: the cleaned name of a confirmed E1 Swiss-Prot Fungi reference at the identity its taxon relation allows."""
+    from .ec_consensus import reference_relation
+
+    call = ctx.call
+    if call.level != "E1" or not getattr(call, "e1_rows", None):
+        return None
+    policy, values = ctx.policy, ctx.values
+    floors = policy.setting("ref_identity_by_relation", values)
+    coverage = float(policy.setting("ref_coverage", values))
+    own_identity = float(policy.setting("own_record_identity", values))
+    own_coverage = float(policy.setting("own_record_coverage", values))
+    stems = ctx.rules.compounds.stems
+    candidates = sorted(
+        (r for r in call.e1_rows if r.db_name == SWISSPROT_DATABASE),
+        key=lambda r: (-(r.identity or 0.0), -(r.score or 0.0), r.evidence_id),
+    )
+    for ref in candidates:
+        floor = floors.get(reference_relation(ref))
+        if floor is None or (ref.identity or 0.0) < float(floor):
+            continue
+        if (ref.q_coverage or 0.0) < coverage or (ref.t_coverage or 0.0) < coverage:
+            continue
+        details = ref.qualifiers.get("source_details") or {}
+        symbols = [*(details.get("gene_names") or ()), str(details.get("entry_name") or "").split("_")[0]]
+        cleaned = ctx.rules.name_rules.clean(ref.qualifiers.get("name"), symbols=symbols, organism=ref.qualifiers.get("organism"))
+        if cleaned.name is None:
+            continue
+        own = (ref.identity or 0.0) >= own_identity and (ref.q_coverage or 0.0) >= own_coverage and (ref.t_coverage or 0.0) >= own_coverage
+        if ctx.rules.name_rules.pathway_reason(cleaned.name, stems) and not own:
+            continue
+        return ctx.product(N3, cleaned.name, [ref])
+    return None
+
+
+def _tcdb_name(ctx: _Context, rows: Sequence[Any]) -> tuple[str, list[Any]] | None:
+    families: dict[str, list[Any]] = {}
+    for row in rows:
+        if row.feature_type != "transporter_tc" or row.qualifiers.get("tc_level") not in ("family", "subfamily"):
+            continue
+        name = ctx.rules.templates.tcdb.get(str(row.qualifiers.get("tc_family") or ""))
+        if name:
+            families.setdefault(name, []).append(row)
+    if len(families) != 1:
+        return None
+    name, found = next(iter(families.items()))
+    return name, found
+
+
+def _tf_name(ctx: _Context) -> tuple[str, list[Any]] | None:
+    names: dict[str, list[Any]] = {}
+    for row in ctx.call.rows:
+        if row.feature_type != "tf_dbd_family" or _rank(row.level_hint) > _rank(ctx.policy.class_level):
+            continue
+        name = ctx.rules.templates.tf_dbd.get(row.feature_id)
+        if name:
+            names.setdefault(name, []).append(row)
+    if len(names) != 1:
+        return None  # no DNA-binding domain of the list, or two different ones: a person decides
+    name, found = next(iter(names.items()))
+    return name, found
+
+
+def _cazy_name(ctx: _Context, match: Any) -> tuple[str, list[Any]] | None:
+    templates = ctx.rules.templates
+    families: dict[str, list[Any]] = {}
+    for row in match.rows:
+        if row.feature_type == "cazy_family":
+            families.setdefault(row.feature_id.split("_")[0], []).append(row)
+    for family, found in ctx.call.cazy_consensus.items():
+        families.setdefault(family, []).extend(found.rows)
+    own = match.klass.any.cazy_consensus  # the prefixes of the class's own CAZy kind (GH, CE, PL / AA / GT)
+    families = {f: r for f, r in families.items() if not own or f.startswith(tuple(own))}
+
+    def prefix(family: str) -> str:
+        found = re.match(r"[A-Z]+", family)
+        return found.group(0) if found else ""
+
+    catalytic = {f: r for f, r in families.items() if prefix(f) in templates.cazy_prefixes}
+    binding = {f: r for f, r in families.items() if prefix(f) in templates.cazy_binding}
+    chosen, table = (catalytic, templates.cazy_prefixes) if catalytic else (binding, templates.cazy_binding)
+    if len(chosen) != 1:
+        return None
+    family, found = next(iter(chosen.items()))
+    number = family[len(prefix(family)) :]
+    return table[prefix(family)].format(n=number), found
+
+
+def _merops_name(ctx: _Context, rows: Sequence[Any], inhibitor: bool) -> tuple[str, list[Any]] | None:
+    templates = ctx.rules.templates
+    floor = ctx.values.get("reconcile_merops_min_unit_coverage")
+    found = [
+        r
+        for r in rows
+        if r.feature_type == "peptidase_family"
+        and bool(r.qualifiers.get("inhibitor")) is inhibitor
+        and r.qualifiers.get("non_peptidase_homologue") is not True
+        and (floor is None or (r.t_coverage is not None and r.t_coverage >= float(floor)))
+    ]
+    if not found:
+        return None
+    best = max(found, key=lambda r: (r.score or 0.0, r.evidence_id))
+    letter, digits = re.match(r"([A-Za-z]+)0*(\d+)", best.feature_id).groups() if re.match(r"[A-Za-z]+0*\d+", best.feature_id) else (None, None)
+    if letter is None:
+        return None
+    template = templates.merops_inhibitor if inhibitor else templates.merops_peptidase
+    return template.format(family=f"{letter}{digits}"), [best]
+
+
+def _family_name(ctx: _Context) -> PredictedProduct | None:
+    """N4: the family that gave the gene's class."""
+    call = ctx.call
+    templates = ctx.rules.templates
+    matches = ctx.reached()
+    klass = call.klass
+    match = matches.get(klass.id) if klass is not None else None
+    if match is not None:
+        found = _tcdb_name(ctx, match.rows)
+        if found is None and klass.id == ctx.res.policy("P12")["class"]:
+            found = _tf_name(ctx)
+        if found is None and klass.id in templates.cazy_classes:
+            found = _cazy_name(ctx, match)
+        if found is None and klass.id == templates.merops_class:
+            found = _merops_name(ctx, match.rows, inhibitor=False)
+        if found is not None:
+            name, rows = found
+            return ctx.product(N4, name, [*match.rows, *rows], cited=rows)
+        if klass.product_name:
+            return ctx.product(N4, klass.product_name, match.rows)
+        return None
+    if klass is None or not matches:
+        # a gene with no class at class_level: a MEROPS inhibitor family still names it ("<family> family peptidase inhibitor")
+        inhibitor = _merops_name(ctx, call.rows, inhibitor=True)
+        if inhibitor is not None:
+            return ctx.product(N4, inhibitor[0], inhibitor[1])
+    return None
+
+
+def _ko_definition_name(ctx: _Context) -> PredictedProduct | None:
+    """N5: the definition of a KEGG ortholog KofamScan assigns and eggNOG-mapper gives too."""
+    rule, call = ctx.res.ko_rule, ctx.call
+    support = rule.support_annotator
+    assigned = [r for r in call.rows if r.annotator == support and r.feature_type == rule.feature_type and r.qualifiers.get("assigned") is True]
+    other = [r for r in call.rows if r.annotator != support and r.feature_type == rule.feature_type]
+    stems = ctx.rules.compounds.stems
+    for fam in sorted(assigned, key=lambda r: (-(r.score or 0.0), r.feature_id)):
+        agreeing = [r for r in other if r.feature_id == fam.feature_id and not _withheld(call, r)]
+        if not agreeing:
+            continue
+        if ctx.policy.ko_flagged == "refuse" and fam.qualifiers.get("ko_specificity"):
+            continue
+        definition = re.sub(r"\s*\[EC:[^\]]*\]", "", str(fam.qualifiers.get("ko_definition") or fam.feature_label or "")).strip()
+        cleaned = ctx.rules.name_rules.clean(definition)
+        if cleaned.name is None or ctx.rules.name_rules.pathway_reason(cleaned.name, stems):
+            continue
+        return ctx.product(N5, cleaned.name, [fam, *agreeing])
+    return None
+
+
+def _withheld(call: Any, row: Any) -> bool:
+    assessment = call.ko_assessments.get(row.evidence_id)
+    return bool(assessment is not None and assessment.withheld)
+
+
+def _covered(intervals: Iterable[tuple[int, int]]) -> int:
+    """The number of residues the intervals (1-based inclusive) cover, overlaps counted once."""
+    total, end = 0, 0
+    for start, stop in sorted(intervals):
+        if stop <= end:
+            continue
+        total += stop - max(start, end + 1) + 1
+        end = stop
+    return total
+
+
+def _interpro_name(ctx: _Context) -> PredictedProduct | None:
+    """N6: an InterPro Family entry covering the protein, else the Domain entry of the longest coverage."""
+    length = getattr(ctx.gene, "protein_length", None)
+    ignored = set(ctx.values.get("reconcile_ignored_interproscan_members") or ())
+    entries: dict[str, dict[str, Any]] = {}
+    for row in ctx.call.rows:
+        if row.feature_type != "domain" or row.annotator != "interproscan_ingest":
+            continue
+        q = row.qualifiers
+        accession = q.get("interpro")
+        if not accession or str(q.get("member") or "") in ignored or row.q_start is None or row.q_end is None:
+            continue
+        entry = entries.setdefault(
+            str(accession),
+            {"type": q.get("interpro_type"), "name": q.get("interpro_description") or q.get("interpro_name"), "rows": [], "span": []},
+        )
+        entry["rows"].append(row)
+        entry["span"].append((int(row.q_start), int(row.q_end)))
+    if not entries:
+        return None
+    rules, stems = ctx.rules.name_rules, ctx.rules.compounds.stems
+    coverage = {a: (_covered(e["span"]) / length if length else None) for a, e in entries.items()}
+    ordered = sorted(entries, key=lambda a: (-(_covered(entries[a]["span"])), a))
+
+    def build(accession: str, kind: str) -> PredictedProduct | None:
+        entry = entries[accession]
+        stem = rules.clean(str(entry["name"] or ""), partial=True)
+        if stem.name is None or "containing" in stem.name:
+            return None  # an entry whose name already says "domain-containing" is a name, not a stem
+        base = re.sub(r"\s+(?:domain|family|protein)$", "", stem.name, flags=re.IGNORECASE).strip()
+        if kind == "Family" and re.search(r"superfamily$", base, re.IGNORECASE):
+            text = f"{base} protein"
+        elif kind == "Family":
+            text = f"{base} family protein"
+        else:
+            text = f"{base} domain-containing protein"
+        if rules.qc(text):
+            return None
+        return ctx.product(N6, text, entry["rows"])
+
+    minimum = float(ctx.policy.setting("family_coverage", ctx.values))
+    for accession in ordered:
+        entry = entries[accession]
+        if entry["type"] != "Family" or coverage[accession] is None or coverage[accession] < minimum:
+            continue
+        if rules.family_reason(str(entry["name"]), stems):
+            continue  # tied to a toxin, a cluster or an organism: the domain name is used instead
+        found = build(accession, "Family")
+        if found is not None:
+            return found
+    for accession in ordered:
+        if (
+            entries[accession]["type"] != "Domain"
+            or rules.pathway_reason(str(entries[accession]["name"]), stems)
+            or rules.symbol_reason(str(entries[accession]["name"]))
+        ):
+            continue
+        found = build(accession, "Domain")
+        if found is not None:
+            return found
+    return None
+
+
+_RUNG_FUNCTIONS = (
+    (N1, _enzyme_name),
+    (N2, _architecture_name),
+    (N3, _reference_name),
+    (N4, _family_name),
+    (N5, _ko_definition_name),
+    (N6, _interpro_name),
+)
+
+
+def predict(call: Any, gene: Any, res: Any, values: Mapping[str, Any]) -> PredictedProduct | None:
+    """The predicted product name of one gene (``None``: rung N7, the gene stays ``hypothetical protein``). ``call`` is
+    reconciliation's :class:`~.reconcile.ProteinCall` (``None`` for a gene no annotator searched), ``res`` its resources."""
+    if call is None or getattr(res, "product_policy", None) is None:
+        return None
+    ctx = _Context(call, gene, res, values, res.product_names, res.product_policy, {r.evidence_id: r for r in call.rows})
+    for _rung, function in _RUNG_FUNCTIONS:
+        found = function(ctx)
+        if found is not None:
+            return found
+    return None
+
+
+__all__ = [
+    "RUNGS",
+    "Cleaned",
+    "NameRules",
+    "ProductNameError",
+    "ProductNameRules",
+    "ProductPolicy",
+    "load_rules",
+    "parse_policy",
+    "parse_rules",
+    "predict",
+    "render_inference",
+]
