@@ -415,14 +415,18 @@ def test_an_error_while_waiting_stops_the_process_group(tmp_path: Path) -> None:
 
 def test_sigterm_to_the_funsuite_process_stops_the_tool_it_runs(tmp_path: Path) -> None:
     """A rule's adapter stops `funsuite <tool>` with SIGTERM: the tool it runs in its own
-    process group is stopped too instead of being orphaned."""
+    process group is stopped too instead of being orphaned. The runner holds stop_commands_on_sigterm as
+    `funsuite <tool>` does (cli.main holds it for the whole command, T529): without it the handler is installed by
+    guard_process only after Popen, so a SIGTERM sent as soon as the tool wrote its pid killed the runner with
+    the default action under load (-15, the tool orphaned)."""
     pid_file = tmp_path / "worker.pid"
     script = tmp_path / "runner.py"
     script.write_text(
         textwrap.dedent(
             f"""
-            from funsuite_bgc_np.reporting import TimeLimit, run_process
-            run_process({_worker_tool(pid_file)!r}, limit=TimeLimit.start("funbgcex"))
+            from funsuite_bgc_np.reporting import TimeLimit, run_process, stop_commands_on_sigterm
+            with stop_commands_on_sigterm():
+                run_process({_worker_tool(pid_file)!r}, limit=TimeLimit.start("funbgcex"))
             """
         )
     )
