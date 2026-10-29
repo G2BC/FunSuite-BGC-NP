@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.13.0"  # 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
+version: "1.14.0"  # 1.14.0 (T483, decision 58): go_term rows are checked against one pinned Gene Ontology release by the runner (go_primary_id, go_status, go_release, go_tags);
+# an obsolete or do-not-annotate term never informs a level, P14 counts a GO term on its go_primary_id, a gene's summary says how many of its GO terms are excluded or tagged
+# (go_bulk_transfer, go_compound_specific, go_symbiont_interaction) and cites none of them as product evidence; 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
 # (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
 # row supports (S1) informs no level (ko_evidence), and P4 moves an edge gene's role to housekeeping_likely only for a supported KO (require_ko_support: a gene with an
 # uncorroborated eggNOG KO keeps its role and gets the flag); 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
@@ -64,6 +66,26 @@ never_informs_level:
     antismash_gene_kind: [other]
   qualifiers:
     cog_category: {cog_assigned: [false]}
+
+# GO hygiene (T483, annotation pack of 2026-10-28, comparison rows A03 to A05). The runner stamps every go_term row against one
+# pinned Gene Ontology release (src/funsuite_bgc_np/go_ontology.py: go_primary_id with an alt_id resolved, go_status, go_release) and
+# tags it by the over-propagation rules (resources/go/overpropagation_rules.yaml, and the bulk-transfer threshold of
+# TOOL_DEFAULTS["bgc_annotate"]); the rows are evidence and are never changed or removed. What reconciliation does with the
+# stamps:
+# - a row whose go_status kind (the part before ':') is listed never informs a level, so it is no P14 item and no deciding row:
+#   GO itself says an obsolete term is no longer valid (obsolete_replaced_by: and a term with several or no replacement alike)
+#   and a gocheck_do_not_annotate term is not to be used for direct annotation. A term the pinned release does not hold
+#   (not_in_release) cannot be judged and counts as before;
+# - a row with one of the tags is still evidence (it may inform a level as before), but it is never the deciding row of a gene
+#   while an untagged row of that level exists, and a summary names no tagged term: it counts them (go_product_evidence is the
+#   rows a product name may rest on: current, untagged).
+go_hygiene:
+  feature_type: go_term
+  status_qualifier: go_status
+  primary_id_qualifier: go_primary_id
+  tags_qualifier: go_tags
+  never_informs_level_statuses: [obsolete, obsolete_replaced_by, do_not_annotate]
+  not_product_evidence_tags: [go_bulk_transfer, go_compound_specific, go_symbiont_interaction]
 
 # Level caps: the most a row can count for, whatever its hint (the annotators' hints already follow them; reconciliation
 # applies them again so a hint that drifts cannot raise a level).
@@ -316,12 +338,16 @@ policies:
     rule: >-
       A fact two sources report (the same accession or GO term or CAZy family, overlapping coordinates where both have
       them) is one support item listing both sources; a GO term on a gene is one item whichever source gave it, even two
-      sources of one annotator (InterProScan's InterPro2GO mapping and PANTHER's own terms, T400), and a KEGG ortholog on a
+      sources of one annotator (InterProScan's InterPro2GO mapping and PANTHER's own terms, T400) and under whatever id it was
+      written (the term of its go_primary_id: an alt_id and its primary term are one item, T483), and a KEGG ortholog on a
       gene whichever of eggNOG-mapper and KofamScan gave it (T492); a row a P450
       housekeeping class names as its support is part of that item. Items are what a summary counts, never rows.
     same_accession_feature_types: [domain, antismash_pfam, antismash_tigrfam, cyp_clade]
     # T492: a KEGG ortholog on a gene is one fact too, whether eggNOG-mapper or KofamScan (or both) named it.
     same_term_feature_types: [go_term, antismash_go, kegg_ko]
+    # T483: the identity of a term is this qualifier of the row when it has one (the primary term of a GO id, stamped by the runner),
+    # else the row's feature id.
+    term_identity_qualifier: {go_term: go_primary_id}
     supports_qualifier: {cyp_housekeeping: supports}
     # Card T395: the same CAZy family named by two annotators (the sources of P8's consensus) is one fact, whatever the
     # feature type each writes it in (dbCAN's cazy_family or cazy_family_candidate, CUPP's cupp_group, eggNOG-mapper's

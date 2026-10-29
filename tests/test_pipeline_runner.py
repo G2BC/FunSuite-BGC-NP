@@ -3049,6 +3049,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "mibig_label_min_similarity_one_to_one": 0.50,
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
+            "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
             "localization_partial_min_fraction": 0.5,  # T481 (annotation pack, decision 58)
             "gpi_proxy_min_ppv": 0.80,  # T481
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
@@ -3530,6 +3531,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "mibig_label_min_similarity_one_to_one": 0.50,
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
+            "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
             "localization_partial_min_fraction": 0.5,  # T481 (annotation pack, decision 58)
             "gpi_proxy_min_ppv": 0.80,  # T481
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour

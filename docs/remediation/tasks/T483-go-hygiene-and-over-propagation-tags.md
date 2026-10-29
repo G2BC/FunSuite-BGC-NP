@@ -1,6 +1,6 @@
 # T483 · GO hygiene (pinned go-basic, alt_id, obsolete, do-not-annotate) and over-propagation tags
 
-**Status:** todo
+**Status:** done (t483-go-hygiene-overpropagation, this commit; unit tier green with the new `test_go_hygiene.py` (95 tests, 2 integration) and `TestTheGoChecks` in `test_annotation_runner.py`; real GO 2026-08-05 installed by the bootstrap function in a scratch directory and the integration tests run against it; Af293 re-annotated from its cache with no tool searching, base against branch; not verified: `funsuite setup --tools go` itself (the bootstrap function it calls was run), a live InterProScan or eggNOG-mapper run, the web (no web file or contract changed))
 
 **Feature:** BGC Annotate · `eggnog_mapper`, `interproscan_ingest`, reconciliation P14 · annotation pack 2026-10-28, lane Orthology, position 1
 
@@ -69,3 +69,78 @@ funsuite setup --tools go && python -m pytest tests/test_go_hygiene.py -q
 - The tag counts are reported in the Outcome.
 
 Commit: `feat(bgc-annotate): GO hygiene and over-propagation tags (T483)`
+
+## Outcome
+
+**What was built.** `funsuite setup --tools go` (`go_db.py`) installs the pinned `go-basic.obo` of GO release **2026-08-05** (data-version
+`releases/2026-07-26`, 32,227,785 bytes, sha256 `b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc`, from the permanent release
+archive `release.geneontology.org/2026-08-05/ontology/`, the same file as `current.geneontology.org` served on 2026-10-29) into `third_party/go`
+(`FUNSUITE_GO_DIR`), manifest last; the builder refuses a header that no longer carries the CC BY 4.0 line and rules that do not fit the
+release. `go_ontology.py` reads it (stdlib and PyYAML): `check(id)` gives `go_primary_id` and `go_status`, `term_tags` the
+over-propagation tags of `resources/go/overpropagation_rules.yaml` (the R. edulis filter G1, G1r, G2, G2b, G3; the bulk-transfer number is
+`TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]` = 50). `Annotator.go_terms` / `go_bulk_transfer` declare which annotators
+carry GO terms (`eggnog_mapper`, `interproscan_ingest`, both now require `go`), and the runner (`_go_checked`) stamps their rows.
+Reconciliation (policies **1.14.0**, `go_hygiene`): an obsolete, `obsolete_replaced_by` or `do_not_annotate` row never informs a level,
+P14 counts a GO term on `go_primary_id`, a tagged row is never the deciding row of a gene while an untagged one exists, the summary says how
+many GO terms are excluded or tagged and names none, and `go_product_evidence` gives T476 the rows a product name may rest on.
+
+**Choice: stamped at assembly in the runner, not by the readers (the card's alternative).** Like the EC check of T489, the status and the tags are a
+function of the row and the pinned release, so the runner restamps every row each time it assembles them, cached chunks included. Neither
+`eggnog_mapper` nor `interproscan_ingest` changed its reading key, so no chunk is re-read and no tool runs; a new GO release, new rules or a
+new threshold cost nothing but the 28 s of reconciliation. The tool's own `feature_id` and `feature_label` stay; `go_name` carries the pinned
+release's name.
+
+**Af293** (`GCF_000002655.1`, the 23 Oct tree cloned with `cp -c -R`; a guard made every annotator's search raise, `reference_homology`, `merops`,
+`kofamscan`, `ec_predictor_hitec` left out; base code `3ac33b25` then branch code on a clone of the base tree; 0 proteins searched, InterProScan
+and eggNOG-mapper not run, 40 s and 28 s, peak 1.4 GB; later branch runs on fresh clones of the base tree gave identical evidence tables and genes):
+
+| | eggNOG | InterPro | PANTHER | all |
+| --- | --- | --- | --- | --- |
+| GO rows (per locus tag) | 6,289 | 1,570 | 1,332 | 9,191 |
+| `current` | 6,264 | 1,563 | 1,292 | 9,119 |
+| `obsolete_replaced_by:<id>` | 6 | 0 | 23 | 29 |
+| `obsolete` | 7 | 0 | 12 | 19 |
+| `do_not_annotate` | 12 | 7 | 5 | 24 |
+| `not_in_release` / rows whose id was an `alt_id` | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The card's 48 obsolete (eggNOG 13, PANTHER 35) and 24 do-not-annotate (12, 7, 5) are reproduced exactly.
+
+| Tag | rows | genes | distinct terms |
+| --- | --- | --- | --- |
+| `go_compound_specific` | 154 (G1 135, G1r 8, G3 11; eggNOG 150, InterPro 4) | 111 | 35 (G1: 26) |
+| `go_symbiont_interaction` | 17 (all eggNOG, all G2, the GO:0044403 subtree; no G2b term on Af293) | 15 | 12 |
+| `go_bulk_transfer` | 892 (eggNOG) | 9 (53 to 104 non-redundant terms) | 615 |
+
+17 genes carry more than 50 eggNOG GO rows (at most 135, AFUA_6G12170): the card's number. The rule counts **non-redundant** terms (no ancestor of
+another, the R. edulis count), so 9 of them exceed 50; the 8 others have more than 50 terms but at most 50 most-specific ones. PANTHER's 1,332 rows
+carry `go_basis: phylogenetic_inference`. `helvolic acid biosynthetic process` is on 16 genes in 7 BGCs, `dehydroaustinol biosynthetic process` on 6 genes in 5.
+The card's 120 compound-specific rows / 97 genes are the 135 / 101 here without `mycotoxin biosynthetic process` (15 rows): the R. edulis
+filter does not list it among its 13 class-level terms (it generalised it), so it is tagged here; the list is data.
+
+**Merged with round 14 (T493, T479, T481; policies 1.14.0).** On the merged tree: `ruff` 0, snakefmt clean, `snakemake -n` plans, `pytest -m "not integration"` 7050 passed and 1
+failed, `npm test` 1861 passed / 0 failed / 18 skipped and `npm run build` ok. The one failure is `tests/test_server.py::TestOpeningASampleWritesNothing::
+test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing`, a flake of the round-14 base itself (a `URLError: [Errno 22]` in one of eight client
+threads): it passes alone, the whole file passed in 2 of 4 runs on the merged tree and failed in 1 of 2 on `t481-localisation-secretion-gpi-proxy` without this card.
+
+**Possible nondeterminism, for a later card to check.** The first branch run on the Af293 tree gave a `genes` list that differed from the one
+three later runs on fresh clones of the same base tree produced (those three were identical to each other, and to the evidence tables of
+the first run). The comparison script (role, level, class, integrity, flags, conflicts, EC, `evidence_ids`, summaries) found nothing different
+in it against the base, and the run was overwritten before the difference could be diffed, so its cause is unknown. It was the only run made while the
+full unit tier was running on the same Mac, which points to MMseqs2 (`p450`, the only annotator that ran a tool, with threads) under load, or to
+an order dependence in reconciliation. A card should run the same reconcile-only recipe several times, under load and not, and diff `genes`.
+Two base runs on pristine clones were identical.
+
+**Acceptance.** No obsolete or do-not-annotate term informs a level: of the 72 excluded rows on 62 genes, 0 pass `informs_level`, 0 are cited in a
+gene's `evidence_ids`, and no gene's role, level, class, integrity, flags, conflicts, EC or `evidence_ids` changed (levels E2 27, E3 1,001, E5 38 before and
+after). What changed: 62 genes' support-item counts (an excluded row is no item), 178 summaries gained the GO note, and the evidence tables grew
+(eggNOG 7.3 to 8.5 MB, InterProScan 36.3 to 36.9 MB). No gene rests on GO rows alone, so no tagged-only level exists.
+
+**Decisions taken where the card was silent.** (1) A fifth status `not_in_release` for an id the pinned release cannot judge (none on Af293); it
+informs a level as before, because nothing says it is invalid. (2) Obsolete beats do-not-annotate; `obsolete_replaced_by:<id>` only for exactly one live
+`replaced_by` (no obsolete term of this release has several). (3) G1r (regulation of a compound-specific process) is tagged `go_compound_specific` as in the
+R. edulis filter (`regulation_of_compound_processes`, one switch). (4) A tagged row may still inform a level (the card excludes only obsolete and
+do-not-annotate); measured on Af293 it changes nothing, so excluding the tagged rows too is a policy switch for the user if wanted.
+(5) `antismash_go` rows (Pfam-to-GO) are not checked: the card names eggNOG and InterProScan.
+
+**Not done / follow-ups.** `current.geneontology.org` moves; the pin does not (refresh procedure in `go_db.py`). The web shows the new qualifiers
+only in the generic evidence drawer; a GO-specific view is not part of this card.

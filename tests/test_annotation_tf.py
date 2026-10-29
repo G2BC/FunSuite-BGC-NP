@@ -325,6 +325,7 @@ class TestTheList:
             "mibig_label_min_similarity_one_to_one": 0.50,
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
+            "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
             "localization_partial_min_fraction": 0.5,  # T481 (annotation pack, decision 58)
             "gpi_proxy_min_ppv": 0.80,  # T481
             # T279: the decision cards' switches, at the spec's behaviour until a card is decided

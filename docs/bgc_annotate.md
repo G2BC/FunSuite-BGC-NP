@@ -471,6 +471,9 @@ Rules:
    unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
 3. An EC number alone never raises a level: EC numbers are supporting evidence only. Nor does eggNOG 7's COG `S`: it says
    that eggNOG mapped the group to no COG, not what the protein does (`never_informs_level` `qualifiers`, card T478, §18 item 5).
+   Nor does a GO term that GO itself says is no longer valid or not to be used for direct annotation: a `go_term` row whose
+   `go_status` is `obsolete`, `obsolete_replaced_by:<id>` or `do_not_annotate` (the runner's check against the pinned release,
+   `go_hygiene` of the policies, card T483, §28). A GO row tagged as over-propagated still informs.
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
    the defaults module); T282 calibrates them on the leakage-free gold set (T264).
 5. **Leakage-free benchmark.** When T282 measures or calibrates, the gold-set accessions and their ≥ 95 % identity neighbours
@@ -723,6 +726,8 @@ ingested at all since T370).
   `interproscan_ingest` counted twice, and which pairs that reached depended on the order of the rows). Every row stays in
   the evidence with its source; nothing but the count in the gene's `summary` ("N support item(s) in M informative row(s)")
   reads the items, no role, level, class, flag or conflict does.
+  **The term is its `go_primary_id`** (T483, §28): an `alt_id` one source wrote and the primary term another wrote are one
+  item, and an obsolete or do-not-annotate term is no item at all (it informs no level).
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -1069,7 +1074,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    |---|---|---|
    | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
    | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
-   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400) |
+   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400); the runner adds the GO check to each row's qualifiers (§28): `go_primary_id`, `go_status`, `go_release`, the over-propagation tags and, for PANTHER's, `go_basis` `phylogenetic_inference` (T483) |
    | `pathway` | E3 | one per MetaCyc pathway and per Reactome event of a fungal species the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-SCE-1614635`), as InterPro gives them; the Reactome events of the other species InterPro lists are counted in the summary, not written (the pathway rule, item 3; decision 41, card T325) |
    | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
 
@@ -2533,7 +2538,9 @@ its `kegg_ko` rows.
      qualifier), including a COG whose only NCBI category is S, which keeps NCBI's "Function unknown". Any other letters of
      a value are kept as written (eggNOG 7 writes none). The summary adds `genes_no_cog_assigned` to
      `genes_with_cog_category_from`; rows version 3 (item 7);
-   - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
+   - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo` (the one bundled with
+     the eggNOG data, data-version `releases/2026-03-25`: the tool's own label); the runner then checks the term against the pinned
+     Gene Ontology release of §28 and tags a bulk transfer (T483): the label stays the tool's, the check is in the qualifiers;
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
      evidence only (§5 rule 3: `supporting_only`); the runner adds `ec_status`, `ec_normalised` and `enzyme_release` (T489, §25);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
@@ -4214,6 +4221,84 @@ scope). It writes evidence, never a role or a level (§3.3).
      keep their role as they did under T392 and now say why, and the glutamine synthetase AFUA_6G03530 (K01915, assigned: score
      300.8, threshold 32.6) stays `housekeeping_likely`. (The card's 95 and 29 are from the 23 October tree and policies 1.5.1; on
      this tree main gives 101 and 31.)
+
+## 28. GO terms: one pinned release, term status and over-propagation tags (T483, decision 58)
+
+BGC Annotate reads GO terms from three sources that do not share a release: eggNOG-mapper labels its terms from the `go-basic.obo`
+bundled with the eggNOG data (data-version `releases/2026-03-25`), and InterProScan's InterPro2GO mapping and PANTHER's own terms
+carry the ids and names of the InterPro release the run used. Nothing looked at `is_obsolete`, `replaced_by`, `alt_id` or the
+`gocheck_do_not_annotate` subset, so an evidence table mixed two GO releases and marked no obsolete term. The *R. edulis* annotation
+(Methods Report v3 §14 and Supplementary Table S-F4) generalised or removed such terms for GenBank. FunSuite does not change or
+delete a row (a row is evidence): it **checks** each `go_term` row against one pinned release and **tags** the rows the
+over-propagation rules mark. It is the first card of the Orthology lane of the annotation pack of 2026-10-28.
+
+1. **The data.** `funsuite setup --tools go` (`go_db.py`) installs `go-basic.obo` of the Gene Ontology Consortium's release
+   **2026-08-05** (data-version `releases/2026-07-26`; 48,340 terms: 38,092 current, 10,248 obsolete; 459 of the
+   current terms are in the `gocheck_do_not_annotate` subset; 3,646 alt_ids), byte for byte, pinned by size (32,227,785) and sha256
+   (`b08d45b2...`), from `https://release.geneontology.org/2026-08-05/ontology/go-basic.obo` into `third_party/go`
+   (`FUNSUITE_GO_DIR`), with `manifest.json` last. The release archive keeps every release, so unlike ENZYME's the pin stays
+   fetchable; `current.geneontology.org` pointed at the same file when the pin was set. The data are **CC BY 4.0** (GO's citation
+   policy, section *License*, read 2026-10-29, and `property_value: terms:license` in the file's header, which the setup requires
+   again); the attribution is in `NOTICE` and `docs/third_party_licenses.md`. The pre-flight verifies the file by size and
+   sha256 (0.1 s) and the two annotators that carry GO terms require the tool (`required_tools`).
+2. **The reader** (`go_ontology.py`, standard library and PyYAML). `GoOntology.check(id)` gives the term an id resolves to
+   (an `alt_id` to its primary term, an obsolete term to itself) and its status (`go_status`): `current`; `obsolete` or
+   `obsolete_replaced_by:<id>` (an obsolete term with exactly one `replaced_by` that is a live term; none, several or a dead one is
+   plain `obsolete`); `do_not_annotate` (`subset: gocheck_do_not_annotate`; obsolete wins when both hold); `not_in_release` (the
+   release holds the id neither as a term nor as an `alt_id`, or it is no GO id; **this fifth status is not in the card's list**:
+   it is the honest answer for an id the pinned release cannot judge, and such a row informs a level as it did). `ancestors(term)`
+   follows `is_a` and `part_of`; `non_redundant(ids)` keeps the terms that are no ancestor of another of the set.
+3. **Where a GO term is checked.** An annotator whose rows *are* GO terms declares `Annotator.go_terms` (the feature types;
+   `go_term` for `eggnog_mapper` and `interproscan_ingest`) and requires `go`; registering one without it is an error. The runner
+   checks them **each time it assembles an annotator's rows**, cached chunks included (the design of the EC check, §25): the cache
+   holds what the tool said and is never rewritten, so a new GO release, new rules or a new threshold re-checks a finished run
+   without any tool running and without changing a cache key or a reading key (neither InterProScan nor eggNOG-mapper runs).
+   A row gets, in its qualifiers: `go_primary_id`, `go_name` (the primary term's name in the pinned release; `feature_label` stays
+   the tool's), `go_status`, `go_release` (`2026-08-05`) and `go_check_method` `funsuite-heuristic:go-hygiene`. A run whose GO
+   release is missing, or whose rules do not fit the installed release (`rules_problems`: a term the rules name that the release
+   renamed, obsoleted or lost), fails the annotator naming `funsuite setup --tools go` or the term, and leaves its cache as it was.
+   The annotator's summary (`go_hygiene`, data dictionary §8.I) records the release, the sha256 of `go-basic.obo` and of the rules,
+   the rows by status and by tag, the rows whose id was an alt_id and the proteins with a bulk transfer.
+4. **The over-propagation tags** (`resources/go/overpropagation_rules.yaml`, the rules G1, G1r, G2, G2b and G3 of the *R. edulis*
+   filter; `go_tags`, `go_tag_rules` (tag to rule), `go_tag_method` `funsuite-heuristic:go-overpropagation`). A tag marks a row as
+   evidence that is likely over-propagated or off target; it removes nothing.
+
+   | Tag | Rule | What it marks |
+   | --- | --- | --- |
+   | `go_compound_specific` | G1 | a term strictly below GO:0019748 (secondary metabolic process, `is_a` and `part_of`) that is not one of the 13 class-level terms (`secondary metabolite biosynthetic process`, `polyketide`/`terpenoid`/`alkaloid`/`melanin`/`siderophore` metabolic and biosynthetic processes, `nonribosomal peptide biosynthetic process`): it names one compound or one class of compounds (`helvolic acid biosynthetic process`, `mycotoxin biosynthetic process`) |
+   | `go_compound_specific` | G1r | a term that `regulates`, `positively_regulates` or `negatively_regulates` a G1 process |
+   | `go_compound_specific` | G3 | the three function terms that name one enzyme: GO:0050637 (lovastatin nonaketide synthase activity), GO:0046572 (versicolorin B synthase activity), GO:0140398 (versicolorin B desaturase activity) |
+   | `go_symbiont_interaction` | G2 | GO:0044403 (biological process involved in symbiotic interaction) and the terms below it |
+   | `go_symbiont_interaction` | G2b | a symbiont- or attacker-side term outside that subtree, by name: `symbiont...`, `development of symbiont in host`, `venom-mediated...`, `hematophagy` (host-side defence terms are not tagged) |
+   | `go_bulk_transfer` | (threshold) | every GO row of a protein that has more than `TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]` (50) non-redundant current terms from an annotator that transfers terms by orthology (`Annotator.go_bulk_transfer`: `eggnog_mapper`); the rows carry `go_bulk_transfer_terms`, the count |
+
+   "Non-redundant" is the *R. edulis* count: the distinct primary terms that are `current` (an obsolete, do-not-annotate or
+   unknown term does not count), an ancestor of another of them left out. Some of the 13 class-level terms are not below
+   GO:0019748 at all (`terpenoid metabolic process`); the list is the filter's, as data. PANTHER's own GO terms are kept and carry
+   `go_basis` `phylogenetic_inference` (TreeGrafter's inference from the ancestral node, `go_basis` of the rules file, by `db_name`).
+5. **What reconciliation does with the stamps** (policies 1.14.0, `go_hygiene` of `annotation_policies.yaml`).
+   - A row whose `go_status` kind is `obsolete`, `obsolete_replaced_by` or `do_not_annotate` **never informs a level**
+     (`informs_level`), so it is no P14 item, no deciding row and no cited evidence; a row the runner did not stamp (a report written
+     before) informs as it did.
+   - P14 counts a GO term on its `go_primary_id`.
+   - A tagged row is evidence and may still inform a level, but it is not the deciding row of a gene while an untagged row of that
+     level exists, and **a summary names no tagged term**: the gene's summary says "GO terms: N obsolete or do-not-annotate (they inform
+     no level) and M tagged as over-propagated (K go_bulk_transfer, ...; evidence rows, not product evidence) (card T483)." and
+     nothing else of them. `go_product_evidence(rows)` (`reconcile.py`) is the one function that gives the GO rows a product name may
+     rest on (current, untagged, stamped); the product names of T476 read it.
+6. **Measured on Af293** (`GCF_000002655.1`, the tree of 23 October re-run from its cache with no tool searching: 0 proteins
+   searched, InterProScan and eggNOG-mapper not run, 28 s; GO 2026-08-05): 9,191 GO rows (eggNOG 6,289; InterPro 1,570; PANTHER 1,332)
+   (per locus tag, as the evidence tables list them). By status: 9,119 `current`, 29 `obsolete_replaced_by`, 19 `obsolete`, 24 `do_not_annotate`, 0 `not_in_release`,
+   0 alt_ids (48 obsolete: eggNOG 13, PANTHER 35; 24 do-not-annotate: eggNOG 12, InterPro 7, PANTHER 5; the card's numbers). By tag:
+   `go_compound_specific` 154 rows on 111 genes and 35 terms (G1 135 rows and 26 terms, G1r 8, G3 11; 16 genes carry `helvolic acid
+   biosynthetic process` in 7 BGCs, 6 genes `dehydroaustinol biosynthetic process` in 5 BGCs), `go_symbiont_interaction` 17 rows on 15 genes
+   (all eggNOG, all G2; no G2b term on Af293), `go_bulk_transfer` 892 rows on 9 genes (53 to 104 non-redundant terms; 17 genes carry more
+   than 50 eggNOG GO rows before the redundant ancestors are left out, at most 135). No gene's role, level, class, integrity, flags,
+   conflicts or EC changed; no `evidence_ids` changed; 72 excluded rows on 62 genes informed no level (0 informed one, 0 were cited);
+   62 genes' support counts fell by one or more; 178 summaries gained the GO note.
+   One difference from the card's measure: `mycotoxin biosynthetic process` (15 rows) is tagged `go_compound_specific` because the
+   *R. edulis* filter does not list it among its 13 class-level terms (it generalised it too); the card's 120 compound-specific rows
+   leave it out. The list is data (`class_level_terms`): one line to add if the term should not be tagged.
 
 ## Status level (T452)
 

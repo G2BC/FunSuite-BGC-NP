@@ -1,0 +1,61 @@
+# The over-propagation rules of BGC Annotate's GO rows (T483, annotation pack of 2026-10-28, board decision 58): which GO terms
+# a row's tag marks as likely over-propagated or off target. Read by src/funsuite_bgc_np/go_ontology.py (term_tags), which
+# applies them to the pinned release `funsuite setup --tools go` installs; rows are tagged and never changed or removed.
+#
+# Source: the GO over-propagation filter of the Rickiella edulis NMJ514 annotation (Methods Report v3, section 14 and
+# Supplementary Table S-F4; user decision of 2026-10-27), whose rules G1, G1r, G2, G2b and G3 are the ones below. That filter
+# generalised or removed such terms for a GenBank submission; FunSuite tags them (the evidence is kept) and reconciliation
+# never cites a tagged term as product evidence. The number of the third tag, the bulk transfer (a gene with more than N
+# non-redundant eggNOG terms), is TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"], not here (spec section 5, rule 4).
+#
+# The pin of the release these ids and names were read from is funsuite_bgc_np/go_db.py: GO release 2026-08-05 (data-version
+# releases/2026-07-26). go_ontology.rules_problems checks every id and name below against the installed release, and a refreshed
+# pin that renamed or obsoleted one fails loudly (tests/test_go_hygiene.py).
+
+version: "1"
+
+# go_compound_specific: a process term below the root (is_a and part_of) that is not a class-level term names one compound or
+# one class of compounds (sterigmatocystin, helvolic acid, ferrichrome ...), and that compound is not what the gene's BGC makes
+# just because eggNOG transferred it from an ortholog in another BGC.
+compound_specific:
+  # G1. GO:0019748 secondary metabolic process.
+  root: GO:0019748
+  # The 13 class-level terms of the R. edulis filter (GO terms that name a whole class, which are not compound-specific).
+  class_level_terms:
+    GO:0019748: secondary metabolic process
+    GO:0044550: secondary metabolite biosynthetic process
+    GO:0030638: polyketide metabolic process
+    GO:0030639: polyketide biosynthetic process
+    GO:0006721: terpenoid metabolic process
+    GO:0016114: terpenoid biosynthetic process
+    GO:0009820: alkaloid metabolic process
+    GO:0009821: alkaloid biosynthetic process
+    GO:0019184: nonribosomal peptide biosynthetic process
+    GO:0006582: melanin metabolic process
+    GO:0042438: melanin biosynthetic process
+    GO:0009237: siderophore metabolic process
+    GO:0019290: siderophore biosynthetic process
+  # G3. Function terms that name one enzyme of one compound's pathway.
+  specific_function_terms:
+    GO:0050637: lovastatin nonaketide synthase activity
+    GO:0046572: versicolorin B synthase activity
+    GO:0140398: versicolorin B desaturase activity
+  # G1r. A term that regulates (regulates, positively_regulates, negatively_regulates) a G1 process is compound-specific too.
+  regulation_of_compound_processes: true
+
+# go_symbiont_interaction: terms of a host-interaction biology that a fungal BGC gene's transferred annotation should not carry
+# as its function.
+symbiont_interaction:
+  # G2. GO:0044403 biological process involved in symbiotic interaction.
+  root: GO:0044403
+  # G2b. Symbiont- or attacker-side interspecies terms outside that subtree, by name (host-side defence terms are not tagged).
+  name_patterns:
+    - '^symbiont'
+    - '^development of symbiont in host'
+    - '^venom-mediated'
+    - '^hematophagy'
+
+# `go_basis` of a row, by its db_name: how the source reached the term. PANTHER's GO terms are the ancestral node's annotations
+# (phylogenetic inference through TreeGrafter), not InterPro2GO's mapping of a signature.
+go_basis:
+  PANTHER: phylogenetic_inference
