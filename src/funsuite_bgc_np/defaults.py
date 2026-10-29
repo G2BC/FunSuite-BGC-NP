@@ -144,6 +144,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
+        # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
+        # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis
+        # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
+        # level; P4 moves a role only for a supported KO) and by the KofamScan summary's bands. T282 calibrates it.
+        "ko_support_min_score_ratio": 0.5,
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,

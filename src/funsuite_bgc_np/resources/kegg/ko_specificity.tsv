@@ -1,0 +1,1864 @@
+# The KEGG orthologs of BGC Annotate's KO specificity (docs/bgc_annotate.md §6.2 P4, §18.8; card T493, board decision 58).
+# Written by src/funsuite_bgc_np/resources/kegg/build_ko_specificity.py from KEGG's REST API and release notes: edit the
+# script and ko_specificity_patterns.yaml, not this file. Reconciliation (bgc_annotate/reconcile.py) reads it: an eggNOG-mapper
+# kegg_ko row whose KO carries a flag and that KofamScan does not support never informs a gene's level (card T493). The
+# sha256 of this file is part of the reconciliation version (§6.1 rule 2). The lines after the line '#---' are YAML.
+#
+# The KO identifiers, definitions and the flags KEGG's classification gives are KEGG's (Kanehisa Laboratories), copied as
+# KEGG's REST API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21
+# for card T346 and unchanged for this table:
+#   https://www.kegg.jp/kegg/legal.html: "KEGG is an original database product, copyright Kanehisa Laboratories."
+#   "Academic users may freely use the KEGG website"; "Non-academic use of KEGG requires a commercial license." The page
+#   says nothing about copying, committing or redistributing KEGG data or identifiers.
+#   https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic users."
+# As for primary_metabolism_kos.yaml (board decision 42, card T346 option A), the table is committed on the terms' silence:
+# FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; NOTICE, docs/third_party_licenses.md). The script queried
+# KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time. CURATION STATUS: PROPOSED (the R3 patterns
+# and the secondary-metabolite classes await the principal investigator's review).
+#---
+# version: '1'
+# status: listed
+# curation_status: proposed
+# decision: board decision 58 (the annotation pack of 2026-10-28), card T493
+# decision_card: T493
+# read_on: '2026-10-28'
+# release:
+#   kegg: KEGG Release 120.0, October 1, 2026
+#   info_kegg:
+#     pathway: 587 entries, last update 2026/10/28
+#     brite: 205 entries, last update 2026/10/28
+#     module: 583 entries, last update 2026/10/28
+#     ko: 28,550 entries, last update 2026/10/28
+# queries:
+# - url: https://rest.kegg.jp/info/kegg
+#   sha256: dc98a746fdde68076456591626848318e598d1195a1c3223e847a6691ee3399c
+#   lines: 25
+# - url: https://www.kegg.jp/kegg/docs/relnote.html
+#   sha256: 200aa04653b240a9bcee692bf7eafd920e41856b0c16c7f943c60b6153ca6fad
+#   lines: 1334
+# - url: https://rest.kegg.jp/list/ko
+#   sha256: 3d394dbb21c5c8faf6b2fd68963bb20061db6641be5d45f9c1f16ae916ea28a2
+#   lines: 28558
+# - url: https://rest.kegg.jp/get/br:br08901
+#   sha256: 1f175718e3bcc3360fe46cb7fa565a4d2eb6d4b3f3e9d6592b612ce9a8b34da8
+#   lines: 660
+# - url: https://rest.kegg.jp/link/ko/pathway
+#   sha256: 86237b24d685cb12e03758d353266299b87c24fcf4222390be879dfec7d5315b
+#   lines: 98230
+# - url: https://rest.kegg.jp/get/br:ko00002
+#   sha256: 20c827b3170e4849c9905371aec3bf95b29d665ce97b00674703cd67e688a101
+#   lines: 649
+# - url: https://rest.kegg.jp/link/module/ko
+#   sha256: 7549168b3baef059dc2a4f67613a9603143f42520d07773bca739fedb44d8f4e
+#   lines: 4311
+# - url: https://rest.kegg.jp/get/br:ko01008
+#   sha256: 15f06baea9dac695fef6e87a0da6954b0d066f78399beb2af9edced892e30dfc
+#   lines: 677
+# rows: the KOs with at least one flag, in KO order (a KO the table does not list carries none)
+# flags:
+#   R1: every KEGG map of the KO that is not an overview map is a secondary-metabolite map, and it has one
+#   R2: member of BRITE ko01008, polyketide biosynthesis proteins
+#   R3: the definition names the compound one pathway makes (ko_specificity_patterns.yaml)
+#   R4: member of at least one KEGG module, all of them secondary-metabolite modules
+# overview_map_categories:
+# - Global and overview maps
+# - Chemical structure transformation maps
+# secondary_metabolite_map_categories:
+# - Metabolism of terpenoids and polyketides
+# - Biosynthesis of other secondary metabolites
+# shared_maps:
+#   map00900: 'Terpenoid backbone biosynthesis: the mevalonate pathway makes the isoprenoid precursors of sterols, ubiquinone
+#     and dolichols as well as those of terpenoids'
+# secondary_metabolite_module_categories:
+# - Biosynthesis of terpenoids and polyketides
+# - Biosynthesis of other secondary metabolites
+# shared_module_classes:
+#   Terpenoid backbone biosynthesis: the mevalonate and non-mevalonate isoprenoid precursor modules every cell with isoprenoids
+#     has
+# r3_patterns:
+#   file: ko_specificity_patterns.yaml
+#   version: '1'
+#   curation_status: proposed
+#   sha256: a7ac043615de660be9b9f9376754eec1381664e9a23799e2ee390e8d69a55135
+# counts:
+#   kos_in_kegg: 28558
+#   kos_flagged: 1770
+#   R1: 1524
+#   R2: 541
+#   R3: 145
+#   R4: 695
+#   secondary_metabolite_maps: 52
+#   overview_maps: 22
+#   secondary_metabolite_modules: 134
+#   ko01008_members: 541
+ko	definition	R1	R2	R3	R4
+K00083	CAD; cinnamyl-alcohol dehydrogenase [EC:1.1.1.195]	1	0	0	1
+K00216	entA; 2,3-dihydro-2,3-dihydroxybenzoate dehydrogenase [EC:1.3.1.28]	1	0	0	0
+K00258	SWNR; swainsonine biosynthesis oxidoreductase SwnR [EC:1.3.1.-]	0	0	1	0
+K00279	CKX; cytokinin dehydrogenase [EC:1.5.99.12]	1	0	0	0
+K00307	BBE1; reticuline oxidase [EC:1.21.3.3]	1	0	0	1
+K00430	E1.11.1.7; peroxidase [EC:1.11.1.7]	1	0	0	0
+K00475	F3H; naringenin 3-dioxygenase [EC:1.14.11.9]	1	0	0	1
+K00487	CYP73A; trans-cinnamate 4-monooxygenase [EC:1.14.14.91]	0	0	0	1
+K00492	tmuM; 1,3,7-trimethyluric acid 5-monooxygenase [EC:1.14.13.212]	1	0	0	0
+K00493	XANG; xanthocillin biosynthesis cytochrome P450 monooxygenase [EC:1.14.-.-]	0	0	1	0
+K00514	ZDS, crtQ; zeta-carotene desaturase [EC:1.3.5.6]	1	0	0	1
+K00517	CYP81F; indol-3-yl-methylglucosinolate hydroxylase [EC:1.14.-.-]	1	0	0	0
+K00588	E2.1.1.104; caffeoyl-CoA O-methyltransferase [EC:2.1.1.104]	1	0	0	1
+K00646	pksF, curC, aprD, corD; malonyl-[acp] decarboxylase [EC:4.1.1.124]	0	1	0	0
+K00660	CHS; chalcone synthase [EC:2.3.1.74]	0	1	0	1
+K00791	miaA, TRIT1; tRNA dimethylallyltransferase [EC:2.5.1.75]	1	0	0	0
+K00808	hss; homospermidine synthase [EC:2.5.1.44]	1	0	0	0
+K00843	SWNA; swainsonine biosynthesis aminotransferase SwnA [EC:2.6.1.-]	0	0	1	0
+K01043	SWNK; swainsonine synthetase, hybrid polyketide synthase / nonribosomal peptide synthetase	0	1	0	0
+K01060	cah; cephalosporin-C deacetylase [EC:3.1.1.41]	1	0	0	0
+K01063	JHE; juvenile-hormone esterase [EC:3.1.1.59]	1	0	0	0
+K01252	entB, dhbB, vibB, mxcF; bifunctional isochorismate lyase / aryl carrier protein [EC:3.3.2.1 6.3.2.14]	1	1	0	0
+K01434	pac; penicillin G amidase [EC:3.5.1.11]	1	0	0	0
+K01742	THS; thebaine synthase [EC:4.2.99.24]	1	0	0	1
+K01757	STR1; strictosidine synthase [EC:3.5.99.13]	1	0	0	1
+K01779	racD; aspartate racemase [EC:5.1.1.13]	0	1	0	0
+K01828	NISO; neopinone isomerase [EC:5.3.3.24]	1	0	0	0
+K01851	pchA; salicylate biosynthesis isochorismate synthase [EC:5.4.4.2]	0	0	1	0
+K01859	E5.5.1.6; chalcone isomerase [EC:5.5.1.6]	1	0	0	1
+K01904	4CL; 4-coumarate--CoA ligase [EC:6.2.1.12]	0	0	0	1
+K01957	ddaH; N-3-fumaroyl-(S)-2,3-diaminopropanoate amidotransferase [EC:6.3.5.-]	1	0	0	1
+K02078	acpP, acpM; acyl carrier protein	1	0	0	0
+K02291	crtB; 15-cis-phytoene synthase [EC:2.5.1.32]	1	0	0	1
+K02292	crtO; beta-carotene ketolase (CrtO type)	1	0	0	0
+K02293	PDS, crtP; 15-cis-phytoene desaturase [EC:1.3.5.5]	1	0	0	1
+K02294	crtR; beta-carotene hydroxylase [EC:1.14.13.-]	1	0	0	1
+K02362	entD, pptT; enterobactin synthetase component D / holo-[acyl-carrier protein] synthase [EC:6.3.2.14 2.7.8.7]	0	1	0	0
+K02363	entE, dhbE, vibE, mxcE; 2,3-dihydroxybenzoate---[aryl-carrier protein] ligase [EC:6.3.2.14 6.2.1.71]	1	1	0	0
+K02364	entF; L-serine---[L-seryl-carrier protein] ligase [EC:6.3.2.14 6.2.1.72]	1	1	0	0
+K03378	morA; morphine 6-dehydrogenase [EC:1.1.1.218]	1	0	0	0
+K03894	iucA; N2-citryl-N6-acetyl-N6-hydroxylysine synthase [EC:6.3.2.38]	1	0	0	1
+K03895	iucC; aerobactin synthase [EC:6.3.2.39]	1	0	0	1
+K03896	iucB; acetyl CoA:N6-hydroxylysine acetyl transferase [EC:2.3.1.102]	1	0	0	1
+K03897	iucD; lysine N6-hydroxylase [EC:1.14.13.59]	1	0	0	1
+K04120	E5.5.1.13; ent-copalyl diphosphate synthase [EC:5.5.1.13]	1	0	0	1
+K04121	E4.2.3.19; ent-kaurene synthase [EC:4.2.3.19]	1	0	0	1
+K04122	GA3, CYP701; ent-kaurene oxidase [EC:1.14.14.86]	1	0	0	1
+K04123	KAO, CYP88A; ent-kaurenoic acid monooxygenase [EC:1.14.14.107]	1	0	0	1
+K04124	GA3ox; gibberellin 3beta-dioxygenase [EC:1.14.11.15]	1	0	0	1
+K04125	GA2ox; gibberellin 2beta-dioxygenase [EC:1.14.11.13]	1	0	0	0
+K04126	PCBC; isopenicillin-N synthase [EC:1.21.3.1]	1	1	0	1
+K04127	cefD; isopenicillin-N epimerase [EC:5.1.1.17]	1	1	0	1
+K04128	cmcH; hydroxymethyl cephem carbamoyltransferase [EC:2.1.3.7]	1	1	0	1
+K04339	stsE; scyllo-inosamine 4-kinase [EC:2.7.1.65]	1	0	0	0
+K04340	strB1; scyllo-inosamine-4-phosphate amidinotransferase 1 [EC:2.1.4.2]	1	0	0	0
+K04341	E2.4.2.27; dTDP-dihydrostreptose-streptidine-6-phosphate dihydrostreptosyltransferase [EC:2.4.2.27]	1	0	0	0
+K04342	strK; streptomycin-6-phosphatase [EC:3.1.3.39]	1	0	0	0
+K04778	vibH; vibriobactin synthetase	1	1	0	0
+K04780	dhbF; glyine---[glycyl-carrier protein] ligase [EC:6.2.1.66]	1	1	0	0
+K04781	mbtI, irp9, ybtS; salicylate synthetase [EC:5.4.4.2 4.2.99.21]	1	0	0	0
+K04782	pchB; isochorismate pyruvate lyase [EC:4.2.99.21]	1	0	0	0
+K04783	irp5, ybtE; yersiniabactin salicyl-AMP ligase [EC:6.3.2.-]	1	1	0	0
+K04784	irp2, HMWP2; yersiniabactin nonribosomal peptide synthetase	1	1	0	0
+K04785	irp3, ybtU; yersiniabactin synthetase, thiazolinyl reductase component	1	1	0	0
+K04786	irp1, HMWP1; yersiniabactin nonribosomal peptide/polyketide synthase	1	1	0	0
+K04787	mbtA; mycobactin salicyl-AMP ligase [EC:6.3.2.-]	1	1	0	0
+K04788	mbtB; mycobactin phenyloxazoline synthetase	1	1	0	0
+K04789	mbtE; mycobactin peptide synthetase MbtE	1	1	0	0
+K04790	mbtC; mycobactin polyketide synthetase MbtC	1	1	0	0
+K04791	mbtD; mycobactin polyketide synthetase MbtD	1	1	0	0
+K04792	mbtF; mycobactin peptide synthetase MbtF	1	1	0	0
+K04793	mbtG; mycobactin lysine-N-oxygenase	1	1	0	0
+K05277	ANS; anthocyanidin synthase [EC:1.14.20.4]	1	0	0	1
+K05278	FLS; flavonol synthase [EC:1.14.20.6]	1	0	0	0
+K05280	CYP75B1; flavonoid 3'-monooxygenase [EC:1.14.14.82]	1	0	0	0
+K05281	IFR; 2'-hydroxyisoflavone reductase [EC:1.3.1.45]	1	0	0	1
+K05282	GA20ox; gibberellin-44 dioxygenase [EC:1.14.11.12]	1	0	0	1
+K05353	PMT; putrescine N-methyltransferase [EC:2.1.1.53]	1	0	0	0
+K05354	TR2; tropinone reductase II [EC:1.1.1.236]	1	0	0	0
+K05374	irp4, ybtT; yersiniabactin synthetase, thioesterase component	0	1	0	0
+K05375	mbtH, nocI; MbtH protein	1	1	0	1
+K05525	linC, CYP111A; linalool 8-monooxygenase [EC:1.14.14.84]	1	0	0	0
+K05551	actI1, oxyA, tcmK, snoa1, aknB, mtmP; minimal PKS ketosynthase (KS/KS alpha) [EC:2.3.1.- 2.3.1.260 2.3.1.235]	1	1	0	1
+K05552	actI2, oxyB, tcmL, snoa2, aknC, mtmK; minimal PKS chain-length factor (CLF/KS beta) [EC:2.3.1.- 2.3.1.260 2.3.1.235]	1	1	0	1
+K05553	actI3, oxyC, tcmM, snoa3, aknD, mtmS; minimal PKS acyl carrier protein	1	1	0	1
+K05554	actVII; aromatase [EC:4.2.1.-]	1	1	0	1
+K05555	actIV; cyclase [EC:4.-.-.-]	1	1	0	1
+K05556	actVI1, RED1; ketoreductase RED1 [EC:1.1.1.-]	1	1	0	1
+K05953	NAS; nicotianamine synthase [EC:2.5.1.43]	0	0	0	1
+K05957	stsC; L-glutamine:scyllo-inosose aminotransferase [EC:2.6.1.50]	1	0	0	0
+K05989	ramA; alpha-L-rhamnosidase [EC:3.2.1.40]	1	0	0	0
+K06045	shc; squalene-hopene/tetraprenyl-beta-curcumene cyclase [EC:5.4.99.17 4.2.1.129]	1	0	0	0
+K06443	lcyB, crtL1, crtY; lycopene beta-cyclase [EC:5.5.1.19]	1	0	0	1
+K06444	lcyE, crtL2; lycopene epsilon-cyclase [EC:5.5.1.18]	1	0	0	1
+K06892	F6H; feruloyl-CoA 6-hydroxylase [EC:1.14.11.61]	1	0	0	0
+K06998	phzF; trans-2,3-dihydro-3-hydroxyanthranilate isomerase [EC:5.3.3.17]	0	0	0	1
+K07381	CYP71D18; (S)-limonene 6-monooxygenase [EC:1.14.14.51]	1	0	0	0
+K07382	E1.14.14.52; (S)-limonene 7-monooxygenase [EC:1.14.14.52]	1	0	0	0
+K07384	AG3; (-)-alpha/(-)-beta-pinene synthase [EC:4.2.3.119 4.2.3.120]	1	0	0	0
+K07385	TPS-Cin; 1,8-cineole synthase [EC:4.2.3.108]	1	0	0	0
+K08081	TR1; tropinone reductase I [EC:1.1.1.206]	1	0	0	0
+K08233	PNAE; polyneuridine-aldehyde esterase [EC:3.1.1.78]	1	0	0	1
+K08243	CHR; chalcone reductase	1	0	0	1
+K08695	ANR; anthocyanidin reductase [EC:1.3.1.77]	1	0	0	0
+K08977	cruF; bisanhydrobacterioruberin hydratase [EC:4.2.1.161]	1	0	0	1
+K09459	E4.1.1.82; phosphonopyruvate decarboxylase [EC:4.1.1.82]	0	0	0	1
+K09460	auaEII; anthranilate-CoA ligase [EC:6.2.1.32]	1	0	0	1
+K09587	CYP90B, DWF4; steroid 22S-hydroxylase [EC:1.14.14.178]	1	0	0	1
+K09588	CYP90A1, CPD; 3beta,22alpha-dihydroxysteroid 3-dehydrogenase [EC:1.14.19.79]	1	0	0	1
+K09589	CYP90D2, D2; steroid 3-oxidase [EC:1.14.-.-]	1	0	0	0
+K09590	CYP85A1, BR6OX1; brassinosteroid 6-oxygenase [EC:1.14.14.179]	1	0	0	1
+K09591	DET2; steroid 5-alpha-reductase [EC:1.3.1.22]	1	0	0	1
+K09753	CCR; cinnamoyl-CoA reductase [EC:1.2.1.44]	1	0	0	1
+K09754	CYP98A, C3'H; 5-O-(4-coumaroyl)-D-quinate 3'-monooxygenase [EC:1.14.14.96]	1	0	0	1
+K09755	CYP84A, F5H; ferulate-5-hydroxylase [EC:1.14.-.-]	1	0	0	1
+K09756	SCPL19, SNG2; serine carboxypeptidase-like 19 [EC:3.4.16.- 2.3.1.91]	1	0	0	0
+K09757	SCPL8, SNG1; serine carboxypeptidase-like 8 [EC:3.4.16.- 2.3.1.92]	1	0	0	0
+K09835	crtISO, crtH; prolycopene isomerase [EC:5.2.1.13]	1	0	0	1
+K09836	crtW, BKT; beta-carotene/zeaxanthin 4-ketolase [EC:1.14.99.63 1.14.99.64]	1	0	0	1
+K09837	LUT1, CYP97C1; carotenoid epsilon hydroxylase [EC:1.14.14.158]	1	0	0	1
+K09838	ZEP, ABA1; zeaxanthin epoxidase [EC:1.14.15.21]	1	0	0	1
+K09839	VDE, NPQ1; violaxanthin de-epoxidase [EC:1.23.5.1]	1	0	0	1
+K09840	NCED; 9-cis-epoxycarotenoid dioxygenase [EC:1.13.11.51]	1	0	0	1
+K09841	ABA2; xanthoxin dehydrogenase [EC:1.1.1.288]	1	0	0	1
+K09842	AAO3; abscisic-aldehyde oxidase [EC:1.2.3.14]	1	0	0	1
+K09843	CYP707A; (+)-abscisic acid 8'-hydroxylase [EC:1.14.14.137]	1	0	0	0
+K09844	crtC; carotenoid 1,2-hydratase [EC:4.2.1.131]	1	0	0	1
+K09845	crtD; 1-hydroxycarotenoid 3,4-desaturase [EC:1.3.99.27]	1	0	0	1
+K09846	crtF; demethylspheroidene O-methyltransferase [EC:2.1.1.210]	1	0	0	1
+K09847	crtA; spheroidene monooxygenase [EC:1.14.15.9]	1	0	0	0
+K09879	crtU, cruE; carotenoid phi-ring synthase / carotenoid chi-ring synthase [EC:1.3.99.39 1.3.99.40]	1	0	0	0
+K10027	crtI; phytoene desaturase [EC:1.3.99.26 1.3.99.28 1.3.99.29 1.3.99.31]	1	0	0	1
+K10156	eizS; epi-isozizaene synthase [EC:4.2.3.37]	1	0	0	0
+K10187	cyc2; germacradienol/geosmin synthase [EC:4.2.3.22 4.2.3.75 4.1.99.16]	1	0	0	0
+K10208	crtM; 4,4'-diapophytoene synthase [EC:2.5.1.96]	1	0	0	1
+K10209	crtN; 4,4'-diapophytoene desaturase [EC:1.3.8.2]	1	0	0	1
+K10210	crtP; diapolycopene oxygenase [EC:1.14.99.44]	1	0	0	1
+K10211	crtQ; 4,4'-diaponeurosporenoate glycosyltransferase [EC:2.4.1.-]	1	0	0	1
+K10212	crtO; glycosyl-4,4'-diaponeurosporenoate acyltransferase [EC:2.3.1.-]	1	0	0	1
+K10531	pvdA, SIDA; L-ornithine N5-monooxygenase [EC:1.14.13.195 1.14.13.196]	1	0	0	1
+K10533	E3.3.2.8; limonene-1,2-epoxide hydrolase [EC:3.3.2.8]	1	0	0	0
+K10717	CYP735A; cytokinin trans-hydroxylase	1	0	0	0
+K10718	JHAMT; juvenile hormone-III synthase [EC:2.1.1.325]	1	0	0	1
+K10719	JHEH; juvenile hormone epoxide hydrolase	1	0	0	0
+K10720	PHM, CYP306A1; ecdysteroid 25-hydroxylase [EC:1.14.-.-]	1	0	0	1
+K10721	DIB, CYP302A1; 3-dehydro-2,22-dideoxyecdysone 22-hydroxylase [EC:1.14.15.44]	1	0	0	1
+K10722	SAD, CYP315A1; ecdysteroid 2-hydroxylase [EC:1.14.-.-]	1	0	0	1
+K10723	SHD, CYP314A1; ecdysone 20-monooxygenase [EC:1.14.99.22]	1	0	0	1
+K10724	EO; ecdysone oxidase [EC:1.1.3.16]	1	0	0	0
+K10757	E2.4.1.91; flavonol 3-O-glucosyltransferase [EC:2.4.1.91]	1	0	0	0
+K10760	IPT; adenylate dimethylallyltransferase (cytokinin synthase) [EC:2.5.1.27 2.5.1.112]	1	0	0	0
+K10775	PAL; phenylalanine ammonia-lyase [EC:4.3.1.24]	0	0	0	1
+K10817	eryAI; 6-deoxyerythronolide-B synthase EryAI [EC:2.3.1.94]	1	1	0	1
+K10852	PENDE; isopenicillin-N N-acyltransferase [EC:2.3.1.164]	1	1	0	1
+K11731	atuD; citronellyl-CoA dehydrogenase [EC:1.3.99.-]	1	0	0	0
+K11812	CYP79B1_2; tryptophan N-monooxygenase [EC:1.14.14.156]	0	0	0	1
+K11813	CYP79B3; tryptophan N-monooxygenase [EC:1.14.14.156]	0	0	0	1
+K11818	CYP83B1; aromatic aldoxime N-monooxygenase [EC:1.14.14.45]	0	0	0	1
+K11819	SUR1, RTY; S-alkyl-thiohydroximate lyase SUR1 [EC:4.4.1.-]	0	0	0	1
+K11820	UGT74B1; N-hydroxythioamide S-beta-glucosyltransferase [EC:2.4.1.195]	0	0	0	1
+K11821	ST5A, SOT16; aromatic desulfoglucosinolate sulfotransferase [EC:2.8.2.24]	0	0	0	1
+K12154	CYP79F1; homomethionine N-monooxygenase [EC:1.14.14.42]	1	0	0	0
+K12155	CYP79F2; homomethionine N-monooxygenase [EC:1.14.14.42]	1	0	0	0
+K12156	CYP83A1; (methylthio)alkanaldoxime N-monooxygenase [EC:1.14.14.43]	1	0	0	0
+K12237	vibF; nonribosomal peptide synthetase VibF	1	1	0	0
+K12238	pchD; salicylate---[aryl-carrier protein] ligase [EC:6.2.1.61]	1	1	0	0
+K12239	pchE; L-cysteine---[L-cysteinyl-carrier protein] ligase PchE [EC:6.2.1.69]	1	1	0	0
+K12240	pchF; L-cysteine---[L-cysteinyl-carrier protein] ligase PchF [EC:6.2.1.69]	1	1	0	0
+K12241	pchG; pyochelin biosynthesis protein PchG	1	1	1	0
+K12242	pchC; pyochelin biosynthesis protein PchC	0	1	1	0
+K12249	TRI5; trichodiene synthase [EC:4.2.3.6]	1	0	0	0
+K12250	ptlA; pentalenene synthase [EC:4.2.3.7]	1	0	0	1
+K12338	UGT75C1; anthocyanidin 3-O-glucoside 5-O-glucosyltransferase [EC:2.4.1.298]	1	0	0	0
+K12355	REF1; coniferyl-aldehyde dehydrogenase [EC:1.2.1.68]	1	0	0	0
+K12356	UGT72E; coniferyl-alcohol glucosyltransferase [EC:2.4.1.111]	1	0	0	0
+K12420	actIII, oxyJ, snoaD, aknA; ketoreductase [EC:1.1.1.-]	1	1	0	1
+K12422	fadD10; medium/long-chain-fatty-acid---[acyl-carrier-protein] ligase FadD10 [EC:6.2.1.-]	0	1	0	0
+K12436	pks12; mycoketide-CoA synthase [EC:2.3.1.295]	0	1	0	0
+K12440	ppsA; phthiocerol/phenolphthiocerol synthesis type-I polyketide synthase A [EC:2.3.1.292]	0	1	0	0
+K12441	ppsB; phthiocerol/phenolphthiocerol synthesis type-I polyketide synthase B [EC:2.3.1.292]	0	1	0	0
+K12442	ppsC; phthiocerol/phenolphthiocerol synthesis type-I polyketide synthase C [EC:2.3.1.292]	0	1	0	0
+K12443	ppsD; phthiocerol/phenolphthiocerol synthesis type-I polyketide synthase D [EC:2.3.1.292]	0	1	0	0
+K12444	ppsE; phthiocerol/phenolphthiocerol synthesis type-I polyketide synthase E [EC:2.3.1.292]	0	1	0	0
+K12467	E4.2.3.15; myrcene/ocimene synthase [EC:4.2.3.15]	1	0	0	0
+K12570	aphD, strA; streptomycin 6-kinase [EC:2.7.1.72]	1	0	0	0
+K12628	pur10; puromycin biosynthesis protein Pur10 [EC:1.-.-.-]	1	0	1	1
+K12629	pur7; puromycin biosynthesis protein Pur7 [EC:3.-.-.-]	1	0	1	1
+K12630	pur4; puromycin biosynthesis protein Pur4 [EC:2.-.-.-]	1	0	1	1
+K12631	pur6; puromycin biosynthesis protein Pur6	1	0	1	1
+K12632	pac; puromycin N-acetyltransferase [EC:2.3.-.-]	1	0	0	1
+K12633	pur5; N-methyl-transferase [EC:2.1.1.-]	1	0	0	1
+K12634	pur3; puromycin biosynthesis protein Pur3	1	0	1	1
+K12635	dmpM; O-demethylpuromycin O-methyltransferase [EC:2.1.1.38]	1	0	0	1
+K12636	napH; N-acetylpuromycin N-acetylhydrolase	1	0	0	1
+K12637	CYP90C1, ROT3; 3-epi-6-deoxocathasterone 23-monooxygenase [EC:1.14.14.147]	1	0	0	1
+K12638	CYP90D1; 3-epi-6-deoxocathasterone 23-monooxygenase [EC:1.14.14.147]	1	0	0	1
+K12639	CYP724, D11; steroid 22S-hydroxylase [EC:1.14.14.178]	1	0	0	1
+K12640	CYP85A2, BR6OX2; brassinosteroid 6-oxygenase / brassinolide synthase [EC:1.14.14.179 1.14.14.180]	1	0	0	1
+K12643	ANMT; anthranilate N-methyltransferase [EC:2.1.1.111]	1	0	0	0
+K12644	E2.3.1.159; acridone synthase [EC:2.3.1.159]	1	0	0	0
+K12645	CYP170A; epi-isozizaene 5-monooxygenase / beta-farnesene synthase [EC:1.14.15.39 4.2.3.47]	1	0	0	0
+K12673	ceaS; N2-(2-carboxyethyl)arginine synthase [EC:2.5.1.66]	1	0	0	1
+K12674	bls; (carboxyethyl)arginine beta-lactam-synthase [EC:6.3.3.4]	1	0	0	1
+K12675	cs; clavaminate synthase [EC:1.14.11.21]	1	0	0	1
+K12676	pah; proclavaminate amidinohydrolase [EC:3.5.3.22]	1	0	0	1
+K12677	car; clavulanate-9-aldehyde reducatase	1	0	0	0
+K12692	H6H; hyoscyamine (6S)-dioxygenase / 6beta-hydroxyhyoscyamine epoxidase [EC:1.14.11.11 1.14.20.13]	1	0	0	0
+K12693	SGR1; strictosidine beta-D-glucosidase [EC:3.2.1.105]	1	0	0	1
+K12694	E2.3.1.160; vinorine synthase [EC:2.3.1.160]	1	0	0	1
+K12695	RG; raucaffricine beta-D-glucosidase / vomilenine glucosyltransferase [EC:3.2.1.125 2.4.1.219]	1	0	0	0
+K12696	CYP71D12; tabersonine 16-hydroxylase [EC:1.14.14.103]	1	0	0	1
+K12697	D4H; deacetoxyvindoline 4-hydroxylase [EC:1.14.11.20]	1	0	0	1
+K12698	DAT; deacetylvindoline O-acetyltransferase [EC:2.3.1.107]	1	0	0	1
+K12699	MAT; minovincinine 19-hydroxy-O-acetyltransferase	1	0	0	0
+K12701	novH; novobiocin biosynthesis protein NovH	1	0	1	0
+K12702	novI, CYP163A; novobiocin biosynthesis protein NovI	1	0	1	0
+K12703	novJ; novobiocin biosynthesis protein NovJ	1	0	1	0
+K12704	novK; novobiocin biosynthesis protein NovK	1	0	1	0
+K12705	novO, couO; 8-demethylnovobiocic acid C8-methyltransferase [EC:2.1.1.284]	1	0	0	0
+K12706	novC; novobiocin biosynthesis protein NovC	0	0	1	0
+K12707	novQ, cloQ; 4-hydroxyphenylpyruvate 3-dimethylallyltransferase [EC:2.5.1.111]	1	0	0	0
+K12708	novR, cloR; 4-hydroxy-3-prenylphenylpyruvate oxygenase / 4-hydroxy-3-prenylbenzoate synthase [EC:1.13.11.83 1.13.12.23]	1	0	0	0
+K12709	novL, cloL, couL; 8-demethylnovobiocic acid synthase [EC:6.3.1.15]	1	0	0	0
+K12710	novU; C-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K12711	novM, cloM, couM; L-demethylnoviosyl transferase [EC:2.4.1.302]	1	0	0	0
+K12712	novP, cloP, couP; demethyldecarbamoylnovobiocin O-methyltransferase [EC:2.1.1.285]	1	0	0	0
+K12713	novN; decarbamoylnovobiocin carbamoyltransferase [EC:2.1.3.12]	1	0	0	0
+K12714	clohal; clorobiocin biosynthesis protein Clo-hal	1	0	1	0
+K12719	cloN4, couN4; L-proline---[L-prolyl-carrier protein] ligase [EC:6.2.1.53]	1	0	0	0
+K12720	cloN5, couN5; peptidyl carrier protein	1	0	0	0
+K12721	cloN3, couN3; L-prolyl-[peptidyl-carrier protein] dehydrogenase [EC:1.3.8.14]	1	0	0	0
+K12722	cloN6, couN6; clorobiocin/coumermycin A biosynthesis protein CloN6/CouN6	1	0	1	0
+K12723	cloN2; clorobiocin biosynthesis protein CloN2	1	0	1	0
+K12724	cloN7, couN7; clorobiocin/coumermycin A biosynthesis protein CloN7/CouN7	1	0	1	0
+K12729	XMT; 7-methylxanthosine synthase [EC:2.1.1.158]	1	0	0	0
+K12730	MXMT; theobromine synthase [EC:2.1.1.159]	1	0	0	0
+K12731	DXMT; caffeine synthase [EC:2.1.1.160]	1	0	0	0
+K12743	PCBAB; N-(5-amino-5-carboxypentanoyl)-L-cysteinyl-D-valine synthase [EC:6.3.2.26]	1	1	0	1
+K12744	cefE; deacetoxycephalosporin-C synthase [EC:1.14.20.1]	1	1	0	1
+K12745	cefF; deacetoxycephalosporin-C hydroxylase [EC:1.14.11.26]	1	1	0	1
+K12747	cefG; deacetylcephalosporin-C acetyltransferase [EC:2.3.1.175]	1	0	0	0
+K12748	gca; glutaryl-7-aminocephalosporanic-acid acylase [EC:3.5.1.93]	1	0	0	0
+K12901	fomC; phosphonoacetaldehyde reductase	0	0	0	1
+K12902	fom3; phosphonoacetaldehyde methylase [EC:2.1.1.308]	1	0	0	1
+K12903	fom4; (S)-2-hydroxypropylphosphonic acid epoxidase [EC:1.11.1.23]	1	0	0	1
+K12911	phsA; phosphinothricin tripeptide synthetase PhsA	0	1	0	0
+K12912	phsB; phosphinothricin tripeptide synthetase phsB [EC:6.2.1.67]	0	1	0	0
+K12913	phsC; phosphinothricin tripeptide synthetase PhsC	0	1	0	0
+K12917	P450I, CYP68A; cytochrome P450 monooxygenase 1	1	0	0	1
+K12918	P450II, CYP68B; cytochrome P450 monooxygenase 2	1	0	0	1
+K12919	P450III, CYP69A; cytochrome P450 monooxygenase 3	1	0	0	1
+K12920	K12920, DES; GA4 desaturase	1	0	0	0
+K12921	TDC1; taxadiene synthase [EC:4.2.3.17]	1	0	0	0
+K12923	TAT; taxadien-5alpha-ol O-acetyltransferase [EC:2.3.1.162]	1	0	0	0
+K12924	CYP725A1; taxane 10beta-hydroxylase [EC:1.14.14.105]	1	0	0	0
+K12926	DBAT; 10-deacetylbaccatin III 10-O-acetyltransferase [EC:2.3.1.167]	1	0	0	0
+K12927	AG22; abietadiene/neoabietadiene/copalyl diphosphate synthase [EC:4.2.3.18 4.2.3.132 5.5.1.12]	1	0	0	0
+K12928	K12928, ACS; aphidicolan-16beta-ol synthase/syn-copalyl-diphosphate synthase [EC:4.2.3.42 5.5.1.14]	1	0	0	0
+K12929	E4.2.3.8; casbene synthase [EC:4.2.3.8]	1	0	0	0
+K12930	BZ1; anthocyanidin 3-O-glucosyltransferase [EC:2.4.1.115]	1	0	0	0
+K12931	3MaT1; anthocyanin 3-O-glucoside-6''-O-malonyltransferase [EC:2.3.1.171]	1	0	0	0
+K12932	3MaT2; anthocyanidin 3-O-glucoside-3'',6''-O-dimalonyltransferase [EC:2.3.1.-]	1	0	0	0
+K12933	3GGT; anthocyanidin 3-O-glucoside 2''-O-glucosyltransferase [EC:2.4.1.297]	1	0	0	0
+K12934	5MaT1; anthocyanin 5-O-glucoside-6'''-O-malonyltransferase [EC:2.3.1.172]	1	0	0	0
+K12935	5MaT2; anthocyanin 5-O-glucoside-4'''-O-malonyltransferase [EC:2.3.1.214]	1	0	0	0
+K12936	5AT; anthocyanin 5-aromatic acyltransferase [EC:2.3.1.153]	1	0	0	0
+K12937	UGAT; cyanidin-3-O-glucoside 2''-O-glucuronosyltransferase [EC:2.4.1.254]	1	0	0	0
+K12938	GT1; anthocyanidin 5,3-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K12939	3GT; anthocyanin 3'-O-beta-glucosyltransferase [EC:2.4.1.238]	1	0	0	0
+K13037	bacD; L-alanine-L-anticapsin ligase [EC:6.3.2.49]	1	0	0	1
+K13063	phzE; 2-amino-4-deoxychorismate synthase [EC:2.6.1.86]	0	0	0	1
+K13064	PTAL; phenylalanine/tyrosine ammonia-lyase [EC:4.3.1.25]	0	0	0	1
+K13065	E2.3.1.133, HCT; shikimate O-hydroxycinnamoyltransferase [EC:2.3.1.133]	1	0	0	1
+K13067	ATTSM1; putative caffeoyl-CoA 3-O-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K13068	BRT1; sinapate 1-glucosyltransferase [EC:2.4.1.120]	1	0	0	0
+K13070	MAS; momilactone-A synthase [EC:1.1.1.295]	1	0	0	0
+K13077	FNSI; flavone synthase I [EC:1.14.20.5]	1	0	0	0
+K13078	DICGT; chalcononaringenin 2'-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K13079	AS1; aureusidin synthase [EC:1.21.3.6]	1	0	0	0
+K13080	C12RT1; flavanone 7-O-glucoside 2''-O-beta-L-rhamnosyltransferase [EC:2.4.1.236]	1	0	0	0
+K13081	LAR; leucoanthocyanidin reductase [EC:1.17.1.3]	1	0	0	0
+K13082	DFR; bifunctional dihydroflavonol 4-reductase/flavanone 4-reductase [EC:1.1.1.219 1.1.1.234]	1	0	0	1
+K13083	CYP75A; flavonoid 3',5'-hydroxylase [EC:1.14.14.81]	1	0	0	0
+K13222	BX1, IGL; indole-3-glycerol-phosphate lyase [EC:4.1.2.8]	1	0	0	1
+K13223	BX2, CYP71C4, CYP71C9; indole-2-monooxygenase [EC:1.14.14.153]	1	0	0	1
+K13224	BX3, CYP71C2, CYP71C7; indolin-2-one monooxygenase [EC:1.14.14.157]	1	0	0	1
+K13225	BX4, CYP71C1, CYP71C6; 3-hydroxyindolin-2-one monooxygenase [EC:1.14.14.109]	1	0	0	1
+K13226	BX5, CYP71C3, CYP71C8; 2-hydroxy-1,4-benzoxazin-3-one monooxygenase [EC:1.14.14.110]	1	0	0	1
+K13227	BX8_9; UDP-glucosyltransferase BX8/BX9 [EC:2.4.1.202]	1	0	0	1
+K13229	BX6; 2,4-dihydroxy-1,4-benzoxazin-3-one-glucoside dioxygenase [EC:1.14.11.59]	1	0	0	1
+K13230	BX7; 2,4,7-trihydroxy-1,4-benzoxazin-3-one-glucoside 7-O-methyltransferase [EC:2.1.1.241]	1	0	0	1
+K13231	STS; pinosylvin synthase [EC:2.3.1.146]	1	1	0	0
+K13232	ST; stilbene synthase [EC:2.3.1.95]	1	1	0	0
+K13233	DCS; phenylpropanoylacetyl-CoA synthase [EC:2.3.1.218]	1	1	0	0
+K13234	CURS1_2; curcumin synthase [EC:2.3.1.217]	1	1	0	0
+K13235	CAUGT2; UDP-glucose glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K13257	CYP93C; 2-hydroxyisoflavanone synthase [EC:1.14.14.87]	1	0	0	1
+K13258	HIDH; 2-hydroxyisoflavanone dehydratase [EC:4.2.1.105]	1	0	0	1
+K13259	HI4OMT; 2,7,4'-trihydroxyisoflavanone 4'-O-methyltransferase / isoflavone 4'-O-methyltransferase [EC:2.1.1.212 2.1.1.46]	1	0	0	1
+K13260	CYP81E; isoflavone/4'-methoxyisoflavone 2'-hydroxylase [EC:1.14.14.90 1.14.14.89]	1	0	0	1
+K13261	CYP93A1; 3,9-dihydroxypterocarpan 6a-monooxygenase [EC:1.14.14.93]	1	0	0	0
+K13262	7-IOMT; isoflavone-7-O-methyltransferase [EC:2.1.1.150]	1	0	0	0
+K13263	IF7GT; isoflavone 7-O-glucosyltransferase [EC:2.4.1.170]	1	0	0	0
+K13264	IF7MAT; isoflavone 7-O-glucoside-6''-O-malonyltransferase [EC:2.3.1.115]	1	0	0	0
+K13265	VR; vestitone reductase [EC:1.1.1.348]	1	0	0	1
+K13266	PTR; pterocarpan reductase [EC:1.23.1.-]	1	0	0	0
+K13267	CYP71D9, F6H; flavonoid 6-hydroxylase [EC:1.14.13.-]	1	0	0	0
+K13269	E2.4.1.234; kaempferol 3-O-beta-D-galactosyltransferase [EC:2.4.1.234]	1	0	0	0
+K13270	E2.8.2.25; flavonol 3-sulfotransferase [EC:2.8.2.25]	1	0	0	0
+K13271	E2.8.2.27; flavonol 4'-sulfotransferase [EC:2.8.2.27]	1	0	0	0
+K13272	AOMT, CROMT2; flavonoid O-methyltransferase [EC:2.1.1.267]	1	0	0	0
+K13307	tylMI; dTDP-3-amino-3,6-dideoxy-alpha-D-glucopyranose N,N-dimethyltransferase [EC:2.1.1.235]	1	0	0	1
+K13308	desI, eryCIV; dTDP-4-amino-4,6-dideoxy-D-glucose transaminase [EC:2.6.1.33]	1	0	0	1
+K13309	desII, eryCV; dTDP-4-amino-4,6-dideoxy-D-glucose ammonia-lyase [EC:4.3.1.30]	1	0	0	1
+K13310	desV, eryCI; dTDP-3-amino-3,4,6-trideoxy-alpha-D-glucose transaminase [EC:2.6.1.106]	1	0	0	1
+K13311	desVI, eryCVI; dTDP-3-amino-3,4,6-trideoxy-alpha-D-glucopyranose N,N-dimethyltransferase [EC:2.1.1.234]	1	0	0	1
+K13312	tylJ, gerF; dTDP-4-dehydro-6-deoxy-D-glucose 3-epimerase [EC:5.1.3.27]	1	0	0	1
+K13313	tylD, gerKI, mydI; dTDP-4-dehydro-6-deoxy-alpha-D-gulose 4-ketoreductase [EC:1.1.1.364]	1	0	0	1
+K13315	eryBII, tylCII, tylC1, calS12, atmS12; NDP-hexose C3-ketoreductase / dTDP-4-oxo-2-deoxy-alpha-D-pentos-2-ene 2,3-reductase [EC:1.1.1.-]	1	0	0	1
+K13316	tylCVII, tylK; NDP-hexose 5-epimerase [EC:5.1.3.-]	1	0	0	1
+K13317	eryBIII, tylCIII, tylC3; NDP-4-keto-2,6-dideoxyhexose 3-C-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K13318	eryBIV, tylCIV, tylC2; dTDP-4-keto-6-deoxy-L-hexose 4-reductase [EC:1.1.1.-]	1	0	0	1
+K13319	oleU; 4-ketoreductase	1	0	0	1
+K13320	oleY; L-olivosyl-oleandolide 3-O-methyltransferase [EC:2.1.1.239]	1	1	0	1
+K13322	megDV; dTDP-4-keto-6-deoxyhexose 4-ketoreductase	1	0	0	1
+K13326	megDIII; dTDP-3-amino-2,3,6-trideoxy-4-keto-D-glucose/dTDP-3-amino-3,4,6-trideoxy-alpha-D-glucopyranose N,N-dimethyltransferase [EC:2.1.1.- 2.1.1.234]	1	0	0	1
+K13327	spnN, oleW; dTDP-3,4-didehydro-2,6-dideoxy-alpha-D-glucose 3-reductase [EC:1.1.1.384]	1	0	0	1
+K13328	spnQ; dTDP-4-dehydro-2,6-dideoxy-D-glucose 3-dehydratase [EC:4.2.1.164]	1	0	0	1
+K13329	spnR; dTDP-4-dehydro-2,3,6-trideoxy-D-glucose 4-aminotransferase [EC:2.6.1.110]	1	0	0	1
+K13330	spnS; dTDP-4-amino-2,3,4,6-tetradeoxy-D-glucose N,N-dimethyltransferase [EC:2.1.1.324]	1	0	0	1
+K13332	angMI; N,N-dimethyltransferase	1	0	0	1
+K13382	NCS; (S)-norcoclaurine synthase [EC:3.5.99.14]	1	0	0	1
+K13383	E2.1.1.128; (RS)-norcoclaurine 6-O-methyltransferase [EC:2.1.1.128]	1	0	0	1
+K13384	CNMT; (RS)-1-benzyl-1,2,3,4-tetrahydroisoquinoline N-methyltransferase [EC:2.1.1.115 2.1.1.140]	1	0	0	1
+K13385	CYP80B1; N-methylcoclaurine 3'-monooxygenase [EC:1.14.14.102]	1	0	0	1
+K13386	E2.1.1.116; 3'-hydroxy-N-methyl-(S)-coclaurine 4'-O-methyltransferase [EC:2.1.1.116]	1	0	0	1
+K13387	CYP80A1; berbamunine synthase [EC:1.14.19.66]	1	0	0	0
+K13389	CYP80G2; (S)-corytuberine synthase [EC:1.14.19.51]	1	0	0	0
+K13390	PSOMT1; (R,S)-reticuline 7-O-methyltransferase [EC:2.1.1.291]	1	0	0	0
+K13391	CYP719B1; salutaridine synthase [EC:1.14.19.67]	1	0	0	1
+K13392	SALR; salutaridine reductase (NADPH) [EC:1.1.1.248]	1	0	0	1
+K13393	SALAT; salutaridinol 7-O-acetyltransferase [EC:2.3.1.150]	1	0	0	1
+K13394	COR1; codeinone reductase [EC:1.1.1.247]	1	0	0	1
+K13395	CYP719A1_2_3_13; (S)-stylopine/(S)-canadine/(S)-nandinine synthase [EC:1.14.19.64 1.14.19.68 1.14.19.73]	1	0	0	1
+K13396	E2.1.1.122; (S)-tetrahydroprotoberberine N-methyltransferase [EC:2.1.1.122]	1	0	0	1
+K13397	SMT; (S)-scoulerine 9-O-methyltransferase [EC:2.1.1.117]	1	0	0	1
+K13398	E2.1.1.118; columbamine O-methyltransferase [EC:2.1.1.118]	1	0	0	0
+K13400	CYP72A1; secologanin synthase [EC:1.14.19.62]	1	0	0	0
+K13492	ZOG1; zeatin O-glucosyltransferase [EC:2.4.1.203]	1	0	0	0
+K13493	UGT76C1_2; cytokinin-N-glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K13494	ZOX1; zeatin O-xylosyltransferase [EC:2.4.2.40]	1	0	0	0
+K13495	CISZOG; cis-zeatin O-glucosyltransferase [EC:2.4.1.215]	1	0	0	0
+K13496	UGT73C; UDP-glucosyltransferase 73C [EC:2.4.1.-]	1	0	0	0
+K13546	btrC, neoC, kanC; 2-deoxy-scyllo-inosose synthase [EC:4.2.3.124]	1	0	0	0
+K13547	btrR, neoB, kanB; L-glutamine:2-deoxy-scyllo-inosose/3-amino-2,3-dideoxy-scyllo-inosose aminotransferase [EC:2.6.1.100 2.6.1.101]	1	0	0	0
+K13548	neoA, kanK; 2-deoxy-scyllo-inosamine dehydrogenase [EC:1.1.1.329]	1	0	0	0
+K13549	btrN; 2-deoxy-scyllo-inosamine dehydrogenase (SAM-dependent) [EC:1.1.99.38]	1	0	0	0
+K13550	btrM, neoD, kanF; 2-deoxystreptamine N-acetyl-D-glucosaminyltransferase / 2-deoxystreptamine glucosyltransferase [EC:2.4.1.283 2.4.1.284]	1	0	0	0
+K13551	btrD; 2'-N-acetylparomamine deacetylase [EC:3.5.1.112]	1	0	0	0
+K13552	btrQ; paromamine 6'-oxidase [EC:1.1.3.43]	1	0	0	0
+K13553	btrB; neamine transaminase [EC:2.6.1.93]	1	0	0	0
+K13554	btrL, neoM; neamine phosphoribosyltransferase [EC:2.4.2.49]	1	0	0	0
+K13555	btrP, neoI; 5''-phosphoribostamycin phosphatase [EC:3.1.3.88]	1	0	0	0
+K13556	neoK; UDP-N-acetyl-D-glucosamine:ribostamycin N-acetyl-D-glucosaminyltransferase [EC:2.4.1.285]	1	0	0	0
+K13557	neoN, neoH; neomycin C epimerase [EC:5.1.3.-]	1	0	0	0
+K13559	btrJ; [BtrI acyl-carrier protein]--L-glutamate ligase [EC:6.2.1.39]	1	0	0	0
+K13560	btrK; L-glutamyl-[BtrI acyl-carrier protein] decarboxylase [EC:4.1.1.95]	1	0	0	0
+K13561	btrO; 4-(gamma-L-glutamylamino)butanoyl-[BtrI acyl-carrier protein] monooxygenase [EC:1.14.14.13]	1	0	0	0
+K13562	btrV, btrU; NAD(P)H:FMN oxidoreductase [EC:1.5.1.-]	1	0	0	0
+K13563	btrH; ribostamycin:4-(gamma-L-glutamylamino)-(S)-2-hydroxybutanoyl-[BtrI acyl-carrier protein] 4-(gamma-L-glutamylamino)-(S)-2-hydroxybutanoate transferase [EC:2.3.2.19]	1	0	0	0
+K13564	btrG; gamma-L-glutamyl-butirosin B gamma-L-glutamyl cyclotransferase [EC:4.3.2.6]	1	0	0	0
+K13607	fldA; cinnamoyl-CoA:phenyllactate CoA-transferase [EC:2.8.3.17]	1	0	0	0
+K13608	SNO; senecionine N-oxygenase [EC:1.14.13.101]	1	0	0	0
+K13610	HMT; 13-hydroxylupinine O-tigloyltransferase [EC:2.3.1.93]	1	0	0	0
+K13611	pksJ, baeJ; bacillaene biosynthesis, polyketide synthase / nonribosomal peptide synthetase PksJ/BaeJ	0	1	1	0
+K13612	pksL, baeL; bacillaene polyketide synthase PksL/BaeL	0	1	0	0
+K13613	pksM, baeM; bacillaene polyketide synthase PksM/BaeM	0	1	0	0
+K13614	pksN, baeN; bacillaene biosynthesis, polyketide synthase / nonribosomal peptide synthetase PksN/BaeN	0	1	1	0
+K13615	pksR, baeR; bacillaene polyketide synthase PksR/BaeR	0	1	0	0
+K13745	ddc; L-2,4-diaminobutyrate decarboxylase [EC:4.1.1.86]	0	0	0	1
+K13774	atuB; citronellol/citronellal dehydrogenase	1	0	0	0
+K13775	atuG; citronellol/citronellal dehydrogenase	1	0	0	0
+K13776	atuH; citronellyl-CoA synthetase [EC:6.2.1.-]	1	0	0	0
+K13777	atuF; geranyl-CoA carboxylase alpha subunit [EC:6.4.1.5]	1	0	0	0
+K13778	atuC; geranyl-CoA carboxylase beta subunit [EC:6.4.1.5]	1	0	0	0
+K13779	atuE; isohexenylglutaconyl-CoA hydratase [EC:4.2.1.57]	1	0	0	0
+K14036	KSL7, DTC1; ent-cassa-12,15-diene synthase [EC:4.2.3.28]	1	0	0	0
+K14037	KSL10; ent-sandaracopimaradiene/labdatriene synthase [EC:4.2.3.29 4.2.3.99]	1	0	0	0
+K14038	KSL5; ent-pimara-8(14),15-diene synthase [EC:4.2.3.30]	1	0	0	0
+K14039	E1.14.14.176; taxadiene 5alpha-hydroxylase [EC:1.14.14.176]	1	0	0	0
+K14040	CYP720B, PTAO; abieta-7,13-dien-18-ol hydroxylase [EC:1.14.14.145]	1	0	0	0
+K14041	TPS-LAS, LPS; levopimaradiene/copalyl diphosphate synthase [EC:4.2.3.32 5.5.1.12]	1	0	0	0
+K14042	TPS-ISO; isopimara-7,15-diene synthase /copalyl diphosphate synthase [EC:4.2.3.44 5.5.1.12]	1	0	0	0
+K14043	CPS4; syn-copalyl-diphosphate synthase [EC:5.5.1.14]	1	0	0	0
+K14044	KSL8, DTC2; stemar-13-ene synthase [EC:4.2.3.33]	1	0	0	0
+K14045	KSL11; stemod-13(17)-ene synthase [EC:4.2.3.34]	1	0	0	0
+K14046	KSL4, DTS2; syn-pimara-7,15-diene synthase [EC:4.2.3.35]	1	0	0	0
+K14047	PADC4; fusicocca-2,10(14)-diene synthase [EC:4.2.3.43]	1	0	0	0
+K14130	FGAPT2; tryptophan 4-dimethylallyltransferase [EC:2.5.1.34]	1	0	0	1
+K14132	FTMPT1; tryprostatin B synthase [EC:2.5.1.106]	1	0	0	1
+K14134	FTMPT2; 12alpha,13alpha-dihydroxyfumitremorgin C prenyltransferase [EC:2.5.1.110]	1	0	0	1
+K14135	FGAPT1; fumigaclavine A dimethylallyltransferase [EC:2.5.1.100]	1	0	0	1
+K14173	AFS1; alpha-farnesene synthase [EC:4.2.3.46]	1	0	0	0
+K14174	TPS10; beta-farnesene/exo-alpha-bergamotene synthase [EC:4.2.3.47 4.2.3.81]	1	0	0	0
+K14175	NES1; (3S,6E)-nerolidol synthase [EC:4.2.3.48]	1	0	0	0
+K14176	ECS1; epi-cedrol synthase [EC:4.2.3.39]	1	0	0	0
+K14177	E4.2.3.38; alpha-bisabolene synthase [EC:4.2.3.38]	1	0	0	0
+K14178	AMS1; amorpha-4,11-diene synthase [EC:4.2.3.24]	1	0	0	0
+K14179	GAS; germacrene-A synthase [EC:4.2.3.23]	1	0	0	0
+K14180	ARI1; aristolochene synthase [EC:4.2.3.9]	1	0	0	0
+K14181	TPS1; valencene/7-epi-alpha-selinene synthase [EC:4.2.3.73 4.2.3.86]	1	0	0	0
+K14182	HVS; vetispiradiene synthase [EC:4.2.3.21]	1	0	0	0
+K14183	CDN1; (+)-delta-cadinene synthase [EC:4.2.3.13]	1	0	0	0
+K14184	TPS21; alpha-humulene/beta-caryophyllene synthase [EC:4.2.3.104 4.2.3.57]	1	0	0	0
+K14185	TPS-LON; longifolene/alpha-longipinene synthase [EC:4.2.3.58 4.2.3.80]	1	0	0	0
+K14186	AG5; gamma-humulene synthase [EC:4.2.3.56]	1	0	0	0
+K14244	oxyD; amidotransferase [EC:6.3.5.-]	1	1	0	0
+K14245	auaC; PKS ketosynthase (KS/KS alpha) [EC:2.3.1.-]	1	0	0	1
+K14246	auaD; PKS chain-length factor (CLF/KS beta) [EC:2.3.1.-]	1	0	0	1
+K14249	oxyK; bifunctional cyclase/aromatase [EC:4.2.1.-]	1	1	0	1
+K14250	oxyN, snoaM, dpsY, aknW, mtmY; cyclase	1	1	0	1
+K14251	oxyF; C-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K14252	oxyL; 6-methylpretetramide 4-monooxygenase / 4-hydroxy-6-methylpretetramide 12a-monooxygenase [EC:1.14.13.232 1.14.13.233]	1	1	0	1
+K14253	oxyE; 6-methylpretetramide 4-monooxygenase [EC:1.14.13.232]	1	1	0	1
+K14254	oxyQ; aminotransferase	1	1	0	1
+K14255	oxyT, ctcO, cts6; 4-amino-anhydrotetracycline N4-methyltransferase [EC:2.1.1.335]	1	1	0	1
+K14256	oxyS, cts8; anhydrotetracycline 6-monooxygenase / 5a,11a-dehydrotetracycline 5-monooxygenase [EC:1.14.13.38 1.14.13.234]	1	1	0	1
+K14257	ctcP, cts4, prnC; tetracycline 7-halogenase / FADH2 O2-dependent halogenase [EC:1.14.19.49 1.14.19.-]	1	1	0	1
+K14266	prnA, rebH, ktzQ; tryptophan 7-halogenase [EC:1.14.19.9]	1	0	0	1
+K14271	NAAT; nicotianamine aminotransferase [EC:2.6.1.80]	1	0	0	1
+K14366	eryF, CYP107A; 6-deoxyerythronolide B hydroxylase [EC:1.14.15.35]	1	1	0	1
+K14367	eryBV; erythronolide mycarosyltransferase [EC:2.4.1.328]	1	1	0	1
+K14368	eryCIII; 3-alpha-mycarosylerythronolide B desosaminyl transferase [EC:2.4.1.278]	1	1	0	1
+K14369	eryG; erythromycin 3''-O-methyltransferase [EC:2.1.1.254]	1	1	0	1
+K14370	eryK, CYP113A; erythromycin 12 hydroxylase [EC:1.14.13.154]	1	1	0	1
+K14371	aveA1; avermectin polyketide synthase AveA1	1	1	0	1
+K14372	aveE, CYP171A; cytochrome P450 hydroxylase [EC:1.14.-.-]	1	1	0	1
+K14373	aveF; C-5 ketoreductase	1	1	0	1
+K14374	aveD; avermectin B 5-O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K14375	aveBI; dTDP-L-oleandrosyltransferase [EC:2.4.1.-]	1	1	0	1
+K14593	CCS1; capsanthin/capsorubin synthase [EC:5.3.99.8]	1	0	0	0
+K14594	NSY; neoxanthin synthase [EC:5.3.99.9]	1	0	0	0
+K14595	AOG; abscisate beta-glucosyltransferase [EC:2.4.1.263]	1	0	0	0
+K14596	crtX; zeaxanthin glucosyltransferase [EC:2.4.1.276]	1	0	0	0
+K14597	cruC; chlorobactene glucosyltransferase	1	0	0	0
+K14598	cruD; chlorobactene lauroyltransferase	1	0	0	0
+K14605	cruA; lycopene cyclase CruA [EC:5.5.1.19]	1	0	0	1
+K14606	cruP; lycopene cyclase CruP [EC:5.5.1.19]	1	0	0	1
+K14626	actVIA; actinorhodin biosynthesis protein ActVIA	1	1	1	1
+K14627	actVI3; dehydratase [EC:4.2.1.-]	1	1	0	1
+K14628	actVI2; enoyl reductase	1	1	0	1
+K14629	actVI4; enoyl reductase	1	1	0	1
+K14630	actVA5; two-component flavin-dependent monooxygenase [EC:1.14.14.-]	1	1	0	1
+K14631	actVB; flavin reductase ActVB [EC:1.5.1.-]	1	1	0	1
+K14632	actVA6; C-6 monooxygenase	1	1	0	1
+K14633	gra6, RED2; ketoreductase RED2 [EC:1.1.1.-]	1	1	0	0
+K14667	whiEIII; minimal PKS ketosynthase (KS/KS alpha) [EC:2.3.1.-]	0	1	0	0
+K14668	whiEIV; minimal PKS chain-length factor (CLF/KS beta) [EC:2.3.1.-]	0	1	0	0
+K14669	whiEV; minimal PKS acyl carrier protein	0	1	0	0
+K14670	whiEVI; aromatase	0	1	0	0
+K14671	whiEVII; cyclase	0	1	0	0
+K14672	whiEVIII; putative polyketide hydroxylase	0	1	0	0
+K14673	whiEII; putative monooxygenase	0	1	0	0
+K14730	E1.1.1.243; (-)-trans-carveol dehydrogenase [EC:1.1.1.243]	1	0	0	0
+K14732	K14732; limonene hydroxylase [EC:1.14.14.51 1.14.14.52 1.1.1.243 1.1.1.144]	1	0	0	0
+K14733	limB; limonene 1,2-monooxygenase [EC:1.14.13.107]	1	0	0	0
+K14937	CYP15A1_C1; methyl farnesoate epoxidase / farnesoate epoxidase [EC:1.14.14.127 1.14.14.128]	1	0	0	1
+K14939	SPO, SPOK, CYP307A; cytochrome P450 family 307 subfamily A	1	0	0	0
+K14975	CODM; codeine 3-O-demethylase [EC:1.14.11.32]	1	0	0	1
+K14976	T6ODM; thebaine 6-O-demethylase [EC:1.14.11.31]	1	0	0	1
+K14985	CYP18A1; 26-hydroxylase [EC:1.14.-.-]	1	0	0	0
+K15086	TPS14; (3S)-linalool synthase [EC:4.2.3.25]	1	0	0	0
+K15087	E4.2.3.26; (3R)-linalool synthase [EC:4.2.3.26]	1	0	0	0
+K15088	E4.2.3.16; (4S)-limonene synthase [EC:4.2.3.16]	1	0	0	0
+K15089	CYP71D13_15_95; (S)-limonene 3-monooxygenase [EC:1.14.14.99]	1	0	0	0
+K15090	E1.1.1.223; isopiperitenol dehydrogenase [EC:1.1.1.223]	1	0	0	0
+K15091	E1.3.1.82; (-)-isopiperitenone reductase [EC:1.3.1.82]	1	0	0	0
+K15092	E1.3.1.81; (+)-pulegone reductase [EC:1.3.1.81]	1	0	0	0
+K15093	E1.14.14.143; (+)-menthofuran synthase [EC:1.14.14.143]	1	0	0	0
+K15094	E1.1.1.207; (-)-menthol dehydrogenase [EC:1.1.1.207]	1	0	0	0
+K15095	E1.1.1.208; (+)-neomenthol dehydrogenase [EC:1.1.1.208]	1	0	0	0
+K15096	E4.2.3.20; (R)-limonene synthase [EC:4.2.3.20]	1	0	0	0
+K15097	E4.2.3.10; (-)-endo-fenchol synthase [EC:4.2.3.10]	1	0	0	0
+K15098	E5.5.1.8; bornyl diphosphate synthase [EC:5.5.1.8]	1	0	0	0
+K15099	CYP76B6, G10H; geraniol 8-hydroxylase [EC:1.14.14.83]	1	0	0	0
+K15311	pksG, curD, aprE, corE; 3-carboxymethyl-3-hydroxy-acyl-[acp] synthase [EC:2.3.3.22]	0	1	0	0
+K15312	pksH, curE, aprF, corF; 3-carboxymethyl-3-hydroxy-acyl-[acp] dehydratase [EC:4.2.1.181]	0	1	0	0
+K15313	pksI, corG; 4-carboxy-3-alkylbut-2-enoyl-[acp] decarboxylase [EC:4.1.1.125]	0	1	0	0
+K15314	sgcE, mdpE, ncsE, kedE, calE8, pksE; enediyne polyketide synthase	1	1	0	1
+K15315	sgcE10, mdpE10, ncsE10, kedE10, calE7, pksE10; enediyne core biosynthesis thioesterase	1	1	1	0
+K15316	PKSA; noranthrone synthase [EC:2.3.1.221]	1	1	0	1
+K15317	APTA; asperthecin polyketide synthase	0	1	0	0
+K15318	APTB; hydrolase	0	1	0	0
+K15319	APTC; monooxygenase	0	1	0	0
+K15320	ATX, chlB1, mdpB; 6-methylsalicylic acid synthase [EC:2.3.1.165]	1	1	0	1
+K15321	WA; naphtho-gamma-pyrone polyketide synthase	0	1	0	0
+K15327	pksC; polyketide biosynthesis malonyl-CoA-[acyl-carrier-protein] transacylase	0	1	1	0
+K15328	pksD, baeD; bacillaene synthase trans-acting acyltransferase	0	1	0	0
+K15329	pksE, baeE; trans-AT polyketide synthase, acyltransferase and oxidoreductase domains	0	1	0	0
+K15337	acpK, curB, aprC, corC; polyketide biosynthesis acyl carrier protein	0	1	1	0
+K15384	APDA; aspyridone synthetase, hybrid polyketide synthase / nonribosomal peptide synthetase	0	1	0	0
+K15385	APDC; aspyridone synthetase trans-acting enoyl reductase	0	1	0	0
+K15386	APDB, CYP685A1; cytochrome P450 monooxygenase	0	1	0	0
+K15387	APDD; FAD-dependent monooxygenase	0	1	0	0
+K15388	APDE, CYP655; cytochrome P450 monooxygenase	0	1	0	0
+K15389	APDG; acyl-CoA dehydrogenase	0	1	0	0
+K15390	PSOA; pseurotin A synthetase, hybrid polyketide synthase / nonribosomal peptide synthetase	0	1	0	0
+K15391	CPAA; cyclopiazonic acid synthetase, hybrid polyketide synthase / nonribosomal peptide synthetase	0	1	0	0
+K15392	CPAD; cyclo-acetoacetyl-L-tryptophan dimethylallyltransferase [EC:2.5.1.-]	0	1	0	0
+K15393	CPAO; beta-cyclopiazonate dehydrogenase [EC:1.21.99.1]	0	1	0	0
+K15394	ACE1; hybrid polyketide synthase / nonribosomal peptide synthetase ACE1	0	1	0	0
+K15395	ftdB; hybrid polyketide synthase / nonribosomal peptide synthetase FtdB	0	1	0	0
+K15415	TPCC, MDPG, GEDC, ACAS; atrochrysone-2-carbonyl-[acyl-carrier protein] synthase [EC:2.3.1.336]	0	1	0	0
+K15416	ORSA; orsellinic acid synthase	0	1	0	0
+K15417	ZEA1; zearalenone synthase, nonreducing iterative type I polyketide synthase	0	1	0	0
+K15418	ZEA2; zearalenone synthase, highly reducing iterative type I polyketide synthase	0	1	0	0
+K15419	EASB; emericellamide biosynthesis, highly reducing iterative type I polyketide synthase	0	1	1	0
+K15431	phlD; phloroglucinol synthase [EC:2.3.1.253]	0	1	0	0
+K15466	rifF, asm9; amide synthase	1	1	0	0
+K15467	rif14; 27-O-demethylrifamycin SV methyltransferase [EC:2.1.1.315]	1	1	0	0
+K15468	pksS, CYP107K1; cytochrome P450 family 107 subfamily K polypeptide 1	0	1	0	0
+K15469	rhiG; rhizoxin biosynthesis acyltransferase	0	1	1	0
+K15470	rhiH; cytochrome P450 monooxygenase	0	1	0	0
+K15471	rhiI; O-methyltransferase [EC:2.1.1.-]	0	1	0	0
+K15472	CYP71D55; premnaspirodiene oxygenase [EC:1.14.14.151]	1	0	0	0
+K15506	CYP98A8; cytochrome P450 family 98 subfamily A8 [EC:1.14.13.-]	1	0	0	0
+K15639	CYP734A1, BAS1; PHYB activation tagged suppressor 1 [EC:1.14.-.-]	1	0	0	0
+K15641	mxaF; myxalamid-type polyketide synthase MxaF	1	1	0	0
+K15642	mxaD; myxalamid-type polyketide synthase MxaD	1	1	0	0
+K15643	mxaB; myxalamid-type polyketide synthase MxaB	1	1	0	0
+K15644	cfa6; coronafacic acid polyketide synthase Cfa6	0	1	0	0
+K15645	cfa7; coronafacic acid polyketide synthase Cfa7	0	1	0	0
+K15646	cmaA; coronamic acid synthetase CmaA, adenylation and thiolation didomain protein [EC:6.2.1.46]	0	1	0	0
+K15647	cmaE; coronamic acid synthetase CmaE, aminoacyltransferase [EC:2.3.2.28]	0	1	0	0
+K15648	cmaD; coronamic acid synthetase CmaD, carrier protein	0	1	0	0
+K15649	cmaT; coronamic acid synthetase CmaT, thioesterase component	0	1	0	0
+K15650	cmaB; non-haem Fe2+, alpha-ketoglutarate-dependent halogenase	0	1	0	0
+K15651	cmaC; aminocarboxycyclopropane-forming enzyme	0	1	0	0
+K15652	asbF; 3-dehydroshikimate dehydratase [EC:4.2.1.118]	1	0	0	1
+K15653	mxcG; nonribosomal peptide synthetase MxcG	1	1	0	0
+K15654	srfAA, licA, lchAA; surfactin/lichenysin synthetase A	0	1	0	0
+K15655	srfAB, licB, lchAB; surfactin/lichenysin synthetase B	0	1	0	0
+K15656	srfAC, licC, lchAC; surfactin/lichenysin synthetase C	0	1	0	0
+K15657	srfATE, srfAD, lchAD; external thioesterase TEII	0	1	0	0
+K15658	ofaA, arfA; arthrofactin-type cyclic lipopeptide synthetase A	0	1	0	0
+K15659	ofaB, arfB; arthrofactin-type cyclic lipopeptide synthetase B	0	1	0	0
+K15660	ofaC, arfC; arthrofactin-type cyclic lipopeptide synthetase C	0	1	0	0
+K15661	ituA, mycA, bmyA; iturin family lipopeptide synthetase A	1	1	0	0
+K15662	ituB, mycB, bmyB; iturin family lipopeptide synthetase B	1	1	0	0
+K15663	ituC, mycC, bmyC; iturin family lipopeptide synthetase C	1	1	0	0
+K15664	ppsA, fenC; plipastatin/fengycin lipopeptide synthetase A	1	1	0	0
+K15665	ppsB, fenD; plipastatin/fengycin lipopeptide synthetase B	1	1	0	0
+K15666	ppsC, fenE; plipastatin/fengycin lipopeptide synthetase C	1	1	0	0
+K15667	ppsD, fenA; plipastatin/fengycin lipopeptide synthetase D	1	1	0	0
+K15668	ppsE, fenB; plipastatin/fengycin lipopeptide synthetase E	1	1	0	0
+K15670	rifA; rifamycin polyketide synthase modules 1, 2 and 3 [EC:6.2.1.74]	1	1	0	0
+K15671	rifB; rifamycin polyketide synthase modules 4, 5 and 6	1	1	0	0
+K15672	rifC_D; rifamycin polyketide synthase modules 7 and 8	1	1	0	0
+K15673	rifE; rifamycin polyketide synthase modules 9 and 10	1	1	0	0
+K15674	rhiA; rhizoxin biosynthesis, polyketide synthase / nonribosomal peptide synthetase RhiA	0	1	1	0
+K15675	rhiB; rhizoxin biosynthesis, polyketide synthase / nonribosomal peptide synthetase RhiB	0	1	1	0
+K15676	rhiC; rhizoxin biosynthesis, polyketide synthase RhiC	0	1	1	0
+K15677	rhiD; rhizoxin biosynthesis, polyketide synthase RhiD	0	1	1	0
+K15678	rhiE; rhizoxin biosynthesis, polyketide synthase RhiE	0	1	1	0
+K15679	rhiF; rhizoxin biosynthesis, polyketide synthase RhiF	0	1	1	0
+K15681	mxcL; aminotransferase MxcL	1	1	0	0
+K15741	MAM1, IMS3; methylthioalkylmalate synthase 1 [EC:2.3.3.17]	1	0	0	0
+K15742	MAM3, IMS2; methylthioalkylmalate synthase 3 [EC:2.3.3.17]	1	0	0	0
+K15744	Z-ISO; zeta-carotene isomerase [EC:5.2.1.12]	1	0	0	1
+K15745	AL1; phytoene desaturase (3,4-didehydrolycopene-forming) [EC:1.3.99.30]	1	0	0	1
+K15746	crtZ; beta-carotene 3-hydroxylase [EC:1.14.15.24]	1	0	0	1
+K15747	LUT5, CYP97A3; beta-ring hydroxylase [EC:1.14.-.-]	1	0	0	1
+K15748	BG1; beta-D-glucopyranosyl abscisate beta-glucosidase [EC:3.2.1.175]	1	0	0	0
+K15774	5GT; betanidin 5-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	1
+K15775	6GT; betanidin 6-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15776	CDOPA5GT; cyclo-DOPA 5-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	1
+K15777	DODA; 4,5-DOPA dioxygenase extradiol [EC:1.13.11.-]	1	0	0	1
+K15787	UGT78D1; flavonol-3-O-rhamnosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15794	E4.2.3.55; (S)-beta-bisabolene synthase [EC:4.2.3.55]	1	0	0	0
+K15795	TPS12_13; (Z)-gamma-bisabolene synthase [EC:4.2.3.40]	1	0	0	0
+K15796	TPS3; (E)-gamma-bisabolene synthase [EC:4.2.3.59]	1	0	0	0
+K15797	TPS6_11; (S)-beta-macrocarpene synthase [EC:5.5.1.17]	1	0	0	0
+K15798	SBS; santalene and bergamotene synthase [EC:4.2.3.50 4.2.3.53 4.2.3.54]	1	0	0	0
+K15799	BS, TPS11; (+)-alpha-barbatene/beta-chamigrene/thujopsene synthase [EC:4.2.3.69 4.2.3.78 4.2.3.79]	1	0	0	0
+K15800	GAO; germacrene A oxidase [EC:1.14.14.95]	1	0	0	0
+K15801	SSTLH1; (E,E)-germacrene B synthase [EC:4.2.3.71]	1	0	0	0
+K15802	SSTLE1; germacrene C synthase [EC:4.2.3.60]	1	0	0	0
+K15803	GERD; (-)-germacrene D synthase [EC:4.2.3.75]	1	0	0	0
+K15804	EAS; 5-epiaristolochene/(+)-2-epi-prezizaene/(-)-alpha-cedrene synthase [EC:4.2.3.61 4.2.3.226 4.2.3.227]	1	0	0	0
+K15805	EAH, CYP71D20; 5-epiaristolochene 1,3-dihydroxylase [EC:1.14.14.149]	1	0	0	0
+K15806	AG4; (+)-delta-selinene synthase [EC:4.2.3.76]	1	0	0	0
+K15807	TPS177; patchoulol/alpha-guaiene/delta-guaiene synthase [EC:4.2.3.70 4.2.3.87 4.2.3.93]	1	0	0	0
+K15808	QHS1; beta-caryophyllene synthase [EC:4.2.3.57]	1	0	0	0
+K15809	MXPSS1; cis-muuroladiene synthase [EC:4.2.3.67]	1	0	0	0
+K15810	DCD; dammaradiene synthase [EC:5.4.99.37]	1	0	0	0
+K15811	PDSA, HELA; protostadienol synthase [EC:5.4.99.32]	1	0	0	0
+K15812	CPQ; cucurbitadienol synthase [EC:5.4.99.33]	1	0	0	0
+K15813	LUP4; beta-amyrin synthase [EC:5.4.99.39]	1	0	0	1
+K15814	CYP93E1; beta-amyrin 24-hydroxylase [EC:1.14.14.134]	1	0	0	0
+K15815	LUP2; lupeol synthase 2 [EC:5.4.99.39 5.4.99.40 5.4.99.41]	1	0	0	0
+K15816	LUP1; lupeol synthase 1 [EC:4.2.1.128 5.4.99.41]	1	0	0	0
+K15817	DDS; dammarenediol II synthase [EC:4.2.1.125]	1	0	0	0
+K15818	M1; germanicol synthase [EC:5.4.99.34]	1	0	0	0
+K15819	M2; taraxerol synthase [EC:5.4.99.35]	1	0	0	0
+K15820	IMS1; isomultiflorenol synthase [EC:5.4.99.36]	1	0	0	0
+K15821	THAS1; thalianol synthase [EC:5.4.99.31]	1	0	0	0
+K15822	CAMS1, LUP3; camelliol C synthase [EC:5.4.99.38]	1	0	0	0
+K15823	PEN1; arabidiol synthase [EC:4.2.1.124]	1	0	0	0
+K15824	FAMET; farsoic acid methyltransferase	1	0	0	0
+K15825	JHDK; juvenile hormone diol kinase	1	0	0	0
+K15826	CYP4C7; sesquiterpenoid omega-hydroxylase	1	0	0	0
+K15884	snoaE, aknE1; bifunctional aromatase (cyclase/dehydratase) [EC:4.2.1.-]	1	1	0	1
+K15885	mtmQ; C7-C12 aromatase (ARO/CYC) [EC:4.2.1.-]	1	0	0	1
+K15886	tcmN; multifunctional cyclase / dehydratase / O-methyltransferase [EC:2.3.1.235]	1	1	0	1
+K15890	FOHSDR; NADP+-dependent farnesol dehydrogenase [EC:1.1.1.216]	0	0	0	1
+K15907	ptlI, CYP183A; pentalenene oxygenase [EC:1.14.15.32]	1	0	0	1
+K15926	jadI; cyclase	1	1	0	0
+K15927	jadF; oxygenase	1	0	0	0
+K15928	jadH; bifunctional hydroxylase/dehydrase	1	0	0	0
+K15929	jadS; glycosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15930	lndM2; bifunctional oxygenase/reductase	1	0	0	0
+K15931	lndGT2, lanGT2; D-olivosyltransferase	1	0	0	0
+K15932	lndZ4, lanZ4; reductase LndZ4/LanZ4	1	0	0	0
+K15933	lndZ5, lanZ5; oxygenase LndZ5/LanZ5	1	0	0	0
+K15934	lndGT1, lanGT1; D-olivosyltransferase	1	0	0	0
+K15935	lndGT4, lanGT4; L-rhodinosyltransferase	1	0	0	0
+K15936	urdGT2; glycosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15937	urdGT1a; glycosyltransferase	1	0	0	0
+K15938	urdGT1c; glycosyltransferase	1	0	0	0
+K15939	urdGT1b; glycosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15941	snoaB, dnrG, aknX; deoxynogalonate / 12-deoxyaklanonic acid monooxygenase [EC:1.13.12.22 1.13.12.-]	1	1	0	1
+K15942	snoaC, dnrC, dauC, aknG; O-methyltransferase / aklanonic acid methyltransferase [EC:2.1.1.- 2.1.1.288]	1	1	0	1
+K15943	snoaL, dnrD, dauD, aknH; nogalonic acid methyl ester cyclase / aklanonic acid methyl ester cyclase [EC:5.5.1.26 5.5.1.23]	1	1	0	1
+K15944	snoaF, dnrE, dauE, aknU; nogalaviketone/aklaviketone reductase [EC:1.1.1.- 1.1.1.362]	1	1	0	1
+K15945	snoaL2; C-1 hydroxylase	1	0	0	0
+K15946	aknS; aklavinone 7-alpha-L-rhodosaminyltransferase [EC:2.4.1.326]	1	0	0	0
+K15947	aknT; aklavinone 7-alpha-L-rhodosaminyltransferase auxiliary protein	1	0	0	0
+K15948	aknK; aclacinomycin-T 2-deoxy-L-fucose transferase [EC:2.4.1.327]	1	0	0	0
+K15949	aknOx; aclacinomycin-N/aclacinomycin-A oxidase [EC:1.1.3.45 1.3.3.14]	1	0	0	0
+K15950	dnrF, rdmE; aklavinone 12-hydroxylase [EC:1.14.13.180]	1	0	0	0
+K15951	dnrS; glycosyltransferase [EC:2.4.1.-]	1	0	0	0
+K15952	dnrQ; glycosyltransferase auxiliary protein	1	0	0	0
+K15953	dnrP, dauP; 10-carbomethoxy-13-deoxycarminomycin esterase	1	0	0	0
+K15954	dnrK, dauK; carminomycin 4-O-methyltransferase [EC:2.1.1.292]	1	0	0	0
+K15955	doxA, CYP129A; 13-deoxydaunorubicin hydroxylase [EC:1.14.13.181]	1	0	0	0
+K15956	dnrU; daunorubicin C-13 ketoreductase	1	0	0	0
+K15957	rdmC; aclacinomycin methylesterase [EC:3.1.1.95]	1	0	0	0
+K15958	rdmB; SAM-dependent hydroxylase	1	0	0	0
+K15959	mtmMI; O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K15960	mtmGIV; glycosyltransferase [EC:2.4.1.-]	1	1	0	1
+K15961	mtmGIII; glycosyltransferase [EC:2.4.1.-]	1	1	0	1
+K15962	mtmC; D-mycarose 3-C-methyltransferase	1	1	0	0
+K15963	mtmMII; C-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K15964	mtmGI; glycosyltransferase [EC:2.4.1.-]	1	1	0	1
+K15965	mtmGII; glycosyltransferase [EC:2.4.1.-]	1	1	0	1
+K15966	mtmOIV; monooxygenase [EC:1.14.13.-]	1	1	0	1
+K15967	mtmW; ketoreductase	1	1	0	1
+K15968	tcmI; tetracenomycin F2 cyclase [EC:4.2.1.154]	1	1	0	1
+K15969	tcmH; tetracenomycin F1 monooxygenase [EC:1.13.12.21]	1	1	0	1
+K15970	tcmO; 8-O-methyltransferase	1	1	0	1
+K15971	tcmP, elmP; O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K15972	tcmG, elmG; tetracenomycin A2 monooxygenase-dioxygenase [EC:1.14.13.200]	1	1	0	1
+K15988	tylG1; tylactone synthase 1	1	1	0	1
+K15989	tylMII; tylactone mycaminosyltransferase [EC:2.4.1.316]	1	1	0	1
+K15990	tylMIII; tylactone mycaminosyltransferase auxiliary protein	1	1	0	1
+K15991	tylHI, CYP105L1; 20-oxo-5-O-mycaminosyltylactone 23-monooxygenase [EC:1.14.15.34]	1	1	0	1
+K15992	tylI, CYP113B; cytochrome P450 TylI	1	1	0	1
+K15993	tylN; O-mycaminosyltylonolide 6-deoxyallosyltransferase [EC:2.4.1.317]	1	1	0	1
+K15994	tylCV; demethyllactenocin mycarosyltransferase [EC:2.4.1.318]	1	1	0	1
+K15995	tylE; demethylmacrocin O-methyltransferase [EC:2.1.1.102]	1	1	0	1
+K15996	tylF; macrocin O-methyltransferase [EC:2.1.1.101]	1	1	0	1
+K15997	eryCII; 3-alpha-mycarosylerythronolide B desosaminyl transferase auxiliary protein	1	1	0	1
+K15998	megDI; TDP-megosamine glycosyltransferase	1	0	0	0
+K15999	megY; mycarose O-acyltransferase	1	0	0	0
+K16000	pikAI; narbonolide/10-deoxymethynolide synthase [EC:2.3.1.240 2.3.1.239]	1	1	0	1
+K16001	pikAII; narbonolide/10-deoxymethynolide synthase [EC:2.3.1.240 2.3.1.239]	1	1	0	1
+K16002	pikAIII; narbonolide/10-deoxymethynolide synthase [EC:2.3.1.240 2.3.1.239]	1	1	0	1
+K16003	pikAIV; narbonolide synthase [EC:2.3.1.240]	1	1	0	1
+K16004	desVII; narbonolide/10-deoxymethynolide desosaminyltransferase [EC:2.4.1.277]	1	1	0	1
+K16005	desVIII; narbonolide/10-deoxymethynolide desosaminyltransferase auxiliary protein	1	1	0	1
+K16006	pikC, CYP107L; pikromycin synthase [EC:1.14.15.33]	1	1	0	1
+K16007	oleAI; 8,8a-deoxyoleandolide synthase 1	1	1	0	1
+K16008	oleP, CYP107D; cytochrome P450 monooxygenase OleP	1	1	0	1
+K16009	oleGII; glycosyltransferase OleGII	1	1	0	1
+K16010	oleGI; desosaminyltransferase OleGI	1	1	0	1
+K16015	rifL, asm44; oxidoreductase [EC:1.1.1.-]	1	0	0	0
+K16016	rifK, asm24, asm43; 3-amino-5-hydroxybenzoate synthase [EC:4.2.1.144 2.6.1.-]	1	0	0	0
+K16017	rifM, asm45; AHBA synthesis associated protein	1	0	0	0
+K16018	rifN, asm22; kanosamine 6-kinase [EC:2.7.1.179]	1	0	0	0
+K16019	rifH; 3,4-Dideoxy-4-amino-D-arabino-heptulosonate 7-phosphate synthase	1	0	0	0
+K16020	rifG, asm47; 5-deoxy-5-amino-3-dehydroquinate synthase	1	0	0	0
+K16021	rifJ, asm23; 5-deoxy-5-amino-3-dehydroquinate dehydratase	1	0	0	0
+K16022	rif19; flavoprotein hydroxylase	1	1	0	0
+K16023	rif20; acetyltransferase	1	1	0	0
+K16024	asm13; methoxymalonate biosynthesis protein	1	1	1	0
+K16025	asm14; methoxymalonate biosynthesis acyl carrier protein	1	1	1	0
+K16026	asm15, fkbI; 2-hydroxy-3-oxopropanoyl-[acyl-carrier-protein] 3-hydroxylase [EC:1.2.99.11]	1	1	0	0
+K16027	asm16; methoxymalonate biosynthesis protein	1	1	1	0
+K16028	asm17; O-methyltransferase	1	1	0	0
+K16029	asmA; ansamitocin polyketide synthase A	1	1	0	0
+K16030	asmB; ansamitocin polyketide synthase B	1	1	0	0
+K16031	asmC; ansamitocin polyketide synthase C	1	1	0	0
+K16032	asmD; ansamitocin polyketide synthase D	1	1	0	0
+K16033	asm12; FADH2-dependent halogenase	1	1	0	0
+K16034	asm7; 20-O-methyltransferase	1	1	0	0
+K16035	asm21; 7-O-carbamoyltransferase [EC:2.1.3.-]	1	1	0	0
+K16036	asm19; 3-O-acyltransferase	1	1	0	0
+K16037	asm11; 4,5-epoxidase	1	1	0	0
+K16038	asm10; N-methyltransferase [EC:2.1.1.-]	1	1	0	0
+K16039	asm25; N-glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K16040	ROMT; trans-resveratrol di-O-methyltransferase [EC:2.1.1.240]	1	0	0	0
+K16082	KSL6; ent-isokaurene synthase [EC:4.2.3.103]	1	0	0	0
+K16083	CYP71Z6; ent-isokaurene hydroxylase [EC:1.14.14.76]	1	0	0	0
+K16084	CYP76M7_8; ent-cassa-12,15-diene 11-hydroxylase / oryzalexin D synthase [EC:1.14.14.112 1.14.14.123]	1	0	0	0
+K16085	CYP99A2_3; 9beta-pimara-7,15-diene oxidase [EC:1.14.14.111]	1	0	0	0
+K16086	E3.1.7.10; (13E)-labda-7,13-dien-15-ol synthase [EC:3.1.7.10]	1	0	0	0
+K16093	bacA; bacitracin synthase 1	1	1	0	0
+K16094	bacB; bacitracin synthase 2	1	1	0	0
+K16095	bacC; bacitracin synthase 3	1	1	0	0
+K16096	grsA; gramicidin S synthase 1	1	1	0	0
+K16097	grsB; gramicidin S synthase 2	1	1	0	0
+K16098	vioF; nonribosomal peptide synthetase protein VioF	1	1	0	0
+K16099	vioA; nonribosomal peptide synthetase protein VioA	1	1	0	0
+K16100	vioI; nonribosomal peptide synthetase protein VioI	1	1	0	0
+K16101	vioG; nonribosomal peptide synthetase protein VioG	1	1	0	0
+K16102	vioO; nonribosomal peptide synthetase protein VioO	1	1	0	0
+K16103	vioM; nonribosomal peptide synthetase protein VioM	1	1	0	0
+K16104	vioJ; 2,3-diaminopropionyl alpha,beta-desaturase	1	1	0	0
+K16105	vioL; carbamoyltransferase	1	1	0	0
+K16106	blmVI; nonribosomal peptide synthetase protein BlmVI	1	1	0	0
+K16107	blmV; nonribosomal peptide synthetase protein BlmV	1	1	0	0
+K16108	blmX; nonribosomal peptide synthetase protein BlmX	1	1	0	0
+K16109	blmIX; nonribosomal peptide synthetase protein BlmIX	1	1	0	0
+K16110	blmVIII; nonribosomal peptide synthetase protein BlmVIII	1	1	0	0
+K16111	blmVII; nonribosomal peptide synthetase protein BlmVII	1	1	0	0
+K16112	blmIV; nonribosomal peptide synthetase protein BlmIV	1	1	0	0
+K16113	blmIII; nonribosomal peptide synthetase protein BlmIII	1	1	0	0
+K16114	blmE; glycosyl transferase protein BlmE	1	1	0	0
+K16115	blmF; glycosyl transferase / beta-hydroxylase protein BlmF	1	1	0	0
+K16116	snbA; pristinamycin I synthetase 1	1	1	0	0
+K16117	snbC; pristinamycin I synthase 2	1	1	0	0
+K16118	snbDE; pristinamycin I synthase 3 and 4	1	1	0	0
+K16122	tycA; tyrocidine synthetase I	1	1	0	0
+K16123	tycB; tyrocidine synthetase II	1	1	0	0
+K16124	tycC; tyrocidine synthetase III	1	1	0	0
+K16125	syrE; syringomycin synthetase protein SyrE	1	1	0	0
+K16126	syrB1; L-threonine---[L-threonyl-carrier protein] ligase [EC:6.2.1.70]	1	1	0	0
+K16127	mcyG; microcystin synthetase protein McyG	1	1	0	0
+K16128	mcyD; microcystin synthetase protein McyD	1	1	0	0
+K16129	mcyE; microcystin synthetase protein McyE	1	1	0	0
+K16130	mcyA; microcystin synthetase protein McyA	1	1	0	0
+K16131	mcyB; microcystin synthetase protein McyB	1	1	0	0
+K16132	mcyC; microcystin synthetase protein McyC	1	1	0	0
+K16133	mcyI; microcystin synthetase protein McyI	1	1	0	0
+K16134	mcyJ; microcystin synthetase protein McyJ	1	1	0	0
+K16167	bpsA, srsA, pks11, pks10; alkylresorcinol/alkylpyrone synthase	0	1	0	0
+K16168	bpsB, srsB; methyltransferase	0	1	0	0
+K16204	PEN6; seco-amyrin synthase [EC:5.4.99.52 5.4.99.54]	1	0	0	0
+K16205	PEN3; tirucalladienol synthase [EC:5.4.99.56]	1	0	0	0
+K16206	BARS1; baruol synthase [EC:5.4.99.57]	1	0	0	0
+K16207	MRN1; marneral synthase [EC:5.4.99.53]	1	0	0	0
+K16231	csyA; fungal type III polyketide synthase	0	1	0	0
+K16232	gcs; germicidin synthase	0	1	0	0
+K16233	pks18; alpha-pyrone synthase	0	1	0	0
+K16372	nidA1; niddamycin polyketide synthase 1	1	1	0	0
+K16373	nidA3; niddamycin polyketide synthase 3	1	1	0	0
+K16374	nidA4_5; niddamycin polyketide synthase 4/5	1	1	0	0
+K16375	fkbB; polyketide synthase FkbB	1	1	0	0
+K16376	fkbC; polyketide synthase FkbC	1	1	0	0
+K16377	fkbA; polyketide synthase FkbA	1	1	0	0
+K16378	rapP, fkbP; pipecolate-incorporating enzyme	1	1	0	0
+K16379	fkbD, rapJ; cytochrome P450 C-9 hydroxylase	1	1	0	0
+K16380	rapN; cytochrome P450 RapN	1	1	0	0
+K16381	fkbM; 31-O-methyltransferase	1	1	0	0
+K16382	amphA, nysA; polyene macrolide polyketide synthase, loading module	1	1	0	0
+K16383	amphB, nysB; polyene macrolide polyketide synthase, A-type KR domains	1	1	0	0
+K16384	amphC, nysC; polyene macrolide polyketide synthase	1	1	0	0
+K16385	amphI, nysI; polyene macrolide polyketide synthase, KS-AT-KR-ACP domains	1	1	0	0
+K16386	amphJ, nysJ; polyene macrolide polyketide synthase	1	1	0	0
+K16387	amphK, nysK; polyene macrolide polyketide synthase	1	1	0	0
+K16388	amphDI, nysDI, fscMI, pimK; polyene glycosyltransferase	1	1	0	0
+K16389	amphN, nysN, fscP, pimG; cytochrome P450 monooxygenase	1	1	0	0
+K16390	amphL, nysL, pimD; cytochrome P450 monooxygenase	1	1	0	0
+K16391	pimS0; pimaricinolide synthase, loading module	1	1	0	0
+K16392	fscA; candicidin polyketide synthase FscA	1	1	0	0
+K16393	fscB; candicidin polyketide synthase FscB	1	1	0	0
+K16394	epoA; epothilone polyketide synthase A	1	1	0	0
+K16395	epoB; epothilone synthetase B	1	1	0	0
+K16396	epoC; epothilone polyketide synthase C	1	1	0	0
+K16397	epoD; epothilone polyketide synthase D	1	1	0	0
+K16398	epoE; epothilone polyketide synthase E	1	1	0	0
+K16399	epoF; epothilone polyketide synthase F	1	1	0	0
+K16400	epoK; cytochrome P450 enzyme	1	1	0	0
+K16401	sorA; soraphen polyketide synthase A	1	1	0	0
+K16402	sorB; soraphen polyketide synthase B	1	1	0	0
+K16403	sorM; O-methyltransferase	1	1	0	0
+K16404	sorR; reductase	1	1	0	0
+K16405	stiA; stigmatellin polyketide synthase StiA	1	1	0	0
+K16406	stiB; stigmatellin polyketide synthase StiB	1	1	0	0
+K16407	stiC; stigmatellin polyketide synthase StiC	1	1	0	0
+K16408	stiD; stigmatellin polyketide synthase StiD	1	1	0	0
+K16409	stiE; stigmatellin polyketide synthase StiE	1	1	0	0
+K16410	stiF; stigmatellin polyketide synthase StiF	1	1	0	0
+K16411	stiG; stigmatellin polyketide synthase StiG	1	1	0	0
+K16412	stiH; stigmatellin polyketide synthase StiH	1	1	0	0
+K16413	stiJ; stigmatellin polyketide synthase StiJ	1	1	0	0
+K16414	stiK; methyltransferase	1	1	0	0
+K16415	stiL; cytochrome P450 dependent monooxygenase	1	1	0	0
+K16416	mxaA; myxalamid-type nonribosomal peptide synthetase MxaA	1	1	0	0
+K16417	mxaC; myxalamid-type polyketide synthase MxaC	1	1	0	0
+K16418	mlsA1; mycolactone core lactone polyketide synthase MlsA1	1	1	0	0
+K16419	mlsB; mycolactone side chain polyketide synthase	1	1	0	0
+K16420	rapA_B_C; rapamycin polyketide synthase A/B/C	1	1	0	0
+K16421	hmaS, nocF; 4-hydroxymandelate synthase [EC:1.13.11.46]	1	1	0	0
+K16422	hmo, nocN; 4-hydroxymandelate oxidase [EC:1.1.3.46]	1	1	0	0
+K16423	hpgT, nocG; (S)-3,5-dihydroxyphenylglycine transaminase [EC:2.6.1.103]	1	1	0	0
+K16424	dpgA; 3,5-dihydroxyphenylacetyl-CoA synthase [EC:2.3.1.246]	1	1	0	0
+K16425	dpgB; isomerase DpgB	1	1	0	0
+K16426	dpgD; dehydration protein DpgD	1	1	0	0
+K16427	dpgC; (3,5-dihydroxyphenyl)acetyl-CoA 1,2-dioxygenase [EC:1.13.11.80]	1	1	0	0
+K16428	cepA; nonribosomal peptide synthetase CepA	1	1	0	0
+K16429	cepB; nonribosomal peptide synthetase CepB	1	1	0	0
+K16430	cepC; nonribosomal peptide synthetase CepC	1	1	0	0
+K16431	cepH, sgcC3, mdpC3, kedY3; FAD-dependent halogenase [EC:1.14.19.-]	1	1	0	1
+K16432	cepK; nonribosomal peptide synthetase CepK	1	1	0	0
+K16433	cepL; hydroxylation protein CepL	1	1	0	0
+K16434	cepJ; thioesterase CepJ	1	1	0	0
+K16435	evaA, eryBVI, tylCVI, tylX3, staJ; dTDP-4-dehydro-6-deoxy-alpha-D-glucopyranose 2,3-dehydratase [EC:4.2.1.159]	1	0	0	1
+K16436	evaB, megDII, angB, staI; dTDP-3-amino-2,3,6-trideoxy-4-keto-D-glucose/dTDP-3-amino-3,4,6-trideoxy-alpha-D-glucose/dTDP-2,6-dideoxy-D-kanosamine transaminase [EC:2.6.1.- 2.6.1.106]	1	0	0	1
+K16437	evaC; methylation protein EvaC	1	0	0	0
+K16438	evaD, eryBVII, aveBV, megDIV, staE; 5-epimerase [EC:5.1.3.-]	1	0	0	1
+K16439	evaE; reductase EvaE	1	0	0	0
+K16440	gtfA; chloroorienticin B synthase [EC:2.4.1.311]	1	1	0	0
+K16442	gtfC; glycosyltransferase GtfC	1	1	0	0
+K16443	gtfD; desvancosaminyl-vancomycin vancosaminetransferase [EC:2.4.1.322]	1	1	0	0
+K16444	gtfB, gtfE; vancomycin aglycone glucosyltransferase [EC:2.4.1.310]	1	1	0	0
+K16445	cepE, oxyA, CYP165A3; oxidation protein CepE	1	1	0	0
+K16446	cepF, oxyB, CYP165B3; oxidation protein CepF	1	1	0	0
+K16447	cepG, oxyC, CYP165C4; oxidation protein CepG	1	1	0	0
+K16448	mtfA; methylation protein MtfA	1	1	0	0
+K16450	mlsA2; mycolactone core lactone polyketide synthase MlsA2	1	1	0	0
+K17054	CFAT; coniferyl alcohol acyltransferase [EC:2.3.1.-]	1	0	0	0
+K17055	EGS1; eugenol synthase [EC:1.1.1.318]	1	0	0	0
+K17056	IGS1; isoeugenol synthase [EC:1.1.1.319]	1	0	0	0
+K17057	IEMT1; (iso)eugenol O-methyltransferase [EC:2.1.1.146]	1	0	0	0
+K17058	EOMT1, CVOMT1; eugenol/chavicol O-methyltransferase [EC:2.1.1.146]	1	0	0	0
+K17059	AIMT1; trans-anol O-methyltransferase [EC:2.1.1.279]	1	0	0	0
+K17078	neoL; 2'-N-acetylparomamine deacetylase / 2'''-acetyl-6'''-hydroxyneomycin deacetylase [EC:3.5.1.112 3.5.1.113]	1	0	0	0
+K17192	AA7GT; cyanidin 3-O-glucoside 7-O-glucosyltransferase (acyl-glucose) [EC:2.4.1.300]	1	0	0	0
+K17193	UGT79B1; anthocyanidin 3-O-glucoside 2'''-O-xylosyltransferase [EC:2.4.2.51]	1	0	0	0
+K17194	AA5GT; cyanidin 3-O-glucoside 5-O-glucosyltransferase (acyl-glucose) [EC:2.4.1.299]	1	0	0	0
+K17211	CURS3; curcumin/demethoxycurcumin synthase [EC:2.3.1.217 2.3.1.219]	1	1	0	0
+K17212	CUS; bisdemethoxycurcumin synthase [EC:2.3.1.211]	1	1	0	0
+K17475	FTMC, CYP5076C; tryprostatin B 6-hydroxylase [EC:1.14.14.118]	1	0	0	1
+K17476	penM, pntM, CYP161C; pentalenolactone synthase [EC:1.14.19.8]	1	0	0	1
+K17625	novS; dTDP-4-keto-6-deoxyhexose reductase [EC:1.1.1.-]	1	0	0	1
+K17626	cloN1; clorobiocin biosynthesis protein CloN1	1	0	1	0
+K17643	HYPC; noranthrone monooxygenase [EC:1.13.12.20]	1	0	0	1
+K17644	AFLD, NOR-1; norsolorinic acid ketoreductase [EC:1.1.1.349]	1	0	0	1
+K17645	AVNA, CYP60A1; averantin hydroxylase [EC:1.14.14.116]	1	0	0	1
+K17646	VBS; 5'-oxoaverantin cyclase / versicolorin B synthase [EC:4.2.1.142 4.2.1.143]	1	0	0	1
+K17647	VRDA; versiconal hemiacetal acetate reductase [EC:1.1.1.353]	1	0	0	0
+K17648	ESTA; versiconal hemiacetal acetate esterase [EC:3.1.1.94]	1	0	0	1
+K17649	OMTB, dmtA; demethylsterigmatocystin 6-O-methyltransferase [EC:2.1.1.109]	1	0	0	1
+K17650	OMTA; sterigmatocystin 8-O-methyltransferase [EC:2.1.1.110]	1	0	0	1
+K17651	ORDA, CYP64A; aflatoxin B synthase [EC:1.14.14.117]	1	0	0	1
+K17652	ADHA; 5'-hydroxyaverantin dehydrogenase [EC:1.1.1.352]	1	0	0	1
+K17746	ChaDH; chanoclavine-I dehydrogenase [EC:1.1.1.332]	1	0	0	1
+K17747	ptlF; 1-deoxy-11beta-hydroxypentalenate dehydrogenase [EC:1.1.1.340]	1	0	0	1
+K17819	carD; beta-apo-4'-carotenal oxygenase [EC:1.2.1.82]	1	0	0	1
+K17825	FTMF; verruculogen synthase [EC:1.14.11.38]	1	0	0	1
+K17826	FTMG, CYP5067A; fumitremorgin C monooxygenase [EC:1.14.14.119]	1	0	0	1
+K17827	FTME, CYP5066A; fumitremorgin C synthase [EC:1.14.19.71]	1	0	0	1
+K17832	geoB; geranial dehydrogenase [EC:1.2.1.86]	1	0	0	0
+K17835	griH; 3-amino-4-hydroxybenzoic acid synthase [EC:4.1.99.20]	1	0	0	1
+K17841	AL2; 15-cis-phytoene synthase / lycopene beta-cyclase [EC:2.5.1.32 5.5.1.19]	1	0	0	1
+K17842	carT, CAO-2; torulene dioxygenase [EC:1.13.11.59]	1	0	0	1
+K17876	CYP105D; pentalenic acid synthase [EC:1.14.15.11]	1	0	0	0
+K17911	DWARF27; beta-carotene isomerase [EC:5.2.1.14]	1	0	0	0
+K17912	CCD7; 9-cis-beta-carotene 9',10'-cleaving dioxygenase [EC:1.13.11.68]	1	0	0	0
+K17913	CCD8; carlactone synthase / all-trans-10'-apo-beta-carotenal 13,14-cleaving dioxygenase [EC:1.13.11.69 1.13.11.70]	1	0	0	0
+K17940	pqsH; 2-heptyl-3-hydroxy-4(1H)-quinolone synthase [EC:1.14.13.182]	0	0	0	1
+K17947	wbiB; dTDP-L-rhamnose 4-epimerase [EC:5.1.3.25]	1	0	0	0
+K17961	CYP82G1; trimethyltridecatetraene/dimethylnonatriene synthase [EC:1.14.14.58 1.14.14.59]	1	0	0	0
+K17982	TPS04, GES; geranyllinalool synthase [EC:4.2.3.144]	1	0	0	0
+K18000	pqsA; anthranilate-CoA ligase [EC:6.2.1.32]	0	0	0	1
+K18001	pqsB; 2-heptyl-4(1H)-quinolone synthase subunit PqsB [EC:2.3.1.230]	0	0	0	1
+K18002	pqsC; 2-heptyl-4(1H)-quinolone synthase subunit PqsC [EC:2.3.1.230]	0	0	0	1
+K18003	pqsD; anthraniloyl-CoA anthraniloyltransferase [EC:2.3.1.262]	0	0	0	1
+K18004	pqsL; 2-aminobenzoylacetate monooxygenase	1	0	0	0
+K18054	IDS3_2; 2'-deoxymugineic-acid 2'-dioxygenase / mugineic-acid 3-dioxygenase [EC:1.14.11.24 1.14.11.25]	1	0	0	1
+K18056	pntH, ptlH; 1-deoxypentalenic acid 11beta-hydroxylase [EC:1.14.11.35]	1	0	0	1
+K18057	pntD, penD, ptlD; pentalenolactone F synthase [EC:1.14.11.36]	1	0	0	1
+K18062	cmcI; cephamycin C biosynthesis protein	1	1	1	1
+K18063	cmcJ; cephamycin C biosynthesis protein	0	1	1	1
+K18091	pntE, penE, ptlE; pentalenolactone D synthase [EC:1.14.13.170 1.14.13.171]	1	0	0	1
+K18108	E4.2.3.111; (-)-alpha-terpineol synthase [EC:4.2.3.111]	1	0	0	0
+K18109	np1; 5-epi-alpha-selinene synthase [EC:4.2.3.90]	1	0	0	0
+K18110	tpc1; avermitilol synthase [EC:4.2.3.96]	1	0	0	0
+K18111	gcoA; (+)-beta-caryophyllene/(+)-caryolan-1-ol synthase [EC:4.2.3.89 4.2.1.138]	1	0	0	0
+K18112	MTPSL26; (E)-2-epi-beta-caryophyllene synthase [EC:4.2.3.137]	1	0	0	0
+K18113	MDS; miltiradiene synthase / copalyl diphosphate synthase [EC:4.2.3.131 5.5.1.12]	1	0	0	0
+K18221	tetX; tetracycline 11a-monooxygenase, tetracycline resistance protein [EC:1.14.13.231]	1	0	0	0
+K18279	FTMPT3; verruculogen prenyltransferase [EC:2.5.1.107]	1	0	0	1
+K18280	FTMD; 6-hydroxytryprostatin B O-methyltransferase [EC:2.1.1.293]	1	0	0	1
+K18281	FTMA; brevianamide F synthase [EC:6.3.2.-]	1	0	0	1
+K18287	griI; 2-amino-4,5-dihydroxy-6-oxo-7-(phosphooxy)heptanoate synthase [EC:4.1.2.56]	1	0	0	1
+K18315	cpmC, carC; (5R)-carbapenem-3-carboxylate synthase [EC:1.14.20.3]	0	0	0	1
+K18316	cpmA, carA; carbapenam-3-carboxylate synthase [EC:6.3.3.6]	0	0	0	1
+K18317	cpmB, carB; carboxymethylproline synthase [EC:2.3.1.226]	0	0	0	1
+K18318	cpmD, carD; carbapenem biosynthesis protein, putative proline dehydrogenase [EC:1.5.-.-]	0	0	1	0
+K18319	cpmE, carE; carbapenem biosynthesis protein CpmE	0	0	1	0
+K18368	CSE; caffeoylshikimate esterase [EC:3.1.1.-]	1	0	0	0
+K18385	PAXC, ATMC, LTMC; geranylgeranyldiphosphate transferase	1	0	0	1
+K18386	PAXM, ATMM, LTMM; FAD dependent monooxygenase [EC:1.14.13.-]	1	0	0	1
+K18387	PAXB, ATMB, LTMB; paspaline synthase	1	0	0	1
+K18388	PAXP, ATMP, CYP653C; cytochrome P450 monooxygenase [EC:1.14.13.-]	1	0	0	0
+K18389	PAXQ, ATMQ, CYP698A; cytochrome P450 monooxygenase [EC:1.14.13.-]	1	0	0	0
+K18390	PAXD; dimethylallyldiphosphate transferase	1	0	0	0
+K18391	ATMD; dimethylallyldiphosphate transferase [EC:2.5.1.-]	1	0	0	0
+K18392	LTMP, TERP; cytochrome P450 monooxygenase [EC:1.14.13.-]	1	0	0	0
+K18393	LTMQ, TERQ; cytochrome P450 monooxygenase [EC:1.14.13.-]	1	0	0	0
+K18394	LTME; dimethylallyldiphosphate transferase	1	0	0	0
+K18395	LTMJ; cytochrome P450 monooxygenase [EC:1.14.13.-]	1	0	0	0
+K18396	LTMF; dimethylallyldiphosphate transferase [EC:2.5.1.-]	1	0	0	0
+K18397	LTMK; cytochrome P450 monooxygenase [EC:1.14.21.-]	1	0	0	0
+K18537	thnK; 2-(S-pantetheinyl)-carbapenam-3-carboxylate methyltransferase [EC:2.1.1.394]	1	0	0	0
+K18538	thnN; thienamycin biosynthesis protein ThnN	1	0	1	0
+K18539	thnO; thienamycin biosynthesis protein ThnO	1	0	1	0
+K18562	thnQ, cmmQ; 2-oxoglutarate-dependent dioxygenase [EC:1.14.20.-]	1	0	0	0
+K18563	thnL; 2-(S-pantetheinyl)-carbapenam-3-carboxylate synthase [EC:4.4.1.44]	1	0	0	0
+K18565	thnG, cmmG; 2-oxoglutarate-dependent dioxygenase [EC:1.14.20.-]	1	0	0	0
+K18566	thnF, cmmF; N-acetyltransferase [EC:2.3.1.-]	1	0	0	0
+K18568	thnR; coenzyme A diphosphatase [EC:3.6.1.77]	1	0	0	0
+K18569	thnH; 4'-phosphopantetheine phosphatase [EC:3.1.3.110]	1	0	0	0
+K18570	cmm17; putative hydratase	1	0	0	0
+K18571	cmmSu; putative sulfotransferase [EC:2.8.2.-]	1	0	0	0
+K18572	cmmT, thnT; putative pantetheine hydrolase [EC:3.5.1.-]	1	0	0	0
+K18582	thnM; carbapenam-3-carboxylate synthase [EC:6.3.3.6]	1	0	0	0
+K18583	thnE; carboxymethylproline synthase [EC:2.3.1.226]	1	0	0	0
+K18652	ntdC; glucose-6-phosphate 3-dehydrogenase [EC:1.1.1.361]	1	0	0	1
+K18653	ntdA; 3-dehydro-glucose-6-phosphate---glutamate transaminase [EC:2.6.1.104]	1	0	0	1
+K18654	ntdB; kanosamine-6-phosphate phosphatase [EC:3.1.3.92]	1	0	0	1
+K18686	cotB2; cyclooctat-9-en-7-ol synthase [EC:4.2.3.146]	1	0	0	1
+K18836	vcaE; reductase VcaE	1	0	0	0
+K18884	FGAMT; 4-dimethylallyltryptophan N-methyltransferase [EC:2.1.1.261]	1	0	0	1
+K19010	OSC2; parkeol synthase [EC:5.4.99.47]	1	0	0	0
+K19011	OSC6; achilleol B synthase [EC:5.4.99.48]	1	0	0	0
+K19064	lysDH; lysine 6-dehydrogenase [EC:1.4.1.18]	1	0	0	0
+K19102	nocA; nocardicin nonribosomal peptide synthetase NocA	1	1	0	1
+K19103	nocB; nocardicin nonribosomal peptide synthetase NocB	1	1	0	1
+K19104	nat; isonocardicin synthase [EC:2.5.1.38]	1	1	0	1
+K19105	nocJ; nocardicin-A epimerase [EC:5.1.1.14]	1	1	0	1
+K19106	nocL; nocardicin C N-oxygenase [EC:1.14.15.43]	1	1	0	1
+K19107	tabB; putative acetyltransferase [EC:2.3.1.-]	1	0	0	0
+K19108	tabA; decarboxylase [EC:4.1.1.-]	1	0	0	0
+K19109	tblS; putative beta-lactam synthetase	1	0	0	0
+K19110	tblC; putative 2-oxoglutarate oxygenase	1	0	0	0
+K19111	tabP; putative tabtoxin peptidase [EC:3.4.-.-]	1	0	0	0
+K19112	tblF, tabS; L-Amino acid ligase [EC:6.3.2.-]	1	0	0	0
+K19113	ttr; acetyltransferase [EC:2.3.1.-]	1	0	0	0
+K19182	FGAOX3; chanoclavine-I aldehyde reductase [EC:1.3.1.100]	1	0	0	1
+K19183	FGAFS; festuclavine dehydrogenase [EC:1.5.1.44]	1	0	0	1
+K19184	FGAAT; fumigaclavine B O-acetyltransferase [EC:2.3.1.205]	1	0	0	1
+K19200	IAL; isopenicillin-N N-acyltransferase like protein	1	0	0	0
+K19203	pimS1; pimaricinolide synthase PimS1	1	1	0	0
+K19204	pimS2; pimaricinolide synthase PimS2	1	1	0	0
+K19205	pimS3; pimaricinolide synthase PimS3	1	1	0	0
+K19206	pimS4; pimaricinolide synthase PimS4	1	1	0	0
+K19207	fscD; candicidin polyketide synthase FscD	1	1	0	0
+K19208	fscE; candicidin polyketide synthase FscE	1	1	0	0
+K19546	bacA; prephenate decarboxylase [EC:4.1.1.100]	1	0	0	1
+K19547	bacB; 3-[(4R)-4-hydroxycyclohexa-1,5-dien-1-yl]-2-oxopropanoate isomerase [EC:5.3.3.19]	1	0	0	1
+K19548	bacC; dihydroanticapsin dehydrogenase [EC:1.1.1.385]	1	0	0	1
+K19549	bacF; bacilysin biosynthesis transaminase BacF [EC:2.6.1.-]	1	0	1	1
+K19550	bacG; bacilysin biosynthesis oxidoreductase BacG [EC:1.3.1.-]	1	0	1	1
+K19566	elmGT; 8-demethyltetracenomycin C L-rhamnosyltransferase [EC:2.4.1.331]	1	1	0	1
+K19567	elmMI; 8-demethyl-8-alpha-L-rhamnosyltetracenomycin-C 2'-O-methyltransferase [EC:2.1.1.305]	1	1	0	1
+K19568	elmMII; 8-demethyl-8-(2-methoxy-alpha-L-rhamnosyl)tetracenomycin-C 3'-O-methyltransferase [EC:2.1.1.306]	1	1	0	1
+K19569	elmMIII; 8-demethyl-8-(2,3-dimethoxy-alpha-L-rhamnosyl)tetracenomycin-C 4'-O-methyltransferase [EC:2.1.1.307]	1	1	0	1
+K19570	elmD; 8-demethyl-8-(2,3,4-trimethoxy-alpha-L-rhamnosyl)tetracenomycin-C O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K19571	LPS; levopimaradiene/neoabietadiene/copalyl diphosphate synthase [EC:4.2.3.32 4.2.3.132 5.5.1.12]	1	0	0	0
+K19580	rppA; 1,3,6,8-tetrahydroxynaphthalene synthase [EC:2.3.1.233]	0	1	0	0
+K19620	phcB; extracellular factor (EF) 3-hydroxypalmitic acid methyl ester biosynthesis protein	0	0	1	0
+K19649	camD; 5-exo-hydroxycamphor dehydrogenase [EC:1.1.1.327]	1	0	0	0
+K19650	SDH; secoisolariciresinol dehydrogenase [EC:1.1.1.331]	1	0	0	1
+K19651	MecgoR; methylecgonone reductase [EC:1.1.1.334]	1	0	0	0
+K19653	geoA; geraniol dehydrogenase (NAD+) [EC:1.1.1.347]	1	0	0	0
+K19698	megDVI; TDP-megosamine glycosyltransferase auxiliary protein	1	0	0	0
+K19723	dcsB; Nomega-hydroxy-L-arginine amidinohydrolase [EC:3.5.3.25]	1	0	0	1
+K19724	dcsC; O-ureido-serine racemase [EC:5.1.1.19]	1	0	0	1
+K19725	dcsD; O-ureido-L-serine/cysteine synthase [EC:2.6.99.3 2.5.1.47]	1	0	0	1
+K19726	dcsE; serine/homoserine O-acetyltransferase [EC:2.3.1.30 2.3.1.31]	1	0	0	1
+K19727	dcsG; O-ureido-D-serine cyclo-ligase [EC:6.3.3.5]	1	0	0	1
+K19741	dcsA; Nomega-hydroxy-L-arginine synthase [EC:1.14.-.-]	1	0	0	1
+K19834	cyc2; terpentetriene synthase [EC:4.2.3.36]	1	0	0	1
+K19835	cyc1; terpentedienyl-diphosphate synthase [EC:5.5.1.15]	1	0	0	1
+K19853	tyl1a; TDP-4-oxo-6-deoxy-alpha-D-glucose-3,4-oxoisomerase [EC:5.3.2.4]	1	0	0	1
+K19854	tylB; dTDP-3-amino-3,6-dideoxy-alpha-D-glucopyranose transaminase [EC:2.6.1.89]	1	0	0	1
+K19855	novW; dTDP-4-dehydro-6-deoxy-D-glucose 3-epimerase [EC:5.1.3.27]	1	0	0	1
+K19856	aveBVII, avrH; 3-O-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K19857	aveBIV, avrE; dTDP-4-keto-6-deoxy-L-hexose 4-reductase	1	0	0	1
+K19858	oleL; dTDP-4-oxo-2,6-dideoxy-D-glucose 3,5-epimerase [EC:5.1.3.-]	1	0	0	1
+K19859	ang14; dTDP-4-keto-6-deoxyhexose reductase	1	0	0	1
+K19884	rebO; 7-chloro-L-tryptophan oxidase [EC:1.4.3.23]	1	0	0	1
+K19885	rebD; dichlorochromopyrrolate synthase / catalase [EC:1.21.98.2 1.11.1.6]	1	0	0	1
+K19886	rebC; flavin-dependent monooxygenase RebC [EC:1.13.12.17]	1	0	0	1
+K19887	rebP; cytochrome P450 RebP [EC:1.13.12.17]	1	0	0	1
+K19888	rebG; 4'-demethylrebeccamycin synthase [EC:4.3.3.5]	1	0	0	1
+K19889	rebM; demethylrebeccamycin-D-glucose O-methyltransferase [EC:2.1.1.164]	1	0	0	1
+K19969	acbC, salQ, valA, cetA; 2-epi-5-epi-valiolone synthase [EC:4.2.3.152]	1	0	0	1
+K19974	acbO; 2-epi-5-epi-valiolone 7-phosphate 2-epimerase [EC:5.1.3.35]	1	0	0	1
+K19978	acbK; acarbose 7IV-phosphotransferase [EC:2.7.1.187]	1	0	0	0
+K19979	acbM; 2-epi-5-epi-valiolone 7-kinase [EC:2.7.1.188]	1	0	0	1
+K19981	prnB; monodechloroaminopyrrolnitrin synthase	1	0	0	1
+K19982	prnD; aminopyrrolnitrin oxygenase [EC:1.14.13.-]	1	0	0	1
+K20075	staO; tryptophan oxidase StaO [EC:1.4.3.-]	1	0	0	1
+K20076	staD; chromopyrrolic acid synthase	1	0	0	1
+K20077	staC; flavin-dependent monooxygenase StaC [EC:1.13.12.-]	1	0	0	1
+K20078	staP; cytochrome P450 StaP [EC:1.13.12.-]	1	0	0	1
+K20079	staG; N-glycosyltransferase StaG [EC:2.4.-.-]	1	0	0	1
+K20080	staN; cytochrome P450 StaN [EC:1.14.-.-]	1	0	0	1
+K20081	staMA; N-methyltransferase StaMA [EC:2.1.1.-]	1	0	0	1
+K20082	staMB; O-methyltransferase StaMB [EC:2.1.1.139]	1	0	0	1
+K20085	staK; dTDP-3-amino-4-oxo-2,3,6-trideoxy-L-allose reductase [EC:1.1.1.-]	1	0	0	0
+K20086	vioA; tryptophan oxidase VioA [EC:1.4.3.-]	0	0	0	1
+K20087	vioB; violacein biosynthesis protein VioB	0	0	1	1
+K20088	vioE; violacein biosynthesis protein VioE	0	0	1	1
+K20089	vioD; protodeoxyviolaceinate monooxygenase [EC:1.14.13.217]	0	0	0	1
+K20090	vioC; violacein synthase [EC:1.14.13.224]	0	0	0	1
+K20142	IDOLDH; ipsdienol dehydrogenase [EC:1.1.1.386]	1	0	0	0
+K20144	CrISY; (S)-8-oxocitronellyl enol synthase [EC:1.3.1.122]	1	0	0	0
+K20152	kanK, kacC; 2'-dehydrokanamycin reductase [EC:1.1.1.355]	1	0	0	0
+K20156	sgcG; 2-amino-4-deoxychorismate dehydrogenase [EC:1.3.8.16]	1	0	0	1
+K20157	mppO; enduracididine beta-hydroxylase [EC:1.14.11.40]	1	0	0	1
+K20159	sgcD; 2-amino-4-deoxychorismate synthase [EC:2.6.1.86]	1	0	0	1
+K20204	griF; grixazone synthase / o-aminophenol oxidase [EC:1.10.3.15 1.10.3.4]	0	0	0	1
+K20257	pqsE; 2-aminobenzoylacetyl-CoA thioesterase [EC:3.1.2.32]	0	0	0	1
+K20260	phzA_B; phenazine biosynthesis protein	0	0	1	1
+K20261	phzD; trans-2,3-dihydro-3-hydroxyanthranilic acid synthase [EC:3.3.2.15]	0	0	0	1
+K20262	phzG; dihydrophenazinedicarboxylate synthase [EC:1.10.3.16]	0	0	0	1
+K20332	toxC; toxoflavin biosynthesis protein ToxC	0	0	1	0
+K20333	toxD; toxoflavin biosynthesis protein ToxD	0	0	1	0
+K20420	ncsB3; 2-hydroxy-5-methyl-1-naphthoate 7-hydroxylase [EC:1.14.15.31]	1	1	0	1
+K20421	ncsB1; 2,7-dihydroxy-5-methyl-1-naphthoate 7-O-methyltransferase [EC:2.1.1.303]	1	1	0	1
+K20422	ncsB; neocarzinostatin naphthoate synthase [EC:2.3.1.237]	1	1	0	1
+K20423	ncsB2; 2-hydroxy-7-methoxy-5-methyl-1-naphthoate---CoA ligase [EC:6.2.1.43]	1	1	0	1
+K20424	acbL; 2-epi-valiolone-7-phosphate 1-reductase [EC:1.1.1.-]	1	0	0	1
+K20425	acbN; cyclitol oxidoreductase	1	0	0	1
+K20426	acbU; 1-epi-valienol-7-phosphate kinase [EC:2.7.-.-]	1	0	0	1
+K20427	acbR, vldB; valienol-1-phosphate guanylyltransferase [EC:2.7.7.91]	1	0	0	1
+K20428	acbV; dTDP-4-amino-4,6-dideoxy-D-glucose transaminase [EC:2.6.1.33]	1	0	0	0
+K20430	acbS; glycosyltransferase AcbS [EC:2.4.-.-]	1	0	0	1
+K20431	cetB, valD; 2-epi-5-epi-valiolone epimerase [EC:5.1.3.33]	1	0	0	1
+K20432	valK; 5-epi-valiolone dehydratase [EC:4.2.1.-]	1	0	0	1
+K20433	valC; C7-cyclitol 7-kinase [EC:2.7.1.214]	1	0	0	1
+K20434	valN; cyclitol reductase	1	0	0	1
+K20435	valM; validone 7-phosphate aminotransferase [EC:2.6.1.-]	1	0	0	1
+K20436	valL, salC; validamine 7-phosphate valienyltransferase [EC:2.5.1.135]	1	0	0	1
+K20437	vldH; validoxylamine A 7'-phosphate phosphatase [EC:3.1.3.101]	1	0	0	1
+K20438	valG; validoxylamine A glucosyltransferase [EC:2.4.1.338]	1	0	0	1
+K20439	salP; putative phosphohexomutase / phosphatase	1	0	0	0
+K20440	salE; salbostatin 6'-phosphate phosphatase [EC:3.1.3.-]	1	0	0	0
+K20441	cetL; 5-epi-valiolone oxidase [EC:1.1.3.-]	1	0	0	0
+K20442	cetM; 2-keto-5-epi-valolone aminotransferase [EC:2.6.1.-]	1	0	0	0
+K20443	cetD; cetoniacytone B acyltransferase [EC:2.3.1.-]	1	0	0	0
+K20501	THCAS; tetrahydrocannabinolic acid synthase [EC:1.21.3.7]	1	0	0	1
+K20502	CBDAS; cannabidiolic acid synthase [EC:1.21.3.8]	1	0	0	1
+K20503	OLS; 3,5,7-trioxododecanoyl-CoA synthase [EC:2.3.1.206]	1	0	0	1
+K20508	OAC; olivetolic acid cyclase [EC:4.4.1.26]	1	0	0	1
+K20512	CYP725A3; taxoid 14beta-hydroxylase [EC:1.14.13.146]	1	0	0	0
+K20513	CYP76AH1; ferruginol synthase [EC:1.14.14.175]	1	0	0	0
+K20514	DC1; phyllocladan-16alpha-ol/copalyl diphosphate synthase [EC:4.2.3.45 5.5.1.12]	1	0	0	0
+K20515	PIM1; pimaradiene synthase [EC:4.2.3.147]	1	0	0	0
+K20516	CLS; copal-8-ol diphosphate hydratase [EC:4.2.1.133]	1	0	0	0
+K20517	ABS; cis-abienol synthase [EC:4.2.3.140]	1	0	0	0
+K20518	CAS; copal-8-ol diphosphate hydratase / cis-abienol synthase [EC:4.2.1.133 4.2.3.140]	1	0	0	0
+K20519	SS; sclareol synthase [EC:4.2.3.141]	1	0	0	0
+K20545	CYP716A47, PPDS; dammarenediol 12-hydroxylase [EC:1.14.14.120]	1	0	0	0
+K20546	CYP716A53; protopanaxadiol 6-hydroxylase [EC:1.14.14.121]	1	0	0	0
+K20561	CYP71BL2; costunolide synthase [EC:1.14.14.150]	1	0	0	0
+K20565	neoG, neoQ; paromamine 6'-oxidase / 6'''-hydroxyneomycin C oxidase [EC:1.1.3.43 1.1.3.44]	1	0	0	0
+K20566	kanI; paromamine 6'-oxidase / 2'-deamino-2'-hydroxyparomamine 6'-oxidase [EC:1.1.3.43 1.1.3.-]	1	0	0	0
+K20567	neoN; neamine transaminase / neomycin C transaminase [EC:2.6.1.93 2.6.1.95]	1	0	0	0
+K20568	kacL; neamine transaminase / 2'-deamino-2'-hydroxyneamine transaminase [EC:2.6.1.93 2.6.1.94]	1	0	0	0
+K20569	btrE; NAD+-dependent dehydrogenase [EC:1.1.1.-]	1	0	0	0
+K20570	btrF; NADPH-dependent reductase [EC:1.1.1.-]	1	0	0	0
+K20571	kanC; dehydrogenase [EC:1.1.1.-]	1	0	0	0
+K20572	kanD; aminotransferase [EC:2.6.1.-]	1	0	0	0
+K20573	kanE, kanM2; 2'-deamino-2'-hydroxyneamine 1-alpha-D-kanosaminyltransferase [EC:2.4.1.301]	1	0	0	0
+K20574	kanJ, kacB; kanamycin B dioxygenase [EC:1.14.11.37]	1	0	0	0
+K20575	aprD4; radical SAM diol-dehydratase	1	0	0	0
+K20576	aprD3; NADP-dependent dehydrogenase [EC:1.1.1.-]	1	0	0	0
+K20577	aprQ; paromamine/lividamine 6'-oxidase [EC:1.1.3.43 1.1.3.-]	1	0	0	0
+K20578	tobM2; glycosyltransferase [EC:2.4.1.-]	1	0	0	0
+K20579	tobZ; nebramycin 5' synthase [EC:6.1.2.2]	1	0	0	0
+K20580	livL, parL; phosphoribosyltransferase [EC:2.4.2.-]	1	0	0	0
+K20581	livP, parP; phosphatase [EC:3.1.3.-]	1	0	0	0
+K20582	livF, parF; N-acetylglucosaminyltransferase [EC:2.4.1.-]	1	0	0	0
+K20583	livD, parD; deacetylase [EC:3.5.1.-]	1	0	0	0
+K20584	livQ, parQ; 6'''-hydroxyparomomycin oxidase [EC:1.1.3.-]	1	0	0	0
+K20585	livB, parB; paromomycin transaminase [EC:2.6.1.-]	1	0	0	0
+K20586	livW; oxidoreductase	1	0	0	0
+K20587	livY; dehydrogenase	1	0	0	0
+K20588	livN, parN; 5'''-epimerase [EC:5.1.3.-]	1	0	0	0
+K20589	genM2, gtmE, gntD; paromamine D-xylosyltransferase [EC:2.4.2.-]	1	0	0	0
+K20590	genD2, gtmC, gntC; gentamicin A2 dehydrogenase [EC:1.1.1.-]	1	0	0	0
+K20591	genS2, gtmD, gntF; pyridoxal phosphate-dependent aminotransferase [EC:2.6.1.-]	1	0	0	0
+K20592	genN; SAM-dependent 3''-N-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K20593	genD1, gtmI, gntE; cobalamin-dependent radical SAM methyltransferase [EC:2.1.1.-]	1	0	0	0
+K20594	genK, gacD, gntK; gentamicin X2 methyltransferase [EC:2.1.1.390]	1	0	0	0
+K20595	genQ, gacJ, gntX; gentamicin-X2/G418 6'-oxidase	1	0	0	0
+K20596	genB1, gacK, gntW; JI-20A/JI-20Ba transaminase [EC:2.6.1.-]	1	0	0	0
+K20597	genB2; JI-20B transaminase / epimerase [EC:2.6.1.-]	1	0	0	0
+K20598	genP, gntI; aminoglycoside phosphotransferase	1	0	0	0
+K20611	crtD; 1-hydroxy-2-isopentenylcarotenoid 3,4-desaturase [EC:1.3.99.37]	1	0	0	1
+K20612	vioC; L-arginine hydroxylase [EC:1.14.11.41]	1	0	0	0
+K20615	vioD; capreomycidine synthase [EC:4.2.1.145]	1	0	0	0
+K20616	lyeJ; lycopene elongase/hydratase (dihydrobisanhydrobacterioruberin-forming) [EC:2.5.1.150]	1	0	0	1
+K20618	CYP76A26; nepetalactol monooxygenase [EC:1.14.14.161]	1	0	0	0
+K20621	CYP82Y1; (S)-N-methylcanadine 1-hydroxylase [EC:1.14.14.166]	1	0	0	1
+K20623	CYP92A6; typhasterol/6-deoxotyphasterol 2alpha-hydroxylase	1	0	0	1
+K20657	CPS-KS; ent-copalyl diphosphate/ent-kaurene synthase [EC:5.5.1.13 4.2.3.19]	1	0	0	1
+K20658	PSM; alpha/beta-amyrin synthase [EC:5.4.99.40 5.4.99.39]	1	0	0	0
+K20659	LUS; lupeol synthase [EC:5.4.99.41]	1	0	0	0
+K20666	CYP714B; gibberellin 13-oxidase [EC:1.14.-.-]	1	0	0	0
+K20667	CYP716A; beta-amyrin 28-monooxygenase [EC:1.14.14.126]	1	0	0	1
+K20682	ravNMT; dTDP-3-amino-3,6-dideoxy-alpha-D-galactopyranose N,N-dimethyltransferase [EC:2.1.1.236]	1	0	0	0
+K20709	PAM; phenylalanine aminomutase (L-beta-phenylalanine forming) [EC:5.4.3.10]	1	0	0	0
+K20765	camK; 6-oxocamphor hydrolase [EC:3.7.1.18]	1	0	0	0
+K20771	CYP711A1; carlactone C-19 oxidase [EC:1.14.-.-]	1	0	0	0
+K20786	nidA2; niddamycin polyketide synthase 2	1	1	0	0
+K20787	fscC; candicidin polyketide synthase FscC	1	1	0	0
+K20788	mxaE; myxalamid-type polyketide synthase MxaE	1	1	0	0
+K20789	CYP140A7; cytochrome P450 hydroxylase [EC:1.14.-.-]	1	1	0	0
+K20940	phzS; 5-methylphenazine-1-carboxylate 1-monooxygenase [EC:1.14.13.218]	1	0	0	1
+K20979	GES; geranyl diphosphate diphosphatase [EC:3.1.7.11]	1	0	0	0
+K20980	LOVA, CYP68R1; dihydromonacolin L/monacolin L hydroxylase [EC:1.14.14.124 1.14.14.125]	1	0	0	1
+K20981	LOVB; lovastatin nonaketide synthase [EC:2.3.1.161]	1	1	0	1
+K20982	LOVC; lovastatin enoyl reductase [EC:2.3.1.161]	1	0	0	1
+K20983	LOVD; monacolin J acid methylbutanoate transferase [EC:2.3.1.238]	1	0	0	1
+K20984	LOVF; 2-methylbutanoate polyketide synthase [EC:2.3.1.244]	1	1	0	1
+K20985	LOVG; dihydromonacolin L-[lovastatin nonaketide synthase] thioesterase [EC:3.1.2.31]	1	0	0	1
+K20986	NUDX1; geranyl diphosphate phosphohydrolase [EC:3.6.1.68]	1	0	0	0
+K21013	FPPP; farnesyl diphosphate phosphatase [EC:3.1.3.-]	1	0	0	1
+K21026	AAE; acetylajmaline esterase [EC:3.1.1.80]	1	0	0	1
+K21036	vldW; validamycin A dioxygenase [EC:1.14.11.52]	1	0	0	0
+K21069	CYP9T2_3; ipsdienol synthase [EC:1.14.14.31]	1	0	0	0
+K21070	CYP719A14; (S)-cheilanthifoline synthase [EC:1.14.19.65]	1	0	0	1
+K21103	phzM; phenazine-1-carboxylate N-methyltransferase [EC:2.1.1.327]	1	0	0	1
+K21120	P450cin, CYP176A1; 1,8-cineole 2-endo-monooxygenase [EC:1.14.14.133]	1	0	0	0
+K21159	sgcF, ncsF2, kedF; epoxide hydrolase	1	1	0	0
+K21160	sgcE2, ncsE2, kedE2; enediyne biosynthesis protein E2	1	1	1	1
+K21161	sgcE3, ncsE3, kedE3; enediyne biosynthesis protein E3	1	1	1	1
+K21162	sgcE4, ncsE4, kedE4; enediyne biosynthesis protein E4	1	1	1	1
+K21163	sgcE5, ncsE5, kedE5; enediyne biosynthesis protein E5	1	1	1	1
+K21164	sgcE7, ncsE7, kedE7; enediyne biosynthesis protein E7	1	1	1	1
+K21165	sgcE8, ncsE8, kedE8; enediyne biosynthesis protein E8	1	1	1	1
+K21166	sgcE9, ncsE9, kedE9; enediyne biosynthesis protein E9	1	1	1	1
+K21167	sgcE11, ncsE11, kedE11; enediyne biosynthesis protein E11	1	1	1	1
+K21168	calE1; enediyne biosynthesis protein CalE1	1	1	1	1
+K21169	calE2; enediyne biosynthesis protein CalE2	1	1	1	1
+K21170	calE3; enediyne biosynthesis protein CalE3	1	1	1	1
+K21171	calE4; enediyne biosynthesis protein CalE4	1	1	1	1
+K21172	calE5; enediyne biosynthesis protein CalE5	1	1	1	1
+K21173	calE6; methionine gamma-lyase	1	1	0	1
+K21174	calE9; enediyne biosynthesis protein CalE9	1	1	1	1
+K21175	sgcD1; 2-amino-4-deoxychorismate synthase, glutamine amidotransferase component [EC:2.6.1.86]	1	0	0	1
+K21176	sgcD5; benzoxazolinate moiety biosynthesis protein SgcD5	1	0	1	1
+K21177	sgcD3; cytochrome P450 hydroxylase [EC:1.14.-.-]	1	0	0	1
+K21178	sgcD4; O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K21179	sgcH; CoA-ligase	1	0	0	1
+K21180	sgcD6; 3-O-acyltransferase	1	1	0	0
+K21181	sgcC4, mdpC4; MIO-dependent L-tyrosine 2,3-aminomutase [EC:5.4.3.6]	1	0	0	1
+K21182	sgcC1, mdpC1; (S)-beta-tyrosine adenylation enzyme [EC:6.2.1.-]	1	0	0	1
+K21183	sgcC2, mdpC2, kedY2; peptidyl carrier protein	0	0	0	1
+K21184	sgcC, mdpC; two-component FAD-dependent monooxygenase [EC:1.14.14.15 1.14.14.-]	1	1	0	1
+K21185	sgcE6, mdpE6, kedE6; flavin reductase	1	1	0	1
+K21186	sgcC5, mdpC5, kedY5; condensation enzyme	1	1	0	0
+K21187	sgcA6; glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K21188	mdpC7; PLP-dependent transaminase	1	0	0	1
+K21189	mdpC6; O-methyltransferase [EC:2.1.1.-]	1	1	0	0
+K21190	mdpC8; dehydrogenase	1	1	0	0
+K21191	mdpB2; CoA ligase [EC:6.2.1.-]	1	1	0	1
+K21192	mdpB1; methyltransferase [EC:2.1.1.-]	1	1	0	1
+K21193	mdpB3; acetyltransferase/esterase	1	1	0	0
+K21194	mdpA6; glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K21202	2-ODD; (-)-deoxypodophyllotoxin synthase [EC:1.14.20.8]	1	0	0	1
+K21203	OMT3; (-)-pluviatolide 4-O-methyltransferase [EC:2.1.1.323]	1	0	0	1
+K21204	OMT1; 5'-demethylyatein 5'-O-methyltransferase [EC:2.1.1.330]	1	0	0	1
+K21205	CYP71CU1; bursehernin 5'-monooxygenase [EC:1.14.14.131]	1	0	0	1
+K21207	CYP719A23_24; (-)-pluviatolide synthase [EC:1.14.19.72]	1	0	0	1
+K21208	CYP96T1; noroxomaritidine synthase [EC:1.14.19.50 1.14.19.-]	1	0	0	0
+K21209	ncsB4; acyltransferase	1	1	0	0
+K21210	ncsC; NDP-mannose synthase	1	0	0	0
+K21211	ncsC1; NDP-hexose 4,6-dehydratase	1	0	0	0
+K21212	ncsC2; NDP-hexose 2,3-dehydratase	1	0	0	0
+K21213	ncsC3; aminotransferase	1	0	0	0
+K21214	ncsC4; NDP-hexose 4-ketoreductase	1	0	0	0
+K21215	ncsC5; N-methyltransferase [EC:2.1.1.-]	1	1	0	0
+K21216	ncsC6; glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K21221	kedU38; iterative type I polyketide synthase KedU38	1	1	0	1
+K21222	kedN3; cytochrome P450 monooxygenase [EC:1.14.-.-]	1	1	0	1
+K21223	kedN1; O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K21224	kedN5; radical SAM C-methyltransferase	1	1	0	1
+K21225	kedN2; acyl-CoA synthetase	1	1	0	1
+K21226	kedN4; acyl-CoA N-acyltransferase	1	1	0	0
+K21227	kedY4; MIO-dependent 2-aza-L-tyrosine aminomutase [EC:5.4.3.-]	1	0	0	1
+K21228	kedY1; (R)-2-aza-beta-tyrosine adenylation enzyme [EC:6.2.1.-]	1	0	0	1
+K21229	kedS6; glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K21230	kedS10; glycosyltransferase [EC:2.4.1.-]	1	1	0	0
+K21254	calO5; orsellinic acid synthase [EC:2.3.1.-]	1	1	0	1
+K21255	calO6; orsellinic acid C2-O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K21256	calO3; flavin-dependent halogenase	1	1	0	1
+K21257	calO2; orsellenic acid P450 oxidase [EC:1.14.-.-]	1	1	0	1
+K21258	calO1; orsellinic acid C3-O-methyltransferase [EC:2.1.1.-]	1	1	0	1
+K21259	calG3; calicheamicinone 4-hydroxyamino-4,6-dideoxy-alpha-D-glucosyltransferase [EC:2.4.1.-]	1	1	0	1
+K21260	calG2; calicheamicin 4-deoxy-4-thio-alpha-D-digitoxosyltransferase [EC:2.4.1.-]	1	1	0	1
+K21261	calO4; acyltransferase	1	1	0	1
+K21262	calG4; calicheamicin aminopentosyltransferase [EC:2.4.2.-]	1	1	0	1
+K21263	calG1; calicheamicin 3'-O-methyl-rhamnosyltransferase [EC:2.4.1.-]	1	1	0	1
+K21271	auaH; aurachin B dehydrogenase [EC:1.1.1.394]	1	0	0	1
+K21272	auaG; aurachin C monooxygenase/isomerase [EC:1.14.13.222]	1	0	0	1
+K21291	CYP71Z7; ent-cassadiene hydroxylase [EC:1.14.14.69]	1	0	0	0
+K21292	CYP503; ent-kaurene oxidase [EC:1.14.14.86]	1	0	0	1
+K21294	GLIC, ACLC, ROQR; gliotoxin/aspirochlorine/mycotoxins biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	1	0	1	0
+K21295	AF510; 5-dehydro-6-demethoxyfumagillol synthase [EC:1.14.14.184]	1	0	0	1
+K21296	TENB; tenellin biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21297	ctcQ; flavin reductase (NADH) [EC:1.5.1.36]	1	1	0	1
+K21301	oxyR, ctcR; 5a,11a-dehydrotetracycline reductase [EC:1.3.98.4]	1	1	0	1
+K21311	N4OMT; norbelladine O-methyltransferase [EC:2.1.1.336]	1	0	0	0
+K21325	calS11; dTDP-rhamnose C3-O-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K21326	sgcA4; aminotransferase	1	0	0	0
+K21327	sgcA5; N-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K21328	calS13, atmS13; dTDP-4-amino-4,6-dideoxy-D-glucose/dTDP-4-amino-2,4-dideoxy-beta-L-xylose transaminase [EC:2.6.1.33 2.6.1.-]	1	0	0	0
+K21329	calE10; aminosugar N-oxygenase [EC:1.14.15.-]	1	0	0	0
+K21330	calS4; C-S lyase	1	0	0	0
+K21331	calS8, atmS8; dTDP-alpha-D-glucose dehydrogenase [EC:1.1.1.-]	1	0	0	0
+K21332	calS9, atmS9; dTDP-alpha-D-glucuronic acid decarboxylase [EC:1.1.1.-]	1	0	0	0
+K21333	calS14, atmS14; dTDP-4-oxo-alpha-D-xylose 2,3-dehydratase [EC:4.2.1.-]	1	0	0	0
+K21335	calS10, atmS10; dTDP-4-amino-2,4-dideoxy-beta-L-xylose N-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K21336	mdpA4; C-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K21337	mdpA5; aminotransferase	1	0	0	0
+K21338	ppzP; 5,10-dihydrophenazine-1-carboxylate 9-dimethylallyltransferase [EC:2.5.1.121]	1	0	0	0
+K21346	BCAT4; methionine transaminase [EC:2.6.1.88]	1	0	0	0
+K21354	UGT94E5; beta-D-glucosyl crocetin beta-1,6-glucosyltransferase [EC:2.4.1.330]	1	0	0	1
+K21371	UGT75L6, UGTCs2; crocetin glucosyltransferase [EC:2.4.1.271]	1	0	0	1
+K21372	E2.4.1.286; chalcone 4'-O-glucosyltransferase [EC:2.4.1.286]	1	0	0	0
+K21373	UGT8, UGT709C2; 7-deoxyloganetic acid glucosyltransferase [EC:2.4.1.323]	1	0	0	0
+K21374	UGT85A23_24; 7-deoxyloganetin glucosyltransferase [EC:2.4.1.324]	1	0	0	0
+K21383	3AT; anthocyanidin 3-O-glucoside 6''-O-acyltransferase [EC:2.3.1.215]	1	0	0	0
+K21384	BIS; 3,5-dihydroxybiphenyl/4-hydroxycoumarin synthase [EC:2.3.1.177 2.3.1.208]	0	1	0	0
+K21385	PCS; 5,7-dihydroxy-2-methylchromone synthase [EC:2.3.1.216]	0	1	0	0
+K21386	BPS; 2,4,6-trihydroxybenzophenone synthase [EC:2.3.1.220]	0	1	0	0
+K21428	pigD; 3-acetyloctanal synthase [EC:2.2.1.12]	1	0	0	1
+K21445	CYP5081A1, HELB1; helvolic acid biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21446	TENA; tenellin biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21447	AZAI; azaphilone biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21448	AFVE; aflavarin biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21476	LEPD; leporin biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K21477	DTPC; ditryptophenaline biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	1	0	1	1
+K21513	HMM; (+)-6a-hydroxymaackiain 3-O-methyltransferase [EC:2.1.1.270]	1	0	0	0
+K21539	mycF; mycinamicin III 3''-O-methyltransferase [EC:2.1.1.237]	1	1	0	1
+K21540	mycE; mycinamicin VI 2''-O-methyltransferase [EC:2.1.1.238]	1	1	0	1
+K21550	BMT; 5-hydroxyfuranocoumarin 5-O-methyltransferase [EC:2.1.1.69]	1	0	0	0
+K21568	PLR; pinoresinol/lariciresinol reductase [EC:1.23.1.1 1.23.1.2 1.23.1.3 1.23.1.4]	1	0	0	1
+K21569	camC, CYP101A1; camphor 5-monooxygenase [EC:1.14.15.1]	1	0	0	0
+K21570	camA; putidaredoxin---NAD+ reductase [EC:1.18.1.5]	1	0	0	0
+K21580	RNMT; reticuline N-methyltransferase [EC:2.1.1.337]	1	0	0	0
+K21581	OMT1; desmethylxanthohumol 6'-O-methyltransferase [EC:2.1.1.338]	1	0	0	0
+K21582	OMT2; xanthohumol 4'-O-methyltransferase [EC:2.1.1.339]	1	0	0	0
+K21588	PT; umbelliferone 6-dimethylallyltransferase [EC:2.5.1.139]	1	0	0	0
+K21673	cdhA; caffeine dehydrogenase subunit alpha [EC:1.17.5.2]	1	0	0	0
+K21674	cdhB; caffeine dehydrogenase subunit beta [EC:1.17.5.2]	1	0	0	0
+K21675	cdhC; caffeine dehydrogenase subunit gamma [EC:1.17.5.2]	1	0	0	0
+K21692	CYP82N4; methyltetrahydroprotoberberine 14-monooxygenase [EC:1.14.14.97]	1	0	0	1
+K21693	CYP82N2_3; protopine 6-monooxygenase [EC:1.14.14.98]	1	0	0	1
+K21714	CYP71AJ1; psoralen synthase [EC:1.14.14.141]	1	0	0	0
+K21715	CYP71AJ4; angelicin synthase [EC:1.14.14.148]	1	0	0	0
+K21718	CYP76M6; oryzalexin E synthase [EC:1.14.14.122]	1	0	0	0
+K21719	CYP701A8; ent-sandaracopimaradiene 3-hydroxylase / syn-pimaradiene 3-monooxygenase [EC:1.14.14.70 1.14.14.68]	1	0	0	0
+K21721	sbnB; N-[(2S)-2-amino-2-carboxyethyl]-L-glutamate dehydrogenase [EC:1.5.1.51]	1	0	0	1
+K21722	ndmA; methylxanthine N1-demethylase [EC:1.14.13.178]	1	0	0	0
+K21723	ndmB; methylxanthine N3-demethylase [EC:1.14.13.179]	1	0	0	0
+K21724	ndmC; 7-methylxanthine demethylase [EC:1.14.13.128]	1	0	0	0
+K21730	otemo; (2,2,3-trimethyl-5-oxocyclopent-3-enyl)acetyl-CoA 1,5-monooxygenase [EC:1.14.13.160]	1	0	0	0
+K21731	camP; 2,5-diketocamphane 1,2-monooxygenase [EC:1.14.14.108]	1	0	0	0
+K21778	pigE; 3-acetyloctanal aminotransferase [EC:2.6.1.-]	1	0	0	1
+K21779	pigB; 2-methyl-3-n-amyl-dihydropyrrolel dehydrogenase	1	0	0	1
+K21780	pigI, redM, pltF; L-proline---[L-prolyl-carrier protein] ligase [EC:6.2.1.53]	1	0	0	1
+K21781	pigG, redO; peptidyl carrier protein	1	0	0	1
+K21782	pigA, redW, pltE; L-prolyl-PCP dehydrogenase [EC:1.3.8.14]	1	0	0	1
+K21783	pigJ, redX; beta-ketoacyl ACP synthase [EC:2.3.1.-]	1	0	0	1
+K21784	pigH, redN; 4-hydroxy-2,2'-bipyrrole-5-methanol synthase	1	0	0	1
+K21785	pigM, redV; 4-hydroxy-2,2'-bipyrrole-5-methanol dehydrogenase	1	0	0	1
+K21786	pigF; 4-hydroxy-2,2'-bipyrrole-5-carbaldehyde O-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K21787	pigC, redH; prodigiosin/undecylprodigiosin synthetase	1	0	0	1
+K21788	redP; dodecanoy-ACP synthase	1	0	0	0
+K21789	redR; dodecanoy-ACP synthase	1	0	0	0
+K21790	redQ; acyl carrier protein	1	0	0	0
+K21791	redJ; thioesterase	1	0	0	1
+K21792	redL; polyketide synthase	1	0	0	1
+K21793	redK; oxidoreductase	1	0	0	1
+K21819	EASG; agroclavine dehydrogenase [EC:1.5.1.46]	1	0	0	0
+K21895	16OMT; tabersonine 16-O-methyltransferase [EC:2.1.1.94]	1	0	0	1
+K21896	NMT; 3-hydroxy-16-methoxy-2,3-dihydrotabersonine N-methyltransferase [EC:2.1.1.99]	1	0	0	1
+K21898	orr; ornithine racemase [EC:5.1.1.12]	0	0	0	1
+K21925	TPS3; (-)-camphene/tricyclene/(4S)-limonene/myrcene synthase [EC:4.2.3.117 4.2.3.105 4.2.3.16 4.2.3.15]	1	0	0	0
+K21926	TPS1; (+)-alpha-terpineol/(4S)-limonene synthase [EC:4.2.3.112 4.2.3.16]	1	0	0	0
+K21927	COP3; alpha-muurolene/germacrene-A/gamma-muurolene/(+)-delta-cadinol synthase [EC:4.2.3.125 4.2.3.23 4.2.3.126 4.2.3.212]	1	0	0	0
+K21928	TTS2; delta/alpha/beta-amyrin synthase [EC:5.4.99.55 5.4.99.40 5.4.99.39]	1	0	0	0
+K21937	NMT; 3-aminomethylindole N-methyltransferase [EC:2.1.1.340]	1	0	0	0
+K21938	3CAR; (+)-car-3-ene synthase [EC:4.2.3.107]	1	0	0	0
+K21949	sbnA; N-(2-amino-2-carboxyethyl)-L-glutamate synthase [EC:2.5.1.140]	1	0	0	1
+K21984	TPS8; (+)-epi-alpha-bisabolol synthase [EC:4.2.3.138]	1	0	0	0
+K22049	LIS; S-linalool synthase [EC:4.2.3.25]	1	0	0	0
+K22050	QH6; (-)-beta-pinene synthase [EC:4.2.3.120]	1	0	0	0
+K22064	CJFS; beta-farnesene synthase [EC:4.2.3.47]	1	0	0	0
+K22065	TPS1; alpha-copaene/(+)-delta-cadinene synthase [EC:4.2.3.133 4.2.3.13]	1	0	0	0
+K22088	N7OMT; norreticuline-7-O-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K22089	STOX, DBOX; tetrahydroprotoberberine oxidase / dihydrobenzophenanthridine oxidase [EC:1.3.3.8 1.5.3.12]	1	0	0	1
+K22090	NR; noroxomaritidine/norcraugsodine reductase [EC:1.3.1.- 1.4.1.-]	1	0	0	0
+K22091	OMT; 7'-O-demethylcephaeline/cephaeline O-methyltransferase [EC:2.1.1.395 2.1.1.396 2.1.1.-]	1	0	0	0
+K22092	GLU1; ipecoside beta-D-glucosidase [EC:3.2.1.220]	1	0	0	0
+K22093	REPI; 1,2-dehydroreticuline synthase/reductase [EC:1.14.19.54 1.5.1.27]	1	0	0	1
+K22094	CYP82X2; (S)-1-hydroxy-N-methylcanadine 13-hydroxylase [EC:1.14.14.163]	1	0	0	1
+K22095	AT1; (13S,14R)-1,13-dihydroxy-N-methylcandine 13-O-acetyltransferase [EC:2.3.1.285]	1	0	0	1
+K22096	CYP82X1; (13S,14R)-13-O-acetyl-1-hydroxy-N-methylcanadine 8-hydroxylase [EC:1.14.14.167]	1	0	0	1
+K22097	CXE1; 3-O-acetylpapaveroxine carboxylesterase [EC:3.1.1.105]	1	0	0	1
+K22098	SDR1, NOS; noscapine synthase [EC:1.1.1.415]	1	0	0	1
+K22113	ddaG; fumarate---(S)-2,3-diaminopropanoate ligase [EC:6.3.2.46]	1	0	0	1
+K22114	ddaF; dapdiamide synthase [EC:6.3.2.47]	1	0	0	1
+K22118	GLIP, ACLP; gliotoxin/aspirochlorine biosynthesis peptide synthetase [EC:6.3.2.-]	0	0	1	0
+K22119	GLIG, ACLG; gliotoxin/aspirochlorine biosynthesis glutathione S-transferase [EC:2.5.1.-]	0	0	1	0
+K22120	GLIK, ACLK; gliotoxin/aspirochlorine biosynthesis gamma-glutamylcyclotransferase [EC:4.3.2.-]	0	0	1	0
+K22121	GLII, ACLI; gliotoxin/aspirochlorine biosynthesis aminotransferase [EC:2.6.1.-]	0	0	1	0
+K22122	GLIF; gliotoxin biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	0	0	1	0
+K22123	GLIN; gliotoxin biosynthesis N-methyltransferase [EC:2.1.1.-]	0	0	1	0
+K22124	GLIT, ACLT; gliotoxin/aspirochlorine biosynthesis thioredoxin reductase [EC:1.8.1.-]	0	0	1	0
+K22148	SIDC; ferricrocin synthase	1	0	0	1
+K22149	SIDI; mevalonyl-CoA ligase	1	0	0	1
+K22150	SIDH; mevalonyl-CoA hydratase	1	0	0	1
+K22151	SIDF; N5-hydroxy-L-ornithine N5-transacylase [EC:2.3.1.-]	1	0	0	1
+K22152	SIDD; fusarinine C synthase	1	0	0	1
+K22153	SIDG; fusarinine C N2-transacetylase [EC:2.3.1.-]	1	0	0	0
+K22208	AG6; (-)-camphene synthase [EC:4.2.3.117]	1	0	0	0
+K22269	rosA; 8-amino-8-demethylriboflavin N,N-dimethyltransferase [EC:2.1.1.343]	1	0	0	1
+K22314	GGP; glucosinolate gamma-glutamyl hydrolase [EC:3.4.19.16]	1	0	0	1
+K22321	ST5B_C, SOT18_17; aliphatic desulfoglucosinolate sulfotransferase [EC:2.8.2.38]	1	0	0	0
+K22323	T3R; 3-hydroxy-1,2-didehydro-2,3-dihydrotabersonine reductase [EC:1.1.99.41]	1	0	0	1
+K22324	GS-OX; aliphatic glucosinolate S-oxygenase [EC:1.14.13.237]	1	0	0	0
+K22326	CYP5437; vinorine hydroxylase [EC:1.14.14.104]	1	0	0	1
+K22365	CYP71D1; tabersonine 3-oxygenase [EC:1.14.14.50]	1	0	0	1
+K22374	DMAS1; 3''-deamino-3''-oxonicotianamine reductase [EC:1.1.1.285]	1	0	0	1
+K22392	hppE; (S)-2-hydroxypropylphosphonic acid epoxidase [EC:1.11.1.23]	1	0	0	0
+K22395	K22395; cinnamyl-alcohol dehydrogenase [EC:1.1.1.195]	1	0	0	1
+K22433	PSID; L-tryptophan decarboxylase [EC:4.1.1.105]	0	0	0	1
+K22434	PSIH; tryptamine 4-monooxygenase [EC:1.14.99.59]	1	0	0	1
+K22435	PSIK; 4-hydroxytryptamine kinase [EC:2.7.1.222]	1	0	0	1
+K22436	PSIM; psilocybin synthase [EC:2.1.1.345]	1	0	0	1
+K22440	NOMT; naringenin 7-O-methyltransferase [EC:2.1.1.232]	1	0	0	0
+K22445	ald, crtNc; 4,4'-diapolycopenoate synthase [EC:1.2.99.10]	1	0	0	0
+K22458	CCD2; crocetin dialdehyde synthase [EC:1.13.11.84]	1	0	0	0
+K22492	CYP175A; beta-carotene 3-hydroxylase [EC:1.14.15.24]	1	0	0	1
+K22502	crtY; lycopene beta-cyclase [EC:5.5.1.19]	1	0	0	1
+K22569	AF520; (+)-exo-beta-bergamotene synthase [EC:4.2.3.211]	1	0	0	1
+K22570	AF480; 5-dehydro-6-demethoxyfumagillol dioxygenase [EC:1.14.11.82]	1	0	0	1
+K22571	AF390-400, fmaD; 5-dehydro-6-demethoxy-6-hydroxyfumagillol O-methyltransferase [EC:2.1.1.387]	1	0	0	1
+K22572	AF490; 5-dehydrofumagillol 5-reductase [EC:1.1.1.437]	1	0	0	1
+K22573	AF370; fumagillin biosynthesis polyketide synthase	1	0	1	1
+K22574	AF380; fumagillin biosynthesis transferase	1	0	1	1
+K22575	AF470; fumagillin biosynthesis monooxygenase	1	0	1	1
+K22598	rosB; 8-demethyl-8-aminoriboflavin-5'-phosphate synthase [EC:2.6.1.114]	1	0	0	1
+K22634	CYP71BE52; salviol synthase [EC:1.14.14.62]	1	0	0	0
+K22635	CYP76AH3; ferruginol monooxygenase / sugiol synthase [EC:1.14.14.60 1.14.14.65]	1	0	0	0
+K22636	CYP76AH24; ferruginol synthase / ferruginol monooxygenase [EC:1.14.14.175 1.14.14.60]	1	0	0	0
+K22637	CYP76AK1; 11-hydroxysugiol 20-monooxygenase [EC:1.14.14.67]	1	0	0	0
+K22638	CYP76AK6; carnosic acid synthase [EC:1.14.14.61]	1	0	0	0
+K22639	CYP92C5; trimethyltridecatetraene/dimethylnonatriene synthase [EC:1.14.14.58 1.14.14.59]	1	0	0	0
+K22640	CYP92C6; trimethyltridecatetraene synthase [EC:1.14.14.58]	1	0	0	0
+K22703	IGMT; hydroxy-3-indolylmethylglucosinolate O-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K22726	CYP5081B1, HELB2; helvolic acid biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K22727	CYP5081C1, HELB4; helvolic acid biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K22728	CYP5081D1, HELB3; helvolic acid biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K22729	HELC; helvolic acid biosynthesis dehydrogenase/reductase	0	0	1	0
+K22730	HELD1; helvolic acid biosynthesis C6-acyltransferase	0	0	1	0
+K22731	HELD2; helvolic acid biosynthesis cytochrome C16-acyltransferase	0	0	1	0
+K22732	HELE; helvolic acid biosynthesis 3-ketosteroid Delta1-dehydrogenase	0	0	1	0
+K22740	PSOD; pseurotin biosynthesis cytochrome P450 monooxygenase	0	0	1	0
+K22741	PSOC; pseurotin biosynthesis methyltransferase [EC:2.1.1.-]	0	0	1	0
+K22742	PSOE; pseurotin biosynthesis glutathione S-transferase	0	0	1	0
+K22743	PSOF; pseurotin biosynthesis epoxidase/methyltransferase	0	0	1	0
+K22771	UGT73C6; flavonol-3-O-L-rhamnoside-7-O-glucosyltransferase [EC:2.4.1.-]	1	0	0	0
+K22772	FG2; flavonol-3-O-glucoside L-rhamnosyltransferase [EC:2.4.1.159]	1	0	0	0
+K22794	FG3; flavonol-3-O-glucoside/galactoside glucosyltransferase [EC:2.4.1.239 2.4.1.-]	1	0	0	0
+K22798	auaE; anthranilate-CoA-ACP transferase [EC:6.2.1.-]	1	0	0	1
+K22799	auaA; 2-methyl-4-hydroxyquinoline prenyltransferase [EC:2.5.1.-]	1	0	0	1
+K22800	auaF; aurachin D monooxygenase [EC:1.14.13.-]	1	0	0	1
+K22801	auaJ; aurachin B monooxygenase [EC:1.14.13.-]	1	0	0	1
+K22802	auaI; aurichin B epoxide hydrolase	1	0	0	1
+K22845	PGT1; phlorizin synthase [EC:2.4.1.357]	1	0	0	0
+K22874	pvcB; L-tyrosine isonitrile desaturase/decarboxylase [EC:1.14.20.9 1.14.20.10]	1	0	0	1
+K22884	SIDL; N5-hydroxyornithine acetyltransferase [EC:2.3.1.-]	1	0	0	1
+K22906	phy; phloretin hydrolase [EC:3.7.1.4]	1	0	0	1
+K22932	CYP81E9; isoflavone 3'-hydroxylase [EC:1.14.14.88]	1	0	0	0
+K22945	TPS2; nezukol synthase [EC:4.2.3.183]	1	0	0	0
+K22946	CPS4; ent-8alpha-hydroxylabd-13-en-15-yl diphosphate synthase [EC:4.2.1.173]	1	0	0	0
+K22947	KSL2; ent-13-epi-manoyl oxide synthase [EC:4.2.3.186]	1	0	0	0
+K22948	E5.5.1.28; (-)-kolavenyl diphosphate synthase [EC:5.5.1.28]	1	0	0	0
+K22952	pvcA; L-tyrosine isonitrile synthase [EC:4.1.99.24]	1	0	0	1
+K22997	cotB3; cyclooctat-9-en-7-ol 5-monooxygenase [EC:1.14.99.61]	1	0	0	1
+K22998	cotB4; cyclooctatin synthase [EC:1.14.99.62]	1	0	0	1
+K23020	camE36; 3,6-diketocamphane 1,6-monooxygenase [EC:1.14.14.155]	1	0	0	0
+K23037	CRTS, ASY; beta-carotene 4-ketolase/3-hydroxylase [EC:1.14.99.63 1.14.15.24 1.14.99.-]	1	0	0	1
+K23053	SOMT-2; flavonoid 4'-O-methyltransferase [EC:2.1.1.231]	1	0	0	0
+K23065	SWNN; swainsonine biosynthesis oxidoreductase SwnN [EC:1.3.1.-]	0	0	1	0
+K23066	SWNH1_2; swainsonine biosynthesis dioxygenase SwnH1/2 [EC:1.14.11.-]	0	0	1	0
+K23136	CYP82C4; fraxetin 5-hydroxylase [EC:1.14.14.164]	1	0	0	0
+K23137	CYP82C2; indole-3-carbonyl nitrile 4-hydroxylase [EC:1.14.14.165]	1	0	0	0
+K23145	S8H; scopoletin 8-hydroxylase [EC:1.14.11.60]	1	0	0	0
+K23157	OMT2; 3-O-acetyl-4'-O-demethylpapaveroxine 4'-O-methyltransferase subunit OMT2 [EC:2.1.1.352]	1	0	0	1
+K23158	OMT3; 3-O-acetyl-4'-O-demethylpapaveroxine 4'-O-methyltransferase subunit OMT3	1	0	0	1
+K23179	CYP93B2_16; flavone synthase II [EC:1.14.19.76]	1	0	0	0
+K23180	CYP93G1; flavone synthase II [EC:1.14.19.76]	1	0	0	0
+K23232	10HGO; 8-hydroxygeraniol dehydrogenase [EC:1.1.1.324]	1	0	0	0
+K23260	TOGT1; scopoletin glucosyltransferase [EC:2.4.1.128]	1	0	0	0
+K23261	5GT; cyanidin 3-O-rutinoside 5-O-glucosyltransferase [EC:2.4.1.116]	1	0	0	0
+K23276	CYP72A224; 7-deoxyloganate 7-hydroxylase [EC:1.14.14.85]	1	0	0	0
+K23279	UGT84A13; gallate 1-beta-glucosyltransferase [EC:2.4.1.136]	1	0	0	0
+K23320	ACLB; aspirochlorine biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	0	0	1	0
+K23321	ACLL; aspirochlorine biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	0	0	1	0
+K23322	ACLO; aspirochlorine biosynthesis cytochrome P450 monooxygenase [EC:1.-.-.-]	0	0	1	0
+K23323	GLIM, ACLM_U; gliotoxin/aspirochlorine biosynthesis O-methyltransferase [EC:2.1.1.-]	0	0	1	0
+K23365	cpkA; 5-hydroxydodecatetraenal polyketide synthase CpkA [EC:2.3.1.281]	0	1	0	0
+K23366	cpkB; 5-hydroxydodecatetraenal polyketide synthase CpkB [EC:2.3.1.281]	0	1	0	0
+K23367	cpkC; 5-hydroxydodecatetraenal polyketide synthase CpkC [EC:2.3.1.281]	0	1	0	0
+K23371	sbnI; L-serine kinase (ATP) / ParB family transcriptional regulator, heme-responsive regulator [EC:2.7.1.225]	1	0	0	1
+K23372	sbnE; L-2,3-diaminopropanoate---citrate ligase [EC:6.3.2.54]	1	0	0	1
+K23373	sbnH; 2-[(L-alanin-3-ylcarbamoyl)methyl]-2-hydroxybutanedioate decarboxylase [EC:4.1.1.117]	1	0	0	1
+K23374	sbnF, acsC; 2-[(L-alanin-3-ylcarbamoyl)methyl]-3-(2-aminoethylcarbamoyl)-2-hydroxypropanoate/diaminobutyryl-citryl-ethanolamine synthase [EC:6.3.2.55 6.3.2.-]	1	0	0	1
+K23375	sbnC, acsA; staphyloferrin B/achromobactin synthase [EC:6.3.2.56 6.3.2.-]	1	0	0	1
+K23376	sbnG; staphyloferrin B biosynthesis citrate synthase	0	0	1	0
+K23378	DIOX4, IB2; feruloyl-CoA 6-hydroxylase / trans-4-coumaroyl-CoA 2-hydroxylase [EC:1.14.11.61 1.14.11.62]	1	0	0	0
+K23446	sfnaD; D-ornithine---citrate ligase [EC:6.3.2.58]	1	0	0	1
+K23447	sfnaB; staphyloferrin A synthase [EC:6.3.2.57]	1	0	0	1
+K23452	UGT85A; UDP-glucosyltransferase 85A [EC:2.4.1.-]	1	0	0	0
+K23493	GS; geissoschizine synthase [EC:1.3.1.36]	1	0	0	1
+K23494	CYP71AY1; alstonine synthase [EC:1.14.14.-]	1	0	0	0
+K23520	UGTPg1; ginsenoside 20-O-glucosyltransferase [EC:2.4.1.363]	1	0	0	0
+K23521	UGT74AE2; protopanaxadiol-type ginsenoside 3-O-glucosyltransferase [EC:2.4.1.364]	1	0	0	0
+K23522	UGT94Q2; protopanaxadiol-type ginsenoside-3-O-glucoside 2''-O-glucosyltransferase [EC:2.4.1.365]	1	0	0	0
+K23523	UGTPg101; ginsenoside F1 6-O-glucosyltransferase [EC:2.4.1.366]	1	0	0	0
+K23524	UGTPg100; ginsenoside 6-O-glucosyltransferase [EC:2.4.1.367]	1	0	0	0
+K23631	ASAC; aspergillic acid biosynthesis nonribosomal peptide synthetase [EC:6.3.2.-]	0	0	1	0
+K23646	DTPA; ditryptophenaline biosynthesis nonribosomal peptide synthase [EC:6.3.2.-]	1	0	1	1
+K23647	DTPB; ditryptophenaline biosynthesis N-methyltransferase [EC:2.1.1.-]	1	0	1	1
+K23662	CYP98A9; cytochrome P450 family 98 subfamily A9 [EC:1.14.13.-]	1	0	0	0
+K23665	FMQA; fumiquinazoline F synthetase [EC:6.3.2.-]	1	0	0	1
+K23666	FMQB; fumiquinazoline F monooxygenase [EC:1.14.14.-]	1	0	0	1
+K23667	FMQC; fumiquinazoline A synthase [EC:6.3.2.-]	1	0	0	1
+K23668	FMQD; fumiquinazoline A oxidase [EC:1.5.3.-]	1	0	0	1
+K23669	besD; L-lysine 4-chlorinase [EC:1.14.20.-]	1	0	0	1
+K23670	besC; 4-chloro-allylglycine synthase [EC:1.14.99.-]	1	0	0	1
+K23671	besB; L-2-amino-4-chloropent-4-enoate dechlorinase/desaturase [EC:4.5.1.-]	1	0	0	1
+K23672	besA; L-propargylglycine--L-glutamate ligase [EC:6.3.2.-]	1	0	0	1
+K23673	besE; L-gamma-glutamyl-L-propargylglycine hydroxylase [EC:1.14.11.-]	1	0	0	1
+K23744	aurA; aureothin polyketide synthase system AurA [EC:2.3.1.289]	0	1	0	0
+K23745	aurB; aureothin polyketide synthase system AurB [EC:2.3.1.289]	0	1	0	0
+K23746	aurC; aureothin polyketide synthase system AurC [EC:2.3.1.289]	0	1	0	0
+K23747	norA; spectinabilin polyketide synthase system NorA [EC:2.3.1.290]	0	1	0	0
+K23748	norB; spectinabilin polyketide synthase system NorB [EC:2.3.1.290]	0	1	0	0
+K23749	norC; spectinabilin polyketide synthase system NorC [EC:2.3.1.290]	0	1	0	0
+K23810	CYP76F14; (E)-8-carboxylinalool synthase [EC:1.14.14.-]	1	0	0	0
+K23862	NEPS2; (+)-cis,trans-nepetalactol synthase [EC:5.5.1.34]	1	0	0	0
+K23875	tmlU; marinolic acid---CoA ligase [EC:6.2.1.60]	0	1	0	0
+K23888	ROQA; histidyltryptophyldiketopiperazine synthetase [EC:6.3.2.-]	1	0	0	0
+K23889	ROQD; roquefortine prenyltransferase [EC:2.5.1.-]	1	0	0	0
+K23890	ROQM; mycotoxins biosynthesis FAD-dependent monooxygenase [EC:1.14.14.-]	1	0	1	0
+K23891	ROQN; glandicoline B O-methyltransferase [EC:2.1.1.-]	1	0	0	0
+K23892	ROQO; mycotoxins biosynthesis cytochrome P450 monooxygenase RoqO [EC:1.14.14.-]	1	0	1	0
+K23990	NEPS1; nepetalactol dehydrogenase / (+)-cis,trans-nepetalactol synthase [EC:1.1.1.419 5.5.1.34]	1	0	0	0
+K23999	fom1; phosphoenolpyruvate phosphomutase / 2-hydroxyethylphosphonate cytidylyltransferase [EC:5.4.2.9 2.7.7.104]	0	0	0	1
+K24000	fomD; HPP-CMP hydrolase [EC:3.6.1.-]	1	0	0	1
+K24041	yxeI; penicillin V amidase [EC:3.5.1.11]	1	0	0	0
+K24101	vabF; L-arginine---[L-arginyl-carrier protein] ligase [EC:6.2.1.63]	0	1	0	0
+K24108	asbA; spermidine-citrate ligase [EC:6.3.2.-]	1	0	0	1
+K24109	asbB; 3,4-dihydroxybenzoyl-citryl-spermidine/N-citryl-spermidine--spermidine ligase [EC:6.3.2.-]	1	0	0	1
+K24110	asbC; 3,4-dihydroxybenzoate---[aryl-carrier protein] ligase [EC:6.2.1.62]	1	1	0	1
+K24111	asbD; aryl carrier protein AsbD	1	1	0	1
+K24112	asbE; petrobactin synthase [EC:2.-.-.-]	1	1	0	1
+K24147	entH; proofreading thioesterase EntH	1	1	0	0
+K24276	VAMT; vanillin aminotransferase [EC:2.6.1.119]	1	0	0	0
+K24277	CS; capsaicin synthase [EC:2.3.2.35]	1	0	0	0
+K24292	mycCI, CYP105L2; mycinamicin VIII C21 methyl hydroxylase [EC:1.14.-.-]	1	1	0	1
+K24390	mycG, CYP107E1; mycinamicin IV hydroxylase/epoxidase [EC:1.14.-.-]	1	1	0	1
+K24438	AFLN, STCS, CYP59A1; sterigmatocystin biosynthesis cytochrome P450 monooxygenase	1	0	1	1
+K24439	STCL, CYP60B1; versicolorin B desaturase [EC:1.14.-.-]	1	0	0	1
+K24440	STCB, CYP62A1; averufin monooxygenase [EC:1.14.-.-]	1	0	0	1
+K24460	GA13ox; gibberellin 13-oxidase [EC:1.14.-.-]	1	0	0	0
+K24528	mycAI; protomycinolide IV synthase 1	1	1	0	1
+K24529	mycB; protomycinolide IV desosaminyltransferase [EC:2.4.1.-]	1	1	0	1
+K24530	mycCII; ferredoxin	1	1	0	1
+K24531	mycD; mycinamicin VII 6-deoxyallosyltransferase [EC:2.4.1.-]	1	1	0	1
+K24555	tylG2; tylactone synthase 2	1	1	0	1
+K24556	tylG3; tylactone synthase 3	1	1	0	1
+K24557	tylG4; tylactone synthase 4	1	1	0	1
+K24558	tylG5; tylactone synthase 5	1	1	0	1
+K24559	mycAII; protomycinolide IV synthase 2	1	1	0	1
+K24560	mycAIII; protomycinolide IV synthase 3	1	1	0	1
+K24561	mycAIV; protomycinolide IV synthase 4	1	1	0	1
+K24562	mycAV; protomycinolide IV synthase 5	1	1	0	1
+K24563	eryAII; 6-deoxyerythronolide B synthase EryAII [EC:2.3.1.94]	1	1	0	1
+K24564	eryAIII; 6-deoxyerythronolide B synthase EryAIII [EC:2.3.1.94]	1	1	0	1
+K24565	oleAII; 8,8a-deoxyoleandolide synthase 2	1	1	0	1
+K24566	oleAIII; 8,8a-deoxyoleandolide synthase 3	1	1	0	1
+K24567	aveA2; avermectin polyketide synthase AveA2	1	1	0	1
+K24568	aveA3; avermectin polyketide synthase AveA3	1	1	0	1
+K24569	aveA4; avermectin polyketide synthase AveA4	1	1	0	1
+K24855	STCW; hydroxyversicolorone monooxygenase [EC:1.14.13.-]	1	0	0	1
+K24856	AFLM; NADPH-dependent reductase	1	0	0	1
+K24857	AFLX; oxidoreductase AflX	1	0	0	1
+K24858	AFLY; oxidoreductase AflY	1	0	0	1
+K25060	CYP87D18_20; cucurbitadienol 11-hydroxylase / 11-oxocucurbitadienol 20-hydroxylase [EC:1.14.14.71 1.14.14.-]	1	0	0	0
+K25072	crtNc, aldH; 4,4'-diapolycopenoate synthase / 4,4'-diaponeurosporenal dehydrogenase [EC:1.2.99.10 1.2.99.-]	1	0	0	1
+K25073	cruO; 1'-hydroxy-gamma-carotene C-4' ketolase	1	0	0	1
+K25074	crtU; carotenoid chi-ring synthase [EC:1.3.99.40]	1	0	0	1
+K25075	PTS; pterocarpan synthase [EC:4.2.1.139]	1	0	0	1
+K25145	fscF; candicidin polyketide synthase FscF	1	1	0	0
+K25233	ambB; L-alanine---[L-alanyl-carrier protein] ligase [EC:6.2.1.67]	0	1	0	0
+K25234	ambE; L-glutamate---[L-glutamyl-carrier protein] ligase [EC:6.2.1.68]	0	1	0	0
+K25463	CLOA; cytochrome P450 monooxygenase CloA [EC:1.14.13.-]	1	0	0	0
+K25486	CYP88L2; cucurbitadienol 19-hydroxylase [EC:1.14.14.-]	1	0	0	0
+K25487	CYP81Q58; 19-hydroxycucurbitadienol 25-hydroxylase [EC:1.14.14.-]	1	0	0	0
+K25488	CYP81Q59; 11-carbonyl-20beta-hydroxycucurbitadienol 2-hydroxylase [EC:1.14.14.-]	1	0	0	0
+K25489	PGA2, CYP72A188; cholesterol 22-hydroxylase [EC:1.14.14.-]	1	0	0	0
+K25490	PGA1, CYP72A208; 22-hydroxycholesterol 26-hydroxylase [EC:1.14.14.-]	1	0	0	0
+K25491	ACT; cucurbitacin acetyltransferase [EC:2.3.1.-]	1	0	0	0
+K25492	16DOX; 22,26-dihydroxycholesterol 16alpha-hydroxylase [EC:1.14.11.-]	1	0	0	0
+K25522	CYP76F112; marmesin synthase [EC:1.14.14.66]	1	0	0	0
+K25523	CYP71AZ; cytochrome P450 family 71 subfamily AZ [EC:1.14.14.-]	1	0	0	0
+K25524	pvcC; paerucumarin biosynthesis protein PvcC [EC:1.14.-.-]	1	0	1	1
+K25525	pvcD; paerucumarin biosynthesis protein PvcD	1	0	1	1
+K25562	creE; L-aspartate N-monooxygenase (nitrosuccinate-forming) [EC:1.14.13.248]	1	0	0	1
+K25563	creL, ptmB3; 3-amino-4-hydroxybenzoate 2-monooxygenase [EC:1.14.13.249]	1	0	0	1
+K25580	CYP82E; nicotine N-demethylase	1	0	0	0
+K25581	CYP82M3; ecgonone synthase [EC:1.14.14.194]	1	0	0	0
+K25582	UGT1; phenyllactate glucosyltransferase [EC:2.4.1.399]	1	0	0	0
+K25583	LS; littorine synthase [EC:2.4.1.400]	1	0	0	0
+K25584	CYP80F1; littorine mutase [EC:1.14.14.195]	1	0	0	0
+K25594	creN; 3-amino-4-hydroxybenzoate 4-O-methyltransferase [EC:2.1.1.380]	1	0	0	1
+K25597	creD; nitrosuccinate lyase [EC:4.3.99.5]	1	0	0	1
+K25598	creM; 3-amino-2-hydroxy-4-methoxybenzoate diazotase [EC:6.7.1.1]	1	0	0	1
+K25842	mlnB; macrolactin polyketide synthase MlnB	0	1	0	0
+K25843	mlnC; macrolactin polyketide synthase MlnC	0	1	0	0
+K25844	mlnD; macrolactin polyketide synthase MlnD	0	1	0	0
+K25845	mlnE; macrolactin polyketide synthase MlnE	0	1	0	0
+K25846	mlnF; macrolactin polyketide synthase MlnF	0	1	0	0
+K25847	mlnG; macrolactin polyketide synthase MlnG	0	1	0	0
+K25848	mlnH; macrolactin polyketide synthase MlnH	0	1	0	0
+K25849	dfnD; difficidin synthase DfnD	0	1	0	0
+K25850	dfnE; difficidin synthase DfnE	0	1	0	0
+K25851	dfnF; difficidin synthase DfnF	0	1	0	0
+K25852	dfnG; difficidin synthase DfnG	0	1	0	0
+K25853	dfnH; difficidin synthase DfnH	0	1	0	0
+K25854	dfnI; difficidin synthase DfnI	0	1	0	0
+K25855	dfnJ; difficidin synthase DfnJ	0	1	0	0
+K25959	CYP85A3; brassinosteroid 6-oxygenase / brassinolide synthase [EC:1.14.14.179 1.14.14.180]	1	0	0	1
+K25998	HDH; hyoscyamine dehydrogenase	1	0	0	0
+K26037	CYP76AD1; tyrosine hydroxylase / L-DOPA oxygenase [EC:1.14.-.-]	1	0	0	1
+K26038	AMASY1; amaranthin synthetase [EC:2.4.1.-]	1	0	0	1
+K26054	THC1; tetrahymanol synthase [EC:4.2.1.123]	1	0	0	0
+K26055	scoD, mmaD; (3R)-3-[(carboxylmethyl)amino]fatty acid synthase [EC:4.3.2.11]	0	1	0	0
+K26056	lanGT3; D-olivosyltransferase	1	0	0	0
+K26069	dznr; daidzein reductase [EC:1.3.1.-]	1	0	0	1
+K26070	dhdr; dihydrodaidzein reductase [EC:1.1.1.-]	1	0	0	1
+K26071	thdr; tetrahydrodaidzein reductase	1	0	0	1
+K26172	dgpA; puerarin oxidase	1	0	0	0
+K26173	dgpB; deglycosylation enzyme subunit DgpB	1	0	0	0
+K26174	dgpC; deglycosylation enzyme subunit DgpC	1	0	0	0
+K26175	ddrc; dihydrodaizein racemase [EC:5.1.-.-]	1	0	0	1
+K26176	flr; flavone/flavonol reductase	1	0	0	1
+K26177	chi; chalcone isomerase	1	0	0	0
+K26178	fcr; flavanone/flavanol-cleaving reductase	1	0	0	1
+K26179	fdeD; naringenin degradation protein FdeD	1	0	0	0
+K26180	fdeE; naringenin degradation protein FdeE	1	0	0	0
+K26181	fdeC; naringenin degradation protein FdeC	1	0	0	0
+K26182	fdeH; naringenin degradation protein FdeH	1	0	0	0
+K26183	fdeJ; naringenin degradation protein FdeJ	1	0	0	0
+K26184	fdeB; naringenin degradation protein FdeB	1	0	0	0
+K26185	fdeI; naringenin degradation protein FdeI	1	0	0	0
+K26380	NSP; thiohydroximate-O-sulfate sulfate/sulfur-lyase (nitrile-forming) [EC:4.8.1.5]	1	0	0	0
+K26381	ESP; N-(sulfonatooxy)alkenimidothioic acid sulfate-lyase (epithionitrile-forming) [EC:4.8.1.6]	1	0	0	0
+K26382	TFP; phenyl-N-(sulfonatooxy)methanimidothioate sulfolyase [EC:4.8.1.7]	1	0	0	0
+K26383	TFP; N-(sulfonatooxy)prop-2-enimidothioate sulfolyase [EC:4.8.1.8]	1	0	0	0
+K26397	E5.5.1.10; alpha-pinene-oxide decyclase [EC:5.5.1.10]	1	0	0	0
+K26398	camB; putidaredoxin	1	0	0	0
+K26481	CYP716A297; oleanolic acid C16alpha-oxidase	1	0	0	1
+K26482	CYP714E52; echinocystic acid C23-oxidase	1	0	0	1
+K26483	CSLM; quillaic acid 3-O-glucuronosyltransferase	1	0	0	1
+K26484	UGT73CU3; quillaic acid 3-O-GlcA beta-1,2-galactosyltransferase [EC:2.4.1.-]	1	0	0	1
+K26485	UGT73CX1; quillaic acid 3-O-Gal-1,2-GlcA beta-1,3-xylosyltransferase [EC:2.4.2.-]	1	0	0	1
+K26486	UGT73CX2; quillaic acid 3-O-Gal-1,2-GlcA alpha-1,3-rhamnosyltransferase [EC:2.4.1.-]	1	0	0	0
+K26487	UGT74BX1; quillaic acid 3-O-Xyl/L-Rha-1,3-(Gal-1,2)-GlcA 28-O-glycosyltransferase	1	0	0	1
+K26488	FucSyn; 4-keto-6-deoxyglucose 4-dehydrogenase	1	0	0	1
+K26489	UGT91AR1; quillaic acid 3-O-Xyl/L-Rha-1,3-(Gal-1,2)-GlcA-28-O-Fuc alpha-1,2-rhamnosyltransferase [EC:2.4.1.-]	1	0	0	1
+K26490	UGT91AQ1; quillaic acid 3-O-Xyl/L-Rha-1,3-(Gal-1,2)-GlcA-28-O-L-Rha-1,2-Fuc beta-1,4-xylosyltransferase [EC:2.4.2.-]	1	0	0	1
+K26491	UGT73CY2; quillaic acid 3-O-Xyl/L-Rha-1,3-(Gal-1,2)-GlcA-28-O-Xyl-1,4-L-Rha-1,2-Fuc beta-1,3-apiosyltransferase [EC:2.4.2.-]	1	0	0	1
+K26492	UGT73CY3; quillaic acid 3-O-Xyl/L-Rha-1,3-(Gal-1,2)-GlcA-28-O-Xyl-1,4-L-Rha-1,2-Fuc beta-1,3-xylosyltransferase [EC:2.4.2.-]	1	0	0	0
+K26493	ACT1; O-acetyltransferase	1	0	0	1
+K26494	UGT73B44; alpha-1,3-rhamnosyltransferase [EC:2.4.1.-]	1	0	0	1
+K26495	UGT91AP1; beta-1,3-glucosyltransferase [EC:2.4.1.-]	1	0	0	1
+K26565	clbH; colibactin biosynthesis nonribosomal peptide synthase	1	1	1	0
+K26566	clbE; colibactin biosynthesis acyl carrier protein	1	0	1	0
+K26567	clbD; colibactin biosynthesis 3-hydroxyacyl-CoA dehydrogenase	1	0	1	0
+K26568	clbF; colibactin biosynthesis acyl-CoA dehydrogenase	1	0	1	0
+K26569	clbG; colibactin biosynthesis malonyl-CoA transacylase	1	0	1	0
+K26570	clbQ; colibactin biosynthesis thioesterase	1	1	1	0
+K26571	clbL; colibactin biosynthesis amidase	1	1	1	0
+K26572	clbN; colibactin biosynthesis nonribosomal peptide synthase	1	1	1	0
+K26573	clbB; colibactin biosynthesis hybrid nonribosomal peptide/polyketide synthase	1	1	1	0
+K26574	clbC; colibactin biosynthesis polyketide synthase	1	1	1	0
+K26575	clbI; colibactin biosynthesis polyketide synthase	1	1	1	0
+K26576	clbO; colibactin biosynthesis polyketide synthase	1	1	1	0
+K26577	clbK; colibactin biosynthesis hybrid nonribosomal peptide/polyketide synthase	1	1	1	0
+K26578	clbJ; colibactin biosynthesis nonribosomal peptide synthase	1	1	1	0
+K26579	clbP; colibactin biosynthesis peptidase	1	1	1	0
+K27305	aprG, curF; polyketide synthase / 4-carboxy-3-alkylbut-2-enoyl-[acp] decarboxylase [EC:4.1.1.125]	0	1	0	0
+K27501	alcA, pubA, fbsI, desB, bibB, rhbE; putrescine/cadaverine/1,3-diaminopropane N-hydroxylase [EC:1.14.13.252 1.14.13.-]	1	0	0	1
+K27503	CYP725A22; taxane 9alpha-hydroxylase [EC:1.14.14.185]	1	0	0	0
+K27598	VAN; vanillin synthease [EC:4.1.2.65]	1	0	0	0
+K27602	PT4; geranyl-pyrophosphate---olivetolic acid geranyltransferase [EC:2.5.1.102]	1	0	0	1
+K27612	albA; antilisterial bacteriocin subtilosin biosynthesis protein AlbA	0	0	1	0
+K27613	albB; antilisterial bacteriocin subtilosin biosynthesis protein AlbB	0	0	1	0
+K27614	albC; antilisterial bacteriocin subtilosin biosynthesis transport system ATP-binding protein	0	0	1	0
+K27615	albD; antilisterial bacteriocin subtilosin biosynthesis transport system permease protein	0	0	1	0
+K27616	albE; antilisterial bacteriocin subtilosin biosynthesis protein AlbE	0	0	1	0
+K27618	albG; antilisterial bacteriocin subtilosin biosynthesis protein AlbG	0	0	1	0
+K27636	CPS-KS; ent-copalyl diphosphate/ent-kaurene/ent-beyerene synthase [EC:5.5.1.13 4.2.3.19 4.2.3.229]	1	0	0	0
+K27675	redI; 4-hydroxy-2,2'-bipyrrole-5-carbaldehyde O-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K27776	SBE2; polyneuridine aldehyde synthase [EC:1.14.19.81]	1	0	0	1
+K27777	VR; vomilenine reductase [EC:1.5.1.32]	1	0	0	1
+K27778	DHVR, RR4; 1,2-dihydrovomilenine 19,20-reductase [EC:1.3.1.73]	1	0	0	1
+K27779	NNMT; norajmaline N-methyltransferase [EC:2.1.1.392]	1	0	0	1
+K27780	GO; (19E)-geissoschizine oxidase [EC:1.14.19.80]	1	0	0	1
+K27781	NS; dehydropreakuammicine esterase [EC:3.1.1.123]	1	0	0	1
+K27782	NO; norfluorocurarine 18-hydroxylase [EC:1.14.14.188]	1	0	0	1
+K27783	WS; 18-hydroxynorfluorocurarine reductase [EC:1.5.1.57]	1	0	0	1
+K27784	AT; 17,18-epoxy-17-hydroxycur-19-ene N-malonyltransferase [EC:2.3.1.325]	1	0	0	1
+K27785	AT; (19E)-17,18-epoxy-17-hydroxycur-19-ene N-acetyltransferase [EC:2.3.1.326]	1	0	0	0
+K27786	10H; strychnine 10-hydroxylase [EC:1.14.14.189]	1	0	0	0
+K27787	OMT; hydroxystrychnine O-methyltransferase [EC:2.1.1.397]	1	0	0	0
+K27788	11H; beta-colubrine 11-hydroxylase [EC:1.14.14.190]	1	0	0	0
+K27789	REDOX1; 3,17-didehydrostemmadenine reductase [EC:1.5.1.56]	1	0	0	1
+K27790	REDOX2; 17-dehydrostemmadenine reductase [EC:1.1.1.439]	1	0	0	1
+K27791	SAT; stemmadenine O-acetyltransferase [EC:2.3.1.323]	1	0	0	1
+K27792	PAS; precondylocarpine acetate synthase [EC:1.21.3.11]	1	0	0	1
+K27793	DPAS; dihydroprecondylocarpine acetate synthase [EC:1.3.1.128]	1	0	0	1
+K27794	CS; catharanthine synthase [EC:5.5.1.37]	1	0	0	1
+K27795	TS; tabersonine synthase [EC:5.5.1.38]	1	0	0	1
+K27796	PRX1; peroxidase PRX1	1	0	0	1
+K27839	AKS1; akuammiline synthase 1 [EC:2.3.1.322]	1	0	0	0
+K27840	AKS2; akuammiline synthase 2 [EC:2.3.1.322]	1	0	0	0
+K27844	ANMT; ajmaline N-methyltransferase [EC:2.1.1.393]	1	0	0	0
+K27849	BAPT; taxoid C-13 O-(3-amino-3-phenylpropanoyl)transferase [EC:2.3.1.320]	1	0	0	0
+K27850	DBTNBT; 3'-N-debenzoyltaxol N-benzoyltransferase [EC:2.3.1.321]	1	0	0	0
+K27859	RHS; rhazimal synthase [EC:1.14.14.187]	1	0	0	0
+K27860	RHR; rhazimal reductase [EC:1.1.1.440]	1	0	0	0
+K27984	OMT1; resveratrol 4'-O-methyltransferase [EC:2.1.1.399]	1	0	0	0
+K28301	E2.3.1.334; cocaine synthase [EC:2.3.1.334]	1	0	0	0
+K28302	NaMT1; nicotinate methyltransferase [EC:2.1.1.401]	1	0	0	0
+K28316	MT4; methylecgonone synthase [EC:2.1.1.403]	1	0	0	0
+K28318	E2.3.1.333; 3-oxoglutarate synthase [EC:2.3.1.333]	1	0	0	0
+K28320	mmaA; isonitrile lipopeptide synthase [EC:2.3.1.329]	0	1	0	0
+K28321	scoA; isonitrile lipopeptide synthase / L-lysine---[L-lysyl-carrier protein] ligase [EC:2.3.1.329 6.2.1.77]	0	1	0	0
+K28328	K28328; (3R)-beta-phenylalanine---CoA ligase / medium-chain acyl-CoA ligase [EC:6.2.1.78 6.2.1.2]	1	0	0	0
+K28329	mmaB; acyl carrier protein	0	1	0	0
+K28354	CYP81AN15; ecgonone synthase [EC:1.14.14.194]	1	0	0	0
+K28367	PCL; (3R)-beta-phenylalanine---CoA ligase [EC:6.2.1.78]	1	0	0	0
+K28368	TB506; taxol side chain-2'-hydroxylase [EC:1.14.14.193]	1	0	0	0
+K28464	LAMT; loganate O-methyltransferase [EC:2.1.1.50]	1	0	0	0
+K28535	CLAMT; carlactonoate methyltransferase [EC:2.1.1.-]	1	0	0	0
+K28536	LBO1; methylcarlactonoate oxidoreductase [EC:1.14.11.-]	1	0	0	0
+K28537	CYP722C; 5-deoxystrigol synthase	1	0	0	0
+K28538	CYP728B35; sorgomol synthase	1	0	0	0
+K28567	albXIII; albicidin biosynthesis acyltransferase	0	1	1	0
+K28568	albI; albicidin biosynthesis, polyketide synthase / nonribosomal peptide synthetase AlbI	0	1	1	0
+K28569	albIV; albicidin biosynthesis, nonribosomal peptide synthetase AlbIV	0	1	1	0
+K28570	albIX; albicidin biosynthesis, nonribosomal peptide synthetase AlbIX	0	1	1	0
+K28571	arsB; alkylresorcinol synthase	0	1	0	0
+K28572	arsC; alkylpyrone synthase	0	1	0	0
+K28573	mtaB; myxothiazol biosynthesis polyketide synthase MtaB	0	1	1	0
+K28574	mtaC; myxothiazol nonribosomal peptide synthase MtaC	0	1	0	0
+K28575	mtaD; myxothiazol biosynthesis hybrid nonribosomal peptide/polyketide synthetase MtaD	0	1	1	0
+K28576	mtaE; myxothiazol biosynthesis polyketide synthase MtaE	0	1	1	0
+K28577	mtaF; myxothiazol biosynthesis polyketide synthase MtaF	0	1	1	0
+K28578	mtaG; myxothiazol nonribosomal peptide synthase MtaG	0	1	0	0
+K28585	EASA; emericellamide biosynthesis, nonribosomal peptide synthetase [EC:6.3.2.-]	0	1	1	0
+K28586	EASC; acyltransferase [EC:2.3.1.-]	0	1	0	0
+K28587	EASD; acyl-CoA ligase [EC:6.2.1.-]	0	1	0	0
+K28588	mcnA; cyanopeptolin synthetase 1	0	1	0	0
+K28589	mcnB; cyanopeptolin synthetase 2	0	1	0	0
+K28590	mcnC; cyanopeptolin synthetase 3,4,5,6	0	1	0	0
+K28591	mcnE; cyanopeptolin synthetase 7	0	1	0	0
+K28594	aptA; anabaenopeptin synthetase AptA	0	1	0	0
+K28595	aptB; anabaenopeptin synthetase AptB	0	1	0	0
+K28596	aptC; anabaenopeptin synthetase AptC	0	1	0	0
+K28597	aptD; anabaenopeptin synthetase AptD	0	1	0	0
+K28600	lgrA; linear gramicidin synthase LgrA	0	1	0	0
+K28601	lgrB; linear gramicidin synthase LgrB	0	1	0	0
+K28602	lgrC; linear gramicidin synthase LgrC	0	1	0	0
+K28603	lgrD; linear gramicidin synthase LgrD	0	1	0	0
+K28670	NANMT; nicotinate N-methyltransferase [EC:2.1.1.7]	1	0	0	0
+K28679	syrB2; L-threonyl-[L-threonyl-carrier protein] 4-chlorinase [EC:1.14.20.15]	0	1	0	0
+K28682	desA, bibA; lysine decarboxylase [EC:4.1.1.18]	1	0	0	1
+K28683	desC; hydroxycadaverine acyltransferase [EC:2.3.1.-]	1	0	0	1
+K28684	desD; desferrioxamine E synthetase [EC:6.3.2.-]	1	0	0	1
+K28685	bibC; bisucaberin synthase / N-hydroxy-cadaverine acylase [EC:6.3.2.64 2.3.1.-]	1	0	0	0
+K28694	rhbD; hydroxy-1-aminopropane acyltransferase [EC:2.3.1.-]	1	0	0	1
+K28695	rhbC; N1-citryl-N4-acetyl-N4-hydroxy-1-aminopropane synthase [EC:6.3.2.-]	1	0	0	1
+K28696	rhbF; schizokinen synthase [EC:6.3.2.-]	1	0	0	1
+K28697	pubB; hydroxyputrescine acyltransferase [EC:2.3.1.-]	1	0	0	1
+K28698	pubC; putrebactin synthase [EC:6.3.2.63]	1	0	0	1
+K28699	alcE; hydroxy-succinyl-putrescine oxygenase [EC:1.14.13.-]	1	0	0	1
+K28700	alcC; alcaligin synthetase [EC:6.3.2.-]	1	0	0	1
+K28702	fslA, figA; N-citrylornithine/rhizoferrin synthase [EC:6.3.2.-]	1	0	0	1
+K28703	fslC, figC; N-citrylornithine decarboxylase [EC:4.1.1.-]	1	0	0	1
+K28704	acsD, pvsD; O-citrylserine synthase [EC:6.3.2.-]	1	0	0	1
+K28705	acsE, pvsE; putative citryl serine decarboxylase [EC:4.1.1.-]	1	0	0	1
+K28706	pvsA; O-citryl-ethanolamine-alanine ligase [EC:6.3.2.-]	1	0	0	1
+K28707	pvsB; vibrioferrin synthase [EC:6.3.2.-]	1	0	0	1
+K28708	alcB; hydroxyputrescine acyltransferase [EC:2.3.1.-]	1	0	0	1
+K28713	OMT1; atrochrysone 6-O-methyltransferase [EC:2.1.1.404]	0	1	0	0
+K28723	aetF; tryptophan 5-brominase (NADPH) [EC:1.14.19.82]	1	0	0	1
+K28724	sktB; tryptophan 5-brominase (NADPH) [EC:1.14.19.82]	1	0	0	0
+K28725	sktA; 5-bromoskatole synthase [EC:1.3.3.18]	1	0	0	0
+K28740	CoPKS, CrPKS; 6-hydroxymusizin-2-carbonyl-ACP/atrochrysone-2-carbonyl-ACP synthase/thioesterase [EC:2.3.1.335 2.3.1.336 3.1.2.35 3.1.2.34]	0	1	0	0
+K28741	SPOP; 6-hydroxymusizin-2-carbonyl-[acyl-carrier protein] synthase [EC:2.3.1.335]	0	1	0	0
+K28742	TPCB, ACTE; atrochrysone-2-carbonyl-[acyl-carrier protein] thioesterase [EC:3.1.2.34]	0	1	0	0
+K28743	SPOB; 6-hydroxymusizin-2-carbonyl-[acyl-carrier protein] thioesterase [EC:3.1.2.35]	0	1	0	0
+K28805	PS; piperidine N-piperoyltransferase [EC:2.3.1.145]	1	0	0	0
+K28924	E3.2.1.126; coniferin beta-glucosidase [EC:3.2.1.126]	1	0	0	0
+K28987	CPS; copalyl diphosphate synthase [EC:5.5.1.12]	1	0	0	0
+K28988	KSL; miltiradiene synthase [EC:4.2.3.131]	1	0	0	0
+K29065	BDH; (+)-borneol dehydrogenase [EC:1.1.1.198]	1	0	0	0
+K29066	rhlG; rhamnolipid biosynthesis beta-ketoacyl reductase [EC:1.1.1.100]	0	0	1	0
+K29106	fpsC; phenolic phosphate synthase [EC:2.7.9.7]	1	0	0	0
+K29171	aqdB; 2-heptyl-3-hydroxy-4(1H)-quinolone synthase [EC:1.14.13.182]	1	0	0	1
+K29172	aqdC; 2-heptyl-3-hydroxy-4(1H)-quinolone dioxygenase [EC:1.13.11.-]	1	0	0	1
+K29173	aqdA; N-octanoylanthranilate hydrolase [EC:3.5.1.-]	1	0	0	1
+K29190	gntB; L-arginine 4-hydroxylase [EC:1.14.-.-]	1	0	0	1
+K29191	gntC; 4-hydroxy-L-arginine cyclase [EC:4.2.1.-]	1	0	0	1
+K29192	gntG; 3-hydroxy-L-enduracididine aldolase [EC:4.1.2.-]	1	0	0	1
+K29193	gntE; guanitoxin biosynthesis transaminase [EC:2.6.1.-]	1	0	1	1
+K29194	gntF; guanitoxin biosynthesis N-methyltransferase [EC:2.1.1.-]	1	0	1	1
+K29195	gntA; preguanitoxin N-hydroxylase [EC:1.14.13.-]	1	0	0	1
+K29196	gntI; preguanitoxin-N-oxide kinase [EC:2.7.1.-]	1	0	0	1
+K29197	gntJ; guanitoxin biosynthesis O-methyltransferase [EC:2.1.1.-]	1	0	1	1
+K29212	TYDC; L-tyrosine/L-DOPA decarboxylase [EC:4.1.1.25 4.1.1.28]	1	0	0	1
+K29213	NMT; tyramine/mescaline N-methyltransferase [EC:2.1.1.27 2.1.1.-]	1	0	0	0
+K29214	CYP76AD131; tyramine/3-methoxytyramine hydroxylase [EC:1.14.-.-]	1	0	0	1
+K29215	OMT2_6; dopamine/3-methoxy-4,5-dihydroxyphenethylamine O-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K29216	OMT10; 3,5-dimethoxy-4-hydroxyphenethylamine/3-methoxy-4,5-dihydroxyphenethylamine 4-O-methyltransferase [EC:2.1.1.-]	1	0	0	1
+K29222	vioQ; capreomycidine hydroxylase	1	0	0	0
+K29228	aetD; 5,7-dibromoindole-3-carbonitrile synthase	1	0	0	1
+K29229	aetE; 5-bromo-tryptophanase [EC:4.1.99.-]	1	0	0	1
+K29230	aetA; 5-bromoindole 2,3-dibrominase [EC:1.14.19.-]	1	0	0	1
+K29231	aetB; aetokthonotoxin synthase	1	0	0	1
+K29249	saxA; isothiocyanate hydrolase	1	0	0	0
+K29295	AOP2; 2-oxoglutarate-dependent dioxygenase [EC:1.14.11.-]	1	0	0	0
+K29296	GSL-OH; 3-butenylglucosinolate 2-hydroxylase	1	0	0	0

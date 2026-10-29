@@ -317,6 +317,7 @@ class TestTheList:
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471, decision 58
+            "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             # T279: the decision cards' switches, at the spec's behaviour until a card is decided

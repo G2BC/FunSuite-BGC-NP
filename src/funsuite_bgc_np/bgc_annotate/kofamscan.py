@@ -46,6 +46,7 @@ from .. import ec_nomenclature as ecn
 from .. import kofamscan as kf
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
+from ..defaults import TOOL_DEFAULTS
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -72,9 +73,9 @@ THRESHOLD_RULE = (
 )
 #: The ``[EC:...]`` of a KEGG definition: one or more numbers, space-separated, each possibly incomplete (``1.1.1.-``).
 EC_PATTERN = re.compile(r"\[EC:([^\]]+)\]")
-#: The score-ratio bands of the summary's account of the unassigned hits (the *R. edulis* audit's F20 floor of one half is the
-#: band's edge; the rule that uses it is T493's).
-SUPPORT_BAND = 0.5
+#: The score-ratio bands of the summary's account of the unassigned hits: the edge is the floor of the KO support rule of
+#: reconciliation (T493, ``ko_support_min_score_ratio``: the *R. edulis* audit's F20, one half), one number in one place.
+SUPPORT_BAND = float(TOOL_DEFAULTS["bgc_annotate"]["ko_support_min_score_ratio"])
 
 
 def ec_from_definition(definition: str) -> list[str]:
