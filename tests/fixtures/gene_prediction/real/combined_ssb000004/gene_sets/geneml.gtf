@@ -1,0 +1,70 @@
+SSB000004.1	funsuite	gene	2453	3158	.	-	.	g.geneml.1
+SSB000004.1	funsuite	transcript	2453	3158	.	-	.	geneml.1
+SSB000004.1	funsuite	CDS	2453	2768	.	-	1	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	exon	2453	2768	.	-	.	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	CDS	2817	3032	.	-	1	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	exon	2817	3032	.	-	.	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	CDS	3088	3158	.	-	0	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	exon	3088	3158	.	-	.	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	start_codon	3156	3158	.	-	0	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	stop_codon	2453	2455	.	-	0	transcript_id "geneml.1"; gene_id "g.geneml.1";
+SSB000004.1	funsuite	gene	5223	5792	.	-	.	g.geneml.2
+SSB000004.1	funsuite	transcript	5223	5792	.	-	.	geneml.2
+SSB000004.1	funsuite	CDS	5223	5472	.	-	1	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	exon	5223	5472	.	-	.	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	CDS	5525	5621	.	-	2	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	exon	5525	5621	.	-	.	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	CDS	5678	5792	.	-	0	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	exon	5678	5792	.	-	.	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	start_codon	5790	5792	.	-	0	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	stop_codon	5223	5225	.	-	0	transcript_id "geneml.2"; gene_id "g.geneml.2";
+SSB000004.1	funsuite	gene	7169	8815	.	-	.	g.geneml.3
+SSB000004.1	funsuite	transcript	7169	8815	.	-	.	geneml.3
+SSB000004.1	funsuite	CDS	7169	7801	.	-	0	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	exon	7169	7801	.	-	.	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	CDS	8003	8214	.	-	2	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	exon	8003	8214	.	-	.	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	CDS	8290	8815	.	-	0	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	exon	8290	8815	.	-	.	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	start_codon	8813	8815	.	-	0	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	stop_codon	7169	7171	.	-	0	transcript_id "geneml.3"; gene_id "g.geneml.3";
+SSB000004.1	funsuite	gene	9604	10384	.	+	.	g.geneml.4
+SSB000004.1	funsuite	transcript	9604	10384	.	+	.	geneml.4
+SSB000004.1	funsuite	CDS	9604	9646	.	+	0	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	exon	9604	9646	.	+	.	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	CDS	9707	9789	.	+	2	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	exon	9707	9789	.	+	.	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	CDS	9845	10384	.	+	0	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	exon	9845	10384	.	+	.	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	start_codon	9604	9606	.	+	0	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	stop_codon	10382	10384	.	+	0	transcript_id "geneml.4"; gene_id "g.geneml.4";
+SSB000004.1	funsuite	gene	11146	15576	.	+	.	g.geneml.5
+SSB000004.1	funsuite	transcript	11146	15576	.	+	.	geneml.5
+SSB000004.1	funsuite	CDS	11146	11241	.	+	0	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	11146	11241	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	11303	11331	.	+	0	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	11303	11331	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	11383	11428	.	+	1	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	11383	11428	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	11503	11755	.	+	0	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	11503	11755	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	11813	11954	.	+	2	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	11813	11954	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	12018	13013	.	+	1	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	12018	13013	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	CDS	13077	15576	.	+	1	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	exon	13077	15576	.	+	.	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	start_codon	11146	11148	.	+	0	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	stop_codon	15574	15576	.	+	0	transcript_id "geneml.5"; gene_id "g.geneml.5";
+SSB000004.1	funsuite	gene	18236	18475	.	+	.	g.geneml.6
+SSB000004.1	funsuite	transcript	18236	18475	.	+	.	geneml.6
+SSB000004.1	funsuite	CDS	18236	18475	.	+	0	transcript_id "geneml.6"; gene_id "g.geneml.6";
+SSB000004.1	funsuite	exon	18236	18475	.	+	.	transcript_id "geneml.6"; gene_id "g.geneml.6";
+SSB000004.1	funsuite	start_codon	18236	18238	.	+	0	transcript_id "geneml.6"; gene_id "g.geneml.6";
+SSB000004.1	funsuite	stop_codon	18473	18475	.	+	0	transcript_id "geneml.6"; gene_id "g.geneml.6";
+SSB000004.1	funsuite	gene	18563	18745	.	-	.	g.geneml.7
+SSB000004.1	funsuite	transcript	18563	18745	.	-	.	geneml.7
+SSB000004.1	funsuite	CDS	18563	18745	.	-	0	transcript_id "geneml.7"; gene_id "g.geneml.7";
+SSB000004.1	funsuite	exon	18563	18745	.	-	.	transcript_id "geneml.7"; gene_id "g.geneml.7";
+SSB000004.1	funsuite	start_codon	18743	18745	.	-	0	transcript_id "geneml.7"; gene_id "g.geneml.7";
+SSB000004.1	funsuite	stop_codon	18563	18565	.	-	0	transcript_id "geneml.7"; gene_id "g.geneml.7";

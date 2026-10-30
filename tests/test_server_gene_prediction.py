@@ -22,7 +22,7 @@ from test_server import _multipart, _send, build_server
 
 from funsuite_bgc_np.consolidation.models import GenePredictionFiles
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-from funsuite_bgc_np.gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS
+from funsuite_bgc_np.gene_prediction import DEFAULT_STRATEGY
 from funsuite_bgc_np.gene_prediction.hand_off import file_sha256
 from funsuite_bgc_np.gene_prediction.report import gene_prediction_summary
 from funsuite_bgc_np.pipeline_steps import BGC_MINING, GENE_PREDICTION, STEPS, step_heading
@@ -79,20 +79,26 @@ class TestTheOptions:
         assert options["max_sequence_bp"] == TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"] == 1_192_580
         assert options["title"] == "Gene Prediction" and options["step"] == GENE_PREDICTION
 
-    def test_the_decided_default_is_listed_first_and_says_why_it_cannot_run_yet(self) -> None:
+    def test_the_decided_default_is_listed_first_and_can_run_since_t559(self) -> None:
         strategies = gene_prediction_options()["strategies"]
         assert strategies[0]["id"] == DEFAULT_STRATEGY == "combined" and strategies[0]["kind"] == "default"
-        if not strategies[0]["runnable"]:  # until T559 builds it
-            assert STRATEGY_CARDS in strategies[0]["reason"] and "never runs one predictor in the place" in strategies[0]["reason"]
-        assert {s["id"] for s in strategies} >= {"combined", GENEML, "tiberius"}
-        for single in strategies[1:]:
-            assert single["kind"] == "single_predictor" and single["runnable"] and single["reason"] is None
+        assert strategies[0]["runnable"] and strategies[0]["reason"] is None
+        assert {s["id"] for s in strategies} >= {"combined", "combined_evm", GENEML, "tiberius"}
+        kinds = {s["id"]: s["kind"] for s in strategies}
+        assert kinds["combined_evm"] == "combined" and all(kinds[name] == "single_predictor" for name in ("geneml", "tiberius", "vipsania", "helixer", "annevo"))
+        for strategy in strategies[1:]:
+            assert strategy["runnable"] and strategy["reason"] is None
+
+    def test_each_strategy_lists_the_setup_tools_the_launcher_checks(self) -> None:
+        tools = {s["id"]: s["tools"] for s in gene_prediction_options()["strategies"]}
+        assert tools["geneml"] == ["geneml"] and tools["combined"][-1] == "tsebra" and tools["combined_evm"][-1] == "evm"
+        assert {"geneml", "tiberius", "vipsania", "helixer", "metaeuk", "miniprot", "gene_evidence"} <= set(tools["combined"])
 
     def test_the_runtime_and_memory_of_the_default_are_stated_from_the_measurements_of_the_specification(self) -> None:
         help_text = next(s for s in gene_prediction_options()["strategies"] if s["id"] == "combined")["help"]
-        assert "16 GB of RAM or more" in help_text and "325 s for an 82 kb Starship" in help_text
+        assert "16 GB of RAM or more" in help_text and "7.7 GB" in help_text and "about 50 minutes" in help_text
         spec = (REPO / "docs" / "gene_prediction.md").read_text(encoding="utf-8")
-        assert "16 GB of RAM or more" in spec and "324.8 s" in (REPO / "docs" / "remediation" / "tasks" / "T543-step-0-predictors-and-default-strategy-decision-card.md").read_text(encoding="utf-8")
+        assert "16 GB of RAM or more" in spec and "7.7 GiB" in spec
 
     def test_the_host_models_have_four_ways_and_ncbi_is_the_default(self) -> None:
         host = gene_prediction_options()["host_models"]
@@ -111,7 +117,7 @@ class TestTheStrategy:
         for named in (None, "", "combined"):
             with pytest.raises(GenePredictionRefused) as err:
                 check_strategy(named)
-            assert "combined" in str(err.value) and STRATEGY_CARDS in str(err.value)
+            assert "combined" in str(err.value) and "has no runner" in str(err.value)
         with pytest.raises(GenePredictionRefused, match="geneml, tiberius"):
             check_strategy(None)  # the refusal lists what can run, so the launcher can offer it
 
@@ -158,6 +164,11 @@ class TestTheRequest:
         monkeypatch.setattr(job_module, "runnable_strategies", lambda: ("geneml", "tiberius"))
         with pytest.raises(GenePredictionRefused, match="no strategy"):
             self._parse({"gene_prediction": True}, tmp_path)
+
+    def test_the_ticked_box_without_a_strategy_runs_the_decided_default_since_t559(self, tmp_path: Path) -> None:
+        request = self._parse({"gene_prediction": True}, tmp_path)
+        assert request.strategy == "combined" and request.as_record()["strategy"] == "combined"
+        assert self._parse({"gene_prediction": True, "gene_prediction_strategy": "combined_evm"}, tmp_path).strategy == "combined_evm"
 
     def test_each_way_to_have_the_host_models(self, tmp_path: Path) -> None:
         base = {"gene_prediction": True, "gene_prediction_strategy": GENEML}
@@ -601,7 +612,7 @@ class TestTheEndpoints:
         monkeypatch.setattr(job_module, "runnable_strategies", lambda: ("geneml", "tiberius"))
         for payload in ({"gene_prediction": True}, {"gene_prediction": True, "gene_prediction_strategy": "combined"}):
             status, data, _ = self._start(base_url, {"sample_name": SAMPLE, "input_folder": str(staged), **payload})
-            assert status == 400 and "combined" in data["error"] and STRATEGY_CARDS in data["error"], data
+            assert status == 400 and "combined" in data["error"] and "has no runner" in data["error"], data
         assert launched == []
 
     def test_other_refusals_are_400_and_launch_nothing(self, server, launched) -> None:

@@ -47,6 +47,7 @@ export const ONE_SEQUENCE_SENTENCE =
 /** The names of the strategies a person reads; a strategy the page has no name for is printed as recorded. */
 export const STRATEGY_NAMES: Readonly<Record<string, string>> = {
   combined: 'Combined (the decided default)',
+  combined_evm: 'Combined, EVidenceModeler as the consensus',
   geneml: 'geneML alone',
   tiberius: 'Tiberius alone',
 };

@@ -17,7 +17,10 @@ on or that an intact protein alignment supports wins, then the higher support, t
 * the **support** of a model is the number of independent lines of evidence for it: the predictors that agree on it (itself included) plus one if any intact alignment
   supports it (hundreds of references are one line: they are not independent). A model is *supported* when ``min_agreeing_predictors`` (2) predictors agree on it or an
   intact alignment supports it;
-* the **choice** among overlapping models is greedy in this order of preference: supported first, then more support, then the longer CDS, then the lower start, then
+* **the consensus does not always win its locus (T584, option B, the user's answer of 2026-10-30):** the consensus models and the pool models the consensus did not select
+  are chosen in one pass by the same preference rule; a consensus model is displaced by an overlapping pool model that ranks higher (supported, then more support, then the
+  longer CDS), and wins a tie on those. The loser is listed with the model it lost to;
+* the **choice** among overlapping models is greedy in this order of preference: supported first, then more support, then the longer CDS, then a consensus model, then the lower start, then
   the predictor's place in the strategy's order and the candidate id (so the answer never depends on the order the models arrive in). A model is adopted when no
   model adopted before it overlaps it; one that does is listed in ``unsupported_candidates.tsv`` with the model it lost to.
 
@@ -277,10 +280,11 @@ class Assessment:
         """Exactly one predictor has a model that overlaps this one (module docstring): the user's ``single_source``."""
         return len(self.overlapping_tools) == 1
 
-    def preference(self) -> tuple[int, int, int, int, int, str]:
-        """The sort key of the choice: ascending order is the order of preference."""
+    def preference(self, consensus: bool = False) -> tuple[int, int, int, int, int, int, str]:
+        """The sort key of the choice: ascending order is the order of preference. Supported first, then more support, then the longer CDS; a consensus model (``consensus``) wins
+        a tie on those three (T584, option B: the consensus decides where its evidence decides nothing), then the lower start, the predictor's place and the id."""
         c = self.contender
-        return (0 if self.supported else 1, -self.support, -c.footprint.cds_length, c.start, c.order, c.candidate_id)
+        return (0 if self.supported else 1, -self.support, -c.footprint.cds_length, 0 if consensus else 1, c.start, c.order, c.candidate_id)
 
 
 def assess(
@@ -364,10 +368,17 @@ def _describe(assessment: Assessment) -> str:
     )
 
 
-def choose(assessments: Iterable[Assessment], blockers: Sequence[Contender] = (), *, stage: str = STAGE_RESCUE) -> tuple[list[Assessment], list[Lost]]:
+def choose(
+    assessments: Iterable[Assessment],
+    blockers: Sequence[Contender] = (),
+    *,
+    stage: str = STAGE_RESCUE,
+    consensus_keys: frozenset[Key] = frozenset(),
+) -> tuple[list[Assessment], list[Lost]]:
     """Adopt models greedily in order of preference (module docstring): a model is adopted when no ``blockers`` model and no model adopted before it overlaps it.
 
-    Returns ``(adopted, lost)``, both ascending by start. A lost model names the model it lost to (``winner``) and why: ``stage`` words the reason.
+    ``consensus_keys`` are the models the consensus selected: they win a tie of the preference rule (:meth:`Assessment.preference`) and their losses are worded ``consensus``.
+    Returns ``(adopted, lost)``, both ascending by start. A lost model names the model it lost to (``winner``) and why: ``stage`` words the reason of any other model.
     """
     adopted: list[Assessment] = []
     lost: list[Lost] = []
@@ -385,7 +396,7 @@ def choose(assessments: Iterable[Assessment], blockers: Sequence[Contender] = ()
 
     for blocker in blockers:
         take(blocker)
-    for assessment in sorted(assessments, key=Assessment.preference):
+    for assessment in sorted(assessments, key=lambda item: item.preference(item.key in consensus_keys)):
         mine = assessment.contender
         first = bisect_left(starts[mine.strand], mine.start - longest[mine.strand])
         last = bisect_right(starts[mine.strand], mine.end)
@@ -397,11 +408,12 @@ def choose(assessments: Iterable[Assessment], blockers: Sequence[Contender] = ()
         same = next((other for other in rivals if other.footprint.segments == mine.footprint.segments), None)
         rival = same or rivals[0]
         where = f"{rival.tool} {rival.candidate_id} ({rival.start}-{rival.end})"
-        what = "the consensus model" if rival.key in blocker_keys else "the model chosen before it"
+        what = "the consensus model" if rival.key in blocker_keys or rival.key in consensus_keys else "the model chosen before it"
+        mine_stage = STAGE_CONSENSUS if mine.key in consensus_keys else stage
         reason = (
-            f"{stage}: it has the same CDS structure as {what} {where}: another predictor's copy of the same gene."
+            f"{mine_stage}: it has the same CDS structure as {what} {where}: another predictor's copy of the same gene."
             if same is not None
-            else f"{stage}: it shares coding bases on the same strand with {what} {where} and ranks below it ({_describe(assessment)})."
+            else f"{mine_stage}: it shares coding bases on the same strand with {what} {where} and ranks below it ({_describe(assessment)})."
         )
         lost.append(Lost(assessment=assessment, winner=rival, reason=reason, identical=same is not None))
     adopted.sort(key=lambda item: (item.contender.start, item.contender.end, item.contender.strand, item.contender.order, item.contender.candidate_id))
@@ -417,11 +429,12 @@ def choose(assessments: Iterable[Assessment], blockers: Sequence[Contender] = ()
 @dataclass(frozen=True)
 class KeptModel:
     """A model the combination kept: its assessment, the stage that adopted it (``consensus`` or ``rescue``) and its kind (``consensus``, ``single_source`` or
-    ``supported_rescue``: the last two are the rescue's, the first is a consensus model)."""
+    ``supported_rescue``: the last two are the rescue's, the first is a consensus model). ``displaced`` are the consensus models this (rescue) model replaced (T584, option B)."""
 
     assessment: Assessment
     stage: str
     kind: str
+    displaced: tuple[Key, ...] = ()
 
     @property
     def single_source(self) -> bool:
@@ -468,22 +481,28 @@ def combine(
     """The two choices of ``combined`` over the predictors' pool.
 
     ``pool`` is every predictor's gate-kept model; ``consensus`` the models the consensus step selected (members of the pool for TSEBRA, EVM's own models for EVM; its
-    tools are not predictors, so they cast no vote). The consensus models are reduced to one per locus (the choice rule), then the pool models the consensus did not select
-    and that overlap none of the kept consensus models are chosen in the same way (the rescue); one that overlaps a consensus model is lost to it. A model kept by the
-    rescue is ``single_source`` when only its own predictor has a model there, else ``supported_rescue``.
+    tools are not predictors, so they cast no vote). **One greedy choice over all of them** by the preference rule (supported, more support, longer CDS; a consensus model wins a
+    tie): a pool model the consensus did not select is adopted where no better model overlaps it, that is where the consensus left the locus empty (the rescue: ``single_source``
+    when only its own predictor has a model there, else ``supported_rescue``) **or where it outranks the consensus model there** (T584, option B, the user's answer of 2026-10-30:
+    the consensus model is displaced and listed among the losses; the kept model's ``displaced`` names it).
     """
     params = params or RescueParameters.from_defaults()
-    selected = {item.key for item in consensus}
+    selected = frozenset(item.key for item in consensus)
     contenders = [*consensus, *(item for item in pool if item.key not in selected)]
     voters = list(pool)
     assessments = assess(contenders, voters, alignments, lesion_alignments, params)
-    first, lost_first = choose((assessments[item.key] for item in consensus), stage="consensus")
-    remainder = [assessments[item.key] for item in pool if item.key not in selected]
-    second, lost_second = choose(remainder, blockers=[item.contender for item in first], stage="rescue")
-    kept = [KeptModel(item, STAGE_CONSENSUS, KIND_CONSENSUS) for item in first] + [
-        KeptModel(item, STAGE_RESCUE, KIND_SINGLE_SOURCE if item.single_source else KIND_SUPPORTED_RESCUE) for item in second
+    adopted, lost_all = choose(assessments.values(), stage=STAGE_RESCUE, consensus_keys=selected)
+    displaced: dict[Key, list[Key]] = {}
+    for item in lost_all:
+        if item.assessment.key in selected and not item.identical:
+            displaced.setdefault(item.winner.key, []).append(item.assessment.key)
+    kept = [
+        KeptModel(item, STAGE_CONSENSUS, KIND_CONSENSUS)
+        if item.key in selected
+        else KeptModel(item, STAGE_RESCUE, KIND_SINGLE_SOURCE if item.single_source else KIND_SUPPORTED_RESCUE, tuple(displaced.get(item.key, ())))
+        for item in adopted
     ]
     kept.sort(key=lambda item: (item.assessment.contender.start, item.assessment.contender.end, item.assessment.contender.strand, item.assessment.contender.candidate_id))
-    lost = [LostModel(item, STAGE_CONSENSUS) for item in lost_first] + [LostModel(item, STAGE_RESCUE) for item in lost_second]
+    lost = [LostModel(item, STAGE_CONSENSUS if item.assessment.key in selected else STAGE_RESCUE) for item in lost_all]
     lost.sort(key=lambda item: (item.lost.assessment.contender.start, item.lost.assessment.contender.end, item.lost.assessment.contender.strand, item.lost.assessment.contender.candidate_id))
     return CombinationOutcome(kept=tuple(kept), lost=tuple(lost), assessments=assessments, parameters=params)

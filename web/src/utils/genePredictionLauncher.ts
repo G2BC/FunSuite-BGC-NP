@@ -6,9 +6,10 @@
  * (`GET /api/pipeline/gene-prediction`, read here by `readOptions`): the size limit it applies, the strategies and whether each can run now, the
  * ways to have the host genome's gene models and the note on NCBI. The page keeps no number of its own, and it names no strategy it was not told.
  *
- * **What the web runs.** The decided default strategy is `combined`; until card T559 builds it the server refuses a request for it, with the reason,
- * and never runs one predictor in its place (T552's rule). So the launcher lists the strategies that can run, preselects the default only when it can
- * run, and otherwise asks the person to choose one: a choice the server records on the job. Nothing here picks a predictor silently.
+ * **What the web runs.** The decided default strategy is `combined` (T559: the five predictors, the protein evidence, TSEBRA and the rescue) and the launcher
+ * preselects it when the server lists it as runnable; `combined_evm` and the single-predictor strategies are offered as the server describes them. The server
+ * refuses a strategy that cannot run, with the reason, and never runs one predictor in the place of the strategy it was asked for (T552's rule). Nothing here
+ * picks a predictor silently.
  *
  * Pure: types and the step catalogue only, so `genePredictionLauncher.test.mjs` runs it without a browser.
  */
@@ -20,9 +21,11 @@ const TITLE = stepTitle(GENE_PREDICTION);
 export interface StrategyOption {
   id: string;
   label: string;
-  kind: 'default' | 'single_predictor';
+  kind: 'default' | 'combined' | 'single_predictor';
   runnable: boolean;
   help: string;
+  /** The setup tools the strategy needs, as the server lists them (the launcher checks each against the server's own pre-flight). */
+  tools: string[];
   /** Why it cannot run now (the server's words), or null. */
   reason: string | null;
 }
@@ -63,10 +66,11 @@ export function readOptions(raw: unknown): GenePredictionOptions {
     const item = isObject(entry) ? entry : {};
     const id = text(item.id);
     const label = text(item.label);
-    if (id === null || label === null || typeof item.runnable !== 'boolean' || (item.kind !== 'default' && item.kind !== 'single_predictor')) {
+    if (id === null || label === null || typeof item.runnable !== 'boolean' || (item.kind !== 'default' && item.kind !== 'combined' && item.kind !== 'single_predictor')) {
       throw new Error(`Strategy ${index + 1} of the server's ${TITLE} options is not in the expected shape (id, label, kind, runnable).`);
     }
-    return { id, label, kind: item.kind, runnable: item.runnable, help: text(item.help) ?? '', reason: text(item.reason) };
+    const tools = Array.isArray(item.tools) ? item.tools.filter((tool): tool is string => typeof tool === 'string') : [id];
+    return { id, label, kind: item.kind, runnable: item.runnable, help: text(item.help) ?? '', tools, reason: text(item.reason) };
   });
   const host = isObject(raw.host_models) ? raw.host_models : null;
   if (host === null || !Array.isArray(host.modes) || !isMode(host.default)) throw new Error(`The server's ${TITLE} options do not list the host-genome model modes.`);
@@ -110,9 +114,10 @@ export interface LauncherChoice {
 export const HOST_FILE_PENDING = 'Choose the host-model file (a GFF3) to upload, or another way to have the host models.';
 export const NO_STRATEGY_CHOSEN = `Choose how ${TITLE} predicts the genes: no strategy is chosen.`;
 
-/** The setup tools a run needs (`required_tools_for_step`): a single-predictor strategy's own tool, and minimap2 when host models are asked. */
-export function toolsOf(choice: LauncherChoice): string[] {
-  return [...(choice.strategy ? [choice.strategy] : []), ...(choice.hostMode !== 'none' ? ['minimap2'] : [])];
+/** The setup tools a run needs (`required_tools_for_step`): the chosen strategy's tools (the server lists them; without the options, the strategy's own id), and minimap2 when host models are asked. */
+export function toolsOf(choice: LauncherChoice, strategies: readonly StrategyOption[] = []): string[] {
+  const listed = choice.strategy ? strategies.find((strategy) => strategy.id === choice.strategy)?.tools : undefined;
+  return [...(choice.strategy ? (listed ?? [choice.strategy]) : []), ...(choice.hostMode !== 'none' ? ['minimap2'] : [])];
 }
 
 /**
@@ -132,7 +137,7 @@ export function launcherBlocker(options: GenePredictionOptions | null, availabil
   if (choice.hostMode === 'file' && choice.hostFileName === null) return HOST_FILE_PENDING;
   const health = availability?.gene_prediction;
   if (health) {
-    for (const tool of toolsOf(choice)) {
+    for (const tool of toolsOf(choice, options.strategies)) {
       const state = health[tool];
       if (state !== undefined && !state.ready) {
         return `${TITLE}: this server cannot run ${tool}: ${state.errors[0] ?? 'its pre-flight failed.'} Untick the ${TITLE} box, choose another way, or run 'funsuite setup --tools ${tool}' on the server.`;

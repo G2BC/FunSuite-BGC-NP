@@ -8,16 +8,51 @@
       "id": "combined",
       "label": "combined",
       "kind": "default",
-      "runnable": false,
-      "help": "The decided default: the predictors, MetaEuk and miniprot protein evidence, a consensus, the host-model curation and the intact-model gate. It needs a machine with 16 GB of RAM or more; the five predictors took 325 s for an 82 kb Starship and MetaEuk about 9 to 14 minutes for a 20 to 100 kb one on a 10-core Mac (the largest Starship, 795 kb, is estimated at about 50 minutes for MetaEuk, not measured).",
-      "reason": "The strategy 'combined' has no runner yet (strategies that can run now: geneml, tiberius, vipsania, helixer, annevo; the others arrive with cards T559 (default strategy 'combined')). A web job never runs one predictor in the place of the strategy it was asked for."
+      "runnable": true,
+      "help": "The decided default: the five predictors one after the other, MetaEuk and miniprot protein evidence, TSEBRA choosing among their intact models by the evidence, a rescue in the loci it leaves empty (a model from one predictor that no other overlaps is kept and flagged single-source) and the intact-model gate. It needs a machine with 16 GB of RAM or more; the five predictors took about 2 minutes for a 20 kb Starship and MetaEuk about 7 minutes (7.7 GB) on a 10-core Mac; MetaEuk for the largest Starship, 795 kb, is estimated at about 50 minutes, not measured.",
+      "tools": [
+        "geneml",
+        "tiberius",
+        "vipsania",
+        "helixer",
+        "annevo",
+        "metaeuk",
+        "gene_evidence",
+        "miniprot",
+        "orthodb_pezizomycotina",
+        "tsebra"
+      ],
+      "reason": null
     },
     {
       "id": "annevo",
       "label": "ANNEVO",
       "kind": "single_predictor",
       "runnable": true,
-      "help": "",
+      "help": "ANNEVO alone, for tests and comparison (non-commercial licence; not available to a user who opted out at setup).",
+      "tools": [
+        "annevo"
+      ],
+      "reason": null
+    },
+    {
+      "id": "combined_evm",
+      "label": "combined_evm",
+      "kind": "combined",
+      "runnable": true,
+      "help": "As the default, with EvidenceModeler 2.1.0 (weights by the predictors' benchmark precision) in TSEBRA's place as the consensus.",
+      "tools": [
+        "geneml",
+        "tiberius",
+        "vipsania",
+        "helixer",
+        "annevo",
+        "metaeuk",
+        "gene_evidence",
+        "miniprot",
+        "orthodb_pezizomycotina",
+        "evm"
+      ],
       "reason": null
     },
     {
@@ -26,6 +61,9 @@
       "kind": "single_predictor",
       "runnable": true,
       "help": "geneML alone, for tests and comparison: seconds to a minute for a Starship (7 genes of a 20 kb one in 20 s here).",
+      "tools": [
+        "geneml"
+      ],
       "reason": null
     },
     {
@@ -33,7 +71,10 @@
       "label": "Helixer",
       "kind": "single_predictor",
       "runnable": true,
-      "help": "",
+      "help": "Helixer alone, for tests and comparison: the quickest predictor, the lowest in precision in benchmark v1.",
+      "tools": [
+        "helixer"
+      ],
       "reason": null
     },
     {
@@ -42,6 +83,9 @@
       "kind": "single_predictor",
       "runnable": true,
       "help": "Tiberius alone, for tests and comparison: 10 to 40 seconds for 6 to 60 kb here.",
+      "tools": [
+        "tiberius"
+      ],
       "reason": null
     },
     {
@@ -49,7 +93,10 @@
       "label": "Vipsania",
       "kind": "single_predictor",
       "runnable": true,
-      "help": "",
+      "help": "Vipsania alone, for tests and comparison: about a minute for a 20 kb Starship, the slowest and hungriest predictor.",
+      "tools": [
+        "vipsania"
+      ],
       "reason": null
     }
   ],

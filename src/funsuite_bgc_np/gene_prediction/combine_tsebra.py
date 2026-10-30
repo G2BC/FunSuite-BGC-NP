@@ -25,7 +25,7 @@ helper environment (``workflow/envs/tsebra.yaml``: bioconda's noarch ``tsebra`` 
   no transcript has hint support is left empty**: that is what the rescue (:mod:`.rescue`) is for.
 
 **What it gives back**: ``tsebra.gtf`` (the selected transcripts, ids ``anno<k>.<id>`` where ``<k>`` is the position of the gene set in the ``-g`` list) and, with ``-s``,
-``scores.tab`` (each transcript's two support fractions and four scores). Transcripts that overlap in the same reading frame and survive together are one TSEBRA *gene*
+``scores.tab`` (each transcript's two support fractions and two scores). Transcripts that overlap in the same reading frame and survive together are one TSEBRA *gene*
 (isoforms); Step 0 keeps one model per locus, so the strategy chooses among them with the rule of :mod:`.rescue`.
 
 Coordinates are 1-based inclusive, strand ``1`` / ``-1``; TSEBRA's GTF is 1-based inclusive with ``+`` / ``-``.
@@ -402,9 +402,13 @@ def parse_output(gtf: Path, sets: Sequence[GeneSet]) -> list[SelectedTranscript]
     return selected
 
 
+SCORE_NAMES = ("intron_support", "stasto_support", "intron_score", "stasto_score")
+
+
 def parse_scores(path: Path, sets: Sequence[GeneSet]) -> dict[tuple[str, str], dict[str, float]]:
     """TSEBRA's ``--score_tab`` by model ``(tool, candidate id)``: ``intron_support`` and ``stasto_support`` (fractions of the transcript's introns and of its start and stop
-    codons the hints support) and the standardised scores ``s1`` to ``s4``."""
+    codons the hints support) and the two standardised scores of the summed hint multiplicities, ``intron_score`` and ``stasto_score``. TSEBRA 1.1.2.5's header names six
+    columns (``s1`` to ``s4``) but each row holds the four values of ``features.py`` (``feature_vector``): the table is read by what the rows hold."""
     members = {(item.index, member[2]): member for item in sets for member in item.members}
     scores: dict[tuple[str, str], dict[str, float]] = {}
     with open(path, encoding="utf-8") as handle:
@@ -412,18 +416,11 @@ def parse_scores(path: Path, sets: Sequence[GeneSet]) -> dict[tuple[str, str], d
             if line.startswith("#") or not line.strip():
                 continue
             fields = line.rstrip("\n").split("\t")
-            node = fields[0]
-            found = re.match(r"^anno(\d+);(.+)$", node)
+            found = re.match(r"^anno(\d+);(.+)$", fields[0])
             member = members.get((int(found.group(1)), found.group(2))) if found else None
-            if member is None or len(fields) < 7:
+            if member is None or len(fields) < 1 + len(SCORE_NAMES):
                 continue
-            values = []
-            for field_value in fields[1:7]:
-                try:
-                    values.append(float(field_value))
-                except ValueError:
-                    values.append(float("nan"))
-            scores[(member[0], member[1])] = dict(zip(("intron_support", "stasto_support", "s1", "s2", "s3", "s4"), values, strict=True))
+            scores[(member[0], member[1])] = {name: float(value) for name, value in zip(SCORE_NAMES, fields[1 : 1 + len(SCORE_NAMES)], strict=True)}
     return scores
 
 

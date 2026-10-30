@@ -1140,7 +1140,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
         # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
-        # strategy must be one that can run (the decided default `combined` has no runner until T559: refused with the reason, never replaced by a
+        # strategy must be one that can run (none sent is the decided default `combined`, T559; one that cannot run is refused with the reason, never replaced by a
         # single predictor), the host-genome models are had by one of four ways, and nothing here names a path.
         try:
             gene_prediction = parse_gene_prediction_request(data, self._launcher_inputs_dir(input_path.name), sample_name)

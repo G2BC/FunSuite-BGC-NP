@@ -179,6 +179,11 @@ def stage_count(strategy: str, *, host_requested: bool) -> int:
     return len(predictors) + 2 + 1 + int(host_requested) + 1
 
 
+def _secs(run: GenePredictorRun, digits: int = 1) -> str:
+    """A run's wall time as text (``?`` for a record that has none)."""
+    return "?" if run.wall_time_s is None else f"{run.wall_time_s:.{digits}f}"
+
+
 def _failed_dependency(tool: str, label: str, reason: str) -> GenePredictorRun:
     return GenePredictorRun(tool=tool, label=label, role="protein_evidence", state="failed", required=False, reasons=[StepStatusReason(reason=reason, count=1)])
 
@@ -228,6 +233,12 @@ def _reason_for(kept: KeptModel) -> str:
     a = kept.assessment
     evidence = f"{len(a.agreeing_tools)} predictor(s) agree on it ({', '.join(a.agreeing_tools) or 'none'})"
     protein = f"{a.protein_alignments} intact protein alignment(s) support it" if a.protein_alignments else "no intact protein alignment supports it"
+    if kept.displaced:
+        names = ", ".join(f"{tool} {cid}" for tool, cid in kept.displaced)
+        return (
+            f"It replaces the consensus model {names}: it ranks higher by support ({evidence}; {protein}; CDS {a.contender.footprint.cds_length} nt), "
+            f"the preference rule of the rescue (T584 option B). {RESCUE_METHOD}"
+        )
     if kept.kind == "single_source":
         return f"The consensus left the locus empty; {a.contender.tool} is the only predictor with a model there, and it is kept ({protein}). {RESCUE_METHOD}"
     return f"The consensus left the locus empty; adopted by the rescue: {evidence}; {protein}; CDS {a.contender.footprint.cds_length} nt. {RESCUE_METHOD}"
@@ -256,6 +267,8 @@ def write_combination_table(
         if key in kept:
             decision = {"consensus": "kept_consensus", "single_source": "kept_rescue_single_source", "supported_rescue": "kept_rescue_supported"}[kept[key].kind]
             winner, reason = "", ""
+        elif key not in lost:
+            decision, winner, reason = "undecided", "", "the consensus failed, so no model was chosen"
         else:
             entry = lost[key]
             decision = "same_as_kept" if entry.lost.identical else f"lost_{entry.stage}"
@@ -330,7 +343,7 @@ def run_combined_strategy(
             rejected_before.extend(gated.rejected)
             pregate[tool] = {"candidates": gated.candidates, "genes": gated.genes, "kept": len(gated.kept), "rejected": len(gated.rejected), "rejected_by_rule": gated.rejected_by_rule()}
             progress.end(
-                f"{result.transcripts} candidate transcript(s) in {result.genes} gene(s); {len(gated.kept)} intact after the gate, {len(gated.rejected)} rejected ({result.run.wall_time_s:.1f} s)"
+                f"{result.transcripts} candidate transcript(s) in {result.genes} gene(s); {len(gated.kept)} intact after the gate, {len(gated.rejected)} rejected ({_secs(result.run, 1)} s)"
             )
         else:
             progress.end(f"FAILED: {result.reason.splitlines()[0] if result.reason else 'no reason recorded'}")
@@ -342,7 +355,7 @@ def run_combined_strategy(
     members.append(GenePredictionMember(tool="metaeuk", label="MetaEuk", role="protein_evidence", installed=True, run=True))
     runs.append(metaeuk.run)
     if metaeuk.answered:
-        progress.end(f"{metaeuk.run.parameters['calls']} call(s), {metaeuk.run.parameters['predictions']} prediction(s), {metaeuk.run.parameters['preselected_orthodb_proteins']} OrthoDB protein(s) pre-selected ({metaeuk.run.wall_time_s:.0f} s)")
+        progress.end(f"{metaeuk.run.parameters['calls']} call(s), {metaeuk.run.parameters['predictions']} prediction(s), {metaeuk.run.parameters['preselected_orthodb_proteins']} OrthoDB protein(s) pre-selected ({_secs(metaeuk.run, 0)} s)")
     else:
         progress.end(f"FAILED: {metaeuk.reason.splitlines()[0] if metaeuk.reason else 'no reason recorded'}")
     progress.begin("miniprot protein alignment (upstream tool, own process)")
@@ -356,7 +369,7 @@ def run_combined_strategy(
     members.append(GenePredictionMember(tool="miniprot", label="miniprot", role="protein_evidence", installed=True, run=True))
     if miniprot is not None and miniprot.answered:
         by_class = miniprot.run.parameters["alignments_by_class"]
-        progress.end(f"{miniprot.run.parameters['alignments']} alignment(s): {by_class['intact']} intact, {len(miniprot.run.parameters['lesions']['calls'])} lesion call(s) ({miniprot.run.wall_time_s:.1f} s)")
+        progress.end(f"{miniprot.run.parameters['alignments']} alignment(s): {by_class['intact']} intact, {len(miniprot.run.parameters['lesions']['calls'])} lesion call(s) ({_secs(miniprot.run, 1)} s)")
     else:
         progress.end("FAILED: " + (miniprot.reason.splitlines()[0] if miniprot is not None and miniprot.reason else runs[-1].reasons[0].reason))
     miniprot_ok = miniprot is not None and miniprot.answered
