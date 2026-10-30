@@ -2193,6 +2193,8 @@ def _run_onstart(config: dict) -> None:
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
+        # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
+        "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
         ),
@@ -4064,6 +4066,8 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         self.assertIn('bigscape_classify=config.get("bigscape", {}).get("classify"),', consolidation)
         self.assertIn('mibig_evalue=config.get("mibig_blast", {}).get("evalue"),', consolidation)
         threshold_keys = {key for keys in TOOL_DEFAULTS.values() for key in keys}
+        # Step 0's rule (T552) reads `gene_prediction.max_sequence_bp`, a key of the fixed section: with no fallback, so the table stays its one default
+        blocks = {**blocks, **_parse_rule_blocks(RULES_DIR / "gene_prediction.smk")}
         for rule, block in blocks.items():
             for key in re.findall(r'\.get\(\s*"(\w+)",', block):
                 self.assertNotIn(key, threshold_keys, f"rule {rule} repeats a default for {key}")

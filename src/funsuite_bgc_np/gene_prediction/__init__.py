@@ -10,7 +10,8 @@ level and the summary the dataset carries; the models are ``consolidation.models
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
 database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563); and, since T551, the intact-model gate
 (:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
-and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report). The other predictors and the combination come with the cards the
+and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T552 the hand-off to BGC Mining (:mod:`.hand_off`: Step 0's GenBank is read by name when a
+run asks for it, and a missing, failed, edited or stale output is refused naming ``funsuite gene-prediction``). The other predictors and the combination come with the cards the
 specification names (T555-T559, T563-T570).
 """
 
@@ -20,7 +21,8 @@ from .input_guard import GuardRefusal, GuardResult, check_single_sequence_input
 from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_prediction_summary, input_block
 
 #: The default strategy (the user's answer U9 of 2026-10-29: the combination of the predictors). Built by T559; named by
-#: ``funsuite gene-prediction --strategy`` and, with T552, by the config key ``gene_prediction.strategy``.
+#: ``funsuite gene-prediction --strategy`` and, since T552, by the config key ``gene_prediction.strategy`` (which the workflow refuses, naming
+#: the card, while Step 0 is enabled and this strategy has no runner).
 DEFAULT_STRATEGY = "combined"
 
 #: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the default strategy

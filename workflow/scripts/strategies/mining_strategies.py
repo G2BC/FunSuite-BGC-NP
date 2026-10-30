@@ -68,7 +68,9 @@ class ConsensusMiningStrategy(MiningStrategy):
     flag, so the command uses every available CPU) and ``config["timeout_min"]``
     (``timeouts.consolidation``) its ``--timeout-min``, which also stops the command past it (T88).
     CoreFinder runs only with ``--run-corefinder``, which this strategy never passes: the
-    ``corefinder_annotation`` rule's output is what consolidation reads.
+    ``corefinder_annotation`` rule's output is what consolidation reads. ``config["from_gene_prediction"]`` (Step 0 is part of the run,
+    T552) becomes ``--from-gene-prediction`` and ``config["sample_input"]`` ``--sample-input``; the command reads Step 0's GenBank as the
+    assembly, so ``assembly`` is not given with it.
     """
 
     name: str = "consensus"
@@ -99,6 +101,12 @@ class ConsensusMiningStrategy(MiningStrategy):
             cmd += ["--gff", str(gff)]
         cmd += config_options(cfg, _VALUE_OPTIONS)
         cmd += only_options(cfg)
+        # Step 0 (T552, opt-in): its annotated GenBank is the assembly, named by the command and checked there; `sample_input` is the file
+        # Step 0 read, whose sha256 the command compares with its report's. Neither is passed unless the rule asks (gene_prediction.enabled).
+        if cfg.get("from_gene_prediction"):
+            cmd += ["--from-gene-prediction"]
+            if cfg.get("sample_input"):
+                cmd += ["--sample-input", str(cfg["sample_input"])]
         cmd += [flag for key, flag in _SWITCH_OPTIONS.items() if cfg.get(key)]
         cmd += self._metadata_options(sample_metadata)
 

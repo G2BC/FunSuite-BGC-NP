@@ -45,7 +45,8 @@ class PipelineStep:
 #: Every step, in its order: opt-in Step 0, then the five analysis steps. BGC Annotate (Step 2) and
 #: Chemical Structure (Step 3) both start after BGC Mining and run in parallel; Steps 4 and 5 keep
 #: their inputs. Gene Prediction (Step 0) waits for nothing, and BGC Mining's ``after`` stays ``()``
-#: because the edge Step 0 -> Step 1 exists only in a run that asks for Step 0 (T552).
+#: because the edge Step 0 -> Step 1 exists only in a run that asks for Step 0 (T552: the Snakemake rule, `funsuite bgc-mining
+#: --from-gene-prediction`).
 STEPS: tuple[PipelineStep, ...] = (
     PipelineStep(GENE_PREDICTION, "gene-prediction", 0, "Gene Prediction", ()),
     PipelineStep(BGC_MINING, "bgc-mining", 1, "BGC Mining", ()),

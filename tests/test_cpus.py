@@ -380,6 +380,7 @@ class TestRuleThreads:
             "bigscape_clustering": "bigscape",
             "bgc_consolidation": "consolidation",
             "bgc_annotate": "bgc_annotate",
+            "gene_prediction": "gene_prediction",  # Step 0, opt-in (T552)
             "chemical_structure": "chemical_structure",
             "chemical_classification": "chemical_classification",
             "bioactivity_properties": "bioactivity_properties",

@@ -9,7 +9,7 @@
 
 rule antismash_mining:
     input:
-        get_genome_input,
+        get_mining_input,
     output:
         directory("results/{sample}/antismash"),
     log:
@@ -29,7 +29,7 @@ rule antismash_mining:
 
 rule fbgm_mining:
     input:
-        get_genome_input,
+        get_mining_input,
     output:
         directory("results/{sample}/fbgm"),
     log:
@@ -49,7 +49,7 @@ rule fbgm_mining:
 
 rule funbgcex_mining:
     input:
-        get_genome_input,
+        get_mining_input,
     output:
         directory("results/{sample}/funbgcex"),
     log:
@@ -69,7 +69,7 @@ rule funbgcex_mining:
 
 rule icsbgc_mining:
     input:
-        get_genome_input,
+        get_mining_input,
         antismash=get_antismash_cassis_input,
         cassis=get_standalone_cassis_input,
     output:
@@ -91,7 +91,7 @@ rule icsbgc_mining:
 
 rule cassis_mining:
     input:
-        get_genome_input,
+        get_mining_input,
         antismash=get_antismash_cassis_input,
     output:
         directory("results/{sample}/cassis"),
@@ -112,7 +112,7 @@ rule cassis_mining:
 
 rule starfish_mining:
     input:
-        get_genome_input,
+        get_mining_input,
     output:
         directory("results/{sample}/starfish"),
     log:
@@ -195,6 +195,11 @@ rule bigscape_clustering:
 rule bgc_consolidation:
     input:
         get_sample_mining_dirs,
+        # Step 0 (T552, opt-in): both lists are empty unless gene_prediction.enabled is true, so a run without it declares
+        # the inputs it always did. With it, the script passes `--from-gene-prediction --sample-input <the sample's input>`
+        # and the consolidation reads Step 0's GenBank as the assembly, refusing a stale output.
+        gene_prediction=get_gene_prediction_dir,
+        sample_input=get_gene_prediction_sample_input,
     output:
         "results/{sample}/consolidated/fungi_bgc_consolidated.json",
     log:

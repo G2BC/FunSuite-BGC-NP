@@ -4,7 +4,8 @@
 > (`docs/remediation/gene_prediction_pack_2026-10-29/gene_prediction_spec_draft.md`). The decisions are the user's answers
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
-> - **§1–§3 describe what exists** (T546, T549, T551): the registry entry, the `funsuite gene-prediction` command and the input guard.
+> - **§1–§3 describe what exists** (T546, T549, T551, T552): the registry entry, the `funsuite gene-prediction` command, the input guard and, since
+>   T552, the hand-off to BGC Mining (§3.1) with the Snakemake rule and its config keys.
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
 > - **§4.2 describes what exists** (T549, T550): the shape of a predictor runner, the runners of geneML and Tiberius,
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
@@ -20,7 +21,8 @@
 > locus tags and writes `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv` and `gene_prediction.json` (§6), beside the
 > predictor's own files and candidates. `funsuite geneml` and `funsuite tiberius` are the predictor alone: they stop at the candidates.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
-> stops, saying so. BGC Mining does not read Step 0's output yet (T552).
+> stops, saying so, and the Snakemake config refuses it while Step 0 is enabled (§3.1). BGC Mining reads Step 0's output when asked, and refuses a
+> stale one (§3.1, T552); the web box and stage come with T553.
 
 ## 1. Scope
 
@@ -28,8 +30,8 @@
    typically one Starship exported by Starbase. It never accepts a whole genome or a file holding more than one sequence
    (user, 2026-10-29).
 2. **Opt-in on every path.** CLI, Snakemake and web **[T542 D2]**. A run that does not ask for Step 0 is unchanged: BGC Mining
-   reads the sample's annotated input as before. Built so far: the CLI command (T546). BGC Mining's hand-off and the
-   Snakemake switch come with T552, the web box and stage with T553.
+   reads the sample's annotated input as before. Built so far: the CLI command (T546) and, since T552, the hand-off to BGC Mining and the
+   Snakemake switch (§3.1); the web box and stage come with T553.
 3. **Output.** Step 0 writes an annotated GenBank (with GFF3 and protein FASTA beside it) that becomes BGC Mining's input.
    The identity rule of decision 34 then applies to Step 0's genes, as to any input: locus tag, coordinates, gene model and
    translation.
@@ -103,8 +105,8 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   `consolidation.genome_io.extract_taxonomic_metadata` reads them (a FASTA gives none: nothing is taken from a header) and
   the `max_sequence_bp` that was applied. Its `method` is `funsuite-heuristic:gene-prediction-input-guard`.
 - **Where the number lives.** `TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]` = 1,192,580 = ceil(1.5 × 795,053), with
-  its derivation in `defaults.py`. The section is a `FIXED_SECTIONS` entry until T552 adds the config keys
-  (`gene_prediction.max_sequence_bp`, `gene_prediction.strategy`); `--max-sequence-bp` already overrides it.
+  its derivation in `defaults.py`. The section is a `FIXED_SECTIONS` entry (a constant of the code) with one setting, `max_sequence_bp`
+  (`defaults.SETTABLE_KEYS_OF_FIXED_SECTIONS`): `--max-sequence-bp` and the Snakemake key `gene_prediction.max_sequence_bp` override it (§3.1).
 
 ## 3. Names and place in the pipeline **[T542 D1, D2]**
 
@@ -134,9 +136,73 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - Commands, as built (T549, T550): `funsuite geneml` and `funsuite tiberius (<sample_dir> | --assembly FILE) --output-dir DIR
   [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the predictor alone, with the same guard. They stop at the candidates
   (§4.2) and say which command gates them; they write no gene file and no report (T551).
+- `funsuite gene-prediction --sample-id NAME` (T552) names the outputs (`<NAME>.gbk`, `.gff3`, `.faa`) and the report's sample after `NAME` instead of the
+  sample folder or the `--assembly` stem: the Snakemake rule passes the sheet's `sample_id`, which need not be the input's name. `NAME` holds letters, digits, `.`,
+  `-` and `_` only; any other value is a usage error (exit 2), never silently changed.
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
-  sha256 differs from the sample's input.
+  sha256 differs from the sample's input (§3.1).
+
+### 3.1 The hand-off to BGC Mining and the Snakemake switch, as built (T552)
+
+**The file is named, never found.** `consolidation.genome_io.resolve_sample_genome_sources` takes the first matching file of a folder and may fall back to an antiSMASH
+directory; neither can stand in for Step 0's output. With the request, BGC Mining reads `<results>/<sample>/gene_prediction/<sample>.gbk` and nothing else, after
+`gene_prediction.hand_off.resolve_hand_off` has checked it. The identity rule of decision 34 then applies to Step 0's genes (locus tag, coordinates, gene model, translation).
+
+| Path | The request | What is read |
+| --- | --- | --- |
+| CLI, BGC Mining | `funsuite bgc-mining <genome_folder> --from-gene-prediction --output-dir <results>` | `<genome_folder>` is the Step 0 input (the folder with its one GenBank or FASTA file); the sample is its name; Step 0 ran with `--output-dir <results>/<sample>/gene_prediction`. The mining tools are given the folder `<results>/<sample>/gene_prediction/` (they take a genome **folder**: antiSMASH refuses a file), the consolidation `<sample>.gbk` itself. |
+| CLI, consolidation alone | `funsuite consolidate <results>/<sample> --from-gene-prediction [--sample-input PATH]` | The assembly is `<sample_dir>/gene_prediction/<sample>.gbk`; not with `--assembly`, `--fasta` or `--gff` (usage error). `--sample-input` names the sample's own input, which is compared with the report's. |
+| Snakemake | `gene_prediction.enabled: true` | Every mining rule's input is `results/<sample>/gene_prediction` (the rule `gene_prediction`'s output directory); `bgc_consolidation` takes it and the sample's input as named inputs and runs `funsuite consolidate ... --from-gene-prediction --sample-input <the sample's input>`. |
+
+**What is checked, and refused.** Before the reporter, the pre-flight or any tool runs, and without making anything, `resolve_hand_off` refuses (exit 1 on the command line,
+`HandOffRefused` with a `code` in the library; every message names the sample, the cause and the command `funsuite gene-prediction <input> --output-dir <results>/<sample>/gene_prediction`):
+
+| Code | Refused when |
+| --- | --- |
+| `no_report` | the sample has no `gene_prediction/gene_prediction.json` |
+| `unreadable_report` | the report is not a valid `GenePredictionReport` |
+| `other_sample` | the report belongs to another sample (`sample_id`) |
+| `step_failed` | the report's `step_status` is `failed` (a failed run writes no gene file) |
+| `no_genbank` | `<sample>.gbk` does not exist |
+| `genbank_changed` | the GenBank's sha256 is not the one the report recorded in `metadata.outputs.genbank` when it wrote it (the file was replaced or edited) |
+| `other_sequence_files` | the folder holds another GenBank or FASTA file beside `<sample>.gbk`: a mining tool takes the folder and picks a file by name |
+| `input_refused` | the sample's input (`--from-gene-prediction` on `bgc-mining`, `--sample-input` on `consolidate`) is not an input Step 0's guard accepts now (for example a second sequence file in its folder) |
+| `input_changed` | the sample's input has another sha256 than the report's `input.file_sha256`: Step 0 read another file than the one BGC Mining is told it came from |
+
+A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, §7): BGC Mining warns that the mining tools have no gene to read, and the tools say the rest
+(antiSMASH, for one, has no CDS to work on).
+
+**What BGC Mining records.** `metadata` of the consolidated report (data dictionary §1) gets `input_from_step` (`"gene_prediction"`), `gene_prediction_report_sha256`
+(the report as read), `original_input_sha256` (the report's `input.file_sha256`) and `original_input_checked` (whether this run compared that hash with the sample's own file:
+`false` for `funsuite consolidate --from-gene-prediction` without `--sample-input`). A run without the request records none of them, and every older report loads unchanged.
+
+**The sample's name.** `base.extract_sample_name` reads the folder `gene_prediction/` like a mining tool's directory: its sample is the directory above it
+(`results/SSB000004.1/gene_prediction` is `SSB000004.1`), so the tools write `results/<sample>/<tool>/` and not `results/<sample>/gene_prediction/<tool>/`.
+
+**Snakemake.** `config/config.yaml` (`gene_prediction:`, with `config/README.md`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Step 0 runs on every sample before BGC Mining. Off: no job, input or target changes; the dry run plans exactly the jobs it planned before |
+| `strategy` | `combined` | The Step 0 strategy. `geneml` and `tiberius` can run now (one predictor each); **`combined` is not built (T559): with Step 0 enabled the workflow stops when it is parsed, naming the card, and never runs one predictor in its place** |
+| `max_sequence_bp` | 1192580 | The guard's limit (`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`); unset it is not forwarded, so the command applies the table's |
+| `threads`, `mem_mb`, `time_min` | every core, 16000, 1440 | the rule's resources; `mem_mb` below 16000 stops the parse (T543: the predictors run one after the other and Vipsania peaked at 13.9 GB). `timeouts.gene_prediction` (1440) bounds each predictor run |
+
+`offline`, `host_assembly_column` and `host_models_column` (host models from NCBI) come with T564, which reads them.
+
+- **The rule** `gene_prediction` (`workflow/rules/gene_prediction.smk`, a declarative rule on `funsuite-bgc-np` like `bgc_annotate`) takes the sheet's `path` as input and has the directory
+  `results/{sample}/gene_prediction` as its output. `workflow/scripts/run_gene_prediction.py` (dual-mode, never imports the package) runs the strategy through `StrategyFactory`, which
+  runs `funsuite gene-prediction --strategy <name> --sample-id <sample> [--max-sequence-bp N] --cpus T --timeout-min M --log-dir logs/<sample>`; the command starts each predictor as its own
+  process in its helper environment (`FUNSUITE_<TOOL>_ENV`). A job that exits 0 without `<sample>.gbk` and `gene_prediction.json` is an error. Snakemake empties the directory before the job and
+  removes it when the job fails: the reason is in `logs/<sample>/gene_prediction.log`.
+- **The DAG** with Step 0: `gene_prediction` → every mining rule (`get_mining_input`) → `bgc_consolidation` (which also has Step 0's directory and the sample's input as inputs, and `--only`
+  names the tool directories alone). Without it: the mining rules read the sheet's `path` as before.
+- **The pre-flight**: the `onstart` gate verifies `required_tools_for_step("gene_prediction", strategy=...)` (the predictors, their environments and weights) only when enabled; a missing predictor stops
+  the run before any job, naming `funsuite setup --tools <tool>`. The command runs `ensure_tool_ready` per tool as before. `snakemake -n` runs no gate; the parse-time checks do run.
+- **The sample sheet**: a row with `format: fasta` (a sequence with no gene models, T542 D5) is accepted only while `gene_prediction.enabled` is true; otherwise the parse stops naming the rows. Every sample of the
+  sheet goes through Step 0 when it is enabled, so a sheet that mixes Starships with whole genomes is run with two configs (the guard refuses a whole genome).
+- **Network**: none in the single-predictor strategies.
 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
@@ -231,7 +297,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   at, the model's name and its sha256 (read from the file in the environment at run time and compared with the pin), the argv and the parameters that decide
   the output.
 - **Three paths.** `funsuite <tool>` (the standalone command), the Snakemake adapter `workflow/scripts/adapters/<tool>.py` (`ToolAdapterFactory`;
-  no rule runs it until T552) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
+  no rule runs it: the rule `gene_prediction` runs the strategy, T552, §3.1) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
   `funsuite gene-prediction --strategy <tool>`; for tests and comparison, the default is `combined`).
 - **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml` and `timeouts.tiberius`
   the standalone `funsuite geneml` and `funsuite tiberius`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here, Tiberius 10 s on 60 kb).

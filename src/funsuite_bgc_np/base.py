@@ -18,6 +18,7 @@ from .pipeline_steps import (
     pipeline_step,
 )
 from .reporting import PipelineReporter
+from .step_reports import GENE_PREDICTION_DIR
 
 #: The keywords ``mining.discover_bgcs`` passes to every Step 1 ``Tool.run`` itself (the genome,
 #: the tool's output directory, the reporter, its log and position): never a tool option.
@@ -240,11 +241,14 @@ def extract_sample_name(input_path: str | Path) -> str:
         Authoritative sample name string.
     """
     inp = Path(input_path).expanduser().resolve()
-    bgc_mining_tools = set(STEP_TOOL_ORDER.get(BGC_MINING, []))
+    # The directories of `results/<sample>/` that hold a step's outputs, not a sample: a mining tool's, and Step 0's
+    # `gene_prediction/` (T552), whose annotated GenBank is BGC Mining's input when asked (`gene_prediction.hand_off`): the
+    # tools are given that folder, and its sample is the directory above it.
+    output_directories = set(STEP_TOOL_ORDER.get(BGC_MINING, [])) | {GENE_PREDICTION_DIR.name}
 
     # Real directory on disk -> always directory, keep full name
     if inp.is_dir():
-        if inp.name.lower() in bgc_mining_tools:
+        if inp.name.lower() in output_directories:
             return inp.parent.name
         return inp.name
 
@@ -252,7 +256,7 @@ def extract_sample_name(input_path: str | Path) -> str:
     is_file = inp.is_file() or (not inp.exists() and inp.suffix.lower() in GENOME_FILE_EXTENSIONS)
 
     if not is_file:
-        if inp.name.lower() in bgc_mining_tools:
+        if inp.name.lower() in output_directories:
             return inp.parent.name
         return inp.name
 

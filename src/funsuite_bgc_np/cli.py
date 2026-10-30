@@ -96,6 +96,7 @@ from .gene_prediction.runner import safe_file_name
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
+from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
@@ -875,6 +876,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_gene_prediction_input_options(gene_prediction_parser)
     gene_prediction_parser.add_argument(
+        "--sample-id",
+        default=None,
+        metavar="NAME",
+        help="The sample the outputs are named after (<NAME>.gbk, .gff3, .faa) and the report belongs to; letters, digits, '.', '-' and '_' "
+        "(default: the name of the sample folder, or the stem of the --assembly file). The Snakemake rule passes the sheet's sample_id, "
+        "which `funsuite bgc-mining --from-gene-prediction` and `funsuite consolidate --from-gene-prediction` read the GenBank by.",
+    )
+    gene_prediction_parser.add_argument(
         "--strategy",
         default=DEFAULT_STRATEGY,
         metavar="NAME",
@@ -928,6 +937,16 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
+    )
+    mine_parser.add_argument(
+        "--from-gene-prediction",
+        action="store_true",
+        default=False,
+        help="Read Step 0's annotated GenBank, <output-dir>/<sample>/gene_prediction/<sample>.gbk, in place of the genome folder's own file "
+        "(opt-in Step 0: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
+        "folder is the Step 0 input, one GenBank or FASTA file, and must still be the file Step 0 read: a missing, failed, edited or stale "
+        "Step 0 output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
+        "Without the flag nothing changes.",
     )
     mine_parser.add_argument(
         "--tools",
@@ -1664,6 +1683,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--gff",
         default=None,
         help="Path to genome GFF/GFF3 file (used with --fasta when GenBank is absent).",
+    )
+    consolidate_parser.add_argument(
+        "--from-gene-prediction",
+        action="store_true",
+        default=False,
+        help="The assembly is Step 0's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Step 0), read by name and "
+        "refused when it is missing, failed or not the file Step 0 wrote; the report records metadata.input_from_step. Not with "
+        "--assembly, --fasta or --gff. The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
+    )
+    consolidate_parser.add_argument(
+        "--sample-input",
+        default=None,
+        metavar="PATH",
+        help="With --from-gene-prediction: the sample's own input (the folder with one sequence file, or the file) Step 0 read; its sha256 "
+        "must equal the one Step 0's report recorded, else Step 0's output is stale and refused. Without it the report records that the "
+        "input was not compared.",
     )
     consolidate_parser.add_argument(
         "--min-overlap-bp",
@@ -3429,7 +3464,10 @@ def _apply_interproscan(value: str | None) -> None:
 
 
 def _gene_prediction_sample_id(args: argparse.Namespace) -> str:
-    """The sample a Step 0 run belongs to: the name of the sample folder, else the stem of the ``--assembly`` file (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
+    """The sample a Step 0 run belongs to: ``--sample-id`` when given (T552), else the name of the sample folder, else the stem of the ``--assembly`` file
+    (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
+    if getattr(args, "sample_id", None) is not None:
+        return args.sample_id  # named by the caller (T552: the Snakemake sheet's sample_id); `_gene_prediction_command` checked it
     source = Path(args.sample_dir) if args.sample_dir else Path(args.assembly)
     name = source.expanduser().resolve().name if args.sample_dir else source.expanduser().resolve().stem
     return safe_file_name(name)
@@ -3453,6 +3491,12 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
     if not check_input and not args.output_dir:
         parser.error("--output-dir is required" + ("" if standalone else " (--check-input is the one run that needs none)"))
+    sample_id_option = getattr(args, "sample_id", None)
+    if sample_id_option is not None and (not sample_id_option or safe_file_name(sample_id_option) != sample_id_option):
+        parser.error(
+            f"--sample-id {sample_id_option!r}: a sample id names the output files, so it holds letters, digits, '.', '-' and '_' only "
+            f"(not {safe_file_name(sample_id_option)!r} instead: a name the step would change is never silently changed)"
+        )
     try:
         tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy)
     except ValueError as exc:
@@ -3614,6 +3658,14 @@ def _main(argv: list[str] | None = None) -> int:
                 "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
                 "and 'funsuite smips' run them alone on a genome."
             )
+        if args.from_gene_prediction:
+            # Step 0's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
+            # the reporter, the pre-flight or any tool, and makes nothing.
+            try:
+                resolve_for_genome(args.genome_folder, args.output_dir)
+            except HandOffRefused as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
         reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
@@ -3725,6 +3777,7 @@ def _main(argv: list[str] | None = None) -> int:
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
+            from_gene_prediction=args.from_gene_prediction,
             # One spelling per consolidation switch: discover_bgcs resolves run_/skip_ once (T104).
             run_corefinder=run_cf,
             skip_bigscape=args.skip_bigscape,
@@ -4021,6 +4074,20 @@ def _main(argv: list[str] | None = None) -> int:
         # reporter and any work, naming the path
         sample_dir = _sample_directory_argument(parser, args.sample_dir)
         only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
+        assembly_path = Path(args.assembly) if args.assembly else None
+        input_from_step = None
+        if args.sample_input and not args.from_gene_prediction:
+            parser.error("--sample-input belongs to --from-gene-prediction: it names the input Step 0's output is compared with")
+        if args.from_gene_prediction:
+            # Step 0's annotated GenBank is the assembly, named and checked (T552): refused before the reporter and any work.
+            if args.assembly or args.fasta or args.gff:
+                parser.error("--from-gene-prediction names the assembly itself (Step 0's GenBank): do not give --assembly, --fasta or --gff")
+            try:
+                hand_off = resolve_hand_off(sample_dir, sample_input=Path(args.sample_input).expanduser() if args.sample_input else None)
+            except HandOffRefused as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            assembly_path, input_from_step = hand_off.genbank, hand_off.metadata()
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -4043,9 +4110,10 @@ def _main(argv: list[str] | None = None) -> int:
         report = consolidate_sample(
             sample_dir=Path(args.sample_dir),
             output_dir=Path(args.output_dir) if args.output_dir else None,
-            assembly_path=Path(args.assembly) if args.assembly else None,
+            assembly_path=assembly_path,
             fasta_path=Path(args.fasta) if args.fasta else None,
             gff_path=Path(args.gff) if args.gff else None,
+            input_from_step=input_from_step,
             reporter=reporter,
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,

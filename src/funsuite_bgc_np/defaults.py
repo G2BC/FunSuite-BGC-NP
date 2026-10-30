@@ -512,8 +512,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
     # 1.2.0: T551's intact-model gate and locus tags). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
-    # the Snakemake config key (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default
-    # strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
+    # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
+    # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
     # T562 (policy 1.1.0): the protein evidence sets. `orthodb_stream_attempts` is how often the 39.2 GB OrthoDB archive is streamed again
     # when the connection breaks (a stream cannot resume; `--keep-source` stores the archive and resumes). `orthodb_min_free_bytes` is the
@@ -574,6 +574,16 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "gene_prediction",
     }
 )
+
+#: The keys of a ``FIXED_SECTIONS`` section that a config key of the same name ALSO sets (T552): the section's other keys are constants of
+#: the code, but these are the settings the Snakemake config states and the ``funsuite`` command reads from the table when the config leaves
+#: them out. ``gene_prediction.max_sequence_bp`` is the one: the longest sequence Step 0 accepts (``--max-sequence-bp``, the rule's
+#: ``gene_prediction.max_sequence_bp`` param, forwarded only when set, so the command's own default applies). The tests that keep the
+#: config keys, the shipped configs and the table equal read this dictionary; a key listed here is in ``CONFIG_SECTION_KEYS`` of
+#: ``workflow/rules/common.smk`` and in ``config/config.yaml``.
+SETTABLE_KEYS_OF_FIXED_SECTIONS: dict[str, tuple[str, ...]] = {
+    "gene_prediction": ("max_sequence_bp",),
+}
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
