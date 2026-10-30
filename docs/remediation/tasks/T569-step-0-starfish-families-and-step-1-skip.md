@@ -159,3 +159,21 @@ it keeps. `StarfishFamiliesResult.loci` and `link_loci_to_models` are what T570 
 
 **Not done / follow-ups.** T583: the Linux toolkit's post-deploy and `starfish.def` on the latest versions (the image still installs the package, MetaEuk 6; a run that mixes the image and the host toolkit would mix versions). The web launcher's starfish box
 and the web job's call of `discover_bgcs(from_gene_prediction=True)` are T553's. The family-domain choice and the uncurated family domains are T570's. `annotate`'s MetaEuk options (`-s 7.5 --max-intron 2000 --metaeuk-tcov 0.25 ...`) are starfish's own defaults and are not set by FunSuite.
+
+**State at hand-over (2026-10-30; branch `t569-step0-starfish-families`, based on `origin/main` a0717e88, commits `e6ae47aa`, `c4a336f8`, `61749b82`, `59cb66a6`, `bb0bfbf1` + this one; `origin/main` has since moved to 41b90378 with T558, so a merge needs the policy version renumbered and the golden regenerated).**
+
+- *Gates, all green on the last commit:* `ruff check src workflow tests` 0; full unit tier `9311 passed, 178 deselected, 785 subtests` (6 min 35 s); `uvx snakefmt==2.0.3 --check workflow Snakefile` clean; `snakemake -n --configfile .tests/integration/config/config.yaml` 14 jobs as before (and, with Step 0 + `starfish: true`, no `starfish_mining`); `npm --prefix web test` 2096 tests, 0 failed; `npm --prefix web run build` ok.
+- *Built:* everything of tasks 0-6 above except what needs `combined` (T559) and the family-domain choice (T570).
+- *Left:* T583 (Linux toolkit post-deploy run, Apptainer image); T553 passes `from_gene_prediction=True` from the web job; T559 calls the family finder; T570 uses the loci.
+- *Hook for T559:* `run_starfish_families(guard, output_dir, *, cpus, limit, required=False)` before the combination, then `finish_step(..., starfish=result)` (it runs phase 2 on the kept genes). T570: `StarfishFamiliesResult.loci`, `link_loci_to_models`.
+- *Merge notes:* regenerate `web/src/tests/genePrediction.report.json` (`PYTHONPATH=src:tests python tests/gene_prediction_testkit.py`) after renumbering `defaults.py` `policy_version` (here 1.8.0); `tests/test_gene_prediction_report.py` lists `starfish` last among the complete report's predictors; `defaults.py` comments of T578/T558 touch the same block.
+- *Scratch (kept):* worktree `$SCRATCH/wt-t569`; toolkit with the latest versions `$SCRATCH/T569/env-latest` (osx-64; the user's `funsuite-starfish-toolkit` is untouched and still MetaEuk 6); inputs `$SCRATCH/T569/in/SSB00000{2,4}.1/`; real outputs `$SCRATCH/T569/gp-prom/`, `gp-heph/`, `res/`, `smk/` (Snakemake run), `af-v7/`, `af-fa/`, `af-fam/` (Af293 chain and families); scripts `gp.sh` (Step 0 from the worktree), `fs.sh` (Step 1 starfish), `smk-run.sh`, `mutants.py` (23 mutants; copy of the tree in `mut/`); logs `full-unit-2.log`, `web-test2.log`.
+- *Next command (the user's):*
+
+```bash
+conda activate funsuite-bgc-np
+funsuite setup --tools starfish        # rebuilds funsuite-starfish-toolkit with MetaEuk 7.bba0d80 / HMMER 3.4 / bedtools 2.31.1 and the 12 pinned db/ files
+funsuite gene-prediction data/genomes/SSB000002.1 --strategy geneml --starfish --output-dir results/SSB000002.1/gene_prediction
+funsuite bgc-mining data/genomes/SSB000002.1 --tools antismash,starfish --from-gene-prediction --output-dir results   # starfish skipped: Step 0 ran it
+jq '.starfish.families, .starfish_captains' results/SSB000002.1/gene_prediction/gene_prediction.json
+```
