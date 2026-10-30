@@ -1,32 +1,62 @@
-# Helper environment of the starfish wrapper (T79): the published starfish toolkit that the
-# single-genome chain calls (`starfish annotate/consolidate/sketch` and the family
-# `hmmsearch`). Not a rule environment and, like meme.yaml and maspr.yaml, a spec without the
-# funsuite package: `egluckthaler::starfish` 1.1.0 is built for linux-64 and python 3.8 only,
-# and the package needs python >= 3.10. It pins metaeuk=6.a5d39d9, hmmer=3.3.2 and
-# bedtools=2.30.0 and brings the perl that `bin/starfish` (`#!/usr/bin/env perl`) runs on;
-# none of them is added to the rule env workflow/envs/starfish.yaml, where it could shadow
-# these pins. `funsuite starfish`, `funsuite mine` and the `starfish_mining` rule run in a
-# funsuite environment and put this environment's bin/ first on PATH for every chain
-# command. Create it during installation and point FUNSUITE_STARFISH_ENV at it (its prefix
-# or its bin/):
-#   `funsuite setup` does both: it creates this env and stores FUNSUITE_STARFISH_ENV in the
-#   funsuite environments (conda env config vars); by hand:
+# Helper environment of the starfish wrapper (T79, T569): the toolkit that the single-genome
+# chain calls (`starfish annotate/consolidate/sketch` and the family `hmmsearch`), for Step 0
+# (Gene Prediction, when it runs starfish) and Step 1 (BGC Mining) alike. Not a rule
+# environment and, like meme.yaml and maspr.yaml, a spec without the funsuite package.
+# `funsuite gene-prediction`, `funsuite bgc-mining` and the `starfish_mining` rule run in a
+# funsuite environment and put this environment's bin/ first on PATH for every chain command.
+# Create it during installation and point FUNSUITE_STARFISH_ENV at it (its prefix or its bin/):
+#   `funsuite setup` does both: it creates this env, runs starfish_toolkit.post-deploy.sh in it
+#   and stores FUNSUITE_STARFISH_ENV in the funsuite environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/starfish_toolkit.yaml
+#   conda run -n funsuite-starfish-toolkit bash workflow/envs/starfish_toolkit.post-deploy.sh
 #   export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
-# The image of workflow/containers/starfish.def sets the variable itself. linux-64 only (no
-# macOS or linux-aarch64 build of the package): on macOS `funsuite setup` creates this env from
-# starfish_toolkit_macos.yaml instead, which replays the package's recipe on the same commit.
-# The profile HMMs come from `funsuite setup` /
-# `funsuite bootstrap-starfish` (FUNSUITE_STARFISH_DIR), never from here.
-# Verified on 2026-09-24 in a linux/amd64 container (condaforge/miniforge3, emulated on the
-# macOS/arm64 host): the env solved (starfish 1.1.0, metaeuk 6.a5d39d9, hmmer 3.3.2, bedtools
-# 2.30.0, perl 5.32.1) and the starfish_mining rule ran the chain through it. Not yet on a
-# native Linux host.
+# The profile HMMs come from `funsuite setup` / `funsuite bootstrap-starfish`
+# (FUNSUITE_STARFISH_DIR), never from here.
+#
+# The latest MetaEuk, HMMER and bedtools (T569, board decision 65, U28 and T568 S6: "try to
+# use the latest version always, step 0 and 1. if is not possible, use version 6"): metaeuk
+# 7.bba0d80, hmmer 3.4 and bedtools 2.31.1. The published package `egluckthaler::starfish`
+# 1.1.0 (linux-64, python 3.8) pins metaeuk=6.a5d39d9, hmmer=3.3.2 and bedtools=2.30.0 EXACTLY,
+# so the latest cannot be installed beside it. This spec therefore does on Linux what
+# starfish_toolkit_macos.yaml has always done on macOS: it installs the package's other run
+# requirements (copied from info/recipe/meta.yaml of starfish-1.1.0-py38_0) with the three
+# above, and starfish_toolkit.post-deploy.sh replays the package's build.sh on the commit the
+# package was built from (37a05449a97a1bdf512d4fafe8342df1d5340bbb): it compiles CNEFinder
+# with the env's own g++ (gxx_linux-64, the package's own build compiler) and copies aux/,
+# main/, bin/, db/ and lib/ into the prefix, where bin/starfish finds main/ and lib/. The
+# package's main/, lib/ and bin/starfish are byte-identical to that commit (checked
+# 2026-09-25), so it is the same starfish.
+# Verified on 2026-10-30 on macOS (the same chain on osx-64 under Rosetta 2, where the three
+# latest run the chain of Af293 with and without gene models identically to MetaEuk 6.a5d39d9,
+# HMMER 3.3.2 and bedtools 2.30.0: tests/fixtures/starfish). For linux-64 only the solve was
+# checked (`CONDA_SUBDIR=linux-64 mamba create --dry-run`, 2026-10-30); this spec and its
+# post-deploy script have NOT been run on a Linux host (the older spec, the package itself,
+# ran in a linux/amd64 container on 2026-09-24). Rerun `funsuite setup --tools starfish` to
+# rebuild an older toolkit env (its recorded spec fingerprint no longer matches).
 name: funsuite-starfish-toolkit
 channels:
-  - egluckthaler
   - conda-forge
   - bioconda
 dependencies:
+  # The package's run requirements (bedtools, hmmer and metaeuk at the latest release).
   - python=3.8
-  - starfish=1.1.0
+  - bedtools=2.31.1
+  - blast=2.12.0
+  - circos=0.69.8
+  - eggnog-mapper=2.1.12
+  - hmmer=3.4
+  - mafft
+  - mcl=14.137
+  - metaeuk=7.bba0d80
+  - minimap2=2.24
+  - mmseqs2=14.7e284
+  - mummer4=4.0.0
+  - samtools=1.6
+  - sourmash>=4.6
+  # What the recipe's build.sh needs: Linux's C++ compiler (the package's own build and run
+  # requirement; CNEFinder's Makefile names x86_64-conda-linux-gnu-g++), make and unzip
+  # (CNEFinder/pre-install.sh), git for the commit.
+  - gxx_linux-64
+  - make
+  - unzip
+  - git

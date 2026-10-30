@@ -3,12 +3,28 @@
 Upstream tool: ``starfish`` (Gluck-Thaler & Vogan, *Nucleic Acids Research* 2024,
 52(10):5496–5513, DOI 10.1093/nar/gkae327; https://github.com/egluckthaler/starfish;
 AGPL-3.0). The conda package ``egluckthaler::starfish`` 1.1.0 (linux-64, python 3.8) provides
-``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools``. FunSuite never installs it into
-its own environments: it lives in the helper env ``workflow/envs/starfish_toolkit.yaml`` or in
-the image of ``workflow/containers/starfish.def``. The package has no macOS build, so on macOS
-the helper env comes from ``workflow/envs/starfish_toolkit_macos.yaml`` instead: the package's
-pinned run requirements (osx-64 builds, Rosetta 2 on Apple silicon), and a post-deploy script
-that replays the package recipe's ``build.sh`` on the commit it packages (``37a0544``).
+``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools`` exactly. FunSuite never installs it
+into its own environments: it lives in the helper env ``workflow/envs/starfish_toolkit.yaml`` or
+in the image of ``workflow/containers/starfish.def``.
+
+**The toolkit is the latest MetaEuk, HMMER and bedtools (T569, board decision 65, U28: "try to
+use the latest version always, step 0 and 1"):** MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1,
+for Step 0 (Gene Prediction, which runs the same chain on a Starship, see
+``gene_prediction/starfish_families.py``) and for Step 1. The package pins the older three
+(6.a5d39d9, 3.3.2, 2.30.0) exactly, so on every platform the helper env installs the package's
+other run requirements with the latest three, and a post-deploy script replays the package
+recipe's ``build.sh`` on the commit it packages (``37a0544``): ``starfish_toolkit.yaml`` and
+``starfish_toolkit.post-deploy.sh`` on Linux, ``starfish_toolkit_macos.yaml`` and
+``starfish_toolkit_macos.post-deploy.sh`` on macOS (osx-64 builds, Rosetta 2 on Apple silicon).
+**Measured on 2026-10-30 (macOS, osx-64 under Rosetta 2):** with the latest three the chain ran on
+*A. fumigatus* Af293 with its gene models and from the FASTA alone and gave the 15 candidate
+captains of ``tests/fixtures/starfish`` with the same names, coordinates, origins, families and
+E-values (``annotate``'s ``.filt*`` files and ``sketch``'s BED are identical, up to the line order Perl's hash
+order gives; one family bit score differs by 0.1: HMMER 3.4), and on the Starbase Starship SSB000002.1 (MetaEuk 6 and 7 write
+byte-identical ``.filt.fas`` and ``.filt.gff``). So the fallback to MetaEuk 6.a5d39d9 that U28
+allows is not needed here; if the chain ever fails with the latest, both steps go back to it
+(never mixed). Linux was checked only by the solve of its spec: its post-deploy script has not
+been run there.
 
 Toolkit lookup (T79): ``FUNSUITE_STARFISH_ENV`` names that env's prefix or its ``bin/``. When
 it is set, the four binaries must all be there (``PATH`` is not searched, so no other
@@ -22,8 +38,8 @@ Unset, the binaries are looked up on ``PATH``. The variable is what lets the
 no native Linux host yet). The command lines, file names and failure modes come from the
 upstream source (clone ``37a0544``) and the step-by-step tutorial (wiki commit ``1bc06f1``).
 On 2026-09-24 the chain ran with the 1.1.0 package (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools
-2.30.0) on *A. fumigatus* Af293, once with its gene models and once from the FASTA alone
-(``tests/fixtures/starfish``, T31). Every flag was accepted, ``sketch`` accepted annotate's
+2.30.0, the versions the fixture's manifests record) on *A. fumigatus* Af293, once with its gene
+models and once from the FASTA alone (``tests/fixtures/starfish``, T31). Every flag was accepted, ``sketch`` accepted annotate's
 ``.filt.gff`` and every version probe answered. The same day the ``starfish_mining`` rule ran
 the chain through ``FUNSUITE_STARFISH_ENV`` in the same kind of container (T79; 15 candidate
 captains, as before). The unit tests mock ``run_process``.
@@ -123,8 +139,9 @@ STARFISH_CITATION = (
 
 STARFISH_YR_HMM = "YRsuperfams.p1-512.hmm"
 STARFISH_YR_REFS = "YRsuperfamRefs.faa"
-#: Assets the chain reads (``annotate -p/-P`` and the family ``hmmsearch``). The other files of
-#: the upstream ``db/`` (the duf3723, fre, nlr, plp and myb profiles) are copied but never read.
+#: Assets Step 1's chain reads (``annotate -p/-P`` and the family ``hmmsearch``): the YR profiles and references. The
+#: other files of the upstream ``db/`` (the duf3723, fre, myb, nlr and plp profiles and references) are Step 0's
+#: (:data:`STARFISH_FAMILY_ASSETS`, T569): ``funsuite setup`` copies them all and pins them all.
 REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
 #: Upstream commit whose ``db/`` files the pins below were taken from (release 1.1.0; also the
 #: commit the ``egluckthaler::starfish`` 1.1.0 package builds, and upstream HEAD on 2026-09-29).
@@ -135,6 +152,27 @@ STARFISH_ASSET_SHA256: dict[str, str] = {
     STARFISH_YR_HMM: "f8758619946a4e61ff3582cc0de85dc7d651021a21450e2a452950a48574e991",
     STARFISH_YR_REFS: "6f9c334f9c327cc7da7344e7ef2d1df02802015a50f2b69c195b5bcd3bbff7c6",
 }
+#: The profile HMM and reference proteins of each of starfish's five other gene families (``db/`` of clone ``37a0544``; the
+#: user's decision of 2026-10-29 that all six families are well predicted in Step 0, T568 S5, T569): DUF3723, the ferric
+#: reductase (FRE), the Myb DNA-binding domain (the MYB reference set is the SRG file), the NACHT/HET NLRs and the patatin-like
+#: phospholipases. ``annotate -p`` takes the HMM and ``-P`` the proteins. sha256 taken from the clone on 2026-10-30 (the two
+#: YR files above are the ones pinned since T65).
+STARFISH_FAMILY_ASSET_SHA256: dict[str, str] = {
+    "duf3723.hmm": "54fae6b742a2daec7bd84c02e09a515457be1569bcf7e14f9bc1cff94b3d8059",
+    "duf3723.mycoDB.faa": "850411ade54957c77e03c2683f28c61b8485b8be92b5706e804505ceb5bc6bbe",
+    "fre.hmm": "3ace936ef05d838a84e4d4641dc94d37cc35d65838b6b12b865888df307acf0f",
+    "fre.mycoDB.faa": "3d249a394a8c15ccf9a1485b646d82aa058c12e003abd0538cbdffad08a4501c",
+    "myb.hmm": "6f13f3ea2db4117cdeb8416a93fde3e9e93e14a20ea84a6636601c50afb7f777",
+    "myb.SRG.fa": "aea2496acf0329685fe66dc8c58a6128de02fc3c382c6f297d103cc4fa7b8f85",
+    "nlr.hmm": "a192b1558ead98d587767120b3ae22d31d5d50c6cf2d9cf471e72c819d05539b",
+    "nlr.mycoDB.faa": "b45cef08ba06f37c6d8ba605e7e21c115f96a1ef3e670163ae65f8d5ec401eb8",
+    "plp.hmm": "e6c31da82267365a13fb81a2bc060fb24ddf7996312267391e9a53dd056af411",
+    "plp.mycoDB.faa": "2feb0ae68b2b8b5a5a9c5b0f49df46ddee573e539107648e4e57adeeaaace9e3",
+}
+#: The five families' files, and every file ``funsuite setup`` pins (the YR pair and these).
+STARFISH_FAMILY_ASSETS: tuple[str, ...] = tuple(STARFISH_FAMILY_ASSET_SHA256)
+STARFISH_ALL_ASSET_SHA256: dict[str, str] = {**STARFISH_ASSET_SHA256, **STARFISH_FAMILY_ASSET_SHA256}
+STARFISH_ALL_ASSETS: tuple[str, ...] = tuple(STARFISH_ALL_ASSET_SHA256)
 #: The dispatcher plus the binaries ``annotate`` checks for (``main/annotate:85``).
 REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
 #: Helper env holding the published package (T79), and the variable naming its prefix or ``bin/``.
@@ -203,12 +241,17 @@ _ANNOTATE_HMMSEARCH_DIED = "could not execute hmmsearch on commandline"
 __all__ = [
     "REQUIRED_STARFISH_ASSETS",
     "REQUIRED_STARFISH_BINARIES",
+    "STARFISH_ALL_ASSETS",
+    "STARFISH_ALL_ASSET_SHA256",
     "STARFISH_ASSET_COMMIT",
     "STARFISH_ASSET_SHA256",
     "STARFISH_CHAIN_COMMANDS",
     "STARFISH_DEFAULT_SKETCH_MERGE_BP",
     "STARFISH_ELEMENT_FINDER_NOTE",
     "STARFISH_ENV_VAR",
+    "STARFISH_FAMILY_ASSETS",
+    "STARFISH_FAMILY_ASSET_SHA256",
+    "STARFISH_FAMILY_HMMSEARCH_OPTIONS",
     "STARFISH_MANIFEST",
     "STARFISH_NEVER_RUN",
     "STARFISH_SCOPE",
@@ -223,12 +266,14 @@ __all__ = [
     "StarfishTool",
     "bootstrap_starfish",
     "build_starfish_inputs",
+    "chain_environment",
     "check_starfish_assets",
     "find_starfish_binaries",
     "get_starfish_db_dir",
     "is_starfish_run_complete",
     "load_starfish_manifest",
     "prepare_starfish",
+    "run_chain_step",
     "run_starfish",
     "select_starfish_genome",
     "starfish_asset_checksum_problems",
@@ -315,31 +360,36 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def starfish_asset_checksum_problems(db_dir: Path) -> list[str]:
-    """Required assets in ``db_dir`` that are missing or differ from :data:`STARFISH_ASSET_SHA256`."""
+def starfish_asset_checksum_problems(db_dir: Path, names: Iterable[str] | None = None) -> list[str]:
+    """Assets of ``db_dir`` that are missing or differ from their pins (:data:`STARFISH_ALL_ASSET_SHA256`).
+
+    ``names`` are the files to check; ``None`` checks the two YR files Step 1 reads (:data:`REQUIRED_STARFISH_ASSETS`),
+    :data:`STARFISH_ALL_ASSETS` every pinned file (what ``funsuite setup`` installs and Step 0's gene families read).
+    """
     problems = []
-    for name in REQUIRED_STARFISH_ASSETS:
+    for name in REQUIRED_STARFISH_ASSETS if names is None else names:
         path = db_dir / name
         if not path.is_file():
             problems.append(f"{path} is missing")
             continue
         actual = _sha256(path)
-        if actual != STARFISH_ASSET_SHA256[name]:
+        if actual != STARFISH_ALL_ASSET_SHA256[name]:
             problems.append(
-                f"{path} has sha256 {actual}, not the {STARFISH_ASSET_SHA256[name]} of clone "
+                f"{path} has sha256 {actual}, not the {STARFISH_ALL_ASSET_SHA256[name]} of clone "
                 f"{STARFISH_ASSET_COMMIT[:7]}"
             )
     return problems
 
 
-def check_starfish_assets() -> bool:
-    """Whether ``YRsuperfams.p1-512.hmm`` and ``YRsuperfamRefs.faa`` are present and non-empty."""
+def check_starfish_assets(families: bool = False) -> bool:
+    """Whether the YR profiles and references (``families=False``, Step 1) or every pinned file of ``db/`` (``families=True``, Step 0's
+    six gene families) are present and non-empty."""
     db_dir = get_starfish_db_dir()
     if not db_dir.is_dir():
         return False
     return all(
         (db_dir / name).is_file() and (db_dir / name).stat().st_size > 0
-        for name in REQUIRED_STARFISH_ASSETS
+        for name in (STARFISH_ALL_ASSETS if families else REQUIRED_STARFISH_ASSETS)
     )
 
 
@@ -371,15 +421,15 @@ def starfish_binaries_problem(found: dict[str, str | None] | None = None) -> str
         return (
             f"{STARFISH_ENV_VAR} names {toolkit}, which lacks {', '.join(missing)}. Point it at "
             f"the prefix (or bin/) of the conda env '{STARFISH_TOOLKIT_ENV_NAME}' created from "
-            f"{STARFISH_TOOLKIT_ENV_FILE} (egluckthaler::starfish 1.1.0; "
-            f"{STARFISH_TOOLKIT_MACOS_ENV_FILE} on macOS), which holds all four, or unset it to "
+            f"{STARFISH_TOOLKIT_ENV_FILE} ({STARFISH_TOOLKIT_MACOS_ENV_FILE} on macOS: starfish 1.1.0 "
+            "with the latest MetaEuk, HMMER and bedtools), which holds all four, or unset it to "
             "look them up on PATH. Nothing is installed at run time."
         )
     return (
         f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
-        f"package egluckthaler::starfish 1.1.0: 'funsuite setup' creates "
-        f"{STARFISH_TOOLKIT_ENV_FILE} ({STARFISH_TOOLKIT_MACOS_ENV_FILE} on macOS, where the "
-        f"package has no build; conda env '{STARFISH_TOOLKIT_ENV_NAME}') and stores "
+        f"package egluckthaler::starfish 1.1.0, its recipe replayed with the latest MetaEuk, HMMER and "
+        f"bedtools: 'funsuite setup' creates {STARFISH_TOOLKIT_ENV_FILE} ({STARFISH_TOOLKIT_MACOS_ENV_FILE} "
+        f"on macOS; conda env '{STARFISH_TOOLKIT_ENV_NAME}') and stores "
         f"{STARFISH_ENV_VAR}; otherwise point {STARFISH_ENV_VAR} at that env, put its bin/ on "
         "PATH, or run the image built from workflow/containers/starfish.def. Nothing is "
         "installed at run time."
@@ -395,16 +445,18 @@ def _chain_env(toolkit: Path | None) -> dict[str, str] | None:
     return env
 
 
-def verify_starfish_dependencies() -> None:
-    """Pre-flight: the two YR assets and the four binaries of the chain, nothing downloaded.
+def verify_starfish_dependencies(families: bool = False) -> None:
+    """Pre-flight: the two YR assets (``families=True``: every pinned file of ``db/``, what Step 0's gene families read, T569) and the
+    four binaries of the chain, nothing downloaded.
 
     Mandatory Rule: all downloads and configurations must occur during installation and
     NOT during initialization. A missing asset or binary halts immediately.
     """
-    if not check_starfish_assets():
+    if not check_starfish_assets(families):
         db_dir = get_starfish_db_dir()
+        names = STARFISH_ALL_ASSETS if families else REQUIRED_STARFISH_ASSETS
         raise RuntimeError(
-            f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) were not found in {db_dir}."
+            f"starfish assets ({', '.join(names)}) were not found in {db_dir}."
             f"{asset_root_hint('starfish')}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup' or 'funsuite bootstrap-starfish' during installation."
@@ -423,8 +475,9 @@ def bootstrap_starfish(
     Clones the upstream repository into :func:`starfish_clone_dir` (``third_party/starfish``
     unless ``FUNSUITE_STARFISH_CLONE_DIR`` names another) when it is missing and copies
     its ``db/`` files into ``<assets>/db`` (:func:`starfish_assets_dir` unless ``assets_dir`` is
-    given). The two assets the chain reads must have the sha256 of clone ``37a0544``
-    (:data:`STARFISH_ASSET_SHA256`), in the clone and in ``<assets>/db``: a copy there with
+    given). Every asset pinned in :data:`STARFISH_ALL_ASSET_SHA256` (the two YR files Step 1 reads
+    and, since T569, the ten files of the five other gene families Step 0 reads) must have the
+    sha256 of clone ``37a0544``, in the clone and in ``<assets>/db``: a copy there with
     another checksum is replaced from the clone, and a clone that fails or holds other files
     fails the installation. FunSuite ships no copy of them (AGPL-3.0; T65). The ``starfish``
     binaries come from the conda package or the container, never from here.
@@ -464,7 +517,7 @@ def bootstrap_starfish(
             reporter.initialization(f"Cloned starfish into {starfish_tp}")
 
     source_db = starfish_tp / "db"
-    clone_problems = starfish_asset_checksum_problems(source_db)
+    clone_problems = starfish_asset_checksum_problems(source_db, STARFISH_ALL_ASSETS)
     if clone_problems:
         raise RuntimeError(
             f"The starfish clone {starfish_tp} does not hold the pinned db/ assets: "
@@ -476,16 +529,16 @@ def bootstrap_starfish(
         if not item.is_file():
             continue
         dst = db_target / item.name
-        pinned = STARFISH_ASSET_SHA256.get(item.name)
+        pinned = STARFISH_ALL_ASSET_SHA256.get(item.name)
         if not dst.is_file() or (pinned is not None and _sha256(dst) != pinned):
             shutil.copy2(item, dst)
-    problems = starfish_asset_checksum_problems(db_target)
+    problems = starfish_asset_checksum_problems(db_target, STARFISH_ALL_ASSETS)
     if problems:
         raise RuntimeError(f"starfish assets not installed: {'; '.join(problems)}.")
     if reporter:
         reporter.initialization(
             f"starfish db/ assets installed from {source_db} into {db_target} "
-            f"(sha256 of clone {STARFISH_ASSET_COMMIT[:7]} verified)"
+            f"({len(STARFISH_ALL_ASSETS)} pinned files, sha256 of clone {STARFISH_ASSET_COMMIT[:7]} verified)"
         )
     return target_dir
 
@@ -939,6 +992,12 @@ def _run_step(
             f"status of its subcommands): {'; '.join(problems)}.\n"
             f"Command: {' '.join(cmd)}\nLog: {log}\n{_log_tail(log)}"
         )
+
+
+#: Public names for the pieces Step 0's gene-family finder reuses (T569): the chain environment (the toolkit's ``bin/`` first on
+#: ``PATH``) and the step runner with its closing-"done"-line, expected-output and no-YR-gene checks, so Step 0 repeats none of them.
+chain_environment = _chain_env
+run_chain_step = _run_step
 
 
 def _annotate_output_set(gene_finder: Path, prefix: str) -> str:
