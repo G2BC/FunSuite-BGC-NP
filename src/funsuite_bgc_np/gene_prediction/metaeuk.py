@@ -38,9 +38,10 @@ installed at run time.
 2. ``metaeuk predictexons contigsDB <targetDB> calls tmp --threads N --split-memory-limit L`` at MetaEuk's own defaults (the script of ``easy-predict``
    sets the same values: ``--min-length 15``, ``-e 100``, ``--alignment-mode 2``, ``--orf-start-mode 1``; ``--min-intron 15``, ``--max-intron 10000``,
    ``--metaeuk-eval 0.001``, ``--metaeuk-tcov 0.5``, read from the options table MetaEuk prints and recorded with the run);
-3. ``metaeuk reduceredundancy calls preds groups`` (the predictions: one representative per group of calls that share an exon, except that without ``--overlap 1`` a representative
-   that overlaps a better-E-value one on the same strand is left out of the predictions and stays in the groups: a *suppressed representative*, recorded with the run;
-   ``metaeuk_allow_same_strand_overlaps`` is off, MetaEuk's default);
+3. ``metaeuk reduceredundancy calls preds groups --overlap 1`` (the predictions: one representative per group of calls that share an exon; ``--overlap 1`` keeps every
+   representative, T578, board decision of 2026-10-30. Without it a representative that overlaps a better-E-value one on the same strand is left out of the predictions
+   and stays in the groups: a *suppressed representative*, which a run with ``metaeuk_allow_same_strand_overlaps`` off accepts and records, and a run with it on refuses,
+   since ``--overlap 1`` writes every representative);
 4. ``metaeuk unitesetstofasta contigsDB targetDB preds predictions`` (the FASTA, codon FASTA, ``headersMap.tsv`` and GFF of the predictions) and the same
    for ``calls`` (only its ``headersMap.tsv`` is kept: the headers of every call, with their bit scores);
 5. ``metaeuk groupstoacc contigsDB targetDB groups groups.tsv`` (each prediction and the calls it represents).
@@ -549,7 +550,7 @@ def run_metaeuk_search(
 
     ``cpus`` is MetaEuk's ``--threads``; ``limit`` bounds all six modules together; ``required`` marks the run as one the strategy cannot do
     without. ``min_intron`` (``None``: MetaEuk's default) is refused below the floor; ``split_memory_limit`` defaults to the policy's;
-    ``allow_overlaps`` (``None``: the policy's, off) is ``reduceredundancy --overlap 1``.
+    ``allow_overlaps`` (``None``: the policy's, on since T578) is ``reduceredundancy --overlap 1``.
     A failure the tool or its output explains is a ``failed`` run record, never an exception (a programming error still propagates); an
     option below the floor is raised, since no caller may ask for it.
     """
@@ -702,6 +703,7 @@ def run_metaeuk_search(
                 f"{len(hits.calls)} call(s) in {len(hits.predictions)} prediction(s) from {targets[ev.SOURCE_LIGHT_SET]} light-set and "
                 f"{targets[ev.SOURCE_ORTHODB]} OrthoDB protein(s); {len(preselected)} OrthoDB protein(s) pre-selected for miniprot; "
                 + (f"{len(hits.suppressed)} representative(s) left out of the predictions by MetaEuk's same-strand overlap rule; " if hits.suppressed else "")
+                + ("--overlap 1: every representative is in the predictions, overlapping ones included; " if overlaps else "")
                 + "evidence only: no MetaEuk model is a gene"
             ),
         )

@@ -1,0 +1,6 @@
+[M::mp_idx_restore@0.006*1.29] loaded the index
+[M::mp_idx_print_stat] 1832 distinct k-mers; mean occ of infrequent k-mers: 1.00; 0 frequent k-mers accounting for 0 occurrences
+[M::worker_pipeline::0.065*0.94] mapped 16 sequences
+[M::main] Version: 0.18-r281
+[M::main] CMD: miniprot -t1 --gff --outs 0.3 -p 0.3 -N 100 --outn 100 -G 10000 lesion_intact.mpi targets.faa
+[M::main] Real time: 0.066 sec; CPU: 0.062 sec; Peak RSS: 0.067 GB

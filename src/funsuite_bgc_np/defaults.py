@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -539,10 +539,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # 14 nt in 90% of the RIP-type stops and 16-36% of the frameshifts, and a MetaEuk model is evidence, never a lesion caller). The intact-model gate's
     # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Step 0 keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
     # memory the step may use (spec section 4: 16 GB or more): a run whose peak resident size, as the operating system reports it for MetaEuk's
-    # processes, is above it fails and says so, and never lowers the evidence to fit. `metaeuk_allow_same_strand_overlaps` is `reduceredundancy
-    # --overlap 1` (off: MetaEuk's default). By default MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the
-    # same strand, and an E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
-    # prediction of bit score 2580 was dropped for a 4-exon one of 1890; the track then lacks it (decision card T578).
+    # processes, is above it fails and says so, and never lowers the evidence to fit.
+    #
+    # T578 (policy 1.6.0, the user's decision of 2026-10-30, option B): `metaeuk_allow_same_strand_overlaps` is `reduceredundancy --overlap 1` and
+    # is ON. Without it MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the same strand, and an
+    # E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
+    # prediction of bit score 2580 was dropped for a 4-exon one of 1890 and the EVM track lacked the best-supported locus. It is one reporting option of
+    # `reduceredundancy`, not a search parameter: the calls and the groups are identical with and without it. EVM weighs overlapping chains of one
+    # locus; MetaEuk's models are evidence, never genes. `False` is MetaEuk's default settings (T561 N5 A), as T563 built it: the runner then
+    # accepts and records each suppressed representative.
+    #
     # T564 (policy 1.4.0): `host_models` is the retrieval, placement, lift and gate of the host-genome models (`gene_prediction/host_step.py`,
     # `docs/gene_prediction.md` §5a; T561 N1, N2, the user's decisions of 2026-10-29). `min_identity` is the full-length identity at which the
     # input sequence is accepted on the host (truth set v3: 0.99; identical bases divided by the input's length, `gene_prediction/lift.py`).
@@ -562,9 +568,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `annevo` (T557) holds the numbers an ANNEVO run passes (`gene_prediction/annevo.py`): the `lineage` whose model is installed (`-l Fungi`), ANNEVO's own `batch_size`,
     # `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`-s`) defaults, stated, and `max_workers`, the most data-loading workers a run starts
     # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
-    # The policy version is 1.5.0 (T557 on top of T564's 1.4.0; T578 also heads for 1.5.0 and the orchestrator renumbers whichever merges second).
+    # The policy version was 1.5.0 with T557 on top of T564's 1.4.0; T578 follows it as 1.6.0.
+    #
+    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.9). `outs`, `secondary_ratio`,
+    # `max_secondary` and `outn` are `--outs`, `-p`, `-N` and `--outn` (the homology pilot of 2026-10-26: 80 of 80 mutated copies kept at 0.3 / 0.3 / 100 / 100, 25 to 36 of 80
+    # at miniprot's defaults 0.99 / 0.7 / 30 / 1000); `max_intron_nt` is `-G` (MetaEuk's own `--max-intron`, 2.9 times the longest intron of truth set v3, 3,478 nt, and what `-I`
+    # gives for every sequence Step 0 accepts). `intact_min_query_coverage` is the share of the reference protein an alignment without a frameshift or an in-frame stop must cover to
+    # be an intact alignment (0.8, T561 N3). `lesion_min_organisms` and `lesion_window_nt` are the lesion call: flagged sites of at least 2 different organisms (NCBI taxon ids) within
+    # 10 nt of one another on one strand (the card T558: 8.7% to 25.3% of single alignments of intact RefSeq genes carry a false frameshift or stop). The genetic code is the gate's.
     "gene_prediction": {
-        "policy_version": "1.5.0",
+        "policy_version": "1.7.0",
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
@@ -600,7 +613,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "metaeuk_split_memory_limit": "5G",
         "metaeuk_min_intron_floor": 15,
         "metaeuk_peak_rss_limit_bytes": 16 * 1024**3,
-        "metaeuk_allow_same_strand_overlaps": False,
+        "metaeuk_allow_same_strand_overlaps": True,
+        "miniprot": {
+            "outs": 0.3,
+            "secondary_ratio": 0.3,
+            "max_secondary": 100,
+            "outn": 100,
+            "max_intron_nt": 10_000,
+            "intact_min_query_coverage": 0.8,
+            "lesion_min_organisms": 2,
+            "lesion_window_nt": 10,
+        },
         "host_models": {
             "min_identity": 0.99,
             "region_margin_bp": 10_000,
@@ -731,6 +754,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite metaeuk` (T563): MetaEuk 7.bba0d80 on one sequence against the full evidence database (about 14 minutes for 100 kb at 4 threads, 5G
     # split memory, T562); the limit is a hang guard.
     "metaeuk": 1440,
+    # `funsuite miniprot` (T558): miniprot 0.18 on one sequence against the light set and the OrthoDB proteins MetaEuk selected (seconds to minutes; 3 s for a 20 kb
+    # Starship with 43,351 proteins); the limit is a hang guard.
+    "miniprot": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

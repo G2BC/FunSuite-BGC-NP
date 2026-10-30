@@ -30,6 +30,7 @@ from .maspr import MasprAdapter
 from .merops import MeropsAdapter
 from .metaeuk import MetaeukAdapter
 from .mibig_blast import MibigBlastAdapter
+from .miniprot import MiniprotAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
 from .refhits import RefHitsAdapter
@@ -76,5 +77,6 @@ __all__ = [
     "HelixerAdapter",
     "AnnevoAdapter",
     "MetaeukAdapter",
+    "MiniprotAdapter",
 ]
 

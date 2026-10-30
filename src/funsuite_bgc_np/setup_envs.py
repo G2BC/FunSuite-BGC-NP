@@ -76,6 +76,7 @@ from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV
 from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
 from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
 from .gene_prediction.minimap2 import MINIMAP2_ENV_FILE, MINIMAP2_ENV_NAME, MINIMAP2_ENV_VAR
+from .gene_prediction.miniprot import MINIPROT_ENV_FILE, MINIPROT_ENV_NAME, MINIPROT_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .gene_prediction.vipsania import VIPSANIA_ENV_FILE, VIPSANIA_ENV_NAME, VIPSANIA_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
@@ -347,6 +348,15 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         MINIMAP2_ENV_NAME,
         carries_funsuite=False,
         variable=MINIMAP2_ENV_VAR,
+    ),
+    # The runtime of Step 0's protein-to-genome alignment (T558): miniprot 0.18 (r281; MIT) from bioconda and nothing else, run only as its own process by `funsuite miniprot`
+    # (and the strategy `combined` once T559 exists). No funsuite package and no database. Every platform has a bioconda build (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "miniprot",
+        MINIPROT_ENV_FILE,
+        MINIPROT_ENV_NAME,
+        carries_funsuite=False,
+        variable=MINIPROT_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

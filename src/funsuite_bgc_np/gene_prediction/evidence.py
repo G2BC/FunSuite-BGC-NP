@@ -27,7 +27,8 @@ exactly (:func:`attach_cds_scores`), so a coordinate is never converted on trust
 overlaps a representative with a better combined E-value on the same strand (``excludeSameStrandOverlaps``; an E-value tie, such as two E-values that underflow to 0, is
 broken by the lower start coordinate, so the better *bit score* can lose). The calls of such a group are still calls, so the pre-selection keeps them; the representative is
 a **suppressed representative**, reported with the prediction that suppressed it and never written to the track. ``--overlap 1`` keeps them all
-(``TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]``, off: MetaEuk's default settings, T561 N5).
+(``TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]``, **on** since T578, the user's decision of 2026-10-30: the best-scoring model of the first
+Starship searched was a suppressed representative; off is MetaEuk's default settings, T561 N5, and then a suppressed representative is accepted and recorded).
 
 **The EVM track** is EVM's spliced-alignment GFF3 for the evidence class ``PROTEIN`` (the wiki of EVidenceModeler 2.1.0, "example of spliced
 alignment gff3 formatting", and ``EvmUtils/misc/miniprot_GFF_2_EVM_alignment_GFF3.py``): one row per aligned segment, ``nucleotide_to_protein_match``

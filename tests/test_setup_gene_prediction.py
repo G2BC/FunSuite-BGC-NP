@@ -164,8 +164,9 @@ class TestTheRegistries:
         assert required_tools_for_step("gene_prediction", strategy="tiberius") == ["tiberius"]
         assert required_tools_for_step("gene_prediction", strategy="vipsania") == ["vipsania"]
         assert required_tools_for_step("gene_prediction", strategy="helixer") == ["helixer"]
-        # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database)
-        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence"]
+        # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database);
+        # T558: and aligns it with miniprot, which also reads the OrthoDB partition (each tool once)
+        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina"]
         assert required_tools_for_step("gene_prediction", strategy="combined") == combined
         assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == combined
         # a guard-only run names no strategy: nothing to verify (T546's behaviour is unchanged)
