@@ -11,6 +11,9 @@
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
 > - **§4.6, §4.7 and §4.8 describe what exists** (T555, T556, T557): the runners of Vipsania, Helixer + HelixerPost and ANNEVO, `funsuite vipsania`, `funsuite helixer` and
 >   `funsuite annevo`, and their single-predictor strategies; ANNEVO's licence notice and `funsuite setup --skip annevo` (§4.8).
+> - **§4.9 describes what exists** (T569): starfish's six gene families in Step 0 (`funsuite gene-prediction --starfish`), the captain calls on Step 0's own genes with
+>   Step 1's search and parser, the toolkit of both steps at the latest MetaEuk, HMMER and bedtools, and BGC Mining's skip of starfish after Step 0. **Not built (T559, T570):** the
+>   combination that calls the family finder by default, and the family-domain choice and the uncurated family domains.
 > - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
 >   `funsuite setup` and only read by a run.
 > - **§4.5 describes what exists** (T563): MetaEuk's search of that evidence, the OrthoDB proteins miniprot aligns, every hit and the EVM protein-alignment track.
@@ -126,7 +129,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - The web job has no Step 0 stage until its launcher box exists (T553, which then iterates `STEPS`); the web's own catalogue
     `web/src/utils/steps.ts` therefore still lists the five, and `steps.test.mjs` compares it to `ANALYSIS_STEPS`.
 - Command, as built (T546): `funsuite gene-prediction (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N]
-  [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--check-input]`.
+  [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--starfish] [--check-input]`. `--starfish` (T569, §4.9) also runs starfish's six gene families and names the candidate captains on Step 0's genes.
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
@@ -181,12 +184,15 @@ directory; neither can stand in for Step 0's output. With the request, BGC Minin
 | `input_refused` | the sample's input (`--from-gene-prediction` on `bgc-mining`, `--sample-input` on `consolidate`) is not an input Step 0's guard accepts now (for example a second sequence file in its folder) |
 | `input_changed` | the sample's input has another sha256 than the report's `input.file_sha256`: Step 0 read another file than the one BGC Mining is told it came from |
 
+**starfish (T569).** When Step 0 ran starfish (`--starfish`), `HandOff.starfish` names its run directory and BGC Mining skips starfish and reads that run (§4.9); a record that does not match is not an error and starfish runs as before.
+
 A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, §7): BGC Mining warns that the mining tools have no gene to read, and the tools say the rest
 (antiSMASH, for one, has no CDS to work on).
 
 **What BGC Mining records.** `metadata` of the consolidated report (data dictionary §1) gets `input_from_step` (`"gene_prediction"`), `gene_prediction_report_sha256`
 (the report as read), `original_input_sha256` (the report's `input.file_sha256`) and `original_input_checked` (whether this run compared that hash with the sample's own file:
-`false` for `funsuite consolidate --from-gene-prediction` without `--sample-input`). A run without the request records none of them, and every older report loads unchanged.
+`false` for `funsuite consolidate --from-gene-prediction` without `--sample-input`). A run without the request records none of them, and every older report loads unchanged. With Step 0's starfish run (T569, §4.9) it also records `starfish_from_step` (`"gene_prediction"`) and
+`starfish_run_sha256` (the sha256 of the run's manifest), and `tool_runs.starfish` says `ran_in_step`.
 
 **The sample's name.** `base.extract_sample_name` reads the folder `gene_prediction/` like a mining tool's directory: its sample is the directory above it
 (`results/SSB000004.1/gene_prediction` is `SSB000004.1`), so the tools write `results/<sample>/<tool>/` and not `results/<sample>/gene_prediction/<tool>/`.
@@ -198,6 +204,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | `enabled` | `false` | Step 0 runs on every sample before BGC Mining. Off: no job, input or target changes; the dry run plans exactly the jobs it planned before |
 | `strategy` | `combined` | The Step 0 strategy. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` can run now (one predictor each); **`combined` is not built (T559): with Step 0 enabled the workflow stops when it is parsed, naming the card, and never runs one predictor in its place** |
 | `max_sequence_bp` | 1192580 | The guard's limit (`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`); unset it is not forwarded, so the command applies the table's |
+| `starfish` | `false` | `true` (needs `enabled: true`) passes `--starfish` (T569, §4.9): starfish's six gene families and the captain calls on Step 0's genes; BGC Mining then skips starfish (`starfish_mining` is not planned) and the consolidation reads Step 0's run. The rule script stops the sample if the report holds no starfish record |
 | `threads`, `mem_mb`, `time_min` | every core, 16000, 1440 | the rule's resources; `mem_mb` below 16000 stops the parse (T543: the predictors run one after the other and Vipsania peaked at 13.9 GB). `timeouts.gene_prediction` (1440) bounds each predictor run |
 
 `offline`, `host_assembly_column` and `host_models_column` (host models from NCBI) come with T564, which reads them.
@@ -220,7 +227,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
 > geneML's runner, §4.2), T550 (Tiberius' runner, §4.3), T562 (the protein evidence sets and the MetaEuk environment, §4.4), T563 (MetaEuk's search,
 > the pre-selection for miniprot and the EVM track, §4.5), T555 (Vipsania: environment, model, pre-flight and runner, §4.6), T556 (Helixer + HelixerPost, §4.7) and T557
-> (ANNEVO: licence notice, opt-out, environment, pinned files, pre-flight and runner, §4.8). **Not built yet:** T558 (miniprot) and T559
+> (ANNEVO: licence notice, opt-out, environment, pinned files, pre-flight and runner, §4.8) and T569 (starfish's gene families, §4.9). **Not built yet:** T558 (miniprot) and T559
 > (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
@@ -238,7 +245,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | EVidenceModeler | 2.1.0 | consensus (the strategy `combined_evm`, or the default if N7 = B); weights T561 N6 | BSD-3-Clause |
 | Pfam-A | 38.2 | six-frame domain scan: support and domain-only loci (T561 N10) | CC0 |
 | minimap2 | latest (2.31 on 2026-10-26) | placement on the host assembly (T564) | MIT |
-| starfish | 1.1.0 (toolkit: the latest MetaEuk, HMMER and bedtools in Step 0 and Step 1; MetaEuk 6.a5d39d9 only if the chain fails with them, T568 S6) | family loci for six families; captain calls and YR family labels on Step 0's models with Step 1's own search and parser; Step 1 skips it after Step 0 (T568, T569) | AGPL-3.0 |
+| starfish | 1.1.0 (toolkit: MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1, the latest in Step 0 and in Step 1; the chain runs with them, §4.9) | opt-in member (`--starfish`): family loci for six families; captain calls and YR family labels on Step 0's genes with Step 1's own search and parser; BGC Mining skips starfish after Step 0 (T568, T569) | AGPL-3.0 |
 
 - **One sequence per process.** Every predictor runs on the single guarded sequence. geneML's data-dependent score threshold
   therefore never couples samples:
@@ -691,6 +698,81 @@ probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them
   genes in 16 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/annevo_af293_chr1_frag60k.cds_structures.txt`) and the header the real tool wrote
   (`annevo_real_60kb_head.txt`).
 
+### 4.9 starfish's gene families, and BGC Mining's skip (T569)
+
+`gene_prediction/starfish_families.py`; the toolkit `workflow/envs/starfish_toolkit.yaml` (`starfish_toolkit_macos.yaml` on macOS) and `starfish.py`; the skip in `gene_prediction/hand_off.py`, `mining.py`, `consolidation/etl.py`, the
+Snakemake rules and the web job's runner. The user's decisions of 2026-10-29 (T568 S1-S7, U23-U31): starfish stays in Step 1; Step 0 also runs it **when asked**; BGC Mining then **skips** it and reads Step 0's result.
+All six families are searched, no starfish model is ever written as a gene, `starfish consolidate` is never run, and no gene is made from a domain hit.
+
+**Opt-in on every path.** `funsuite gene-prediction --starfish`, the Snakemake key `gene_prediction.starfish: true` (needs `gene_prediction.enabled: true`, else the parse stops naming it) and, with the web launcher (T553), a box. It is
+a member of the strategy (`strategy_members` `starfish`, role `family_finder`: a supporting tool, so the step has not "made" anything with it). A run that does not ask is unchanged, and the files of an earlier run that did are removed.
+`required_tools_for_step("gene_prediction", starfish=True)` adds the `starfish` tool; the command also checks every pinned file of starfish's `db/`, not only Step 1's YR pair.
+
+**Phase 1, the family loci** (`run_starfish_families(guard, output_dir, *, cpus, limit, required)`, before the genes exist). One upstream `starfish annotate` per family on the guarded sequence, **without `-g`**
+(there are no gene models yet), with `-i <family>`: MetaEuk against the family's reference proteins, then the family's profile HMM confirms each model (`hmmsearch --max -E 0.001`). A confirmed model is a family locus
+(coordinates, strand, the profile with the lowest full-sequence E-value in `annotate`'s own table, chosen by Step 1's `select_family_hits`, its E-value and score, MetaEuk's score, its protein).
+
+| Family (`-i`) | Profile HMM (`-p`) | Reference proteins (`-P`) |
+| --- | --- | --- |
+| `tyr` (YR, the Starship captains) | `YRsuperfams.p1-512.hmm` (14 profiles) | `YRsuperfamRefs.faa` |
+| `duf3723` | `duf3723.hmm` | `duf3723.mycoDB.faa` |
+| `fre` (ferric reductase) | `fre.hmm` | `fre.mycoDB.faa` |
+| `myb` (Myb DNA-binding) | `myb.hmm` | `myb.SRG.fa` |
+| `nlr` (NACHT, HET) | `nlr.hmm` (two profiles) | `nlr.mycoDB.faa` |
+| `plp` (patatin-like phospholipase) | `plp.hmm` | `plp.mycoDB.faa` |
+
+The ten files of the five families join the two YR files in `starfish.STARFISH_ALL_ASSET_SHA256` (sha256 of clone `37a0544`); `funsuite setup --tools starfish` (`bootstrap_starfish`) copies and checks all twelve.
+
+**Each family has its own `-o` directory** (`geneFinder/` for `tyr`, so the layout is a Step 1 run's, and `families/<family>/` for the others). `annotate` treats `<outdir>/metaeukData/<genome id>.fas` as "MetaEuk already
+ran" (`main/annotate:101`), so a second family run into the same directory silently re-uses the first family's MetaEuk output and then finds nothing: **measured 2026-10-30 on *A. fumigatus* Af293, where the other four families
+found 0 genes in a shared directory and 17 FRE, 12 MYB, 28 NLR and 6 PLP in their own** (DUF3723, run first, found 8 either way). A family in which MetaEuk or the profile finds nothing is a valid answer (`annotate` dies at its
+`hmmsearch` on the empty FASTA, `bin/starfish` exits 0; the wrapper's no-YR-gene check is reused), recorded as zero loci.
+
+**Phase 2, the captain calls** (`call_starfish_captains`, run by `finish_step(starfish=...)` once the genes are final, tagged and written; `link_loci_to_models` is the overlap rule). Captains are named **as Step 1 names them**
+(the user, 2026-10-29: "step 1 run starfish for this task and step 0 should do the same"), with Step 1's pieces:
+
+1. The candidate captains are the YR loci. A YR locus that a kept Step 0 model overlaps **on its strand** is that model (the largest overlap, then the lowest start, then the lowest locus tag;
+   `TOOL_DEFAULTS["gene_prediction"]["starfish_captain_link"]["min_overlap_bp"]`, 1, bedtools intersect's rule; `funsuite-heuristic:starfish-locus-overlap`): `gene_origin` `existing`, Step 0's coordinates and locus tag.
+   A YR locus no kept model overlaps is starfish's own YR protein there: `gene_origin` `predicted`, `gene_id` `tyrN`, starfish's coordinates. **It is never written as a gene** (a YR locus Step 0 did not model is what
+   T570's uncurated feature registers; the lack of a model is T559/T565's to repair).
+2. `starfish sketch` (`-m` `starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, 10,000, Step 1's) groups them into neighbourhoods on a GFF of Step 0's final models, read from Step 0's GenBank by
+   `starfish.build_starfish_inputs` (the code that reads Step 1's input), plus the starfish YR models of the empty loci appended verbatim.
+3. The family search is `hmmsearch` with `starfish.STARFISH_FAMILY_HMMSEARCH_OPTIONS` (`--noali --notextw -E 0.001 --max`) of the captain proteins (Step 0's translations, or starfish's at an empty locus) against the 14
+   profiles of `YRsuperfams.p1-512.hmm`, parsed by `consolidation.parsers.starfish.select_family_hits`: the lowest full-sequence E-value, none above 0.001 (`captain_family` `null`). **One search, one parser, for both steps.**
+4. The captains are read back by `StarfishParser.parse_candidate_captains` from a run directory that has Step 1's layout, and written to `report.starfish_captains` as `StarfishCaptain`.
+
+The run directory `<output>/starfish/` is therefore a **single-genome run Step 1's parser reads unchanged** (`funsuite_starfish_run.json` with `scope: "single-genome"`, `input/`, `geneFinder/`, and `families/<family>/`). The two
+files FunSuite writes where `annotate -g` would (`<genome>_tyr.filt_intersect.ids` and `.new2overlap.ids`) say so in the manifest (`captain_linking`). Evidence table: `evidence/starfish_family_loci.tsv` (T570's
+`family_loci.tsv` adds the choice and the uncurated domains). The report block is `StarfishStepRecord` (data dictionary §14.W), the run record a `GenePredictorRun` `starfish` (`family_finder`); a phase that fails is a failed
+run (`reasons`), the step `degraded`, and no block is written.
+
+**The toolkit: the latest MetaEuk, HMMER and bedtools in both steps (U28, T568 S6).** MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1 (starfish 1.1.0's own scripts, clone `37a0544`). The `egluckthaler::starfish` package pins
+MetaEuk 6.a5d39d9, HMMER 3.3.2 and bedtools 2.30.0 exactly, so on every platform the helper env installs the package's other run requirements with the latest three and replays the package recipe's `build.sh`
+(`starfish_toolkit.post-deploy.sh`, `starfish_toolkit_macos.post-deploy.sh`); `funsuite setup` rebuilds an older env (its spec fingerprint changed). **The chain runs with them (measured 2026-10-30, macOS, osx-64
+under Rosetta 2):** *A. fumigatus* Af293 with its gene models and from the FASTA alone gives the 15 candidate captains of `tests/fixtures/starfish` with the same names, coordinates, origins, families and E-values (`annotate`'s
+`.filt*` files and `sketch`'s BED identical up to Perl's hash order; one family bit score differs by 0.1: 554.1 against 554.2, HMMER 3.4), and the Starbase Starship SSB000002.1 gives byte-identical `.filt.fas`, `.filt.gff`
+and `--tblout` rows with MetaEuk 6 and 7. So **no fallback to MetaEuk 6 was needed**; if the chain ever fails with the latest, both steps go back to 6.a5d39d9 and the failure is recorded (never mixed). Linux: the spec's
+solve was checked (`CONDA_SUBDIR=linux-64`), its post-deploy script has not been run there. The Apptainer image of `workflow/containers/starfish.def` still installs the package (MetaEuk 6): card T583.
+
+**BGC Mining skips starfish and reads Step 0's run.** `resolve_hand_off` reads the report's `starfish` block (`starfish_hand_off`): the block must record the report's own input (the file's sha256 and the sequence's) and
+`starfish/funsuite_starfish_run.json` must have the sha256 the block recorded; then `HandOff.starfish` names the run directory, and
+`funsuite bgc-mining --from-gene-prediction`, `funsuite consolidate --from-gene-prediction` and the Snakemake `bgc_consolidation` rule skip starfish (no `starfish` tool run, no pre-flight of its toolkit, `starfish_mining` not planned)
+and `consolidate_sample(starfish_dir=...)` reads the captains from that run with `StarfishParser`, the parser of a run of its own. A record that does not match (another input, an edited manifest, no block) is **not an error**:
+`HandOff.starfish` is `None` with the reason (`starfish_not_reused`), BGC Mining logs it and runs starfish as it always did. The report records `metadata.starfish_from_step` `gene_prediction`, `metadata.starfish_run_sha256` and
+`metadata.tool_runs.starfish` (`ran_in_step`, `run_dir`, the sentence `skipped in BGC Mining ...`); the step status lists starfish as `answered` and says so; the web job's starfish card is `bypassed` with the same words
+(`pipeline_runner.starfish_skipped_words`). The captains are carried even when `--tools` did not list starfish. A `starfish/` directory of an earlier BGC Mining run in the sample is not read then. Step 2 reads the same records
+(`context_ingest`): with Step 0's run the captain gene is Step 0's own gene (`coord_source` `Step 0 gene model`), no overlap renaming is involved, and a `predicted` captain is no gene of a BGC (no `starship_captain` row).
+
+**The hook for the combined strategy (T559) and the family-domain choice (T570).** The combination calls `run_starfish_families(guard, output_dir, cpus=, limit=, required=False)` once (it needs only the guard and runs before
+the combination) and passes the result to `finish_step(..., starfish=result)`; the captain calls follow on the genes it keeps. `StarfishFamiliesResult.loci` are the family loci (`FamilyLocusRaw`, with starfish's protein) and
+`link_loci_to_models(loci, kept)` is the one rule of "a locus no kept model overlaps on its strand is empty". Captain calls are made on the final genes only, so any repair of a YR locus the combination makes (a
+projection, a host model) changes `gene_origin` from `predicted` to `existing` by itself.
+
+**Measured on the Starbase Starships (2026-10-30, geneML + `--starfish`, MetaEuk 7.bba0d80 / HMMER 3.4 / bedtools 2.31.1, 4 CPUs, ~40 s each).** SSB000002.1 (Prometheus, *P. flavigenum*, 32,787 bp): 2 family loci, `tyr`
+at 1,532-3,783 (+; MetaEuk score 264) confirmed by `prometheusFam` (E 1.6e-33, score 102.1) and `nlr` at 18,386-19,180 (-; NACHT, E 2.2e-8), which lies on the kept gene `SSB000002.1_g00050`. **geneML modelled no gene at the YR locus**, so the captain is starfish's
+own protein: `tyr1`, `predicted`, `prometheusFam`; BGC Mining reads the same record. SSB000004.1 (Hephaestus, *P. roqueforti*, 19,953 bp): no locus of any family, so no captain (starfish 1.1.0 finds no YR gene with MetaEuk 6 or 7);
+miniprot of the YR references finds a degraded copy there (981-2,352 +, 5 frameshifts, 2 stops), the lesion case of T544 D7.
+
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
 > **As built (T551).** The user's scope: only intact protein-coding models are written; pseudogenes and degraded models with an internal stop or a
@@ -959,6 +1041,8 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     identity, sequence, span, strand, alternates, minimap2's version and options), every `fetch` (URL, accession.version, date, bytes, sha256, `cached`), the counts (in span,
     lifted, intact, clipped, indel-affected, translations checked and mismatched, defects by reason) and the GFF3 `validation`. The run is also a `host_curation` run record and
     strategy member (`host_models`), `failed` (the step is `degraded`) when the fetch failed or the sequence did not place;
+  - `starfish` and `starfish_captains` (T569, §4.9): the family loci of starfish's six gene families, the run directory BGC Mining reads when it skips starfish, the toolkit's versions and
+    the candidate captains on Step 0's genes (`StarfishCaptain`, as BGC Mining's starfish run writes them); `null` / `[]` unless the run asked for starfish. The run is also a `family_finder` run record and strategy member (`starfish`);
   - `flags` and `step_status`.
   - `metadata` (T551): `gate` (the method, the parameters used, the counts of candidates, genes, kept and rejected, `rejected_by_rule`,
     `representative_not_first_rank`, and how many kept models are partial, ambiguous or truncated at a lesion), `locus_tags` (the pattern, prefix,

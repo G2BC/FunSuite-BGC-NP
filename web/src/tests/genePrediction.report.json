@@ -69,9 +69,17 @@
         "installed": true,
         "run": true,
         "opted_out": false
+      },
+      {
+        "tool": "starfish",
+        "label": "starfish (gene families)",
+        "role": "family_finder",
+        "installed": true,
+        "run": true,
+        "opted_out": false
       }
     ],
-    "policy_version": "1.5.0",
+    "policy_version": "1.8.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -177,6 +185,35 @@
         "genes_called": null,
         "wall_time_s": null,
         "raw_dir": null
+      },
+      {
+        "tool": "starfish",
+        "label": "starfish (gene families)",
+        "role": "family_finder",
+        "state": "answered",
+        "required": false,
+        "reasons": [],
+        "note": "2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
+        "method": "upstream:starfish@1.1.0",
+        "version": "1.1.0",
+        "commit": null,
+        "model_name": null,
+        "model_sha256": null,
+        "argv": [],
+        "parameters": {
+          "families": [
+            "tyr",
+            "duf3723",
+            "fre",
+            "myb",
+            "nlr",
+            "plp"
+          ],
+          "consolidate": "never run in Step 0"
+        },
+        "genes_called": null,
+        "wall_time_s": null,
+        "raw_dir": "starfish"
       }
     ],
     "genes": [
@@ -508,6 +545,100 @@
         "intact_alignments": 3
       }
     ],
+    "starfish": {
+      "scope": "single-genome",
+      "genome_id": "SYN0000011",
+      "run_dir": "starfish",
+      "manifest_sha256": "2f1bb6257b261c9ee85b33f1982942137766ae2b2ad6ccf4d251dca893f8a047",
+      "input_file_sha256": "14daef84c09c226d1cc67956a223016f5d39bfb8e474dd7bedf407b8b9e0bec7",
+      "input_sequence_sha256": "d8c7efa289e3a71a039589a0681e96dcdeeb8edd5435500ecd945ec62f8a4b7f",
+      "families": {
+        "tyr": 1,
+        "duf3723": 0,
+        "fre": 0,
+        "myb": 0,
+        "nlr": 1,
+        "plp": 0
+      },
+      "loci": [
+        {
+          "family": "tyr",
+          "starfish_gene": "SYN0000011_tyr1",
+          "contig": "SYN000001.1",
+          "start": 1,
+          "end": 420,
+          "strand": 1,
+          "metaeuk_bitscore": 264.0,
+          "profile": "prometheusFam",
+          "evalue": 1.6e-33,
+          "bitscore": 102.1,
+          "models": [
+            "SYN000001.1_g00010"
+          ],
+          "link": "kept_model",
+          "link_method": "funsuite-heuristic:starfish-locus-overlap",
+          "method": "upstream:starfish@1.1.0"
+        },
+        {
+          "family": "nlr",
+          "starfish_gene": "SYN0000011_nlr1",
+          "contig": "SYN000001.1",
+          "start": 3000,
+          "end": 3800,
+          "strand": -1,
+          "metaeuk_bitscore": 210.0,
+          "profile": "NACHT",
+          "evalue": 2.2e-08,
+          "bitscore": 20.3,
+          "models": [],
+          "link": "no_kept_model",
+          "link_method": "funsuite-heuristic:starfish-locus-overlap",
+          "method": "upstream:starfish@1.1.0"
+        }
+      ],
+      "captains": 1,
+      "sketch_merge_bp": 10000,
+      "family_hmmsearch_options": [
+        "--noali",
+        "--notextw",
+        "-E",
+        "0.001",
+        "--max"
+      ],
+      "tool_version": {
+        "starfish": "1.1.0",
+        "metaeuk": "7.bba0d80",
+        "hmmer": "3.4",
+        "bedtools": "2.31.1"
+      },
+      "models_written": 0,
+      "captain_linking": "funsuite-heuristic:starfish-locus-overlap",
+      "method": "upstream:starfish@1.1.0",
+      "notes": [
+        "no starfish model is written as a gene and starfish consolidate is never run in Step 0"
+      ]
+    },
+    "starfish_captains": [
+      {
+        "tool_name": "starfish",
+        "gene_id": "SYN000001.1_g00010",
+        "contig": "SYN000001.1",
+        "start": 1,
+        "end": 420,
+        "strand": 1,
+        "neighbourhood_id": "s00001",
+        "neighbourhood_start": 1,
+        "neighbourhood_end": 420,
+        "gene_origin": "existing",
+        "captain_family": "prometheusFam",
+        "family_evalue": 1.6e-33,
+        "family_bitscore": 102.1,
+        "method": "upstream:starfish@1.1.0",
+        "boundaries": null,
+        "boundary_method": "not_computed",
+        "scope": "single-genome"
+      }
+    ],
     "flags": [],
     "metadata": {
       "cpus": 4
@@ -589,6 +720,20 @@
           "rest": null
         },
         {
+          "tool": "starfish",
+          "label": "starfish (gene families)",
+          "state": "answered",
+          "required": false,
+          "supporting": true,
+          "eligible": null,
+          "answered": null,
+          "missing": null,
+          "reasons": [],
+          "note": "2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
+          "caveat": null,
+          "rest": null
+        },
+        {
           "tool": "annevo",
           "label": "ANNEVO",
           "state": "not_requested",
@@ -651,7 +796,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.5.0",
+    "policy_version": "1.8.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -732,6 +877,8 @@
     "evidence": [],
     "host_models": null,
     "curation": [],
+    "starfish": null,
+    "starfish_captains": [],
     "flags": [],
     "metadata": {},
     "step_status": {
@@ -809,7 +956,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.5.0",
+    "policy_version": "1.8.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -838,6 +985,8 @@
     "evidence": [],
     "host_models": null,
     "curation": [],
+    "starfish": null,
+    "starfish_captains": [],
     "flags": [
       "no_gene_predicted"
     ],
@@ -897,7 +1046,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.5.0",
+    "policy_version": "1.8.0",
     "predictors": [
       {
         "tool": "tiberius",
@@ -932,6 +1081,8 @@
     "evidence": [],
     "host_models": null,
     "curation": [],
+    "starfish": null,
+    "starfish_captains": [],
     "flags": [],
     "metadata": {},
     "step_status": {

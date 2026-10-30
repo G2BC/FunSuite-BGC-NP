@@ -516,6 +516,23 @@ class TestBgcMiningSkipsStarfish:
         assert code in (0, None) and "starfish" not in calls and "prepare_starfish" not in calls
 
 
+class TestTheWebJobsCard:
+    def test_the_starfish_card_says_why_it_was_skipped_only_when_the_report_records_it(self, tmp_path, monkeypatch):
+        from funsuite_bgc_np.server.pipeline_runner import starfish_skipped_words
+
+        step = StarfishStep0(tmp_path, monkeypatch, found=loci_of)
+        main(["consolidate", str(step.sample_dir), "--from-gene-prediction", "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")])
+        path = step.sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        words = starfish_skipped_words(path)
+        assert words is not None and words.startswith("Skipped: starfish ran in Step 0") and "gene_prediction/starfish" in words
+        # a report whose starfish ran in BGC Mining (or that cannot be read) gives no such card
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw["metadata"].pop("starfish_from_step")
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        assert starfish_skipped_words(path) is None
+        assert starfish_skipped_words(tmp_path / "missing.json") is None
+
+
 class TestTheCommandRunsItEndToEnd:
     def test_funsuite_gene_prediction_with_the_option_writes_the_family_loci_and_the_captains(self, tmp_path, monkeypatch):
         from test_gene_prediction_outputs import write_inputs  # noqa: PLC0415
