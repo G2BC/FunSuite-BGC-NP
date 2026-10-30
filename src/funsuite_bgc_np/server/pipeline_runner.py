@@ -81,7 +81,8 @@ from ..hitec import HITEC_CHECKPOINT, HITEC_COMMIT, HITEC_VERSION
 from ..contp import CONTP_COMMIT, CONTP_FILES, CONTP_VERSION, CHECKPOINT_FILES as CONTP_CHECKPOINT_FILES
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..mmseqs2 import MMSEQS2_VERSION
-from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
+from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION, SEARCH_DB as EGGNOG_SEARCH_DB
+from ..eggnog_fungi import METHOD as EGGNOG_FUNGI_METHOD, SCOPE_NOTE as EGGNOG_FUNGI_NOTE
 from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
@@ -1431,8 +1432,11 @@ def bgc_annotate_command(
     log_dir: Path,
     cpus: int | None = None,
     annotators: Sequence[str] = (),
+    eggnog_sensitive: bool = False,
 ) -> list[str]:
-    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`).
+    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``eggnog_sensitive``
+    (the launcher's opt-in box, T594) adds ``--eggnog-sensitive``: eggNOG-mapper's DIAMOND search at the sensitive sensitivity, still
+    on the Fungi-only database.
 
     It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
@@ -1457,6 +1461,7 @@ def bgc_annotate_command(
         "--log-dir",
         str(log_dir),
         f"--annotators={','.join(annotators)}",
+        *(["--eggnog-sensitive"] if eggnog_sensitive else []),
     ]
 
 
@@ -1505,6 +1510,7 @@ def job_parameters(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
@@ -1625,7 +1631,17 @@ def job_parameters(
             "commit": EMAPPER_COMMIT,
             "eggnog": EGGNOG_DB_VERSION,
             "data_release": EGGNOG_DATA_RELEASE,
-            "options": defaults("eggnog_mapper"),
+            # T594: the search of every job is of the Fungi-only DIAMOND database at DIAMOND's default sensitivity; the launcher's opt-in
+            # `eggnog_sensitive` box lays `TOOL_DEFAULTS["eggnog_mapper_sensitive"]` over the options (T593's search, same database)
+            "sensitive": bool(eggnog_sensitive),
+            "options": {**defaults("eggnog_mapper"), **(defaults("eggnog_mapper_sensitive") if eggnog_sensitive else {})},
+            "database": {
+                "scope": TOOL_DEFAULTS["eggnog_mapper"]["database_scope"],
+                "taxid": TOOL_DEFAULTS["eggnog_mapper"]["database_taxid"],
+                "file": EGGNOG_SEARCH_DB,
+                "method": EGGNOG_FUNGI_METHOD,
+                "note": EGGNOG_FUNGI_NOTE,
+            },
         }
     if "kofamscan" in annotators:
         # KofamScan (T492, decision 58): the pinned release, its KOfam release and the options of every run (a constant of the
@@ -2077,8 +2093,10 @@ class _AnnotateBranch:
         cpus: int | None,
         stop: ProcessStop,
         annotators: Sequence[str] = (),
+        eggnog_sensitive: bool = False,
     ) -> None:
         self.annotators = tuple(annotators)
+        self.eggnog_sensitive = eggnog_sensitive
         self.job_manager = job_manager
         self.job_id = job_id
         self.reporter = reporter
@@ -2125,7 +2143,9 @@ class _AnnotateBranch:
         self.job_manager.append_log(self.job_id, f"{title} runs with {python} (log: {log})")
         try:
             self.reporter.stream_command(
-                bgc_annotate_command(python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators),
+                bgc_annotate_command(
+                    python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators, self.eggnog_sensitive
+                ),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
                 env=_bgc_annotate_env(self.cpus),
@@ -2809,6 +2829,7 @@ def run_pipeline_worker(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
 ) -> None:
@@ -2837,7 +2858,9 @@ def run_pipeline_worker(
     it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
     default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so. ``contp``
     (the job's ConTP switch, ON unless false; T540, the user's answers of 2026-10-29) does the same for the default-on contp annotator
-    (ConTP 1.0.0, a non-commercial licence, local). ``gene_prediction`` (the launcher's Step 0 box, off by default: T553, board decision 65, T542 D2)
+    (ConTP 1.0.0, a non-commercial licence, local). ``eggnog_sensitive`` (the launcher's opt-in box, T594, off by default) makes BGC Annotate's
+    eggNOG-mapper search at DIAMOND's sensitive sensitivity with ``--iterate`` instead of its default one (``--eggnog-sensitive``); either way
+    the search is of the Fungi-only database, the only one eggNOG-mapper searches, and the job's parameters say which. ``gene_prediction`` (the launcher's Step 0 box, off by default: T553, board decision 65, T542 D2)
     runs opt-in Step 0 first: ``funsuite gene-prediction`` as a subprocess under the job's stop switch on the staged genome (one small sequence; the
     input guard fails the job with its messages), with the strategy and the host-genome model option the request names; its tools are verified before
     anything runs, with the other steps', and BGC Mining then reads Step 0's annotated GenBank by name (``discover_bgcs(from_gene_prediction=True)``,
@@ -2918,6 +2941,7 @@ def run_pipeline_worker(
             cupp=cupp,
             hitec=hitec,
             contp=contp,
+            eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
         )
         bgc_mining_required = [
@@ -3228,6 +3252,7 @@ def run_pipeline_worker(
             cpus=cpus,
             stop=stop,
             annotators=parameters[BGC_ANNOTATE]["annotators"],
+            eggnog_sensitive=eggnog_sensitive,
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()
@@ -3365,6 +3390,7 @@ def launch_pipeline_async(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
 ) -> str:
@@ -3408,6 +3434,7 @@ def launch_pipeline_async(
             "cupp": cupp,
             "hitec": hitec,
             "contp": contp,
+            "eggnog_sensitive": eggnog_sensitive,
             "gene_prediction": gene_prediction,
             "job_manager": job_manager,
         },

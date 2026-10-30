@@ -142,6 +142,7 @@ from .contp import CONTP_COMMIT, CONTP_VERSION, LICENCE_NOTICE as CONTP_LICENCE_
 from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
+from .eggnog_fungi import SCOPE_NOTE as EGGNOG_FUNGI_NOTE
 from .kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from .kofamscan import KOFAMSCAN_DIR, KOFAMSCAN_VERSION
 from .merops_db import MEROPS_DIR
@@ -1974,8 +1975,9 @@ def build_parser() -> argparse.ArgumentParser:
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
         "the consolidated report), which run no tool, reference_homology (DIAMOND against the characterized references "
         "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
-        "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data: orthologous groups, KEGG orthologs and pathways, COG "
-        "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
+        "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data, searched on the Fungi-only DIAMOND database at DIAMOND's default "
+        "sensitivity: orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers by orthology; "
+        "needs 'funsuite setup --tools eggnog'; --eggnog-sensitive is the slower opt-in), "
         "kofamscan (KofamScan 1.3.0 with the KOfam profile HMMs: KEGG orthologs at each KO's own score threshold, the hits "
         "below it kept as support for the KO corroboration; needs 'funsuite setup --tools kofamscan'), "
         "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods, "
@@ -2050,6 +2052,16 @@ def build_parser() -> argparse.ArgumentParser:
         "group, CAZy family, subfamily and EC numbers of each annotation it marks significant, offline; needs 'funsuite setup "
         "--tools cupp' and about 11 GB of memory while its library is loaded (about 40 s per run). Added to the default "
         "annotators, or to --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--eggnog-sensitive",
+        action="store_true",
+        help="Search eggNOG-mapper's DIAMOND database at the sensitive sensitivity with --iterate (T594, opt-in; "
+        "bgc_annotate.eggnog_mapper.sensitive: true in config/config.yaml, the launcher's box). The search is always of the "
+        "Fungi-only database `funsuite setup --tools eggnog` derives; by default DIAMOND's default sensitivity runs on it "
+        "(T594 measured 2.2 to 2.7 times less CPU than sensitive on the whole database, and the Fungi-only database 5.8 to 6.3 "
+        "times less than the whole one at sensitive). "
+        f"Both are in the cache key, so a tree annotated with the other search is searched again. {EGGNOG_FUNGI_NOTE}.",
     )
     annotate_parser.add_argument(
         "--no-hitec",
@@ -2406,16 +2418,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     # eggNOG-mapper (T271, decision 33): orthology, KEGG, COG, GO and EC, standalone; BGC Annotate's eggnog_mapper annotator
     # runs the same search on every protein of the consolidated BGCs.
-    eggnog_parser = subparsers.add_parser(
-        "eggnog",
-        help=f"Annotate proteins with eggNOG-mapper {EMAPPER_VERSION} and the eggNOG 7 data (release "
+    eggnog_help = (
+        f"Annotate proteins with eggNOG-mapper {EMAPPER_VERSION} and the eggNOG 7 data (release "
         f"emapper-{EGGNOG_DATA_RELEASE}) `funsuite setup --tools eggnog` installs: emapper.py -m diamond --itype proteins "
-        "with upstream's defaults (--tax_scope auto ...; DIAMOND block size 2 and one index chunk), offline. Given a "
+        "with upstream's defaults (--tax_scope auto ...; DIAMOND block size 2 and one index chunk) on the Fungi-only DIAMOND database "
+        "`funsuite setup --tools eggnog` derives, at DIAMOND's default sensitivity (--sensitive: the opt-in sensitive search), "
+        f"offline. {EGGNOG_FUNGI_NOTE}. Given a "
         "sample directory (or its fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as "
         f"BGC Annotate's eggnog_mapper annotator does, and writes {EGGNOG_DIR}/ in the sample; given --fasta, the "
         "proteins of the FASTA. Writes eggnog.tsv (one line per protein: seed ortholog, orthologous groups, COG "
-        "category, KEGG orthologs and pathways, EC numbers, GO terms), eggnog.json and eggNOG-mapper's own files (raw/).",
+        "category, KEGG orthologs and pathways, EC numbers, GO terms), eggnog.json and eggNOG-mapper's own files (raw/)."
     )
+    eggnog_parser = subparsers.add_parser("eggnog", help=eggnog_help, description=eggnog_help)
     eggnog_parser.add_argument(
         "sample_dir_or_json",
         nargs="?",
@@ -2434,6 +2448,12 @@ def build_parser() -> argparse.ArgumentParser:
         dest="output_dir",
         default=None,
         help=f"Output directory (created). Default for a sample: <sample>/{EGGNOG_DIR}/.",
+    )
+    eggnog_parser.add_argument(
+        "--sensitive",
+        action="store_true",
+        help="Search at DIAMOND's sensitive sensitivity with --iterate (T594, opt-in; the default is its default sensitivity), still on the "
+        "Fungi-only database: it costs more CPU and finds the weakest seed orthologs.",
     )
     _add_log_dir_option(eggnog_parser, LOGS_BESIDE_EGGNOG_INPUT)
 
@@ -4908,6 +4928,12 @@ def _main(argv: list[str] | None = None) -> int:
             annotators = resolve_annotators(names)
         except ValueError as exc:
             parser.error(f"--annotators: {exc}")
+        # the opt-in sensitive eggNOG-mapper search (T594) is an option of that annotator: asked for with it left out is an error
+        annotator_options: dict[str, dict[str, object]] = {}
+        if args.eggnog_sensitive:
+            if "eggnog_mapper" not in {annotator.name for annotator in annotators}:
+                parser.error("--eggnog-sensitive: the eggnog_mapper annotator is not in this run (--annotators)")
+            annotator_options["eggnog_mapper"] = {"sensitive": True}
         # A missing or unreadable BGC Mining report or GenBank is a usage error (exit 2), raised before the reporter,
         # the pre-flight or any work, as for the other steps (T136).
         try:
@@ -4950,6 +4976,7 @@ def _main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             timeout_min=args.timeout_min,
             log=lambda line: reporter.progress(line, log_file=log),
+            annotator_options=annotator_options,
         )
         ran = {annotator.name for annotator in annotators}
         reasons: dict[str, str] = {}
@@ -5980,7 +6007,11 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
         name = f"eggNOG-mapper {EMAPPER_VERSION} (eggNOG 7, emapper-{EGGNOG_DATA_RELEASE})"
         log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
-        reporter.progress(f"Annotating {what} with eggNOG-mapper...", log_file=log)
+        reporter.progress(
+            f"Annotating {what} with eggNOG-mapper ({'sensitive' if args.sensitive else 'default'} sensitivity, Fungi-only database). "
+            f"{EGGNOG_FUNGI_NOTE}.",
+            log_file=log,
+        )
         for line in eggnog_skipped:
             reporter.progress(f"Skipped {line}", log_file=log)
         record = run_eggnog(
@@ -5989,6 +6020,7 @@ def _main(argv: list[str] | None = None) -> int:
             threads=args.cpus,
             limit=TimeLimit.start("eggnog", args.timeout_min, tool="eggNOG-mapper (funsuite eggnog)"),
             identities=eggnog_identities,
+            sensitive=args.sensitive,
         )
         print(
             f"eggnog: {record['queries_annotated']} of {record['queries']} protein(s) annotated, "

@@ -38,8 +38,10 @@ def run_bgc_annotate_job(
     timeout_min: float | None = None,
     log_file: Path | None = None,
     threads: int | None = None,
+    eggnog_sensitive: bool = False,
 ) -> Path:
-    """Run the configured BGC Annotate strategy on one sample and return the report path."""
+    """Run the configured BGC Annotate strategy on one sample and return the report path. ``eggnog_sensitive`` (T594,
+    ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``)."""
     chosen = StrategyFactory.get_annotate_strategy(strategy)
     logger.info(
         f"Executing BGC Annotate with strategy: {chosen.name}; annotators: {', '.join(annotators) or 'none'}"
@@ -48,7 +50,7 @@ def run_bgc_annotate_job(
         consolidated_json=consolidated_json,
         output_json=output_json,
         annotators=annotators,
-        config={"timeout_min": timeout_min},
+        config={"timeout_min": timeout_min, "eggnog_sensitive": bool(eggnog_sensitive)},
         log_file=log_file,
         threads=threads,
     )
@@ -64,6 +66,7 @@ def main_snakemake(smk: object) -> None:
         timeout_min=rule_timeout_min(smk, "bgc_annotate"),
         log_file=Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None,
         threads=rule_threads(smk),
+        eggnog_sensitive=bool(_param(params, "eggnog_sensitive", False)),
     )
 
 
@@ -82,6 +85,11 @@ def main_cli() -> None:
         choices=StrategyFactory.list_annotate_strategies(),
         help="BGC Annotate strategy (bgc_annotate.strategy)",
     )
+    parser.add_argument(
+        "--eggnog-sensitive",
+        action="store_true",
+        help="eggNOG-mapper's opt-in sensitive search (bgc_annotate.eggnog_mapper.sensitive; funsuite bgc-annotate --eggnog-sensitive)",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
     parser.add_argument(
@@ -99,6 +107,7 @@ def main_cli() -> None:
         timeout_min=args.timeout_min,
         log_file=args.log,
         threads=args.threads,
+        eggnog_sensitive=args.eggnog_sensitive,
     )
 
 

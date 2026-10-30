@@ -148,7 +148,7 @@ function findOpeningTags(code, tagName) {
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 // The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
 const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1312,7 +1312,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1831,6 +1831,93 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
     some({ ...sources, home: misplaced }, 'between the BGC Annotate status and the Chemical Structure option');
+  });
+});
+
+describe('eggNOG-mapper\'s opt-in sensitive search is a launcher box: always the Fungi-only database, off by default, sent only when ticked (T594)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = "<span>Search eggNOG at DIAMOND&apos;s sensitive setting (slower; finds the weakest seed orthologs; still the Fungi-only database)</span>";
+
+  /** Every rule of the eggNOG-mapper launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, runner, app } = src;
+    if (!/const \[eggnogSensitive, setEggnogSensitive\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="eggnog-sensitive-opt-in"'));
+    if (!box) found.push('the launcher renders the eggNOG checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{eggnogSensitive\}/.test(box.attributes)) found.push('a checkbox bound to eggnogSensitive');
+      if (!/onChange=\{\(e\) => setEggnogSensitive\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to eggnogSensitive');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="eggnog-sensitive-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="eggnog-sensitive-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(LABEL)) found.push('the label says what it does: slower, still the Fungi-only database');
+    if (!/id="eggnog-sensitive-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="eggnog-option-heading"/.test(home) || !/<h4 id="eggnog-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="eggnog-option-heading"');
+    const end = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the CUPP option and the Chemical Structure option');
+    if (!home.slice(0, start).includes('id="cupp-option-heading"')) found.push('the section follows the CUPP option of the same step');
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the cost is said whichever way the box is, and nothing offers the whole database
+    if (!/non-fungal ortholog is\s+not\s+found/.test(section) || !section.includes('an E-value is that of the smaller database')) found.push('the cost of the Fungi-only database is said in both states');
+    if (!section.includes('Either way the whole eggNOG database is not searched')) found.push('the whole database is not offered');
+    // reset with the other opt-in boxes, sent only when ticked, as a boolean
+    if ((home.match(/setEggnogSensitive\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
+    if (/setEggnogSensitive\(true\)/.test(home)) found.push('nothing ticks it but the user');
+    if (!/if \(eggnogSensitive\) options\.eggnog_sensitive = true;/.test(home) || !/eggnog_sensitive\?: boolean;/.test(api)) found.push('sent only when ticked, as a boolean');
+    if (/eggnog_(?:db|database|dir|path|env)\??:/.test(api)) found.push('no database or location from the client');
+    if (!/eggnog_sensitive = data\.get\("eggnog_sensitive", False\)/.test(app) || !/if not isinstance\(eggnog_sensitive, bool\):/.test(app) || !/eggnog_sensitive must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    if (!/eggnog_sensitive=eggnog_sensitive,/.test(app) || !/"--eggnog-sensitive"/.test(runner)) found.push('the server passes it to BGC Annotate as --eggnog-sensitive');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    const boxClass = `aria-describedby="eggnog-sensitive-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [eggnogSensitive, setEggnogSensitive] = useState<boolean>(false)', 'const [eggnogSensitive, setEggnogSensitive] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'id="eggnog-sensitive-opt-in"\n', 'id="eggnog-box"\n'), 'renders the eggNOG checkbox');
+    some(mutated('home', 'checked={eggnogSensitive}', 'checked={true}'), 'bound to eggnogSensitive');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', '<label htmlFor="eggnog-sensitive-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="eggnog-sensitive-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, '<span>Search eggNOG more sensitively</span>'), 'slower, still the Fungi-only database');
+    some(mutated('home', 'id="eggnog-sensitive-status" role="status"', 'id="eggnog-sensitive-status"'), 'announced');
+    some(mutated('home', 'an E-value is that of the smaller database.', 'results are the same.'), 'cost of the Fungi-only database');
+    some(mutated('home', 'Either way the whole eggNOG database is not searched', 'The whole eggNOG database can be searched'), 'whole database is not offered');
+    some(mutated('home', '                    setHitec(true);\n                    setEggnogSensitive(false);', '                    setHitec(true);'), 'replaced genome');
+    some(mutated('home', '                        setHitec(true);\n                        setEggnogSensitive(false);', '                        setHitec(true);'), 'Defaults');
+    some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'options.eggnog_sensitive = eggnogSensitive;'), 'only when ticked');
+    some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'if (eggnogSensitive) options.eggnog_sensitive = true; setEggnogSensitive(true);'), 'nothing ticks it');
+    some(mutated('api', '  eggnog_sensitive?: boolean;\n', '  eggnog_sensitive?: boolean;\n  eggnog_db?: string;\n'), 'no database or location');
+    some(mutated('app', 'if not isinstance(eggnog_sensitive, bool):', 'if False:'), 'JSON boolean');
+    some(mutated('app', '            eggnog_sensitive=eggnog_sensitive,\n', ''), 'passes it to BGC Annotate');
+    const moved = sources.home.replace('id="eggnog-option-heading"', 'id="eggnog-option-heading-x"');
+    some({ ...sources, home: moved }, 'its own titled section');
   });
 });
 

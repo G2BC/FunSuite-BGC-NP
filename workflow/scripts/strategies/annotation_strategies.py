@@ -18,6 +18,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
 
     ``annotators`` is the ``tools.bgc_annotate`` list, passed as ``--annotators`` even when empty, so the command runs
     exactly the configured annotators and never its own default list; with none the report says no annotator ran.
+    ``config["eggnog_sensitive"]`` (T594, ``bgc_annotate.eggnog_mapper.sensitive``) adds ``--eggnog-sensitive``: eggNOG-mapper's opt-in
+    sensitive search (still on the Fungi-only database).
     """
 
     name: str = "ensemble"
@@ -39,6 +41,7 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
             "--output",
             str(output_json),
             f"--annotators={','.join(str(name) for name in annotators)}",
+            *(["--eggnog-sensitive"] if (config or {}).get("eggnog_sensitive") else []),
         ]
         run_step_command(
             cmd,

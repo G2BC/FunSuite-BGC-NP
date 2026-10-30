@@ -1220,6 +1220,25 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "cupp must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_eggnog_sensitive_option_only_as_a_json_boolean(self, server, launched):
+        """T594: eggNOG-mapper's opt-in sensitive search is off unless the request sends true; nothing else is coerced, and no
+        database or path is taken from the client (the search is always of the Fungi-only database)."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["eggnog_sensitive"] is False
+        assert _request(start, payload={**base, "eggnog_sensitive": True, "eggnog_db": "/tmp/whole.dmnd"})[0] == 200
+        assert launched[-1]["eggnog_sensitive"] is True and "eggnog_db" not in launched[-1]
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "eggnog_sensitive": value})
+            assert status == 400 and "eggnog_sensitive must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_forwards_the_hitec_option_only_as_a_json_boolean(self, server, launched):
         """T471: BGC Annotate's default-on HIT-EC annotator stays on unless the request sends false; nothing else is coerced, and
         no path or environment is taken from the client (the server's own installation is used)."""

@@ -272,6 +272,9 @@ licences. FunSuite's licence does not change any of these terms.
   the eggNOG 5 data were CC BY-NC 4.0, and eggNOG 7 integrates KEGG, UniProt, COG and BiGG
   cross-references, KEGG's terms restricting the redistribution of KEGG data. FunSuite never
   redistributes them; they are flagged for the AGPL-3.0 public-release review (board decision 13).
+  Since T594 setup also derives from them, on the user's machine and with no download, the Fungi-only
+  DIAMOND database eggnog_proteins.fungi.dmnd (the proteins eggNOG 7 places under Fungi): a subset of
+  the same data, under the same open question, never shipped or redistributed either.
   tests/fixtures/annotation/eggnog_mapper/ holds eggNOG-mapper's output rows for a few A. fumigatus
   proteins (orthologous group names, KEGG, COG, GO, EC and pathway identifiers the data transfer)
   and the Gene Ontology terms they name (go-basic.obo, CC BY 4.0, geneontology.org).

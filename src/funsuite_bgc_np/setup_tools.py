@@ -371,8 +371,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("refhits", requires=("taxdump",), helpers=("mibig_blast",)),
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33): eggNOG-mapper 3.0.0-beta6 in its helper environment
     # funsuite-eggnog (FUNSUITE_EGGNOG_ENV), and the eggNOG 7 data (about 46 GB) its own download_eggnog_data.py fetches
-    # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256. The bgc_annotate
-    # rule runs in the root environment and reaches it through the variable.
+    # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256, then derives from them the
+    # Fungi-only DIAMOND database eggNOG-mapper searches (T594: about 3 minutes, no download; an installation made before T594 gets only
+    # that step). The bgc_annotate rule runs in the root environment and reaches it through the variable.
     SetupStep("eggnog", helpers=("eggnog",)),
     # BGC Annotate's KofamScan annotator (T492, decision 58): KofamScan 1.3.0 with HMMER 3.4, Ruby and GNU parallel in its
     # helper environment funsuite-kofamscan (FUNSUITE_KOFAMSCAN_ENV), and the KOfam profile HMMs and ko_list of the pinned
@@ -1543,7 +1544,7 @@ def check_tool_health(
     elif name == "eggnog":
         # eggNOG-mapper 3.0.0-beta6 of BGC Annotate's eggnog_mapper annotator (T271): its helper env (the package and
         # DIAMOND 2.1.24, their versions probed there) and the eggNOG 7 data (the manifest's pins, every file at its pinned
-        # size; the sha256 are checked by setup); nothing is downloaded.
+        # size, the Fungi-only DIAMOND database of T594 among them; the sha256 are checked by setup); nothing is downloaded.
         from .eggnog import check_eggnog_health
 
         return check_eggnog_health()

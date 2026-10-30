@@ -3637,13 +3637,23 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     # the annotators' thresholds (T276), copied from the table, never retyped
     assert record["thresholds"] == TOOL_DEFAULTS["bgc_annotate"] and record["thresholds"] is not TOOL_DEFAULTS["bgc_annotate"]
     # T271: eggNOG-mapper's pinned release and the options of every run, copied from the table, never retyped
+    # T594: the search is of the Fungi-only database at DIAMOND's default sensitivity (the launcher's opt-in box makes it sensitive)
     assert record["eggnog_mapper"] == {
         "version": "3.0.0-beta6",
         "commit": "b3757a6d226047527a729546e58ff530d76a5d7d",
         "eggnog": "7.0.0",
         "data_release": "3.0",
+        "sensitive": False,
         "options": TOOL_DEFAULTS["eggnog_mapper"],
+        "database": {
+            "scope": "fungi",
+            "taxid": 4751,
+            "file": "eggnog_proteins.fungi.dmnd",
+            "method": "funsuite-heuristic:eggnog-fungi-subset",
+            "note": record["eggnog_mapper"]["database"]["note"],
+        },
     }
+    assert "non-fungal ortholog is not found" in record["eggnog_mapper"]["database"]["note"]
     assert record["eggnog_mapper"]["options"] is not TOOL_DEFAULTS["eggnog_mapper"]
     # T492: KofamScan's pinned release, its KOfam release and the options of every run, copied from the table
     assert record["kofamscan"] == {

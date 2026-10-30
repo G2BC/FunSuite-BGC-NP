@@ -4554,7 +4554,8 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
     def test_every_subprocess_call_is_bounded(self):
         """A `subprocess.run/check_*/call` passes `timeout=`; a `subprocess.Popen` is one of the
-        guarded runners (its wait is bounded, the MASPR, NP-Classifier and PARAS drivers included: T190, T191, T232)."""
+        guarded runners (its wait is bounded, the MASPR, NP-Classifier and PARAS drivers included: T190, T191, T232; and, at setup, the
+        `diamond getseq` of the Fungi-only database: T594)."""
         import ast
 
         guarded_popen = {
@@ -4567,6 +4568,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("src/funsuite_bgc_np/hitec.py", "predict"),
             ("src/funsuite_bgc_np/contp.py", "predict"),
+            ("src/funsuite_bgc_np/eggnog_fungi.py", "extract_fasta"),  # T594: `diamond getseq` piped through the filter, under guard_process
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []
