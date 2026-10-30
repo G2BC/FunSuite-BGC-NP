@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.6.0: T578's MetaEuk `--overlap 1`). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default
     # strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -539,12 +539,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # 14 nt in 90% of the RIP-type stops and 16-36% of the frameshifts, and a MetaEuk model is evidence, never a lesion caller). The intact-model gate's
     # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Step 0 keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
     # memory the step may use (spec section 4: 16 GB or more): a run whose peak resident size, as the operating system reports it for MetaEuk's
-    # processes, is above it fails and says so, and never lowers the evidence to fit. `metaeuk_allow_same_strand_overlaps` is `reduceredundancy
-    # --overlap 1` (off: MetaEuk's default). By default MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the
-    # same strand, and an E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
-    # prediction of bit score 2580 was dropped for a 4-exon one of 1890; the track then lacks it (decision card T578).
+    # processes, is above it fails and says so, and never lowers the evidence to fit.
+    #
+    # T578 (policy 1.6.0, the user's decision of 2026-10-30, option B): `metaeuk_allow_same_strand_overlaps` is `reduceredundancy --overlap 1` and
+    # is ON. Without it MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the same strand, and an
+    # E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
+    # prediction of bit score 2580 was dropped for a 4-exon one of 1890 and the EVM track lacked the best-supported locus. It is one reporting option of
+    # `reduceredundancy`, not a search parameter: the calls and the groups are identical with and without it. EVM weighs overlapping chains of one
+    # locus; MetaEuk's models are evidence, never genes. `False` is MetaEuk's default settings (T561 N5 A), as T563 built it: the runner then
+    # accepts and records each suppressed representative.
     "gene_prediction": {
-        "policy_version": "1.3.0",
+        "policy_version": "1.6.0",
         "max_sequence_bp": 1192580,
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
@@ -563,7 +568,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "metaeuk_split_memory_limit": "5G",
         "metaeuk_min_intron_floor": 15,
         "metaeuk_peak_rss_limit_bytes": 16 * 1024**3,
-        "metaeuk_allow_same_strand_overlaps": False,
+        "metaeuk_allow_same_strand_overlaps": True,
     },
 }
 

@@ -392,18 +392,22 @@ their groups can be read, with the `-v 2` of every module but `predictexons`, wh
 | --- | --- | --- |
 | 1 | `metaeuk createdb input/<id>.fa contigsDB --dbtype 2` | the guard's one sequence as a database |
 | 2 | `metaeuk predictexons contigsDB targetDB calls tmp --threads N --split-memory-limit 5G` | the **calls**: one optimal exon set per target, contig and strand (TCS) |
-| 3 | `metaeuk reduceredundancy calls preds groups` | the **predictions** (one representative per group of calls that share an exon) and the groups |
+| 3 | `metaeuk reduceredundancy calls preds groups --overlap 1` | the **predictions** (one representative per group of calls that share an exon; `--overlap 1` since T578, policy 1.6.0: every representative is written, see below) and the groups |
 | 4 | `metaeuk unitesetstofasta contigsDB targetDB preds raw/metaeuk/predictions` | `predictions.fas`, `.codon.fas`, `.headersMap.tsv`, `.gff` |
 | 5 | `metaeuk unitesetstofasta contigsDB targetDB calls raw/metaeuk/calls` | `calls.headersMap.tsv` is kept (the header of every call); its sequences and GFF are not |
 | 6 | `metaeuk groupstoacc contigsDB targetDB groups raw/metaeuk/groups.tsv` | each representative and the calls it stands for |
 
-Modules 1-6 give the same predictions as `easy-predict` byte for byte (checked on a 60 kb fragment). MetaEuk's working databases and `tmp/` are removed when the run ends.
+Modules 1-6 give the same predictions as `easy-predict` byte for byte (checked on a 60 kb fragment at `reduceredundancy`'s default, `--overlap 0`; `easy-predict` takes the same `--overlap` option). MetaEuk's working databases and `tmp/` are removed when the run ends.
 
 **Settings.** MetaEuk's defaults, read back from the options table of the run and recorded (`parameters.effective_options`): `--min-intron 15`, `--max-intron 10000`, `--min-exon-aa 11`,
-`--metaeuk-eval 0.001`, `--metaeuk-tcov 0.5`, `-e 100`, `-s 4`, `--max-seqs 300`, `--max-exon-sets 1`. FunSuite sets two things only:
+`--metaeuk-eval 0.001`, `--metaeuk-tcov 0.5`, `-e 100`, `-s 4`, `--max-seqs 300`, `--max-exon-sets 1`. FunSuite sets three things only:
 
 - `--threads` (the run's `--cpus`) and `--split-memory-limit` (`TOOL_DEFAULTS["gene_prediction"]["metaeuk_split_memory_limit"]` = 5G; the default of the search is all the memory of
   the host). The split limit decides how many parts the database is cut into (23 for this database), so it is part of the result's identity and is recorded.
+- **`reduceredundancy --overlap 1`** (`TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]` = True, T578, the user's decision of 2026-10-30, policy 1.6.0):
+  the predictions keep every representative, including one that overlaps a better-E-value representative on the same strand. It is a reporting option of the
+  `reduceredundancy` module, not a search parameter: the calls and the groups are identical with and without it (checked on Starship SSB000004.1, below), and it is the one
+  departure from MetaEuk's default settings (T561 N5) besides the memory limit. The reason is in "Predictions and groups can differ" below.
 - **`--min-intron` can never be below 15.** The homology pilot of 2026-10-26 found that with `--min-intron 1` a lesion became a fake intron of 14 nt or less in 90% of the RIP-type
   stops and in 16-36% of the frameshifts. `run_metaeuk_search(min_intron=...)` raises for any value under `metaeuk_min_intron_floor` (15, MetaEuk's own default), the option is not on
   the command line at all, and the value MetaEuk prints for the run is checked against the floor again. (The gate's own minimum intron, 20 nt, judges the genes Step 0 keeps; MetaEuk's models are never
@@ -429,14 +433,17 @@ each exon of each prediction, at the codons it takes (MetaEuk's `CDS` coordinate
 reports no coordinates on the target**, so `Target` carries the accession alone (EVM reads the first word; the GFF3 specification also asks for the target's start and end, which FunSuite
 does not invent). The file is the header `##gff-version 3` alone when MetaEuk found nothing.
 
-**Predictions and groups can differ: suppressed representatives (a finding, T563).** `reduceredundancy` writes a group for every cluster, but, without `--overlap 1`, leaves out of the
-predictions each representative that overlaps one with a better combined E-value on the same strand (`excludeSameStrandOverlaps`; an E-value tie is broken by the lower start). On the
-first Starship searched this removed the best-scoring model: SSB000004.1 has 10 groups and 9 predictions, and the 6-exon representative at 11,146-15,573 (2,580 bits, 633 calls from 552 OrthoDB organisms,
-and all 8 light-set hits) is missing because a 4-exon prediction at 9,836-15,561 (1,890 bits) overlaps it and both E-values underflow to 0. The runner accepts a missing representative only
-when a written prediction on the same strand overlaps it with an E-value no worse than its own (anything else is a failed run), records each one (`parameters.suppressed`) and says so in the
-run's note; its calls stay in the hits table (`group_written` `no`) and in the pre-selection. The track has the nine written predictions. `reduceredundancy --overlap 1` keeps all ten
-(the groups are identical; checked on a database built from the 966 hit proteins): `TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]` is off because the decision is MetaEuk's default settings (T561 N5); whether the track
-should keep them is a decision of the user (card T578).
+**Predictions and groups can differ: suppressed representatives (a finding, T563; decided T578).** `reduceredundancy` writes a group for every cluster, but, without `--overlap 1`,
+leaves out of the predictions each representative that overlaps one with a better combined E-value on the same strand (`excludeSameStrandOverlaps`; an E-value tie is broken by the
+lower start). On the first Starship searched this removed the best-scoring model: with MetaEuk's default SSB000004.1 has 10 groups and 9 predictions, and the 6-exon representative at
+11,146-15,573 (2,580 bits, 633 calls from 552 OrthoDB organisms, and all 8 light-set hits) is missing because a 4-exon prediction at 9,836-15,561 (1,890 bits) overlaps it and both
+E-values underflow to 0, so the track would have had no chain for the best-supported locus. The user decided on 2026-10-30 to ask for `--overlap 1` (T578, option B). **With it the same
+search (974 calls and 10 groups, byte-identical `calls.headersMap.tsv` and `groups.tsv`) has 10 predictions**, the 6-exon model among them and in the track
+(`tests/fixtures/gene_prediction/real/metaeuk_ssb000004_overlap1/`); overlapping chains of one protein family are normal EVM input and EVM weighs them. A run with the option on that finds a
+representative missing from the predictions is a failed run (MetaEuk contradicts its own option). With the switch off (MetaEuk's default settings, as T563 built it) the runner accepts a missing
+representative only when a written prediction on the same strand overlaps it with an E-value no worse than its own (anything else is a failed run), records each one
+(`parameters.suppressed`) and says so in the run's note; its calls stay in the hits table (`group_written` `no`) and in the pre-selection. The hits table and the
+pre-selection list every call either way, so the 966 OrthoDB proteins miniprot aligns are the same.
 
 **Provenance.** `upstream:metaeuk@7.bba0d80`, commit `bba0d801...`, the six command lines, the options MetaEuk printed, the database's build command and the sha256 of `targetDB` and
 `targetDB.lookup`, the light set's sha256 and the partition's release and md5 (all from the installed manifest), the wall time of each module and the peak memory.
@@ -448,7 +455,8 @@ children) and recorded; a peak above `metaeuk_peak_rss_limit_bytes` (16 GB, the 
 
 | Input | Wall | CPU (user + sys) | Peak resident | Result |
 | --- | --- | --- | --- | --- |
-| Starship SSB000004.1 (*Penicillium roqueforti*, 19,953 bp), 4 threads | 564.5 s (`predictexons` 559.0 s, the other five modules 1.4 s together) | 1,446 s + 15.7 s | 7.7 GiB (8,285,962,240 B) | 974 calls (966 OrthoDB proteins, 8 light set) in 10 groups, 9 predictions, 1 suppressed, 966 OrthoDB proteins pre-selected; 23 splits |
+| Starship SSB000004.1 (*Penicillium roqueforti*, 19,953 bp), 4 threads, MetaEuk's default `reduceredundancy` (T563) | 564.5 s (`predictexons` 559.0 s, the other five modules 1.4 s together) | 1,446 s + 15.7 s | 7.7 GiB (8,285,962,240 B) | 974 calls (966 OrthoDB proteins, 8 light set) in 10 groups, 9 predictions, 1 suppressed, 966 OrthoDB proteins pre-selected; 23 splits |
+| the same, `reduceredundancy --overlap 1` (T578, policy 1.6.0, 2026-10-30) | 417.6 s (`predictexons` 412.4 s, the other five modules 1.3 s together) | 1,533 s + 27.2 s | 7.7 GiB (8,285,749,248 B) | the same 974 calls and 10 groups, **10 predictions, 0 suppressed**, the same 966 proteins pre-selected; 23 splits |
 | 100 kb fragment of Af293 chromosome 1 (T562's baseline) | 824 s | 1,697 s | 6.5 GB | 34 predictions |
 
 The time is dominated by building the k-mer index of each of the 23 target splits, not by the query: a 5 times shorter sequence took 69% of the time. **Starship SSB002339.1 (795,053 bp), the
