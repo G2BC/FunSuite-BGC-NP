@@ -23,8 +23,10 @@ E-values (``annotate``'s ``.filt*`` files and ``sketch``'s BED are identical, up
 order gives; one family bit score differs by 0.1: HMMER 3.4), and on the Starbase Starship SSB000002.1 (MetaEuk 6 and 7 write
 byte-identical ``.filt.fas`` and ``.filt.gff``). So the fallback to MetaEuk 6.a5d39d9 that U28
 allows is not needed here; if the chain ever fails with the latest, both steps go back to it
-(never mixed). Linux was checked only by the solve of its spec: its post-deploy script has not
-been run there.
+(never mixed). Linux (T583, 2026-10-30, a linux/amd64 container): the spec and its post-deploy
+script built the toolkit, in the Apptainer image too (``workflow/containers/starfish.def`` builds it from the
+same spec), and the chain inside the image gave the same 15 captains as the fixture;
+``setup_tools.check_image_health`` refuses an image whose versions are not :data:`STARFISH_TOOLKIT_VERSIONS`.
 
 Toolkit lookup (T79): ``FUNSUITE_STARFISH_ENV`` names that env's prefix or its ``bin/``. When
 it is set, the four binaries must all be there (``PATH`` is not searched, so no other
@@ -175,6 +177,24 @@ STARFISH_ALL_ASSET_SHA256: dict[str, str] = {**STARFISH_ASSET_SHA256, **STARFISH
 STARFISH_ALL_ASSETS: tuple[str, ...] = tuple(STARFISH_ALL_ASSET_SHA256)
 #: The dispatcher plus the binaries ``annotate`` checks for (``main/annotate:85``).
 REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
+#: What the toolkit holds, by binary (T569, T583; board decision 65, U28): starfish 1.1.0's own scripts, MetaEuk 7.bba0d80, HMMER 3.4 and
+#: bedtools 2.31.1, as ``workflow/envs/starfish_toolkit.yaml`` pins them (a test keeps the two equal). The Apptainer image carries the same
+#: (``workflow/containers/starfish.def`` builds it from that spec) and ``setup_tools.check_image_health`` refuses a different version, so a
+#: run never mixes the image with another toolkit.
+STARFISH_TOOLKIT_VERSIONS: dict[str, str] = {
+    "starfish": "1.1.0",
+    "metaeuk": "7.bba0d80",
+    "hmmsearch": "3.4",
+    "bedtools": "2.31.1",
+}
+#: How each binary of :data:`STARFISH_TOOLKIT_VERSIONS` says its version: the arguments and the pattern whose group is the version, read in the
+#: text of the first lines the program prints (what :func:`starfish_tool_versions` probes; the image probe reads the same).
+STARFISH_VERSION_PROBES: dict[str, tuple[tuple[str, ...], str]] = {
+    "starfish": (("version",), r"starfish version (\S+)"),
+    "metaeuk": (("version",), r"^\s*(\d\S*)"),
+    "hmmsearch": (("-h",), r"#\s*HMMER\s+(\S+)"),
+    "bedtools": (("--version",), r"bedtools v?(\S+)"),
+}
 #: Helper env holding the published package (T79), and the variable naming its prefix or ``bin/``.
 STARFISH_TOOLKIT_ENV_FILE = "workflow/envs/starfish_toolkit.yaml"
 #: The same env on macOS, where the package has no build: its recipe replayed at env creation.
@@ -258,6 +278,8 @@ __all__ = [
     "STARFISH_TOOLKIT_ENV_FILE",
     "STARFISH_TOOLKIT_ENV_NAME",
     "STARFISH_TOOLKIT_MACOS_ENV_FILE",
+    "STARFISH_TOOLKIT_VERSIONS",
+    "STARFISH_VERSION_PROBES",
     "StarfishCommandError",
     "StarfishGenome",
     "StarfishInputs",

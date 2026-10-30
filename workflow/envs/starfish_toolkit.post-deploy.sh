@@ -10,7 +10,9 @@
 # The reason it is run at all: the package pins metaeuk, hmmer and bedtools exactly, so the
 # latest of the three (T569, board decision 65, U28) can only be had by replaying the recipe.
 # Environment-creation time only, never at run time. Idempotent: a finished build of this
-# commit is left as it is. NOT yet run on a Linux host (T569 verified the macOS twin).
+# commit is left as it is. Run on linux/amd64 by the build of workflow/containers/starfish.def (T583: the
+# image runs it in its own copy of this spec's env) and by `funsuite setup` on a Linux host; the macOS twin
+# was verified by T569.
 set -euo pipefail
 
 commit=37a05449a97a1bdf512d4fafe8342df1d5340bbb

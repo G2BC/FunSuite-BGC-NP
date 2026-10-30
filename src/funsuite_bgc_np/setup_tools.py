@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -158,6 +159,8 @@ from .starfish import (
     REQUIRED_STARFISH_ASSETS,
     REQUIRED_STARFISH_BINARIES,
     STARFISH_ENV_VAR,
+    STARFISH_TOOLKIT_VERSIONS,
+    STARFISH_VERSION_PROBES,
     bootstrap_starfish,
     check_starfish_assets,
     find_starfish_binaries,
@@ -2993,8 +2996,10 @@ def _image_probe_script() -> str:
 
     It resolves the four toolkit binaries as the wrapper resolves them in the job: from the
     environment ``$FUNSUITE_STARFISH_ENV`` names (strictly, its ``bin/`` as
-    ``tool_envs.env_bin_dir`` finds it). It runs no funsuite code and prints one
-    ``FUNSUITE-PROBE <kind> ...`` line per missing piece.
+    ``tool_envs.env_bin_dir`` finds it) and runs each one that is there for its version (T583:
+    the first lines of what it prints, ``STARFISH_VERSION_PROBES``, with that ``bin/`` first on
+    ``PATH`` as the chain runs). It runs no funsuite code and prints one ``FUNSUITE-PROBE <kind>
+    ...`` line per missing piece or version.
     """
     mark = _PROBE_MARK
     # find_starfish_binaries(): the four binaries in $FUNSUITE_STARFISH_ENV. The rule's adapter
@@ -3005,8 +3010,15 @@ def _image_probe_script() -> str:
         f"  for b in {' '.join(REQUIRED_STARFISH_BINARIES)}; do",
         f'    {{ [ -f "$d/$b" ] && [ -x "$d/$b" ]; }} || echo "{mark} binary $b $d"',
         "  done",
-        "fi",
     ]
+    for binary, (arguments, _pattern) in STARFISH_VERSION_PROBES.items():
+        lines += [
+            f'  if [ -x "$d/{binary}" ]; then',
+            f'    v=$(PATH="$d:$PATH" "$d/{binary}" {" ".join(arguments)} 2>&1 | head -n 5 | tr "\\n" " ")',
+            f'    echo "{mark} version {binary} $v"',
+            "  fi",
+        ]
+    lines.append("fi")
     return "\n".join([*lines, f"echo {_PROBE_DONE}"])
 
 
@@ -3025,10 +3037,15 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
     looked up, and a host without ``apptainer`` or ``singularity`` fails too, never falling back
     to the host's own toolkit. The probe runs under the fixed :data:`PROBE_TIMEOUT_S` limit.
 
+    Since T583 each program is also run for its version and one that is not the host toolkit's pin
+    (:data:`STARFISH_TOOLKIT_VERSIONS`) is refused: an image on the package's older MetaEuk, HMMER or
+    bedtools would mix versions with the host toolkit of the other step (board decision 65, U28).
+
     Verified on 2026-09-29 through ``snakemake --use-apptainer`` with Apptainer 1.5.4 in a
-    privileged Docker linux/amd64 container, against trivial stand-in images only. Unverified
-    pending a Linux host with Apptainer: a run against the image built from
-    ``workflow/containers/starfish.def``.
+    privileged Docker linux/amd64 container, against trivial stand-in images, and on 2026-10-30
+    (T583) in the same kind of container against the image built from
+    ``workflow/containers/starfish.def`` (accepted; refused against the older pins). Unverified: a
+    gated Snakemake run against that image and a native Linux host.
     """
     if tool not in CONTAINER_DEFINITIONS:
         raise ValueError(
@@ -3089,6 +3106,7 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
 
     missing: dict[str, str] = {}
     unset = None
+    versions: dict[str, str | None] = {}
     for line in stdout_lines:
         if not line.startswith(_PROBE_MARK + " "):
             continue
@@ -3098,6 +3116,10 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
             missing[binary] = where
         elif kind == "unset":
             unset = rest.strip()
+        elif kind == "version":
+            binary, _, text = rest.partition(" ")
+            found = re.search(STARFISH_VERSION_PROBES[binary][1], text.strip()) if binary in STARFISH_VERSION_PROBES else None
+            versions[binary] = found.group(1) if found else None
 
     for binary in REQUIRED_STARFISH_BINARIES:
         status["binaries"][binary] = unset is None and binary not in missing
@@ -3111,8 +3133,22 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
         where = next(iter(missing.values()))
         status["errors"].append(
             f"{', '.join(missing)} not found in {where} ({STARFISH_ENV_VAR}) inside {image}: "
-            "the image must carry egluckthaler::starfish 1.1.0 (starfish, metaeuk, hmmsearch, "
-            f"bedtools) there, as {definition} installs it."
+            "the image must carry the starfish toolkit (starfish, metaeuk, hmmsearch, "
+            f"bedtools) there, as {definition} installs it from workflow/envs/starfish_toolkit.yaml."
+        )
+    wrong = {
+        binary: found
+        for binary, found in versions.items()
+        if binary not in missing and found != STARFISH_TOOLKIT_VERSIONS[binary]
+    }
+    for binary, found in wrong.items():
+        status["binaries"][binary] = False
+        status["errors"].append(
+            f"{binary} inside {image} is {found or 'a version FunSuite could not read'}, but the toolkit "
+            f"pins {STARFISH_TOOLKIT_VERSIONS[binary]} (starfish {STARFISH_TOOLKIT_VERSIONS['starfish']}, "
+            f"MetaEuk {STARFISH_TOOLKIT_VERSIONS['metaeuk']}, HMMER {STARFISH_TOOLKIT_VERSIONS['hmmsearch']}, "
+            f"bedtools {STARFISH_TOOLKIT_VERSIONS['bedtools']}: workflow/envs/starfish_toolkit.yaml). An image "
+            "with other versions would mix them with the host toolkit of the other step (board decision 65, U28)."
         )
     if status["errors"]:
         status["ready"] = False
