@@ -216,6 +216,24 @@ FEATURES             Location/Qualifiers
                      IMDALVLAREADPPKPTRERNYWEFLRSIARDCGNEMVGLCALGLGRSTIGNMKCRFRL
                      ELSQRIKDNRTDFDCRVLRDSLQNMSANDNPGTQNDTYVEHNHRMRMGDVFMLTMNDAR
                      AIVNSDQVTGMACLYDPDDVNLESWITVTIPRELRLQLNEQSTLM"
+     misc_feature    2520..2630
+                     /standard_name="DUF3435"
+                     /db_xref="PFAM:PF11917"
+                     /inference="protein motif:Pfam:PF11917.14"
+                     /note="uncurated: Pfam domain PF11917.14 DUF3435 (bit score
+                     34.0, i-Evalue 5.09e-10, frame +3) of the starfish family
+                     tyr at 2520-2630(+) in a locus with no gene model; a domain
+                     registered at its location, not a gene
+                     (funsuite-heuristic:uncurated-domain-registration)"
+     misc_feature    2995..3135
+                     /standard_name="DUF3435"
+                     /db_xref="PFAM:PF11917"
+                     /inference="protein motif:Pfam:PF11917.14"
+                     /note="uncurated: Pfam domain PF11917.14 DUF3435 (bit score
+                     30.0, i-Evalue 8.27e-09, frame +1) of the starfish family
+                     tyr at 2995-3135(+) in a locus with no gene model; a domain
+                     registered at its location, not a gene
+                     (funsuite-heuristic:uncurated-domain-registration)"
 ORIGIN
         1 ggcccttaga gcttaaattg cttatagtag acgggtgtta cctactagat tcacctcagg
        61 ctctaagtgg tattatagta taagctttta ggcgacttca agtgctactc ctaatagatt

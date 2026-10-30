@@ -1,6 +1,6 @@
 # T570 · Family-domain model choice at family loci, and uncurated starfish-family domains in empty loci
 
-**Status:** todo (T568 decided 2026-10-29)
+**Status:** done (t570-step0-family-domain-choice, this commit; unit tier 9,906 passed, ruff 0, snakefmt and `snakemake -n` clean, web tests 2,187 passed and the build; the real `combined --starfish` on the three Starships; the golden regression test: 24 of 25 passed, the four `combined` goldens re-recorded and byte-equal on the re-run, the one failure is the Step 0 to BGC Mining hand-off golden (`total_consolidated_bgcs` recorded 0, found 1: T589's whole-Starship BGC, not this card); antiSMASH 8.0.4 `--minimal` read the GenBank with the two features; unverified: the full BGC Mining chain on it, the PI's review of the provisional `min_adopt_coverage` 0.50, the web does not draw `family_domain`)
 
 **Feature:** Step 0 · Gene Prediction · lane Families
 
@@ -109,4 +109,13 @@ Commit: `feat(gene-prediction): family-domain choice and uncurated starfish-fami
 
 ## Outcome
 
-*Written by the session that runs this card.*
+**Built** (policy 1.17.0; spec `docs/gene_prediction.md` §5a *As built (T570)*, data dictionary §14.AD to §14.AI; board decisions 65 and 67):
+
+- `gene_prediction/repair.py` (pure): `extend_orf`, the in-frame extension of a protein alignment's CDS to the most upstream start codon before an in-frame stop and to the next stop, capped by `repair_max_extension_nt`, partial at the sequence ends, never across a stop, `method: funsuite-heuristic:orf-extension`.
+- `gene_prediction/family_loci.py`: family loci (starfish's loci and the Pfam hits of its families, merged per strand within 1 kb), sites, the candidates (predictors including the consensus's dropped models, host models, related-species projections and repaired projections: miniprot of starfish's reference proteins and the evidence alignments at a locus), the domain coverage (pyhmmer `hmmsearch`, `--max` semantics, fixed Z and domZ; Pfam entries always, starfish's profiles only when the run asked for starfish), the rule of T568 S3 (`pick`), the registration of uncurated domains (`register_uncurated`) and the feature writers.
+- `strategies.py` (step 6b, after the projection), `step.py` (the family record, the final GenBank and GFF3 with the features, `evidence/family_loci.tsv`), `outputs.py` (`write_genbank(domains=)`, `write_gff3(domains=)`, the `/inference` of a repaired model, `remove_previous_outputs`), `pfam_scan.py` (the hits of each domain locus), `defaults.py` (`family_choice`), `models.py` / `bgc.ts` / `data_dictionary.md` / `dataIngestion.test.mjs` (`FamilyDomainRecord`, `FamilyLocusRecord`, `FamilyChoice`, `FamilyCandidateScore`, `UncuratedDomain`, `PredictedGeneFamily`, `GenePredictionReport.family_domain`, `PredictedGene.family`, `CurationKind` `family_domain_choice`; a report written before loads with both empty).
+- The uncurated feature: GenBank `misc_feature` with `/standard_name`, `/db_xref="PFAM:<accession>"`, `/inference="protein motif:Pfam:<versioned accession>"` and a `/note`, no `/locus_tag`, `/pseudo`, gene or CDS; GFF3 `protein_hmm_match` (SO:0000349) with `status=uncurated` and the captain family. Verified against the INSDC Feature Table, its `/db_xref` vocabulary (`PFAM`, case-sensitive) and the Sequence Ontology; Step 1's readers ignore it (a test), antiSMASH 8.0.4 (`--minimal` on SSB000002.1's GenBank) kept both features and the ten CDS.
+
+**Measured** (the real command on the three Starships; table in the spec): SSB000002.1 registers the two DUF3435 hits of the locus 2,520-3,135 (+) with `captain_family` prometheusFam from starfish's YR call `tyr1` (1,532-3,783), no gene lies there and the NLR gene is replaced by the model with the more complete domain; SSB000003.1 replaces one Ferric_reduct gene (and, without starfish, two genes); SSB000004.1 has no family locus.
+
+**Decisions of the implementation, not of the card** (provisional, for the PI): `min_adopt_coverage` 0.50 for a gene in an empty locus; a host model the curation outweighed by protein evidence does not take part in the choice; a candidate that would take bases from another kept gene is left out and two sites never end with overlapping genes; the "evidence proteins carrying the locus's Pfam family" are read as the evidence proteins miniprot already aligned at the locus (their translation is scored); starfish's profile files are used only when `--starfish` ran, so a default run does not depend on whether they are installed; a choice record lists at most 12 candidates (`max_listed_candidates`).

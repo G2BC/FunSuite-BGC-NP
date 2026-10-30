@@ -23,6 +23,10 @@ from funsuite_bgc_np.consolidation.models import (
     CurationRecord,
     EvidenceFile,
     EvidenceSetRecord,
+    FamilyCandidateScore,
+    FamilyChoice,
+    FamilyDomainRecord,
+    FamilyLocusRecord,
     GenePredictionInput,
     GenePredictionMember,
     GenePredictionReport,
@@ -36,6 +40,7 @@ from funsuite_bgc_np.consolidation.models import (
     HostValidation,
     LesionLocus,
     PredictedGene,
+    PredictedGeneFamily,
     PredictedGeneSource,
     PredictedGeneSupport,
     ProjectedFrom,
@@ -48,6 +53,7 @@ from funsuite_bgc_np.consolidation.models import (
     StarfishFamilyLocus,
     StarfishStepRecord,
     StepStatusReason,
+    UncuratedDomain,
     UnsupportedCandidate,
 )
 from funsuite_bgc_np.gene_prediction.report import finalize_report
@@ -131,6 +137,7 @@ def complete_report() -> GenePredictionReport:
             "SYN000001.1_g00010", 1, 420, 1, "MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVTCDQRF", (1, 420, 1),
             codon_start=2, partial_5=True, flags=["boundary_partial"], sources=sources[:1],
             support=PredictedGeneSupport(predictors_agreeing=1, protein_alignments_intact=0, protein_alignments_lesion=0),
+            family=PredictedGeneFamily(families=["tyr"], domain_coverage=0.97, profile="prometheusFam", choice="kept", site="FC001"),
         ),
         gene(
             "SYN000001.1_g00020", 1200, 2100, -1, "MAHLLIGVSGSGKSTLAQLLAEEYGWKQLSAGDLLRAEVNA",
@@ -322,6 +329,41 @@ def complete_report() -> GenePredictionReport:
                     best_bitscore=31.0, best_i_evalue=1.7e-7, mobile_element_like=True, status="domain_only", method="upstream:pyhmmer@0.12.3",
                 ),
             ],
+        ),
+        family_domain=FamilyDomainRecord(
+            state="applied",
+            parameters={"coverage_tolerance": 0.05, "min_adopt_coverage": 0.5, "hmm_evalue": 0.001, "z": 1000, "repair_max_extension_nt": 3000, "merge_gap_bp": 1000},
+            hmm={"starfish_db": "starfish/db", "pfam_release": "38.2", "pyhmmer": "0.12.3"},
+            loci=[
+                FamilyLocusRecord(
+                    locus_id="FL001", strand=1, start=1, end=420, families=["tyr"], starfish_genes=["SYN0000011_tyr1"], pfam_accessions=["PF11917.14"], pfam_hits=2, state="covered",
+                    models=["SYN000001.1_g00010"],
+                ),
+                FamilyLocusRecord(locus_id="FL002", strand=-1, start=62_000, end=62_600, families=["duf3723"], pfam_accessions=["PF12520.15"], pfam_hits=1, state="empty"),
+            ],
+            choices=[
+                FamilyChoice(
+                    site="FC001", locus_id="FL001", families=["tyr"], start=1, end=420, strand=1, outcome="kept", kept_tool="geneml", kept_candidate_id="geneml_g1.t1",
+                    chosen_tool="geneml", chosen_candidate_id="geneml_g1.t1", chosen_source="predictor", locus_tag="SYN000001.1_g00010", best_coverage=0.97, chosen_coverage=0.97,
+                    reason="no candidate has a more complete domain; the combination's model stays", candidates_total=2,
+                    candidates=[
+                        FamilyCandidateScore(tool="geneml", candidate_id="geneml_g1.t1", source="predictor", start=1, end=420, strand=1, coverage=0.97, profile="prometheusFam", predictors_sharing=1, chosen=True),
+                        FamilyCandidateScore(tool="tiberius", candidate_id="tiberius.1", source="predictor", start=1, end=390, strand=1, coverage=0.71, profile="prometheusFam", predictors_sharing=1),
+                    ],
+                ),
+                FamilyChoice(
+                    site="FC002", locus_id="FL002", families=["duf3723"], start=62_000, end=62_600, strand=-1, outcome="left_empty", best_coverage=0.31,
+                    reason="no candidate reaches the adoption coverage 0.50 (best 0.31): the locus stays empty and its domains are registered uncurated", candidates_total=1,
+                    candidates=[FamilyCandidateScore(tool="helixer", candidate_id="helixer.7", source="predictor", start=62_000, end=62_300, strand=-1, coverage=0.31, profile="duf3723", predictors_sharing=1)],
+                ),
+            ],
+            uncurated=[
+                UncuratedDomain(
+                    feature_id="UD001", kind="pfam_domain", family="duf3723", accession="PF12520.15", name="DUF3723", start=62_000, end=62_600, strand=-1, frame=-2, bitscore=61.9, i_evalue=4.4e-18,
+                    pfam_locus_id="DL002", captain_family_state="not_applicable", method="upstream:pyhmmer@0.12.3",
+                ),
+            ],
+            repair={"method": "funsuite-heuristic:orf-extension", "references_aligned": 120, "alignments": 14, "intact_alignments": 14, "extended": 9, "unrepairable": 2, "kept_by_gate": 7},
         ),
         metadata={"cpus": 4},
     )

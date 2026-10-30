@@ -380,8 +380,10 @@ class TestInsideTheStrategy:
         for role in ("domain_loci_tsv", "domain_loci_gff3"):
             assert role in outcome.files and report.metadata["outputs"][role]["sha256"]
         assert "gene_gff3" not in outcome.files and "pfam" not in {g.sources[0].tool for g in report.genes}
-        gff3 = (tmp_path / "with" / "out" / "SSB000001.1.gff3").read_text() if (tmp_path / "with" / "out" / "SSB000001.1.gff3").exists() else ""
-        assert "protein_hmm_match" not in gff3  # the domain features are in domain_loci.gff3 only (T570 writes them into the final feature files)
+        # T570: the uncurated starfish-family locus is registered in the final feature files (a protein_hmm_match, never a gene); the covered and domain-only loci are not
+        gff3 = (tmp_path / "with" / "out" / "S.gff3").read_text()
+        assert gff3.count("\tprotein_hmm_match\t") == 1 and "PFAM:PF12520" in gff3 and "status=uncurated" in gff3
+        assert "protein_hmm_match" not in (tmp_path / "without" / "out" / "S.gff3").read_text()
 
     def test_a_run_without_the_scan_records_none_and_leaves_no_file(self, scene, tmp_path):  # noqa: F811
         _, outcome = run_strategy(scene, tmp_path)
