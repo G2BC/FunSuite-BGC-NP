@@ -382,7 +382,8 @@ def build_clusters(
                 gene_count=len(entry_rows),
             )
         )
-    missing = allowed - seen_divergences
+    with_record = {cluster.fbgc_id for cluster in clusters if cluster.position_basis == POSITION_GENBANK}
+    missing = {pair for pair in allowed - seen_divergences if pair[0] in with_record}  # a known divergence of an entry this build has
     if missing:
         raise FunbgcsInconsistent(f"known divergent proteins that this build did not find divergent: {sorted(missing)}")
     return clusters

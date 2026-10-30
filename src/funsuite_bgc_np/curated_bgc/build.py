@@ -610,7 +610,7 @@ def bootstrap_curated_bgc(reporter: PipelineReporter | None = None) -> Path:
             + " Run 'funsuite setup --tools refhits' first."
         )
     refhits_db.diamond_binary()
-    _say(f"{TOOL}: building the curated BGC reference tables in {root} (about 7 MB of MIBiG and proteins.csv and 18 MB of the FunBGCs data repository to download once, kept in {root / CACHE_DIR})", reporter)
+    _say(f"{TOOL}: building the curated BGC reference tables in {root} (about 6 MB of MIBiG and proteins.csv and 18 MB of the FunBGCs data repository to download once, kept in {root / CACHE_DIR})", reporter)
     manifest = build_installation(root, reporter)
     counts = manifest["counts"]
     _say(
