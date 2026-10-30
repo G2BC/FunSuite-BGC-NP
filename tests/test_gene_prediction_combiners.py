@@ -692,6 +692,20 @@ class TestTheStrategy:
         run = st.run_combined_strategy("combined", guard, tmp_path / "out", cpus=1, limit_for=lambda tool: limit(), progress=progress, host_stage=host)
         assert seen == ["host"] and run.host is result
 
+    def test_starfish_is_an_opt_in_stage_run_before_the_combination_and_handed_to_the_step(self, staged, tmp_path):
+        """T569's hook: ``--starfish`` runs the family finder after the protein evidence and before the consensus; the result goes on to ``finish_step(starfish=...)``."""
+        guard, _, calls = staged
+        marker = object()
+        order = []
+        progress = Recorder()
+        run = st.run_combined_strategy(
+            "combined", guard, tmp_path / "out", cpus=1, limit_for=lambda tool: limit(), progress=progress,
+            starfish_stage=lambda: order.append(list(calls)) or marker,
+        )  # fmt: skip
+        assert run.starfish is marker and order == [["metaeuk", "miniprot"]]  # after the evidence, before TSEBRA
+        assert st.stage_count("combined", host_requested=False, starfish_requested=True) == st.stage_count("combined", host_requested=False) + 1
+        assert st.run_combined_strategy("combined", guard, tmp_path / "out2", cpus=1, limit_for=lambda tool: limit()).starfish is None  # opt-in: nothing without it
+
     def test_an_unknown_strategy_is_refused(self, staged, tmp_path):
         guard, _, _ = staged
         with pytest.raises(ValueError, match="not a combining strategy"):
