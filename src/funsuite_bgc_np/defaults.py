@@ -570,7 +570,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
     # The policy version was 1.5.0 with T557 on top of T564's 1.4.0; T578 follows it as 1.6.0.
     #
-    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.9). `outs`, `secondary_ratio`,
+    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.10). `outs`, `secondary_ratio`,
     # `max_secondary` and `outn` are `--outs`, `-p`, `-N` and `--outn` (the homology pilot of 2026-10-26: 80 of 80 mutated copies kept at 0.3 / 0.3 / 100 / 100, 25 to 36 of 80
     # at miniprot's defaults 0.99 / 0.7 / 30 / 1000); `max_intron_nt` is `-G` (MetaEuk's own `--max-intron`, 2.9 times the longest intron of truth set v3, 3,478 nt, and what `-I`
     # gives for every sequence Step 0 accepts). `intact_min_query_coverage` is the share of the reference protein an alignment without a frameshift or an in-frame stop must cover to
@@ -585,7 +585,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # terminal stop codon is the site of a called in-frame stop and a kept model that holds a called frameshift inside its CDS, beside D6's lesion outside the CDS. No model is dropped,
     # no feature is added and the report text is unchanged.
     #
-    # T559 (policy 1.11.0; 1.8.0 is T569's, 1.9.0 and 1.10.0 T580's and T581's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.10) and `combined_evm` its EVM twin.
+    # T569 (policy 1.11.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.10; T568 S1-S7).
+    # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
+    # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
+    # everything else from Step 1 (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
+    #
+    # T559 (policy 1.12.0; 1.11.0 is T569's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.11) and `combined_evm` its EVM twin.
     # `combined.predictors` is the order the five ab initio predictors run in and their gene sets are handed to the consensus. `combined.tsebra` is TSEBRA v1.1.2.5's own `config/default.cfg`
     # (sha256 3ff8d0da... of the tag; read 2026-10-30, no value is FunSuite's): the hint-source weights `P`, `E`, `C`, `M`, `intron_support`, `stasto_support` and `e_1`..`e_4`; `hint_source` is the
     # `src=` of the hints written from miniprot's intact alignments (`P`: "protein hints that have a good spliced alignment score", TSEBRA's README); `filter_single_exon_genes` and `ignore_tx_phase`
@@ -597,7 +602,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # T561 names; nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.11.0",
+        "policy_version": "1.12.0",
+        "starfish_captain_link": {"min_overlap_bp": 1},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {

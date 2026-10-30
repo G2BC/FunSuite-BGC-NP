@@ -858,6 +858,10 @@ def _fake_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: dict[
     pins = _db_files(third_party / "starfish" / "db", contents)
     monkeypatch.setattr(tool_assets, "third_party_dir", lambda: third_party)
     monkeypatch.setattr(starfish_module, "STARFISH_ASSET_SHA256", {n: pins[n] for n in REQUIRED_STARFISH_ASSETS})
+    # T569: setup pins every file of db/ (the YR pair and the five other gene families), so the fake clone pins the files it holds that are pinned by name
+    all_pins = {name: pins[name] for name in starfish_module.STARFISH_ALL_ASSETS if name in contents}
+    monkeypatch.setattr(starfish_module, "STARFISH_ALL_ASSET_SHA256", all_pins)
+    monkeypatch.setattr(starfish_module, "STARFISH_ALL_ASSETS", tuple(all_pins))
     return third_party / "starfish"
 
 
@@ -1123,14 +1127,20 @@ def test_setup_creates_the_toolkit_helper_env_and_verifies_starfish_here() -> No
     assert health["ready"] is False and "could not be created" in health["errors"][0]
 
 
-def test_toolkit_env_file_holds_exactly_the_published_package() -> None:
+def test_toolkit_env_file_holds_the_package_recipe_with_the_latest_metaeuk_hmmer_and_bedtools() -> None:
+    """T569 (U28): the published package pins metaeuk 6.a5d39d9, hmmer 3.3.2 and bedtools 2.30.0 exactly, so the Linux toolkit replays its recipe
+    (as macOS always did) with metaeuk 7.bba0d80, hmmer 3.4 and bedtools 2.31.1; the chain ran with them (tests/fixtures/starfish README)."""
     import yaml
 
     spec = yaml.safe_load((REPO_ROOT / "workflow" / "envs" / "starfish_toolkit.yaml").read_text())
     assert spec["name"] == "funsuite-starfish-toolkit"
-    assert spec["channels"] == ["egluckthaler", "conda-forge", "bioconda"]
-    # No pip section, no funsuite package: python 3.8 cannot hold it.
-    assert spec["dependencies"] == ["python=3.8", "starfish=1.1.0"]
+    assert spec["channels"] == ["conda-forge", "bioconda"]
+    deps = spec["dependencies"]
+    # No pip section, no funsuite package (python 3.8 cannot hold it), and not the package whose exact pins forbid the latest.
+    assert all(isinstance(dep, str) for dep in deps) and not any(dep.startswith("starfish") for dep in deps)
+    assert {"metaeuk=7.bba0d80", "hmmer=3.4", "bedtools=2.31.1", "python=3.8"} <= set(deps)
+    assert not any(dep in deps for dep in ("metaeuk=6.a5d39d9", "hmmer=3.3.2", "bedtools=2.30.0"))
+    assert (REPO_ROOT / "workflow" / "envs" / "starfish_toolkit.post-deploy.sh").is_file()
     definition = (REPO_ROOT / "workflow" / "containers" / "starfish.def").read_text()
     environment = definition.split("%environment", 1)[1].split("%labels", 1)[0]
     assert "export FUNSUITE_STARFISH_ENV=/opt/conda/envs/starfish" in environment

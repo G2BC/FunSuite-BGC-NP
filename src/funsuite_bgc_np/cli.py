@@ -97,6 +97,7 @@ from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
+from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, StarfishFamiliesResult, run_starfish_families
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, is_combining, run_combined_strategy, run_single_predictor_strategy, runnable_strategies, stage_count
 from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
@@ -181,6 +182,7 @@ from .starfish import (
     bootstrap_starfish,
     prepare_starfish,
     run_starfish,
+    verify_starfish_dependencies,
 )
 from .chemical_structure import (
     HINT_SVG_DIR_NAME,
@@ -946,6 +948,15 @@ def build_parser() -> argparse.ArgumentParser:
         "limit and the option that changes it. Nothing is written but the run log.",
     )
     _add_host_model_options(gene_prediction_parser, lookup_flag=True)
+    gene_prediction_parser.add_argument(
+        "--starfish",
+        action="store_true",
+        help="Also run starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the sequence (T569; opt-in): one upstream "
+        "`starfish annotate` for each family finds its loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), "
+        "and `starfish sketch` plus the family `hmmsearch` of Step 1 then name the candidate captains and their family on Step 0's own genes "
+        "(report.starfish, report.starfish_captains, <output-dir>/starfish/, evidence/starfish_family_loci.tsv). `funsuite bgc-mining --from-gene-prediction` then "
+        "skips starfish and reads this result.",
+    )
     _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
 
     # Host-genome models standalone command (T564): the host step of Step 0 without the predictors around it
@@ -3659,6 +3670,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     check_input = bool(getattr(args, "check_input", False))
     # T564: the host-genome models are looked up when the run asks for them (the explicit host, a model file or --use-host-models)
     host_requested = not standalone and bool(args.host_assembly or args.host_models or args.use_host_models)
+    starfish_requested = not standalone and bool(getattr(args, "starfish", False))  # T569: starfish's gene families (opt-in)
     if bool(args.sample_dir) == bool(args.assembly):
         parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
     if not check_input and not args.output_dir:
@@ -3670,7 +3682,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
             f"(not {safe_file_name(sample_id_option)!r} instead: a name the step would change is never silently changed)"
         )
     try:
-        tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy, host_models=host_requested)
+        tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy, host_models=host_requested, starfish=starfish_requested)
     except ValueError as exc:
         parser.error(str(exc))
     runnable = strategy in runnable_strategies()
@@ -3679,11 +3691,17 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     # Pre-flight (verify only, no downloads): the predictors of a strategy that can run (setup_tools.required_tools_for_step).
     for tool in tools if runnable else []:
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+    if starfish_requested and runnable:
+        # starfish's six families read every pinned file of its db/, not only Step 1's YR pair (T569): a missing one stops the run here, naming `funsuite setup`
+        try:
+            verify_starfish_dependencies(families=True)
+        except RuntimeError as exc:
+            parser.exit(1, f"error: {exc}\n")
     reporter.complete_initialization()
     guard_name = "Input guard (one small sequence per file)"
-    tool_count = 1 if check_input or not runnable else (2 if standalone else 3 + int(host_requested))
+    tool_count = 1 if check_input or not runnable else (2 if standalone else 3 + int(host_requested) + int(starfish_requested))
     if combining and not check_input:
-        tool_count = 2 + stage_count(strategy, host_requested=host_requested)  # the input guard, the stages of the strategy and the final gate
+        tool_count = 2 + stage_count(strategy, host_requested=host_requested, starfish_requested=starfish_requested)  # the input guard, the stages of the strategy and the final gate
     log = reporter.start_tool(GENE_PREDICTION, 1, tool_count, guard_name)
     guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
     if not guard.accepted:
@@ -3709,7 +3727,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         return 0
     reporter.complete_tool(GENE_PREDICTION, 1, tool_count, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
     if combining and runnable:
-        return _combined_command(args, reporter, guard, strategy, host_requested=host_requested, tool_count=tool_count)
+        return _combined_command(args, reporter, guard, strategy, host_requested=host_requested, starfish_requested=starfish_requested, tool_count=tool_count)
     if not runnable:
         # The strategy has no runner (a registered strategy whose card is not built): the input passed the guard, and the run stops here with nothing
         # predicted and nothing written.
@@ -3738,6 +3756,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     run = result.run
     sample_id = _gene_prediction_sample_id(args)
     host: HostModelsResult | None = None
+    starfish_result: StarfishFamiliesResult | None = None
 
     def finish(candidates: Sequence[GeneCandidate]) -> StepOutcome:
         return finish_step(
@@ -3751,6 +3770,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
             labels=PREDICTOR_LABELS,
             metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
             host=host,
+            starfish=starfish_result,
         )
 
     if not result.answered:
@@ -3779,9 +3799,12 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         reporter.close()
         return 0
 
-    # funsuite gene-prediction: the host-genome models (T564, when the run asks for them), then the gate, the locus tags, the files and the report (T551)
+    # funsuite gene-prediction: starfish's gene families (T569, when the run asks for them), the host-genome models (T564, likewise), then the gate, the locus tags,
+    # the files and the report (T551)
+    if starfish_requested:
+        starfish_result = _run_starfish_families_step(reporter, args, guard, output_dir, index=3, tool_count=tool_count)
     if host_requested:
-        host = _run_host_models_step(reporter, args, guard, output_dir, index=3, tool_count=tool_count, limit=limit)
+        host = _run_host_models_step(reporter, args, guard, output_dir, index=3 + int(starfish_requested), tool_count=tool_count, limit=limit)
     gate_name = "Intact-model gate, locus tags and outputs"
     glog = reporter.start_tool(GENE_PREDICTION, tool_count, tool_count, gate_name)
     reporter.progress(
@@ -3836,7 +3859,7 @@ class _StageReporter:
 
 
 def _combined_command(
-    args: argparse.Namespace, reporter: PipelineReporter, guard: GuardResult, strategy: str, *, host_requested: bool, tool_count: int
+    args: argparse.Namespace, reporter: PipelineReporter, guard: GuardResult, strategy: str, *, host_requested: bool, starfish_requested: bool, tool_count: int
 ) -> int:
     """``funsuite gene-prediction --strategy combined|combined_evm`` after the input guard (T559): the stages of
     :func:`~funsuite_bgc_np.gene_prediction.strategies.run_combined_strategy` (the predictors, the protein evidence, the consensus, the host-model step when asked for, the rescue),
@@ -3853,6 +3876,9 @@ def _combined_command(
     def host_stage() -> HostModelsResult:
         return _run_host_models_step(reporter, args, guard, output_dir, index=progress.reserve(), tool_count=tool_count, limit=limit_for("host-genome models"))
 
+    def starfish_stage() -> StarfishFamiliesResult:
+        return _run_starfish_families_step(reporter, args, guard, output_dir, index=progress.reserve(), tool_count=tool_count)
+
     reporter.progress(
         f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the consensus, the rescue, the gate; {args.cpus} CPU(s); one tool at a time.",
         log_file=None,
@@ -3865,6 +3891,7 @@ def _combined_command(
         limit_for=limit_for,
         progress=progress,
         host_stage=host_stage if host_requested else None,
+        starfish_stage=starfish_stage if starfish_requested else None,
     )
     gate_name = "Intact-model gate, locus tags and outputs"
     glog = reporter.start_tool(GENE_PREDICTION, tool_count, tool_count, gate_name)
@@ -3885,6 +3912,7 @@ def _combined_command(
         lesions=run.lesions,
         metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
         host=run.host,
+        starfish=run.starfish,
         combination=run.combination,
     )
     gate = outcome.gate
@@ -3985,6 +4013,32 @@ def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     )
     reporter.close()
     return 0
+
+
+def _run_starfish_families_step(
+    reporter: PipelineReporter, args: argparse.Namespace, guard: GuardResult, output_dir: Path, *, index: int, tool_count: int
+) -> StarfishFamiliesResult:
+    """starfish's gene-family finder of ``funsuite gene-prediction --starfish`` (T569, phase 1): one upstream ``starfish annotate`` for each of the six families on
+    the guarded sequence, and what it found in the run log. A failure is recorded (the step is degraded), never fatal: starfish is a supporting member."""
+    name = "starfish gene families (upstream tool, own process)"
+    slog = reporter.start_tool(GENE_PREDICTION, index, tool_count, name)
+    reporter.progress(
+        f"Running starfish annotate for its six gene families on the guarded sequence ({guard.length:,} bp) with {args.cpus} thread(s); its models are evidence and "
+        f"are never written as genes, and starfish consolidate is not run. The captain calls follow once the genes are final...",
+        log_file=slog,
+    )
+    limit = TimeLimit.start("starfish", args.timeout_min, tool=f"{STARFISH_STEP_LABEL} (funsuite gene-prediction)")
+    result = run_starfish_families(guard, output_dir, cpus=args.cpus, limit=limit)
+    if not result.answered:
+        reporter.record(slog, f"FAILED: {result.reason}")
+        print(f"error: {STARFISH_STEP_LABEL} failed: {result.reason}", file=sys.stderr)
+        reporter.complete_tool(GENE_PREDICTION, index, tool_count, name, details="failed (the step is degraded)")
+        return result
+    toolkit = {name: result.versions.get(name) for name in ("starfish", "metaeuk", "hmmer", "bedtools")}
+    reporter.progress(f"{result.run.note}; {toolkit}; method {result.run.method}", log_file=slog)
+    reporter.progress(f"Family loci: {result.files.get('loci_tsv')}; run directory: {result.starfish_dir}", log_file=slog)
+    reporter.complete_tool(GENE_PREDICTION, index, tool_count, name, details=f"{len(result.loci)} family locus/loci")
+    return result
 
 
 def _miniprot_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -4190,14 +4244,17 @@ def _main(argv: list[str] | None = None) -> int:
                 "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
                 "and 'funsuite smips' run them alone on a genome."
             )
+        step_0_ran_starfish = False
         if args.from_gene_prediction:
             # Step 0's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
             # the reporter, the pre-flight or any tool, and makes nothing.
             try:
-                resolve_for_genome(args.genome_folder, args.output_dir)
+                step_0_hand_off = resolve_for_genome(args.genome_folder, args.output_dir)
             except HandOffRefused as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
+            # starfish ran in Step 0 on this input (T569): BGC Mining skips it, so its toolkit is not part of this run's pre-flight
+            step_0_ran_starfish = step_0_hand_off.starfish is not None
         reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
@@ -4222,6 +4279,8 @@ def _main(argv: list[str] | None = None) -> int:
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
+            if t == "starfish" and step_0_ran_starfish:
+                continue  # skipped: Step 0 ran it on this input (T569)
             if t == "antismash":
                 # The MEME Suite of antiSMASH's CASSIS is verified only for a profile that runs it.
                 ensure_tool_ready(
@@ -4262,7 +4321,7 @@ def _main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
-        if "starfish" in tool_names:
+        if "starfish" in tool_names and not step_0_ran_starfish:
             prepare_starfish(reporter=reporter)
 
         reporter.complete_initialization()
@@ -4616,6 +4675,7 @@ def _main(argv: list[str] | None = None) -> int:
         only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
         assembly_path = Path(args.assembly) if args.assembly else None
         input_from_step = None
+        starfish_dir = None
         if args.sample_input and not args.from_gene_prediction:
             parser.error("--sample-input belongs to --from-gene-prediction: it names the input Step 0's output is compared with")
         if args.from_gene_prediction:
@@ -4628,6 +4688,7 @@ def _main(argv: list[str] | None = None) -> int:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
             assembly_path, input_from_step = hand_off.genbank, hand_off.metadata()
+            starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Step 0 ran starfish on this input (T569)
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -4654,6 +4715,7 @@ def _main(argv: list[str] | None = None) -> int:
             fasta_path=Path(args.fasta) if args.fasta else None,
             gff_path=Path(args.gff) if args.gff else None,
             input_from_step=input_from_step,
+            starfish_dir=starfish_dir,
             reporter=reporter,
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,

@@ -182,7 +182,8 @@ class TestTheReport:
         report = complete_report()
         assert report.strategy == "combined" and report.policy_version == TOOL_DEFAULTS["gene_prediction"]["policy_version"] and report.max_sequence_bp_used == 1_192_580
         assert [m.tool for m in report.strategy_members if m.opted_out] == ["annevo"]
-        assert [r.tool for r in report.predictors] == ["geneml", "tiberius", "metaeuk", "miniprot", "tsebra"]
+        assert [r.tool for r in report.predictors] == ["geneml", "tiberius", "metaeuk", "miniprot", "tsebra", "starfish"]
+        assert report.starfish is not None and report.starfish.captains == len(report.starfish_captains) == 1 and report.starfish.models_written == 0  # T569
         assert len(report.genes) == 4 and report.rejected and report.deferred_lesion_loci and report.unsupported_candidates
         assert report.evidence and report.host_models is not None and report.curation
         assert report.step_status is not None and report.step_status.level == "complete" and report.flags == []

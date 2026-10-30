@@ -1,4 +1,4 @@
-"""TSEBRA as the consensus of Step 0's strategy ``combined`` (T559, T561 N7, ``docs/gene_prediction.md`` §4.10).
+"""TSEBRA as the consensus of Step 0's strategy ``combined`` (T559, T561 N7, ``docs/gene_prediction.md`` §4.11).
 
 TSEBRA v1.1.2.5 (Gabriel, Hoff, Brůna, Borodovsky and Stanke, *BMC Bioinformatics* 22:566, 2021, doi:10.1186/s12859-021-04482-0; ``Gaius-Augustus/TSEBRA``, tag ``v1.1.2.5``
 = commit ``c87ba3a82df40953d2a9bc19f770b676ad389949``; Artistic License 2.0: ``bin/LICENSE.txt`` of the release and the README's *Licence* section, and bioconda's package

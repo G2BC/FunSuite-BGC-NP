@@ -3,15 +3,25 @@
 # linux-64 only. This spec installs that package's run requirements, copied from the recipe
 # inside it (info/recipe/meta.yaml of starfish-1.1.0-py38_0, built from
 # https://github.com/egluckthaler/starfish commit 37a05449a97a1bdf512d4fafe8342df1d5340bbb),
-# and starfish_toolkit_macos.post-deploy.sh then runs that recipe's build.sh on the same
+# with three of them moved to the latest release (T569, board decision 65, U28/T568 S6:
+# "try to use the latest version always, step 0 and 1"): metaeuk 7.bba0d80 (the package
+# pins 6.a5d39d9), hmmer 3.4 (3.3.2) and bedtools 2.31.1 (2.30.0). The chain ran with them
+# on 2026-10-30 on this spec's osx-64 build (Rosetta 2): `starfish annotate`, `consolidate`,
+# `sketch` and the family `hmmsearch` on Af293 with and without gene models give the 15
+# candidate captains of tests/fixtures/starfish with the same names, coordinates, origins,
+# families and E-values (one family bit score differs by 0.1: HMMER 3.4), and on two Starbase
+# Starships. The package pins the older three exactly, so the latest cannot be installed
+# beside it: both platforms replay its recipe (starfish_toolkit.yaml on Linux). If the chain
+# ever fails with the latest, both steps go back to metaeuk 6.a5d39d9 (never mixed).
+# starfish_toolkit_macos.post-deploy.sh then runs that recipe's build.sh on the same
 # commit: it compiles CNEFinder (bin/cnef) and copies bin/, main/, aux/, db/ and lib/ into the
 # environment, where the package puts them. The package's main/, lib/ and bin/starfish are
 # byte-identical to that commit (checked 2026-09-25), so both routes run the same starfish.
 # Not a rule environment and, like starfish_toolkit.yaml, a spec without the funsuite package.
 # `funsuite setup` creates it on macOS and stores FUNSUITE_STARFISH_ENV. Every pinned package
-# is built for osx-64 (metaeuk 6.a5d39d9, mmseqs2 14.7e284, mcl 14.137 and others have no
-# osx-arm64 build), so on Apple silicon `funsuite setup` creates it for osx-64 and it runs
-# under Rosetta 2. By hand, on Apple silicon:
+# is built for osx-64 (mmseqs2 14.7e284, mcl 14.137 and others have no osx-arm64 build), so on
+# Apple silicon `funsuite setup` creates it for osx-64 and it runs under Rosetta 2. By hand,
+# on Apple silicon:
 #   CONDA_SUBDIR=osx-64 conda env create -f workflow/envs/starfish_toolkit_macos.yaml
 #   conda run -n funsuite-starfish-toolkit bash workflow/envs/starfish_toolkit_macos.post-deploy.sh
 # The compiler needs the macOS SDK of the Xcode Command Line Tools (`xcode-select --install`).
@@ -22,16 +32,17 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  # The package's run requirements; conda-forge::gxx_linux-64 is Linux's C++ compiler.
+  # The package's run requirements (bedtools, hmmer and metaeuk at the latest release, see the top);
+  # conda-forge::gxx_linux-64 is Linux's C++ compiler.
   - python=3.8
-  - bedtools=2.30.0
+  - bedtools=2.31.1
   - blast=2.12.0
   - circos=0.69.8
   - eggnog-mapper=2.1.12
-  - hmmer=3.3.2
+  - hmmer=3.4
   - mafft
   - mcl=14.137
-  - metaeuk=6.a5d39d9
+  - metaeuk=7.bba0d80
   - minimap2=2.24
   - mmseqs2=14.7e284
   - mummer4=4.0.0

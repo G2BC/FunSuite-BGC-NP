@@ -3257,6 +3257,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
     // T564: the host lookup, the annotation NCBI states and the validation of the lifted GFF3
     'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
+    // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
+    'StarfishFamilyLocus', 'StarfishStepRecord',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
     'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
   ];
@@ -3273,7 +3275,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 26 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 28 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3286,7 +3288,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
     assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
       'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
-      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'flags', 'metadata', 'step_status',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'starfish', 'starfish_captains', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
       'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags',
@@ -3301,6 +3303,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       ['GenePredictionGeneFlag', 'GenePredictionGeneFlag'], ['GenePredictionReportFlag', 'GenePredictionReportFlag'], ['HostModelsSource', 'HostModelsSource'],
       ['HostModelsStatus', 'HostModelsStatus'], ['HostAnnotationSource', 'HostAnnotationSource'], ['CurationKind', 'CurationKind'],
       ['HostLookupSource', 'HostLookupSource'], ['HostLookupOutcome', 'HostLookupOutcome'],
+      ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -3370,6 +3373,19 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         if (report.host_models.identified_by !== null) assert.ok(tsWords('HostLookupSource').includes(report.host_models.identified_by));
       }
       each(report.curation, 'CurationRecord', `${name}.curation`);
+      // T569: starfish's record and its candidate captains (the model of BGC Mining's report, 'StarfishCaptain')
+      if (report.starfish !== null) {
+        exact(report.starfish, 'StarfishStepRecord', `${name}.starfish`);
+        each(report.starfish.loci, 'StarfishFamilyLocus', `${name}.starfish.loci`);
+        assert.deepStrictEqual(Object.keys(report.starfish.families), tsWords('StarfishFamilyKey'), `${name}.starfish.families counts the six families, in order`);
+        for (const locus of report.starfish.loci) {
+          assert.ok(tsWords('StarfishFamilyKey').includes(locus.family) && tsWords('StarfishLocusLink').includes(locus.link), `${name}.starfish.loci`);
+          assert.strictEqual(locus.link === 'kept_model', locus.models.length > 0, `${name}.${locus.starfish_gene}: a kept_model link names the models`);
+        }
+        assert.strictEqual(report.starfish.models_written, 0, 'no starfish model is written as a gene');
+        assert.strictEqual(report.starfish.captains, report.starfish_captains.length);
+      }
+      each(report.starfish_captains, 'StarfishCaptain', `${name}.starfish_captains`);
       exact(report.step_status, 'StepStatus', `${name}.step_status`);
       each(report.step_status.tools, 'StepToolStatus', `${name}.step_status.tools`);
       // every word the report uses is one of the vocabularies' words

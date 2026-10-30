@@ -56,6 +56,16 @@
         "genes_called": null,
         "method": "upstream:tsebra@1.1.2.5",
         "note": "2 predictors combined; 1 candidate without support set aside"
+      },
+      {
+        "tool": "starfish",
+        "label": "starfish (gene families)",
+        "role": "family_finder",
+        "state": "answered",
+        "version": "1.1.0",
+        "genes_called": null,
+        "method": "upstream:starfish@1.1.0",
+        "note": "2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
       }
     ],
     "flags": [],

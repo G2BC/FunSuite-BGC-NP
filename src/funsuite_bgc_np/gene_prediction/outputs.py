@@ -76,16 +76,25 @@ HOST_DEFECTS_FILE = "host_model_defects.tsv"
 HOST_DIR = "host_models"
 
 
-def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files: bool = False) -> None:
+#: starfish's run directory and its family-loci table (T569): the single-genome run Step 1 reads when it skips starfish, and the evidence table.
+STARFISH_DIR = "starfish"
+STARFISH_LOCI_FILE = "evidence/starfish_family_loci.tsv"
+
+
+def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False) -> None:
     """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own.
 
     The host-model files (:data:`HOST_DEFECTS_FILE`, :data:`HOST_DIR`, T564) of an earlier run go too, unless ``keep_host_files``: the run that
-    calls this made its own just before it."""
+    calls this made its own just before it. So do starfish's run directory and family-loci table (T569), unless ``keep_starfish_files``: a run that
+    does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered."""
     for path in output_files(output_dir, sample_id).values():
         path.unlink(missing_ok=True)
     if not keep_host_files:
         (output_dir / HOST_DEFECTS_FILE).unlink(missing_ok=True)
         shutil.rmtree(output_dir / HOST_DIR, ignore_errors=True)
+    if not keep_starfish_files:
+        shutil.rmtree(output_dir / STARFISH_DIR, ignore_errors=True)
+        (output_dir / STARFISH_LOCI_FILE).unlink(missing_ok=True)
 
 
 def file_sha256(path: Path) -> str:

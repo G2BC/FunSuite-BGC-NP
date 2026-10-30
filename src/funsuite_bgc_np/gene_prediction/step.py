@@ -29,8 +29,10 @@ from ..consolidation.models import (
     PredictedGeneSupport,
     RejectedModel,
     UnsupportedCandidate,
+    StarfishCaptain,
 )
 from ..defaults import TOOL_DEFAULTS
+from ..reporting import TimeLimit
 from .candidates import GeneCandidate
 from .gate import GateModel, GateParameters, GateResult, LesionAlignment, apply_gate, implied_phases
 from .input_guard import GuardResult
@@ -49,6 +51,7 @@ from .report import finalize_report, input_block
 
 if TYPE_CHECKING:
     from .host_step import HostModelsResult
+    from .starfish_families import StarfishFamiliesResult
 
 
 CandidateKey = tuple[str, str]
@@ -155,6 +158,7 @@ def finish_step(
     metadata: Mapping[str, Any] | None = None,
     host: HostModelsResult | None = None,
     combination: CombinationRecord | None = None,
+    starfish: StarfishFamiliesResult | None = None,
 ) -> StepOutcome:
     """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
 
@@ -170,11 +174,18 @@ def finish_step(
     ``combination`` (T559) is what the strategies ``combined`` and ``combined_evm`` add: ``candidates`` are then the models the consensus and the rescue chose, and the record
     carries what backs each one, the models that lost (``unsupported_candidates.tsv``, the report's ``unsupported_candidates``), the curation events (the rescue's adoptions) and
     the rejections the gate made on each predictor's models before the consensus, so that ``rejected_models.tsv`` still lists every candidate that failed the gate.
+
+    ``starfish`` (T569) is the result of starfish's family finder (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.run_starfish_families`, phase 1,
+    run before the genes exist): its member and run record join the report, and once the genes are final and written this step runs phase 2
+    (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.call_starfish_captains`) on them, with Step 1's own search and parser, and records the
+    ``starfish`` block and ``starfish_captains``. No starfish model is ever written as a gene. A phase 2 that fails turns the starfish run into a failed one (the
+    step is degraded: starfish is never required); with no gene file (no predictor answered) there are no captain calls. Without it, the starfish files an
+    earlier run left are removed with the other outputs.
     """
     if not guard.accepted or guard.sequence is None or guard.record_id is None:
         raise ValueError("only an input the guard accepted is gated")
     output_dir.mkdir(parents=True, exist_ok=True)
-    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None)
+    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None, keep_starfish_files=starfish is not None)
     params = GateParameters.from_defaults()
     scheme = LocusTagScheme.from_defaults()
     gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
@@ -224,6 +235,26 @@ def finish_step(
         written.update({role: path for role, path in host.files.items() if path.is_file()})
     if combination is not None:
         written.update({role: path for role, path in combination.extra_files.items() if path.is_file()})
+    starfish_run = starfish.run if starfish is not None else None
+    starfish_record = None
+    starfish_captains: list[StarfishCaptain] = []
+    if starfish is not None:
+        if starfish.answered and "genbank" in written:
+            from .starfish_families import KeptModel, call_starfish_captains
+
+            calls = call_starfish_captains(
+                starfish,
+                guard,
+                written["genbank"],
+                [KeptModel.of(tag, model) for tag, model in tagged],
+                output_dir,
+                sample_id=sample_id,
+                limit=starfish.limit or TimeLimit.start("starfish", None, tool="starfish (gene families)"),
+            )
+            starfish_run, starfish_record, starfish_captains = calls.run, calls.record, calls.captains
+            written.update({role: path for role, path in calls.files.items() if path.is_file()})
+        elif starfish.answered:
+            written.update({role: path for role, path in starfish.files.items() if path.is_file()})
     prefix = locus_tag_prefix(guard.record_id, scheme)
     report = GenePredictionReport(
         sample_id=sample_id,
@@ -231,10 +262,12 @@ def finish_step(
         input=input_block(guard),
         max_sequence_bp_used=guard.max_sequence_bp,
         strategy=strategy,
-        strategy_members=[*members, *([host.member] if host else [])],
+        strategy_members=[*members, *([host.member] if host else []), *([starfish.member] if starfish else [])],
         policy_version=TOOL_DEFAULTS["gene_prediction"]["policy_version"],
-        predictors=[*runs, *([host.run] if host else [])],
+        predictors=[*runs, *([host.run] if host else []), *([starfish_run] if starfish_run is not None else [])],
         host_models=host.record if host else None,
+        starfish=starfish_record,
+        starfish_captains=starfish_captains,
         genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),

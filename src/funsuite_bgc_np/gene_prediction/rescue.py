@@ -1,4 +1,4 @@
-"""Step 0's choice between candidate models, and the relaxed rescue (T559, T561 N3, ``docs/gene_prediction.md`` §4.10 and §5a). Pure: no tool, no file.
+"""Step 0's choice between candidate models, and the relaxed rescue (T559, T561 N3, ``docs/gene_prediction.md`` §4.11 and §5a). Pure: no tool, no file.
 
 The strategy ``combined`` has two places that choose between overlapping models of the five ab initio predictors: **the consensus** (TSEBRA or
 EVidenceModeler, :mod:`.combine_tsebra`, :mod:`.combine_evm`) keeps the models the protein evidence supports, and **the rescue** (this module) adopts, in the loci the

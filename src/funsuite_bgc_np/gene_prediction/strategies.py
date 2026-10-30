@@ -61,6 +61,7 @@ from .rescue import (
     overlaps,
 )
 from .runner import PredictorResult, safe_file_name, candidates_directory
+from .starfish_families import StarfishFamiliesResult
 from .step import CombinationRecord, CurationSeed, GeneExtra, UnsupportedEntry
 from .tiberius import run_tiberius
 from .vipsania import run_vipsania
@@ -163,6 +164,7 @@ class CombinedRun:
     combination: CombinationRecord
     host: HostModelsResult | None
     metadata: Mapping[str, Any]
+    starfish: StarfishFamiliesResult | None = None
     results: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -170,13 +172,13 @@ def combined_settings() -> dict[str, Any]:
     return TOOL_DEFAULTS["gene_prediction"]["combined"]
 
 
-def stage_count(strategy: str, *, host_requested: bool) -> int:
+def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False) -> int:
     """How many stages :func:`run_combined_strategy` reports (a caller adds the input guard and the final gate): the predictors that will run, MetaEuk, miniprot, the consensus,
     the host-model step when asked for, and the selection with the rescue."""
     predictors = [tool for tool in combined_settings()["predictors"] if not (tool == "annevo" and annevo_opted_out())]
     if strategy not in COMBINED_STRATEGIES:
         raise ValueError(f"{strategy!r} is not a combining strategy")
-    return len(predictors) + 2 + 1 + int(host_requested) + 1
+    return len(predictors) + 2 + int(starfish_requested) + 1 + int(host_requested) + 1
 
 
 def _secs(run: GenePredictorRun, digits: int = 1) -> str:
@@ -300,6 +302,7 @@ def run_combined_strategy(
     limit_for: LimitFactory,
     progress: StageProgress | None = None,
     host_stage: Callable[[], HostModelsResult] | None = None,
+    starfish_stage: Callable[[], StarfishFamiliesResult] | None = None,
 ) -> CombinedRun:
     """Run the stages of a combining strategy (module docstring) on an accepted input and return what the final gate needs.
 
@@ -375,6 +378,10 @@ def run_combined_strategy(
     miniprot_ok = miniprot is not None and miniprot.answered
     alignments = list(miniprot.alignments) if miniprot_ok else []
     classes = dict(miniprot.classes) if miniprot_ok else {}
+
+    # 2b. starfish's gene families (T569; opt-in, `--starfish`): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
+    # (the step is degraded: starfish is never required); `finish_step` makes the captain calls once the genes are final.
+    starfish: StarfishFamiliesResult | None = starfish_stage() if starfish_stage is not None else None
 
     # 3. the consensus
     order = {tool: index for index, tool in enumerate(settings["predictors"])}
@@ -535,6 +542,7 @@ def run_combined_strategy(
         combination=record,
         host=host,
         metadata=metadata,
+        starfish=starfish,
         results=results,
     )
 
