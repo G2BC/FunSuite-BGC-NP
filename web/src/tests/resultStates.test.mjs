@@ -655,7 +655,7 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     const text = textOf(html);
     assert.match(rowText(html, 'mibig_blast'), /MIBiG search\s+Skipped\s+the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
     assert.doesNotMatch(text, /% Novel|Novel candidate|Novelty/, 'no novelty rate or label is drawn');
-    assert.match(text, /MIBiG Matches & GCFs/);
+    assert.match(text, /Curated Matches & GCFs/);
     // no BGC without a hit is told "no reference match" when the search was not made
     assert.doesNotMatch(html, /data-status="no_reference_match"/);
     assert.match(html, /data-status="not_assessed"/);

@@ -434,7 +434,7 @@ class TestTheAnalogue:
             "BGC0000003", "reference_homology", RELEASE, "pre-release"
         )
         assert [a.accession for a in result.alternatives] == ["BGC0000002", "BGC0000001.3"]
-        assert result.judged == {"knownclusterblast": 1, "reference_homology": 2} and result.eligible == result.judged
+        assert result.judged == {"knownclusterblast": 1, "reference_homology": 2, "funbgcs_entry": 0} and result.eligible == result.judged
         assert result.method == "funsuite-heuristic:mibig-analogue"
 
     def test_a_tie_goes_to_knownclusterblast_a_final_release_before_the_pre_release(self):
@@ -446,14 +446,15 @@ class TestTheAnalogue:
         rows = [_hit_row("mibig_hit", "BGC0000001.3", eligible=False, percent=100, total=2), _hit_row("mibig_entry_similarity", "BGC0000002", eligible="borderline", percent=50, total=4)]
         result = mes.choose_analogue(rows, RAN)
         assert result.analogue.accession == "BGC0000002" and result.analogue.label_eligible == "borderline"
-        assert result.judged == {"knownclusterblast": 1, "reference_homology": 1} and result.eligible == {"knownclusterblast": 0, "reference_homology": 1}
+        assert result.judged == {"knownclusterblast": 1, "reference_homology": 1, "funbgcs_entry": 0}
+        assert result.eligible == {"knownclusterblast": 0, "reference_homology": 1, "funbgcs_entry": 0}
         assert result.alternatives == []
 
     def test_none_eligible_is_weak_similarity_and_says_which_sources_ran(self):
         result = mes.choose_analogue([_hit_row("mibig_hit", "BGC0000001.3", eligible=False)], RAN)
         assert (result.status, result.analogue, result.known_cluster) == ("none_eligible", None, "weak_similarity")
         nothing = mes.choose_analogue([], {"knownclusterblast": True, "reference_homology": False})
-        assert (nothing.status, nothing.known_cluster, nothing.sources) == ("none_eligible", None, {"knownclusterblast": True, "reference_homology": False})
+        assert (nothing.status, nothing.known_cluster, nothing.sources) == ("none_eligible", None, {"knownclusterblast": True, "reference_homology": False, "funbgcs_entry": False})
 
     def test_a_run_of_neither_source_assesses_nothing(self):
         result = mes.choose_analogue([], {"knownclusterblast": False, "reference_homology": False})
@@ -493,10 +494,12 @@ class TestTheAnalogue:
 # The runner: rows made from the real DIAMOND tables of the reference_homology fixture
 
 
-def _bgc_table(sample: Path) -> list[dict[str, Any]]:
+def _bgc_table(sample: Path, feature_type: str | None = "mibig_entry_similarity") -> list[dict[str, Any]]:
+    """The BGC rows ``reference_homology`` wrote: the ``mibig_entry_similarity`` ones (this file's subject), or every row (``None``; T598 adds ``funbgcs_entry_similarity``)."""
     path = sample / step_reports.bgc_annotate_evidence_table("reference_homology").with_suffix(".bgc.tsv")
     with open(path, encoding="utf-8", newline="") as handle:
-        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+        rows = [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+    return [row for row in rows if feature_type is None or row["feature_type"] == feature_type]
 
 
 def _mark_core(sample: Path, *tags: str) -> None:
@@ -544,9 +547,10 @@ class TestTheRunner:
         _mark_extent(sample)  # the default basis is the core extent (T503): the tree's report must record one
         report = _run(sample)
         searched = list(fixture_search.calls)
+        everything = _bgc_table(sample, None)
         rows = _bgc_table(sample)
-        assert rows and {row["feature_type"] for row in rows} == {"mibig_entry_similarity"}
-        assert {row["bgc_id"] for row in rows} <= set(BGCS) and all(row["locus_tag"] == "" for row in rows)
+        assert {row["feature_type"] for row in everything} == {"mibig_entry_similarity", "funbgcs_entry_similarity"}  # T598 adds the FunBGCs side to the same table
+        assert rows and {row["bgc_id"] for row in everything} <= set(BGCS) and all(row["locus_tag"] == "" for row in everything)
         # BGC0002212 (7 reference genes) is hit by two genes of BGC_A, AFUA_6G03520 at 30.0 % identity and AFUA_6G08560 at 29.7 %
         # (DIAMOND's own numbers): the second is under the 0.30 floor and is no pair, the first is a pair and a core gene
         q = next(r for r in rows if r["bgc_id"] == "BGC_A" and r["qualifiers"]["mibig_accession"] == "BGC0002212")["qualifiers"]
@@ -562,17 +566,18 @@ class TestTheRunner:
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
         again = _run(sample)
         assert fixture_search.calls == searched and again.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]["rows"] == len(rows)
-        assert _bgc_table(sample) == rows
+        assert _bgc_table(sample, None) == everything
 
     def test_a_new_rule_changes_the_rows_without_a_new_search(self, tmp_path, fixture_search, one_gene_rows_kept, monkeypatch):
         sample = _tree(tmp_path)
         _mark_core(sample, "AFUA_6G03520", "AFUA_6G08560")
         _run(sample)
-        before = len(_bgc_table(sample))
+        mibig = lambda: _bgc_table(sample)  # noqa: E731
+        before = len(mibig())
         searched = list(fixture_search.calls)
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_identity", 0.50)
         _run(sample)
-        after = _bgc_table(sample)
+        after = mibig()
         assert fixture_search.calls == searched and 0 < len(after) < before
         assert all(p["identity"] >= 0.50 for row in after for p in row["qualifiers"]["pairs"])
 
@@ -582,7 +587,7 @@ class TestTheRunner:
         report = _run(sample)
         by_id = {summary.bgc_id: summary for summary in report.bgcs}
         analogue = by_id["BGC_A"].mibig_analogue
-        assert analogue is not None and analogue.sources == {"knownclusterblast": False, "reference_homology": True}
+        assert analogue is not None and analogue.sources == {"knownclusterblast": False, "reference_homology": True, "funbgcs_entry": True}
         assert analogue.judged["knownclusterblast"] == 0 and analogue.judged["reference_homology"] > 0
         assert analogue.status == "none_eligible" and analogue.known_cluster == "weak_similarity"  # no hit of this tree may name its BGC
         assert set(analogue.model_dump()) >= {"status", "sources", "judged", "eligible", "known_cluster", "method", "rule"}
@@ -629,8 +634,8 @@ class TestTheRunner:
 # ---------------------------------------------------------------------------------------------------------------------
 # The entries below the floor are dropped as rows and still counted (T523 revision, board decision 61)
 
-BELOW = {"knownclusterblast": 0, "reference_homology": 3}
-ZERO = {"knownclusterblast": 0, "reference_homology": 0}
+BELOW = {"knownclusterblast": 0, "reference_homology": 3, "funbgcs_entry": 0}
+ZERO = {"knownclusterblast": 0, "reference_homology": 0, "funbgcs_entry": 0}
 
 
 class TestTheEntriesBelowTheFloorAreStillJudged:
@@ -672,8 +677,8 @@ class TestTheEntriesBelowTheFloorAreStillJudged:
         for change, message in (
             ({"known_cluster": None}, "known_cluster"),  # the count is a hit judged
             ({"judged_below_floor": {"reference_homology": 3}}, "one entry for each source"),
-            ({"judged_below_floor": {"knownclusterblast": 0, "reference_homology": -1}}, "a count"),
-            ({"judged_below_floor": {"knownclusterblast": 2, "reference_homology": 0}}, "only reference_homology"),
+            ({"judged_below_floor": {"knownclusterblast": 0, "reference_homology": -1, "funbgcs_entry": 0}}, "a count"),
+            ({"judged_below_floor": {"knownclusterblast": 2, "reference_homology": 0, "funbgcs_entry": 0}}, "only the searches of reference_homology"),
         ):
             with pytest.raises(ValueError, match=message):
                 MibigAnalogue.model_validate({**record, **change})
@@ -713,20 +718,27 @@ def _observe(tmp_path: Path) -> dict[str, tuple[Any, Any, Any]]:
     return {b.bgc_id: (b.mibig_analogue.known_cluster, b.mibig_analogue.judged["reference_homology"], (b.mibig_analogue.judged_below_floor or {}).get("reference_homology")) for b in report.bgcs}
 
 
+@pytest.fixture
+def mibig_side_only(monkeypatch: pytest.MonkeyPatch):
+    """No FunBGCs pair (identity 2.0 passes none): the tests below read ``known_cluster`` and the counts of the MIBiG side alone, which the FunBGCs side
+    (T598: ``tests/test_funbgcs_entry_similarity.py``) would add its own hits to."""
+    monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "funbgcs_entry_min_identity", 2.0)
+
+
 class TestTheRunnerKeepsTheWeakSimilarity:
-    def test_the_fixture_bgcs_keep_weak_similarity_at_the_default_floor(self, tmp_path, fixture_search, monkeypatch):
+    def test_the_fixture_bgcs_keep_weak_similarity_at_the_default_floor(self, tmp_path, fixture_search, monkeypatch, mibig_side_only):
         """All 61 (BGC, entry) pairs of the fixture are one-gene: no row, 16 and 45 counted, and ``weak_similarity`` as with the rows."""
         assert _observe(tmp_path / "default") == {"BGC_A": ("weak_similarity", 0, 16), "BGC_B": ("weak_similarity", 0, 45)}
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
         assert _observe(tmp_path / "every_row") == {"BGC_A": ("weak_similarity", 16, 0), "BGC_B": ("weak_similarity", 45, 0)}
 
-    def test_judged_plus_below_floor_is_the_number_of_rows_there_were(self, tmp_path, fixture_search, monkeypatch):
+    def test_judged_plus_below_floor_is_the_number_of_rows_there_were(self, tmp_path, fixture_search, monkeypatch, mibig_side_only):
         with_floor = _observe(tmp_path / "default")
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "mibig_entry_min_matched_genes", 1)
         every = _observe(tmp_path / "every_row")
         assert {b: v[1] + v[2] for b, v in with_floor.items()} == {b: v[1] + v[2] for b, v in every.items()}
 
-    def test_benchmark_mode_counts_nothing_below_a_floor(self, tmp_path, fixture_search, monkeypatch):
+    def test_benchmark_mode_counts_nothing_below_a_floor(self, tmp_path, fixture_search, monkeypatch, mibig_side_only):
         monkeypatch.setattr(ReferenceHomology, "benchmark", True)
         assert _observe(tmp_path) == {"BGC_A": (None, 0, 0), "BGC_B": (None, 0, 0)}
 
@@ -736,6 +748,10 @@ class TestTheBelowFloorCountMutants:
     whose only entries were below the floor, so a test that reads ``known_cluster`` fails on it (the observation is not the right one)."""
 
     RIGHT = {"BGC_A": ("weak_similarity", 0, 16), "BGC_B": ("weak_similarity", 0, 45)}
+
+    @pytest.fixture(autouse=True)
+    def _mibig_only(self, mibig_side_only):
+        """The mutants drop the MIBiG side's count; the FunBGCs side keeps its own (it has its own mutants in ``tests/test_funbgcs_entry_similarity.py``)."""
 
     def test_the_unmutated_run_is_right(self, tmp_path, fixture_search):
         assert _observe(tmp_path) == self.RIGHT

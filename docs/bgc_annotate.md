@@ -338,6 +338,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
 | `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
 | `mibig_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one fungal entry of MIBiG 5.0rc1 (a pre-release; T480, decision 58 U4; vocabulary 1.10.0), made by `reference_homology` from its own `ref_hit` rows of the `mibig` database: the pairs, the one-to-one similarity and the label eligibility of §17 item 13, hinted **E4** like `mibig_hit` (`funsuite-heuristic:mibig-entry-coverage`); similarity, never an identification or a novelty claim |
+| `funbgcs_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one entry of FunBGCs (T598, curated pack 2026-10-30, board decision 68; vocabulary 1.20.0), made by `reference_homology` from its own `ref_hit` rows of the `funbgcs` database and the curated FunBGCs table of `funsuite setup --tools curated_bgc` (T596): the pairs with the entry's own positions, the one-to-one similarity over the entry's genes, the genes it did not pair and the label eligibility of §17 item 16, hinted **E4** like `mibig_entry_similarity` (`funsuite-heuristic:funbgcs-entry-coverage`); FunBGCeX's own call is recorded beside it, never recomputed; similarity, never an identification or a novelty claim |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -3136,6 +3137,51 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     benchmarks, `fs_level_independent` in the GFF3 and GenBank exports, and the web's dashboard counts of both numbers (the gene table and the evidence drawer show
     the lower level in words).
 
+16. **BGC-level similarity to the entries of FunBGCs, from the same rows and the curated FunBGCs table (T598, the curated retrieval pack of 2026-10-30, board decision 68;
+    `bgc_annotate/funbgcs_entry_similarity.py`; vocabulary 1.20.0).** FunBGCs reached a BGC only through FunBGCeX's "Similar BGC" (`funbgcs_similar_bgc`, §13 item 9), which
+    `context_ingest` ingests and does not judge and Chemical Classification never reads. FunBGCeX 1.0.1 computes it as the mean identity of the reference genes it hit (identity of at
+    least 45 %, alignment of at least 50 % of the reference's length) times the share of the reference's genes hit: **one call per FunBGCeX cluster**, a number that mixes identity and
+    completeness (a value of 50 has no single reading), with one best homologue per gene (a paralogue-prone gene loses its second target), and **a cluster that holds two parts of a split BGC
+    (T443 part c) gives both the same entry** (T473's `funbgcs_similar_bgc_from`). On the run of NC_007199.1 of 2026-10-29 BGC_007b, the six-gene terpene part split from the gliotoxin
+    locus, carries FBGC00058 (gliotoxin) from the cluster that spans both parts, and BGC_005 passes FBGC00814 (asperpentyn, score 5.1) on unjudged. `reference_homology` already searches
+    every BGC protein against the proteins of FunBGCs (item 5; at most 25 targets per query, both coverages of 50 % or more), so grouping its `ref_hit` rows of the `funbgcs` database
+    by entry and matching them one to one over each BGC's own genes gives a similarity with **no new search**, by the method of item 13 (the pure functions are written once:
+    `mibig_entry_similarity.judge_entry`, `consolidation.mibig_label`):
+    - **Pairs**: a `ref_hit` of the `funbgcs` database on a gene of the BGC at identity of at least `funbgcs_entry_min_identity` (0.30, provisional, `TOOL_DEFAULTS["bgc_annotate"]`) and
+      query coverage of at least `funbgcs_entry_min_query_coverage` (0.25). The reference is a `PROT######` id of FunBGCs' `proteins.csv`; the entry and each gene's place in it come from the
+      **curated FunBGCs table of `funsuite setup --tools curated_bgc`** (T596, `curated_bgc.load_funbgcs_clusters`: genes, curated names, NCBI protein ids, and positions and strand from the
+      entry's own GenBank record for the 800 entries that have one, else the order alone, `position_basis`). A hit to an `FPROT` entry (one protein, no cluster) makes no pair and is
+      counted; **a `PROT` id the table does not know, or knows in another entry, fails the annotator naming `funsuite setup --tools curated_bgc`** (the tables and the databases are not the
+      ones one setup built), never a dropped pair. A pair outside a protein's 25 best FunBGCs hits is not seen: the summary records `search_limits` and `proteins_at_the_target_cap`.
+    - **Similarity** (`funsuite-heuristic:funbgcs-entry-coverage`): `similarity_one_to_one` is the whole percent of the entry's genes a maximum one-to-one matching covers, over **the entry's
+      gene count in the curated table** (every gene of the entry, the two whose sequence holds an internal stop included: `ref_genes_not_searchable`); the row lists the entry's genes
+      that no pair reaches (`ref_genes_unmatched`, with positions), so where one FunBGCs entry holds two pathways (FBGC00287: fumagillin and pseurotin, 21 genes) the row of a part that carries
+      one of them lists the other's genes (T600 decides what that says; this card makes no claim). **Per BGC or part**: only the genes of the part count, each part is judged alone.
+    - **Floor and eligibility**: an entry is a row only when the matching pairs at least `funbgcs_entry_min_matched_genes` (2) genes of the BGC (the entries left out are counted in
+      `floor`, as item 13 does, and in `MibigAnalogue.judged_below_floor`); eligibility is T479's rule with its `mibig_label_*` numbers, the query-coverage floor read over the genes of the BGC's
+      core extent (`funbgcs_entry_query_coverage_basis`, `core`, T503). FunBGCs records no class: the RiPP adaptation is not applied (`entry_class` `null`).
+    - **Pairs with positions, for T599**: each row's `pairs` carry the BGC's gene (`locus_tag`, `query_index`, `query_start`/`end`/`strand`) and the entry's gene (`reference` the `PROT` id,
+      `reference_order`, `reference_start`/`end`/`strand`, `reference_gene`, `reference_ncbi_protein_id`) with DIAMOND's numbers, in the shape `funsuite-curated-synteny-pair/0-t598-draft`: **T599 defines the synteny
+      pair for both databases and adopts or renames this one**; nothing else reads it.
+    - **FunBGCeX's call is recorded, not recomputed**: each row carries `funbgcex_similar_bgc` (the BGC's own call as the consolidated report records it, with the FunBGCeX cluster a part of
+      a split BGC shared it from) and `funbgcex_call_is_this_entry`; the summary's `funbgcex_comparison` lists, per BGC, FunBGCeX's call, the best row, whether they are one entry and, when
+      FunBGCeX's entry has no row, why (below the floor, or no pair reaches it). Step 1's output is unchanged.
+    - **Rows and wiring**: `funbgcs_entry_similarity` BGC rows (E4, `sequence_similarity`, `db_name` `funbgcs`, `db_version` FunBGCs' pinned snapshot `2026-10-02+654b43f`), derived again on every run
+      with the MIBiG rows (`Annotator.derives_bgc_rows`, never cached: a new number or a new curated table costs no search and no re-read; benchmark mode makes none). `reference_homology`
+      **requires `curated_bgc`** (`required_tools_for_step`): `funsuite bgc-annotate`, a web job and the Snakemake gate stop at the pre-flight naming `funsuite setup --tools curated_bgc`
+      when the tables are missing, and the annotator itself fails the same way (no run without the FunBGCs rows, no silent fallback). The runner's scope carries each BGC's gene
+      coordinates and FunBGCeX's call (`BgcInput.gene_coordinates`, `funbgcex_similar_bgc`; not in the cache fingerprint). The BGC's analogue (§23 item 14) takes these rows as its third
+      source (`funbgcs_entry`); the field keeps the name `mibig_analogue`. Data dictionary §8.J1a.
+    - **Measured** (2026-10-30, *A. fumigatus* Af293 chromosome 6, `NC_007199.1`, the run of 2026-10-29 re-derived on this branch from the cached rows with no tool allowed to search; the curated
+      tables of T597's scratch build, builder version 2): 73 rows for 5 of the 10 BGCs (72 entries; 363 more entries left out below two matched genes; 22 hits to `FPROT` entries; 35 of the 177
+      proteins have as many FunBGCs hits as the search keeps per query). **BGC_007b's best row is FBGC00426** (sesterfisheric acid, 2 of 2 genes, mean identity 0.81, not eligible: a reference
+      of fewer than 3 genes), not FBGC00058: no pair of its six terpene genes reaches the gliotoxin entry; **BGC_005 has no FunBGCs row** (FBGC00814 is matched by one gene, under the floor);
+      **FBGC00189 (fumisoquin, 7 of 7, BGC_003), FBGC00058 (gliotoxin, 12 of 12, BGC_007a), FBGC00343 (fumiquinazoline, 5 of 5, BGC_008) and FBGC00001 (pyripyropene A, 9 of 9, BGC_009)** are the best row of
+      their BGC, eligible, collinear on the entry's positions (|tau| = 1), the entry FunBGCeX called. Of the 6 BGCs with a FunBGCeX call the best row is its entry for 4 and another entry for 1 (BGC_007b);
+      BGC_005's call has no row. The analogue changes for one BGC: **BGC_003** was `none_eligible` (KnownClusterBlast's imizoquin, 20 %, ineligible, and no MIBiG 5 entry) and is now a curated match named by
+      FBGC00189; the others keep their analogue (KnownClusterBlast before the FunBGCs entry on a tie) and gain the FunBGCs entries among their alternatives. The BGC rows table grows from 0.14 to 0.53 MB
+      (the pairs carry positions). **The Af293 whole genome with the T443c split (FBGC00287 on the two parts of the fumagillin and pseurotin locus, acceptance 2) was not verified**: no current whole-genome tree with the split and kept rows is on this host (the newest, T538's, is unsplit, 53 BGCs, written before the core extent, and its cache is not served by the current reading). Applying the pure function to that tree's kept DIAMOND tables (no search; the labels are not assessable there, the report records no core extent) gives BGC_044 FBGC00058 12 of 12 genes and BGC_050, which holds the fumitremorgin, fumagillin and pseurotin genes in one BGC, FBGC00043 (fumitremorgin A) 8 of 8 and **FBGC00287 (fumagillin/pseurotin) 20 of its 21 genes**: on the two T443c parts each part's row can only carry its own pathway's genes and lists the other's among `ref_genes_unmatched` (`TestTheGenesTheEntryHasThatNoPairReaches` runs that shape on a synthetic entry).
+
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
 The annotator `eggnog_mapper` (`src/funsuite_bgc_np/bgc_annotate/eggnog.py`) is a default one (decision 38): it transfers
@@ -4848,10 +4894,11 @@ is a `failed` tool run with the reason and a warning, and the report then has no
 
 14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
     `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
-    reference among the eligible BGC rows of two sources: the `mibig_hit` rows of `context_ingest` (KnownClusterBlast on MIBiG 4.0, all
-    taxa; item 9 of §13) and the `mibig_entry_similarity` rows of `reference_homology` (MIBiG 5.0rc1, fungal entries; §17 item 13).
+    reference among the eligible BGC rows of three sources (since T598 the third is FunBGCs; the field keeps its name): the `mibig_hit` rows of `context_ingest` (KnownClusterBlast on MIBiG 4.0, all
+    taxa; item 9 of §13), the `mibig_entry_similarity` rows of `reference_homology` (MIBiG 5.0rc1, fungal entries; §17 item 13) and the `funbgcs_entry_similarity` rows of `reference_homology`
+    (the entries of FunBGCs, source `funbgcs_entry`, whose release is FunBGCs' pinned snapshot and never worded as MIBiG's; §17 item 16).
     Order: the highest `similarity_one_to_one`, then the larger reference, then KnownClusterBlast (a final release) before
-    `reference_homology` (a pre-release), then the accession. The record carries the hit's source, release (`4.0`, `5.0rc1
+    `reference_homology` (a pre-release) before `funbgcs_entry`, then the accession. A summary written before T598 has the first two sources in each per-source record and loads unchanged, saying nothing of FunBGCs. The record carries the hit's source, release (`4.0`, `5.0rc1
     (pre-release)`), release status, similarity, genes and evidence id, the other eligible hits as `alternatives`, which sources ran
     in this run and how many hits each judged and found eligible. `status` is `chosen`, `none_eligible` (a source ran and no hit may
     name the BGC) or `not_assessed` (neither ran); `known_cluster` is `curated_match` or `weak_similarity` and never a novelty claim

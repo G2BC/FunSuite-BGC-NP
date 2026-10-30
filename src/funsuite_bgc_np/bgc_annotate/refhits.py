@@ -64,6 +64,7 @@ from typing import Any
 
 from ..annotation_contract import NoUsableTranslation, normalize_translation, sequence_key, vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
+from ..curated_bgc import TOOL as CURATED_BGC_TOOL
 from ..defaults import TOOL_DEFAULTS
 from .. import ec_nomenclature as ecn
 from .. import refhits_claims as claims_mod
@@ -80,6 +81,7 @@ from .annotator import (
     RowsBySubject,
     register_annotator,
 )
+from . import funbgcs_entry_similarity as funbgcs_similarity
 from . import mibig_entry_similarity as entry_similarity
 
 #: The annotator's id (spec §8) and the tool it runs.
@@ -392,13 +394,16 @@ class ReferenceHomology(Annotator):
     name = ANNOTATOR
     tool = TOOL
     # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits; the ENZYME release that checks the references' ECs;
-    # the pinned NCBI taxonomy index that gives each reference hit its taxon relation (T437)
-    required_tools = (refdb.TOOL, ecn.TOOL, TAXONOMY_TOOL)
+    # the pinned NCBI taxonomy index that gives each reference hit its taxon relation (T437); the curated FunBGCs table of funsuite setup --tools
+    # curated_bgc (T598: each FunBGCs entry's genes and positions, the denominator of the BGC-level similarity to FunBGCs: a missing table is a
+    # pre-flight failure naming the setup command, never a run without the rows)
+    required_tools = (refdb.TOOL, ecn.TOOL, TAXONOMY_TOOL, CURATED_BGC_TOOL)
     ec_fields = {"ref_hit": ("qualifiers.ec",)}  # T489: the reference's EC numbers as its source records them, checked against ENZYME by the runner
     chunk_size = 500
     cpus_per_chunk = None
     #: T480: the BGC rows ``mibig_entry_similarity`` are a function of this annotator's own ``ref_hit`` rows and the scope: the
-    #: runner makes them again on every run (never cached), so they can never be older than the rows they are made from.
+    #: runner makes them again on every run (never cached), so they can never be older than the rows they are made from. T598: so are the
+    #: ``funbgcs_entry_similarity`` rows, from the same ``ref_hit`` rows, the scope and the curated FunBGCs table.
     derives_bgc_rows = True
     #: The search (a test replaces it) and whether it reads the benchmark databases (benchmark mode, spec §5 rule 5;
     #: T282 drives it, the step itself never sets it).
@@ -413,6 +418,7 @@ class ReferenceHomology(Annotator):
         self._searched = 0
         self._hits = 0
         self._entry_summary: dict[str, Any] | None = None
+        self._funbgcs_summary: dict[str, Any] | None = None
         self._relations: taxrel.RelationContext | None = None
         self._taxonomy: Taxonomy | None = None
 
@@ -521,20 +527,33 @@ class ReferenceHomology(Annotator):
     def derive_bgc_rows(
         self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext
     ) -> RowsBySubject:
-        """T480: each BGC's similarity to the fungal entries of MIBiG 5.0rc1, from the ``ref_hit`` rows of the ``mibig`` database
-        (:mod:`~funsuite_bgc_np.bgc_annotate.mibig_entry_similarity`; no search). Benchmark mode (the gold set's leakage proteins
-        are out of the databases) writes none: a BGC-level similarity over references with proteins removed is no similarity."""
+        """T480, T598: each BGC's similarity to the fungal entries of MIBiG 5.0rc1 (the ``ref_hit`` rows of the ``mibig`` database;
+        :mod:`~funsuite_bgc_np.bgc_annotate.mibig_entry_similarity`) and to the entries of FunBGCs (the ``ref_hit`` rows of the ``funbgcs`` database and the curated FunBGCs
+        table of ``funsuite setup --tools curated_bgc``; :mod:`~funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity`), no search. Benchmark mode (the gold set's leakage
+        proteins are out of the databases) writes none: a BGC-level similarity over references with proteins removed is no similarity. The two kinds of row are made again on
+        every run, so a new number of ``TOOL_DEFAULTS`` or a new curated table costs no search and no re-read."""
         if self.benchmark:
-            self._entry_summary = {
-                "derived": False,
-                "reason": "benchmark mode searches the databases without the gold set's leakage proteins and their neighbours: no BGC-level similarity is made from it",
-            }
+            reason = (
+                "benchmark mode searches the databases without the gold set's leakage proteins and their neighbours: no BGC-level similarity is made from it"
+            )
+            self._entry_summary = {"derived": False, "reason": reason}
+            self._funbgcs_summary = {"derived": False, "reason": reason}
             return {}
         derived, summary = entry_similarity.derive_rows(
             bgcs, context.proteins, rows, entry_similarity.reference_gene_counts(), entry_similarity.EntryRule.from_defaults()
         )
         self._entry_summary = {"derived": True, **summary}
-        return derived
+        curated = funbgcs_similarity.load_curated_funbgcs()
+        funbgcs_rows, funbgcs_summary = funbgcs_similarity.derive_rows(
+            bgcs,
+            context.proteins,
+            rows,
+            curated,
+            funbgcs_similarity.FunbgcsRule.from_defaults(),
+            provenance=funbgcs_similarity.tables_provenance(),
+        )
+        self._funbgcs_summary = {"derived": True, **funbgcs_summary}
+        return {bgc.bgc_id: [*derived.get(bgc.bgc_id, []), *funbgcs_rows.get(bgc.bgc_id, [])] for bgc in bgcs}
 
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
@@ -553,6 +572,8 @@ class ReferenceHomology(Annotator):
         summary["evidence_rules"] = EvidenceRules.from_defaults().record()
         if self._entry_summary is not None:
             summary["mibig_entry_similarity"] = self._entry_summary
+        if self._funbgcs_summary is not None:
+            summary["funbgcs_entry_similarity"] = self._funbgcs_summary
         summary["diamond"] = {
             "version": self._version,
             "options": list(refdb.SEARCH_OPTIONS),
@@ -579,6 +600,15 @@ class ReferenceHomology(Annotator):
             context.log(
                 f"{ANNOTATOR}: {entry['rows']} mibig_entry_similarity row(s) for {entry['bgcs_with_a_row']} BGC(s); {floor['rows_left_out']} more "
                 f"left out because fewer than {floor['mibig_entry_min_matched_genes']} genes of the BGC are matched one to one to the entry's genes"
+            )
+        funbgcs = self._funbgcs_summary
+        if funbgcs and funbgcs.get("derived"):
+            floor = funbgcs["floor"]
+            comparison = funbgcs["funbgcex_comparison"]
+            context.log(
+                f"{ANNOTATOR}: {funbgcs['rows']} funbgcs_entry_similarity row(s) for {funbgcs['bgcs_with_a_row']} BGC(s); {floor['rows_left_out']} more "
+                f"left out below {floor['funbgcs_entry_min_matched_genes']} matched genes; of {comparison['bgcs_with_a_funbgcex_call']} BGC(s) with a FunBGCeX call the best row "
+                f"is FunBGCeX's entry for {comparison['bgcs_where_the_best_row_is_the_funbgcex_entry']} and another entry for {comparison['bgcs_where_the_best_row_is_another_entry']}"
             )
         return replace(description, summary=summary)
 

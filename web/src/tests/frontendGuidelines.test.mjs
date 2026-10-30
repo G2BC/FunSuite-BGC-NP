@@ -2454,7 +2454,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
     const network = read('components/network/GcfNetworkGraph.tsx');
     assert.match(network, /funbgcs: funbgcsEntryOf\(b\)/);
     assert.match(network, /FunBGCs entry:/);
-    assert.match(network, />MIBiG reference match:</, 'the network row is labelled the MIBiG reference match');
+    assert.match(network, />Curated reference match:</, 'the network row is labelled the curated reference match (MIBiG or FunBGCs, T598)');
     assert.match(network, /<KnownClusterCell bgc=\{drawerBgc\} report=\{report\} pointToPage=\{false\} showFunbgcs=\{false\} \/>/, 'the drawer has its own FunBGCs row');
     assert.match(read('context/BgcDataContext.tsx'), /mibigHitScore\(knownClusterHit\(b\)\)/, 'the score filter reads MIBiG hits only');
     assert.match(read('pages/VisualizerPage.tsx'), /highlight: knownClusterHit\(currentBgc\) !== null/);
@@ -14506,7 +14506,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     assert.deepStrictEqual(heads, [
       'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
-      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'MIBiG reference match', 'GCF ID', 'MIBiG reference family', 'Actions',
+      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family', 'Actions',
     ]);
     for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
   });
@@ -16202,7 +16202,10 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     if (!/\{hitScore !== null && known\.mayName && \(/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the similarity pill is drawn only for a hit that may name the BGC');
     if (!/<KnownClusterChip view=\{known\} \/>/.test(synteny) || !/<KnownClusterNote view=\{known\} \/>/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the status of the hit and the checks it met are drawn beside the figure');
     const tile = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
-    if (!/label: 'MIBiG Matches & GCFs'/.test(tile) || !/KNOWN_CLUSTER_NOTE/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile counts the statuses and says absence of a match is not evidence of novelty');
+    if (!/label: 'Curated Matches & GCFs'/.test(tile) || !/KNOWN_CLUSTER_NOTE/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile counts the statuses and says absence of a match is not evidence of novelty');
+    // T598: an analogue can be an entry of FunBGCs, so the tile is not the MIBiG's: it says how many curated matches are named by a FunBGCs entry, from the one reader
+    if (!/curatedMatchSources\(bgcs, mibigSearchContext\(report\)\)\.funbgcs_entry/.test(tile) || !/named by a FunBGCs entry/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile says how many curated matches a FunBGCs entry names, from curatedMatchSources()');
+    if (/MIBiG Matches/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile is no longer called "MIBiG Matches": an analogue can be a FunBGCs entry (T598)');
     const reader = stripComments(sources[READER] ?? '');
     if (/\bNovel\b|novel candidate/i.test(reader.replace(/not evidence of novelty|novelty claim|novelty/g, ''))) found.push(`${READER}: calls a BGC novel`);
     if (!/const mayName = status === 'curated_match';/.test(reader) || !/compound: mayName \?/.test(reader)) found.push(`${READER}: only a curated match gives a compound`);
@@ -16231,7 +16234,9 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/inspector/SyntenyTab.tsx', 'MIBiG Synteny: {known.compound ?? hit.accession}', 'MIBiG Synteny: {hit.compound || hit.accession}'), 'only when the hit may name the BGC');
     catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />', ''), 'beside the figure');
     catches(mutated('components/inspector/SyntenyTab.tsx', '{hitScore !== null && known.mayName && (', '{hitScore !== null && ('), 'similarity pill');
-    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'MIBiG Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'not evidence of novelty');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'not evidence of novelty');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'MIBiG Matches & GCFs'"), 'no longer called "MIBiG Matches"');
+    catches(mutated('components/dashboard/KpiBanner.tsx', '`${namedByFunbgcs} named by a FunBGCs entry`', "'0 named'"), 'a FunBGCs entry names');
     catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');
     catches(mutated('utils/knownCluster.ts', 'const mayName = status === \'curated_match\';', 'const mayName = status !== \'not_recorded\';'), 'only a curated match gives a compound');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads BGC Annotate\'s mibig_analogue');

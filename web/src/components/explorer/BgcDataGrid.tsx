@@ -85,7 +85,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
               <th scope="col" className="py-3.5 px-3">BGC Annotate</th>
-              <th scope="col" className="py-3.5">MIBiG reference match</th>
+              <th scope="col" className="py-3.5">Curated reference match</th>
               {columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}
               {columns.reference && <th scope="col" className="py-3.5 pr-3">MIBiG reference family</th>}
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>

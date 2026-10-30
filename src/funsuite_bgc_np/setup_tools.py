@@ -448,7 +448,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # its cache/) and from what the refhits and taxdump steps installed: it requires both, and DIAMOND from funsuite-mibig-blast (its helper) searches
     # the FunBGCs proteins against the MIBiG ones. Since T597 it also builds the compound structure table (MIBiG's and PubChem's structures of every
     # compound name, RDKit's formula, mass and InChIKey) and, the one network use of this step with no pinned checksum, asks PubChem's PUG-REST for
-    # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). No pipeline step reads the tables yet.
+    # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). Since T598 BGC Annotate's `reference_homology` reads the FunBGCs table (its pre-flight lists `curated_bgc`); no other step does yet.
     SetupStep("curated_bgc", requires=("refhits", "taxdump"), helpers=("mibig_blast",)),
     # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
     # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
@@ -1617,8 +1617,8 @@ def check_tool_health(
 
     elif name == "curated_bgc":
         # The curated BGC reference tables (T596, T597): the manifest written by this package's builder for these pins, the five tables at their recorded
-        # size and sha256, the pinned NCBI Taxonomy and the refhits databases they were built from; nothing runs and nothing is downloaded. No pipeline
-        # step lists it yet (T598 and the cards after it read the tables).
+        # size and sha256, the pinned NCBI Taxonomy and the refhits databases they were built from; nothing runs and nothing is downloaded. Since T598
+        # BGC Annotate's reference_homology lists it (required_tools_for_step), so a run without the tables stops here naming `funsuite setup --tools curated_bgc`.
         from .curated_bgc import check_curated_bgc_health
 
         return check_curated_bgc_health()

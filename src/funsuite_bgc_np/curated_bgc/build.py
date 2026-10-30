@@ -31,7 +31,7 @@ MIBiG entry) and the NCBI Taxonomy of ``taxdump`` (an entry's taxon id is resolv
 
 **The asset root.** A directory of its own (``curated_bgc``), not the ``refhits`` one: the tables have their own pins, manifest and
 builder version, and a change to them must not rebuild the DIAMOND databases or move ``refhits``' builder version (the annotators'
-cache key). Nothing is wired into a pipeline step yet (T598 and the cards after it read the tables).
+cache key). Since T598 BGC Annotate's ``reference_homology`` reads the FunBGCs table (its pre-flight verifies the tables); the cards after it read more.
 """
 
 from __future__ import annotations

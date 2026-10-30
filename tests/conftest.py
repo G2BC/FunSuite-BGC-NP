@@ -138,6 +138,26 @@ def _synthetic_taxonomy(
 
 
 @pytest.fixture(scope="session")
+def synthetic_curated_bgc_dir(tmp_path_factory) -> Path:
+    """Directory holding a small synthetic curated FunBGCs table (``tests/curated_funbgcs_testkit.py``: the entries of the ``reference_homology`` fixture's FunBGCs proteins)."""
+    from curated_funbgcs_testkit import write_table
+
+    return write_table(tmp_path_factory.mktemp("curated_bgc"))
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_curated_funbgcs(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, synthetic_curated_bgc_dir: Path, _no_host_tool_envs: None
+) -> None:
+    """``reference_homology`` makes each BGC's similarity to the entries of FunBGCs (T598) from the curated FunBGCs table ``funsuite setup --tools curated_bgc``
+    installs; a unit test has none, so every test of the runner reads the small synthetic table above, in every tier but ``integration``, which keeps the host's. It
+    has no manifest, so ``check_tool_health("curated_bgc")`` reports it not ready unless the test says otherwise."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    monkeypatch.setenv("FUNSUITE_CURATED_BGC_DIR", str(synthetic_curated_bgc_dir))
+
+
+@pytest.fixture(scope="session")
 def synthetic_go_dir(tmp_path_factory) -> Path:
     """Directory holding a small Gene Ontology release (``tests/go_testkit.py``: 160 verbatim stanzas of the pinned ``go-basic.obo``)
     and the manifest the installer writes."""

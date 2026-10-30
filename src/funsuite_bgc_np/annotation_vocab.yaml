@@ -42,11 +42,14 @@
 # a level and votes only in P7's rule for the role transport. ConTP has no non-transporter output, so the call is a FunSuite rule on the distance.
 # 1.19.0 (T534): `integrity_status` gains `antismash_harvest` as its second emitter: the residue checks of antiSMASH's active-site finder (`--asf`)
 # on the PKS-type domains, `upstream:antismash-asf@<version>`, one row per checked domain (`<aSDomain>:<state>`), beside the Pfam-keyed rows of `catalytic_integrity`.
+# 1.20.0 (T598, curated pack 2026-10-30, board decision 68): the BGC-scope feature type `funbgcs_entry_similarity`, a BGC's gene-level hits to one entry of FunBGCs
+# grouped and matched one to one over the entry's genes of the curated FunBGCs table (`funsuite setup --tools curated_bgc`), made by `reference_homology` from its own
+# `ref_hit` rows (a FunSuite rule, E4: similarity, never an identification), beside `mibig_entry_similarity`; the rows join the BGC's analogue (`mibig_analogue.source` `funbgcs_entry`).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.19.0"
+version: "1.20.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -309,6 +312,11 @@ feature_types:
   mibig_entry_similarity:
     scope: [bgc]
     source: the BGC's ref_hit pairs to one fungal entry of MIBiG 5.0rc1 (reference_homology's mibig database), matched one to one (T480, funsuite-heuristic:mibig-entry-coverage)
+    emitters:
+      - {card: T270, annotator: reference_homology, evidence_class: sequence_similarity}
+  funbgcs_entry_similarity:
+    scope: [bgc]
+    source: the BGC's ref_hit pairs to one entry of FunBGCs (reference_homology's funbgcs database), matched one to one over the entry's genes of the curated FunBGCs table (T598, funsuite-heuristic:funbgcs-entry-coverage)
     emitters:
       - {card: T270, annotator: reference_homology, evidence_class: sequence_similarity}
   funbgcs_similar_bgc:

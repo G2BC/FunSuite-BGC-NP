@@ -261,12 +261,13 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips", "go"]  # T483: its GO terms are checked against the Gene Ontology
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme", "taxdump"]  # T489: its ECs are checked against ENZYME; T437: the taxon relation of each hit reads the NCBI taxonomy index
+        # T489: its ECs are checked against ENZYME; T437: the taxon relation of each hit reads the NCBI taxonomy index; T598: the BGC-level similarity to FunBGCs reads the curated FunBGCs table
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme", "taxdump", "curated_bgc"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog", "enzyme", "go"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["kofamscan"]) == ["kofamscan", "enzyme"]  # T492: the ECs of a KO's definition
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]

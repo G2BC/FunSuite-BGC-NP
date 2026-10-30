@@ -405,6 +405,10 @@ class TestTheList:
             "mibig_entry_min_matched_genes": 2,  # T523 (decision 61)
             "mibig_entry_min_query_coverage": 0.25,
             "mibig_entry_query_coverage_basis": "core",
+            "funbgcs_entry_min_identity": 0.30,  # T598 (curated pack 2026-10-30, decision 68): the FunBGCs side of the same rule
+            "funbgcs_entry_min_matched_genes": 2,
+            "funbgcs_entry_min_query_coverage": 0.25,
+            "funbgcs_entry_query_coverage_basis": "core",
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)

@@ -274,11 +274,18 @@ export interface GeneAnnotation {
   method: MethodLabel;
 }
 
-/** One MIBiG reference that may name a BGC (T480; `MibigAnalogueHit` of `models.py`, data dictionary §8.E): an eligible `mibig_hit` or `mibig_entry_similarity` row. Similarity, never an identification or a novelty claim. */
+/** The sources of a BGC's analogue (`MIBIG_ANALOGUE_SOURCES` of `models.py`): KnownClusterBlast, the fungal entries of MIBiG 5.0rc1 (`reference_homology`, T480) and, since T598, the entries of FunBGCs (`funbgcs_entry`, the `funbgcs_entry_similarity` rows of `reference_homology`). */
+export type MibigAnalogueSourceName = 'knownclusterblast' | 'reference_homology' | 'funbgcs_entry';
+
+/**
+ * One curated reference that may name a BGC (T480, T598; `MibigAnalogueHit` of `models.py`, data dictionary §8.E): an eligible `mibig_hit`, `mibig_entry_similarity` or
+ * `funbgcs_entry_similarity` row. `source` `funbgcs_entry` is an entry of FunBGCs (`FBGC00189`), not of MIBiG: its `release` is FunBGCs' own pinned snapshot. Similarity, never an
+ * identification or a novelty claim.
+ */
 export interface MibigAnalogueHit {
   accession: string;
   name: string | null;
-  source: 'knownclusterblast' | 'reference_homology';
+  source: MibigAnalogueSourceName;
   release: string;
   release_status: 'final' | 'pre-release';
   similarity_one_to_one: number | null;
@@ -292,22 +299,23 @@ export interface MibigAnalogueHit {
 }
 
 /**
- * A BGC's MIBiG analogue across KnownClusterBlast (MIBiG 4.0 or 5.0rc1, whichever the hit records: since T536 antiSMASH reads the 5.0rc1 build where setup made it) and the fungal entries of MIBiG 5.0rc1, a pre-release
- * (T480; `MibigAnalogue` of `models.py`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
- * ran and no hit may name the BGC) or `not_assessed` (neither source ran). `sources` says which source ran, `judged` and `eligible`
+ * A BGC's analogue across KnownClusterBlast (MIBiG 4.0 or 5.0rc1, whichever the hit records: since T536 antiSMASH reads the 5.0rc1 build where setup made it), the fungal entries of MIBiG 5.0rc1, a pre-release
+ * (T480), and, since T598, the entries of FunBGCs (`MibigAnalogue` of `models.py`; the field keeps the name `mibig_analogue`): `chosen` (`analogue` and the other eligible hits in `alternatives`), `none_eligible` (a source
+ * ran and no hit may name the BGC) or `not_assessed` (no source ran). `sources` says which source ran, `judged` and `eligible`
  * count the hits of each; `judged_below_floor` (T523) counts the entries a source judged and did not write as a row because fewer than
- * `mibig_entry_min_matched_genes` genes of the BGC were matched to them (none could be eligible; they count for `known_cluster`), absent
+ * `mibig_entry_min_matched_genes` (`funbgcs_entry_min_matched_genes`) genes of the BGC were matched to them (none could be eligible; they count for `known_cluster`), absent
  * in a summary written before it (not recorded, never zero); `known_cluster` is `curated_match` or `weak_similarity`, and it is
- * never a novelty claim. Absent in a summary written before the card.
+ * never a novelty claim. Absent in a summary written before the card. **A summary written before T598 has two keys in each per-source record** (`knownclusterblast`, `reference_homology`): the
+ * `funbgcs_entry` key is then absent, which says nothing of FunBGCs (not recorded, never "did not run").
  */
 export interface MibigAnalogue {
   status: 'chosen' | 'none_eligible' | 'not_assessed';
   analogue: MibigAnalogueHit | null;
   alternatives: MibigAnalogueHit[];
-  sources: Record<'knownclusterblast' | 'reference_homology', boolean>;
-  judged: Record<'knownclusterblast' | 'reference_homology', number>;
-  judged_below_floor?: Record<'knownclusterblast' | 'reference_homology', number> | null;
-  eligible: Record<'knownclusterblast' | 'reference_homology', number>;
+  sources: Partial<Record<MibigAnalogueSourceName, boolean>>;
+  judged: Partial<Record<MibigAnalogueSourceName, number>>;
+  judged_below_floor?: Partial<Record<MibigAnalogueSourceName, number>> | null;
+  eligible: Partial<Record<MibigAnalogueSourceName, number>>;
   known_cluster: 'curated_match' | 'weak_similarity' | null;
   method: MethodLabel;
   rule: string;

@@ -1,0 +1,683 @@
+{
+ "records": {
+  "fumisoquin_funbgcs": {
+   "annotation": {
+    "bgc_id": "BGC_003_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G03375",
+     "AFUA_6G03380",
+     "AFUA_6G03390",
+     "AFUA_6G03400",
+     "AFUA_6G03420",
+     "AFUA_6G03430",
+     "AFUA_6G03440",
+     "AFUA_6G03450",
+     "AFUA_6G03460",
+     "AFUA_6G03470",
+     "AFUA_6G03480",
+     "AFUA_6G03490",
+     "AFUA_6G03500",
+     "AFUA_6G03510",
+     "AFUA_6G03520",
+     "AFUA_6G03530",
+     "AFUA_6G03540",
+     "AFUA_6G03550",
+     "AFUA_6G03560",
+     "AFUA_6G03570",
+     "AFUA_6G03580",
+     "AFUA_6G03590"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "mibig_analogue": {
+     "alternatives": [],
+     "analogue": {
+      "accession": "FBGC00189",
+      "evidence_id": "f7e16e24eeda68369ed1",
+      "label_eligible": true,
+      "name": "fumisoquin C (Aspergillus fumigatus Af293)",
+      "non_independent": true,
+      "ref_genes_matched": 7,
+      "ref_genes_total": 7,
+      "release": "2026-10-02+654b43f",
+      "release_status": "final",
+      "similarity_one_to_one": 100,
+      "source": "funbgcs_entry",
+      "taxon_relation": "R0"
+     },
+     "eligible": {
+      "funbgcs_entry": 1,
+      "knownclusterblast": 0,
+      "reference_homology": 0
+     },
+     "judged": {
+      "funbgcs_entry": 2,
+      "knownclusterblast": 1,
+      "reference_homology": 1
+     },
+     "judged_below_floor": {
+      "funbgcs_entry": 56,
+      "knownclusterblast": 0,
+      "reference_homology": 33
+     },
+     "known_cluster": "curated_match",
+     "method": "funsuite-heuristic:mibig-analogue",
+     "rule": "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast (a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule (consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim.",
+     "sources": {
+      "funbgcs_entry": true,
+      "knownclusterblast": true,
+      "reference_homology": true
+     },
+     "status": "chosen"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "context_ingest",
+     "reference_homology"
+    ]
+   },
+   "consolidated_id": "BGC_003_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00189",
+    "description": "fumisoquin C",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 99.8
+   },
+   "mibig_top_hit": {
+    "accession": "BGC0001621.4",
+    "blast_score": 737.0,
+    "cluster_label": "c1",
+    "cluster_type": "NRPS:Type I",
+    "compound": "imizoquin A/imizoquin B/imizoquin C/imizoquin D/TMC-2A/TMC-2B",
+    "core_bonus": 0,
+    "core_gene_hit": false,
+    "core_gene_hits": 0,
+    "data_version": "5.0rc1 (pre-release)",
+    "derived_by": {
+     "coverage": "funsuite-heuristic:kcb-coverage",
+     "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+     "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+    },
+    "description": "imizoquin A/imizoquin B/imizoquin C/imizoquin D/TMC-2A/TMC-2B",
+    "hits": 2,
+    "known_cluster": "weak_similarity",
+    "label_eligible": false,
+    "label_failed": [
+     "core_gene_not_hit",
+     "one_to_one_similarity_below_floor"
+    ],
+    "label_flags": [],
+    "label_reason": "weak_small_reference",
+    "method": "upstream:antiSMASH@8.0.4",
+    "overcount": 0,
+    "pairs_outside_bgc": 0,
+    "query_coverage_basis": "core",
+    "query_gene_coverage": 0.0909,
+    "query_gene_coverage_core": 0.2222,
+    "query_genes_hit": 2,
+    "query_genes_hit_in_core": 2,
+    "query_genes_in_bgc": 22,
+    "query_genes_in_core": 9,
+    "ref_genes_hit": 2,
+    "ref_genes_matched": 2,
+    "ref_genes_total": 10,
+    "score": 2,
+    "similarity": 20,
+    "similarity_one_to_one": 20,
+    "synteny_genes": [
+     {
+      "identity": 46,
+      "source_locus": "AFUA_6G03440",
+      "target_end": 21060,
+      "target_locus": "AFLA_064300",
+      "target_start": 19549,
+      "target_strand": -1
+     },
+     {
+      "identity": 49,
+      "source_locus": "AFUA_6G03450",
+      "target_end": 18112,
+      "target_locus": "AFLA_064280",
+      "target_start": 16947,
+      "target_strand": 1
+     }
+    ],
+    "synteny_score": 0
+   }
+  },
+  "gliotoxin_kcb_with_funbgcs_alternatives": {
+   "annotation": {
+    "bgc_id": "BGC_007a_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G09420",
+     "AFUA_6G09430",
+     "AFUA_6G09440",
+     "AFUA_6G09450",
+     "AFUA_6G09470",
+     "AFUA_6G09500",
+     "AFUA_6G09505",
+     "AFUA_6G09520",
+     "AFUA_6G09530",
+     "AFUA_6G09540",
+     "AFUA_6G09550",
+     "AFUA_6G09560",
+     "AFUA_6G09570",
+     "AFUA_6G09580",
+     "AFUA_6G09590",
+     "AFUA_6G09600",
+     "AFUA_6G09610",
+     "AFUA_6G09620",
+     "AFUA_6G09630",
+     "AFUA_6G09640",
+     "AFUA_6G09650",
+     "AFUA_6G09660",
+     "AFUA_6G09670",
+     "AFUA_6G09680",
+     "AFUA_6G09690",
+     "AFUA_6G09700",
+     "AFUA_6G09710",
+     "AFUA_6G09720",
+     "AFUA_6G09730",
+     "AFUA_6G09740",
+     "AFUA_6G09745"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "mibig_analogue": {
+     "alternatives": [
+      {
+       "accession": "BGC0003307",
+       "evidence_id": "e8c37305a0356906ccd8",
+       "label_eligible": true,
+       "name": "Gliotoxin (Aspergillus fumigatus Af293)",
+       "non_independent": true,
+       "ref_genes_matched": 12,
+       "ref_genes_total": 12,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 100,
+       "source": "reference_homology",
+       "taxon_relation": "R0"
+      },
+      {
+       "accession": "FBGC00058",
+       "evidence_id": "aafa69bae8c13fbd045b",
+       "label_eligible": true,
+       "name": "gliotoxin (Aspergillus fumigatus Af293)",
+       "non_independent": true,
+       "ref_genes_matched": 12,
+       "ref_genes_total": 12,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 100,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R0"
+      },
+      {
+       "accession": "BGC0001609",
+       "evidence_id": "6feed270209f378cd410",
+       "label_eligible": true,
+       "name": "gliovirin (Trichoderma virens Gv29-8)",
+       "non_independent": false,
+       "ref_genes_matched": 8,
+       "ref_genes_total": 8,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 100,
+       "source": "reference_homology",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "FBGC00592",
+       "evidence_id": "0fbf81276b0ba99d7942",
+       "label_eligible": true,
+       "name": "chaetocin (Chaetomium virescens ATCC 26417)",
+       "non_independent": false,
+       "ref_genes_matched": 9,
+       "ref_genes_total": 12,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 75,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "FBGC00398",
+       "evidence_id": "9408ec17263c1b196440",
+       "label_eligible": true,
+       "name": "acetylaranotin (Aspergillus terreus NIH2624)",
+       "non_independent": false,
+       "ref_genes_matched": 10,
+       "ref_genes_total": 14,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 71,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R3"
+      },
+      {
+       "accession": "FBGC00605",
+       "evidence_id": "aaeedbf47326df2f7bf3",
+       "label_eligible": true,
+       "name": "melinacidin IV (Escovopsis weberi)",
+       "non_independent": false,
+       "ref_genes_matched": 7,
+       "ref_genes_total": 11,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 63,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "BGC0001820",
+       "evidence_id": "e919522f03aba98280fd",
+       "label_eligible": true,
+       "name": "verticillin (Gliocladium sp.)",
+       "non_independent": false,
+       "ref_genes_matched": 8,
+       "ref_genes_total": 13,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 61,
+       "source": "reference_homology",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "FBGC00396",
+       "evidence_id": "3729a69be61406b44eb9",
+       "label_eligible": true,
+       "name": "11'-deoxyverticillin A (Clonostachys rogersoniana)",
+       "non_independent": false,
+       "ref_genes_matched": 8,
+       "ref_genes_total": 13,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 61,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "BGC0001585",
+       "evidence_id": "65a82b34c852576915b0",
+       "label_eligible": true,
+       "name": "melinacidin IV (Escovopsis weberi)",
+       "non_independent": false,
+       "ref_genes_matched": 6,
+       "ref_genes_total": 11,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 54,
+       "source": "reference_homology",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "BGC0000321",
+       "evidence_id": "39fe2ed17cc9e9b1d7d6",
+       "label_eligible": true,
+       "name": "chaetocin (Collariella virescens)",
+       "non_independent": false,
+       "ref_genes_matched": 8,
+       "ref_genes_total": 15,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 53,
+       "source": "reference_homology",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "BGC0000292",
+       "evidence_id": "2b2d19023c82e54ad572",
+       "label_eligible": "borderline",
+       "name": "acetylaranotin (Aspergillus terreus NIH2624)",
+       "non_independent": false,
+       "ref_genes_matched": 5,
+       "ref_genes_total": 10,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 50,
+       "source": "reference_homology",
+       "taxon_relation": "R3"
+      }
+     ],
+     "analogue": {
+      "accession": "BGC0003307.1",
+      "evidence_id": "a346a14b656969d38012",
+      "label_eligible": true,
+      "name": "Gliotoxin",
+      "non_independent": null,
+      "ref_genes_matched": 12,
+      "ref_genes_total": 12,
+      "release": "5.0rc1 (pre-release)",
+      "release_status": "pre-release",
+      "similarity_one_to_one": 100,
+      "source": "knownclusterblast",
+      "taxon_relation": null
+     },
+     "eligible": {
+      "funbgcs_entry": 5,
+      "knownclusterblast": 1,
+      "reference_homology": 6
+     },
+     "judged": {
+      "funbgcs_entry": 22,
+      "knownclusterblast": 2,
+      "reference_homology": 21
+     },
+     "judged_below_floor": {
+      "funbgcs_entry": 82,
+      "knownclusterblast": 0,
+      "reference_homology": 53
+     },
+     "known_cluster": "curated_match",
+     "method": "funsuite-heuristic:mibig-analogue",
+     "rule": "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast (a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule (consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim.",
+     "sources": {
+      "funbgcs_entry": true,
+      "knownclusterblast": true,
+      "reference_homology": true
+     },
+     "status": "chosen"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "context_ingest",
+     "reference_homology"
+    ]
+   },
+   "consolidated_id": "BGC_007a_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00058",
+    "description": "gliotoxin",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 98.8
+   },
+   "mibig_top_hit": {
+    "accession": "BGC0003307.1",
+    "blast_score": 12736.0,
+    "cluster_label": "c1",
+    "cluster_type": "NRPS:",
+    "compound": "Gliotoxin",
+    "core_bonus": 3,
+    "core_gene_hit": true,
+    "core_gene_hits": 1,
+    "data_version": "5.0rc1 (pre-release)",
+    "derived_by": {
+     "coverage": "funsuite-heuristic:kcb-coverage",
+     "eligibility": "funsuite-heuristic:mibig-label-eligibility",
+     "one_to_one": "funsuite-heuristic:mibig-one-to-one"
+    },
+    "description": "Gliotoxin",
+    "hits": 12,
+    "known_cluster": "curated_match",
+    "label_eligible": true,
+    "label_failed": [],
+    "label_flags": [],
+    "label_reason": "eligible",
+    "method": "upstream:antiSMASH@8.0.4",
+    "overcount": 0,
+    "pairs_outside_bgc": 0,
+    "query_coverage_basis": "core",
+    "query_gene_coverage": 0.3871,
+    "query_gene_coverage_core": 0.6667,
+    "query_genes_hit": 12,
+    "query_genes_hit_in_core": 12,
+    "query_genes_in_bgc": 31,
+    "query_genes_in_core": 18,
+    "ref_genes_hit": 12,
+    "ref_genes_matched": 12,
+    "ref_genes_total": 12,
+    "score": 29,
+    "similarity": 100,
+    "similarity_one_to_one": 100,
+    "synteny_genes": [
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09630",
+      "target_end": 26470,
+      "target_locus": "AAW03310.1",
+      "target_start": 25058,
+      "target_strand": -1
+     },
+     {
+      "identity": 96,
+      "source_locus": "AFUA_6G09640",
+      "target_end": 24338,
+      "target_locus": "AAW03309.1",
+      "target_start": 22911,
+      "target_strand": 1
+     },
+     {
+      "identity": 98,
+      "source_locus": "AFUA_6G09650",
+      "target_end": 22568,
+      "target_locus": "AAW03308.1",
+      "target_start": 21248,
+      "target_strand": -1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09660",
+      "target_end": 20893,
+      "target_locus": "AAW03307.1",
+      "target_start": 14389,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09670",
+      "target_end": 13984,
+      "target_locus": "AAW03306.1",
+      "target_start": 12134,
+      "target_strand": -1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09680",
+      "target_end": 11966,
+      "target_locus": "AAW03305.1",
+      "target_start": 10499,
+      "target_strand": 1
+     },
+     {
+      "identity": 93,
+      "source_locus": "AFUA_6G09690",
+      "target_end": 10123,
+      "target_locus": "AAW03304.1",
+      "target_start": 9295,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09700",
+      "target_end": 9043,
+      "target_locus": "AAW03303.1",
+      "target_start": 8172,
+      "target_strand": -1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09710",
+      "target_end": 7583,
+      "target_locus": "AAW03302.1",
+      "target_start": 5955,
+      "target_strand": -1
+     },
+     {
+      "identity": 99,
+      "source_locus": "AFUA_6G09720",
+      "target_end": 5565,
+      "target_locus": "AAW03301.1",
+      "target_start": 4601,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09730",
+      "target_end": 4147,
+      "target_locus": "AAW03300.1",
+      "target_start": 2576,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G09740",
+      "target_end": 2273,
+      "target_locus": "AAW03299.1",
+      "target_start": 1211,
+      "target_strand": -1
+     }
+    ],
+    "synteny_score": 13
+   }
+  },
+  "terpene_part_mibig_with_funbgcs_judged": {
+   "annotation": {
+    "bgc_id": "BGC_007b_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G09760",
+     "AFUA_6G09770",
+     "AFUA_6G09780",
+     "AFUA_6G09785",
+     "AFUA_6G09790",
+     "AFUA_6G09800"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "mibig_analogue": {
+     "alternatives": [
+      {
+       "accession": "BGC0002245",
+       "evidence_id": "378feb9c0d16fb01748c",
+       "label_eligible": "borderline",
+       "name": "terpestacin; preterpestacin 3; preterpestacin 2; preterpestacin 1 (Bipolaris maydis C5)",
+       "non_independent": false,
+       "ref_genes_matched": 2,
+       "ref_genes_total": 4,
+       "release": "5.0rc1 (pre-release)",
+       "release_status": "pre-release",
+       "similarity_one_to_one": 50,
+       "source": "reference_homology",
+       "taxon_relation": "R5"
+      },
+      {
+       "accession": "FBGC00115",
+       "evidence_id": "94b3c1d1cb6c4f100209",
+       "label_eligible": "borderline",
+       "name": "betaestacin II (Neocamarosporium betae PS-13)",
+       "non_independent": false,
+       "ref_genes_matched": 2,
+       "ref_genes_total": 4,
+       "release": "2026-10-02+654b43f",
+       "release_status": "final",
+       "similarity_one_to_one": 50,
+       "source": "funbgcs_entry",
+       "taxon_relation": "R5"
+      }
+     ],
+     "analogue": {
+      "accession": "BGC0001528",
+      "evidence_id": "19ffca80c8f5f6ba528f",
+      "label_eligible": "borderline",
+      "name": "betaestacin I; betaestacin II (Phoma betae)",
+      "non_independent": false,
+      "ref_genes_matched": 2,
+      "ref_genes_total": 4,
+      "release": "5.0rc1 (pre-release)",
+      "release_status": "pre-release",
+      "similarity_one_to_one": 50,
+      "source": "reference_homology",
+      "taxon_relation": "R5"
+     },
+     "eligible": {
+      "funbgcs_entry": 1,
+      "knownclusterblast": 0,
+      "reference_homology": 2
+     },
+     "judged": {
+      "funbgcs_entry": 5,
+      "knownclusterblast": 0,
+      "reference_homology": 3
+     },
+     "judged_below_floor": {
+      "funbgcs_entry": 10,
+      "knownclusterblast": 0,
+      "reference_homology": 4
+     },
+     "known_cluster": "curated_match",
+     "method": "funsuite-heuristic:mibig-analogue",
+     "rule": "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast (a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule (consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim.",
+     "sources": {
+      "funbgcs_entry": true,
+      "knownclusterblast": true,
+      "reference_homology": true
+     },
+     "status": "chosen"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "context_ingest",
+     "reference_homology"
+    ]
+   },
+   "consolidated_id": "BGC_007b_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00058",
+    "description": "gliotoxin",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 98.8
+   },
+   "mibig_top_hit": null
+  },
+  "weak_three_sources": {
+   "annotation": {
+    "bgc_id": "BGC_005_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G07220",
+     "AFUA_6G07230",
+     "AFUA_6G07240"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "mibig_analogue": {
+     "alternatives": [],
+     "analogue": null,
+     "eligible": {
+      "funbgcs_entry": 0,
+      "knownclusterblast": 0,
+      "reference_homology": 0
+     },
+     "judged": {
+      "funbgcs_entry": 0,
+      "knownclusterblast": 0,
+      "reference_homology": 0
+     },
+     "judged_below_floor": {
+      "funbgcs_entry": 32,
+      "knownclusterblast": 0,
+      "reference_homology": 23
+     },
+     "known_cluster": "weak_similarity",
+     "method": "funsuite-heuristic:mibig-analogue",
+     "rule": "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast (a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule (consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim.",
+     "sources": {
+      "funbgcs_entry": true,
+      "knownclusterblast": true,
+      "reference_homology": true
+     },
+     "status": "none_eligible"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "context_ingest",
+     "reference_homology"
+    ]
+   },
+   "consolidated_id": "BGC_005_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00814",
+    "description": "asperpentyn",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 5.1
+   },
+   "mibig_top_hit": null
+  }
+ },
+ "source": "Af293 chromosome 6 (RefSeq NC_007199.1), the BGC Annotate summaries of this branch re-derived from the cached reference_homology rows of the run of 2026-10-29; built by tests/fixtures/funbgcs_entry/build_web_records.py"
+}

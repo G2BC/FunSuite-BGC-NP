@@ -286,7 +286,7 @@ class TestTheHarvest:
     def test_the_vocabulary_gives_the_second_emitter(self):
         emitters = {(e.annotator, e.card) for e in vocabulary().feature_types["integrity_status"].emitters}
         assert emitters == {("catalytic_integrity", "T277"), ("antismash_harvest", "T267")}
-        assert vocabulary().version == "1.19.0"
+        assert tuple(int(part) for part in vocabulary().version.split(".")) >= (1, 19, 0)  # T534 made it 1.19.0; a later card may raise it
 
 
 # --------------------------------------------------------------------------- reconciliation

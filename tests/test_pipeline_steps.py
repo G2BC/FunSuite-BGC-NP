@@ -142,7 +142,7 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # that checks them (T489); the annotators whose rows carry GO terms (interproscan_ingest, eggnog_mapper) the pinned Gene Ontology
     # release that checks them (T483); reference_homology also needs the pinned NCBI taxonomy index that gives each hit its taxon relation (T437)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"
+        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"
     ]
     # Opt-in Step 0 (T546) has no predictor installed yet, so nothing to verify; T548 and the cards after it add its tools.
     assert required_tools_for_step(GENE_PREDICTION) == []

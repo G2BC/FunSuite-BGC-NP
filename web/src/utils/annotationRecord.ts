@@ -692,15 +692,20 @@ const familyList = (values: unknown, annotator: string, run: readonly string[]):
 // The MIBiG analogue (T480, read since T524)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The two sources BGC Annotate's MIBiG analogue chooses among (`MIBIG_ANALOGUE_SOURCES` of `models.py`). */
-export const MIBIG_ANALOGUE_SOURCES = ['knownclusterblast', 'reference_homology'] as const;
+/**
+ * The sources BGC Annotate's analogue chooses among (`MIBIG_ANALOGUE_SOURCES` of `models.py`): KnownClusterBlast, the fungal entries of MIBiG 5.0rc1 and, since
+ * T598, the entries of FunBGCs. The field keeps the name `mibig_analogue`; a source other than MIBiG says so in its words and its release.
+ */
+export const MIBIG_ANALOGUE_SOURCES = ['knownclusterblast', 'reference_homology', 'funbgcs_entry'] as const;
 export type MibigAnalogueSource = (typeof MIBIG_ANALOGUE_SOURCES)[number];
 
 /**
  * What names each source: long (the sentence), short (the table cell's) and plain (in a list of the sources that ran). KnownClusterBlast is antiSMASH's (or FunSuite's search with the
  * same algorithm); since T536 its reference set is MIBiG 5.0rc1 where `funsuite setup --tools kcb_mibig5` ran and MIBiG 4.0 where it did not,
  * and the release is always the hit's own, never this word's. `reference_homology` is BGC Annotate's DIAMOND search of the BGC's proteins
- * against the fungal entries of MIBiG 5.0rc1 (T480). A source the helper does not know (a newer vocabulary) is printed as recorded.
+ * against the fungal entries of MIBiG 5.0rc1 (T480). `funbgcs_entry` (T598) is the same search's hits to the entries of FunBGCs, a collection of its own (a
+ * pinned snapshot with no numbered release), grouped one-to-one over each entry's genes: it is never worded as MIBiG or as KnownClusterBlast. A source the helper
+ * does not know (a newer vocabulary) is printed as recorded.
  */
 export const MIBIG_ANALOGUE_SOURCE_WORDS: Readonly<Record<MibigAnalogueSource, { long: string; short: string; plain: string }>> = {
   knownclusterblast: { long: 'KnownClusterBlast', short: 'KnownClusterBlast', plain: 'KnownClusterBlast' },
@@ -708,6 +713,11 @@ export const MIBIG_ANALOGUE_SOURCE_WORDS: Readonly<Record<MibigAnalogueSource, {
     long: "BGC Annotate's similarity to the fungal MIBiG entries (reference_homology)",
     short: 'Fungal MIBiG entries (reference_homology)',
     plain: 'the fungal MIBiG entries',
+  },
+  funbgcs_entry: {
+    long: "BGC Annotate's similarity to the FunBGCs entries (reference_homology)",
+    short: 'FunBGCs entries (reference_homology)',
+    plain: 'the FunBGCs entries',
   },
 };
 
@@ -717,6 +727,16 @@ export function mibigReleaseWords(release: string | null, releaseStatus: string 
   return releaseStatus === 'pre-release' && !/pre-release/i.test(release) ? `MIBiG ${release} (pre-release)` : `MIBiG ${release}`;
 }
 
+/**
+ * The release of an analogue's reference in words, by the source that says it: a MIBiG source is `MIBiG 5.0rc1 (pre-release)` (`mibigReleaseWords`), FunBGCs is `FunBGCs 2026-10-02+654b43f`
+ * (its pinned snapshot; never "MIBiG"). A release the record does not give is said so.
+ */
+export function analogueReleaseWords(source: string | null, release: string | null, releaseStatus: string | null): string {
+  if (source !== 'funbgcs_entry') return mibigReleaseWords(release, releaseStatus);
+  if (release === null) return 'FunBGCs (release not recorded)';
+  return releaseStatus === 'pre-release' && !/pre-release/i.test(release) ? `FunBGCs ${release} (pre-release)` : `FunBGCs ${release}`;
+}
+
 /** One reference of the analogue (`MibigAnalogueHit` of `models.py`) in words; every value is the record's, nothing is computed. */
 export interface MibigAnalogueHitView {
   accession: string;
@@ -724,7 +744,7 @@ export interface MibigAnalogueHitView {
   source: string;
   sourceLong: string;
   sourceShort: string;
-  /** `MIBiG 5.0rc1 (pre-release)`. */
+  /** `MIBiG 5.0rc1 (pre-release)`, or `FunBGCs 2026-10-02+654b43f` for a FunBGCs entry. */
   releaseWords: string;
   preRelease: boolean;
   /** The share of the reference's genes a one-to-one matching pairs, a whole percent; null when the record gives none. */
@@ -750,6 +770,9 @@ export const MIBIG_ANALOGUE_NOT_RECORDED =
   "This cluster's summary records no MIBiG analogue (it was written before BGC Annotate recorded one): nothing is said of it.";
 export const MIBIG_ANALOGUE_NOT_ASSESSED =
   'BGC Annotate assessed no MIBiG analogue for this cluster: neither KnownClusterBlast nor the similarity to the fungal MIBiG entries ran in its run.';
+/** The same, for a summary that names FunBGCs among its sources (T598): none of the three ran. */
+export const MIBIG_ANALOGUE_NOT_ASSESSED_WITH_FUNBGCS =
+  'BGC Annotate assessed no curated analogue for this cluster: none of KnownClusterBlast, the similarity to the fungal MIBiG entries and the similarity to the FunBGCs entries ran in its run.';
 
 const analogueSourceWords = (source: string) =>
   (MIBIG_ANALOGUE_SOURCES as readonly string[]).includes(source)
@@ -764,7 +787,7 @@ function analogueHitView(raw: unknown): MibigAnalogueHitView | null {
   const name = text(raw.name);
   const release = text(raw.release);
   const status = text(raw.release_status);
-  const releaseWords = mibigReleaseWords(release, status);
+  const releaseWords = analogueReleaseWords(source, release, status);
   const oneToOne = count(raw.similarity_one_to_one);
   const referenceGenes = count(raw.ref_genes_total);
   const matchedGenes = count(raw.ref_genes_matched);
@@ -797,11 +820,16 @@ function analogueHitView(raw: unknown): MibigAnalogueHitView | null {
 const sourcesThatRan = (raw: Record<string, unknown>): string[] =>
   MIBIG_ANALOGUE_SOURCES.filter((source) => isObject(raw.sources) && raw.sources[source] === true).map((source) => MIBIG_ANALOGUE_SOURCE_WORDS[source].plain);
 
+/** A summary written since T598 names FunBGCs among its sources (the key is there, true or false); an older one has the two sources and says nothing of FunBGCs. */
+const namesFunbgcs = (raw: Record<string, unknown>): boolean => isObject(raw.sources) && 'funbgcs_entry' in raw.sources;
+
+const joinWords = (words: readonly string[]): string => (words.length <= 2 ? words.join(' and ') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
 /**
  * BGC Annotate's MIBiG analogue of a cluster (T480, read since T524: `ConsolidatedBGC.annotation.mibig_analogue`; data dictionary §8.E): the
  * ONE reader of that field. `null` when the dataset holds no BGC Annotate summary of the cluster, or one of a run with no annotator (no
  * annotation is not a finding: the cell then says what the consolidation says and nothing of BGC Annotate). Otherwise `chosen` (the
- * reference that may name the cluster, from KnownClusterBlast or from the fungal MIBiG 5.0rc1 entries, with its source and release, and the other
+ * reference that may name the cluster, from KnownClusterBlast, from the fungal MIBiG 5.0rc1 entries or (since T598) from the entries of FunBGCs, with its source and release, and the other
  * references that qualify), `none_eligible` (a source ran and no reference may name the cluster), `not_assessed` (neither source ran) or
  * `not_recorded` (a summary written before the analogue). The analogue is similarity: never an identification, never a novelty claim.
  */
@@ -810,7 +838,7 @@ export function mibigAnalogue(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null):
   if (!isObject(summary) || strings(summary.tools_run).length === 0) return null;
   const raw = summary.mibig_analogue;
   if (!isObject(raw)) return { state: 'not_recorded', note: MIBIG_ANALOGUE_NOT_RECORDED };
-  if (raw.status === 'not_assessed') return { state: 'not_assessed', note: MIBIG_ANALOGUE_NOT_ASSESSED };
+  if (raw.status === 'not_assessed') return { state: 'not_assessed', note: namesFunbgcs(raw) ? MIBIG_ANALOGUE_NOT_ASSESSED_WITH_FUNBGCS : MIBIG_ANALOGUE_NOT_ASSESSED };
   if (raw.status === 'none_eligible') {
     const judged = Object.values(isObject(raw.judged) ? raw.judged : {}).reduce<number>((sum, n) => sum + (count(n) ?? 0), 0);
     const below = isObject(raw.judged_below_floor)
@@ -819,12 +847,14 @@ export function mibigAnalogue(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null):
     const ran = sourcesThatRan(raw);
     const belowWords =
       below !== null && below > 0 ? ` ${below} more ${below === 1 ? 'entry matched' : 'entries matched'} too few of the cluster's genes to be judged.` : '';
+    // since T598 the references are MIBiG's and FunBGCs': the sentence says "curated references" for a summary that names FunBGCs among its sources, and keeps its words for an older one
+    const kind = namesFunbgcs(raw) ? 'curated' : 'MIBiG';
     return {
       state: 'none_eligible',
       judged,
       belowFloor: below,
       note:
-        `BGC Annotate judged ${judged} MIBiG ${judged === 1 ? 'reference' : 'references'}${ran.length > 0 ? ` from ${ran.join(' and ')}` : ''} against this cluster's genes, ` +
+        `BGC Annotate judged ${judged} ${kind} ${judged === 1 ? 'reference' : 'references'}${ran.length > 0 ? ` from ${joinWords(ran)}` : ''} against this cluster's genes, ` +
         `and none may name it (reference size, matched core gene, query coverage, one-to-one similarity).${belowWords}`,
     };
   }
