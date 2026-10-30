@@ -10,8 +10,10 @@ level and the summary the dataset carries; the models are ``consolidation.models
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
 database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563); and, since T551, the intact-model gate
 (:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
-and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report). The other predictors and the combination come with the cards the
-specification names (T555-T559, T563-T570).
+and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T564 the host-genome models, fetched from NCBI at run
+time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
+minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`). The other predictors and the
+combination come with the cards the specification names (T555-T559, T563, T565-T570).
 """
 
 from __future__ import annotations

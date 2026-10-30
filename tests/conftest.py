@@ -240,6 +240,7 @@ UNPREFIXED_HOST_VARIABLES = (
     "EGGNOG_DATA_DIR",  # eggnog.py: eggNOG-mapper's own data directory, dropped from every run (FunSuite names --data_dir)
     "EGGNOG_DATA_ROOT",  # eggnog.py: eggNOG-mapper's backend root, dropped from every run likewise
     "EGGNOG_SELFTEST_URL",  # eggnog.py: where eggNOG-mapper's --selftest downloads from, dropped from every run likewise
+    "NCBI_API_KEY",  # gene_prediction/ncbi_fetch.py: the key NCBI's own tools read, sent when FUNSUITE_NCBI_API_KEY is unset (T564)
 )
 
 

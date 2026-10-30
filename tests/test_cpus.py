@@ -144,6 +144,7 @@ def _subparsers() -> dict[str, object]:
 #: Commands that run a CPU-bound program and so take a CPU count (`cpus`, or `threads` for starfish).
 CPU_COMMANDS = {
     "gene-prediction": "cpus",
+    "host-models": "cpus",
     "geneml": "cpus",
     "tiberius": "cpus",
     "bgc-mining": "cpus",

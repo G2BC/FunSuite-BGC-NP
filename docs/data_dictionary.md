@@ -2534,43 +2534,63 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 
 ### N. Sub-Entity: `HostFetch`
 
-One fetch of host-genome data at run time (T564; the exception to the rule of no download at run time, decided by the user on 2026-10-29: cached, recorded, loud on failure, `--offline` disables it).
+One fetch of host-genome data at run time (T564; the exception to the rule of no download at run time, decided by the user on 2026-10-29: cached under `~/.cache/funsuite/ncbi/` (`FUNSUITE_NCBI_CACHE_DIR`), recorded, loud on failure, `--offline` makes no request).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `url` | `string` | Yes | What was asked. |
-| `retrieved_at` | `string \| null` | No | When. |
+| `url` | `string` | Yes | What was asked (an API key is never in it). |
+| `retrieved_at` | `string \| null` | No | When. For a cache hit, the date of the original retrieval. |
 | `size_bytes` | `integer \| null` | No | The bytes received. |
-| `sha256` | `string \| null` | No | Their sha256. |
-| `cached` | `boolean` | No | The answer came from the run's cache and no request was made. Default `false`. |
+| `sha256` | `string \| null` | No | Their sha256 (a cached file is read again only when its sha256 matches the one recorded). |
+| `cached` | `boolean` | No | The answer came from the cache and no request was made. Default `false`. |
+| `accession` | `string \| null` | No | The accession.version the cache is keyed by (a search by name: the name). `null` in a record written before T564. |
+| `kind` | `string \| null` | No | What the answer is: `dataset_report`, `sequence_report`, `taxon_reports`, `genome_package`, `contig_fasta`, `contig_genbank`, `region_fasta` or `region_genbank`. `null` in a record written before T564. |
 
 ### O. Sub-Entity: `HostModelsRecord`
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `source` | `string` | Yes | `ncbi` (fetched at run time), `file` (`--host-models FILE`) or `none`. |
-| `status` | `string` | Yes | `used`, `not_requested`, `no_host`, `unavailable` (the fetch failed: step `degraded`, with `reason`) or `placement_failed`. |
+| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity). |
 | `reason` | `string \| null` | No | Why, when `status` is not `used`. |
 | `annotation_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`, in that order of precedence. |
-| `assembly_accession` | `string \| null` | No | The host assembly. |
-| `annotation_release` | `string \| null` | No | The annotation's release. |
+| `assembly_accession` | `string \| null` | No | The host assembly whose annotation is used (a GenBank assembly with a current annotated paired RefSeq assembly is replaced by the RefSeq one). |
+| `annotation_release` | `string \| null` | No | The annotation's release date as NCBI states it. |
 | `accessions` | `list[string]` | No | The host sequences used. |
 | `placement` | `HostPlacement \| null` | No | Where the input lies on the host (§14.P). |
 | `fetches` | `list[HostFetch]` | No | Every fetch (§14.N). |
-| `models_lifted` | `integer \| null` | No | How many host models were lifted onto the input. |
-| `models_intact` | `integer \| null` | No | How many passed the gate. |
-| `defects_by_reason` | `object` | No | The host models that failed the gate, counted by reason. |
+| `models_lifted` | `integer \| null` | No | How many host CDS transcripts had a counterpart on the input and were lifted onto it. |
+| `models_intact` | `integer \| null` | No | How many of them passed the intact-model gate on the host and on the input. |
+| `defects_by_reason` | `object` | No | The lifted models that are not intact, counted by reason: the gate's rule (`no_start_codon`, `internal_stop`, `splice_site_class` ...) for a model that fails on the host sequence itself (a host annotation error); `lift_indel` (intact on the host, rejected on the input because an indel or a substitution inside the CDS makes the input differ from the host: a lift artefact, never a host error); `lift_clipped` (intact on the host, rejected on the input because the input's end cuts the gene); `ncbi_translation_mismatch` (the CDS translated from the host sequence is not the protein NCBI states) and `lift_translation_mismatch` (an unclipped, unflagged lifted CDS does not translate to its NCBI protein). `host_model_defects.tsv` lists them. |
+| `requested` | `string \| null` | No | What named the host: the accession tried first (T564). |
+| `identified_by` | `string \| null` | No | Where the host that was used was named: `option`, `sample_sheet`, `dblink`, `starbase_comment`, `organism_name` or `file`. |
+| `lookup` | `list[HostLookupAttempt]` | No | Every step of the lookup, in the order tried, with what it found (§14.T). |
+| `annotation` | `HostAnnotation \| null` | No | The annotation, as NCBI states it (§14.U). |
+| `offline` | `boolean` | No | The run made no request to NCBI. Default `false`. |
+| `models_in_span` | `integer \| null` | No | Host CDS transcripts that overlap the placed span. |
+| `models_clipped` | `integer \| null` | No | Lifted models cut by an end of the input (`clipped_end`). |
+| `models_indel_affected` | `integer \| null` | No | Lifted models with an indel inside the CDS (`lift_indel_affected`). |
+| `translations_checked` | `integer \| null` | No | Models whose translation was compared with the protein NCBI states. |
+| `translation_mismatches` | `integer \| null` | No | ... of which differ. |
+| `validation` | `HostValidation \| null` | No | The check of the lifted models' GFF3 by `gt gff3validator` (§14.V). |
 
 ### P. Sub-Entity: `HostPlacement`
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `route` | `string` | Yes | How the input was placed (`minimap2` ...). |
-| `identity` | `number \| null` | No | The placement's identity (0 to 1). |
+| `route` | `string` | Yes | How the host sequence was reached: `coordinates` (the Starbase element rows name an NCBI sequence and an interval: only a window around it was fetched), `contig` (a sequence was named without usable coordinates and fetched whole) or `assembly` (the genome package of the assembly from NCBI Datasets). |
+| `identity` | `number \| null` | No | The full-length identity of the placement (0 to 1): the input bases identical to the host at an aligned position, divided by the input's length. Accepted from `TOOL_DEFAULTS["gene_prediction"]["host_models"]["min_identity"]` (0.99). |
 | `accession` | `string \| null` | No | The host sequence it lies on. |
 | `start` | `integer \| null` | No | First base on it (1-based inclusive). |
 | `end` | `integer \| null` | No | Last base on it. |
-| `strand` | `integer \| null` | No | `1` or `-1`. |
+| `strand` | `integer \| null` | No | The input's strand on the host sequence, `1` or `-1`. |
+| `alternate_placements` | `integer \| null` | No | Other chains (another sequence, or the other strand) that also reach the accepted identity: copies of the element elsewhere. `null` in a record written before T564. |
+| `method` | `string \| null` | No | `upstream:minimap2@2.31`. |
+| `aligner` | `string \| null` | No | The release minimap2 printed (`2.31-r1302`). |
+| `parameters` | `list[string]` | No | minimap2's options (`-x asm5 -c --eqx --cs -N 50 --secondary=yes`). |
+| `mismatches` | `integer \| null` | No | Substitutions in the chain. |
+| `inserted_bp` | `integer \| null` | No | Input bases the host lacks. |
+| `deleted_bp` | `integer \| null` | No | Host bases the input lacks. |
 
 ### Q. Sub-Entity: `CurationRecord`
 
@@ -2610,3 +2630,42 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `role` | `string` | Yes | The tool's role (§14.C). |
 | `state` | `string` | Yes | `answered`, `failed` or `not_requested`. |
 | `version` | `string \| null` | No | The version it ran. |
+
+### T. Sub-Entity: `HostLookupAttempt`
+
+One step of the host lookup (T564, `docs/gene_prediction.md` §5a): `--host-assembly`, the sample sheet's `host_assembly`, the GenBank `DBLINK Assembly:` line, the Starbase structured comment's `Host-Assembly`, then the organism name searched at NCBI Datasets (strain first, RefSeq before GenBank, at most `name_candidates_max` assemblies).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `option`, `sample_sheet`, `dblink`, `starbase_comment`, `organism_name` or `file`. |
+| `value` | `string \| null` | No | What the source named: an accession, or (for `starbase_comment`) the text it holds; `null` when it names nothing. |
+| `outcome` | `string` | Yes | `used` (the host the run went on with), `not_given`, `not_an_accession` (a name that is not a `GCA_` / `GCF_` accession, e.g. a JGI portal name), `not_found` (NCBI has no such assembly), `no_annotation`, `placement_failed` or `unavailable`. |
+| `reason` | `string \| null` | No | The reason in words. |
+
+### U. Sub-Entity: `HostAnnotation`
+
+The annotation the host models come from, as the NCBI Datasets assembly report states it (`annotation_info`, verbatim; `null` = NCBI gives none).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `refseq` (a `GCF_` assembly) or `genbank` (a `GCA_` one). |
+| `assembly_accession` | `string` | Yes | The assembly that carries it. |
+| `assembly_name` | `string \| null` | No | Its name. |
+| `organism` | `string \| null` | No | The organism NCBI names. |
+| `strain` | `string \| null` | No | Its strain or isolate. |
+| `name` | `string \| null` | No | The annotation's name (`Annotation submitted by DOE Joint Genome Institute`). |
+| `provider` | `string \| null` | No | Who made it. |
+| `pipeline` | `string \| null` | No | The pipeline (`NCBI Eukaryotic Annotation Propagation Pipeline`), when NCBI states one. |
+| `status` | `string \| null` | No | The annotation's status (`Full annotation`). |
+| `release_date` | `string \| null` | No | Its release date. |
+| `paired_accession` | `string \| null` | No | The paired assembly of the other database. |
+
+### V. Sub-Entity: `HostValidation`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | `gt gff3validator`. |
+| `version` | `string \| null` | No | GenomeTools' version. |
+| `ok` | `boolean` | Yes | The validator accepted the file (exit status 0). A file it did not accept makes the host result `unavailable` with the validator's message in `reason`. |
+| `message` | `string \| null` | No | What it printed when it did not accept the file. |
+| `method` | `string \| null` | No | `upstream:genometools@<version>`. |

@@ -3253,6 +3253,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'GenePredictionReport', 'GenePredictionInput', 'GenePredictionMember', 'GenePredictorRun', 'PredictedGene', 'GenePredictionSegment',
     'PredictedGeneSource', 'PredictedGeneSupport', 'RejectedModel', 'LesionLocus', 'UnsupportedCandidate', 'EvidenceSetRecord', 'EvidenceFile',
     'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
+    // T564: the host lookup, the annotation NCBI states and the validation of the lifted GFF3
+    'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
   ];
 
   // The words of a `Name = Literal[...]` in models.py and of an `export type Name = ...;` in bgc.ts.
@@ -3267,7 +3269,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 19 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 22 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3294,6 +3296,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       ['GenePredictionRole', 'GenePredictionRole'], ['GenePredictorState', 'GenePredictorState'], ['GenePredictionInputFormat', 'GenePredictionInputFormat'],
       ['GenePredictionGeneFlag', 'GenePredictionGeneFlag'], ['GenePredictionReportFlag', 'GenePredictionReportFlag'], ['HostModelsSource', 'HostModelsSource'],
       ['HostModelsStatus', 'HostModelsStatus'], ['HostAnnotationSource', 'HostAnnotationSource'], ['CurationKind', 'CurationKind'],
+      ['HostLookupSource', 'HostLookupSource'], ['HostLookupOutcome', 'HostLookupOutcome'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -3351,6 +3354,15 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         exact(report.host_models, 'HostModelsRecord', `${name}.host_models`);
         if (report.host_models.placement !== null) exact(report.host_models.placement, 'HostPlacement', `${name}.host_models.placement`);
         each(report.host_models.fetches, 'HostFetch', `${name}.host_models.fetches`);
+        each(report.host_models.lookup, 'HostLookupAttempt', `${name}.host_models.lookup`);
+        if (report.host_models.annotation !== null) exact(report.host_models.annotation, 'HostAnnotation', `${name}.host_models.annotation`);
+        if (report.host_models.validation !== null) exact(report.host_models.validation, 'HostValidation', `${name}.host_models.validation`);
+        // T564: every status, lookup source and outcome the record uses is a word of the vocabulary
+        assert.ok(tsWords('HostModelsStatus').includes(report.host_models.status), `${name}.host_models.status`);
+        for (const attempt of report.host_models.lookup) {
+          assert.ok(tsWords('HostLookupSource').includes(attempt.source) && tsWords('HostLookupOutcome').includes(attempt.outcome), `${name}.host_models.lookup`);
+        }
+        if (report.host_models.identified_by !== null) assert.ok(tsWords('HostLookupSource').includes(report.host_models.identified_by));
       }
       each(report.curation, 'CurationRecord', `${name}.curation`);
       exact(report.step_status, 'StepStatus', `${name}.step_status`);

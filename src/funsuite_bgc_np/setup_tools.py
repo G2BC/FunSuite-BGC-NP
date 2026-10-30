@@ -105,6 +105,7 @@ from .gene_prediction.evidence_sets import (
     orthodb_deep_problems,
 )
 from .gene_prediction.metaeuk import check_metaeuk_health
+from .gene_prediction.minimap2 import check_minimap2_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -440,6 +441,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # the MIBiG 5.0rc1 proteins of Ascomycota, exported from the refhits databases) with the MetaEuk database over it and the partition, in
     # third_party/gene_evidence (FUNSUITE_GENE_EVIDENCE_DIR). Opt-in governs running, never installing.
     SetupStep("metaeuk", helpers=("metaeuk",)),
+    # Step 0's host-genome models (T564, U14): minimap2 2.31 (MIT) and GenomeTools 1.6.6 in their helper environment funsuite-minimap2
+    # (FUNSUITE_MINIMAP2_ENV), which holds no database. The models themselves are fetched from NCBI at run time (the decided exception, cached and
+    # recorded: gene_prediction/ncbi_fetch.py); setup installs only the two programs. Opt-in governs running, never installing.
+    SetupStep("minimap2", helpers=("minimap2",)),
     SetupStep("orthodb_pezizomycotina"),
     SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
@@ -501,6 +506,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "geneml",
         "tiberius",
         "metaeuk",
+        "minimap2",
         "orthodb_pezizomycotina",
         "gene_evidence",
         "refhits",
@@ -538,6 +544,7 @@ def required_tools_for_step(
     paras: bool = False,
     annotators: Sequence[str] | None = None,
     strategy: str | None = None,
+    host_models: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -548,7 +555,8 @@ def required_tools_for_step(
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
 
-    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius`` or ``combined``; ``None``: none).
+    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius`` or ``combined``; ``None``: none) and, with
+    ``host_models`` (T564: the run asks for the host-genome models), ``minimap2`` (minimap2 and GenomeTools in their helper environment).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -566,7 +574,7 @@ def required_tools_for_step(
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
-        return strategy_tools(strategy)
+        return [*strategy_tools(strategy), *(["minimap2"] if host_models else [])]
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
@@ -1418,6 +1426,11 @@ def check_tool_health(
         # MetaEuk of Step 0 (T562): its helper environment, `metaeuk` in its bin/ and the pinned version; nothing runs but `metaeuk version`.
         return check_metaeuk_health()
 
+    elif name == "minimap2":
+        # minimap2 and GenomeTools of Step 0's host models (T564): their helper environment, both programs in its bin/ and the pinned versions;
+        # nothing runs but the two version probes.
+        return check_minimap2_health()
+
     elif name == "orthodb_pezizomycotina":
         # The OrthoDB v13.0 Pezizomycotina partition of Step 0 (T562): its manifest, the organism list it was selected with and the file's size
         # (setup and --check-only compare the md5 and sha256 too, verify_tool); nothing is read but those and nothing is downloaded.
@@ -1900,6 +1913,9 @@ def bootstrap_tool(
         return True
     elif name == "metaeuk":
         # MetaEuk (T562): nothing to download, the helper environment holds the program and no database.
+        return True
+    elif name == "minimap2":
+        # minimap2 and GenomeTools (T564): nothing to download, the helper environment holds both programs and no database.
         return True
     elif name == "orthodb_pezizomycotina":
         bootstrap_orthodb_pezizomycotina(reporter=reporter, from_file=orthodb_from_file, keep_source=keep_source)

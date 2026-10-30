@@ -73,6 +73,7 @@ from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_EN
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
 from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
+from .gene_prediction.minimap2 import MINIMAP2_ENV_FILE, MINIMAP2_ENV_NAME, MINIMAP2_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
@@ -300,6 +301,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         METAEUK_ENV_NAME,
         carries_funsuite=False,
         variable=METAEUK_ENV_VAR,
+    ),
+    # The tools of Step 0's host-model placement and validation (T564, U14): minimap2 2.31 (MIT) places the input sequence on the host assembly
+    # and GenomeTools 1.6.6 checks the lifted models' GFF3 (`gt gff3validator`), both from bioconda, run only as their own processes. No funsuite
+    # package, no database. Every platform has bioconda builds (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "minimap2",
+        MINIMAP2_ENV_FILE,
+        MINIMAP2_ENV_NAME,
+        carries_funsuite=False,
+        variable=MINIMAP2_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

@@ -531,8 +531,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # ordinal that grows by `step` in order of start position, written with at least `digits` digits; `keep_dots` is False only if a tool of
     # BGC Mining refuses a `.` in a locus tag (the fallback B of D9, which replaces the record id's dots by `_`; tested in
     # tests/test_gene_prediction_locus_tags_tools.py).
+    #
+    # T564 (policy 1.3.0): `host_models` is the retrieval, placement, lift and gate of the host-genome models (`gene_prediction/host_step.py`,
+    # `docs/gene_prediction.md` §5a; T561 N1, N2, the user's decisions of 2026-10-29). `min_identity` is the full-length identity at which the
+    # input sequence is accepted on the host (truth set v3: 0.99; identical bases divided by the input's length, `gene_prediction/lift.py`).
+    # `region_margin_bp` is the margin added each side of the placed span (or of the element's coordinates) when a window of the host contig is
+    # fetched, so a host gene that the element's end cuts is read whole. `contig_max_bp` is the longest contig fetched whole for the placement of a
+    # contig the input names (a longer one goes to the assembly route). `name_candidates_max` is how many assemblies of the organism a search by
+    # name may try (each is a placement attempt, and a genome download when it is the assembly route).
     "gene_prediction": {
-        "policy_version": "1.2.0",
+        "policy_version": "1.3.0",
         "max_sequence_bp": 1192580,
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
@@ -548,6 +556,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "transcripts_per_gene": 1,
         },
         "locus_tag": {"separator": "_g", "digits": 5, "step": 10, "keep_dots": True},
+        "host_models": {
+            "min_identity": 0.99,
+            "region_margin_bp": 10_000,
+            "contig_max_bp": 30_000_000,
+            "name_candidates_max": 3,
+        },
     },
 }
 

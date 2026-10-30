@@ -10,7 +10,8 @@
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
 > - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
 >   `funsuite setup` and only read by a run.
-> - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads. §5a is design.
+> - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads.
+> - **§5a items 1-4 describe what exists since T564** (the "As built (T564)" part): the host-genome models fetched from NCBI at run time, placed, lifted and judged by the gate. The curation, the rescue and the projections of §5a are design.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
@@ -19,6 +20,7 @@
 > predictor on the one sequence, gates the candidates it proposed (§5: one intact representative transcript per gene), gives the kept models their
 > locus tags and writes `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv` and `gene_prediction.json` (§6), beside the
 > predictor's own files and candidates. `funsuite geneml` and `funsuite tiberius` are the predictor alone: they stop at the candidates.
+> `funsuite host-models` (T564) finds the host assembly of the sequence at NCBI, places the sequence on it, lifts the host models and judges them (§5a); `funsuite gene-prediction --use-host-models` records the result in the report.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
 > stops, saying so. BGC Mining does not read Step 0's output yet (T552).
 
@@ -66,7 +68,7 @@
 | Length | `1 ≤ length ≤ max_sequence_bp`; default **1,192,580 bp** = ceil(1.5 × 795,053), the largest Starship (SSB002339.1) in Starbase 0.4.0-pre; set by `--max-sequence-bp` / `gene_prediction.max_sequence_bp`; the web runs the default (decision 21) | the length, the limit and the option |
 | Alphabet | IUPAC DNA (ACGT, N and the ambiguity codes), case ignored; uppercased before any predictor | the first offending character and position |
 | Existing gene models | a GenBank with `gene`, `mRNA` or `CDS` features, or a GFF3 beside the FASTA, is refused when Step 0 is asked **[T542 D3]** | the feature count |
-| Host-genome models | fetched from NCBI at run time. The host is found from `--host-assembly`, the sample sheet's `host_assembly` column, `DBLINK Assembly:` or the Starbase structured comment. A `--host-models FILE` override is never found in the sample folder **[T564]** | the host, the route and the failure |
+| Host-genome models | fetched from NCBI at run time. The host is found from `--host-assembly`, the sample sheet's `host_assembly` column (T552), `DBLINK Assembly:`, the Starbase structured comment or, last, the organism name. A `--host-models FILE` override is never found in the sample folder **[T564]** | the host, the route and the failure |
 
 The value of `max_sequence_bp` actually used is recorded in the report. No hard ceiling exists above it **[T542 D4]**.
 
@@ -134,6 +136,11 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - Commands, as built (T549, T550): `funsuite geneml` and `funsuite tiberius (<sample_dir> | --assembly FILE) --output-dir DIR
   [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the predictor alone, with the same guard. They stop at the candidates
   (§4.2) and say which command gates them; they write no gene file and no report (T551).
+- Command, as built (T564): `funsuite host-models (<sample_dir> | --assembly FILE) --output-dir DIR [--host-assembly ACC] [--host-models FILE] [--offline]
+  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the host-genome model step alone (§5a), on the same guarded input. Exit 0: the models were
+  used, or the lookup found no usable host on its own (`no_host`, `no_annotation`); exit 1: the input was refused, NCBI could not be reached (or `--offline`
+  found the cache without an entry), the sequence did not place on the host, or a host the person named could not be used. `funsuite gene-prediction` takes the
+  same three options and `--use-host-models` (any of the four makes the run look the host up and record it in the report).
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
   sha256 differs from the sample's input.
@@ -381,7 +388,7 @@ it wraps the search.
 > (upper-case) sequence and starts no tool, reads no file and writes none. `check_candidate` judges one.
 
 Every value is `TOOL_DEFAULTS["gene_prediction"]["gate"]` (a constant of the code: no option sets it) and the Step 0 policy version that records
-them is 1.2.0 (T546 made 1.0.0 with the guard alone, T562 1.1.0 with the evidence sets):
+them is 1.3.0 (T546 made 1.0.0 with the guard alone, T562 1.1.0 with the evidence sets, T551 1.2.0 with this gate, T564 1.3.0 with the host-model step):
 
 | Value | Decision | Meaning |
 | --- | --- | --- |
@@ -453,11 +460,79 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 
 ## 5a. Host-model curation and rescue (`gene_prediction/curation.py`, `rescue.py`, pure) **[T561 N2, N3]**
 
-> **Not built yet.** T559 (rescue), T564 (host models from NCBI), T565 (curation), T566 (related-species projection), T567 (Pfam on the DNA),
-> T569 and T570 (starfish families and uncurated domains).
+> **Built so far: items 1-4's retrieval, placement, lift and judging (T564, below).** Not built yet: T559 (rescue), T565 (curation), T566 (related-species projection),
+> T567 (Pfam on the DNA), T569 and T570 (starfish families and uncurated domains).
+
+### As built (T564): the host-genome models from NCBI at run time
+
+**The decided exception.** The user decided on 2026-10-29 (T561 N1, U14) that the host genome's gene models are fetched from NCBI **at run time**: it is the one exception to
+"no download at run time" (every program is still installed by `funsuite setup`; `funsuite setup --tools minimap2` installs minimap2 2.31 and GenomeTools 1.6.6 in
+`funsuite-minimap2`). The exception is bounded (`gene_prediction/ncbi_fetch.py`):
+
+- **cached**: one file per request under `~/.cache/funsuite/ncbi/` (`FUNSUITE_NCBI_CACHE_DIR`; else `$XDG_CACHE_HOME/funsuite/ncbi`), keyed by the accession.version
+  (a search by name: the name), with a `.meta.json` beside it (URL, date, bytes, sha256). A cached file is read again only when its sha256 matches; it never expires;
+- **recorded**: `host_models.fetches` lists every request or cache hit (URL, accession.version, kind, date of the original retrieval, bytes, sha256, `cached`);
+- **loud on failure**: an unreachable network, an HTTP error, an answer that is not the record asked for and (with `--offline`) a cache that lacks the entry are all
+  `host_models: unavailable (<reason>)`; the `host_curation` run record is `failed` (a supporting tool) and the step `degraded`, with the reason in its status;
+  an outage stops the lookup (the next source would meet the same outage);
+- **polite**: the one `NuccoreClient` of T491 (`ncbi_nuccore.py`): at most one request every 0.4 s (2.5 a second; E-utilities allow 3 a second without a key, the Datasets
+  API 5, read from its `x-ratelimit-limit` response header on 2026-10-29), a few attempts with a back-off on a busy server, `tool=FunSuite-BGC-NP`, and `email` /
+  `api_key` only when `FUNSUITE_NCBI_EMAIL` / `FUNSUITE_NCBI_API_KEY` (else `NCBI_API_KEY`) are set; the key is never in a recorded URL;
+- **`--offline`** (`gene_prediction.offline`, T552) makes no request: the cache is read. A run first made online replays offline, byte for byte.
+
+**The services** (verified 2026-10-29): NCBI Datasets v2 (`/genome/accession/{acc}/dataset_report`, `/sequence_reports`, `/download` of the genome package with
+`GENOME_FASTA`, `GENOME_GFF` and `PROT_FASTA`, and `/genome/taxon/{name}/dataset_report` with `filters.assembly_version=current` and `filters.has_annotation=true`) and E-utilities
+`efetch` (`rettype=fasta` or `gbwithparts`, with `seq_start` / `seq_stop`).
+
+**1. The host, in the order tried** (`gene_prediction/host_lookup.py`; every step is a `host_models.lookup` entry with its outcome): `--host-assembly`, the sample sheet's
+`host_assembly` (T552) - *explicit*: if the person names a host and it cannot be used, none other is looked for -, the GenBank `DBLINK Assembly:` line, the Starbase structured
+comment's `Host-Assembly` (a value that is not a `GCA_` / `GCF_` accession, such as the JGI portal name `Penfla1`, is `not_an_accession`) and last the organism (with its strain)
+searched at Datasets: the same strain first, RefSeq before GenBank, the better assembled, the newer, at most `name_candidates_max` (3) assemblies, each accepted only if the
+sequence places on it at the same identity.
+
+**2. The annotation** (T561 N2 item 4): RefSeq outranks GenBank. A GenBank assembly (`GCA_`) with a current paired RefSeq assembly (`GCF_`) that carries an annotation uses
+the RefSeq one; otherwise the GenBank assembly's own annotation; an assembly with none is `no_annotation`. The annotation's name, provider, pipeline, status and release
+date are recorded verbatim (`host_models.annotation`).
+
+**3. The placement** - the cheapest reliable route first, minimap2 2.31 `-x asm5 -c --eqx --cs -N 50 --secondary=yes` (truth set v3), accepted at a **full-length identity**
+of `TOOL_DEFAULTS["gene_prediction"]["host_models"]["min_identity"]` (0.99): the input bases identical to the host at an aligned position, divided by the input's length
+(`gene_prediction/lift.py`). The alignments of one sequence and strand are one chain, taken best first and kept only where they cover input bases no better alignment covered;
+a copy of the element on another sequence that also reaches the identity is counted in `placement.alternate_placements`. The host genome is used for the placement only.
+
+| Route | When | What is fetched |
+| --- | --- | --- |
+| `coordinates` | a Starbase element row names a sequence of the assembly (by its GenBank or RefSeq accession, its name or chromosome name, from the sequence report) and an interval | the window of the sequence around the interval (`region_margin_bp` 10,000 each side) as GenBank with its features: the sequence is the target of minimap2 |
+| `contig` | a sequence is named without coordinates (or they did not place the input) | the sequence whole as FASTA (up to `contig_max_bp`), then the GenBank window around the placed span with its features |
+| `assembly` | nothing else placed the input | the Datasets genome package of the assembly (genome FASTA, GFF3, proteins) |
+
+A placement below the identity gives `host_models: placement_failed` (and the lookup goes on to the next source, if it is not explicit).
+
+**4. The lift** (`lift.py`, pure) moves a host CDS **base by base through the alignment** (a move by offset inside every gap-free stretch; reverse-complemented when the input lies on
+the host's minus strand) and flags what it finds: `clipped_end` (the placed span ends inside the CDS: the CDS is clipped and its phase recomputed, `(phase - lost) mod 3`),
+`lift_indel_affected` (a deletion, a gap in the chain or an insertion inside the CDS) and `lift_seq_mismatch` (a substitution inside the CDS).
+
+**5. Judging** (`host_models.py`, T551's `check_candidate`): every host CDS transcript in the placed span is judged by the gate **on the host sequence and on the input**, and the three kinds
+of failure are kept apart: `host_model_defect` (it fails on the host itself, with the gate's rule: the host annotation is incomplete or wrong; 4.4 % of the representative models
+of truth set v3), `lift_indel` (intact on the host, rejected on the input because an indel or a substitution inside the CDS makes the input differ from the host; never a host
+error), `lift_clipped` (intact on the host, rejected on the input because the input's end cuts the gene), `ncbi_translation_mismatch` (the CDS translated from the host sequence is
+not the protein NCBI states: FunSuite does not read that record as NCBI does) and `lift_translation_mismatch` (an unclipped, unflagged lifted CDS that does not translate to its
+NCBI protein: a lift error). Pseudogenes (`/pseudo`, U5) and a CDS cut by the edge of the fetched window are left out and counted. Representative transcripts and overlaps among the
+host transcripts are T565's. The lifted intact models are written as `host_models/host_models.gff3` and checked by `gt gff3validator`.
+
+**6. `--host-models FILE`** skips 1-4: a GFF3 in the input's coordinates (the format `host_models/host_models.gff3` has) is judged by the gate on the input; its source tier is
+`user_supplied` unless `FILE.provenance.json` says `refseq` or `genbank` (with the assembly and the annotation's name, provider, pipeline and release date). The file is never found
+in the sample folder: a GFF3 beside the sequence is still refused by the guard.
+
+**Measured on the Starbase exports** (2026-10-30, RefSeq before GenBank; the cache of the run is the card's recorded responses):
+
+| Input | Host found by | Annotation | Route | Placement | Lifted / intact |
+| --- | --- | --- | --- | --- | --- |
+| SSB000003.1 (*Penicilliopsis zonata* CBS 506.65, 39,936 bp) | `DBLINK Assembly:` `GCF_001890105.1` | RefSeq (Annotation Propagation Pipeline, JGI annotation, 2017-10-03) | `contig` (NW_019208946.1, named without coordinates) | NW_019208946.1 11,998-51,933, minus strand, identity 1.0000 (its sha256 equals Starbase's `Sequence-SHA256`) | 20 / 17: `no_start_codon` 1 and `splice_site_class` 1 (host annotation errors), `lift_clipped` 1 |
+| SSB000004.1 (*P. roqueforti* CBS 147310, 19,953 bp) | `DBLINK Assembly:` `GCA_023141305.1` (no paired RefSeq) | GenBank (Utrecht University, 2022-04-26) | `assembly` | JAKIKJ010000022.1 3,609-23,568, plus strand, identity 0.9991 (17 substitutions, one 7-bp deletion) | 2 / 1: `lift_indel` 1 (a substitution gives CBS147310_6839 an in-frame TAA on the input) |
+| SSB000002.1 (*P. flavigenum* IBT14082, 32,787 bp; no DBLINK; `Host-Assembly: Penfla1` is a JGI name) | the organism name, the same strain (IBT 14082) | GenBank (Chalmers University of Technology, 2017-03-24) | `assembly` | MLQL01000047.1 23,760-56,546, minus strand, identity 1.0000 (Starbase's own JGI coordinates for scaffold 47) | 6 / 6 |
 
 1. **Host models pass the gate** (§5). A failure is a `host_model_defect`, never adopted. Lift artefacts (`lift_indel`) are
-   kept apart from host annotation errors.
+   kept apart from host annotation errors. *(Built: T564, above.)*
 2. **Retrieval:** an intact host model where the consensus has none is adopted (`host_recovered`).
 3. **Correction:** an intact host model replaces an overlapping, differently structured prediction (`host_corrected`),
    unless more intact miniprot alignments match the prediction's intron chain exactly. The prediction then stays, as
@@ -490,7 +565,9 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 | `<sample>.faa` | the proteins, `>SSB000001.1_g00010 seq_key=<64 hex digits>`: FunSuite's sequence key (sha256 of the normalised translation, `bgc_annotate.md` §1.5), the translation without its stop |
 | `gene_prediction.json` | the report (§7) |
 | `rejected_models.tsv` | the gate's rejections: `tool`, `candidate_id`, `start`, `end`, `strand`, `rule`, `value`, `reason`. The header is written even when nothing is rejected. |
-| `host_model_defects.tsv`, `host_model_conflicts.tsv` | host models that failed the gate, and conflicts kept as predictions (for feedback to Starbase) (T565) |
+| `host_model_defects.tsv` | every lifted host model that is not intact: `category`, the gate `rule`, ids, host and input coordinates, `flags`, `value`, `reason` (T564; for feedback to Starbase; the header is written even when there is none) |
+| `host_models/` | `host_models.gff3` (the intact lifted models, validated by `gt gff3validator`, the format `--host-models` reads), `lifted.tsv` (every host transcript in the placed span with its verdict), `host_models.json` (standalone `funsuite host-models` only), `input/<id>.fa` and `raw/minimap2.<n>.*.paf` (T564) |
+| `host_model_conflicts.tsv` | conflicts between an intact host model and a prediction, kept as predictions (T565) |
 | `unsupported_candidates.tsv` | candidates not annotated (rescue losers) (T559) |
 | `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class (T567) |
 | `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered (T569, T570) |
@@ -566,6 +643,11 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
     `possible_truncation_at_lesion`). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T558;
   - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
+  - `host_models` (T564): `source` (`ncbi` | `file` | `none`), `status` (`used`, `not_requested`, `no_host`, `no_annotation`, `unavailable`, `placement_failed`) with its `reason`, the
+    assembly and `annotation` (NCBI's name, provider, pipeline, status and release date), the `lookup` (every source tried and its outcome), the `placement` (route, full-length
+    identity, sequence, span, strand, alternates, minimap2's version and options), every `fetch` (URL, accession.version, date, bytes, sha256, `cached`), the counts (in span,
+    lifted, intact, clipped, indel-affected, translations checked and mismatched, defects by reason) and the GFF3 `validation`. The run is also a `host_curation` run record and
+    strategy member (`host_models`), `failed` (the step is `degraded`) when the fetch failed or the sequence did not place;
   - `flags` and `step_status`.
   - `metadata` (T551): `gate` (the method, the parameters used, the counts of candidates, genes, kept and rejected, `rejected_by_rule`,
     `representative_not_first_rank`, and how many kept models are partial, ambiguous or truncated at a lesion), `locus_tags` (the pattern, prefix,
