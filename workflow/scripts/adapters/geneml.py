@@ -9,7 +9,8 @@ and every transcript it proposed as a candidate (``candidates/geneml.tsv``, ``ca
 
 This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor
 through the single-predictor strategy ``geneml`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction
---strategy geneml``); no rule runs either until T552.
+--strategy geneml``); the rule ``gene_prediction`` (T552, ``workflow/rules/gene_prediction.smk``) runs that strategy,
+not this standalone adapter.
 """
 
 from __future__ import annotations

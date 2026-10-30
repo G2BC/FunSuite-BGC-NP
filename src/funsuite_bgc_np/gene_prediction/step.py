@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..consolidation.models import (
     GenePredictionMember,
@@ -41,6 +41,9 @@ from .outputs import (
     write_rejected,
 )
 from .report import finalize_report, input_block
+
+if TYPE_CHECKING:
+    from .host_step import HostModelsResult
 
 
 @dataclass(frozen=True)
@@ -93,17 +96,23 @@ def finish_step(
     labels: Mapping[str, str],
     lesions: Sequence[LesionAlignment] = (),
     metadata: Mapping[str, Any] | None = None,
+    host: HostModelsResult | None = None,
 ) -> StepOutcome:
     """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
 
     ``guard`` is the accepted input; ``labels`` maps a predictor's id to the name a reader knows (the ``/inference`` text); ``metadata`` is merged
     into the report's free-form ``metadata`` (the caller's facts, e.g. the CPUs). The rule parameters are ``TOOL_DEFAULTS["gene_prediction"]`` and
     the policy version recorded is its ``policy_version``. A step in which no predictor answered writes the report and no gene file.
+
+    ``host`` (T564) is the result of the host-model step (:func:`~funsuite_bgc_np.gene_prediction.host_step.run_host_models`), run before this:
+    its member, its ``host_curation`` run record and its ``host_models`` block join the report, and its files (written already) are recorded in
+    ``metadata.outputs``. Without it, the host-model files an earlier run left are removed with the other outputs. The curation of the consensus
+    with the host models is T565's; this step records the host models and does not yet use them.
     """
     if not guard.accepted or guard.sequence is None or guard.record_id is None:
         raise ValueError("only an input the guard accepted is gated")
     output_dir.mkdir(parents=True, exist_ok=True)
-    remove_previous_outputs(output_dir, sample_id)
+    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None)
     params = GateParameters.from_defaults()
     scheme = LocusTagScheme.from_defaults()
     gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
@@ -115,6 +124,8 @@ def finish_step(
         written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels)
         written["proteins"] = write_proteins(tagged, files["proteins"])
         written["rejected"] = write_rejected(gate.rejected, files["rejected"])
+    if host is not None:
+        written.update({role: path for role, path in host.files.items() if path.is_file()})
     prefix = locus_tag_prefix(guard.record_id, scheme)
     report = GenePredictionReport(
         sample_id=sample_id,
@@ -122,9 +133,10 @@ def finish_step(
         input=input_block(guard),
         max_sequence_bp_used=guard.max_sequence_bp,
         strategy=strategy,
-        strategy_members=list(members),
+        strategy_members=[*members, *([host.member] if host else [])],
         policy_version=TOOL_DEFAULTS["gene_prediction"]["policy_version"],
-        predictors=list(runs),
+        predictors=[*runs, *([host.run] if host else [])],
+        host_models=host.record if host else None,
         genes=[predicted_gene(tag, model) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
@@ -140,7 +152,7 @@ def finish_step(
                 "keep_dots": scheme.keep_dots,
                 "ordered_by": "start position",
             },
-            "outputs": {role: {"file": path.name, "sha256": file_sha256(path)} for role, path in written.items()},
+            "outputs": {role: {"file": str(path.relative_to(output_dir)), "sha256": file_sha256(path)} for role, path in written.items()},
         },
     )
     report = finalize_report(report)  # last: the status level and the no_gene_predicted flag

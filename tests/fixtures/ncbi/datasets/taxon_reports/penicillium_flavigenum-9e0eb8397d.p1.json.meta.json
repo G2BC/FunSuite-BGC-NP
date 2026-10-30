@@ -1,0 +1,8 @@
+{
+  "url": "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/taxon/Penicillium%20flavigenum/dataset_report?filters.assembly_version=current&filters.has_annotation=true&page_size=1000",
+  "accession": "Penicillium flavigenum",
+  "kind": "taxon_reports",
+  "retrieved_at": "2026-10-29T23:57:49+00:00",
+  "size_bytes": 3003,
+  "sha256": "0a03b829da11e7429cebf9c344af9b6fced33481953165f31e9b5f0a24dead2d"
+}

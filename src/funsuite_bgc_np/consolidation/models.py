@@ -3933,8 +3933,17 @@ GenePredictionReportFlag = Literal["no_gene_predicted"]
 #: Where the host-genome models of a run came from (spec §1.6): fetched from NCBI at run time, read from a given file, or none.
 HostModelsSource = Literal["ncbi", "file", "none"]
 #: How the host-model step ended: ``used``; ``not_requested`` (the run did not ask for host models); ``no_host`` (no host found);
-#: ``unavailable`` (the fetch failed, with the reason); ``placement_failed`` (the sequence did not place on the host assembly).
-HostModelsStatus = Literal["used", "not_requested", "no_host", "unavailable", "placement_failed"]
+#: ``no_annotation`` (a host assembly was found and carries no annotation: T564); ``unavailable`` (the fetch failed or ``--offline`` found the
+#: cache without it, with the reason); ``placement_failed`` (the sequence did not place on the host assembly at the accepted identity).
+HostModelsStatus = Literal["used", "not_requested", "no_host", "no_annotation", "unavailable", "placement_failed"]
+#: Where a host assembly was named, in the order the lookup tries them (T564, spec §2): the option ``--host-assembly``, the sample sheet's
+#: ``host_assembly`` column (T552), the GenBank ``DBLINK Assembly:`` line, the Starbase structured comment's ``Host-Assembly``, the organism
+#: (and strain) name searched at NCBI, or a ``--host-models`` file.
+HostLookupSource = Literal["option", "sample_sheet", "dblink", "starbase_comment", "organism_name", "file"]
+#: What one step of the lookup found: ``used`` (the host the run went on with), ``not_given`` (nothing there), ``not_an_accession`` (a name that
+#: is not an INSDC assembly accession, e.g. a JGI portal id), ``not_found`` (NCBI has no such assembly), ``no_annotation``, ``placement_failed``
+#: (the sequence did not place on that assembly) or ``unavailable`` (the fetch failed).
+HostLookupOutcome = Literal["used", "not_given", "not_an_accession", "not_found", "no_annotation", "placement_failed", "unavailable"]
 #: The annotation a host model comes from, in the order of precedence (spec §5a): RefSeq > GenBank > a file the user gave.
 HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
 #: What a curation record says happened to a locus (spec §5a): an intact host model adopted where the consensus had none
@@ -4250,7 +4259,9 @@ class EvidenceSetRecord(BaseModel):
 
 class HostFetch(BaseModel):
     """One fetch of host-genome data at run time (``HostModelsRecord.fetches``): the URL, when, the bytes received and their sha256.
-    ``cached`` is ``True`` when the answer came from the run's cache and no request was made."""
+    ``cached`` is ``True`` when the answer came from the run's cache and no request was made (``retrieved_at`` is then the date of the original
+    retrieval). ``accession`` is the accession.version the cache is keyed by and ``kind`` what the answer is (``dataset_report``,
+    ``sequence_report``, ``taxon_reports``, ``genome_package``, ``contig_fasta``, ``region_fasta``, ``region_genbank``); both are ``None`` in a record written before T564."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4259,11 +4270,21 @@ class HostFetch(BaseModel):
     size_bytes: int | None = Field(default=None, ge=0)
     sha256: Sha256Hex | None = None
     cached: bool = False
+    accession: str | None = None
+    kind: str | None = None
 
 
 class HostPlacement(BaseModel):
-    """Where the input sequence lies on the host assembly (``HostModelsRecord.placement``, T564): the route that found it (how the host
-    was identified and aligned), the identity of the placement, the host sequence accession and the span on it (1-based inclusive)."""
+    """Where the input sequence lies on the host assembly (``HostModelsRecord.placement``, T564): the route that found it, the full-length
+    identity of the placement, the host sequence accession and the span on it (1-based inclusive) and the strand of the input on it.
+
+    ``route`` is ``coordinates`` (the Starbase element coordinates named an NCBI contig: only that region was fetched), ``contig`` (a contig was
+    named without coordinates: the contig was fetched whole) or ``assembly`` (the assembly's genomic FASTA and GFF3 from the NCBI Datasets
+    package). ``identity`` is the number of input bases identical to the host at an aligned position divided by the input's length
+    (``funsuite_bgc_np.gene_prediction.lift``). ``alternate_placements`` counts the other chains (another contig, or the other strand) that also
+    reach the accepted identity (copies of the element elsewhere in the genome). ``method`` is ``upstream:minimap2@<version>``, ``parameters`` its
+    options and ``aligner`` the release it printed; ``mismatches``, ``inserted_bp`` and ``deleted_bp`` are the chain's substitutions and the input
+    bases the host lacks and the host bases the input lacks. All the fields after ``strand`` are ``None`` / empty in a record written before T564."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4273,12 +4294,72 @@ class HostPlacement(BaseModel):
     start: int | None = Field(default=None, ge=1)
     end: int | None = Field(default=None, ge=1)
     strand: Literal[1, -1] | None = None
+    alternate_placements: int | None = Field(default=None, ge=0)
+    method: MethodLabel | None = None
+    aligner: str | None = None
+    parameters: list[str] = Field(default_factory=list)
+    mismatches: int | None = Field(default=None, ge=0)
+    inserted_bp: int | None = Field(default=None, ge=0)
+    deleted_bp: int | None = Field(default=None, ge=0)
+
+
+class HostLookupAttempt(BaseModel):
+    """One step of the host lookup (``HostModelsRecord.lookup``, T564): where a host was looked for, what was found there (``value``: an
+    accession or a name; ``None`` when the source gave nothing) and what came of it (``outcome``, with a ``reason`` in words)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: HostLookupSource
+    value: str | None = None
+    outcome: HostLookupOutcome
+    reason: str | None = None
+
+
+class HostAnnotation(BaseModel):
+    """The annotation the host models come from, as NCBI states it (``HostModelsRecord.annotation``, T564): the fields of the Datasets assembly
+    report's ``annotation_info``, verbatim (``None``: NCBI gives none), the assembly that carries it and, for a GenBank assembly with a current
+    paired RefSeq assembly, the pairing. ``source`` is ``refseq`` for a GCF assembly and ``genbank`` for a GCA one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: HostAnnotationSource
+    assembly_accession: str
+    assembly_name: str | None = None
+    organism: str | None = None
+    strain: str | None = None
+    name: str | None = None
+    provider: str | None = None
+    pipeline: str | None = None
+    status: str | None = None
+    release_date: str | None = None
+    paired_accession: str | None = None
+
+
+class HostValidation(BaseModel):
+    """The check of the lifted models' GFF3 by ``gt gff3validator`` (``HostModelsRecord.validation``, T564): ``ok`` is the validator's exit
+    status 0, ``message`` what it printed when it did not accept the file, ``method`` ``upstream:genometools@<version>``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    version: str | None = None
+    ok: bool
+    message: str | None = None
+    method: MethodLabel | None = None
 
 
 class HostModelsRecord(BaseModel):
     """The host-genome models of a run (``GenePredictionReport.host_models``, T564): where they came from, how the step ended and
     what was fetched. ``reason`` says why when ``status`` is not ``used`` (an unavailable fetch is loud: step status ``degraded``).
-    ``annotation_source`` is the annotation the models come from; ``defects_by_reason`` counts the host models that failed the gate."""
+    ``annotation_source`` is the annotation the models come from; ``defects_by_reason`` counts the host models that failed the gate.
+
+    Added by T564 (``None`` / empty in a record written before it): ``requested`` and ``identified_by`` (what named the host and where),
+    ``lookup`` (every step of the lookup, in order), ``annotation`` (NCBI's own words about the annotation), ``offline`` (the run could not
+    use the network), the counts ``models_in_span`` (host CDS transcripts overlapping the placed span), ``models_clipped``,
+    ``models_indel_affected`` and ``translations_checked`` / ``translation_mismatches`` (an unclipped, unflagged lifted CDS must translate to its
+    NCBI protein), and ``validation`` (``gt gff3validator``). ``defects_by_reason`` is keyed by the gate's rule, ``lift_indel`` (the model passes
+    the gate on the host sequence and fails on the input: a lift artefact, kept apart from the host annotation's errors) or
+    ``ncbi_translation_mismatch`` / ``lift_translation_mismatch``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4294,6 +4375,25 @@ class HostModelsRecord(BaseModel):
     models_lifted: int | None = Field(default=None, ge=0)
     models_intact: int | None = Field(default=None, ge=0)
     defects_by_reason: dict[str, int] = Field(default_factory=dict)
+    requested: str | None = None
+    identified_by: HostLookupSource | None = None
+    lookup: list[HostLookupAttempt] = Field(default_factory=list)
+    annotation: HostAnnotation | None = None
+    offline: bool = False
+    models_in_span: int | None = Field(default=None, ge=0)
+    models_clipped: int | None = Field(default=None, ge=0)
+    models_indel_affected: int | None = Field(default=None, ge=0)
+    translations_checked: int | None = Field(default=None, ge=0)
+    translation_mismatches: int | None = Field(default=None, ge=0)
+    validation: HostValidation | None = None
+
+    @model_validator(mode="after")
+    def _check_host_models(self) -> HostModelsRecord:
+        if self.models_lifted is not None and self.models_intact is not None and self.models_intact > self.models_lifted:
+            raise ValueError(f"models_intact {self.models_intact} exceeds models_lifted {self.models_lifted}")
+        if self.status != "used" and self.models_intact:
+            raise ValueError(f"a host-model step that is {self.status!r} has no intact model")
+        return self
 
 
 class CurationRecord(BaseModel):

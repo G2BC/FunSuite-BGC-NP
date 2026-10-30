@@ -135,6 +135,7 @@ markers = [
   "unit: runs on a fresh checkout in the root funsuite-bgc-np env (environment.yml) with git and perl on PATH; no funsuite setup assets, clones, per-tool envs, network, results/ or data/",
   "heuristic: same requirements as unit; pins a FunSuite heuristic whose values carry method funsuite-heuristic:<name>",
   "real_mibig_check: a unit test of BiG-SCAPE's MIBiG reference pre-flight itself (T451): tests/conftest.py otherwise stands in for the installed set",
+  "network: reaches NCBI at run time (T564: `pytest tests/test_host_models_ncbi.py -m network`); always also an integration test, so the default selection never runs it",
   "integration: needs an upstream clone, weights or databases from funsuite setup, a per-tool env, the network, real genomes or results, or an opt-in variable; may skip, naming what is missing",
 ]
 

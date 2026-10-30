@@ -16,8 +16,11 @@ logger = logging.getLogger(__name__)
 
 
 class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
-    """Step 0 with one predictor, via ``funsuite gene-prediction --strategy <name>``: the input guard, the predictor on the one sequence
-    and its candidates in ``output_dir`` (``docs/gene_prediction.md`` §4.2). For tests and comparison; the default is ``combined``."""
+    """Step 0 with one predictor, via ``funsuite gene-prediction --strategy <name>``: the input guard, the predictor on the one sequence, the
+    intact-model gate and the files BGC Mining reads (``<sample_id>.gbk``, ``.gff3``, ``.faa``, ``rejected_models.tsv`` and
+    ``gene_prediction.json`` in ``output_dir``; ``docs/gene_prediction.md`` §4.2, §5, §6). ``config["sample_id"]`` (the Snakemake sheet's sample
+    id) names the outputs; absent, the command names them after the input. ``predict`` returns the predictor's candidates table, as it always
+    did; the rule script (``run_gene_prediction.py``) checks the files it declares. For tests and comparison; the default is ``combined``."""
 
     name: str = "single_predictor"
 
@@ -35,6 +38,8 @@ class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
         cmd = ["funsuite", "gene-prediction"]
         cmd += ["--assembly", str(input_path)] if input_path.is_file() else [str(input_path)]
         cmd += ["--output-dir", str(output_dir), "--strategy", self.name]
+        if cfg.get("sample_id"):
+            cmd += ["--sample-id", str(cfg["sample_id"])]  # the outputs are named after the sheet's sample_id (T552), not the input file
         if cfg.get("max_sequence_bp") is not None:
             cmd += ["--max-sequence-bp", str(cfg["max_sequence_bp"])]
         run_step_command(

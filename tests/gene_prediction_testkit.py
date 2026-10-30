@@ -28,9 +28,12 @@ from funsuite_bgc_np.consolidation.models import (
     GenePredictionReport,
     GenePredictionSegment,
     GenePredictorRun,
+    HostAnnotation,
     HostFetch,
+    HostLookupAttempt,
     HostModelsRecord,
     HostPlacement,
+    HostValidation,
     LesionLocus,
     PredictedGene,
     PredictedGeneSource,
@@ -178,10 +181,36 @@ def complete_report() -> GenePredictionReport:
             EvidenceSetRecord(name="MetaEuk database", details={"bytes": 8_270_000_000, "build_seconds": 3600}),
         ],
         host_models=HostModelsRecord(
-            source="ncbi", status="used", annotation_source="refseq", assembly_accession="GCF_000000000.1", annotation_release="RS_2026_01",
-            accessions=["NC_000000.1"], placement=HostPlacement(route="minimap2", identity=0.998, accession="NC_000000.1", start=1_200_000, end=1_280_000, strand=1),
-            fetches=[HostFetch(url="https://example.org/ncbi/genomic.gbff", retrieved_at=CREATED_AT, size_bytes=1_000_000, sha256=sha("fetch"))],
+            source="ncbi", status="used", annotation_source="refseq", assembly_accession="GCF_000000000.1", annotation_release="2017-10-03",
+            accessions=["NW_000000000.1"],
+            placement=HostPlacement(
+                route="contig", identity=0.998, accession="NW_000000000.1", start=1_200_000, end=1_280_000, strand=-1, alternate_placements=0,
+                method="upstream:minimap2@2.31", aligner="2.31-r1302", parameters=["-x", "asm5", "-c", "--eqx", "--cs", "-N", "50", "--secondary=yes"],
+                mismatches=12, inserted_bp=0, deleted_bp=7,
+            ),
+            fetches=[
+                HostFetch(
+                    url="https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_000000000.1/dataset_report", retrieved_at=CREATED_AT,
+                    size_bytes=3_525, sha256=sha("fetch"), cached=False, accession="GCF_000000000.1", kind="dataset_report",
+                ),
+                HostFetch(
+                    url="https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NW_000000000.1&rettype=fasta&retmode=text&tool=FunSuite-BGC-NP",
+                    retrieved_at=CREATED_AT, size_bytes=60_224, sha256=sha("contig"), cached=True, accession="NW_000000000.1", kind="contig_fasta",
+                ),
+            ],
             models_lifted=5, models_intact=4, defects_by_reason={"internal_stop": 1},
+            requested="GCF_000000000.1", identified_by="dblink",
+            lookup=[
+                HostLookupAttempt(source="option", outcome="not_given", reason="nothing named"),
+                HostLookupAttempt(source="dblink", value="GCF_000000000.1", outcome="used", reason="placed by the contig route at identity 0.9980"),
+            ],
+            annotation=HostAnnotation(
+                source="refseq", assembly_accession="GCF_000000000.1", assembly_name="Syn1", organism="Synthetica fungus", strain="SYN 1",
+                name="Annotation submitted by Example Institute", provider="Example Institute", pipeline="NCBI Eukaryotic Annotation Propagation Pipeline",
+                status="Full annotation", release_date="2017-10-03", paired_accession="GCA_000000000.1",
+            ),
+            offline=False, models_in_span=5, models_clipped=1, models_indel_affected=0, translations_checked=4, translation_mismatches=0,
+            validation=HostValidation(tool="gt gff3validator", version="1.6.6", ok=True, method="upstream:genometools@1.6.6"),
         ),
         curation=[
             CurationRecord(kind="host_recovered", start=1200, end=2100, strand=-1, locus_tag="SYN000001.1_g00020", host_source="refseq", intact_alignments=3),

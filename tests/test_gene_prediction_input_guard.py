@@ -60,7 +60,7 @@ class TestTheLimit:
         """SSB002339.1, 795,053 bp, Starbase 0.4.0-pre: ceil(1.5 x 795,053) = ceil(1,192,579.5) (U3, the user's rule of 2026-10-29)."""
         assert DEFAULT_LIMIT == math.ceil(1.5 * 795_053) == 1_192_580
         assert re.fullmatch(r"\d+\.\d+\.\d+", TOOL_DEFAULTS["gene_prediction"]["policy_version"])  # moved by each card that changes a rule (T562: 1.1.0)
-        # a constant of the code until T552 adds the config keys: no config key reads the section yet
+        # a constant of the code: the one setting the config has is `gene_prediction.max_sequence_bp` (T552, SETTABLE_KEYS_OF_FIXED_SECTIONS)
         assert "gene_prediction" in FIXED_SECTIONS
 
     def test_the_cli_option_takes_its_default_from_the_table(self):

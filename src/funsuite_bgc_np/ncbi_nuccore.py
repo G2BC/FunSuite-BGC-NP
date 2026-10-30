@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,7 +57,12 @@ RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
 class NuccoreError(RuntimeError):
-    """A nuccore record that cannot be had or is not the one asked for."""
+    """A nuccore record that cannot be had or is not the one asked for. ``status`` is the HTTP status NCBI answered, when it answered one
+    that is not retried (404: not found)."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class NuccoreClient:
@@ -86,8 +91,10 @@ class NuccoreClient:
         self._last_start: float | None = None
         self.requests = 0
 
-    def url(self, accession: str, start: int | None = None, stop: int | None = None) -> str:
-        params = {"db": "nuccore", "id": accession, "rettype": "gbwithparts", "retmode": "text", "tool": TOOL_NAME}
+    def url(
+        self, accession: str, start: int | None = None, stop: int | None = None, *, rettype: str = "gbwithparts"
+    ) -> str:
+        params = {"db": "nuccore", "id": accession, "rettype": rettype, "retmode": "text", "tool": TOOL_NAME}
         if start is not None and stop is not None:
             params.update({"seq_start": str(start), "seq_stop": str(stop)})
         if self.email:
@@ -103,6 +110,32 @@ class NuccoreClient:
                 self._sleep(remaining)
         self._last_start = self._monotonic()
 
+    def request(self, url: str, *, headers: Mapping[str, str] | None = None, reader: Callable[[Any], Any] | None = None) -> Any:
+        """One polite GET of ``url`` (the rate limit, the retries on a busy server and the error messages of :meth:`fetch`).
+
+        ``reader`` receives the open response and returns what the caller wants from it (default: the body decoded as UTF-8); a
+        streaming reader writes a large answer to a file instead of holding it (T564). ``headers`` are sent beside ``User-Agent``
+        (the Datasets API takes its key as an ``api-key`` header). The ``api_key`` parameter of a URL is never shown in a message."""
+        shown = url.split("&api_key=")[0] if self.api_key else url
+        read = reader or (lambda response: response.read().decode("utf-8"))
+        request_headers = {"User-Agent": TOOL_NAME, **dict(headers or {})}
+        last: Exception | None = None
+        for attempt in range(1, self.attempts + 1):
+            self._wait_for_turn()
+            self.requests += 1
+            try:
+                with self._opener(urllib.request.Request(url, headers=request_headers), timeout=self.timeout_s) as response:
+                    return read(response)
+            except urllib.error.HTTPError as exc:
+                last = exc
+                if exc.code not in RETRY_STATUSES:
+                    raise NuccoreError(f"NCBI answered {exc.code} to {shown}", exc.code) from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                last = exc
+            if attempt < self.attempts:
+                self._sleep(2.0**attempt)
+        raise NuccoreError(f"NCBI did not answer {shown} after {self.attempts} attempts: {last}")
+
     def fetch(self, accession: str, start: int | None = None, stop: int | None = None) -> str:
         """The GenBank text of ``accession`` (an ``accession.version``): the bases ``start``..``stop`` when both are given,
         else the whole record."""
@@ -110,24 +143,7 @@ class NuccoreClient:
             raise ValueError("start and stop are given together or not at all")
         url = self.url(accession, start, stop)
         shown = url.split("&api_key=")[0] if self.api_key else url
-        last: Exception | None = None
-        for attempt in range(1, self.attempts + 1):
-            self._wait_for_turn()
-            self.requests += 1
-            try:
-                with self._opener(urllib.request.Request(url, headers={"User-Agent": TOOL_NAME}), timeout=self.timeout_s) as response:
-                    text = response.read().decode("utf-8")
-                break
-            except urllib.error.HTTPError as exc:
-                last = exc
-                if exc.code not in RETRY_STATUSES:
-                    raise NuccoreError(f"NCBI answered {exc.code} to {shown}") from exc
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                last = exc
-            if attempt < self.attempts:
-                self._sleep(2.0 ** attempt)
-        else:
-            raise NuccoreError(f"NCBI did not answer {shown} after {self.attempts} attempts: {last}")
+        text = self.request(url)
         if not text.startswith("LOCUS"):
             raise NuccoreError(f"NCBI's answer to {shown} is not a GenBank record: {text[:200]!r}")
         return text

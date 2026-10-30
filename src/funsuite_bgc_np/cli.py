@@ -90,13 +90,15 @@ from .deeppk import (
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
-from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, GuardResult, check_single_sequence_input
 from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
+from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
+from .gene_prediction.host_step import HostModelsResult, HostOptions, run_host_models
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
@@ -854,6 +856,44 @@ def _add_gene_prediction_input_options(parser: argparse.ArgumentParser, *, check
     )
 
 
+def _add_host_model_options(parser: argparse.ArgumentParser, *, lookup_flag: bool) -> None:
+    """The host-genome model options of Step 0 (T564): ``--host-assembly``, ``--host-models``, ``--offline`` and, for ``gene-prediction``,
+    ``--use-host-models`` (``funsuite host-models`` always runs the host step)."""
+    if lookup_flag:
+        parser.add_argument(
+            "--use-host-models",
+            action="store_true",
+            help="Look up the host genome of the sequence at NCBI (DBLINK Assembly:, the Starbase comment, then the organism name), place the "
+            "sequence on it, lift its annotation (RefSeq before GenBank) and judge it with the intact-model gate; the models and their "
+            "provenance go into the report and host_model_defects.tsv. This is the decided exception to 'no download at run time': every fetch is "
+            "cached (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi), recorded and loud on failure. The curation of the consensus "
+            "with them is card T565; `--host-assembly` and `--host-models` imply this.",
+        )
+    parser.add_argument(
+        "--host-assembly",
+        default=None,
+        metavar="ACC",
+        help="The host genome assembly (a GCA_ or GCF_ accession), in place of DBLINK Assembly:, the Starbase comment and the organism name. "
+        "A host named here is final: if it cannot be used, no other is looked for. A GCA assembly with a current annotated paired GCF "
+        "assembly uses the RefSeq annotation.",
+    )
+    parser.add_argument(
+        "--host-models",
+        default=None,
+        metavar="FILE",
+        help="A GFF3 of host-genome gene models in the coordinates of the sequence (seqid = the record id), in place of the NCBI lookup. Its "
+        "optional provenance sidecar is FILE.provenance.json (annotation_source refseq|genbank|user_supplied, assembly_accession, "
+        "annotation_name, provider, pipeline, release_date); without it the source tier is user_supplied. The file is never found in the "
+        "sample folder. `host_models/host_models.gff3` of an earlier run is in this format.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Make no request to NCBI: the cache (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi) is read and an entry it lacks is "
+        "host_models: unavailable (the step is degraded). A --host-models FILE still works.",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="funsuite",
@@ -876,6 +916,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_gene_prediction_input_options(gene_prediction_parser)
     gene_prediction_parser.add_argument(
+        "--sample-id",
+        default=None,
+        metavar="NAME",
+        help="The sample the outputs are named after (<NAME>.gbk, .gff3, .faa) and the report belongs to; letters, digits, '.', '-' and '_' "
+        "(default: the name of the sample folder, or the stem of the --assembly file). The Snakemake rule passes the sheet's sample_id, "
+        "which `funsuite bgc-mining --from-gene-prediction` and `funsuite consolidate --from-gene-prediction` read the GenBank by.",
+    )
+    gene_prediction_parser.add_argument(
         "--strategy",
         default=DEFAULT_STRATEGY,
         metavar="NAME",
@@ -890,7 +938,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run the input guard alone and exit 0 (accepted) or 1 (refused, each reason named): the file, the value measured, the "
         "limit and the option that changes it. Nothing is written but the run log.",
     )
+    _add_host_model_options(gene_prediction_parser, lookup_flag=True)
     _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
+
+    # Host-genome models standalone command (T564): the host step of Step 0 without the predictors around it
+    host_models_parser = subparsers.add_parser(
+        "host-models",
+        help="Step 0's host-genome models (T564, minimap2 2.31 and GenomeTools 1.6.6 in funsuite-minimap2; NCBI at run time): find the host "
+        "assembly of ONE small genomic sequence (--host-assembly, DBLINK Assembly:, the Starbase comment, the organism name), choose its "
+        "annotation (a GenBank assembly with a current annotated paired RefSeq assembly uses RefSeq), place the sequence on it "
+        "(coordinates, contig or assembly route, accepted at a full-length identity of 0.99), lift the host models onto it and judge them "
+        "with the intact-model gate (host annotation errors, lift artefacts and intact models are told apart). Writes "
+        "<output-dir>/host_model_defects.tsv and <output-dir>/host_models/ (host_models.gff3, lifted.tsv, host_models.json, the PAF). Every NCBI "
+        "fetch is cached, recorded and loud on failure; --offline makes none.",
+    )
+    _add_gene_prediction_input_options(host_models_parser, check_input=False)
+    _add_host_model_options(host_models_parser, lookup_flag=False)
+    _add_cpus_option(host_models_parser, "minimap2 may use (-t; the placement does not depend on it)")
+    _add_timeout_option(host_models_parser, "gene_prediction", "each minimap2 and GenomeTools run")
+    _add_log_dir_option(host_models_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # geneML standalone command (T549): the single-predictor strategy `geneml` without the step around it
     geneml_parser = subparsers.add_parser(
@@ -944,6 +1010,16 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
+    )
+    mine_parser.add_argument(
+        "--from-gene-prediction",
+        action="store_true",
+        default=False,
+        help="Read Step 0's annotated GenBank, <output-dir>/<sample>/gene_prediction/<sample>.gbk, in place of the genome folder's own file "
+        "(opt-in Step 0: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
+        "folder is the Step 0 input, one GenBank or FASTA file, and must still be the file Step 0 read: a missing, failed, edited or stale "
+        "Step 0 output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
+        "Without the flag nothing changes.",
     )
     mine_parser.add_argument(
         "--tools",
@@ -1680,6 +1756,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--gff",
         default=None,
         help="Path to genome GFF/GFF3 file (used with --fasta when GenBank is absent).",
+    )
+    consolidate_parser.add_argument(
+        "--from-gene-prediction",
+        action="store_true",
+        default=False,
+        help="The assembly is Step 0's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Step 0), read by name and "
+        "refused when it is missing, failed or not the file Step 0 wrote; the report records metadata.input_from_step. Not with "
+        "--assembly, --fasta or --gff. The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
+    )
+    consolidate_parser.add_argument(
+        "--sample-input",
+        default=None,
+        metavar="PATH",
+        help="With --from-gene-prediction: the sample's own input (the folder with one sequence file, or the file) Step 0 read; its sha256 "
+        "must equal the one Step 0's report recorded, else Step 0's output is stale and refused. Without it the report records that the "
+        "input was not compared.",
     )
     consolidate_parser.add_argument(
         "--min-overlap-bp",
@@ -3445,7 +3537,10 @@ def _apply_interproscan(value: str | None) -> None:
 
 
 def _gene_prediction_sample_id(args: argparse.Namespace) -> str:
-    """The sample a Step 0 run belongs to: the name of the sample folder, else the stem of the ``--assembly`` file (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
+    """The sample a Step 0 run belongs to: ``--sample-id`` when given (T552), else the name of the sample folder, else the stem of the ``--assembly`` file
+    (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
+    if getattr(args, "sample_id", None) is not None:
+        return args.sample_id  # named by the caller (T552: the Snakemake sheet's sample_id); `_gene_prediction_command` checked it
     source = Path(args.sample_dir) if args.sample_dir else Path(args.assembly)
     name = source.expanduser().resolve().name if args.sample_dir else source.expanduser().resolve().stem
     return safe_file_name(name)
@@ -3465,12 +3560,20 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     standalone = args.command != "gene-prediction"  # `funsuite geneml`: the strategy is the predictor's own
     strategy = args.command if standalone else args.strategy
     check_input = bool(getattr(args, "check_input", False))
+    # T564: the host-genome models are looked up when the run asks for them (the explicit host, a model file or --use-host-models)
+    host_requested = not standalone and bool(args.host_assembly or args.host_models or args.use_host_models)
     if bool(args.sample_dir) == bool(args.assembly):
         parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
     if not check_input and not args.output_dir:
         parser.error("--output-dir is required" + ("" if standalone else " (--check-input is the one run that needs none)"))
+    sample_id_option = getattr(args, "sample_id", None)
+    if sample_id_option is not None and (not sample_id_option or safe_file_name(sample_id_option) != sample_id_option):
+        parser.error(
+            f"--sample-id {sample_id_option!r}: a sample id names the output files, so it holds letters, digits, '.', '-' and '_' only "
+            f"(not {safe_file_name(sample_id_option)!r} instead: a name the step would change is never silently changed)"
+        )
     try:
-        tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy)
+        tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy, host_models=host_requested)
     except ValueError as exc:
         parser.error(str(exc))
     runnable = strategy in runnable_strategies()
@@ -3480,7 +3583,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
     reporter.complete_initialization()
     guard_name = "Input guard (one small sequence per file)"
-    tool_count = 1 if check_input or not runnable else (2 if standalone else 3)
+    tool_count = 1 if check_input or not runnable else (2 if standalone else 3 + int(host_requested))
     log = reporter.start_tool(GENE_PREDICTION, 1, tool_count, guard_name)
     guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
     if not guard.accepted:
@@ -3532,6 +3635,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     result = run_single_predictor_strategy(strategy, guard, output_dir, cpus=args.cpus, limit=limit)
     run = result.run
     sample_id = _gene_prediction_sample_id(args)
+    host: HostModelsResult | None = None
 
     def finish(candidates: Sequence[GeneCandidate]) -> StepOutcome:
         return finish_step(
@@ -3544,6 +3648,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
             candidates=candidates,
             labels=PREDICTOR_LABELS,
             metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
+            host=host,
         )
 
     if not result.answered:
@@ -3572,9 +3677,11 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         reporter.close()
         return 0
 
-    # funsuite gene-prediction: the gate, the locus tags, the files and the report (T551)
+    # funsuite gene-prediction: the host-genome models (T564, when the run asks for them), then the gate, the locus tags, the files and the report (T551)
+    if host_requested:
+        host = _run_host_models_step(reporter, args, guard, output_dir, index=3, tool_count=tool_count, limit=limit)
     gate_name = "Intact-model gate, locus tags and outputs"
-    glog = reporter.start_tool(GENE_PREDICTION, 3, tool_count, gate_name)
+    glog = reporter.start_tool(GENE_PREDICTION, tool_count, tool_count, gate_name)
     reporter.progress(
         f"Gating {len(result.candidates)} candidate transcript(s): one intact representative per gene (start and stop codon, no internal stop or "
         "frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice class, no same-strand overlap); a model cut by the end of the "
@@ -3591,7 +3698,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     )
     for role, path in outcome.files.items():
         reporter.progress(f"{role}: {path}", log_file=glog)
-    reporter.complete_tool(GENE_PREDICTION, 3, tool_count, gate_name, details=f"{len(gate.kept)} gene(s) kept, {len(gate.rejected)} rejected")
+    reporter.complete_tool(GENE_PREDICTION, tool_count, tool_count, gate_name, details=f"{len(gate.kept)} gene(s) kept, {len(gate.rejected)} rejected")
     reporter.complete_step(GENE_PREDICTION, outcome.report.step_status)
     reporter.close(ok=not outcome.failed)
     return 1 if outcome.failed else 0
@@ -3682,6 +3789,89 @@ def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     return 0
 
 
+def _run_host_models_step(
+    reporter: PipelineReporter,
+    args: argparse.Namespace,
+    guard: GuardResult,
+    output_dir: Path,
+    *,
+    index: int,
+    tool_count: int,
+    limit: TimeLimit,
+) -> HostModelsResult:
+    """The host-genome model step of ``funsuite gene-prediction`` and ``funsuite host-models`` (T564): find the host at NCBI (or read ``--host-models``),
+    place the sequence, lift and judge the models, and say what happened in the run log. NCBI is reached at run time, the decided exception to "no
+    download at run time" (cached, recorded, loud on failure; ``--offline`` makes no request)."""
+    name = "Host-genome models (NCBI at run time; minimap2 placement, intact-model gate)"
+    log = reporter.start_tool(GENE_PREDICTION, index, tool_count, name)
+    options = HostOptions(
+        host_assembly=args.host_assembly,
+        host_models_file=Path(args.host_models).expanduser().resolve() if args.host_models else None,
+        offline=bool(args.offline),
+    )
+    result = run_host_models(
+        guard,
+        output_dir,
+        options=options,
+        cpus=args.cpus,
+        limit=limit,
+        progress=lambda message: reporter.progress(message, log_file=log),
+    )
+    record = result.record
+    detail = (
+        f"{record.assembly_accession} ({record.annotation_source}), {record.models_lifted} lifted, {record.models_intact} intact"
+        if record.status == "used"
+        else f"{record.status}: {record.reason}"
+    )
+    if record.status != "used":
+        print(f"warning: host_models: {record.status} ({record.reason})", file=sys.stderr)
+    reporter.complete_tool(GENE_PREDICTION, index, tool_count, name, details=detail)
+    return result
+
+
+def _host_models_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """``funsuite host-models`` (T564): the host-genome model step of Step 0 alone, on the guarded sequence. Exit 0 when the models were used, or
+    when the lookup found no usable host on its own (``no_host``, ``no_annotation``: the result is the report, and the related-species route of
+    T566 is for that case); exit 1 when the input was refused, NCBI could not be reached or the cache lacked an entry, the sequence did not place on
+    the host, or a host the person named could not be used."""
+    if bool(args.sample_dir) == bool(args.assembly):
+        parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
+    if not args.output_dir:
+        parser.error("--output-dir is required")
+    reporter = _reporter(args)
+    for tool in required_tools_for_step(GENE_PREDICTION, host_models=True):
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+    reporter.complete_initialization()
+    guard_name = "Input guard (one small sequence per file)"
+    log = reporter.start_tool(GENE_PREDICTION, 1, 2, guard_name)
+    guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
+    if not guard.accepted:
+        for message in guard.messages():
+            print(f"error: {message}", file=sys.stderr)
+            reporter.record(log, f"REFUSED: {message}")
+        reporter.fail_step(GENE_PREDICTION, f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)})")
+        reporter.close(ok=False)
+        return 1
+    reporter.complete_tool(GENE_PREDICTION, 1, 2, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    limit = TimeLimit.start("gene_prediction", args.timeout_min, tool="funsuite host-models")
+    result = _run_host_models_step(reporter, args, guard, output_dir, index=2, tool_count=2, limit=limit)
+    record = result.record
+    summary = output_dir / "host_models" / "host_models.json"
+    summary.parent.mkdir(parents=True, exist_ok=True)
+    summary.write_text(
+        json.dumps({"host_models": record.model_dump(mode="json"), "run": result.run.model_dump(mode="json")}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    for role, path in result.files.items():
+        reporter.progress(f"{role}: {path}")
+    reporter.progress(f"host_models.json: {summary}")
+    failed = result.run.state == "failed"
+    reporter.close(ok=not failed)
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one ``funsuite`` command. A SIGTERM while it runs stops the tools it started before it ends (T305,
     :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
@@ -3715,6 +3905,14 @@ def _main(argv: list[str] | None = None) -> int:
                 "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
                 "and 'funsuite smips' run them alone on a genome."
             )
+        if args.from_gene_prediction:
+            # Step 0's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
+            # the reporter, the pre-flight or any tool, and makes nothing.
+            try:
+                resolve_for_genome(args.genome_folder, args.output_dir)
+            except HandOffRefused as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
         reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
@@ -3826,6 +4024,7 @@ def _main(argv: list[str] | None = None) -> int:
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
+            from_gene_prediction=args.from_gene_prediction,
             # One spelling per consolidation switch: discover_bgcs resolves run_/skip_ once (T104).
             run_corefinder=run_cf,
             skip_bigscape=args.skip_bigscape,
@@ -3847,6 +4046,8 @@ def _main(argv: list[str] | None = None) -> int:
 
     elif args.command == "metaeuk":
         return _metaeuk_command(parser, args)
+    elif args.command == "host-models":
+        return _host_models_command(parser, args)
 
     elif args.command == "antismash":
         reporter = _reporter(args)
@@ -4125,6 +4326,20 @@ def _main(argv: list[str] | None = None) -> int:
         # reporter and any work, naming the path
         sample_dir = _sample_directory_argument(parser, args.sample_dir)
         only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
+        assembly_path = Path(args.assembly) if args.assembly else None
+        input_from_step = None
+        if args.sample_input and not args.from_gene_prediction:
+            parser.error("--sample-input belongs to --from-gene-prediction: it names the input Step 0's output is compared with")
+        if args.from_gene_prediction:
+            # Step 0's annotated GenBank is the assembly, named and checked (T552): refused before the reporter and any work.
+            if args.assembly or args.fasta or args.gff:
+                parser.error("--from-gene-prediction names the assembly itself (Step 0's GenBank): do not give --assembly, --fasta or --gff")
+            try:
+                hand_off = resolve_hand_off(sample_dir, sample_input=Path(args.sample_input).expanduser() if args.sample_input else None)
+            except HandOffRefused as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            assembly_path, input_from_step = hand_off.genbank, hand_off.metadata()
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -4147,9 +4362,10 @@ def _main(argv: list[str] | None = None) -> int:
         report = consolidate_sample(
             sample_dir=Path(args.sample_dir),
             output_dir=Path(args.output_dir) if args.output_dir else None,
-            assembly_path=Path(args.assembly) if args.assembly else None,
+            assembly_path=assembly_path,
             fasta_path=Path(args.fasta) if args.fasta else None,
             gff_path=Path(args.gff) if args.gff else None,
+            input_from_step=input_from_step,
             reporter=reporter,
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,

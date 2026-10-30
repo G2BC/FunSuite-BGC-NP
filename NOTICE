@@ -370,6 +370,21 @@ licences. FunSuite's licence does not change any of these terms.
   `funsuite metaeuk`): GPL-3.0
   (LICENCE.md of the release and the bioconda recipe). FunSuite imports none of it, so the GPL-3.0 does
   not reach the package.
+- minimap2 2.31 (T564; https://github.com/lh3/minimap2; Li H. Minimap2: pairwise alignment for nucleotide
+  sequences. Bioinformatics 34:3094-3100 (2018), DOI 10.1093/bioinformatics/bty191) and GenomeTools 1.6.6
+  (T564; http://genometools.org; Gremme G, Steinbiss S, Kurtz S. GenomeTools: a comprehensive software
+  library for efficient processing of structured genome annotations. IEEE/ACM TCBB 10:645-656 (2013), DOI
+  10.1109/TCBB.2013.68), installed by `funsuite setup --tools minimap2` from bioconda in one conda
+  environment and run only as their own processes by Step 0's host-genome models (the placement of the input
+  on the host assembly; `gt gff3validator`): minimap2 is MIT (LICENSE.txt of the package), GenomeTools is
+  released under the ISC licence (LICENSE of the conda package, read 2026-10-30). FunSuite imports neither.
+- The host genome's annotation (T564, Step 0, the user's decision of 2026-10-29): the assembly reports,
+  genome packages and nuccore records Step 0 fetches from NCBI at run time (Datasets v2 API and
+  E-utilities; cached under ~/.cache/funsuite/ncbi/, never shipped) are NCBI data. NCBI places no
+  restriction on their use, but the submitters of the sequences and annotations may claim copyright, and NCBI
+  asks to cite the source (https://www.ncbi.nlm.nih.gov/home/about/policies/). The report records each
+  fetch (URL, accession.version, date, bytes, sha256) and the annotation's name, provider, pipeline and
+  release date as NCBI states them.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
