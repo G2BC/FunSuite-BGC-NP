@@ -610,6 +610,36 @@ export interface CoreExtentMetadata {
   rule: string;
 }
 
+/**
+ * `ConsolidatedBGC.whole_sequence` (T589; data dictionary §2.I): this BGC is the whole Gene Prediction sequence, made by the FunSuite rule
+ * `funsuite-heuristic:whole-starship-bgc` because no BGC Mining tool called a BGC on it. No detector called it (`detector_predictions` is
+ * always `0`): it is a unit of analysis, never a detection. 1-based inclusive. Read by `utils/wholeSequence.ts` alone.
+ */
+export interface WholeSequenceBgc {
+  method: MethodLabel;
+  rule_version: string;
+  reason: string;
+  input_from_step: string;
+  detectors_asked: string[];
+  detector_predictions: 0;
+  start: number;
+  end: number;
+  gene_count: number;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.whole_starship_bgc` (T589; data dictionary §1.M): the rule of the whole-sequence BGC and what it did
+ * for this report. Written for every consolidation of a Gene Prediction input; absent for any other input and for a report written before T589.
+ */
+export interface WholeStarshipRuleMetadata {
+  method: MethodLabel;
+  rule_version: string;
+  enabled: boolean;
+  applied: boolean;
+  reason: string;
+  rule: string;
+}
+
 /** One protocluster of an antiSMASH region (`BgcAnchor.protoclusters`, T443 c; data dictionary §2.G). 1-based inclusive. */
 export interface AntismashProtocluster {
   region: string;
@@ -1790,6 +1820,11 @@ export interface ConsolidatedBGC {
   bioactivity_properties?: BioactivityProperties | null;
   /** BGC Annotate's summary of the BGC (T263); null in the consolidated report, set by the server's merge. */
   annotation?: BgcAnnotationInDataset | null;
+  /**
+   * A Gene Prediction Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC, never a
+   * detection. Absent or `null`: a detector called this BGC (every report written before T589). Read by `utils/wholeSequence.ts` alone.
+   */
+  whole_sequence?: WholeSequenceBgc | null;
   // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;

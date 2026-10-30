@@ -8,11 +8,12 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { BgcMapCaveat } from '../common/BgcMapCaveat';
-import { ConsensusBadge } from '../common/ConsensusBadge';
+import { ConsensusCell } from '../common/WholeSequenceNote';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { SplitFromTag } from '../common/SplitFromNote';
 import { splitLabel } from '../../utils/bgcSplit';
+import { wholeSequenceLabel } from '../../utils/wholeSequence';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { ExplorerStatesNote, NoGcfCell, NoQedCell, ReferenceFamilyCell, explorerColumns } from '../common/MiningToolStates';
 import { KnownClusterCell } from '../common/KnownClusterCell';
@@ -107,7 +108,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     key={bgc.consolidated_id}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${splitLabel(bgc)}`}
+                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${wholeSequenceLabel(bgc)}${splitLabel(bgc)}`}
                     onClick={() => onInspectBgc(bgc.consolidated_id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -231,7 +232,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
 
                     {/* Consensus Tier */}
                     <td className="py-3.5 whitespace-nowrap">
-                      <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
+                      <ConsensusCell bgc={bgc} />
                     </td>
 
                     {/* BGC Annotate (T368): the cluster's summary in a cell, from the same view as its tab */}

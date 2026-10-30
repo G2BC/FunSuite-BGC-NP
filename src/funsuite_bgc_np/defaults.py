@@ -71,6 +71,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # own version (`consolidation.core_extent.CORE_RULE_VERSION`) and these numbers make `core_rule_version`, recorded with
     # every core, so a changed number is a changed version.
     "core_extent": {"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True},
+    # The whole-sequence BGC of a Step 0 Starship (T589, the user's rule of 2026-10-30; a constant of the code, see FIXED_SECTIONS: no flag and no
+    # config key). `enabled`: when BGC Mining's input is Step 0's output (`metadata.input_from_step` `gene_prediction`) and the consolidation
+    # finds no BGC from any tool, make ONE consensus BGC that spans the whole sequence with every gene of Step 0 (`funsuite-heuristic:whole-starship-bgc`,
+    # `ConsolidatedBGC.whole_sequence`), so that BGC Annotate and the steps after it run on it; `False` keeps a zero-BGC report as before. The rule never
+    # applies to an input that did not come from Step 0. Its version (`consolidation.whole_sequence.WHOLE_STARSHIP_RULE_VERSION`) is recorded with it.
+    "whole_starship_bgc": {"enabled": True},
     # The split rule (T443 part c, board decisions 56 and 57; provisional, the principal investigator may revise a number here
     # without a code change; constants of the code, see FIXED_SECTIONS): `min_anchor_gene_distance`: two anchors fewer genes apart than
     # this (counted from one anchor gene to the next, so 2 means one gene between them) are one BGC;
@@ -701,6 +707,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "kcb_mibig5",
         "substrate_selection",
         "core_extent",
+        "whole_starship_bgc",
         "split_rule",
         "bgc_annotate",
         "eggnog_mapper",

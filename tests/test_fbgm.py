@@ -16,11 +16,14 @@ import funsuite_bgc_np.fbgm as fbgm_module
 from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.consolidation.parsers.fbgm import (
     FBGM_CSV_COLUMNS,
+    FBGM_NO_BGC_MESSAGE,
     FBGMParser,
     latest_fbgm_run_dir,
 )
 from funsuite_bgc_np.fbgm import (
     FBGM_COMMIT,
+    FBGM_ESM_FILES,
+    FBGM_ESM_MODEL,
     FBGM_EXTERNAL_FILES,
     FBGM_MODEL_FILES,
     FBGMTool,
@@ -32,6 +35,8 @@ from funsuite_bgc_np.fbgm import (
     bootstrap_fbgm,
     fbgm_asset_problems,
     fbgm_assets_dir,
+    fbgm_esm_problems,
+    fetch_fbgm_esm,
     find_fbgm_script,
     is_fbgm_complete,
     run_fbgm,
@@ -64,6 +69,17 @@ UPSTREAM_PFAM = (
     + fbgm_module._PYHMMER_OLD
     + "\n                evalue=hit.evalue\n"
 )
+
+
+@pytest.fixture(autouse=True)
+def _esm_weights_present(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The 593 MB ESM-2 weights are not in a unit test's hermetic home: the run and pre-flight tests see them as installed.
+
+    The tests of the check itself (``test_esm_*``) use the real function with files of the pinned sizes in a temporary hub cache.
+    """
+    if request.node.name.startswith("test_esm_"):
+        return
+    monkeypatch.setattr(fbgm_module, "fbgm_esm_problems", lambda *_a, **_k: [])
 
 
 def touch_files(folder: Path, *names: str) -> None:
@@ -317,6 +333,7 @@ def test_the_links_fall_back_to_copies_where_a_link_cannot_be_made(tmp_path: Pat
 
 
 def test_run_fbgm_fails_when_upstream_swallowed_an_exception(tmp_path: Path) -> None:
+    # An abbreviated "No BGC identified." is not upstream's message: only the exact sentence is an answer (T589).
     touch_files(tmp_path, "sample.gbk")
     script = tmp_path / "f-bgm.py"
     script.touch()
@@ -333,6 +350,94 @@ def test_run_fbgm_fails_when_upstream_swallowed_an_exception(tmp_path: Path) -> 
         pytest.raises(RuntimeError, match="No BGC identified"),
     ):
         run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
+
+
+NO_BGC_STDOUT = f"Performing BGC prediction...\n\nException: {FBGM_NO_BGC_MESSAGE}\n\n"
+
+
+def _run_no_bgc(tmp_path: Path, stdout: str = NO_BGC_STDOUT, stamp: str = "1790000000"):
+    touch_files(tmp_path, "sample.gbk")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    output_dir = tmp_path / "results"
+    with (
+        patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm(stdout=stdout, write_csv=False, stamp=stamp)),
+        patch("funsuite_bgc_np.fbgm.fbgm_source_commit", return_value=FBGM_COMMIT),
+    ):
+        result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
+    return result
+
+
+def test_the_pinned_message_is_the_one_upstream_raises() -> None:
+    # The pinned clone is installed on the author's host only; the integration twin reads it, the unit test pins the text.
+    assert FBGM_NO_BGC_MESSAGE == (
+        "No BGC identified. Please try to adjust the prediction score threshold for more possible results."
+    )
+
+
+def test_run_fbgm_no_bgc_identified_is_an_empty_answer_not_a_failure(tmp_path: Path) -> None:
+    import json
+
+    sample_out = _run_no_bgc(tmp_path)  # does not raise
+    manifest = json.loads((sample_out / "fbgm_manifest.json").read_text())
+    assert manifest["result"] == "no_bgc_identified"
+    assert manifest["upstream_message"] == FBGM_NO_BGC_MESSAGE
+    assert manifest["putative_bgc_count"] == 0
+    assert manifest["run_dir"] == "prediction_result/1790000000"
+    assert not (sample_out / "prediction_result" / "1790000000" / "putative_BGC.csv").exists()  # no CSV is made up
+    assert is_fbgm_complete(sample_out)  # a re-run reuses the answer
+    with patch("funsuite_bgc_np.fbgm.run_process") as again:
+        run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=tmp_path / "f-bgm.py")
+    again.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "Exception: No BGC identified.\n",
+        f"Exception: {FBGM_NO_BGC_MESSAGE} Extra words.\n",
+        f"Exception: {FBGM_NO_BGC_MESSAGE}\nException: [Errno 2] No such file or directory\n",
+        "Exception: [Errno 2] No such file or directory\n",
+        "no exception line at all\n",
+    ],
+)
+def test_run_fbgm_only_the_exact_message_is_an_answer(tmp_path: Path, stdout: str) -> None:
+    with pytest.raises(RuntimeError, match="f-BGM failed"):
+        _run_no_bgc(tmp_path, stdout=stdout)
+
+
+def test_a_manifest_that_does_not_say_no_bgc_is_not_an_answer(tmp_path: Path) -> None:
+    import json
+
+    sample_out = _run_no_bgc(tmp_path)
+    manifest_path = sample_out / "fbgm_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for change in ({"result": "something_else"}, {"upstream_message": "No BGC identified."}, {"run_dir": "prediction_result/1"}):
+        manifest_path.write_text(json.dumps({**manifest, **change}))
+        assert not is_fbgm_complete(sample_out), change
+        with pytest.raises(FileNotFoundError, match="newest f-BGM run"):
+            FBGMParser().parse(sample_out, "sample")
+
+
+def test_a_no_bgc_record_does_not_cover_a_newer_failed_run(tmp_path: Path) -> None:
+    sample_out = _run_no_bgc(tmp_path)
+    assert is_fbgm_complete(sample_out)
+    write_run(sample_out, "1800000000", None)  # a newer run that failed: the older answer is not reused
+    assert not is_fbgm_complete(sample_out)
+    with pytest.raises(FileNotFoundError, match="newest f-BGM run"):
+        FBGMParser().parse(sample_out, "sample")
+
+
+def test_parser_reads_a_no_bgc_run_as_zero_predictions_with_the_message(tmp_path: Path) -> None:
+    sample_out = _run_no_bgc(tmp_path)
+    parser = FBGMParser()
+    assert parser.can_parse(sample_out)
+    assert parser.parse(sample_out, "sample") == []
+    [note] = parser.run_notes()
+    assert FBGM_NO_BGC_MESSAGE in note and "not a failed run" in note
+    # The notes are the last parse's: a parser with a CSV has none.
+    write_run(tmp_path / "other", "1790000000", [ROW])
+    assert len(parser.parse(tmp_path / "other", "sample")) == 1 and parser.run_notes() == []
 
 
 def test_run_fbgm_fails_on_exception_even_with_a_csv(tmp_path: Path) -> None:
@@ -376,6 +481,120 @@ def test_fbgm_tool_passes_cpus_as_threads(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
+def _esm_cache(hub: Path, *, skip: str | None = None) -> None:
+    """Files of the pinned sizes (sparse: 593 MB would otherwise be written)."""
+    hub.mkdir(parents=True, exist_ok=True)
+    for name, (_url, size, _digest) in FBGM_ESM_FILES.items():
+        if name == skip:
+            continue
+        with (hub / name).open("wb") as handle:
+            handle.truncate(size)
+
+
+def test_esm_weights_are_checked_in_torch_hub_cache(tmp_path: Path) -> None:
+    hub = tmp_path / "hub"
+    problems = fbgm_esm_problems(hub)
+    assert len(problems) == 2 and all("funsuite setup --tools fbgm" in p for p in problems)
+    _esm_cache(hub)
+    assert fbgm_esm_problems(hub) == []
+    (hub / f"{FBGM_ESM_MODEL}.pt").write_bytes(b"truncated")
+    assert "missing or truncated" in fbgm_esm_problems(hub)[0]
+
+
+def test_esm_weights_deep_check_compares_the_sha256(tmp_path: Path) -> None:
+    hub = tmp_path / "hub"
+    _esm_cache(hub)  # right sizes, zero bytes: the sizes pass, the sha256 does not
+    assert fbgm_esm_problems(hub) == []
+    assert any("does not match the pinned sha256" in p for p in fbgm_esm_problems(hub, deep=True))
+
+
+def test_esm_weights_follow_torch_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
+    assert str(tmp_path / "torch" / "hub" / "checkpoints") in fbgm_esm_problems()[0]
+
+
+def test_esm_model_named_by_the_figshare_config_must_be_the_pinned_one(tmp_path: Path) -> None:
+    hub = tmp_path / "hub"
+    _esm_cache(hub)
+    model_dir = tmp_path / "model" / "f-BGM"
+    model_dir.mkdir(parents=True)
+    (model_dir / "esm_config.json").write_text(f'{{"pretrained_model_name": "{FBGM_ESM_MODEL}"}}')
+    assert fbgm_esm_problems(hub, model_dir=model_dir) == []
+    (model_dir / "esm_config.json").write_text('{"pretrained_model_name": "esm2_t33_650M_UR50D"}')
+    [problem] = fbgm_esm_problems(hub, model_dir=model_dir)
+    assert "esm2_t33_650M_UR50D" in problem and "would download" in problem
+
+
+def test_esm_pins_are_the_files_fair_esm_reads() -> None:
+    # fair-esm 2.0.0 esm.pretrained: checkpoint under models/, regression head under regression/, both in the hub cache.
+    names = set(FBGM_ESM_FILES)
+    assert names == {f"{FBGM_ESM_MODEL}.pt", f"{FBGM_ESM_MODEL}-contact-regression.pt"}
+    for name, (url, size, digest) in FBGM_ESM_FILES.items():
+        assert url.startswith("https://dl.fbaipublicfiles.com/fair-esm/") and url.endswith(name)
+        assert size > 0 and len(digest) == 64
+
+
+def test_esm_fetch_installs_verified_files_and_removes_bad_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payloads = {name: name.encode() * 3 for name in FBGM_ESM_FILES}
+    pins = {
+        name: (f"https://example.invalid/{name}", len(data), hashlib.sha256(data).hexdigest())
+        for name, data in payloads.items()
+    }
+    monkeypatch.setattr(fbgm_module, "FBGM_ESM_FILES", pins)
+    seen: list[str] = []
+
+    def fake_urlopen(request, timeout=0):
+        seen.append(request.full_url)
+        return io.BytesIO(payloads[request.full_url.rsplit("/", 1)[1]])
+
+    hub = tmp_path / "hub"
+    with patch("funsuite_bgc_np.fbgm.urllib.request.urlopen", side_effect=fake_urlopen):
+        fetch_fbgm_esm(hub)
+        assert fbgm_esm_problems(hub, deep=True) == [] and len(seen) == 2
+        fetch_fbgm_esm(hub)  # intact files are left alone: no second download
+        assert len(seen) == 2
+        name = next(iter(pins))
+        (hub / name).write_bytes(b"x")  # corrupt: fetched again
+        fetch_fbgm_esm(hub)
+        assert len(seen) == 3
+    # A download that does not match the pin installs nothing.
+    bad = tmp_path / "bad"
+    with (
+        patch("funsuite_bgc_np.fbgm.urllib.request.urlopen", return_value=io.BytesIO(b"wrong")),
+        pytest.raises(RuntimeError, match="has "),
+    ):
+        fetch_fbgm_esm(bad)
+    assert not list(bad.glob("*"))
+
+
+def test_run_fbgm_without_the_esm_weights_stops_before_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    touch_files(tmp_path, "sample.gbk")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    monkeypatch.setattr(fbgm_module, "fbgm_esm_problems", lambda *_a, **_k: ["ESM-2 missing. Run 'funsuite setup --tools fbgm'"])
+    with (
+        patch("funsuite_bgc_np.fbgm.run_process") as run,
+        pytest.raises(RuntimeError, match="funsuite setup --tools fbgm"),
+    ):
+        run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=script)
+    run.assert_not_called()
+
+
+def test_prepare_fbgm_names_the_missing_esm_weights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = make_source(tmp_path / "source")
+    _patch_fbgm_compat(script.parent)
+    monkeypatch.setattr(fbgm_module, "verify_fbgm_dependencies", lambda: None)
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: FBGM_COMMIT)
+    monkeypatch.setattr(fbgm_module, "_find_augustus_config_path", lambda: "/aug/config")
+    monkeypatch.setattr(fbgm_module, "fbgm_esm_problems", lambda *_a, **_k: ["ESM-2 150M weights missing. Run 'funsuite setup --tools fbgm'"])
+    with pytest.raises(RuntimeError, match="ESM-2 150M weights missing"):
+        fbgm_module.prepare_fbgm(script=script)
+
+
 def test_verify_fbgm_dependencies_reports_missing() -> None:
     with (
         patch("importlib.util.find_spec", return_value=None),
@@ -393,6 +612,7 @@ def test_asset_problems_ready_checkout(tmp_path: Path, monkeypatch: pytest.Monke
         "source": [],
         "model": [],
         "external_file": [],
+        "esm2_150M": [],
         "augustus_config": [],
     }
 
@@ -483,6 +703,45 @@ def test_bootstrap_fbgm_clones_and_pins_source(
     assert calls[0][:2] == ["git", "clone"]
     assert calls[-1][-3:] == ["--quiet", "--detach", FBGM_COMMIT]
     assert _pending_fbgm_patches(tmp_path / "source") == []
+
+
+def test_esm_bootstrap_installs_the_weights_with_the_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``funsuite setup --tools fbgm`` fetches the ESM-2 150M weights that f-bgm.py would otherwise download during a run (T589)."""
+    make_source(tmp_path / "source")
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: FBGM_COMMIT)
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
+    fetched: list[object] = []
+
+    def fetch(*a, **k):
+        fetched.append((a, k))
+        _esm_cache(tmp_path / "torch" / "hub" / "checkpoints")  # what the real fetch leaves
+
+    monkeypatch.setattr(fbgm_module, "fetch_fbgm_esm", fetch)
+
+    def figshare(zip_name: str, target: Path, reporter=None) -> None:
+        # the Figshare model archive also carries esm_config.json, which names the protein language model
+        (target / "f-BGM").mkdir(parents=True, exist_ok=True)
+        for name in FBGM_MODEL_FILES:
+            (target / "f-BGM" / name).write_text(f'{{"pretrained_model_name": "{FBGM_ESM_MODEL}"}}')
+        for index in range(16):
+            (target / "f-BGM" / str(index)).mkdir(exist_ok=True)
+        for name in FBGM_EXTERNAL_FILES:
+            target.mkdir(parents=True, exist_ok=True)
+            (target / name).touch()
+
+    monkeypatch.setattr(fbgm_module, "_download_and_extract_figshare_zip", figshare)
+    # the clone's own model/ and external_file/ are replaced by the links to the managed assets
+    shutil.rmtree(tmp_path / "source" / "model")
+    shutil.rmtree(tmp_path / "source" / "external_file")
+    with patch("funsuite_bgc_np.fbgm.subprocess.run"):
+        bootstrap_fbgm(assets_dir=tmp_path, download_models=True)
+    assert len(fetched) == 1
+    # and a Figshare model that names another ESM model is an installation failure, not a silent download at run time
+    (tmp_path / "model" / "f-BGM" / "esm_config.json").write_text('{"pretrained_model_name": "esm2_t33_650M_UR50D"}')
+    with patch("funsuite_bgc_np.fbgm.subprocess.run"), pytest.raises(RuntimeError, match="esm2_t33_650M_UR50D"):
+        bootstrap_fbgm(assets_dir=tmp_path, download_models=True)
 
 
 def test_bootstrap_fbgm_refuses_unpinned_checkout(

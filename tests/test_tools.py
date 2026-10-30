@@ -320,6 +320,7 @@ def test_tool_runs_are_bounded_by_their_time_limit(
     elif module == "fbgm":
         monkeypatch.setattr(mod, "find_fbgm_script", lambda script=None: tmp_path / "f-bgm.py")
         monkeypatch.setattr(mod, "fbgm_python", lambda: Path("/env/bin/python"))
+        monkeypatch.setattr(mod, "fbgm_esm_problems", lambda *_a, **_k: [])  # the 593 MB weights f-bgm.py loads (T589)
     else:
         monkeypatch.setattr(mod, "prepare_funbgcex", lambda **kw: ["funbgcex"])
     limits = []
@@ -549,9 +550,23 @@ def test_check_tool_health_fbgm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert any("not the pinned" in error for error in health["errors"])
 
     monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: fbgm_module.FBGM_COMMIT)
+    # f-bgm.py loads the ESM-2 150M weights from torch's hub cache and would download them during a run: no weights, not ready (T589)
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
     with find_spec:
         health = check_tool_health("fbgm")
-    assert health["ready"] is True
+    assert health["ready"] is False and health["assets"]["esm2_150M"] is False
+    assert health["assets"]["source"] is True and health["assets"]["model"] is True
+    assert any("funsuite setup --tools fbgm" in error for error in health["errors"])
+
+    hub = tmp_path / "torch" / "hub" / "checkpoints"
+    hub.mkdir(parents=True)
+    for name, (_url, size, _digest) in fbgm_module.FBGM_ESM_FILES.items():
+        with (hub / name).open("wb") as handle:
+            handle.truncate(size)  # sparse: the right size, not 593 MB of disk
+    (model / "esm_config.json").write_text(f'{{"pretrained_model_name": "{fbgm_module.FBGM_ESM_MODEL}"}}')
+    with find_spec:
+        health = check_tool_health("fbgm")
+    assert health["ready"] is True and health["assets"]["esm2_150M"] is True
 
 
 def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
