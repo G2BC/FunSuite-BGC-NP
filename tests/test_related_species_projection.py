@@ -637,7 +637,7 @@ def run_strategy(scene, tmp_path, **kwargs):
     run = st.run_combined_strategy("combined", guard, tmp_path / "out", cpus=1, limit_for=lambda tool: limit(), related_species=options, **kwargs)
     outcome = finish_step(
         guard, tmp_path / "out", sample_id="S", strategy="combined", members=run.members, runs=run.runs, candidates=run.candidates, labels=st.PREDICTOR_LABELS,
-        lesions=run.lesions, host=run.host, combination=run.combination,
+        lesions=run.lesions, host=run.host, pfam=run.pfam, combination=run.combination,
     )  # fmt: skip
     return run, outcome
 

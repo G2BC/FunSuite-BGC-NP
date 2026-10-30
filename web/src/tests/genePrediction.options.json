@@ -21,6 +21,7 @@
         "miniprot",
         "orthodb_pezizomycotina",
         "taxdump",
+        "pfam",
         "tsebra"
       ],
       "reason": null
@@ -53,6 +54,7 @@
         "miniprot",
         "orthodb_pezizomycotina",
         "taxdump",
+        "pfam",
         "evm"
       ],
       "reason": null

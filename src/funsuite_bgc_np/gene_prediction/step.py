@@ -55,6 +55,7 @@ from .report import finalize_report, input_block
 
 if TYPE_CHECKING:
     from .host_step import HostModelsResult
+    from .pfam_scan import PfamScanResult
     from .starfish_families import StarfishFamiliesResult
 
 
@@ -179,6 +180,7 @@ def finish_step(
     host: HostModelsResult | None = None,
     combination: CombinationRecord | None = None,
     starfish: StarfishFamiliesResult | None = None,
+    pfam: PfamScanResult | None = None,
 ) -> StepOutcome:
     """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
 
@@ -202,11 +204,16 @@ def finish_step(
     ``starfish`` block and ``starfish_captains``. No starfish model is ever written as a gene. A phase 2 that fails turns the starfish run into a failed one (the
     step is degraded: starfish is never required); with no gene file (no predictor answered) there are no captain calls. Without it, the starfish files an
     earlier run left are removed with the other outputs.
+
+    ``pfam`` (T567) is the result of the Pfam domain scan (:func:`~funsuite_bgc_np.gene_prediction.pfam_scan.run_pfam_scan`), run before the genes exist: its member and run
+    record join the report and, once the genes are final and written, its hits are merged into domain loci, linked to the kept models (a locus no kept model overlaps on its
+    strand is empty; an empty locus of a starfish family is registered ``uncurated``), written to ``evidence/domain_loci.tsv`` / ``.gff3`` and recorded in ``report.pfam_scan``. **No gene is
+    ever made from a domain.** With no gene file (no predictor answered) the loci are not made; only the hits stay.
     """
     if not guard.accepted or guard.sequence is None or guard.record_id is None:
         raise ValueError("only an input the guard accepted is gated")
     output_dir.mkdir(parents=True, exist_ok=True)
-    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None, keep_starfish_files=starfish is not None)
+    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None, keep_starfish_files=starfish is not None, keep_pfam_files=pfam is not None)
     params = GateParameters.from_defaults()
     scheme = LocusTagScheme.from_defaults()
     gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
@@ -295,6 +302,18 @@ def finish_step(
             written.update({role: path for role, path in calls.files.items() if path.is_file()})
         elif starfish.answered:
             written.update({role: path for role, path in starfish.files.items() if path.is_file()})
+    pfam_run = pfam.run if pfam is not None else None
+    pfam_record = None
+    if pfam is not None:
+        if pfam.answered and "genbank" in written:
+            from .pfam_scan import finish as finish_pfam
+            from .starfish_families import KeptModel as PfamKeptModel
+
+            loci = finish_pfam(pfam, output_dir, [PfamKeptModel.of(tag, model) for tag, model in tagged])
+            pfam_record = loci.record
+            written.update({role: path for role, path in loci.files.items() if path.is_file()})
+        elif pfam.answered:
+            written.update({role: path for role, path in pfam.files.items() if path.is_file()})
     prefix = locus_tag_prefix(guard.record_id, scheme)
     report = GenePredictionReport(
         sample_id=sample_id,
@@ -302,12 +321,13 @@ def finish_step(
         input=input_block(guard),
         max_sequence_bp_used=guard.max_sequence_bp,
         strategy=strategy,
-        strategy_members=[*members, *([host.member] if host else []), *([starfish.member] if starfish else [])],
+        strategy_members=[*members, *([host.member] if host else []), *([starfish.member] if starfish else []), *([pfam.member] if pfam is not None else [])],
         policy_version=TOOL_DEFAULTS["gene_prediction"]["policy_version"],
-        predictors=[*runs, *([host.run] if host else []), *([starfish_run] if starfish_run is not None else [])],
+        predictors=[*runs, *([host.run] if host else []), *([starfish_run] if starfish_run is not None else []), *([pfam_run] if pfam_run is not None else [])],
         host_models=host.record if host else None,
         starfish=starfish_record,
         starfish_captains=starfish_captains,
+        pfam_scan=pfam_record,
         genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),

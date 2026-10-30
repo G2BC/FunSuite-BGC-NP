@@ -3261,6 +3261,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'ProjectedFrom', 'RelatedSpeciesFallback', 'RelatedSpeciesRecord',
     // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
     'StarfishFamilyLocus', 'StarfishStepRecord',
+    // T567: the Pfam domain scan of the DNA (the loci, among them the uncurated starfish-family domains)
+    'PfamScanRecord', 'PfamDomainLocus',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
     'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
   ];
@@ -3290,7 +3292,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
     assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
       'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
-      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'flags', 'metadata', 'step_status',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'pfam_scan', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
       'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from',
@@ -3307,7 +3309,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       ['HostLookupSource', 'HostLookupSource'], ['HostLookupOutcome', 'HostLookupOutcome'],
       ['RelatedSpeciesRank', 'RelatedSpeciesRank'], ['RelatedSpeciesSource', 'RelatedSpeciesSource'], ['RelatedSpeciesState', 'RelatedSpeciesState'],
       ['RelatedSpeciesFallbackState', 'RelatedSpeciesFallbackState'],
-      ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'],
+      ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'], ['PfamLocusStatus', 'PfamLocusStatus'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -3393,6 +3395,20 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         assert.ok(tsWords('RelatedSpeciesState').includes(related.state) && tsWords('RelatedSpeciesFallbackState').includes(related.ncbi_fallback), `${name}.related_species`);
         assert.strictEqual(related.adopted, Object.values(related.adopted_by_rank).reduce((a, b) => a + b, 0), `${name}.related_species.adopted counts adopted_by_rank`);
         assert.strictEqual(related.adopted, report.genes.filter((g) => g.curation === 'homology_projected').length, `${name}.related_species.adopted counts the projected genes`);
+      }
+      // T567: the Pfam domain scan: the counts add up to the loci listed, a covered locus names its models, an uncurated one is a starfish family's and no gene is made from a domain
+      if (report.pfam_scan !== null) {
+        exact(report.pfam_scan, 'PfamScanRecord', `${name}.pfam_scan`);
+        each(report.pfam_scan.loci_list, 'PfamDomainLocus', `${name}.pfam_scan.loci_list`);
+        assert.strictEqual(report.pfam_scan.loci, report.pfam_scan.loci_list.length, `${name}.pfam_scan.loci counts loci_list`);
+        for (const status of tsWords('PfamLocusStatus')) {
+          assert.strictEqual(report.pfam_scan[status], report.pfam_scan.loci_list.filter((l) => l.status === status).length, `${name}.pfam_scan.${status} counts its loci`);
+        }
+        assert.strictEqual(report.pfam_scan.genes_from_domains, 0, `${name}.pfam_scan: no gene is made from a domain`);
+        for (const locus of report.pfam_scan.loci_list) {
+          assert.strictEqual(locus.status === 'covered', locus.models.length > 0, `${name}.${locus.locus_id}: a covered locus names its models`);
+          assert.ok(locus.status !== 'uncurated' || tsWords('StarfishFamilyKey').includes(locus.starfish_family), `${name}.${locus.locus_id}: only a starfish family's empty locus is uncurated`);
+        }
       }
       // T569: starfish's record and its candidate captains (the model of BGC Mining's report, 'StarfishCaptain')
       if (report.starfish !== null) {

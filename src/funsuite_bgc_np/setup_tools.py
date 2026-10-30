@@ -483,6 +483,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (funsuite-tsebra, funsuite-evm; FUNSUITE_TSEBRA_ENV, FUNSUITE_EVM_ENV), run only as their own processes. Nothing to download. Opt-in governs running, never installing.
     SetupStep("tsebra", helpers=("tsebra",)),
     SetupStep("evm", helpers=("evm",)),
+    # Step 0's Pfam domain scan (T567, board decision 65): the HMMER3 profile HMMs of Pfam-A 38.2 (30,134 families, 2.2 GB, CC0), pinned by size and sha256, in third_party/pfam
+    # (FUNSUITE_PFAM_DIR). InterProScan 6.0.3.0 ships the very same file (data/pfam/38.2/pfam_a.hmm): when it is installed and has the pinned sha256 setup links it (no second copy),
+    # which is why this step comes after interproscan when both are selected; otherwise it downloads the official Pfam-A.hmm.gz (418 MB). No environment and no helper: pyhmmer, in
+    # the root environment, reads it. antiSMASH's Pfam-A 35.0 is never used for this step. The combining strategies verify it.
+    SetupStep("pfam", after=("interproscan",)),
     SetupStep("orthodb_pezizomycotina"),
     SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
@@ -567,6 +572,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "taxdump",
         "enzyme",
         "go",
+        "pfam",
     }
 )
 
@@ -1598,6 +1604,13 @@ def check_tool_health(
 
         return check_enzyme_health()
 
+    elif name == "pfam":
+        # The Pfam-A release of Step 0's domain scan (T567): the manifest written by this package's builder for the pinned release and Pfam-A.hmm there (a link to InterProScan's
+        # copy is followed) at its pinned size with the HMMER3 header; nothing runs and nothing is downloaded. The combining strategies list it.
+        from .pfam_db import check_pfam_health
+
+        return check_pfam_health()
+
     elif name == "go":
         # The Gene Ontology (T483): the manifest written by this package's builder for the pinned release and go-basic.obo at its
         # pinned size and sha256; nothing runs and nothing is downloaded. The annotators that carry GO terms list it in
@@ -2074,6 +2087,11 @@ def bootstrap_tool(
         from .enzyme_db import bootstrap_enzyme
 
         bootstrap_enzyme(reporter=reporter)
+        return True
+    elif name == "pfam":
+        from .pfam_db import bootstrap_pfam
+
+        bootstrap_pfam(reporter=reporter)
         return True
     elif name == "go":
         from .go_db import bootstrap_go

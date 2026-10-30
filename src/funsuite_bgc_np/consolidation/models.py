@@ -4736,6 +4736,108 @@ class StarfishStepRecord(BaseModel):
         return self
 
 
+#: The ``method`` of the merge of one family's hits on one strand into a domain locus, of a locus' link to the kept models and of its two classes (T567): FunSuite rules
+#: over HMMER's hits (the hits themselves are ``upstream:pyhmmer@<version>``).
+PFAM_DOMAIN_LOCUS_MERGE_METHOD = heuristic_method("domain-locus-merge")
+PFAM_DOMAIN_LOCUS_LINK_METHOD = heuristic_method("domain-locus-link")
+PFAM_LIST_CLASS_METHOD = heuristic_method("pfam-list-class")
+#: How a domain locus relates to the kept models (``PfamDomainLocus.status``): ``covered`` (a kept model overlaps it on its strand), ``uncurated`` (no kept model does, and the family
+#: is one of starfish's: registered as a domain feature, never a gene) or ``domain_only`` (no kept model does and it is another family: reported only).
+PfamLocusStatus = Literal["covered", "uncurated", "domain_only"]
+
+
+class PfamDomainLocus(BaseModel):
+    """One domain locus of the Pfam scan (``GenePredictionReport.pfam.loci_list``, T567, spec §5a, data dictionary §14.AC): the hits of one Pfam family on one strand that overlap
+    or lie within ``merge_gap_bp`` of each other, on the guarded sequence (1-based inclusive).
+
+    **It is evidence for a locus, never a gene.** ``accession`` is the family's versioned Pfam accession (``PF05699.20``), ``hits`` how many included domains it merges, ``frames`` the
+    frames they were found in (1, 2, 3 forward; -1, -2, -3 reverse), ``best_bitscore`` and ``best_i_evalue`` HMMER's own numbers (the best domain's score and the smallest independent
+    E-value). ``mobile_element_like`` is the class of the committed Pfam list of mobile-element families (``class_method``), ``starfish_family`` the starfish gene family the Pfam
+    entry belongs to (``tyr``: DUF3435; ``duf3723``: DUF3723 and DUF3723_N; ``fre``: Ferric_reduct; ``myb``; ``nlr``: NACHT and HET; ``plp``: Patatin), else ``None``. ``models`` are the
+    locus tags of the kept models that overlap it on its strand (``link_method``), the largest overlap first. ``status``: ``covered`` when there is one, else ``uncurated`` for a locus
+    of a starfish family (the user's decision of 2026-10-29: registered at its location, tagged uncurated) and ``domain_only`` otherwise.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_id: str
+    accession: str
+    name: str
+    description: str | None = None
+    strand: Literal[1, -1]
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    hits: int = Field(ge=1)
+    frames: list[int] = Field(default_factory=list)
+    best_bitscore: float
+    best_i_evalue: float = Field(ge=0)
+    mobile_element_like: bool = False
+    starfish_family: StarfishFamilyKey | None = None
+    models: list[str] = Field(default_factory=list)
+    status: PfamLocusStatus
+    method: MethodLabel
+    merge_method: MethodLabel = PFAM_DOMAIN_LOCUS_MERGE_METHOD
+    link_method: MethodLabel = PFAM_DOMAIN_LOCUS_LINK_METHOD
+    class_method: MethodLabel = PFAM_LIST_CLASS_METHOD
+
+    @model_validator(mode="after")
+    def _check_locus(self) -> PfamDomainLocus:
+        if self.start > self.end:
+            raise ValueError(f"{self.locus_id}: start {self.start} > end {self.end}")
+        if (self.status == "covered") != bool(self.models):
+            raise ValueError(f"{self.locus_id}: status {self.status!r} and models {self.models!r} disagree")
+        if self.status == "uncurated" and self.starfish_family is None:
+            raise ValueError(f"{self.locus_id}: only a locus of a starfish family is uncurated")
+        if self.status == "domain_only" and self.starfish_family is not None:
+            raise ValueError(f"{self.locus_id}: an empty locus of a starfish family is uncurated, not domain_only")
+        return self
+
+
+class PfamScanRecord(BaseModel):
+    """What the Pfam domain scan did (``GenePredictionReport.pfam_scan``, T567, spec §5a, data dictionary §14.AC): the release and the file it searched, the numbers and the loci.
+
+    ``release`` is the Pfam release (``38.2``), ``database_file`` / ``database_size`` / ``database_sha256`` the pinned ``Pfam-A.hmm`` (``funsuite setup --tools pfam``), ``method``
+    ``upstream:pyhmmer@<version>`` (HMMER 3.4). ``segments`` and ``residues`` are the six-frame stop-to-stop segments of at least ``min_segment_aa`` residues that were searched, ``hits``
+    the included domains (at each family's gathering thresholds), ``loci`` the loci they merge into and ``covered`` / ``uncurated`` / ``domain_only`` how many of them have each
+    status; ``mobile_element_like`` counts the loci of the committed mobile-element list and ``uncurated_by_family`` the uncurated loci of each starfish family. ``mobile_list`` and
+    ``starfish_list`` name the two committed Pfam lists with their sha256 and size. **No gene was made from a domain** (``genes_from_domains`` is always ``0``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["applied"]
+    release: str
+    database_file: str
+    database_size: int = Field(ge=1)
+    database_sha256: Sha256Hex
+    method: MethodLabel
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    segments: int = Field(ge=0)
+    residues: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    loci: int = Field(ge=0)
+    covered: int = Field(ge=0)
+    uncurated: int = Field(ge=0)
+    domain_only: int = Field(ge=0)
+    mobile_element_like: int = Field(ge=0)
+    uncurated_by_family: dict[str, int] = Field(default_factory=dict)
+    mobile_list: dict[str, Any] = Field(default_factory=dict)
+    starfish_list: dict[str, Any] = Field(default_factory=dict)
+    genes_from_domains: Literal[0] = 0
+    cpus: int = Field(ge=1)
+    wall_time_s: float = Field(ge=0)
+    loci_list: list[PfamDomainLocus] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_record(self) -> PfamScanRecord:
+        if self.loci != len(self.loci_list):
+            raise ValueError(f"loci = {self.loci} but {len(self.loci_list)} are listed")
+        for status in ("covered", "uncurated", "domain_only"):
+            if getattr(self, status) != sum(1 for locus in self.loci_list if locus.status == status):
+                raise ValueError(f"{status} = {getattr(self, status)} does not count the {status} loci listed")
+        return self
+
+
 class GenePredictionReport(BaseModel):
     """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
 
@@ -4773,6 +4875,8 @@ class GenePredictionReport(BaseModel):
     # are the candidate captains on Step 0's genes, in the shape BGC Mining's starfish run writes (``StarfishCaptain``), and ``[]`` otherwise.
     starfish: StarfishStepRecord | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
+    # the Pfam domain scan of the DNA (T567, §14.AC): ``None`` = not recorded (a report written before it, a strategy without it, or a scan that failed: the run record says so)
+    pfam_scan: PfamScanRecord | None = None
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     # Step 0's status level; ``None`` = not recorded (never inferred).

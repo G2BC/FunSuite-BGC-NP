@@ -10,6 +10,8 @@ predictor's id to its runner (:mod:`.runner` describes the shape every runner ha
 1. the five ab initio predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO unless the user opted out at setup), each a ``required=False`` run: one that fails is
    recorded and the step is ``degraded``;
 2. MetaEuk's search of the protein evidence, then miniprot's alignment of the light set and of the OrthoDB proteins MetaEuk selected (T563, T558; protein evidence, never genes);
+2b. two supporting scans of the DNA, neither of which ever makes a gene: starfish's gene families when asked for (T569), and **the Pfam domain scan** (T567, :mod:`.pfam_scan`: six-frame pyhmmer
+   ``hmmsearch`` of Pfam-A 38.2 at the gathering thresholds; its hits become domain loci in ``finish_step``, and an empty locus of a starfish family is registered ``uncurated``);
 3. the intact-model gate on each predictor's candidates, one predictor at a time (:func:`~funsuite_bgc_np.gene_prediction.gate.apply_gate`): the consensus and the rescue choose among
    intact models only, so a locus is never lost to a model the final gate would reject. Every rejection is kept and reported;
 4. **the consensus**: TSEBRA on the five gene sets with hints from miniprot's intact alignments (:mod:`.combine_tsebra`), or, for ``combined_evm``, EVidenceModeler on the same
@@ -93,6 +95,7 @@ from .rescue import (
     overlaps,
 )
 from .runner import PredictorResult, safe_file_name, candidates_directory
+from .pfam_scan import PfamScanResult
 from .starfish_families import StarfishFamiliesResult
 from .step import CombinationRecord, CurationSeed, GeneExtra, UnsupportedEntry
 from .tiberius import run_tiberius
@@ -194,6 +197,7 @@ class CombinedRun:
     host: HostModelsResult | None
     metadata: Mapping[str, Any]
     starfish: StarfishFamiliesResult | None = None
+    pfam: PfamScanResult | None = None
     results: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -201,13 +205,14 @@ def combined_settings() -> dict[str, Any]:
     return TOOL_DEFAULTS["gene_prediction"]["combined"]
 
 
-def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False, projection_requested: bool = True) -> int:
+def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False, projection_requested: bool = True, pfam_requested: bool = True) -> int:
     """How many stages :func:`run_combined_strategy` reports (a caller adds the input guard and the final gate): the predictors that will run, MetaEuk, miniprot, the consensus,
-    the host-model step when asked for, the selection with the rescue and, when the caller gives ``related_species`` options (the command always does), the related-species projection."""
+    the host-model step when asked for, the selection with the rescue and, when the caller gives ``related_species`` options (the command always does), the related-species projection; the
+    Pfam domain scan (T567) is one more stage, which the command always runs."""
     predictors = [tool for tool in combined_settings()["predictors"] if not (tool == "annevo" and annevo_opted_out())]
     if strategy not in COMBINED_STRATEGIES:
         raise ValueError(f"{strategy!r} is not a combining strategy")
-    return len(predictors) + 2 + int(starfish_requested) + 1 + int(host_requested) + 1 + int(projection_requested)
+    return len(predictors) + 2 + int(starfish_requested) + 1 + int(pfam_requested) + int(host_requested) + 1 + int(projection_requested)
 
 
 def _secs(run: GenePredictorRun, digits: int = 1) -> str:
@@ -322,6 +327,7 @@ def run_combined_strategy(
     progress: StageProgress | None = None,
     host_stage: Callable[[], HostModelsResult] | None = None,
     starfish_stage: Callable[[], StarfishFamiliesResult] | None = None,
+    pfam_stage: Callable[[], PfamScanResult] | None = None,
     related_species: RelatedSpeciesOptions | None = None,
 ) -> CombinedRun:
     """Run the stages of a combining strategy (module docstring) on an accepted input and return what the final gate needs.
@@ -403,6 +409,10 @@ def run_combined_strategy(
     # 2b. starfish's gene families (T569; opt-in, `--starfish`): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
     # (the step is degraded: starfish is never required); `finish_step` makes the captain calls once the genes are final.
     starfish: StarfishFamiliesResult | None = starfish_stage() if starfish_stage is not None else None
+
+    # 2c. the Pfam domain scan of the DNA (T567; every combined run): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
+    # (the step is degraded: the scan is never required); `finish_step` merges the hits into domain loci once the genes are final.
+    pfam: PfamScanResult | None = pfam_stage() if pfam_stage is not None else None
 
     # 3. the consensus
     order = {tool: index for index, tool in enumerate(settings["predictors"])}
@@ -643,6 +653,7 @@ def run_combined_strategy(
         host=host,
         metadata=metadata,
         starfish=starfish,
+        pfam=pfam,
         results=results,
     )
 

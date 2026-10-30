@@ -85,9 +85,17 @@
         "installed": true,
         "run": true,
         "opted_out": false
+      },
+      {
+        "tool": "pfam",
+        "label": "Pfam domain scan",
+        "role": "domain_scan",
+        "installed": true,
+        "run": true,
+        "opted_out": false
       }
     ],
-    "policy_version": "1.15.0",
+    "policy_version": "1.16.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -241,6 +249,33 @@
         "genes_called": null,
         "wall_time_s": null,
         "raw_dir": "starfish"
+      },
+      {
+        "tool": "pfam",
+        "label": "Pfam domain scan",
+        "role": "domain_scan",
+        "state": "answered",
+        "required": false,
+        "reasons": [],
+        "note": "1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds",
+        "method": "upstream:pyhmmer@0.12.3",
+        "version": "0.12.3",
+        "commit": null,
+        "model_name": null,
+        "model_sha256": null,
+        "argv": [],
+        "parameters": {
+          "pfam": {
+            "min_segment_aa": 30,
+            "merge_gap_bp": 1000,
+            "bit_cutoffs": "gathering",
+            "release": "38.2",
+            "transl_table": 1
+          }
+        },
+        "genes_called": null,
+        "wall_time_s": 41.2,
+        "raw_dir": null
       }
     ],
     "genes": [
@@ -851,6 +886,117 @@
         "scope": "single-genome"
       }
     ],
+    "pfam_scan": {
+      "state": "applied",
+      "release": "38.2",
+      "database_file": "Pfam-A.hmm",
+      "database_size": 2246909846,
+      "database_sha256": "4b0da6399b97d2b23329de82190b2e5705bde1dea4cb2d028a52712d5966739e",
+      "method": "upstream:pyhmmer@0.12.3",
+      "parameters": {
+        "min_segment_aa": 30,
+        "merge_gap_bp": 1000,
+        "bit_cutoffs": "gathering"
+      },
+      "segments": 1204,
+      "residues": 71800,
+      "hits": 4,
+      "loci": 3,
+      "covered": 1,
+      "uncurated": 1,
+      "domain_only": 1,
+      "mobile_element_like": 1,
+      "uncurated_by_family": {
+        "duf3723": 1
+      },
+      "mobile_list": {
+        "file": "pfam_mobile_element_families.tsv",
+        "sha256": "780daeee12b2900176ad13a0edda7111b164ae9c65f7b25b20b28d6bfaeb7d21",
+        "families": 188
+      },
+      "starfish_list": {
+        "file": "pfam_starfish_families.tsv",
+        "sha256": "b808a4975b5b69547f8b275b33f83547fe03b6c89ead047d2ce18ffe7b10db54",
+        "families": 8
+      },
+      "genes_from_domains": 0,
+      "cpus": 4,
+      "wall_time_s": 41.2,
+      "loci_list": [
+        {
+          "locus_id": "DL001",
+          "accession": "PF11917.14",
+          "name": "DUF3435",
+          "description": "Protein of unknown function (DUF3435)",
+          "strand": 1,
+          "start": 60,
+          "end": 380,
+          "hits": 2,
+          "frames": [
+            1,
+            2
+          ],
+          "best_bitscore": 88.4,
+          "best_i_evalue": 2.1e-25,
+          "mobile_element_like": false,
+          "starfish_family": "tyr",
+          "models": [
+            "SYN000001.1_g00010"
+          ],
+          "status": "covered",
+          "method": "upstream:pyhmmer@0.12.3",
+          "merge_method": "funsuite-heuristic:domain-locus-merge",
+          "link_method": "funsuite-heuristic:domain-locus-link",
+          "class_method": "funsuite-heuristic:pfam-list-class"
+        },
+        {
+          "locus_id": "DL002",
+          "accession": "PF12520.15",
+          "name": "DUF3723",
+          "description": "Protein of unknown function (DUF3723) central domain",
+          "strand": -1,
+          "start": 62000,
+          "end": 62600,
+          "hits": 1,
+          "frames": [
+            -2
+          ],
+          "best_bitscore": 61.9,
+          "best_i_evalue": 4.4e-18,
+          "mobile_element_like": false,
+          "starfish_family": "duf3723",
+          "models": [],
+          "status": "uncurated",
+          "method": "upstream:pyhmmer@0.12.3",
+          "merge_method": "funsuite-heuristic:domain-locus-merge",
+          "link_method": "funsuite-heuristic:domain-locus-link",
+          "class_method": "funsuite-heuristic:pfam-list-class"
+        },
+        {
+          "locus_id": "DL003",
+          "accession": "PF05699.20",
+          "name": "Dimer_Tnp_hAT",
+          "description": "hAT family C-terminal dimerisation region",
+          "strand": 1,
+          "start": 70100,
+          "end": 70260,
+          "hits": 1,
+          "frames": [
+            3
+          ],
+          "best_bitscore": 31.0,
+          "best_i_evalue": 1.7e-07,
+          "mobile_element_like": true,
+          "starfish_family": null,
+          "models": [],
+          "status": "domain_only",
+          "method": "upstream:pyhmmer@0.12.3",
+          "merge_method": "funsuite-heuristic:domain-locus-merge",
+          "link_method": "funsuite-heuristic:domain-locus-link",
+          "class_method": "funsuite-heuristic:pfam-list-class"
+        }
+      ]
+    },
     "flags": [],
     "metadata": {
       "cpus": 4
@@ -960,6 +1106,20 @@
           "rest": null
         },
         {
+          "tool": "pfam",
+          "label": "Pfam domain scan",
+          "state": "answered",
+          "required": false,
+          "supporting": true,
+          "eligible": null,
+          "answered": null,
+          "missing": null,
+          "reasons": [],
+          "note": "1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds",
+          "caveat": null,
+          "rest": null
+        },
+        {
           "tool": "annevo",
           "label": "ANNEVO",
           "state": "not_requested",
@@ -1022,7 +1182,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.15.0",
+    "policy_version": "1.16.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1109,6 +1269,7 @@
     "related_species": null,
     "starfish": null,
     "starfish_captains": [],
+    "pfam_scan": null,
     "flags": [],
     "metadata": {},
     "step_status": {
@@ -1186,7 +1347,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.15.0",
+    "policy_version": "1.16.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1218,6 +1379,7 @@
     "related_species": null,
     "starfish": null,
     "starfish_captains": [],
+    "pfam_scan": null,
     "flags": [
       "no_gene_predicted"
     ],
@@ -1277,7 +1439,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.15.0",
+    "policy_version": "1.16.0",
     "predictors": [
       {
         "tool": "tiberius",
@@ -1315,6 +1477,7 @@
     "related_species": null,
     "starfish": null,
     "starfish_captains": [],
+    "pfam_scan": null,
     "flags": [],
     "metadata": {},
     "step_status": {
