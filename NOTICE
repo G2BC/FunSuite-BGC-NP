@@ -428,6 +428,19 @@ licences. FunSuite's licence does not change any of these terms.
   `funsuite setup --tools miniprot` from bioconda (0.18, build hba9b596_0 on osx-arm64) in its own conda
   environment and run only as its own process by Step 0's protein alignment (T558, `funsuite miniprot`):
   MIT (LICENSE.txt of the release and the bioconda recipe, read 2026-10-30). FunSuite imports none of it.
+- TSEBRA 1.1.2.5 (T559; https://github.com/Gaius-Augustus/TSEBRA, tag v1.1.2.5, commit
+  c87ba3a82df40953d2a9bc19f770b676ad389949; Gabriel L, Hoff KJ, Brůna T, Borodovsky M, Stanke M. TSEBRA:
+  transcript selector for BRAKER. BMC Bioinformatics 22:566 (2021), DOI 10.1186/s12859-021-04482-0) and
+  EVidenceModeler 2.1.0 (T559; https://github.com/EVidenceModeler/EVidenceModeler, tag
+  EVidenceModeler-v2.1.0, commit 8eb4fec90f1c01c8e8f97ebb0e745bd9832634fa; Haas BJ et al. Genome Biology 9:R7
+  (2008), DOI 10.1186/gb-2008-9-1-r7), installed by `funsuite setup --tools tsebra` and `--tools evm` from
+  bioconda (tsebra 1.1.2.5 build pyhca03a8a_0, noarch; evidencemodeler 2.1.0 build h28ef24b_5 on osx-arm64)
+  in their own conda environments and run only as their own processes by Step 0's strategies `combined` and
+  `combined_evm`. TSEBRA is under the Artistic License 2.0 (bin/LICENSE.txt of the release, the README's
+  "Licence" section and the bioconda metadata; GitHub's licence detector reports none, which is why the
+  cards say it has no licence file: it does declare one, read 2026-10-30); EVidenceModeler is BSD-3-Clause
+  (LICENSE.txt of the release). tomasbruna/miniprothint (commit 07cc5abe7fb83d4cbf98a3342e8423beefa81c99,
+  Artistic License in its LICENSE file, GitHub reports none) was read and NOT used or redistributed.
 - The host genome's annotation (T564, Step 0, the user's decision of 2026-10-29): the assembly reports,
   genome packages and nuccore records Step 0 fetches from NCBI at run time (Datasets v2 API and
   E-utilities; cached under ~/.cache/funsuite/ncbi/, never shipped) are NCBI data. NCBI places no

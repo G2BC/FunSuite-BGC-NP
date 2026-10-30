@@ -122,6 +122,7 @@ export const CURATION_WORDS: Readonly<Record<string, string>> = {
   host_model_conflict: 'Host model outweighed by the prediction (the prediction stays)',
   host_model_defect: 'Host model failed the gate',
   single_source: 'Single-predictor model kept in an empty locus',
+  supported_rescue: 'Model adopted where the consensus left the locus empty or ranked lower (agreeing predictors or protein support)',
   homology_projected: 'Intact projection from a related species',
 };
 
@@ -130,6 +131,7 @@ export const GENE_FLAG_WORDS: Readonly<Record<string, string>> = {
   boundary_partial: 'cut by the end of the sequence (partial)',
   ambiguous_residues: 'holds a codon with an ambiguity code',
   possible_truncation_at_lesion: 'possibly truncated at a lesion',
+  single_source: 'the only predictor with a model here (no other predictor overlaps it)',
 };
 
 const BP = (n: number): string => `${n.toLocaleString('en-US')} bp`;

@@ -21,7 +21,7 @@ const TITLE = stepTitle(GENE_PREDICTION);
 export interface StrategyOption {
   id: string;
   label: string;
-  kind: 'default' | 'combined' | 'single_predictor';
+  kind: 'default' | 'variant' | 'single_predictor';
   runnable: boolean;
   help: string;
   /** The setup tools the strategy needs, as the server lists them (the launcher checks each against the server's own pre-flight). */
@@ -66,7 +66,7 @@ export function readOptions(raw: unknown): GenePredictionOptions {
     const item = isObject(entry) ? entry : {};
     const id = text(item.id);
     const label = text(item.label);
-    if (id === null || label === null || typeof item.runnable !== 'boolean' || (item.kind !== 'default' && item.kind !== 'combined' && item.kind !== 'single_predictor')) {
+    if (id === null || label === null || typeof item.runnable !== 'boolean' || (item.kind !== 'default' && item.kind !== 'variant' && item.kind !== 'single_predictor')) {
       throw new Error(`Strategy ${index + 1} of the server's ${TITLE} options is not in the expected shape (id, label, kind, runnable).`);
     }
     const tools = Array.isArray(item.tools) ? item.tools.filter((tool): tool is string => typeof tool === 'string') : [id];

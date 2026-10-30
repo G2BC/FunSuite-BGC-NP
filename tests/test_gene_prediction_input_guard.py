@@ -377,19 +377,26 @@ class TestTheCommand:
         code, out, _ = self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_single.gbk"), "--check-input", "--max-sequence-bp", "6000")
         assert code == 0 and "limit 6,000 bp" in out
 
-    def test_a_run_of_a_strategy_with_no_runner_checks_the_input_then_fails_naming_the_cards(self, capsys, tmp_path):
-        """The default strategy ``combined`` has no runner until T559: the guard runs, then the step fails and writes nothing."""
+    def test_the_default_strategy_verifies_its_tools_before_anything_runs(self, capsys, tmp_path):
+        """T559 built ``combined``: a run of it with the tools not installed fails upfront naming ``funsuite setup``, before the guard and before any prediction."""
+        output = tmp_path / "gp"
+        with pytest.raises(RuntimeError, match="funsuite setup"):
+            self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_single.fasta"), "--output-dir", str(output))
+        assert not output.exists()
+
+    def test_a_run_of_a_strategy_with_no_runner_checks_the_input_then_fails(self, capsys, tmp_path, monkeypatch):
+        """A registered strategy with no runner (none is left, so one is simulated): the guard runs, then the step fails and writes nothing."""
+        monkeypatch.setattr("funsuite_bgc_np.cli.runnable_strategies", lambda: ("geneml",))
         output = tmp_path / "gp"
         code, out, err = self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_single.fasta"), "--output-dir", str(output))
         assert code == 1
         assert "SYN000001.1" in out  # the guard accepted the input
-        assert "'combined' cannot run" in err and "no runner yet" in err
-        assert "T559" in err  # the card that builds what is missing (the runners of the five predictors, T549, T550, T555-T557, and the gate, T551, are built)
-        assert "strategies that can run: geneml, tiberius, vipsania, helixer, annevo" in err
+        assert "'combined' cannot run" in err and "has no runner" in err and "strategies that can run: geneml" in err
         assert "Step 0/5 failed — Gene Prediction" in out
         assert not output.exists()  # nothing is predicted and nothing is written but the run log
 
-    def test_a_run_with_a_refused_input_stops_at_the_guard(self, capsys, tmp_path):
+    def test_a_run_with_a_refused_input_stops_at_the_guard(self, capsys, tmp_path, monkeypatch):
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)  # the tools of `combined` are not installed here: the guard is what is tested
         code, out, err = self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_annotated.gbk"), "--output-dir", str(tmp_path / "gp"))
         assert code == 1 and "gene models" in err and "no gene-prediction strategy" not in err
 
@@ -407,6 +414,7 @@ class TestTheCommand:
         """As for the other commands (T129): the run logs go beside ``--output-dir`` only once the input exists; a mistyped input
         logs to logs/ in the current directory and leaves the output directory unmade."""
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)  # the tools of `combined` are not installed here: the guard is what is tested
         monkeypatch.delenv("FUNSUITE_LOG_DIR", raising=False)
         output = tmp_path / "gp"
         code = main(["gene-prediction", "--assembly", str(tmp_path / "nowhere.gbk"), "--output-dir", str(output)])

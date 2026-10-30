@@ -621,7 +621,7 @@ class TestTheRunner:
         assert not (out / "candidates").exists()  # a predictor's candidates are written there; MetaEuk's models are evidence
         assert result.run.genes_called is None and result.run.role == "protein_evidence"
         assert "metaeuk" not in PREDICTOR_RUNNERS and "metaeuk" not in strategies.runnable_strategies()
-        for module in (candidates_module, runner_module, strategies):
+        for module in (candidates_module, runner_module):  # `strategies` names MetaEuk since T559: it runs the search as a stage of `combined`, as evidence only
             assert "metaeuk" not in inspect.getsource(module).lower().replace("metaeuk is not", ""), module.__name__
         assert not any(path.suffix in (".gbk", ".gb") for path in out.rglob("*"))  # no GenBank: Step 0 keeps no gene from this search
 

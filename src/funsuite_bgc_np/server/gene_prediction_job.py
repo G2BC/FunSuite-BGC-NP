@@ -122,7 +122,7 @@ def strategy_options() -> list[dict[str, Any]]:
             {
                 "id": name,
                 "label": PREDICTOR_LABELS.get(name, name),
-                "kind": "default" if name == DEFAULT_STRATEGY else ("combined" if is_combining(name) else "single_predictor"),
+                "kind": "default" if name == DEFAULT_STRATEGY else ("variant" if is_combining(name) else "single_predictor"),
                 "runnable": can_run,
                 "help": STRATEGY_HELP.get(name, ""),
                 "tools": strategy_tools(name),

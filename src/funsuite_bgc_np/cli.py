@@ -90,7 +90,7 @@ from .deeppk import (
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
-from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, MINIPROT_TOOLS, STRATEGY_CARDS, GuardResult, check_single_sequence_input
+from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, MINIPROT_TOOLS, GuardResult, check_single_sequence_input
 from .gene_prediction.annevo import bootstrap_annevo
 from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
@@ -3650,8 +3650,8 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     ``funsuite geneml`` and ``funsuite tiberius`` are the predictor alone: it runs on the guarded sequence, its own files stay unchanged and every
     transcript it proposed is written as a candidate, and nothing is gated or kept. ``funsuite gene-prediction --strategy geneml|tiberius`` then
     gates the candidates (:mod:`~funsuite_bgc_np.gene_prediction.gate`), gives the kept models their locus tags and writes the GenBank, the GFF3, the
-    proteins, the rejections and ``gene_prediction.json`` (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`). A strategy with no runner yet
-    (the default ``combined``, T559) fails after the guard with the cards that build it. Exit 1: the input was refused, the strategy cannot run or the
+    proteins, the rejections and ``gene_prediction.json`` (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`). The strategies ``combined`` and ``combined_evm`` (T559) run the stages of
+    :func:`~funsuite_bgc_np.gene_prediction.strategies.run_combined_strategy` (:func:`_combined_command`); a registered strategy with no runner fails after the guard. Exit 1: the input was refused, the strategy cannot run or the
     step failed (the predictor failed: the report is written and says so); exit 2 (a usage error): the arguments are inconsistent or the strategy is unknown.
     """
     standalone = args.command != "gene-prediction"  # `funsuite geneml`: the strategy is the predictor's own
@@ -3711,11 +3711,11 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     if combining and runnable:
         return _combined_command(args, reporter, guard, strategy, host_requested=host_requested, tool_count=tool_count)
     if not runnable:
-        # The strategy has no runner (the default `combined` is T559's): the input passed the guard, and the run stops here with nothing
+        # The strategy has no runner (a registered strategy whose card is not built): the input passed the guard, and the run stops here with nothing
         # predicted and nothing written.
         reason = (
-            f"the strategy {strategy!r} cannot run: it has no runner yet (strategies that can run: {', '.join(runnable_strategies())}; "
-            f"the others arrive with cards {STRATEGY_CARDS}). The input passed the guard; nothing was predicted or written"
+            f"the strategy {strategy!r} cannot run: it has no runner (strategies that can run: {', '.join(runnable_strategies())}). "
+            "The input passed the guard; nothing was predicted or written"
         )
         print(f"error: {reason}", file=sys.stderr)
         reporter.record(log, f"FAILED: {reason}")

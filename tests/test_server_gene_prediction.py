@@ -85,7 +85,7 @@ class TestTheOptions:
         assert strategies[0]["runnable"] and strategies[0]["reason"] is None
         assert {s["id"] for s in strategies} >= {"combined", "combined_evm", GENEML, "tiberius"}
         kinds = {s["id"]: s["kind"] for s in strategies}
-        assert kinds["combined_evm"] == "combined" and all(kinds[name] == "single_predictor" for name in ("geneml", "tiberius", "vipsania", "helixer", "annevo"))
+        assert kinds["combined_evm"] == "variant" and all(kinds[name] == "single_predictor" for name in ("geneml", "tiberius", "vipsania", "helixer", "annevo"))
         for strategy in strategies[1:]:
             assert strategy["runnable"] and strategy["reason"] is None
 

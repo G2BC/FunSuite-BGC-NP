@@ -166,12 +166,14 @@ class TestTheRegistries:
         assert required_tools_for_step("gene_prediction", strategy="helixer") == ["helixer"]
         # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database);
         # T558: and aligns it with miniprot, which also reads the OrthoDB partition (each tool once)
-        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina"]
+        # T559: and the consensus, TSEBRA (`combined`) or EVidenceModeler (`combined_evm`)
+        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "tsebra"]
         assert required_tools_for_step("gene_prediction", strategy="combined") == combined
+        assert required_tools_for_step("gene_prediction", strategy="combined_evm") == [*combined[:-1], "evm"]
         assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == combined
         # a guard-only run names no strategy: nothing to verify (T546's behaviour is unchanged)
         assert required_tools_for_step("gene_prediction") == [] and strategy_tools(None) == []
-        with pytest.raises(ValueError, match="Unknown gene-prediction strategy 'nope'. Known strategies: annevo, combined, geneml, helixer, tiberius, vipsania"):
+        with pytest.raises(ValueError, match="Unknown gene-prediction strategy 'nope'. Known strategies: annevo, combined, combined_evm, geneml, helixer, tiberius, vipsania"):
             required_tools_for_step("gene_prediction", strategy="nope")
         # every predictor a strategy names is a setup step with a pre-flight
         assert {tool for tools in STRATEGY_TOOLS.values() for tool in tools} <= set(SETUP_STEP_BY_TOOL) & KNOWN_TOOLS

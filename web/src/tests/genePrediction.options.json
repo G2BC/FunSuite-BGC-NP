@@ -38,7 +38,7 @@
     {
       "id": "combined_evm",
       "label": "combined_evm",
-      "kind": "combined",
+      "kind": "variant",
       "runnable": true,
       "help": "As the default, with EvidenceModeler 2.1.0 (weights by the predictors' benchmark precision) in TSEBRA's place as the consensus.",
       "tools": [

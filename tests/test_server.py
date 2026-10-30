@@ -1325,6 +1325,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "tiberius": {"ready": True, "errors": []},
         "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
     }
+    # T559: every setup tool of every Step 0 strategy is checked (the launcher blocks a start the pre-flight would refuse); a tool not listed above is ready
+    from funsuite_bgc_np.gene_prediction import STRATEGY_TOOLS
+
+    for tool in dict.fromkeys(tool for tools in STRATEGY_TOOLS.values() for tool in tools):
+        health.setdefault(tool, {"ready": True, "errors": []})
     asked: list[str] = []
     scan_only: list[bool] = []
     monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: asked.append(tool) or health[tool])
@@ -1354,15 +1359,16 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
         # ConTP (T540, BGC Annotate's default-on transporter annotator): its files, ESM-2 650M and helper environment, the pre-flight's own check.
         "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
-        # Opt-in Step 0 (T553): the predictors of the strategies that can run now, and minimap2 for the host-genome models.
+        # Opt-in Step 0 (T553, T559): every setup tool of every strategy (the predictors, MetaEuk, miniprot, the evidence, TSEBRA, EVidenceModeler), and minimap2 for the host-genome models.
         "gene_prediction": {
             "geneml": {"ready": False, "errors": ["geneML helper environment not configured"]},
             "tiberius": {"ready": True, "errors": []},
+            **{tool: {"ready": True, "errors": []} for tool in ("vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "tsebra", "evm")},
             "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
         },
     }
     assert scan_only == [True]
-    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips", "geneml", "tiberius", "minimap2"} <= set(asked)
+    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips", "geneml", "tiberius", "minimap2", "tsebra", "evm", "metaeuk", "miniprot"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
     health["smips"] = {"ready": True, "errors": []}
     assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}

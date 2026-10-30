@@ -24,7 +24,12 @@ const rawFiles = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.file
 const jobModule = read('src', 'funsuite_bgc_np', 'server', 'gene_prediction_job.py');
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 
-const withCombinedRunnable = () => ({ ...rawOptions, strategies: rawOptions.strategies.map((s) => (s.id === 'combined' ? { ...s, runnable: true, reason: null } : s)) });
+// The server answers with `combined` runnable since T559; an older server (or one whose strategy has no runner) says it cannot, with its reason: both are handled.
+const withCombinedRunnable = () => rawOptions;
+const withCombinedUnrunnable = () => ({
+  ...rawOptions,
+  strategies: rawOptions.strategies.map((s) => (s.id === 'combined' ? { ...s, runnable: false, reason: "The strategy 'combined' has no runner (strategies that can run: geneml)." } : s)),
+});
 const AVAILABLE = (over = {}) => ({ gene_prediction: { geneml: { ready: true, errors: [] }, tiberius: { ready: true, errors: [] }, minimap2: { ready: true, errors: [] }, ...over } });
 
 function launcherBattery(mod) {
@@ -43,14 +48,15 @@ function launcherBattery(mod) {
     assert.strictEqual(mod.limitWords(options), '1,192,580 bp');
     assert.strictEqual(mod.limitWords(mod.readOptions({ ...rawOptions, max_sequence_bp: 5000 })), '5,000 bp', 'the limit is the server\'s number, whatever it is');
     assert.strictEqual(options.defaultStrategy, 'combined');
-    assert.deepStrictEqual(options.strategies.map((s) => [s.id, s.kind, s.runnable]), [['combined', 'default', false], ['annevo', 'single_predictor', true], ['geneml', 'single_predictor', true], ['helixer', 'single_predictor', true], ['tiberius', 'single_predictor', true], ['vipsania', 'single_predictor', true]]);
+    assert.deepStrictEqual(options.strategies.map((s) => [s.id, s.kind, s.runnable]), [['combined', 'default', true], ['annevo', 'single_predictor', true], ['combined_evm', 'variant', true], ['geneml', 'single_predictor', true], ['helixer', 'single_predictor', true], ['tiberius', 'single_predictor', true], ['vipsania', 'single_predictor', true]]);
+    assert.ok(options.strategies[0].tools.includes('tsebra') && options.strategies.find((s) => s.id === 'combined_evm').tools.includes('evm'), 'the server lists the tools of each strategy');
     assert.deepStrictEqual(options.hostModes.map((m) => m.id), ['ncbi', 'offline', 'file', 'none']);
     assert.strictEqual(options.hostDefault, 'ncbi');
     assert.deepStrictEqual(options.uploadExtensions, ['.gff3', '.gff']);
     assert.strictEqual(options.maxUploadBytes, 268435456);
     assert.strictEqual(options.networkNote, NETWORK_NOTE);
-    assert.deepStrictEqual(mod.runnableStrategies(options).map((s) => s.id), ['annevo', 'geneml', 'helixer', 'tiberius', 'vipsania']);
-    assert.ok(options.strategies[0].reason.includes('T559'));
+    assert.deepStrictEqual(mod.runnableStrategies(options).map((s) => s.id), ['combined', 'annevo', 'combined_evm', 'geneml', 'helixer', 'tiberius', 'vipsania']);
+    assert.strictEqual(options.strategies[0].reason, null);
   });
 
   check('an answer that is not the server\'s shape is an error naming what is missing, never a default', () => {
@@ -71,27 +77,36 @@ function launcherBattery(mod) {
   });
 
   check('the box preselects the default only when the server says it can run, and never picks a predictor for the person', () => {
-    assert.strictEqual(mod.initialStrategy(mod.readOptions(rawOptions)), null);
-    assert.strictEqual(mod.initialStrategy(mod.readOptions(withCombinedRunnable())), 'combined');
+    assert.strictEqual(mod.initialStrategy(mod.readOptions(rawOptions)), 'combined');
+    assert.strictEqual(mod.initialStrategy(mod.readOptions(withCombinedUnrunnable())), null);
     const alone = { ...rawOptions, strategies: rawOptions.strategies.filter((s) => s.id === 'geneml') };
     assert.strictEqual(mod.initialStrategy(mod.readOptions(alone)), null);
     assert.strictEqual(mod.defaultStrategyOption(mod.readOptions(rawOptions)).id, 'combined');
   });
 
   check('no strategy chosen blocks the start and says why, with the default\'s own reason', () => {
-    const options = mod.readOptions(rawOptions);
+    const options = mod.readOptions(withCombinedUnrunnable());
     const blocker = mod.launcherBlocker(options, AVAILABLE(), { strategy: null, hostMode: 'ncbi', hostFileName: null });
     assert.ok(blocker.startsWith(mod.NO_STRATEGY_CHOSEN));
-    assert.ok(blocker.includes('The decided default combined cannot run') && blocker.includes('T559'));
+    assert.ok(blocker.includes('The decided default combined cannot run') && blocker.includes('has no runner'));
     const ready = mod.readOptions(withCombinedRunnable());
     assert.ok(mod.launcherBlocker(ready, AVAILABLE(), { strategy: null, hostMode: 'ncbi', hostFileName: null }).startsWith(mod.NO_STRATEGY_CHOSEN));
     assert.strictEqual(mod.launcherBlocker(ready, null, { strategy: 'combined', hostMode: 'ncbi', hostFileName: null }), null);
   });
 
   check('a strategy the server did not list as runnable cannot be started', () => {
-    const options = mod.readOptions(rawOptions);
+    const options = mod.readOptions(withCombinedUnrunnable());
     assert.ok(mod.launcherBlocker(options, AVAILABLE(), { strategy: 'combined', hostMode: 'none', hostFileName: null }).includes('cannot run on this server'));
     assert.ok(mod.launcherBlocker(options, AVAILABLE(), { strategy: 'nope', hostMode: 'none', hostFileName: null }).includes('cannot run on this server'));
+  });
+
+  check('a tool of the combined strategy that the server says is not ready blocks, naming it (the server lists the tools of each strategy)', () => {
+    const options = mod.readOptions(rawOptions);
+    const noTsebra = AVAILABLE({ tsebra: { ready: false, errors: ['The TSEBRA environment is not configured'] } });
+    const blocked = mod.launcherBlocker(options, noTsebra, { strategy: 'combined', hostMode: 'none', hostFileName: null });
+    assert.ok(blocked.includes('cannot run tsebra') && blocked.includes('funsuite setup --tools tsebra'));
+    assert.strictEqual(mod.launcherBlocker(options, noTsebra, { strategy: 'combined_evm', hostMode: 'none', hostFileName: null }), null, 'EVidenceModeler does not need TSEBRA');
+    assert.deepStrictEqual(mod.toolsOf({ strategy: 'combined_evm', hostMode: 'ncbi', hostFileName: null }, options.strategies).slice(-2), ['evm', 'minimap2']);
   });
 
   check('a host-model file that is not uploaded blocks; an uploaded one does not', () => {

@@ -534,6 +534,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "helixer.yaml": set(),  # helper env of Helixer v0.3.7 and HelixerPost v0.3.0, run as their own processes by Step 0 (T556)
     "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Step 0 (T562)
     "miniprot.yaml": set(),  # helper env of miniprot 0.18-r281, run as its own process by Step 0's protein alignment (T558)
+    "tsebra.yaml": set(),  # helper env of TSEBRA 1.1.2.5, run as its own process by Step 0's strategy `combined` (T559)
+    "evm.yaml": set(),  # helper env of EVidenceModeler 2.1.0, run as its own programs by Step 0's strategy `combined_evm` (T559)
     "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
@@ -617,6 +619,8 @@ HELPER_ENVS = {
     "metaeuk.yaml",
     "minimap2.yaml",
     "miniprot.yaml",
+    "tsebra.yaml",
+    "evm.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
