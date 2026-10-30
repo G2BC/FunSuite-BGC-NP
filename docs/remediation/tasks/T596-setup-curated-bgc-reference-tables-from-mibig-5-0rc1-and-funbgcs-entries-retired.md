@@ -1,6 +1,6 @@
 # T596 · Setup: curated BGC reference tables from MIBiG 5.0rc1 and FunBGCs (entries, retired entries, genes with positions, compounds, crosswalk)
 
-**Status:** todo (pack id T585, renumbered at import; supersedes the audit's unwritten T439; decisions D-C3 and D-C8 of T608 apply)
+**Status:** in progress (data explored in a scratch dir: the pinned MIBiG 5.0rc1 JSON, MIBiG 4.0 FASTA, proteins.csv and the funbgcex-data commit 8f01b431 tarball downloaded and checked; nothing built yet: curated_bgc module, setup step, tests, docs and the live check remain; pack id T585, renumbered at import; supersedes the audit's unwritten T439; decisions D-C3 and D-C8 of T608 apply)
 
 **Feature:** setup · `refhits` / new asset `curated_bgc` · curated pack 2026-10-30, lane Curated
 
