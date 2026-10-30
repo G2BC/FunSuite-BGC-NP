@@ -91,6 +91,7 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, GuardResult, check_single_sequence_input
+from .gene_prediction.annevo import bootstrap_annevo
 from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
@@ -98,8 +99,10 @@ from .gene_prediction.runner import safe_file_name
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
+from .gene_prediction.helixer import bootstrap_helixer
 from .gene_prediction.host_step import HostModelsResult, HostOptions, run_host_models
 from .gene_prediction.tiberius import bootstrap_tiberius
+from .gene_prediction.vipsania import bootstrap_vipsania
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
     MASPR_DEFAULT_FLANK,
@@ -986,6 +989,47 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(tiberius_parser, "Tiberius may use (OMP and TensorFlow thread pools; the output does not depend on it)")
     _add_timeout_option(tiberius_parser, "tiberius", "the Tiberius run")
     _add_log_dir_option(tiberius_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # Vipsania standalone command (T555): the single-predictor strategy `vipsania` without the step around it
+    vipsania_parser = subparsers.add_parser(
+        "vipsania",
+        help="Vipsania (Krieg and Stanke 2026, 1.1.0, model fh1kg88z of the clade Fungi; MIT code, weights of an unstated licence, run only as its own process in the "
+        "funsuite-vipsania environment with the local weights `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same "
+        "single-sequence guard as `funsuite gene-prediction`). The slowest predictor of Step 0 (about 1.5 minutes for a 60 kb sequence at 4 CPUs: from 20,000 bp up it is predicted at a chunk of "
+        "200,000 bp whatever its length) and the hungriest in memory (about 3.4 to 4.8 GiB for a sequence of one chunk). Keeps Vipsania's own files under <output-dir>/raw/vipsania/ and writes every "
+        "transcript it proposed as a candidate (candidates/vipsania.tsv, a normalised candidates/vipsania.gff3 and candidates/vipsania.run.json).",
+    )
+    _add_gene_prediction_input_options(vipsania_parser, check_input=False)
+    _add_cpus_option(vipsania_parser, "Vipsania may use (OMP and TensorFlow thread pools; the output does not depend on it)")
+    _add_timeout_option(vipsania_parser, "vipsania", "the Vipsania run")
+    _add_log_dir_option(vipsania_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # Helixer standalone command (T556): the single-predictor strategy `helixer` without the step around it
+    helixer_parser = subparsers.add_parser(
+        "helixer",
+        help="Helixer v0.3.7 + HelixerPost v0.3.0 (Holst et al. 2025, model fungi_v0.3_a_0100; GPL-3.0 programs run only as their own processes in the funsuite-helixer "
+        "environment, CC-BY-4.0 model `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same single-sequence guard as "
+        "`funsuite gene-prediction`). Always run with the local model file (--model-filepath; Helixer's --lineage would download models). The quickest predictor of Step 0 and "
+        "the lowest in precision in benchmark v1. Keeps Helixer's own files under <output-dir>/raw/helixer/ and writes every transcript it proposed as a candidate "
+        "(candidates/helixer.tsv, a normalised candidates/helixer.gff3 and candidates/helixer.run.json).",
+    )
+    _add_gene_prediction_input_options(helixer_parser, check_input=False)
+    _add_cpus_option(helixer_parser, "Helixer may use (OMP and TensorFlow thread pools; the output does not depend on it)")
+    _add_timeout_option(helixer_parser, "helixer", "the Helixer run")
+    _add_log_dir_option(helixer_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # ANNEVO standalone command (T557): the single-predictor strategy `annevo` without the step around it
+    annevo_parser = subparsers.add_parser(
+        "annevo",
+        help="ANNEVO v2.3.2 (Zhang et al. 2026, lineage Fungi; ANNEVO Non-Commercial License v1.0: academic institutions and non-profit organizations, non-commercial research only; run only as "
+        "its own process in the funsuite-annevo environment with the files `funsuite setup` fetched from the pinned commit): predict the protein-coding genes of ONE small genomic sequence "
+        "(the same single-sequence guard as `funsuite gene-prediction`). Refuses to run for a user who opted out (`funsuite setup --skip annevo`). Keeps ANNEVO's own files under "
+        "<output-dir>/raw/annevo/ and writes every transcript it proposed as a candidate (candidates/annevo.tsv, a normalised candidates/annevo.gff3 and candidates/annevo.run.json).",
+    )
+    _add_gene_prediction_input_options(annevo_parser, check_input=False)
+    _add_cpus_option(annevo_parser, "ANNEVO may use (its decoding processes, data-loading workers and library thread pools; the output does not depend on it)")
+    _add_timeout_option(annevo_parser, "annevo", "the ANNEVO run")
+    _add_log_dir_option(annevo_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # MetaEuk standalone command (T563): the protein search of Step 0 over the evidence database, without the step around it
     metaeuk_parser = subparsers.add_parser(
@@ -2630,6 +2674,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_tiberius_parser, LOGS_IN_CWD)
 
+    bootstrap_vipsania_parser = subparsers.add_parser(
+        "bootstrap-vipsania",
+        help="Download the Vipsania `fh1kg88z` model (latest_checkpoint.weights.h5, 100,848,920 bytes, and config.json) into third_party/vipsania, each verified against "
+        "its pinned size and sha256, and print the notice that the weights' licence is not stated (installation only; the environment comes from "
+        "`funsuite setup --tools vipsania`).",
+    )
+    _add_log_dir_option(bootstrap_vipsania_parser, LOGS_IN_CWD)
+
+    bootstrap_helixer_parser = subparsers.add_parser(
+        "bootstrap-helixer",
+        help="Download the Helixer fungi_v0.3_a_0100 model (Zenodo record 10836346, 25,089,032 bytes, CC-BY-4.0) into third_party/helixer, verified against its pinned size and sha256 "
+        "(installation only; the environment, HelixerPost included, comes from `funsuite setup --tools helixer`).",
+    )
+    _add_log_dir_option(bootstrap_helixer_parser, LOGS_IN_CWD)
+
+    bootstrap_annevo_parser = subparsers.add_parser(
+        "bootstrap-annevo",
+        help="Fetch ANNEVO v2.3.2's code and Fungi model (13 files, 59 MB) from the pinned commit of xjtu-omics/ANNEVO into third_party/annevo, each verified against its pinned size and sha256, "
+        "after printing its licence (ANNEVO Non-Commercial License v1.0: academic institutions and non-profit organizations, non-commercial research) (installation only; the environment comes "
+        "from `funsuite setup --tools annevo`; `funsuite setup --skip annevo` opts out).",
+    )
+    _add_log_dir_option(bootstrap_annevo_parser, LOGS_IN_CWD)
+
     bootstrap_orthodb_parser = subparsers.add_parser(
         "bootstrap-orthodb-pezizomycotina",
         help="Build Step 0's OrthoDB v13.0 Pezizomycotina partition (1,425 organisms, 16,547,483 proteins, 8,269,117,541 bytes, md5 "
@@ -3288,6 +3355,16 @@ def build_parser() -> argparse.ArgumentParser:
             "signalp-6-package/; DeepLoc 2.1: deeploc2_package). It is copied into third_party/<tool> with a "
             "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Without "
             "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds."
+        ),
+    )
+    setup_parser.add_argument(
+        "--skip",
+        default=None,
+        metavar="TOOLS",
+        help=(
+            "Comma-separated tools to opt out of (installed by default; only 'annevo' today: ANNEVO's licence grants use to academic institutions and non-profit organizations "
+            "for non-commercial research only). The choice is recorded: Step 0's default strategy then runs without the tool and its report says so, and a later plain "
+            "'funsuite setup' keeps it. 'funsuite setup --tools annevo' opts back in. Cannot be combined with --check-only."
         ),
     )
     setup_parser.add_argument(
@@ -4041,7 +4118,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command in ("gene-prediction", "geneml", "tiberius"):
+    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania", "helixer", "annevo"):
         return _gene_prediction_command(parser, args)
 
     elif args.command == "metaeuk":
@@ -4307,6 +4384,7 @@ def _main(argv: list[str] | None = None) -> int:
                 tools=tools,
                 snakemake_envs=not args.skip_snakemake_envs,
                 licensed_packages=packages or None,
+                skip=[t.strip() for t in args.skip.split(",") if t.strip()] if args.skip else None,
                 orthodb_from_file=args.orthodb_from_file,
                 keep_source=args.keep_source,
             )
@@ -6020,6 +6098,36 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_tiberius(reporter=reporter)
         reporter.progress("Tiberius weights and tag files verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap Tiberius Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-vipsania":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Vipsania Assets")
+        reporter.progress("Downloading the Vipsania `fh1kg88z` weights and configuration (the weights' licence is not stated: the notice follows)...", log_file=log)
+        bootstrap_vipsania(reporter=reporter)
+        reporter.progress("Vipsania weights and configuration verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Vipsania Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-helixer":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Helixer Assets")
+        reporter.progress("Downloading the Helixer fungi_v0.3_a_0100 model (CC-BY-4.0)...", log_file=log)
+        bootstrap_helixer(reporter=reporter)
+        reporter.progress("Helixer model verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Helixer Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-annevo":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap ANNEVO Assets")
+        reporter.progress("Fetching ANNEVO's code and Fungi model (the licence notice follows first)...", log_file=log)
+        bootstrap_annevo(reporter=reporter)
+        reporter.progress("ANNEVO files verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap ANNEVO Assets")
         reporter.close()
 
     elif args.command == "bootstrap-orthodb-pezizomycotina":

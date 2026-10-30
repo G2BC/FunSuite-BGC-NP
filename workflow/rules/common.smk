@@ -436,6 +436,9 @@ TIMEOUT_CONFIG_KEYS = (
     "gene_prediction",
     "geneml",
     "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo",
     "metaeuk",
 )
 #: Keys that every rule's own section takes besides its tool's settings: `threads`, the optional
@@ -1157,9 +1160,9 @@ _check_bgc_annotate()
 # annotated GenBank, `results/<sample>/gene_prediction/<sample>.gbk` (the directory is the mining tools' input, the file the consolidation's), as the input of every mining tool and as the assembly of the
 # consolidation (`get_mining_input`, `get_gene_prediction_dir`, `get_gene_prediction_sample_input`). The file is named, never found. With the key absent or false nothing
 # below changes a job, an input or a target: the default run plans exactly what it planned before Step 0 existed.
-#: The Step 0 strategies that can run now: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py), which
+#: The Step 0 strategies that can run now: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py, sorted), which
 #: tests/test_workflow_config.py keeps equal to this tuple. The single-predictor strategies exist for tests and comparison.
-GENE_PREDICTION_STRATEGIES = ("geneml", "tiberius")
+GENE_PREDICTION_STRATEGIES = ("annevo", "geneml", "helixer", "tiberius", "vipsania")
 #: The strategies the decisions name that no card has built yet, with the card that builds them. `combined`, the decided default of
 #: Step 0 (the user's answer U9 of 2026-10-29), needs the predictors, the protein evidence and the consensus of T555-T559: a config that
 #: asks for it while Step 0 is enabled is refused when the workflow is parsed, naming the card, never run with one predictor in its

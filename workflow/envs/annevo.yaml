@@ -1,0 +1,39 @@
+# Helper environment of the ANNEVO wrapper (T557, Step 0 · Gene Prediction, board decision 65): the runtime of the upstream ab initio gene finder ANNEVO v2.3.2
+# (Zhang et al., Nature Methods 23:740-748, 2026, doi:10.1038/s41592-026-03036-7; https://github.com/xjtu-omics/ANNEVO, tag v2.3.2 = commit 37bdd9a).
+# ANNEVO is under the ANNEVO Non-Commercial License v1.0, which grants use "to academic institutions and non-profit organizations" for non-commercial research and requires
+# a separate licence for any commercial use. `funsuite setup` installs it by default, prints the licence's grant and commercial-use sentences before it downloads
+# anything, and `funsuite setup --skip annevo` opts out (board decisions 61 and 65, the KOfam pattern). Step 0's ANNEVO runner starts this environment's interpreter on
+# <third_party/annevo>/annotation.py, ANNEVO's own entry point.
+# ANNEVO is not a package: its code (11 files, ~105 kB), its LICENSE and the Fungi model (58.6 MB) are fetched by `funsuite setup --tools annevo` file by file from the pinned commit,
+# each pinned by size and sha256, into third_party/annevo (FUNSUITE_ANNEVO_DIR). This environment holds only what it imports.
+# Not a rule environment and a spec WITHOUT the funsuite package, with NO post-deploy script. `funsuite setup --tools annevo` creates it and stores FUNSUITE_ANNEVO_ENV
+# (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/annevo.yaml
+#   export FUNSUITE_ANNEVO_ENV="$(conda env list | awk '$1=="funsuite-annevo"{print $NF}')"
+#
+# Why these pins (2026-10-30): ANNEVO.yml of the tag is a linux-64 CUDA 12.1 spec that cannot be created on macOS; the README's manual recipe is
+#   python 3.10, pytorch 2.1.0, bcbio-gff 0.7.1, h5py 3.14, torchmetrics 0.8.2, pandas 2.3.3, numpy 1.26.4, tqdm 4.67.1, numba 0.65.1 (and biopython, bx-python).
+# - pytorch 2.1.0 `cpu_generic_py310*` (conda-forge): the CPU build (Step 0 is CPU only, decision T543 D4), native on osx-arm64 and linux-64. The code imports torch, numpy,
+#   h5py, pandas, tqdm, numba and Bio; bcbio-gff, torchmetrics and bx-python are the README's and are installed as it lists them.
+# - python 3.10.22, biopython 1.88, bx-python 0.15.1 and pydeprecate 0.3.2 are the versions the solver chose for these specs on 2026-10-30 (torchmetrics 0.8.2 declares
+#   pyDeprecate, which its conda package does not require), so a rebuilt environment is the same one; `pip check` is clean.
+# - No Intel macOS is tested (conda-forge builds pytorch 2.1.0 for osx-64; the environment is created for osx-arm64 and linux-64).
+# Platforms: osx-arm64 (built and run), linux-64 (solved only), 2026-10-30.
+name: funsuite-annevo
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10.22
+  - pytorch=2.1.0=cpu_generic_py310*
+  - numpy=1.26.4
+  - h5py=3.14.0
+  - pandas=2.3.3
+  - tqdm=4.67.1
+  - numba=0.65.1
+  - biopython=1.88
+  - bcbio-gff=0.7.1
+  - torchmetrics=0.8.2
+  - bx-python=0.15.1
+  - pydeprecate=0.3.2
+  - pip

@@ -157,23 +157,26 @@ class TestTheRegistries:
                 assert variable in text, (document, variable)
 
     def test_the_step_lists_its_predictors_in_order(self):
-        assert STEP_TOOL_ORDER[GENE_PREDICTION] == ["geneml", "tiberius"]
+        assert STEP_TOOL_ORDER[GENE_PREDICTION] == ["geneml", "tiberius", "vipsania", "helixer", "annevo"]
 
     def test_a_strategy_verifies_the_predictors_it_runs(self):
         assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml"]
         assert required_tools_for_step("gene_prediction", strategy="tiberius") == ["tiberius"]
+        assert required_tools_for_step("gene_prediction", strategy="vipsania") == ["vipsania"]
+        assert required_tools_for_step("gene_prediction", strategy="helixer") == ["helixer"]
         # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database)
-        assert required_tools_for_step("gene_prediction", strategy="combined") == ["geneml", "tiberius", "metaeuk", "gene_evidence"]
-        assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == ["geneml", "tiberius", "metaeuk", "gene_evidence"]
+        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence"]
+        assert required_tools_for_step("gene_prediction", strategy="combined") == combined
+        assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == combined
         # a guard-only run names no strategy: nothing to verify (T546's behaviour is unchanged)
         assert required_tools_for_step("gene_prediction") == [] and strategy_tools(None) == []
-        with pytest.raises(ValueError, match="Unknown gene-prediction strategy 'nope'. Known strategies: combined, geneml, tiberius"):
+        with pytest.raises(ValueError, match="Unknown gene-prediction strategy 'nope'. Known strategies: annevo, combined, geneml, helixer, tiberius, vipsania"):
             required_tools_for_step("gene_prediction", strategy="nope")
         # every predictor a strategy names is a setup step with a pre-flight
         assert {tool for tools in STRATEGY_TOOLS.values() for tool in tools} <= set(SETUP_STEP_BY_TOOL) & KNOWN_TOOLS
 
-    def test_the_sha256_check_of_setup_is_registered_for_both(self):
-        assert {"geneml", "tiberius"} <= set(setup_tools.DEEP_SHA256_CHECKS)  # T562 adds the evidence sets
+    def test_the_sha256_check_of_setup_is_registered_for_every_predictor_with_weights(self):
+        assert {"geneml", "tiberius", "vipsania", "helixer", "annevo"} <= set(setup_tools.DEEP_SHA256_CHECKS)  # T562 adds the evidence sets
 
     def test_bootstrap_tiberius_is_a_command_and_geneml_has_none(self):
         from funsuite_bgc_np.cli import build_parser

@@ -99,7 +99,7 @@ class TestTheStrategy:
     def test_combined_is_refused_while_step_0_is_enabled_naming_the_card_never_run_as_one_predictor(self):
         for enabled in (True, "true", "yes", "1"):
             message = _refusal({"gene_prediction": {"enabled": enabled, "strategy": "combined"}})
-            assert "'gene_prediction.strategy' is 'combined'" in message and "T559" in message and "geneml, tiberius" in message
+            assert "'gene_prediction.strategy' is 'combined'" in message and "T559" in message and "annevo, geneml, helixer, tiberius, vipsania" in message
         # the shipped default strategy with only the switch on is that refusal
         assert "T559" in _refusal({"gene_prediction": {"enabled": True}})
 
@@ -107,15 +107,15 @@ class TestTheStrategy:
         _parse_common({"gene_prediction": {"enabled": False, "strategy": "combined"}})
         _parse_common(_shipped(CONFIG))
 
-    @pytest.mark.parametrize("strategy", ["geneml", "tiberius", "GeneML", " tiberius "])
+    @pytest.mark.parametrize("strategy", ["geneml", "tiberius", "vipsania", "helixer", "annevo", "GeneML", " tiberius ", "ANNEVO"])
     def test_the_single_predictor_strategies_run(self, strategy):
         _parse_common({"gene_prediction": {"enabled": True, "strategy": strategy}})
 
     @pytest.mark.parametrize("enabled", [True, False])
-    @pytest.mark.parametrize("strategy", ["helixer", "", None, 3, ["geneml"]])
+    @pytest.mark.parametrize("strategy", ["miniprot", "", None, 3, ["geneml"]])
     def test_an_unknown_strategy_is_refused_whether_or_not_step_0_is_enabled(self, strategy, enabled):
         message = _refusal({"gene_prediction": {"enabled": enabled, "strategy": strategy}})
-        assert "Unknown Step 0 strategy" in message and "'gene_prediction.strategy'" in message and "[geneml, tiberius, combined]" in message
+        assert "Unknown Step 0 strategy" in message and "'gene_prediction.strategy'" in message and "[annevo, geneml, helixer, tiberius, vipsania, combined]" in message
 
     def test_the_names_are_the_ones_the_package_and_the_factory_register(self):
         """The workflow repeats the names (it does not import the package at parse time); the tests keep them equal."""
@@ -302,7 +302,7 @@ class TestTheRuleScript:
 
     def test_an_unknown_strategy_and_combined_are_refused_by_the_factory_before_any_command_runs(self, tmp_path):
         for strategy in ("combined", "nope"):
-            with mock.patch("strategies.base.run_logged_command") as run, pytest.raises(ValueError, match=r"gene_prediction\.strategy.*geneml, tiberius"):
+            with mock.patch("strategies.base.run_logged_command") as run, pytest.raises(ValueError, match=r"gene_prediction\.strategy.*annevo, geneml, helixer, tiberius, vipsania"):
                 import run_gene_prediction as script
 
                 script.run_gene_prediction_job(tmp_path, tmp_path / "o", "S1", strategy)
@@ -414,7 +414,7 @@ class TestTheOnstartGate:
             _run_onstart(config)
         return preflight.call_args.kwargs["tools"]
 
-    @pytest.mark.parametrize(("strategy", "tools"), [("geneml", ["geneml"]), ("tiberius", ["tiberius"]), ("GeneML ", ["geneml"])])
+    @pytest.mark.parametrize(("strategy", "tools"), [("geneml", ["geneml"]), ("tiberius", ["tiberius"]), ("vipsania", ["vipsania"]), ("helixer", ["helixer"]), ("annevo", ["annevo"]), ("GeneML ", ["geneml"])])
     def test_the_predictors_of_the_strategy_are_gated_when_step_0_is_enabled(self, strategy, tools):
         gated = self._gate({**NO_TOOLS, "gene_prediction": {"enabled": True, "strategy": strategy}})
         assert gated["gene_prediction"] == tools and list(gated)[0] == "gene_prediction"

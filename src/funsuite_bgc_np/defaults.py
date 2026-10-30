@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.6.0: T578's MetaEuk `--overlap 1`). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -556,9 +556,39 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # fetched, so a host gene that the element's end cuts is read whole. `contig_max_bp` is the longest contig fetched whole for the placement of a
     # contig the input names (a longer one goes to the assembly route). `name_candidates_max` is how many assemblies of the organism a search by
     # name may try (each is a placement attempt, and a genome download when it is the assembly route).
+    #
+    # T555-T557 (policy 1.1.0 to 1.3.0 of the predictor branch; policy 1.5.0 once merged with T564's 1.4.0): the numbers the three predictor runners pass.
+    # `vipsania` (T555) holds the two numbers a Vipsania run passes (`gene_prediction/vipsania.py`): `batch_size` (`-B`, mandatory on a CPU, whose automatic
+    # batch size needs a GPU) and `context` (`-T`, the maximal chunk length: upstream's own default, 200,000, stated so that a run records it). The batch size is
+    # 1, not benchmark v1's 4: Vipsania fills a batch with copies of its last chunk, so a sequence of up to 200 kb (one chunk) at `-B 4` is computed four times
+    # (60 kb fragment of Af293: 474 s and 10.1 GB at -B 4, 94 s and 3.6 GB (3.4 GiB at the process) at -B 1, byte-identical GFF3, protein and coding files).
+    # `helixer` (T556) holds the numbers a Helixer run passes (`gene_prediction/helixer.py`): `subsequence_length` (`--subsequence-length`: the fungi lineage's value in
+    # `Helixer.py`, a multiple of the model's timestep width 9, which `--model-filepath` requires to be named), `batch_size` (`--batch-size`) and the four HelixerPost
+    # parameters (`window_size`, `edge_threshold`, `peak_threshold`, `min_coding_length`), all Helixer's own defaults, stated so that a run records them.
+    # `annevo` (T557) holds the numbers an ANNEVO run passes (`gene_prediction/annevo.py`): the `lineage` whose model is installed (`-l Fungi`), ANNEVO's own `batch_size`,
+    # `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`-s`) defaults, stated, and `max_workers`, the most data-loading workers a run starts
+    # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
+    # The policy version was 1.5.0 with T557 on top of T564's 1.4.0; T578 follows it as 1.6.0.
     "gene_prediction": {
         "policy_version": "1.6.0",
         "max_sequence_bp": 1192580,
+        "vipsania": {"batch_size": 1, "context": 200000},
+        "helixer": {
+            "subsequence_length": 21384,
+            "batch_size": 32,
+            "window_size": 100,
+            "edge_threshold": 0.1,
+            "peak_threshold": 0.8,
+            "min_coding_length": 60,
+        },
+        "annevo": {
+            "lineage": "Fungi",
+            "batch_size": 32,
+            "max_workers": 4,
+            "min_intron_length": 20,
+            "min_prot_length": 100,
+            "genome_size_threshold": 100,
+        },
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
         "orthodb_free_space_margin_bytes": 5 * 1024**3,
@@ -698,6 +728,12 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "gene_prediction": 1440,
     "geneml": 1440,
     "tiberius": 1440,
+    # `vipsania` (T555) is the slowest predictor of Step 0 (about 9 min on a 60 kb fragment, 2,777 CPU-s/Mb in benchmark v1).
+    "vipsania": 1440,
+    # `helixer` (T556): Helixer v0.3.7 and HelixerPost on a CPU, about 30 s for a 60 kb fragment, the quickest predictor of Step 0.
+    "helixer": 1440,
+    # `annevo` (T557): ANNEVO v2.3.2 on a CPU, about 20 s for a 60 kb fragment.
+    "annevo": 1440,
     # `funsuite metaeuk` (T563): MetaEuk 7.bba0d80 on one sequence against the full evidence database (about 14 minutes for 100 kb at 4 threads, 5G
     # split memory, T562); the limit is a hang guard.
     "metaeuk": 1440,

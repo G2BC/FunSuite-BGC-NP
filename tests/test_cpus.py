@@ -147,6 +147,9 @@ CPU_COMMANDS = {
     "host-models": "cpus",
     "geneml": "cpus",
     "tiberius": "cpus",
+    "vipsania": "cpus",
+    "helixer": "cpus",
+    "annevo": "cpus",
     "metaeuk": "cpus",
     "bgc-mining": "cpus",
     "antismash": "cpus",
@@ -433,6 +436,9 @@ class TestAdaptersAndStrategies:
         "tcdb": ({}, "--cpus"),
         "geneml": ({}, "--cpus"),
         "tiberius": ({}, "--cpus"),
+        "vipsania": ({}, "--cpus"),
+        "helixer": ({}, "--cpus"),
+        "annevo": ({}, "--cpus"),
         "metaeuk": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.

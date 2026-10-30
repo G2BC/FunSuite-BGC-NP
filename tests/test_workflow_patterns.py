@@ -529,6 +529,9 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
+    "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Step 0 (T555)
+    "annevo.yaml": set(),  # helper env of ANNEVO v2.3.2, run as its own process by Step 0 (T557)
+    "helixer.yaml": set(),  # helper env of Helixer v0.3.7 and HelixerPost v0.3.0, run as their own processes by Step 0 (T556)
     "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Step 0 (T562)
     "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
     "mibig_blast.yaml": set(),
@@ -607,6 +610,9 @@ HELPER_ENVS = {
     "contp.yaml",
     "geneml.yaml",
     "tiberius.yaml",
+    "vipsania.yaml",
+    "helixer.yaml",
+    "annevo.yaml",
     "metaeuk.yaml",
     "minimap2.yaml",
     "deeploc2.yaml",
@@ -4256,6 +4262,9 @@ _TIMEOUT_COMMANDS = {
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
+    "vipsania": "vipsania",
+    "helixer": "helixer",
+    "annevo": "annevo",
     "metaeuk": "metaeuk",
 }
 
@@ -4290,6 +4299,9 @@ _TIMEOUT_ADAPTERS = {
     "tcdb": ({}, "tcdb"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
+    "vipsania": ({}, "vipsania"),
+    "helixer": ({}, "helixer"),
+    "annevo": ({}, "annevo"),
     "metaeuk": ({}, "metaeuk"),
 }
 

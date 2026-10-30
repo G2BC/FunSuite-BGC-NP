@@ -31,6 +31,7 @@ from funsuite_bgc_np.gene_prediction.strategies import PREDICTOR_RUNNERS
 from funsuite_bgc_np.reporting import TimeLimit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gene_prediction_runner_testkit import policy_at_least  # noqa: E402
 from metaeuk_testkit import fake_metaeuk_environment, read_calls, write_scenario  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -432,8 +433,7 @@ class TestTheOptions:
         assert "--overlap" not in mk.search_commands(*args)["reduceredundancy"] and "--overlap" not in mk.search_commands(*args, allow_overlaps=False)["reduceredundancy"]
         assert mk.search_commands(*args, allow_overlaps=True)["reduceredundancy"][-4:-2] == ["--overlap", "1"]
         assert TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"] is True and mk.same_strand_overlaps_allowed() is True
-        major, minor, _patch = (int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split("."))
-        assert (major, minor) >= (1, 6)  # T578 moved the policy version to 1.6.0 (1.5.0 is T555-T557's); a later card moves it again, so this reads it as "at least"
+        assert policy_at_least(1, 6, 0)  # T578 moved the policy version to 1.6.0 (1.5.0 is T555-T557's); a later card moves it again, so this reads it as "at least"
         monkeypatch.setitem(TOOL_DEFAULTS["gene_prediction"], "metaeuk_allow_same_strand_overlaps", False)
         assert mk.same_strand_overlaps_allowed() is False
 
@@ -1004,7 +1004,7 @@ class TestTheCommand:
 class TestTheStrategies:
     def test_the_default_strategy_needs_the_search_tools_and_no_single_predictor_strategy_is_metaeuk(self):
         assert METAEUK_TOOLS == ("metaeuk", "gene_evidence")
-        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "metaeuk", "gene_evidence")
+        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence")
         assert "metaeuk" not in STRATEGY_TOOLS and "metaeuk" not in PREDICTOR_RUNNERS
 
 

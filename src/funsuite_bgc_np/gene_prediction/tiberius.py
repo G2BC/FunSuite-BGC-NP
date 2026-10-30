@@ -48,11 +48,9 @@ Tiberius' own:
 from __future__ import annotations
 
 import hashlib
-import re
 import shutil
 import tarfile
 import tempfile
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +66,7 @@ from ..tool_envs import (
     unset_variable_note,
 )
 from .assets import CHUNK_BYTES, download_pinned, file_problem, say, sha256_of, size_ok, write_manifest
+from .bricks2marble_log import Bricks2MarbleLog, parse_bricks2marble_log, transcript_key
 from .candidates import CandidateError, candidates_from_models, gene_line_count, normalise_gff3
 from .input_guard import GuardResult
 from .runner import (
@@ -500,96 +499,17 @@ def tiberius_label() -> str:
     return TIBERIUS_TOOL
 
 
-def _transcript_key(word: str) -> str:
-    """Tiberius names a protein ``g1|g1_t1|contig:4856-6096(+)``: the transcript is the second field."""
-    parts = word.split("|")
-    return parts[1] if len(parts) > 1 else word
+_transcript_key = transcript_key  # Tiberius names a protein ``g1|g1_t1|contig:4856-6096(+)``: the transcript is the second field
 
 
-_CONFIG_LINE = re.compile(r"^> ([A-Za-z ][A-Za-z ()-]*?): (.*)$")
-_FINISHED = re.compile(r"^\|\s+Finished\s+\|\s*$", re.MULTILINE)
-_GROUP_CHUNK = re.compile(r"^==+Group \d+==+$")
-_COUNT = re.compile(r"^([0-9,]+)(?: \(([0-9,]+) nt\))?$")
-
-
-@dataclass(frozen=True)
-class TiberiusLog:
-    """What Tiberius' own log says about a run (``<first output>.log``): the settings it used and the counts it reports.
-
-    ``maximal_chunk_length`` (``> maximal chunk length``, what ``annotate_genome`` takes as ``T_max``) and ``chunk_length`` (``> chunk length`` in the
-    settings) are the length of the sub-sequences the network reads; both are the model's ``default_seq_len`` unless Tiberius clamped them
-    (``clamped_chunk_length`` is then the length it clamped to). ``group_chunk_lengths`` are the lengths ``annotate_genome`` chose for each group of sequences
-    (at most the maximal one, shorter for a short sequence: its own padding rule, not the clamp). ``genes_predicted`` and ``genes_after_postprocessing`` are its
-    totals, ``annotated_sequences`` and ``annotated_nt`` what it read (``0`` for a sequence under its minimum size).
-    """
-
-    maximal_chunk_length: int | None
-    chunk_length: int | None
-    clamped_chunk_length: int | None
-    batch_size: int | None
-    minimum_sequence_length: int | None
-    softmasking: str | None
-    hmm_parallel_factor: int | None
-    group_chunk_lengths: tuple[int, ...]
-    genes_predicted: int | None
-    genes_after_postprocessing: int | None
-    annotated_sequences: int | None
-    annotated_nt: int | None
-    model_path: str | None = None
-    peak_memory_gib: float | None = None
-    settings: dict[str, str] = field(default_factory=dict)
-
-
-def _int(value: str | None) -> int | None:
-    try:
-        return None if value is None else int(value.replace(",", ""))
-    except ValueError:
-        return None
+#: What Tiberius' own log says about a run (``<first output>.log``, written by bricks2marble's ``annotate_genome``): see :mod:`.bricks2marble_log`.
+TiberiusLog = Bricks2MarbleLog
 
 
 def parse_tiberius_log(text: str) -> TiberiusLog:
     """Read Tiberius' log. A log that is not a finished run (no ``Finished`` banner, no ``genes after postprocessing`` or ``annotated sequences`` line) is a
     :class:`PredictorError`: the output of a run FunSuite cannot account for is not used."""
-    settings: dict[str, str] = {}
-    group_chunks: list[int] = []
-    in_group = False
-    for line in text.splitlines():
-        stripped = line.rstrip()
-        if _GROUP_CHUNK.match(stripped):
-            in_group = True
-            continue
-        found = _CONFIG_LINE.match(stripped)
-        if not found:
-            continue
-        key, value = found.group(1).strip(), found.group(2).strip()
-        if key == "chunk length" and in_group:
-            number = _int(value)
-            if number is not None:
-                group_chunks.append(number)
-            in_group = False
-        elif key not in settings:  # the first statement of a setting is the one the run was configured with
-            settings[key] = value
-    if "genes after postprocessing" not in settings or "annotated sequences" not in settings or not _FINISHED.search(text):
-        raise PredictorError("Tiberius' log is not that of a finished run (no 'Finished' banner with its counts): its output cannot be accounted for")
-    counted = _COUNT.match(settings["annotated sequences"])
-    memory = re.match(r"^([0-9.]+) GiB$", settings.get("peak memory", ""))
-    return TiberiusLog(
-        maximal_chunk_length=_int(settings.get("maximal chunk length")),
-        chunk_length=_int(settings.get("chunk length")),
-        clamped_chunk_length=_int(settings.get(CLAMPED_LOG_LINE)),
-        batch_size=_int(settings.get("batch size")),
-        minimum_sequence_length=_int(settings.get("minimum sequence length")),
-        softmasking=settings.get("Softmasking"),
-        hmm_parallel_factor=_int(settings.get("HMM parallel factor")),
-        group_chunk_lengths=tuple(group_chunks),
-        genes_predicted=_int(settings.get("genes predicted by Tiberius")),
-        genes_after_postprocessing=_int(settings.get("genes after postprocessing")),
-        annotated_sequences=_int(counted.group(1)) if counted else None,
-        annotated_nt=_int(counted.group(2)) if counted and counted.group(2) else None,
-        model_path=settings.get("Model path"),
-        peak_memory_gib=float(memory.group(1)) if memory else None,
-        settings=settings,
-    )
+    return parse_bricks2marble_log(text, TIBERIUS_TOOL, clamped_line=CLAMPED_LOG_LINE)
 
 
 def chunk_length_problems(log: TiberiusLog, console: str, expected: int) -> list[str]:

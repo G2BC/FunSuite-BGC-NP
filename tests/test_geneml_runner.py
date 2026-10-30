@@ -751,7 +751,7 @@ class TestTheWorkflowSide:
         from factory import StrategyFactory, ToolAdapterFactory
 
         assert "geneml" in ToolAdapterFactory.list_tools()
-        assert StrategyFactory.list_gene_prediction_strategies() == ["geneml", "tiberius"]
+        assert StrategyFactory.list_gene_prediction_strategies() == ["annevo", "geneml", "helixer", "tiberius", "vipsania"]
         assert StrategyFactory.get_gene_prediction_strategy("geneml").name == "geneml"
         with pytest.raises(ValueError, match="gene_prediction.strategy.*geneml"):
             StrategyFactory.get_gene_prediction_strategy("combined")
