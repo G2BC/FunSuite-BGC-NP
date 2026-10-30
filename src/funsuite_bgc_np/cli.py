@@ -97,6 +97,7 @@ from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
+from .gene_prediction.pfam_scan import LABEL as PFAM_STEP_LABEL, PfamScanResult, run_pfam_scan
 from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, StarfishFamiliesResult, run_starfish_families
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.related_species import RelatedSpeciesOptions
@@ -3893,8 +3894,11 @@ def _combined_command(
     def starfish_stage() -> StarfishFamiliesResult:
         return _run_starfish_families_step(reporter, args, guard, output_dir, index=progress.reserve(), tool_count=tool_count)
 
+    def pfam_stage() -> PfamScanResult:
+        return _run_pfam_step(reporter, guard, output_dir, cpus=args.cpus, index=progress.reserve(), tool_count=tool_count)
+
     reporter.progress(
-        f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the consensus, the rescue, the related-species projection, the gate; {args.cpus} CPU(s); one tool at a time.",
+        f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the Pfam domain scan, the consensus, the rescue, the related-species projection, the gate; {args.cpus} CPU(s); one tool at a time.",
         log_file=None,
     )
     run = run_combined_strategy(
@@ -3906,6 +3910,7 @@ def _combined_command(
         progress=progress,
         host_stage=host_stage if host_requested else None,
         starfish_stage=starfish_stage if starfish_requested else None,
+        pfam_stage=pfam_stage,
         related_species=RelatedSpeciesOptions(offline=bool(getattr(args, "offline", False))),
     )
     gate_name = "Intact-model gate, locus tags and outputs"
@@ -3928,6 +3933,7 @@ def _combined_command(
         metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
         host=run.host,
         starfish=run.starfish,
+        pfam=run.pfam,
         combination=run.combination,
     )
     gate = outcome.gate
@@ -4028,6 +4034,28 @@ def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     )
     reporter.close()
     return 0
+
+
+def _run_pfam_step(reporter: PipelineReporter, guard: GuardResult, output_dir: Path, *, cpus: int, index: int, tool_count: int) -> PfamScanResult:
+    """The Pfam domain scan of the combining strategies (T567): the six-frame translation of the guarded sequence searched against Pfam-A 38.2 with pyhmmer at each family's gathering
+    thresholds. It finds domains and **never makes a gene**; the domain loci follow once the genes are final. A failure is recorded (the step is degraded), never fatal: the scan is
+    evidence, not a predictor."""
+    name = "Pfam domain scan (pyhmmer, in process)"
+    plog = reporter.start_tool(GENE_PREDICTION, index, tool_count, name)
+    reporter.progress(
+        f"Translating the guarded sequence ({guard.length:,} bp) in six frames, stop to stop, and searching Pfam-A against the segments with {cpus} CPU(s) at each family's gathering thresholds; "
+        "a domain is never made a gene, and the domain loci (evidence/domain_loci.tsv, .gff3) follow once the genes are final...",
+        log_file=plog,
+    )
+    result = run_pfam_scan(guard, output_dir, cpus=cpus)
+    if not result.answered:
+        reporter.record(plog, f"FAILED: {result.reason}")
+        print(f"error: {PFAM_STEP_LABEL} failed: {result.reason}", file=sys.stderr)
+        reporter.complete_tool(GENE_PREDICTION, index, tool_count, name, details="failed (the step is degraded)")
+        return result
+    reporter.progress(f"{result.run.note}; method {result.run.method}", log_file=plog)
+    reporter.complete_tool(GENE_PREDICTION, index, tool_count, name, details=f"{len(result.hits)} domain(s)")
+    return result
 
 
 def _run_starfish_families_step(

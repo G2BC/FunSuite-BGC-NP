@@ -2436,6 +2436,8 @@ export interface RelatedSpeciesRecord {
   method: MethodLabel;
   input_taxon_id: number | null;
   taxon_source: string | null;
+  taxon_name: string | null;
+  taxon_note: string | null;
   closeness: 'ranked' | 'unknown';
   input_species: string | null;
   input_genus: string | null;
@@ -2503,6 +2505,58 @@ export interface StarfishStepRecord {
   notes: string[];
 }
 
+// How a Pfam domain locus relates to the kept models (T567; data dictionary §14.AC): a kept model overlaps it on its strand, it is empty and a starfish family's (registered as an uncurated domain feature, never a gene), or empty and another family's.
+export type PfamLocusStatus = 'covered' | 'uncurated' | 'domain_only';
+
+// One domain locus of the Pfam scan: the hits of one family on one strand merged within the gap. Evidence for a locus, never a gene. 1-based inclusive coordinates.
+export interface PfamDomainLocus {
+  locus_id: string;
+  accession: string;
+  name: string;
+  description: string | null;
+  strand: 1 | -1;
+  start: number;
+  end: number;
+  hits: number;
+  frames: number[];
+  best_bitscore: number;
+  best_i_evalue: number;
+  mobile_element_like: boolean;
+  starfish_family: StarfishFamilyKey | null;
+  models: string[];
+  status: PfamLocusStatus;
+  method: MethodLabel;
+  merge_method: MethodLabel;
+  link_method: MethodLabel;
+  class_method: MethodLabel;
+}
+
+// What the Pfam domain scan of the DNA did in Gene Prediction (T567; data dictionary §14.AC). No gene is made from a domain: `genes_from_domains` is 0.
+export interface PfamScanRecord {
+  state: 'applied';
+  release: string;
+  database_file: string;
+  database_size: number;
+  database_sha256: string;
+  method: MethodLabel;
+  parameters: JsonObject;
+  segments: number;
+  residues: number;
+  hits: number;
+  loci: number;
+  covered: number;
+  uncurated: number;
+  domain_only: number;
+  mobile_element_like: number;
+  uncurated_by_family: Record<string, number>;
+  mobile_list: JsonObject;
+  starfish_list: JsonObject;
+  genes_from_domains: 0;
+  cpus: number;
+  wall_time_s: number;
+  loci_list: PfamDomainLocus[];
+}
+
 // The report of Gene Prediction. `flags` holds `no_gene_predicted` for zero kept genes that are a result; `step_status` null = not recorded.
 export interface GenePredictionReport {
   sample_id: string;
@@ -2526,6 +2580,8 @@ export interface GenePredictionReport {
   starfish: StarfishStepRecord | null;
   /** The candidate captains on Gene Prediction's genes, in the shape BGC Mining's starfish run writes. */
   starfish_captains: StarfishCaptain[];
+  /** The Pfam domain scan of the DNA (T567); null = not recorded (a report written before it, or a scan that failed). */
+  pfam_scan: PfamScanRecord | null;
   flags: GenePredictionReportFlag[];
   metadata: JsonObject;
   step_status: StepStatus | null;

@@ -675,8 +675,8 @@ class TestTheStrategy:
         run = st.run_combined_strategy("combined", guard, tmp_path / "out", cpus=1, limit_for=lambda tool: limit())
         annevo = next(m for m in run.members if m.tool == "annevo")
         assert annevo.opted_out and not annevo.run and "annevo" not in [r.tool for r in run.runs]
-        assert st.stage_count("combined", host_requested=False) == 4 + 2 + 1 + 1 + 1  # the predictors, MetaEuk and miniprot, the consensus, the selection, the projection (T566)
-        assert st.stage_count("combined", host_requested=False, projection_requested=False) == 4 + 2 + 1 + 1
+        assert st.stage_count("combined", host_requested=False) == 4 + 2 + 1 + 1 + 1 + 1  # the predictors, MetaEuk and miniprot, the Pfam scan (T567), the consensus, the selection, the projection (T566)
+        assert st.stage_count("combined", host_requested=False, projection_requested=False, pfam_requested=False) == 4 + 2 + 1 + 1
 
     def test_the_host_stage_runs_where_the_order_puts_it(self, staged, tmp_path):
         from funsuite_bgc_np.gene_prediction.host_step import not_requested_result

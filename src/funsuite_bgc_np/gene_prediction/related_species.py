@@ -9,6 +9,11 @@ organism table (T562's lineage columns: species and genus taxids, family name) o
 taxdump``). Each organism of the partition is then ``same_species``, ``same_genus``, ``same_family`` or ``other``: by the lineage columns, **never by a guess from names**. An input that
 records no taxon has the order ``unknown``: every organism is equal and the identity decides.
 
+**An input with a name and no taxon id** (T595, the user's decision of 2026-10-30; SSB000002.1: ``Taxonomy-TaxID :: not written``, organism *Penicillium flavigenum*): its organism name is
+looked up **exactly** (:func:`taxonomy_scientific_name`: ``names.dmp``'s ``scientific name`` class, case and white space folded, nothing else) in the pinned NCBI Taxonomy. One taxon is
+that taxon; **no match, or several taxa (a homonym), keep the order ``unknown``** and the record says why. No fuzzy or partial match, no synonym, no strain, no genus-only
+fallback. ``RelatedSpeciesRecord.taxon_source`` says how the taxon was found: ``record_taxid`` (the input records an id), ``name_lookup`` (this lookup) or ``none``.
+
 **Where the proteins come from** (N8, option A). The OrthoDB v13.0 Pezizomycotina proteins that MetaEuk selected for this sequence and that miniprot already aligned (T563, T558:
 ``MetaEuk`` pre-selects every OrthoDB protein with a call, so the closest relatives of a locus are among them). **Only when the partition holds no organism of the input's genus** does
 the step fetch, at run time, the protein sets of at most ``TOOL_DEFAULTS["gene_prediction"]["projection"]["ncbi_max_assemblies"]`` (3) of the nearest annotated NCBI assemblies (same genus,
@@ -56,6 +61,7 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
+from ..taxonomy import SCIENTIFIC_NAME
 from . import evidence as ev
 from .candidates import CandidateSegment, GeneCandidate
 from .evidence_sets import organism_lineage_rows
@@ -115,6 +121,10 @@ RANK_INDEX = {rank: index for index, rank in enumerate(RANKS)}
 WORK_NAME = "related_species"
 #: An OrthoDB protein id: ``<organism taxid>_<n>:<hex>`` (the light set's ids are not of this form).
 _ORTHODB_ID = re.compile(r"^(\d+_\d+):[0-9a-f]+$")
+#: How the input's taxon was found (``RelatedSpeciesRecord.taxon_source``, T595): the id the input records, the exact scientific-name lookup, or not at all.
+TAXON_SOURCE_RECORD = "record_taxid"
+TAXON_SOURCE_NAME = "name_lookup"
+TAXON_SOURCE_NONE = "none"
 SOURCE_ORTHODB = "orthodb"
 SOURCE_NCBI = "ncbi"
 #: ``createdb`` of the fetched proteins has no thread option and takes seconds for three proteomes; the fixed limit it is given.
@@ -168,6 +178,7 @@ class InputTaxon:
 
     taxon_id: int | None = None
     taxon_source: str | None = None
+    asked_name: str | None = None
     lineage_source: str | None = None
     species: str | None = None
     species_taxid: str | None = None
@@ -203,6 +214,19 @@ def taxonomy_lineage(taxid: int) -> tuple[str | None, str | None, str | None, st
         )
 
 
+#: ``find(name) -> taxids`` the exact scientific name names (a test passes a stand-in).
+NameFinder = Callable[[str], "Sequence[int]"]
+
+
+def taxonomy_scientific_name(name: str) -> tuple[int, ...]:
+    """The taxids whose **scientific name** is ``name`` in the pinned NCBI Taxonomy (``names.dmp``'s ``scientific name`` class; the match is exact on case-folded, single-spaced text).
+    ``TaxonomyNotInstalled`` is raised when the taxonomy is not installed (the combined strategy's pre-flight requires it)."""
+    from ..taxonomy import Taxonomy
+
+    with Taxonomy.open_installed() as taxonomy:
+        return taxonomy.find(name, classes=(SCIENTIFIC_NAME,)).taxids
+
+
 def parse_taxon_id(text: str | int | None) -> int | None:
     """The NCBI taxon id in ``text`` (``41063``, ``taxon:41063``); ``None`` for nothing or a value that is not a positive integer."""
     if text is None:
@@ -214,26 +238,54 @@ def parse_taxon_id(text: str | int | None) -> int | None:
 
 
 def resolve_input_taxon(
-    tax_id: str | int | None, organisms: Mapping[str, Organism], *, taxon_source: str | None = None, lineage_of: LineageLookup | None = None
+    tax_id: str | int | None,
+    organisms: Mapping[str, Organism],
+    *,
+    taxon_source: str | None = None,
+    lineage_of: LineageLookup | None = None,
+    organism_name: str | None = None,
+    name_finder: NameFinder | None = None,
 ) -> InputTaxon:
     """Place the input's taxon: the OrthoDB table first (a row whose taxon or species taxon is the input's gives the lineage), else the NCBI Taxonomy through ``lineage_of``.
 
-    No taxon id (``None``, or text that holds none) is the order ``unknown``, never a guess. A taxon the taxonomy cannot resolve is ``unknown`` too, with the reason."""
+    No taxon id (``None``, or text that holds none) looks ``organism_name`` up **exactly** as a scientific name in the pinned NCBI Taxonomy (T595: one taxon is the taxon, no match or
+    several taxa are the order ``unknown`` with the reason, and nothing is ever matched loosely); with no name either, the order is ``unknown``. A taxon the taxonomy cannot resolve is
+    ``unknown`` too, with the reason. ``taxon_source`` says how it was found (:data:`TAXON_SOURCE_RECORD`, :data:`TAXON_SOURCE_NAME`, :data:`TAXON_SOURCE_NONE`)."""
     taxon_id = parse_taxon_id(tax_id)
+    asked = " ".join(organism_name.split()) if organism_name and organism_name.strip() else None
+    if taxon_id is None and asked is not None:
+        found = tuple(dict.fromkeys((name_finder or taxonomy_scientific_name)(asked)))
+        if len(found) == 1:
+            taxon_id, taxon_source = found[0], TAXON_SOURCE_NAME
+        else:
+            why = (
+                f"the name {asked!r} is the scientific name of no taxon in the pinned NCBI Taxonomy"
+                if not found
+                else f"the name {asked!r} is the scientific name of {len(found)} taxa in the pinned NCBI Taxonomy ({', '.join(str(item) for item in found[:5])}): it is ambiguous"
+            )
+            return InputTaxon(
+                taxon_source=TAXON_SOURCE_NONE, asked_name=asked,
+                reason=f"the input records no NCBI taxon id and {why}: the closeness order is unknown, every organism is equal",
+            )  # fmt: skip
+    elif taxon_id is not None:
+        taxon_source = taxon_source or TAXON_SOURCE_RECORD
     if taxon_id is None:
-        return InputTaxon(reason="the input records no NCBI taxon id: the closeness order is unknown, every organism is equal")
+        return InputTaxon(
+            taxon_source=TAXON_SOURCE_NONE,
+            reason="the input records no NCBI taxon id and no organism name: the closeness order is unknown, every organism is equal",
+        )
     wanted = str(taxon_id)
     for organism in organisms.values():
         if wanted in (organism.taxid, organism.species_taxid):
             return InputTaxon(
-                taxon_id, taxon_source, "organism_table", organism.name if organism.species_taxid == wanted else None, organism.species_taxid,
-                organism.genus, organism.genus_taxid, organism.family,
+                taxon_id, taxon_source, asked if taxon_source == TAXON_SOURCE_NAME else None, "organism_table",
+                organism.name if organism.species_taxid == wanted else None, organism.species_taxid, organism.genus, organism.genus_taxid, organism.family,
             )  # fmt: skip
     found = (lineage_of or taxonomy_lineage)(taxon_id)
     if found is None:
-        return InputTaxon(taxon_id, taxon_source, None, reason=f"taxon {taxon_id} does not resolve in the pinned NCBI Taxonomy: the closeness order is unknown")
+        return InputTaxon(taxon_id, taxon_source, asked if taxon_source == TAXON_SOURCE_NAME else None, None, reason=f"taxon {taxon_id} does not resolve in the pinned NCBI Taxonomy: the closeness order is unknown")
     species, species_taxid, genus, genus_taxid, family = found
-    return InputTaxon(taxon_id, taxon_source, "ncbi_taxonomy", species, species_taxid, genus, genus_taxid, family)
+    return InputTaxon(taxon_id, taxon_source, asked if taxon_source == TAXON_SOURCE_NAME else None, "ncbi_taxonomy", species, species_taxid, genus, genus_taxid, family)
 
 
 def rank_of(organism: Organism, taxon: InputTaxon) -> str:
@@ -696,8 +748,10 @@ class RelatedSpeciesOptions:
     cache_dir: Path | None = None
     tax_id: str | int | None = None
     taxon_source: str | None = None
+    organism_name: str | None = None
     fetcher: NcbiFetcher | None = None
     lineage_of: LineageLookup | None = None
+    name_finder: NameFinder | None = None
 
 
 @dataclass
@@ -777,6 +831,7 @@ def project_related_species(
     limit: TimeLimit,
     tax_id: str | int | None = None,
     taxon_source: str | None = None,
+    organism_name: str | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> ProjectionOutcome:
     """The stage (the module docstring). ``kept`` are the models the run holds, ``alignments`` and ``classes`` miniprot's (empty when miniprot did not answer: the stage then has only
@@ -796,11 +851,15 @@ def project_related_species(
         organisms,
         taxon_source=options.taxon_source or taxon_source,
         lineage_of=options.lineage_of,
+        organism_name=options.organism_name or organism_name,
+        name_finder=options.name_finder,
     )
     by_rank = partition_ranks(organisms, taxon)
     in_partition = genus_in_partition(organisms, taxon)
     say(
-        f"Input taxon: {taxon.taxon_id if taxon.taxon_id is not None else 'not recorded'}; "
+        f"Input taxon: {taxon.taxon_id if taxon.taxon_id is not None else 'not recorded'}"
+        + (f" (found by the exact name {taxon.asked_name!r})" if taxon.taxon_source == TAXON_SOURCE_NAME else "")
+        + "; "
         + (
             f"species {taxon.species or 'not named'}, genus {taxon.genus or '?'}, family {taxon.family or '?'}; the partition holds "
             + ", ".join(f"{count} {name.replace('_', ' ')}" for name, count in by_rank.items())
@@ -860,6 +919,8 @@ def project_related_species(
         reason=None,
         input_taxon_id=taxon.taxon_id,
         taxon_source=taxon.taxon_source,
+        taxon_name=taxon.asked_name,
+        taxon_note=taxon.reason,
         closeness="ranked" if taxon.ranked else "unknown",
         input_species=taxon.species,
         input_genus=taxon.genus,

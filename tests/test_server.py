@@ -1363,7 +1363,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "gene_prediction": {
             "geneml": {"ready": False, "errors": ["geneML helper environment not configured"]},
             "tiberius": {"ready": True, "errors": []},
-            **{tool: {"ready": True, "errors": []} for tool in ("vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "taxdump", "tsebra", "evm")},
+            **{tool: {"ready": True, "errors": []} for tool in ("vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "taxdump", "pfam", "tsebra", "evm")},
             "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
         },
     }

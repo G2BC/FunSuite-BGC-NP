@@ -2400,6 +2400,7 @@ Conventions as everywhere: coordinates are **1-based inclusive** and strand is `
 | `curation` | `list[CurationRecord]` | No | What happened to a locus when the consensus was curated (T565; §14.Q). |
 | `related_species` | `RelatedSpeciesRecord \| null` | No | What the related-species projection did (T566; §14.AB): the closeness ranks used, the NCBI fallbacks, the counts adopted and rejected. `null`: not recorded (a report written before T566, or a strategy without the projection). |
 | `starfish` | `StarfishStepRecord \| null` | No | What starfish did in Step 0 (T569, `funsuite gene-prediction --starfish`; §14.AA): the single-genome run directory BGC Mining reads when it skips starfish, the family loci, the toolkit. `null`: the run did not ask for starfish, or the report was written before T569. |
+| `pfam_scan` | `PfamScanRecord \| null` | No | What the Pfam domain scan of the DNA did (T567; §14.AC): the release, the counts and the domain loci, among them the uncurated starfish-family domains. No gene is made from a domain. `null`: not recorded, or the scan failed (the run record says so). |
 | `starfish_captains` | `list[StarfishCaptain]` | No | The candidate captains on Step 0's own genes, in the shape BGC Mining's starfish run writes (§1, `StarfishCaptain`; read by `consolidation.parsers.starfish.StarfishParser`, the parser of Step 1's own run). `[]` without the `starfish` record. |
 | `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
 | `metadata` | `object` | No | Free-form facts of the run; nothing reads it for a decision. Since T559 (the strategies `combined` and `combined_evm`): `combination` (`strategy`, `method` `funsuite-heuristic:supported-rescue`, `stages`, `consensus` (`tool`, `label`, `state`), `rescue` (the numbers of `TOOL_DEFAULTS["gene_prediction"]["combined"]["rescue"]`), `pool_models` (gate-kept models per predictor), `pregate` (per predictor: candidates, genes, kept, rejected, `rejected_by_rule`; the gate is run on each predictor's candidates before the consensus), `selected_by_consensus`, `kept_by_stage` (`consensus`, `rescue`, and `curation` only when the host-model curation adopted a model), `kept_by_kind` (`consensus`, `single_source`, `supported_rescue`, and `host_recovered` / `host_corrected` when present), `single_source_genes`, `not_kept`, `same_as_kept`, `protein_evidence` (`intact_alignments`, `lesion_called_alignments`, `complete_miniprot_models_in_no_kept_gene`), `table` (`candidates/combination.tsv`), `curation` (T565: `state` `applied` / `skipped` (with `reason`) / `not_requested`, `method` `funsuite-heuristic:host-curation`, `parameters` (`TOOL_DEFAULTS["gene_prediction"]["curation"]`), and when applied `host_models_intact`, `host_models_used`, `host_models_not_used` (by reason: `source_outranked` or a gate rule), `by_kind`, `predictions_replaced`, `protected`) and `slots`). Since T551: `gate` (`method` `funsuite-heuristic:gene-prediction-intact-gate`, `parameters` (the `TOOL_DEFAULTS["gene_prediction"]["gate"]` values used), `candidates`, `genes_proposed`, `kept`, `rejected`, `rejected_by_rule`, `representative_not_first_rank`, `boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `deferred_lesion_loci`), `locus_tags` (`scheme` such as `SSB000001.1_g<NNNNN>`, `prefix`, `separator`, `digits`, `step`, `keep_dots`, `ordered_by`), `outputs` (each file written, `file` and `sha256`: the GenBank, the GFF3, the proteins and the rejections; the report cannot hold its own), `cpus` and `command`. |
@@ -2862,8 +2863,10 @@ The related-species projection (`docs/gene_prediction.md` §5a; board decision 6
 | `state` | `string` | Yes | `applied` (the projection ran), `not_requested` (the caller did not ask for it) or `skipped` (it could not run, with `reason`: the consensus failed). |
 | `reason` | `string \| null` | No | Why it did not run. |
 | `method` | `string` | Yes | `funsuite-heuristic:related-species-projection`. |
-| `input_taxon_id` | `integer \| null` | No | The NCBI taxon the input records (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`); `null`: none, so the closeness order is `unknown` and every organism is equal. |
-| `taxon_source` | `string \| null` | No | Where the taxon came from (`the input record`). |
+| `input_taxon_id` | `integer \| null` | No | The NCBI taxon of the input: the id it records (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`) or, for an input with no id, the one taxon whose scientific name its organism name is exactly (T595); `null`: none, so the closeness order is `unknown` and every organism is equal. |
+| `taxon_source` | `string \| null` | No | How the taxon was found (T595): `record_taxid` (the id the input records), `name_lookup` (an input with no id: its organism name is the exact scientific name of one taxon in the pinned NCBI Taxonomy) or `none`; a report written before T595 holds `the input record`. |
+| `taxon_name` | `string \| null` | No | The organism name that was looked up (`null`: no lookup was made). |
+| `taxon_note` | `string \| null` | No | Why the order is `unknown` when the taxon could not be found or placed (no name, a name that is no taxon's scientific name, an ambiguous name, a taxid the taxonomy cannot resolve). |
 | `closeness` | `string` | No | `ranked` or `unknown`. |
 | `input_species`, `input_genus`, `input_family` | `string \| null` | No | The lineage the ranks are computed against (from the OrthoDB organism table when it holds the species, else the pinned NCBI Taxonomy). |
 | `partition_by_rank` | `object` | No | How many organisms of the OrthoDB partition are at each rank (`same_species`, `same_genus`, `same_family`, `other`; `unknown` for an unranked input). |
@@ -2912,3 +2915,48 @@ The related-species projection (`docs/gene_prediction.md` §5a; board decision 6
 | `references` | `integer \| null` | No | How many aligned proteins give this very CDS structure. |
 | `alignment_id` | `string \| null` | No | miniprot's name for the alignment (`<protein>:<rank>`). |
 | `method` | `string` | No | `funsuite-heuristic:related-species-projection`. |
+
+### AC. Sub-Entities: `PfamScanRecord` and `PfamDomainLocus` (T567)
+
+The Pfam domain scan of the DNA (`docs/gene_prediction.md` §5a; board decisions 65 and 67; role `domain_scan`, never a predictor: it counts as the step having made no gene). The guarded sequence is translated stop to stop in the six frames, the segments of at least `min_segment_aa` residues are searched against the profile HMMs of Pfam-A 38.2 (`funsuite setup --tools pfam`) with pyhmmer's `hmmsearch` at each family's gathering thresholds, and the envelopes are mapped back to nucleotides (1-based inclusive, both strands). **No gene is ever made from a domain** (T568 S4). The hits of one family on one strand that overlap or lie within `merge_gap_bp` of each other are one **domain locus**; a locus is **covered** when a kept gene model overlaps it on its strand and **empty** otherwise, and an empty locus of one of starfish's families is registered **`uncurated`** (a domain feature at its location, never a gene, a CDS or a pseudogene). The files are `evidence/pfam_domain_hits.tsv` (every included domain), `evidence/domain_loci.tsv` and `evidence/domain_loci.gff3` (one `protein_hmm_match` for each locus, with `status`); T570 writes the uncurated features into the final feature files.
+
+`PfamScanRecord` (`GenePredictionReport.pfam_scan`; `null`: not recorded, a report written before T567, a strategy without the scan, or a scan that failed: the run record of the tool `pfam` says so):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `state` | `string` | Yes | `applied`. |
+| `release` | `string` | Yes | The Pfam release (`38.2`). |
+| `database_file` | `string` | Yes | `Pfam-A.hmm`. |
+| `database_size` | `integer` | Yes | Its pinned size in bytes. |
+| `database_sha256` | `string` | Yes | Its pinned sha256 (checked when `funsuite setup --tools pfam` installed it; InterProScan's copy is linked when it is this very file). |
+| `method` | `string` | Yes | `upstream:pyhmmer@<version>` (HMMER 3.4). |
+| `parameters` | `object` | No | `min_segment_aa`, `merge_gap_bp` and `bit_cutoffs` (`TOOL_DEFAULTS["gene_prediction"]["pfam"]`). |
+| `segments`, `residues` | `integer` | Yes | The six-frame stop-to-stop segments that were searched and their residues. |
+| `hits` | `integer` | Yes | The included domains, at each family's gathering thresholds. |
+| `loci` | `integer` | Yes | The domain loci they merge into; equal to the length of `loci_list`. |
+| `covered`, `uncurated`, `domain_only` | `integer` | Yes | How many loci have each status; each equal to the loci of that status in `loci_list`. |
+| `mobile_element_like` | `integer` | Yes | The loci of a family on the committed list of mobile-element families. |
+| `uncurated_by_family` | `object` | No | The uncurated loci by starfish family (`tyr`, `duf3723`, `fre`, `myb`, `nlr`, `plp`). |
+| `mobile_list`, `starfish_list` | `object` | No | The two committed Pfam lists (`resources/gene_prediction/pfam_mobile_element_families.tsv`, `pfam_starfish_families.tsv`): `file`, `sha256`, `families`. |
+| `genes_from_domains` | `integer` | No | Always `0`. |
+| `cpus`, `wall_time_s` | `integer`, `number` | Yes | The CPUs used and the seconds the scan took. |
+| `loci_list` | `list[PfamDomainLocus]` | No | The domain loci, ordered by start. |
+
+`PfamDomainLocus` (`PfamScanRecord.loci_list`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_id` | `string` | Yes | `DL001` ... in the order of the loci. |
+| `accession` | `string` | Yes | The family's versioned Pfam accession (`PF05699.20`). |
+| `name`, `description` | `string`, `string \| null` | Yes, No | The family's Pfam name and description. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `start`, `end` | `integer` | Yes | 1-based inclusive span of the merged hits on the input sequence. |
+| `hits` | `integer` | Yes | How many included domains it merges. |
+| `frames` | `list[integer]` | No | The frames they were found in (1, 2, 3 forward; -1, -2, -3 reverse). |
+| `best_bitscore`, `best_i_evalue` | `number` | Yes | HMMER's own numbers: the best domain's bit score and the smallest independent E-value. |
+| `mobile_element_like` | `boolean` | No | The family is on the committed mobile-element list (`class_method`). |
+| `starfish_family` | `string \| null` | No | The starfish gene family the Pfam entry belongs to (`tyr` DUF3435; `duf3723` DUF3723 and DUF3723_N; `fre` Ferric_reduct; `myb` Myb_DNA-binding; `nlr` NACHT and HET; `plp` Patatin), else `null`. |
+| `models` | `list[string]` | No | The locus tags of the kept models that overlap the locus on its strand (the largest overlap first); `[]` for an empty locus. |
+| `status` | `string` | Yes | `covered` (a kept model overlaps it), `uncurated` (empty, a starfish family) or `domain_only` (empty, another family). `covered` if and only if `models` is not empty. |
+| `method` | `string` | Yes | `upstream:pyhmmer@<version>`. |
+| `merge_method`, `link_method`, `class_method` | `string` | No | `funsuite-heuristic:domain-locus-merge`, `funsuite-heuristic:domain-locus-link`, `funsuite-heuristic:pfam-list-class`. |

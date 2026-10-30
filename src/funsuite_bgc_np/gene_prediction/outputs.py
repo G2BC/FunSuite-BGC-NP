@@ -96,14 +96,20 @@ HOST_DIR = "host_models"
 #: starfish's run directory and its family-loci table (T569): the single-genome run Step 1 reads when it skips starfish, and the evidence table.
 STARFISH_DIR = "starfish"
 STARFISH_LOCI_FILE = "evidence/starfish_family_loci.tsv"
+#: The Pfam domain scan's files (T567): every included domain, then the loci made of them once the genes are final (``domain_loci.tsv`` / ``domain_loci.gff3``).
+PFAM_HITS_FILE = "evidence/pfam_domain_hits.tsv"
+PFAM_LOCI_TSV_FILE = "evidence/domain_loci.tsv"
+PFAM_LOCI_GFF3_FILE = "evidence/domain_loci.gff3"
 
 
-def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False) -> None:
+def remove_previous_outputs(
+    output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False, keep_pfam_files: bool = False
+) -> None:
     """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own.
 
     The host-model files (:data:`HOST_DEFECTS_FILE`, :data:`HOST_DIR`, T564) of an earlier run go too, unless ``keep_host_files``: the run that
     calls this made its own just before it. So do starfish's run directory and family-loci table (T569), unless ``keep_starfish_files``: a run that
-    does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered."""
+    does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered. The Pfam scan's evidence files (T567) go too, unless ``keep_pfam_files``."""
     for path in output_files(output_dir, sample_id).values():
         path.unlink(missing_ok=True)
     if not keep_host_files:
@@ -112,6 +118,9 @@ def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files
     if not keep_starfish_files:
         shutil.rmtree(output_dir / STARFISH_DIR, ignore_errors=True)
         (output_dir / STARFISH_LOCI_FILE).unlink(missing_ok=True)
+    if not keep_pfam_files:
+        for name in (PFAM_HITS_FILE, PFAM_LOCI_TSV_FILE, PFAM_LOCI_GFF3_FILE):
+            (output_dir / name).unlink(missing_ok=True)
 
 
 def file_sha256(path: Path) -> str:

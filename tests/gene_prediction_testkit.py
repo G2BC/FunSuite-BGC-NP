@@ -39,6 +39,8 @@ from funsuite_bgc_np.consolidation.models import (
     PredictedGeneSource,
     PredictedGeneSupport,
     ProjectedFrom,
+    PfamDomainLocus,
+    PfamScanRecord,
     RejectedModel,
     RelatedSpeciesFallback,
     RelatedSpeciesRecord,
@@ -164,6 +166,7 @@ def complete_report() -> GenePredictionReport:
             member("tsebra", "TSEBRA", "consensus"),
             member("projection", "Related-species projection", "projection"),
             member("starfish", "starfish (gene families)", "family_finder"),
+            member("pfam", "Pfam domain scan", "domain_scan"),
         ],
         predictors=[
             run(
@@ -188,6 +191,11 @@ def complete_report() -> GenePredictionReport:
                 "starfish", "starfish (gene families)", "family_finder", method="upstream:starfish@1.1.0", version="1.1.0", raw_dir="starfish",
                 note="2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
                 parameters={"families": ["tyr", "duf3723", "fre", "myb", "nlr", "plp"], "consolidate": "never run in Step 0"},
+            ),
+            run(
+                "pfam", "Pfam domain scan", "domain_scan", method="upstream:pyhmmer@0.12.3", version="0.12.3",
+                note="1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds",
+                parameters={"pfam": {"min_segment_aa": 30, "merge_gap_bp": 1000, "bit_cutoffs": "gathering", "release": "38.2", "transl_table": 1}}, wall_time_s=41.2,
             ),
         ],
         genes=genes,
@@ -251,7 +259,7 @@ def complete_report() -> GenePredictionReport:
             ),
         ],
         related_species=RelatedSpeciesRecord(
-            state="applied", input_taxon_id=9000001, taxon_source="the input record", closeness="ranked", input_species="Synthetica fungus", input_genus="Synthetica",
+            state="applied", input_taxon_id=9000001, taxon_source="record_taxid", closeness="ranked", input_species="Synthetica fungus", input_genus="Synthetica",
             input_family="Syntheticaceae", partition_by_rank={"same_species": 0, "same_genus": 0, "same_family": 3, "other": 1_422}, partition_genus_present=False,
             ncbi_fallback="used",
             fallbacks=[
@@ -294,6 +302,27 @@ def complete_report() -> GenePredictionReport:
                 gene_origin="existing", captain_family="prometheusFam", family_evalue=1.6e-33, family_bitscore=102.1, method="upstream:starfish@1.1.0",
             )
         ],
+        pfam_scan=PfamScanRecord(
+            state="applied", release="38.2", database_file="Pfam-A.hmm", database_size=2_246_909_846, database_sha256="4b0da6399b97d2b23329de82190b2e5705bde1dea4cb2d028a52712d5966739e",
+            method="upstream:pyhmmer@0.12.3", parameters={"min_segment_aa": 30, "merge_gap_bp": 1000, "bit_cutoffs": "gathering"}, segments=1_204, residues=71_800, hits=4, loci=3,
+            covered=1, uncurated=1, domain_only=1, mobile_element_like=1, uncurated_by_family={"duf3723": 1},
+            mobile_list={"file": "pfam_mobile_element_families.tsv", "sha256": sha("mobile list"), "families": 188}, starfish_list={"file": "pfam_starfish_families.tsv", "sha256": sha("starfish list"), "families": 8},
+            cpus=4, wall_time_s=41.2,
+            loci_list=[
+                PfamDomainLocus(
+                    locus_id="DL001", accession="PF11917.14", name="DUF3435", description="Protein of unknown function (DUF3435)", strand=1, start=60, end=380, hits=2, frames=[1, 2],
+                    best_bitscore=88.4, best_i_evalue=2.1e-25, starfish_family="tyr", models=["SYN000001.1_g00010"], status="covered", method="upstream:pyhmmer@0.12.3",
+                ),
+                PfamDomainLocus(
+                    locus_id="DL002", accession="PF12520.15", name="DUF3723", description="Protein of unknown function (DUF3723) central domain", strand=-1, start=62_000, end=62_600, hits=1,
+                    frames=[-2], best_bitscore=61.9, best_i_evalue=4.4e-18, starfish_family="duf3723", status="uncurated", method="upstream:pyhmmer@0.12.3",
+                ),
+                PfamDomainLocus(
+                    locus_id="DL003", accession="PF05699.20", name="Dimer_Tnp_hAT", description="hAT family C-terminal dimerisation region", strand=1, start=70_100, end=70_260, hits=1, frames=[3],
+                    best_bitscore=31.0, best_i_evalue=1.7e-7, mobile_element_like=True, status="domain_only", method="upstream:pyhmmer@0.12.3",
+                ),
+            ],
+        ),
         metadata={"cpus": 4},
     )
     return finalize_report(report)

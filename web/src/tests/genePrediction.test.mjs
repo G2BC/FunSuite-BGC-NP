@@ -182,7 +182,7 @@ function battery(mod) {
     assert.strictEqual(view.readByBgcMining, null);
     assert.strictEqual(view.readNote, mod.READ_NOT_COMPARED);
     assert.deepStrictEqual(view.facts.map((f) => f.label), ['Strategy', 'Policy version', 'Size limit applied', 'Input record']);
-    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable']);
+    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable']);
     assert.deepStrictEqual(view.geneFlags, []);
   });
 
