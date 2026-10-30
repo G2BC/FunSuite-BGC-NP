@@ -441,6 +441,13 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
     # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
     SetupStep("go"),
+    # The curated BGC reference tables of the curated-retrieval pack (T596, board decision 68; lane Curated): MIBiG 5.0rc1's entries with everything MIBiG
+    # curated (compounds, loci and their evidence, modules, gene functions; retired entries with their reasons, never donors), the FunBGCs entries with
+    # their genes and positions (from `ydmatsd/funbgcex-data` at the pinned commit, 800 GenBank files and the spreadsheet, each pinned by size and sha256,
+    # MIT) and the crosswalk between the two, in third_party/curated_bgc (FUNSUITE_CURATED_BGC_DIR), built from the files setup downloads once (kept in
+    # its cache/) and from what the refhits and taxdump steps installed: it requires both, and DIAMOND from funsuite-mibig-blast (its helper) searches
+    # the FunBGCs proteins against the MIBiG ones. No environment of its own. No pipeline step reads the tables yet.
+    SetupStep("curated_bgc", requires=("refhits", "taxdump"), helpers=("mibig_blast",)),
     # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
     # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
     # (FUNSUITE_GENEML_ENV: python 3.13, conda-forge's TensorFlow 2.21.0 CPU build); its wheel, with the trained model inside it, is
@@ -574,6 +581,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "enzyme",
         "go",
         "pfam",
+        "curated_bgc",
     }
 )
 
@@ -1605,6 +1613,14 @@ def check_tool_health(
 
         return check_enzyme_health()
 
+    elif name == "curated_bgc":
+        # The curated BGC reference tables (T596): the manifest written by this package's builder for these pins, the three tables at their recorded
+        # size and sha256, the pinned NCBI Taxonomy and the refhits databases they were built from; nothing runs and nothing is downloaded. No pipeline
+        # step lists it yet (T598 and the cards after it read the tables).
+        from .curated_bgc import check_curated_bgc_health
+
+        return check_curated_bgc_health()
+
     elif name == "pfam":
         # The Pfam-A release of Step 0's domain scan (T567): the manifest written by this package's builder for the pinned release and Pfam-A.hmm there (a link to InterProScan's
         # copy is followed) at its pinned size with the HMMER3 header; nothing runs and nothing is downloaded. The combining strategies list it.
@@ -2088,6 +2104,11 @@ def bootstrap_tool(
         from .enzyme_db import bootstrap_enzyme
 
         bootstrap_enzyme(reporter=reporter)
+        return True
+    elif name == "curated_bgc":
+        from .curated_bgc import bootstrap_curated_bgc
+
+        bootstrap_curated_bgc(reporter=reporter)
         return True
     elif name == "pfam":
         from .pfam_db import bootstrap_pfam

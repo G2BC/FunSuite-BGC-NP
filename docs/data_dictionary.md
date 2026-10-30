@@ -3069,3 +3069,128 @@ What a kept gene at a family locus records of the choice (`PredictedGene.family`
 | `choice` | `string` | Yes | `kept` (the combination's model is the chosen one), `replaced` or `adopted`. |
 | `site` | `string` | Yes | The id of the `FamilyChoice`. |
 | `method` | `string` | No | `funsuite-heuristic:family-domain-choice`. |
+
+## 15. Curated BGC reference tables (T596)
+
+Three setup-time tables, written by `funsuite setup --tools curated_bgc` (`src/funsuite_bgc_np/curated_bgc/`, board decision 68, the curated-retrieval pack of 2026-10-30) into the asset root `FUNSUITE_CURATED_BGC_DIR` (default `third_party/curated_bgc`) and read through `funsuite_bgc_np.curated_bgc` (`load_mibig_entries`, `load_funbgcs_clusters`, `load_crosswalk`; the typed records are `curated_bgc/records.py`, which is the source of truth for this section). **They are not report entities**: no report, no web view and no pipeline step reads them yet (T598 and the cards after it do), so nothing of §1 to §14 or `web/src/types/bgc.ts` changes. A run only verifies them (`check_tool_health("curated_bgc")`, `funsuite setup --check-only`); nothing is downloaded or built at run time.
+
+**Conventions.** A JSON line is written with sorted keys and compact separators, so the same records are the same bytes. In a line an absent key, a `null` and an empty list or object mean the same thing ("the source records nothing"): the builder leaves such a key out, and a reader gives `None` or an empty tuple. A key the package has no name for (a field of a later MIBiG release) is kept under its own name in the record's `extra` mapping, never dropped. Coordinates are **1-based inclusive**; strand is `1` or `-1`. The tables hold curated data about **reference** clusters: a record describes the reference, never a query, and a crosswalk row says only that genes look alike (what a match may claim is T600's rule). `SCHEMA_VERSION` (`"1"`) is the version of the three formats and `BUILDER_VERSION` (`"1"`) of the build rules; both are in the manifest, and a change of either makes the pre-flight ask for `funsuite setup --tools curated_bgc` again.
+
+**The files.**
+
+| File | Content |
+| :--- | :--- |
+| `mibig_entries.jsonl` | One `MibigEntry` per line (§15.A), every entry of the pinned MIBiG 5.0rc1 JSON archive (3,173: 2,598 active, 376 retired, 199 pending; every taxon), sorted by accession. |
+| `funbgcs_clusters.jsonl` | One `FunbgcsCluster` per line (§15.F), every FBGC entry of FunBGCs (872), sorted by id. |
+| `crosswalk.tsv` | One `CrosswalkRow` per line (§15.H), a header and tab-separated columns, sorted by FunBGCs entry and rank. |
+| `manifest.json` | Written last (no manifest means not installed): the pins, the releases, the parameters, the checksums and the counts (§15.I). |
+| `cache/` | The pinned downloads (`mibig/`, `funbgcs/`, `funbgcex-data-8f01b431/`, 40 MB): a second setup, or one after a change of the builder, takes its files from here (each checked against its size and sha256) and writes the same bytes without the network. |
+
+### A. `MibigEntry`
+
+One entry of MIBiG 5.0rc1 (a **pre-release**: every consumer says `5.0rc1 (pre-release)`), from `mibig_json_5.0rc1.tar.bz2`, the archive `refhits` pins (`refhits_db.MIBIG_JSON_5`, sha256 `a8082602...16fc`). `refhits` keeps from it the protein names, gene-function categories and compound names of the active fungal entries only; this table keeps what MIBiG curated about every entry. The changelog (contributor identifiers) is not kept.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | `BGC0003307`. |
+| `version` | `string` | Yes | The entry's own version in 5.0rc1 (an integer in the source, written as text). |
+| `status` | `string` | Yes | `active`, `retired` or `pending`. |
+| `donor` | `boolean` | Yes | `true` for an active entry only. **A retired or pending entry is never the basis of a curated label** (board decision 68, D-C3): it is a compound and structure dictionary and corroboration, with its `retirement_reasons` shown. Derived from `status`, never stored independently. |
+| `taxon` | `MibigTaxon` | Yes | §15.B. |
+| `completeness` | `string \| null` | No | `complete`, `partial` or `unknown`. |
+| `quality` | `string \| null` | No | As MIBiG writes it. **Uninformative for fungi**: `questionable` for all 451 fungal entries of `refhits` and all 425 of MIBiG 4.0, so it gates nothing. |
+| `retirement_reasons` | `list[string]` | No | The reasons MIBiG gives (`validation failed`, `Missing gene annotations`, `Entry is spread over multiple contigs`, `Duplicate of BGC...`). Present for the 376 retired entries. |
+| `see_also` | `list[string]` | No | MIBiG's own links to related entries. |
+| `comment`, `legacy_references` | `string \| null`, `list[string]` | No | MIBiG's free comment and the references the entry carried from earlier releases. |
+| `loci` | `list[Locus]` | No | §15.C. |
+| `biosynthesis` | `Biosynthesis` | No | §15.E. |
+| `compounds` | `list[Compound]` | No | §15.D. A cluster may list several compounds and MIBiG records no product role: none is a headline (board decision 68, D-C5). |
+| `gene_annotations` | `list[GeneAnnotation]` | No | §15.E; MIBiG's curation of genes (`genes.annotations`; 969 entries have a `genes` section). |
+| `genes_to_add`, `genes_to_delete` | `list[object]` | No | `genes.to_add` (genes MIBiG's own record added, with their translations and locations) and `genes.to_delete` (with the reason), as the source writes them. |
+| `proteins` | `list[string]` | No | The reference ids (`<accession>:<protein id>`) the installed `refhits` database `mibig` holds for the entry: the active fungal entries only (451 of 452), so a retired entry has none. |
+| `protein_source` | `string \| null` | No | Where those proteins came from: `mibig_4.0_fasta` (the entry's loci are MIBiG 4.0's) or `ncbi_nuccore`. |
+| `extra` keys | any | No | Any other key of the source entry, kept under its own name. |
+
+### B. `MibigTaxon`
+
+The entry's organism as MIBiG gives it, resolved against the pinned NCBI Taxonomy (the `taxdump` step; its archive's sha256 is in the manifest).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string \| null` | No | The name as written (`Aspergillus fumigatus Af293`). |
+| `taxid` | `integer \| null` | No | The NCBI taxid as written. |
+| `taxid_current` | `integer \| null` | No | The current taxid: a merged taxid resolved; `null` when the pinned dump resolves none (no entry of 5.0rc1 is unresolved). |
+| `fungal` | `boolean` | Yes | `true` when Fungi (taxid 4751) is in the lineage (637 entries). |
+
+### C. `Locus` and `Evidence`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | The nucleotide record, with its version where MIBiG gave one (`AY838877.1`, `PV026309`). |
+| `start`, `end` | `integer \| null` | No | The span in that record, 1-based inclusive. Both `null`: MIBiG gave no coordinates (its `0..0`), the whole record; a start of 0 beside an end is the first base. |
+| `evidence` | `list[Evidence]` | No | The evidence that this region makes the compound. For fungi most loci record none (a curation gap, **never a veto**: board decision 68, D-C7). |
+| `draft_genome` | `boolean \| null` | No | |
+
+`Evidence`: `method` (MIBiG's words: `Knock-out studies`, `Heterologous expression`, `Enzymatic assays`, `Gene expression correlated with compound production`, `Structure-based inference`, `Mass spectrometry`, `NMR` ...), `details` (free text), `references` (`doi:...`, `pubmed:...`), plus any other key under its name. Used by loci, compounds, gene functions and A domains.
+
+### D. `Compound` and `Bioactivity`
+
+Every field MIBiG's schema has for a compound (900 compounds in the 451 fungal active entries with proteins; 806 with a SMILES).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | |
+| `structure` | `string \| null` | No | A SMILES, as MIBiG curates it; MIBiG records errors too (phomopsin A stored as C18H24O5), so a structure is a curated claim, not a measurement. |
+| `partial_structure` | `boolean \| null` | No | `true` where the SMILES is a fragment. |
+| `formula`, `mass` | `string \| null`, `number \| null` | No | |
+| `cyclic` | `boolean \| null` | No | |
+| `database_ids` | `list[string]` | No | `npatlas:NPA017485`, `pubchem:6223`, `chembl:...`, `chemspider:...`, `chebi:...`, `lotus:...` (source key `databaseIds`). `Compound.database_id("pubchem")` reads one. |
+| `synonyms`, `classes`, `moieties` | `list[string]` | No | MIBiG's curated synonyms, chemical classes and moieties. |
+| `bioactivities` | `list[Bioactivity]` | No | `name` (MIBiG's list), `observed` (`false`: tested and not seen), `references`, `assays`. Curated observations, never predictions (board decision 68, D-C6). |
+| `evidence` | `list[Evidence]` | No | The evidence of the compound's structure. |
+
+### E. `Biosynthesis`, `GeneAnnotation` and `GeneFunction`
+
+`biosynthesis` holds `classes`, `modules`, `paths` and `operons`, each a list of the objects the MIBiG schema writes (kept verbatim: the sub-structures are many and each is read by one later card). `curated_bgc.a_domain_substrates(biosynthesis)` is the one reader built so far: each `modules[].a_domain.substrates[]` as a `Substrate` (`module`, `gene`, `name`, `structure`, `proteinogenic`, the evidence methods and references of the domain). 102 fungal entries have modules (91 with curated A-domain substrates), 10 have paths.
+
+`GeneAnnotation`: `id` (a protein accession or the entry's gene id), `name`, `product` and `functions`, each a `GeneFunction` with `name` (MIBiG's category: `Biosynthetic`, `Regulation`, `Transport` ...), `details` and `evidence`. In the source the function is `{"function": {"name", "details"}, "evidence": [...]}` (older entries: the name alone); the table holds the flat form.
+
+### F. `FunbgcsCluster`
+
+One FBGC entry of FunBGCs (Tang and Matsuda 2024), joined from three pinned sources: `proteins.csv` of `ydmatsd/funbgcex` at the `refhits` pin `654b43f` (the genes, curated names, organism, metabolite), the entry's GenBank record in `ydmatsd/funbgcex-data` at commit `8f01b4319cb9096a7abbc18bab5a03fe62dc0846` (positions, symbols, protein ids, taxon; 800 entries) and `fungal_BGCs/fungal_BGCs.xlsx` of the same repository (representative metabolite, organism, primary reference; FBGC00001 to FBGC00802). The FPROT entries of `proteins.csv` (single proteins) are not clusters and are not in this table.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `fbgc_id` | `string` | Yes | `FBGC00058`. |
+| `organism`, `metabolite` | `string \| null` | No | From `proteins.csv` (what `refhits` and FunBGCeX show). |
+| `position_basis` | `string` | Yes | `genbank` (800 entries: the genes have coordinates) or `proteins_csv_order` (FBGC00801 to FBGC00872: no GenBank record, the genes have an order and no position). Equal to every gene's. |
+| `genes` | `list[FunbgcsGene]` | Yes | In the order of the entry's rows in `proteins.csv`, which is the GenBank CDS order wherever there is a record. |
+| `taxid`, `taxid_current` | `integer \| null` | No | The `taxon:` `db_xref` of the GenBank record as written (752 entries), and its resolution against the pinned NCBI Taxonomy. `null` for an entry whose record has none and for every entry without a record: **the organism's name is never resolved at setup** (against the pinned taxonomy 57 of 386 unique name matches named another taxon than the record's own), the taxon relation by name is T600's, through the reviewed synonym table. |
+| `taxon_organism` | `string \| null` | No | The `/organism` of the GenBank `source` feature that holds the taxon id. |
+| `representative_metabolite`, `curated_table_organism` | `string \| null` | No | The spreadsheet's `Representative metabolite` and `Organism` (`null` for the 70 entries FBGC00803 to FBGC00872, which it does not list). |
+| `pmid`, `doi` | `string \| null` | No | The spreadsheet's primary reference (`na` is no PubMed id). |
+| `record_length` | `integer \| null` | No | Length of the GenBank record (bp). |
+| `gene_count` | `integer \| null` | No | The entry's rows in `proteins.csv` (equal to its `gene number` column for all 872, and to the record's CDS count for the 800). |
+
+`FunbgcsGene`: `order` (1-based), `prot_id` (`PROT######`, the reference id in the `refhits` database `funbgcs`), `name` (curated protein name), `position_basis`, `gene` (`/gene`), `label`, `locus_tag`, `genbank_product`, `ncbi_protein_id` (`/protein_id`; 5,418 of 5,630 genes), `start`, `end`, `strand` (1-based inclusive **in the entry's own GenBank record**: the cluster, never a genome; a gene with exons spans the first to the last), `exons` (every exon, only for a gene with several), `pseudogene` (`true` where the record marks one), `length` (residues), `sequence_key` (§1.5 of `docs/bgc_annotate.md`: the sha256 of the normalised `proteins.csv` sequence, the one `refhits` searches; `null` for the two proteins whose sequence holds an internal stop, FBGC00234's PROT002223 and FBGC00491's PROT003826), `genbank_sequence_key` and `translation_agrees`. **Six genes of three entries have a GenBank translation that is not their `proteins.csv` sequence** (FBGC00069 vrtI, vrtB and vrtE, FBGC00123 g430, FBGC00307 sdnH and sdnN: different gene models of the protein): they are matched to the record by position, flagged `translation_agrees: false`, listed in `funbgcs.KNOWN_DIVERGENT_PROTEINS` and in the manifest, and any other divergence, or a different number of CDS and rows, stops the build.
+
+### G. The three FunBGCs releases
+
+Three FunBGCs releases coexist and are recorded apart in the manifest (`sources.funbgcs`): `funbgcex_bundled` (the `funbgcex/data/proteins.csv` of FunBGCeX 1.0.1 as the `funsuite-funbgcex` environment installs it from PyPI: 6,106 rows, 871 entries of which 826 FBGC (to FBGC00826) and 45 FPROT, sha256 `418d3197...1dfe`; **recorded from a measurement of 2026-10-30, not read at setup**), `refhits` (the pin `654b43f` of 2026-10-02: 6,427 rows, 925 entries of which 872 FBGC and 53 FPROT) and `data_repo` (commit `8f01b431` of 2025-04-25: 800 GenBank files, a spreadsheet up to FBGC00802). The pack's assessment counted "871 FBGC entries" for the bundle: 871 is the bundle's FBGC and FPROT entries together.
+
+### H. `CrosswalkRow` (`crosswalk.tsv`)
+
+Which FunBGCs entry is which MIBiG entry. The proteins of the FBGC entries (the `refhits` database `funbgcs`, 6,110 of them) are searched with DIAMOND against the `refhits` database `mibig` (the active fungal entries) with `--id 95 --query-cover 90 --subject-cover 90 --max-target-seqs 0 --max-hsps 1` at default sensitivity (`TOOL_DEFAULTS["curated_bgc"]`; every hit, so a protein MIBiG holds in several entries reaches each), and the hits of each pair of entries are matched one to one (`scipy.sparse.csgraph.maximum_bipartite_matching`: no protein is counted twice, the rule of T479's one-to-one similarity).
+
+| Column | Description |
+| :--- | :--- |
+| `funbgcs_entry`, `mibig_entry`, `mibig_status` | The pair. `mibig_status` is `active` for every row: only active entries have proteins in a pinned set (MIBiG 4.0's protein FASTA holds the active entries only, and `refhits` does not translate the retired loci), so a retired entry cannot be matched by sequence and **the absence of a row for it says nothing** (card T609). |
+| `rank` | The MIBiG entry's place among the FunBGCs entry's partners: the most shared genes, then the larger of the smaller fraction, then the accession. 1 is the best partner. |
+| `relation` | `same_locus` (the shared genes are at least 0.80 of **both** entries' genes), `overlapping_locus` (at least 0.50 of **either**), `partial_overlap` (otherwise). A fusion or supercluster has several rows for one FunBGCs entry (FBGC00287: BGC0001067 and BGC0001037, both `overlapping_locus`). |
+| `shared_genes`, `funbgcs_genes`, `mibig_genes`, `fraction_of_funbgcs`, `fraction_of_mibig` | The matched proteins and each entry's gene count (`gene_count` of the cluster; the proteins of the entry in `refhits`). |
+| `mean_identity` | Mean percent identity of the matched pairs. |
+| `basis` | `protein_search`. |
+
+### I. `manifest.json`
+
+Written last, with no time, path or host name, so the same inputs give the same bytes. Keys: `tool`, `builder_version`, `schema_version`, `sources` (the pins: MIBiG release `5.0rc1 (pre-release)` with the archive's name, URL, size and sha256, licence and citation; `funbgcs.refhits`, `funbgcs.data_repo` (repository, commit, the file-pin file and its sha256, licence) and `funbgcs.funbgcex_bundled`), `inputs` (the number of pinned data-repository files), `refhits` (the builder and DIAMOND versions and, for `mibig` and `funbgcs`, the release, entry count and the sha256 of the FASTA and the metadata file the tables were made from), `taxonomy` (the pinned archive's name and sha256), `parameters` (`TOOL_DEFAULTS["curated_bgc"]`), `diamond_version`, `diamond_options`, `outputs` (each table's records, size and sha256) and `counts` (the entries by status and the fungal compound, SMILES and module counts; the FunBGCs entries by position basis and the six divergences; the crosswalk's pairs by relation and each FunBGCs entry's best partner). **The pre-flight** (`check_curated_bgc_health`) fails, naming `funsuite setup --tools curated_bgc` (or `refhits`, when that is what is missing), when the manifest is absent or written by another builder or schema, when a pin or a parameter differs from the package's, when a table is missing or differs in size or sha256, when the taxa were resolved with another taxonomy archive, or when the installed `refhits` databases are not the ones recorded.
