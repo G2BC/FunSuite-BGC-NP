@@ -19,15 +19,21 @@ import pytest
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.gene_prediction import gate as gate_module
 from funsuite_bgc_np.gene_prediction.gate import (
+    CASE_BEYOND_CDS,
+    CASE_ENDS_AT_STOP,
+    CASE_FRAMESHIFT_IN_CDS,
     FLAG_AMBIGUOUS,
     FLAG_BOUNDARY_PARTIAL,
     FLAG_LESION,
     GATE_RULES,
+    LESION_CASES,
     GateParameters,
     LesionAlignment,
     LesionSite,
     apply_gate,
     check_candidate,
+    lesion_cases,
+    terminal_stop_extent,
 )
 from funsuite_bgc_np.gene_prediction.locus_tags import LocusTagScheme, assign_locus_tags, locus_tag_prefix
 
@@ -455,6 +461,129 @@ class TestLesions:
         genome, placed = self._model()
         result = apply_gate([placed.candidate], genome.sequence)
         assert result.deferred_lesion_loci == () and FLAG_LESION not in result.kept[0].flags
+
+
+class TestTheLesionAtTheModel:
+    """T581 (the user's decision of 2026-10-30, option B): the lesion flag also covers a model that ends at the stop codon a called lesion created and a model that holds a called
+    frameshift inside its CDS. No model is dropped, no feature is added and no locus is listed for a model that lies on the lesion."""
+
+    @staticmethod
+    def _alignment(start, end, *sites, strand=1, tool="miniprot"):
+        return LesionAlignment(tool=tool, start=start, end=end, strand=strand, lesions=tuple(LesionSite(a, b, signal) for a, b, signal in sites))
+
+    @staticmethod
+    def _kept(genome, placed, lesions):
+        result = apply_gate([placed.candidate], genome.sequence, lesions=lesions)
+        assert len(result.kept) == 1 and not result.deferred_lesion_loci and not result.rejected
+        return result.kept[0]
+
+    def test_the_cases_are_listed_once_each_in_the_order_they_are_reported(self):
+        assert LESION_CASES == (CASE_BEYOND_CDS, CASE_ENDS_AT_STOP, CASE_FRAMESHIFT_IN_CDS) and len(set(LESION_CASES)) == 3
+
+    @pytest.mark.parametrize("strand", [1, -1])
+    def test_a_model_whose_terminal_stop_codon_is_the_site_of_a_called_stop_is_flagged(self, strand):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100), strand=strand)
+        start, end = placed.candidate.start, placed.candidate.end
+        codon = (end - 2, end) if strand == 1 else (start, start + 2)
+        assert terminal_stop_extent(apply_gate([placed.candidate], genome.sequence).kept[0]) == codon
+        lesion = self._alignment(start - 100, end + 400, (*codon, "internal_stop"), strand=strand)  # the references continue past the stop
+        model = self._kept(genome, placed, [lesion])
+        assert FLAG_LESION in model.flags
+        assert lesion_cases(model, [item for item in gate_module._lesion_consensus([lesion])]) == (CASE_ENDS_AT_STOP,)
+
+    def test_the_consensus_need_not_span_the_model_for_the_stop_case(self):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        lesion = self._alignment(1200, end + 400, (end - 2, end, "internal_stop"))  # starts inside the model, as the references of the real stop copy do
+        assert FLAG_LESION in self._kept(genome, placed, [lesion]).flags
+
+    @pytest.mark.parametrize("shift", [-3, -1, 1])  # +3 is beyond the CDS: D6's own case, flagged since T551
+    def test_a_stop_that_is_not_exactly_the_terminal_codon_flags_nothing(self, shift):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        lesion = self._alignment(900, end + 400, (end - 2 + shift, end + shift, "internal_stop"))
+        assert FLAG_LESION not in self._kept(genome, placed, [lesion]).flags
+
+    def test_a_frameshift_on_the_terminal_stop_codon_is_a_frameshift_inside_the_cds_not_a_stop_case(self):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        model = self._kept(genome, placed, [self._alignment(900, end + 400, (end - 2, end, "frameshift"))])
+        assert lesion_cases(model, gate_module._lesion_consensus([self._alignment(900, end + 400, (end - 2, end, "frameshift"))])) == (CASE_FRAMESHIFT_IN_CDS,)
+
+    @pytest.mark.parametrize("strand", [1, -1])
+    def test_a_called_frameshift_inside_the_cds_flags_the_model_and_one_in_the_intron_does_not(self, strand):
+        genome = Genome(4000)
+        cds = orf(150)
+        placed = genome.gene(1000, cds, exons=[200, len(cds) - 200], introns=[intron(60)], strand=strand)
+        (first, second) = sorted(placed.segments)
+        inside = (first[1] - 30, first[1] - 29)  # two bases of the exon next to the intron
+        in_intron = (first[1] + 20, first[1] + 21)
+        overlapping_boundary = (first[1], first[1] + 1)  # the last base of the exon and the first of the intron
+        for site, flagged in [(inside, True), (in_intron, False), (overlapping_boundary, True)]:
+            lesion = self._alignment(first[0] - 100, second[1] + 100, (*site, "frameshift"), strand=strand)
+            model = self._kept(genome, placed, [lesion])
+            assert (FLAG_LESION in model.flags) is flagged, site
+
+    def test_a_frameshift_in_the_second_exon_of_a_model_is_inside_its_cds(self):
+        genome = Genome(4000)
+        cds = orf(150)
+        placed = genome.gene(1000, cds, exons=[200, len(cds) - 200], introns=[intron(60)])
+        (_, second) = sorted(placed.segments)
+        lesion = self._alignment(second[0] + 10, second[1] + 300, (second[0] + 40, second[0] + 40, "frameshift"))  # a partial reference that starts inside the model
+        assert FLAG_LESION in self._kept(genome, placed, [lesion]).flags
+
+    def test_a_lesion_of_the_other_strand_flags_neither_case(self):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        lesions = [
+            self._alignment(900, end + 400, (end - 2, end, "internal_stop"), strand=-1),
+            self._alignment(900, end + 400, (1100, 1101, "frameshift"), strand=-1),
+        ]
+        result = apply_gate([placed.candidate], genome.sequence, lesions=lesions)
+        assert FLAG_LESION not in result.kept[0].flags and [locus.strand for locus in result.deferred_lesion_loci] == [-1]  # the two overlapping alignments are one consensus, with no model on its strand
+
+    def test_a_model_with_no_stop_codon_has_no_terminal_stop_and_never_takes_the_stop_case(self):
+        genome = Genome(1000)
+        cds = orf(40, stop="")  # the ORF runs off the end of the sequence
+        placed = genome.gene(1000 - len(cds) + 1, cds)
+        (model,) = gate(genome, placed).kept
+        assert model.partial_3 and terminal_stop_extent(model) is None
+        lesion = self._alignment(placed.candidate.start - 50, 1000, (998, 1000, "internal_stop"))
+        assert lesion_cases(model, gate_module._lesion_consensus([lesion])) == ()
+
+    @pytest.mark.parametrize("strand", [1, -1])
+    def test_a_stop_codon_an_intron_splits_has_the_extent_of_the_codon_and_its_intron(self, strand):
+        genome = Genome(4000)
+        cds = "ATG" + coding(60) + "TAA"  # the intron lies inside the stop codon: T | AA
+        placed = genome.gene(1000, cds, exons=[len(cds) - 2, 2], introns=[intron(30)], strand=strand)
+        low, high = sorted(placed.segments)  # on the plus strand the 2-nt exon is the high one, on the minus strand the low one
+        two_nt, big = (high, low) if strand == 1 else (low, high)
+        assert two_nt[1] - two_nt[0] + 1 == 2
+        expected = (big[1], two_nt[1]) if strand == 1 else (two_nt[0], big[0])
+        (model,) = apply_gate([placed.candidate], genome.sequence).kept
+        assert terminal_stop_extent(model) == expected and expected[1] - expected[0] + 1 == 2 + 30 + 1  # the codon's three bases and the intron between them
+        lesion = self._alignment(900, 3000, (*expected, "internal_stop"), strand=strand)
+        assert FLAG_LESION in self._kept(genome, placed, [lesion]).flags
+
+    def test_a_model_the_lesion_lies_beyond_keeps_its_old_case_and_the_cases_add_up(self):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        lesions = [self._alignment(900, end + 400, (end + 120, end + 122, "frameshift"), (end - 2, end, "internal_stop"), (1100, 1101, "frameshift"))]
+        (model,) = apply_gate([placed.candidate], genome.sequence, lesions=lesions).kept
+        assert lesion_cases(model, gate_module._lesion_consensus(lesions)) == LESION_CASES and model.flags.count(FLAG_LESION) == 1
+
+    def test_a_lesion_locus_with_a_kept_model_on_it_is_listed_once_on_the_model_and_not_as_a_locus(self):
+        genome = Genome(3000)
+        placed = genome.gene(1000, orf(100))
+        end = placed.candidate.end
+        result = apply_gate([placed.candidate], genome.sequence, lesions=[self._alignment(900, end + 400, (end - 2, end, "internal_stop"))])
+        assert len(result.kept) == 1 and result.deferred_lesion_loci == () and result.as_record()["possible_truncation_at_lesion"] == 1 and result.as_record()["deferred_lesion_loci"] == 0
 
 
 class TestTheResult:

@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -577,7 +577,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # be an intact alignment (0.8, T561 N3). `lesion_min_organisms` and `lesion_window_nt` are the lesion call: flagged sites of at least 2 different organisms (NCBI taxon ids) within
     # 10 nt of one another on one strand (the card T558: 8.7% to 25.3% of single alignments of intact RefSeq genes carry a false frameshift or stop). The genetic code is the gate's.
     #
-    # T559 (policy 1.10.0; 1.8.0 is T569's, 1.9.0 T580/T581's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.10) and `combined_evm` its EVM twin.
+    # T580 (policy 1.9.0, the user's decision of 2026-10-30, option B): `lesion_min_fraction` is the share of the alignments of the strand whose span holds a lesion call (flagged or
+    # not) that must flag it (0.5; PROVISIONAL until the held-out genomes of T441 calibrate it). On the first Starship (672 alignments of 42,385 + 966 references) the two-organism rule
+    # confirmed 19 calls and 14 of them were flagged by 0% to 16% of the 45 to 506 alignments that cover them: at 0.5 five are kept. 0 gives the rule of T558 alone.
+    #
+    # T581 (policy 1.10.0, the user's decision of 2026-10-30, option B): the intact-model gate (`gate.py`, no number of its own) also flags `possible_truncation_at_lesion` a kept model whose
+    # terminal stop codon is the site of a called in-frame stop and a kept model that holds a called frameshift inside its CDS, beside D6's lesion outside the CDS. No model is dropped,
+    # no feature is added and the report text is unchanged.
+    #
+    # T559 (policy 1.11.0; 1.8.0 is T569's, 1.9.0 and 1.10.0 T580's and T581's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.10) and `combined_evm` its EVM twin.
     # `combined.predictors` is the order the five ab initio predictors run in and their gene sets are handed to the consensus. `combined.tsebra` is TSEBRA v1.1.2.5's own `config/default.cfg`
     # (sha256 3ff8d0da... of the tag; read 2026-10-30, no value is FunSuite's): the hint-source weights `P`, `E`, `C`, `M`, `intron_support`, `stasto_support` and `e_1`..`e_4`; `hint_source` is the
     # `src=` of the hints written from miniprot's intact alignments (`P`: "protein hints that have a good spliced alignment score", TSEBRA's README); `filter_single_exon_genes` and `ignore_tx_phase`
@@ -587,8 +595,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `min_reciprocal_overlap` 0.5 (two predictors agree when the in-frame coding bases they share are at least that share of each CDS), `min_agreeing_predictors` 2, `protein_support_min_overlap` 0.5 (an
     # intact miniprot alignment supports a model when it shares the reading frame and every intron inside the overlap and at least that share of the shorter CDS). The values 0.5 are the judgements
     # T561 names; nothing is tuned: benchmark v2 was removed.
+    # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.10.0",
+        "policy_version": "1.11.0",
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
@@ -634,6 +643,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "intact_min_query_coverage": 0.8,
             "lesion_min_organisms": 2,
             "lesion_window_nt": 10,
+            "lesion_min_fraction": 0.5,
         },
         "host_models": {
             "min_identity": 0.99,

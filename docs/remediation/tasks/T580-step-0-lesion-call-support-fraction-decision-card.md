@@ -1,6 +1,6 @@
 # T580 · Step 0: should a lesion call also need a share of the references that cover the site? (decision card)
 
-**Status:** todo (found by T558 on a real Starship; waits for the user)
+**Status:** done (decided 2026-10-30: option B, `lesion_min_fraction` 0.5; built on branch t580-lesion-call-support-fraction, policy 1.9.0; unit tier, real re-read on SSB000004.1 and the six real windows; the fraction is provisional until T441)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 · touches T558, T551, T559
 
@@ -43,3 +43,27 @@ proteins, 672 alignments), so two organisms flag the same misalignment by chance
 ## Recommendation
 
 B, because the cost is one recorded number and the calls it removes are the ones that hundreds of covering alignments contradict. This card does not decide it.
+
+## Decided (the user, 2026-10-30)
+
+**Option B.** Keep the two-organism rule and also require that the alignments flagging the call are at least `lesion_min_fraction` of the alignments of the strand whose span holds the call. The number is
+`TOOL_DEFAULTS["gene_prediction"]["miniprot"]["lesion_min_fraction"]` = **0.5**, provisional until the held-out genomes of T441 calibrate it. A candidate under it is `lesion_unconfirmed`, with its fraction in the record.
+The orchestrator records the board decision.
+
+## Outcome
+
+Built on `t580-lesion-call-support-fraction` (Step 0 policy **1.9.0**; 1.8.0 is T569's).
+
+- **Rule** (`gene_prediction/miniprot.py`): `call_lesions` still groups the flagged sites into candidates (two organisms within 10 nt on one strand; numbered `LC001...` by position and strand); `call_support` gives each candidate
+  `(alignments flagging, alignments that could have flagged)` where the second counts every alignment of the strand, of any class, whose span holds the whole candidate **plus** the ones that flag a site of it (a flagging alignment that ends
+  inside a long candidate still saw the lesion, so the fraction never passes 1; on the real Starship the union changes none of the 19 numbers T558 recorded); `confirm_calls` keeps the candidates with `flagging / covering >= lesion_min_fraction`
+  (the quotient, so 3 of 10 at 0.3 is kept; 0 is the rule of T558 alone). A candidate keeps its number whether or not it is confirmed, so the numbers of the calls kept can have gaps and a call's number never depends on the fraction.
+  The alignments of an unconfirmed candidate are `lesion_unconfirmed`; the gate is given the confirmed calls alone.
+- **Record:** `evidence/miniprot_lesions.tsv` gains `candidate`, `call_fraction` and `status` (`called`, `unconfirmed_low_fraction`, `unconfirmed_few_organisms`) and fills the candidate's span, organisms, flagging, covering for an unconfirmed candidate;
+  the run record gains `lesions.min_fraction`, `candidate_calls`, `sites_low_fraction`, `calls_under_fraction` and a `fraction` on every call.
+- **Real check:** T558's real miniprot output on SSB000004.1 (19,953 bp, 672 alignments), re-read with the new rule (no new miniprot run): 19 candidates, **5 calls kept (LC001 45/45, LC004 2/4, LC017 56/56, LC018 5/5, LC019 5/6)** and 14 under the fraction
+  (0.4% to 15.6%); alignments `lesion_called` 157 -> 109, `lesion_unconfirmed` 6 -> 54; 109 alignments go to the gate. On the six real 3 kb windows: stop 6 of 11 (55%) kept; deleted base LC001 8 of 11 (73%) kept, LC002 3 of 11 (27%) unconfirmed (on the minus copy the
+  surviving call is LC002, the mirror, which shows the number is stable).
+- **Docs:** `docs/gene_prediction.md` §4.9 and §5, `docs/data_dictionary.md` (miniprot `parameters`), `README.md`, `CLAUDE.md` (miniprot variable row), `defaults.py` comments; `web/src/tests/genePrediction.report.json` regenerated (four version strings).
+- **Not verified:** a fresh miniprot run (the run is a pure re-read of T558's raw output; the stand-in-miniprot unit tests exercise the run function); 0.5 is a provisional number, not calibrated.
+

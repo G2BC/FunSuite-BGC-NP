@@ -42,7 +42,12 @@ against each other). Its class is a FunSuite rule (``funsuite-heuristic:miniprot
 * ``lesion_called`` / ``lesion_unconfirmed``: miniprot flagged a frameshift or a stop. A **single** flagged alignment is not a lesion call: on intact
   RefSeq genes 8.7% (identity at least 0.97) to 25.3% (below 0.3) of single alignments carry a false frameshift or stop (T558 evidence), and the real
   Starship of the tests has one in four. **A lesion call needs at least two independent references from different organisms whose flagged sites lie within
-  10 nt of one another on the same strand** (``lesion_min_organisms``, ``lesion_window_nt``; ``funsuite-heuristic:miniprot-lesion-call``). An organism is
+  10 nt of one another on the same strand** (``lesion_min_organisms``, ``lesion_window_nt``; ``funsuite-heuristic:miniprot-lesion-call``) **and the
+  alignments that flag it must be at least ``lesion_min_fraction`` (0.5, provisional until T441's held-out genomes calibrate it) of the alignments of that
+  strand whose span holds it** (T580, the user's decision of 2026-10-30: with hundreds of references two organisms flag the same misalignment by chance, and
+  the alignments that span the site without flagging it see no lesion). A group of sites that has the organisms and not the fraction is a *candidate* that stays
+  ``lesion_unconfirmed``, with its fraction in ``evidence/miniprot_lesions.tsv`` and in the run record (``status`` ``unconfirmed_low_fraction``); candidates keep
+  their ``LC`` number, so a confirmed call's number does not depend on the fraction and the numbers of the calls kept can have gaps. An organism is
   an NCBI taxon id (the light set's ``taxon_id``, OrthoDB's organism id ``<taxid>_<n>`` before the underscore), so two strains of one species count as two
   organisms: a recorded limit of the rule. Sites of any kind (a frameshift of one reference, a stop of another) cluster together. A flagged alignment
   with no confirmed site is ``lesion_unconfirmed`` and is neither evidence of intactness nor a lesion call.
@@ -98,7 +103,7 @@ from ..tool_envs import env_bin_dir, tool_subprocess_env, unset_variable_note
 from . import evidence as ev
 from .candidates import CandidateSegment, GeneCandidate, write_candidates_tsv
 from .evidence_sets import evidence_problems, light_set_path, light_table_path, orthodb_problems, partition_path
-from .gate import LesionAlignment, LesionSite
+from .gate import SIGNAL_FRAMESHIFT, SIGNAL_STOP, LesionAlignment, LesionSite
 from .input_guard import GuardResult
 from .metaeuk import PRESELECTION_FILE, children_peak_rss_bytes
 from .metaeuk import run_record_path as metaeuk_run_record_path
@@ -137,14 +142,17 @@ CANDIDATES_FILE = "miniprot.tsv"
 WORK_DIRECTORY = "work"
 GENOME_INDEX = "genome.mpi"
 
-#: The classes of an alignment (see the module docstring) and the words of a lesion site (``LesionLocus.signals``).
+#: The classes of an alignment (see the module docstring). The words of a lesion site, ``SIGNAL_FRAMESHIFT`` and ``SIGNAL_STOP`` (``LesionLocus.signals``), are the gate's (imported above).
 CLASS_INTACT = "intact"
 CLASS_PARTIAL = "partial"
 CLASS_LESION_CALLED = "lesion_called"
 CLASS_LESION_UNCONFIRMED = "lesion_unconfirmed"
 ALIGNMENT_CLASSES: tuple[str, ...] = (CLASS_INTACT, CLASS_PARTIAL, CLASS_LESION_CALLED, CLASS_LESION_UNCONFIRMED)
-SIGNAL_FRAMESHIFT = "frameshift"
-SIGNAL_STOP = "internal_stop"
+#: The ``status`` of a flagged site in ``evidence/miniprot_lesions.tsv``: in a confirmed call, in a candidate that fewer than ``lesion_min_fraction`` of the
+#: covering alignments flag (T580), or in a group of fewer than ``lesion_min_organisms`` organisms.
+STATUS_CALLED = "called"
+STATUS_LOW_FRACTION = "unconfirmed_low_fraction"
+STATUS_FEW_ORGANISMS = "unconfirmed_few_organisms"
 
 CLASS_METHOD = heuristic_method("miniprot-alignment-class")
 LESION_METHOD = heuristic_method("miniprot-lesion-call")
@@ -191,6 +199,9 @@ LESION_COLUMNS: tuple[str, ...] = (
     "call_organisms",
     "call_flagging",
     "call_covering",
+    "candidate",
+    "call_fraction",
+    "status",
 )
 
 HELPER_ENV_HINT = (
@@ -764,7 +775,9 @@ class SiteRecord:
 
 @dataclass(frozen=True)
 class LesionCall:
-    """A confirmed lesion: flagged sites of at least ``lesion_min_organisms`` organisms within ``lesion_window_nt`` of one another (chained) on one strand."""
+    """A lesion candidate: flagged sites of at least ``lesion_min_organisms`` organisms within ``lesion_window_nt`` of one another (chained) on one strand.
+
+    It is a *call* once :func:`confirm_calls` finds that at least ``lesion_min_fraction`` of the alignments that cover it flag it (T580)."""
 
     call_id: str
     strand: int
@@ -776,11 +789,13 @@ class LesionCall:
 
 
 def call_lesions(sites: Iterable[SiteRecord], *, min_organisms: int, window: int) -> tuple[list[LesionCall], list[SiteRecord]]:
-    """Group the flagged ``sites`` into calls and return ``(calls, unconfirmed sites)``.
+    """Group the flagged ``sites`` into lesion candidates and return ``(candidates, sites of the groups with too few organisms)``.
 
     Sites on one strand whose start lies at most ``window`` nt after the end of the group so far are one group (single linkage, any signal kind). A group with
-    sites of at least ``min_organisms`` different organisms (:attr:`ProteinOrigin.organism_key`) is a call; a group with fewer is unconfirmed, and so is each of its
-    sites. Calls are numbered ``LC001...`` in order of position and strand, so the numbering does not depend on the input's order.
+    sites of at least ``min_organisms`` different organisms (:attr:`ProteinOrigin.organism_key`) is a candidate (:class:`LesionCall`, the card T558's rule); a group
+    with fewer is unconfirmed, and so is each of its sites. :func:`confirm_calls` then keeps the candidates that enough of the covering alignments flag (T580).
+    Candidates are numbered ``LC001...`` in order of position and strand, so the numbering does not depend on the input's order, and a candidate keeps its number
+    whether or not it is confirmed.
     """
     groups: list[list[SiteRecord]] = []
     for strand in (1, -1):
@@ -819,16 +834,37 @@ def call_lesions(sites: Iterable[SiteRecord], *, min_organisms: int, window: int
 
 
 def call_support(calls: Sequence[LesionCall], alignments: Sequence[MiniprotAlignment]) -> dict[str, tuple[int, int]]:
-    """For each call, ``(alignments that flag a site of it, alignments of the same strand whose span contains the whole call)``.
+    """For each candidate, ``(alignments that flag a site of it, alignments of its strand that could have flagged it)``.
 
-    The second number is every alignment that could have flagged the lesion, flagged or not (any class). It is recorded, not used: the rule of the call is the card's (two organisms),
-    and the ratio of the two is what tells a lesion all references see from a site that a few of hundreds of alignments flag (decision card T580)."""
+    The second number counts every alignment of the call's strand, of any class, whose span holds the whole call, and the alignments that flag a site of it (a flagging
+    alignment that ends inside a long call is one that saw the lesion), so it is never under the first. It is the denominator of the support fraction of T580
+    (:func:`support_fraction`), the ratio that tells a lesion all references see from a site that a few of hundreds of alignments flag."""
     support = {}
     for call in calls:
-        flagging = len({site.alignment_id for site in call.sites})
-        covering = sum(1 for a in alignments if a.strand == call.strand and a.start <= call.start and a.end >= call.end)
-        support[call.call_id] = (flagging, covering)
+        flagging = {site.alignment_id for site in call.sites}
+        covering = {a.alignment_id for a in alignments if a.strand == call.strand and a.start <= call.start and a.end >= call.end} | flagging
+        support[call.call_id] = (len(flagging), len(covering))
     return support
+
+
+def support_fraction(flagging: int, covering: int) -> float:
+    """``flagging / covering`` (0.0 when nothing covers the site): the share of the alignments that could have flagged a lesion and did."""
+    return flagging / covering if covering else 0.0
+
+
+def confirm_calls(
+    candidates: Sequence[LesionCall], support: Mapping[str, tuple[int, int]], *, min_fraction: float
+) -> tuple[list[LesionCall], list[LesionCall]]:
+    """Split the ``candidates`` into ``(confirmed calls, candidates under the support fraction)`` (T580, the user's decision of 2026-10-30, option B).
+
+    A candidate is a call when ``flagging / covering >= min_fraction`` (:func:`support_fraction`; 0 confirms every candidate: the rule of the card T558 alone). Both lists keep the
+    candidates' order and numbers."""
+    confirmed: list[LesionCall] = []
+    low: list[LesionCall] = []
+    for candidate in candidates:
+        flagging, covering = support[candidate.call_id]
+        (confirmed if support_fraction(flagging, covering) >= min_fraction else low).append(candidate)
+    return confirmed, low
 
 
 def classify(alignment: MiniprotAlignment, called: bool, *, min_coverage: float) -> str:
@@ -969,17 +1005,24 @@ def alignment_rows(
 def lesion_rows(
     alignments: Mapping[str, MiniprotAlignment],
     called: Sequence[LesionCall],
-    unconfirmed: Sequence[SiteRecord],
+    low_fraction: Sequence[LesionCall],
+    few_organisms: Sequence[SiteRecord],
     origins: Mapping[str, ProteinOrigin],
     support: Mapping[str, tuple[int, int]],
 ) -> list[dict[str, str]]:
+    """One row per flagged site. ``candidate`` is the number of the group the site is in when the group has enough organisms (a call or a candidate under the support
+    fraction), with its span, organisms and ``call_flagging`` / ``call_covering`` / ``call_fraction``; ``call`` is the number only of a confirmed call; ``status`` says
+    which of the three each site is in (:data:`STATUS_CALLED`, :data:`STATUS_LOW_FRACTION`, :data:`STATUS_FEW_ORGANISMS`)."""
     rows = []
-    entries: list[tuple[SiteRecord, LesionCall | None]] = [(site, call) for call in called for site in call.sites] + [(site, None) for site in unconfirmed]
-    for site, call in sorted(entries, key=lambda item: (item[0].start, item[0].end, item[0].strand, item[0].alignment_id, item[0].signal)):
+    entries: list[tuple[SiteRecord, LesionCall | None, str]] = [(site, call, STATUS_CALLED) for call in called for site in call.sites]
+    entries += [(site, candidate, STATUS_LOW_FRACTION) for candidate in low_fraction for site in candidate.sites]
+    entries += [(site, None, STATUS_FEW_ORGANISMS) for site in few_organisms]
+    for site, group, status in sorted(entries, key=lambda item: (item[0].start, item[0].end, item[0].strand, item[0].alignment_id, item[0].signal)):
         origin = origins[site.target_id]
+        flagging, covering = support[group.call_id] if group else (0, 0)
         rows.append(
             {
-                "call": call.call_id if call else "",
+                "call": group.call_id if group and status == STATUS_CALLED else "",
                 "contig": alignments[site.alignment_id].contig,
                 "strand": "+" if site.strand == 1 else "-",
                 "start": str(site.start),
@@ -989,14 +1032,34 @@ def lesion_rows(
                 "target_id": site.target_id,
                 "set": origin.set,
                 "organism_taxon": origin.organism_key,
-                "call_start": str(call.start) if call else "",
-                "call_end": str(call.end) if call else "",
-                "call_organisms": str(call.organisms) if call else "",
-                "call_flagging": str(support[call.call_id][0]) if call else "",
-                "call_covering": str(support[call.call_id][1]) if call else "",
+                "call_start": str(group.start) if group else "",
+                "call_end": str(group.end) if group else "",
+                "call_organisms": str(group.organisms) if group else "",
+                "call_flagging": str(flagging) if group else "",
+                "call_covering": str(covering) if group else "",
+                "candidate": group.call_id if group else "",
+                "call_fraction": f"{support_fraction(flagging, covering):.4f}" if group else "",
+                "status": status,
             }
         )
     return rows
+
+
+def _call_record(call: LesionCall, support: Mapping[str, tuple[int, int]]) -> dict[str, Any]:
+    """The run record's entry for a call or a candidate: its span, strand, signals, organisms, sites and the alignments that flag and cover it with their ratio."""
+    flagging, covering = support[call.call_id]
+    return {
+        "id": call.call_id,
+        "start": call.start,
+        "end": call.end,
+        "strand": call.strand,
+        "signals": list(call.signals),
+        "organisms": call.organisms,
+        "sites": len(call.sites),
+        "alignments_flagging": flagging,
+        "alignments_covering": covering,
+        "fraction": round(support_fraction(flagging, covering), 4),
+    }
 
 
 def evm_track_text(alignments: Sequence[MiniprotAlignment], classes: Mapping[str, str]) -> str:
@@ -1218,20 +1281,22 @@ def run_miniprot(guard: GuardResult, output_dir: Path, *, cpus: int, limit: Time
             if a.lesion_flagged:
                 origin = origins[a.target_id]
                 sites.extend(SiteRecord(a.alignment_id, a.target_id, origin.set, origin.organism_key, a.strand, site.start, site.end, site.signal) for site in alignment_sites(a, guard.sequence or "", stops))
-        calls, unconfirmed = call_lesions(sites, min_organisms=int(s["lesion_min_organisms"]), window=int(s["lesion_window_nt"]))
+        candidate_calls, few_organisms = call_lesions(sites, min_organisms=int(s["lesion_min_organisms"]), window=int(s["lesion_window_nt"]))
+        support = call_support(candidate_calls, alignments)
+        calls, low_fraction = confirm_calls(candidate_calls, support, min_fraction=float(s["lesion_min_fraction"]))
+        unconfirmed_sites = len(few_organisms) + sum(len(candidate.sites) for candidate in low_fraction)
         calls_of: dict[str, list[str]] = {}
         for call in calls:
             for site in call.sites:
                 if site.alignment_id not in calls_of or call.call_id not in calls_of[site.alignment_id]:
                     calls_of.setdefault(site.alignment_id, []).append(call.call_id)
-        support = call_support(calls, alignments)
         classes = {a.alignment_id: classify(a, a.alignment_id in calls_of, min_coverage=float(s["intact_min_query_coverage"])) for a in alignments}
         gate_input = lesion_alignments(alignments, calls)
         candidates, complete = candidate_models(alignments, classes, origins, method=method)
 
         evidence_dir = evidence_directory(output_dir)
         alignments_path = _tsv_text(evidence_dir / ALIGNMENTS_FILE, ALIGNMENT_COLUMNS, alignment_rows(alignments, classes, origins, calls_of))
-        lesions_path = _tsv_text(evidence_dir / LESIONS_FILE, LESION_COLUMNS, lesion_rows(by_id, calls, unconfirmed, origins, support))
+        lesions_path = _tsv_text(evidence_dir / LESIONS_FILE, LESION_COLUMNS, lesion_rows(by_id, calls, low_fraction, few_organisms, origins, support))
         track_path = evidence_dir / EVM_TRACK_FILE
         track_path.write_text(evm_track_text(alignments, classes), encoding="utf-8")
         candidates_path = write_candidates_tsv(candidates, candidates_directory(output_dir) / CANDIDATES_FILE)
@@ -1259,24 +1324,15 @@ def run_miniprot(guard: GuardResult, output_dir: Path, *, cpus: int, limit: Time
                     "method": LESION_METHOD,
                     "min_organisms": int(s["lesion_min_organisms"]),
                     "window_nt": int(s["lesion_window_nt"]),
+                    "min_fraction": float(s["lesion_min_fraction"]),
                     "flagged_alignments": sum(1 for a in alignments if a.lesion_flagged),
                     "sites": len(sites),
                     "sites_in_calls": sum(len(call.sites) for call in calls),
-                    "sites_unconfirmed": len(unconfirmed),
-                    "calls": [
-                        {
-                            "id": call.call_id,
-                            "start": call.start,
-                            "end": call.end,
-                            "strand": call.strand,
-                            "signals": list(call.signals),
-                            "organisms": call.organisms,
-                            "sites": len(call.sites),
-                            "alignments_flagging": support[call.call_id][0],
-                            "alignments_covering": support[call.call_id][1],
-                        }
-                        for call in calls
-                    ],
+                    "sites_unconfirmed": unconfirmed_sites,
+                    "sites_low_fraction": sum(len(candidate.sites) for candidate in low_fraction),
+                    "candidate_calls": len(candidate_calls),
+                    "calls": [_call_record(call, support) for call in calls],
+                    "calls_under_fraction": [_call_record(candidate, support) for candidate in low_fraction],
                     "lesion_alignments": len(gate_input),
                 },
                 "complete_intact_alignments": complete,
@@ -1302,7 +1358,8 @@ def run_miniprot(guard: GuardResult, output_dir: Path, *, cpus: int, limit: Time
             note=(
                 f"{len(alignments)} alignment(s) of {parameters['proteins_aligned']} protein(s) from {parameters['evidence']['light_set_proteins']} light-set and "
                 f"{extracted.records} OrthoDB protein(s): {by_class.get(CLASS_INTACT, 0)} intact, {by_class.get(CLASS_PARTIAL, 0)} partial, "
-                f"{by_class.get(CLASS_LESION_CALLED, 0)} in {len(calls)} lesion call(s), {by_class.get(CLASS_LESION_UNCONFIRMED, 0)} lesion-flagged but unconfirmed; "
+                f"{by_class.get(CLASS_LESION_CALLED, 0)} in {len(calls)} lesion call(s), {by_class.get(CLASS_LESION_UNCONFIRMED, 0)} lesion-flagged but unconfirmed "
+                f"({len(low_fraction)} candidate call(s) under the support fraction {float(s['lesion_min_fraction']):g}); "
                 f"{len(candidates)} candidate model(s); evidence only: no miniprot alignment is a gene"
             ),
         )
