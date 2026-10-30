@@ -312,6 +312,8 @@ def gate_container_images(use_apptainer):
     """
     images = {}
     for tool in CONTAINERIZED_TOOLS:
+        if tool == "starfish" and GENE_PREDICTION_STARFISH:
+            continue  # starfish runs in Step 0, not in BGC Mining's rule (T569)
         if tool in _active_bgc_mining_tools():
             image = get_container(tool)
             if image:
@@ -448,12 +450,14 @@ RULE_CONFIG_KEYS = ("threads", "mem_mb", "time_min")
 #: Keys of the `gene_prediction:` section (Step 0, opt-in; T552): exactly what the gene_prediction rule, the parse-time checks and the
 #: onstart gate read. `enabled` puts Step 0 before BGC Mining (default false), `strategy` is the Step 0 strategy (default `combined`, which
 #: T559 builds: until then it is refused when Step 0 is enabled, and `geneml` or `tiberius` run) and `max_sequence_bp` the longest sequence
-#: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`). T564 adds `offline`, `host_assembly_column`
+#: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`), and `starfish` (T569, default false) asks Step 0 for starfish's six gene
+#: families and the captain calls on its genes, after which BGC Mining skips starfish and reads that result. T564 adds `offline`, `host_assembly_column`
 #: and `host_models_column` with the code that reads them; a key nothing reads is not listed here.
 GENE_PREDICTION_CONFIG_KEYS = (
     "enabled",
     "strategy",
     "max_sequence_bp",
+    "starfish",
     *RULE_CONFIG_KEYS,
 )
 #: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
@@ -1188,6 +1192,21 @@ def _gene_prediction_enabled():
 GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 
 
+def _gene_prediction_starfish():
+    """Whether Step 0 runs starfish (`gene_prediction.starfish`, T569, an opt-in switch like `enabled`): with Step 0 enabled, starfish's six gene families and the
+    captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the
+    consolidation reads Step 0's run instead (`--from-gene-prediction`)."""
+    section = config.get("gene_prediction") or {}
+    return (
+        GENE_PREDICTION_ENABLED
+        and isinstance(section, dict)
+        and _opt_in_enabled(section.get("starfish"))
+    )
+
+
+GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
+
+
 def _check_gene_prediction():
     """Step 0 (T552): `gene_prediction.strategy` is a known strategy, and a built one when Step 0 is enabled; `max_sequence_bp` a positive
     whole number of bp; `mem_mb` at least GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key,
@@ -1211,6 +1230,11 @@ def _check_gene_prediction():
             f"{GENE_PREDICTION_PENDING_STRATEGIES[name]} builds it. Step 0 does not run with one predictor in its place unasked. Set "
             f"gene_prediction.strategy to one of the strategies that can run now ({', '.join(GENE_PREDICTION_STRATEGIES)}, one predictor "
             "each, for tests and comparison) or set gene_prediction.enabled: false (config/README.md)."
+        )
+    if _opt_in_enabled(section.get("starfish")) and not GENE_PREDICTION_ENABLED:
+        raise WorkflowError(
+            "'gene_prediction.starfish' is true but Step 0 is not enabled: starfish's gene families run inside Step 0. Set gene_prediction.enabled: true, or "
+            "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
         )
     size = section.get("max_sequence_bp")
     if size is not None and (
@@ -1342,7 +1366,10 @@ def get_primary_mining_dirs(wildcards):
     """
     tools = _active_bgc_mining_tools()
     deps = [
-        f"results/{wildcards.sample}/{t}" for t in BGC_MINING_MINING_TOOLS if t in tools
+        f"results/{wildcards.sample}/{t}"
+        for t in BGC_MINING_MINING_TOOLS
+        # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run
+        if t in tools and not (t == "starfish" and GENE_PREDICTION_STARFISH)
     ]
     if not deps:
         deps.append(f"results/{wildcards.sample}/antismash")

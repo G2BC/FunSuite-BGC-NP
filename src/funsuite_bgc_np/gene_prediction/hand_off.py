@@ -22,7 +22,14 @@ another one (:class:`HandOffRefused` ``other_sequence_files``).
 * the sample's input file (when the caller knows it) no longer has the sha256 the report recorded as its input: Step 0 read another
   file than the one BGC Mining would be told it came from.
 
-It reads and writes nothing else. What BGC Mining records of it is :meth:`HandOff.metadata` (``metadata.input_from_step``).
+**starfish (T569).** When Step 0 ran starfish (``funsuite gene-prediction --starfish``) its report holds a ``starfish`` block and the single-genome run directory
+``<results>/<sample>/gene_prediction/starfish/``, and BGC Mining then **skips** starfish and reads that run (:attr:`HandOff.starfish`, ``consolidate_sample(starfish_dir=...)``).
+The skip needs all three to hold, else :attr:`HandOff.starfish` is ``None`` with :attr:`HandOff.starfish_not_reused` saying why, and BGC Mining runs starfish itself as
+before (on Step 0's GenBank): the report's block records the same input as the report (the file's sha256 and the sequence's), and the run's manifest has the
+sha256 the block recorded. A starfish record that does not match is never an error here: it is an unreused result.
+
+It reads and writes nothing else. What BGC Mining records of it is :meth:`HandOff.metadata` (``metadata.input_from_step``, and with starfish
+``metadata.starfish_from_step``).
 """
 
 from __future__ import annotations
@@ -43,6 +50,8 @@ from .runner import safe_file_name
 INPUT_FROM_STEP = "gene_prediction"
 #: The ``method`` of the facts the hand-off records (a FunSuite rule, not an upstream tool's value).
 HAND_OFF_METHOD = "funsuite-heuristic:gene-prediction-hand-off"
+#: ``metadata.starfish_from_step`` of a BGC Mining report whose starfish captains were read from Step 0's run (absent: starfish ran in BGC Mining, or not at all).
+STARFISH_FROM_STEP = "gene_prediction"
 
 #: The codes of :attr:`HandOffRefused.code`, one per rule.
 REFUSAL_CODES = (
@@ -69,6 +78,18 @@ class HandOffRefused(ValueError):
 
 
 @dataclass(frozen=True)
+class StarfishHandOff:
+    """Step 0's starfish run as BGC Mining reads it instead of running starfish: the single-genome run directory (the layout of a BGC Mining run, so the same parser
+    reads it), the sha256 of its manifest (checked against the report's block) and what the block counted."""
+
+    directory: Path
+    manifest_sha256: str
+    captains: int
+    families: dict[str, int]
+    tool_version: dict[str, str | None]
+
+
+@dataclass(frozen=True)
 class HandOff:
     """Step 0's output as BGC Mining reads it: the folder the mining tools are given, the GenBank the consolidation is given and what is
     recorded of where it came from.
@@ -87,17 +108,23 @@ class HandOff:
     original_input_checked: bool
     strategy: str
     gene_count: int
+    starfish: StarfishHandOff | None = None
+    starfish_not_reused: str | None = None
 
     def metadata(self) -> dict[str, Any]:
         """The keys a BGC Mining report records when its input was Step 0's GenBank (``metadata`` of the consolidated report): the marker,
         the sha256 of Step 0's report, the sha256 of the original input (as the report recorded it) and whether this run compared that
-        input with the sample's own file."""
-        return {
+        input with the sample's own file. With Step 0's starfish run (T569) also ``starfish_from_step`` and the sha256 of its manifest."""
+        record: dict[str, Any] = {
             "input_from_step": INPUT_FROM_STEP,
             "gene_prediction_report_sha256": self.report_sha256,
             "original_input_sha256": self.original_input_sha256,
             "original_input_checked": self.original_input_checked,
         }
+        if self.starfish is not None:
+            record["starfish_from_step"] = STARFISH_FROM_STEP
+            record["starfish_run_sha256"] = self.starfish.manifest_sha256
+        return record
 
 
 def file_sha256(path: Path) -> str:
@@ -198,6 +225,7 @@ def resolve_hand_off(sample_dir: Path, *, sample: str | None = None, sample_inpu
             )
         checked = True
 
+    starfish, not_reused = starfish_hand_off(report, genbank.parent)
     return HandOff(
         sample=sample,
         directory=genbank.parent,
@@ -209,7 +237,37 @@ def resolve_hand_off(sample_dir: Path, *, sample: str | None = None, sample_inpu
         original_input_checked=checked,
         strategy=report.strategy,
         gene_count=len(report.genes),
+        starfish=starfish,
+        starfish_not_reused=not_reused,
     )
+
+
+def starfish_hand_off(report: GenePredictionReport, directory: Path) -> tuple[StarfishHandOff | None, str | None]:
+    """``(starfish run, None)`` when BGC Mining may skip starfish and read Step 0's run, else ``(None, why)`` (T569).
+
+    ``directory`` is Step 0's output folder. The report must hold a ``starfish`` block that records the report's own input (the file's sha256 and the sequence's),
+    and ``<directory>/starfish/funsuite_starfish_run.json`` must exist with the sha256 the block recorded. Nothing else is checked and nothing is raised: a report
+    from a run that did not ask for starfish gives ``(None, "Step 0 did not run starfish")``, and BGC Mining then runs it as it always did. Pure but for reading
+    the manifest."""
+    block = report.starfish
+    if block is None:
+        return None, "Step 0 did not run starfish (no starfish record in its report)"
+    if block.input_file_sha256 != report.input.file_sha256 or block.input_sequence_sha256 != report.input.sequence_sha256:
+        return None, "the starfish record of Step 0's report is for another input than the report's"
+    run_dir = directory / block.run_dir
+    manifest = run_dir / "funsuite_starfish_run.json"
+    if not manifest.is_file():
+        return None, f"Step 0's starfish run directory {run_dir} holds no funsuite_starfish_run.json"
+    actual = file_sha256(manifest)
+    if actual != block.manifest_sha256:
+        return None, f"Step 0's starfish manifest {manifest} is not the file its report recorded (sha256 {actual[:12]}..., the report has {block.manifest_sha256[:12]}...)"
+    return StarfishHandOff(
+        directory=run_dir,
+        manifest_sha256=actual,
+        captains=block.captains,
+        families=dict(block.families),
+        tool_version=dict(block.tool_version),
+    ), None
 
 
 def resolve_for_genome(

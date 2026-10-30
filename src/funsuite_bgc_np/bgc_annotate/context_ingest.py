@@ -497,6 +497,13 @@ class _Reader:
         on_scope: list[str] = []
         predicted: list[str] = []
         elsewhere: list[str] = []
+        # With Step 0's starfish run (T569, decision 36) an `existing` captain IS the Step 0 gene model: its coordinates are the gene's own and no metaeuk model was renamed.
+        from_step_0 = (self.report.metadata or {}).get("starfish_from_step") == "gene_prediction"
+        coord_source = (
+            "Step 0 gene model"
+            if from_step_0
+            else "starfish (metaeuk's gene model, renamed to the input gene it overlaps)"
+        )
         for captain in captains:
             if captain.gene_origin != "existing":
                 predicted.append(captain.gene_id)
@@ -530,7 +537,7 @@ class _Reader:
                     "start": captain.start,
                     "end": captain.end,
                     "strand": captain.strand,
-                    "coord_source": "starfish (metaeuk's gene model, renamed to the input gene it overlaps)",
+                    "coord_source": coord_source,
                     "gene_origin": captain.gene_origin,
                     "captain_family": captain.captain_family,
                     "scope": captain.scope,

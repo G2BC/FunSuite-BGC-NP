@@ -2205,6 +2205,8 @@ def _run_onstart(config: dict) -> None:
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
         # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
+        # and its starfish switch (T569): the gate leaves starfish to Step 0
+        "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")) and bool((config.get("gene_prediction") or {}).get("starfish")),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
         ),

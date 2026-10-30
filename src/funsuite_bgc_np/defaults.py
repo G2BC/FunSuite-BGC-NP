@@ -570,7 +570,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
     # The policy version was 1.5.0 with T557 on top of T564's 1.4.0; T578 follows it as 1.6.0.
     #
-    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.9). `outs`, `secondary_ratio`,
+    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.10). `outs`, `secondary_ratio`,
     # `max_secondary` and `outn` are `--outs`, `-p`, `-N` and `--outn` (the homology pilot of 2026-10-26: 80 of 80 mutated copies kept at 0.3 / 0.3 / 100 / 100, 25 to 36 of 80
     # at miniprot's defaults 0.99 / 0.7 / 30 / 1000); `max_intron_nt` is `-G` (MetaEuk's own `--max-intron`, 2.9 times the longest intron of truth set v3, 3,478 nt, and what `-I`
     # gives for every sequence Step 0 accepts). `intact_min_query_coverage` is the share of the reference protein an alignment without a frameshift or an in-frame stop must cover to
@@ -584,8 +584,14 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # T581 (policy 1.10.0, the user's decision of 2026-10-30, option B): the intact-model gate (`gate.py`, no number of its own) also flags `possible_truncation_at_lesion` a kept model whose
     # terminal stop codon is the site of a called in-frame stop and a kept model that holds a called frameshift inside its CDS, beside D6's lesion outside the CDS. No model is dropped,
     # no feature is added and the report text is unchanged.
+    #
+    # T569 (policy 1.11.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.10; T568 S1-S7).
+    # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
+    # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
+    # everything else from Step 1 (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
     "gene_prediction": {
-        "policy_version": "1.10.0",
+        "policy_version": "1.11.0",
+        "starfish_captain_link": {"min_overlap_bp": 1},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {

@@ -39,6 +39,9 @@ from funsuite_bgc_np.consolidation.models import (
     PredictedGeneSource,
     PredictedGeneSupport,
     RejectedModel,
+    StarfishCaptain,
+    StarfishFamilyLocus,
+    StarfishStepRecord,
     StepStatusReason,
     UnsupportedCandidate,
 )
@@ -145,6 +148,7 @@ def complete_report() -> GenePredictionReport:
             member("metaeuk", "MetaEuk", "protein_evidence"),
             member("miniprot", "miniprot", "protein_evidence"),
             member("tsebra", "TSEBRA", "consensus"),
+            member("starfish", "starfish (gene families)", "family_finder"),
         ],
         predictors=[
             run(
@@ -160,6 +164,11 @@ def complete_report() -> GenePredictionReport:
             run(
                 "tsebra", "TSEBRA", "consensus", required=True, method="upstream:tsebra@1.1.2.5", version="1.1.2.5",
                 note="2 predictors combined; 1 candidate without support set aside",
+            ),
+            run(
+                "starfish", "starfish (gene families)", "family_finder", method="upstream:starfish@1.1.0", version="1.1.0", raw_dir="starfish",
+                note="2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
+                parameters={"families": ["tyr", "duf3723", "fre", "myb", "nlr", "plp"], "consolidate": "never run in Step 0"},
             ),
         ],
         genes=genes,
@@ -216,6 +225,30 @@ def complete_report() -> GenePredictionReport:
         ),
         curation=[
             CurationRecord(kind="host_recovered", start=1200, end=2100, strand=-1, locus_tag="SYN000001.1_g00020", host_source="refseq", intact_alignments=3),
+        ],
+        starfish=StarfishStepRecord(
+            genome_id="SYN0000011", run_dir="starfish", manifest_sha256=sha("starfish manifest"),
+            input_file_sha256=sha("synthetic input file"), input_sequence_sha256=sha("synthetic input sequence"),
+            families={"tyr": 1, "duf3723": 0, "fre": 0, "myb": 0, "nlr": 1, "plp": 0},
+            loci=[
+                StarfishFamilyLocus(
+                    family="tyr", starfish_gene="SYN0000011_tyr1", contig=RECORD_ID, start=1, end=420, strand=1, metaeuk_bitscore=264.0, profile="prometheusFam",
+                    evalue=1.6e-33, bitscore=102.1, models=["SYN000001.1_g00010"], link="kept_model", method="upstream:starfish@1.1.0",
+                ),
+                StarfishFamilyLocus(
+                    family="nlr", starfish_gene="SYN0000011_nlr1", contig=RECORD_ID, start=3000, end=3800, strand=-1, metaeuk_bitscore=210.0, profile="NACHT",
+                    evalue=2.2e-8, bitscore=20.3, models=[], link="no_kept_model", method="upstream:starfish@1.1.0",
+                ),
+            ],
+            captains=1, sketch_merge_bp=10_000, family_hmmsearch_options=["--noali", "--notextw", "-E", "0.001", "--max"],
+            tool_version={"starfish": "1.1.0", "metaeuk": "7.bba0d80", "hmmer": "3.4", "bedtools": "2.31.1"}, method="upstream:starfish@1.1.0",
+            notes=["no starfish model is written as a gene and starfish consolidate is never run in Step 0"],
+        ),
+        starfish_captains=[
+            StarfishCaptain(
+                gene_id="SYN000001.1_g00010", contig=RECORD_ID, start=1, end=420, strand=1, neighbourhood_id="s00001", neighbourhood_start=1, neighbourhood_end=420,
+                gene_origin="existing", captain_family="prometheusFam", family_evalue=1.6e-33, family_bitscore=102.1, method="upstream:starfish@1.1.0",
+            )
         ],
         metadata={"cpus": 4},
     )

@@ -2338,6 +2338,51 @@ export interface CurationRecord {
   intact_alignments: number | null;
 }
 
+// starfish's six gene families in Gene Prediction (T569; data dictionary §14.AA). `tyr` is the YR family of the Starship captains.
+export type StarfishFamilyKey = 'tyr' | 'duf3723' | 'fre' | 'myb' | 'nlr' | 'plp';
+// How a family locus relates to the kept models: a kept model overlaps it on its strand (that model is its gene), or none does (an empty locus: never a gene).
+export type StarfishLocusLink = 'kept_model' | 'no_kept_model';
+
+// One locus `starfish annotate` found for a family: evidence for a locus, never a gene. 1-based inclusive coordinates.
+export interface StarfishFamilyLocus {
+  family: StarfishFamilyKey;
+  starfish_gene: string;
+  contig: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  metaeuk_bitscore: number | null;
+  /** The family profile with the lowest full-sequence E-value in annotate's own hmmsearch table, verbatim. */
+  profile: string | null;
+  evalue: number | null;
+  bitscore: number | null;
+  /** Locus tags of the kept Gene Prediction models that overlap the locus on its strand; `[]` for an empty locus. */
+  models: string[];
+  link: StarfishLocusLink;
+  link_method: MethodLabel;
+  method: MethodLabel;
+}
+
+// What starfish did in Gene Prediction: the single-genome run directory BGC Mining reads when it skips starfish, the family loci and the toolkit. No starfish model is written as a gene.
+export interface StarfishStepRecord {
+  scope: 'single-genome';
+  genome_id: string;
+  run_dir: string;
+  manifest_sha256: string;
+  input_file_sha256: string;
+  input_sequence_sha256: string;
+  families: Record<string, number>;
+  loci: StarfishFamilyLocus[];
+  captains: number;
+  sketch_merge_bp: number;
+  family_hmmsearch_options: string[];
+  tool_version: Record<string, string | null>;
+  models_written: 0;
+  captain_linking: MethodLabel;
+  method: MethodLabel;
+  notes: string[];
+}
+
 // The report of Gene Prediction. `flags` holds `no_gene_predicted` for zero kept genes that are a result; `step_status` null = not recorded.
 export interface GenePredictionReport {
   sample_id: string;
@@ -2355,6 +2400,10 @@ export interface GenePredictionReport {
   evidence: EvidenceSetRecord[];
   host_models: HostModelsRecord | null;
   curation: CurationRecord[];
+  /** starfish's gene families (T569); null = the run did not ask for starfish (or the report predates it). */
+  starfish: StarfishStepRecord | null;
+  /** The candidate captains on Gene Prediction's genes, in the shape BGC Mining's starfish run writes. */
+  starfish_captains: StarfishCaptain[];
   flags: GenePredictionReportFlag[];
   metadata: JsonObject;
   step_status: StepStatus | null;

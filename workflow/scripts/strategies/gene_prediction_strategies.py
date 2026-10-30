@@ -42,6 +42,8 @@ class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
             cmd += ["--sample-id", str(cfg["sample_id"])]  # the outputs are named after the sheet's sample_id (T552), not the input file
         if cfg.get("max_sequence_bp") is not None:
             cmd += ["--max-sequence-bp", str(cfg["max_sequence_bp"])]
+        if cfg.get("starfish"):
+            cmd.append("--starfish")  # starfish's six gene families and the captain calls on Step 0's genes (T569); BGC Mining then skips starfish
         run_step_command(
             cmd,
             name=type(self).__name__,

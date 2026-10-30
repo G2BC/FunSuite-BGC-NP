@@ -65,6 +65,8 @@ and the run log under `logs/`. Total committed: about 810 KB.
 
 ## Also checked on this host (no file kept)
 
+- **2026-10-30, T569 (board decision 65, U28: the latest MetaEuk, HMMER and bedtools in both steps):** `funsuite starfish` through a toolkit with MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1 (the recipe of the 1.1.0 package replayed, osx-64 under Rosetta 2) on the same genome gave the same 15 candidate captains with and without gene models: `.filt_intersect.gff`, `.filt.old2new.ids` and the BED identical, `.ids`, `.new2overlap.ids` and `.fas` identical up to line order (Perl's hash order), the parsed captains (`gene_id`, contig, coordinates, strand, origin, family, E-value) identical, and one family bit score 0.1 apart (`AFUA8G06132`, tardisFam, 554.1 against 554.2). The committed files above are the MetaEuk 6.a5d39d9 / HMMER 3.3.2 run and stay the fixture.
+
 - `hmmsearch` 3.3.2 exits 1 on an empty FASTA ("Sequence file … is empty or misformatted"), which is
   why the wrapper skips the family search at zero captains.
 - `tests/test_starfish.py -m integration` (T30's live-chain tests): 3 passed in the container.

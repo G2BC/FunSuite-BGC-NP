@@ -672,6 +672,21 @@ def read_consolidated_dataset(consolidated_json_path: Path) -> dict[str, Any]:
     return data
 
 
+def starfish_skipped_words(consolidated_json: Path) -> str | None:
+    """The words of the starfish card when BGC Mining skipped starfish because Step 0 ran it on this input (T569), read from the consolidated report's own record
+    (``metadata.starfish_from_step`` and ``metadata.tool_runs.starfish``); ``None`` when starfish ran in BGC Mining (or the report cannot be read: the caller
+    reads it again and fails the job with the reason)."""
+    try:
+        metadata = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {})
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(metadata, dict) or metadata.get("starfish_from_step") != "gene_prediction":
+        return None
+    runs = metadata.get("tool_runs")
+    notes = (runs.get("starfish") or {}).get("notes") if isinstance(runs, dict) and isinstance(runs.get("starfish"), dict) else None
+    return "Skipped: starfish ran in Step 0 (Gene Prediction) on this input. " + (str(notes[0]) if notes else "BGC Mining read Step 0's starfish run.")
+
+
 def merge_step_reports(
     data: dict[str, Any],
     sample_dir: Path,
@@ -3083,6 +3098,9 @@ def run_pipeline_worker(
                 # reported as a delimited cluster (T71).
                 ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
                 job_manager.update_tool_status(job_id, t, ics_status, ics_snippet, ics_artifact)
+            elif t == "starfish" and (skipped_starfish := starfish_skipped_words(consolidated_json)) is not None:
+                # starfish ran in Step 0 on this input (T569): BGC Mining skipped it and the consolidation read Step 0's run, which the card says
+                job_manager.update_tool_status(job_id, t, "bypassed", skipped_starfish)
             else:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
 

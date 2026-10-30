@@ -603,6 +603,25 @@ class TestStarfish:
             c["gene_id"] for c in report["starfish_captains"] if c["gene_origin"] == "predicted"
         }
 
+    def test_a_captain_of_step_0s_starfish_run_is_step_0s_own_gene_model(self, tmp_path):
+        """T569: BGC Mining skipped starfish because Step 0 ran it (`metadata.starfish_from_step`). The `existing` captain is then the Step 0 gene itself: its
+        coordinates are the gene's own and no metaeuk model was renamed. A report without that record keeps the older words."""
+        words = {}
+        for from_step in (False, True):
+            report = _report()
+            tag = report["bgcs"][0]["genes"][0]["locus_tag"]
+            captain = copy.deepcopy(next(c for c in report["starfish_captains"] if c["gene_origin"] == "existing"))
+            captain["gene_id"], captain["contig"] = tag, report["bgcs"][0]["scaffold"]
+            report["starfish_captains"].append(captain)
+            if from_step:
+                report["metadata"]["starfish_from_step"] = "gene_prediction"
+            sample = _tree(tmp_path / str(from_step), report)
+            _run(sample)
+            (row,) = [r for r in _table(sample) if r["feature_type"] == "starship_captain"]
+            words[from_step] = row["qualifiers"]["coord_source"]
+        assert words[True] == "Step 0 gene model"
+        assert words[False].startswith("starfish (metaeuk's gene model, renamed to the input gene it overlaps)")
+
 
 class TestAbsentSources:
     def test_a_sample_without_these_tools_ingests_what_exists_and_says_what_was_absent(self, tmp_path):

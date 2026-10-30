@@ -1187,17 +1187,18 @@ def test_run_logged_reports_the_exit_code_and_the_output_tail(tmp_path: Path) ->
 # ---------------------------------------------------------------------------
 
 #: Pinned run requirements of egluckthaler::starfish 1.1.0 (info/recipe/meta.yaml of
-#: starfish-1.1.0-py38_0), minus its Linux compiler conda-forge::gxx_linux-64.
+#: starfish-1.1.0-py38_0), minus its Linux compiler conda-forge::gxx_linux-64, with the three the package pins
+#: exactly (bedtools 2.30.0, hmmer 3.3.2, metaeuk 6.a5d39d9) at the latest release (T569, board decision 65, U28).
 STARFISH_PACKAGE_RUN_REQUIREMENTS = {
     "python=3.8",
-    "bedtools=2.30.0",
+    "bedtools=2.31.1",
     "blast=2.12.0",
     "circos=0.69.8",
     "eggnog-mapper=2.1.12",
-    "hmmer=3.3.2",
+    "hmmer=3.4",
     "mafft",
     "mcl=14.137",
-    "metaeuk=6.a5d39d9",
+    "metaeuk=7.bba0d80",
     "minimap2=2.24",
     "mmseqs2=14.7e284",
     "mummer4=4.0.0",
@@ -1244,7 +1245,8 @@ def test_starfish_toolkit_uses_its_macos_spec_only_on_macos() -> None:
     base = next(spec for spec in setup_envs.TOOL_ENV_SPECS if spec.key == "starfish_toolkit")
     linux = setup_envs.for_host(base, "linux")
     macos = setup_envs.for_host(base, "darwin")
-    assert linux.file == "workflow/envs/starfish_toolkit.yaml" and linux.post_deploy is None
+    assert linux.file == "workflow/envs/starfish_toolkit.yaml"
+    assert linux.post_deploy == REPO_ROOT / "workflow/envs/starfish_toolkit.post-deploy.sh"
     assert macos.file == "workflow/envs/starfish_toolkit_macos.yaml"
     assert macos.post_deploy == REPO_ROOT / "workflow/envs/starfish_toolkit_macos.post-deploy.sh"
     assert TOOL_ENVS["starfish_toolkit"].file == (macos if sys.platform == "darwin" else linux).file
@@ -1266,6 +1268,32 @@ def test_the_macos_starfish_spec_replays_the_package_recipe() -> None:
     assert "./pre-install.sh" in script and "make -f Makefile" in script and "mv cnef ../bin/" in script
     for directory in ("aux", "main", "bin", "db", "lib"):
         assert f'cp -r {directory}/* "$prefix/{directory}/"' in script
+
+
+def test_the_linux_starfish_spec_replays_the_same_recipe_with_the_latest_metaeuk_hmmer_and_bedtools() -> None:
+    """T569 (U28): the package pins metaeuk, hmmer and bedtools exactly, so the latest of the three needs the replay on Linux too: the same run
+    requirements as macOS, Linux's own compiler instead of clang, and the same commit and build steps."""
+    base = next(spec for spec in setup_envs.TOOL_ENV_SPECS if spec.key == "starfish_toolkit")
+    linux = setup_envs.for_host(base, "linux")
+    mac = setup_envs.for_host(base, "darwin")
+    deps = set(yaml.safe_load(linux.path.read_text(encoding="utf-8"))["dependencies"])
+    assert STARFISH_PACKAGE_RUN_REQUIREMENTS <= deps
+    assert {"gxx_linux-64", "make", "unzip", "git"} <= deps  # the recipe's own compiler (CNEFinder's Makefile names x86_64-conda-linux-gnu-g++)
+    assert not any(dep.startswith(("clangxx", "libcxx-devel", "llvm-openmp")) for dep in deps)
+    assert "egluckthaler" not in yaml.safe_load(linux.path.read_text(encoding="utf-8"))["channels"]  # the exact pins of that package are what this avoids
+    assert not any(dep.startswith("starfish") for dep in deps)
+    mac_deps = set(yaml.safe_load(mac.path.read_text(encoding="utf-8"))["dependencies"])
+    assert deps - {"gxx_linux-64", "make", "unzip", "git"} == STARFISH_PACKAGE_RUN_REQUIREMENTS  # the recipe's run requirements and the compiler's, nothing else
+    assert STARFISH_PACKAGE_RUN_REQUIREMENTS <= mac_deps
+    script = linux.post_deploy.read_text(encoding="utf-8")
+    assert "commit=37a05449a97a1bdf512d4fafe8342df1d5340bbb" in script
+    assert "./pre-install.sh" in script and "make -f Makefile" in script and "mv cnef ../bin/" in script
+    assert "SDKROOT" not in script and "CC=" not in script  # the recipe's build.sh, nothing Mac-specific
+    for directory in ("aux", "main", "bin", "db", "lib"):
+        assert f'cp -r {directory}/* "$prefix/{directory}/"' in script
+    # the one commit both scripts build
+    mac_script = mac.post_deploy.read_text(encoding="utf-8")
+    assert re.search(r"^commit=(\w+)$", script, re.M).group(1) == re.search(r"^commit=(\w+)$", mac_script, re.M).group(1)
 
 
 def test_ensure_tool_env_creates_a_rosetta_env_for_osx_64_and_records_it(tmp_path: Path) -> None:

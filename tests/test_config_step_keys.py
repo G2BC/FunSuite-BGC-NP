@@ -108,6 +108,8 @@ def _targets(config: dict) -> list[str]:
         "GENOMES": ["s"],
         # common.smk's switch of Step 0 (T552): the targets of a config without `gene_prediction.enabled` are what they were
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
+        # and its starfish switch (T569): starfish ran in Step 0, so BGC Mining plans no starfish job
+        "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")) and bool((config.get("gene_prediction") or {}).get("starfish")),
         "expand": lambda pattern, sample: [pattern.format(sample=name) for name in sample],
     }
     exec(compile(block, str(SNAKEFILE), "exec"), namespace)
