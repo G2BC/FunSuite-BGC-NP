@@ -30,7 +30,7 @@
 > `funsuite host-models` (T564) finds the host assembly of the sequence at NCBI, places the sequence on it, lifts the host models and judges them (§5a); `funsuite gene-prediction --use-host-models` records the result in the report.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
 > stops, saying so, and the Snakemake config refuses it while Step 0 is enabled (§3.1). BGC Mining reads Step 0's output when asked, and refuses a
-> stale one (§3.1, T552); the web box and stage come with T553.
+> stale one (§3.1, T552). The web launcher's box, the Step 0 stage and the results page are built (§9, T553).
 
 ## 1. Scope
 
@@ -39,7 +39,7 @@
    (user, 2026-10-29).
 2. **Opt-in on every path.** CLI, Snakemake and web **[T542 D2]**. A run that does not ask for Step 0 is unchanged: BGC Mining
    reads the sample's annotated input as before. Built so far: the CLI command (T546) and, since T552, the hand-off to BGC Mining and the
-   Snakemake switch (§3.1); the web box and stage come with T553.
+   Snakemake switch (§3.1), and, since T553, the web box, stage and results page (§9).
 3. **Output.** Step 0 writes an annotated GenBank (with GFF3 and protein FASTA beside it) that becomes BGC Mining's input.
    The identity rule of decision 34 then applies to Step 0's genes, as to any input: locus tag, coordinates, gene model and
    translation.
@@ -125,8 +125,9 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   `after` stays `()`: the edge Step 0 → Step 1 exists only in a run that asks for Step 0 (T552).
   - `ANALYSIS_STEPS` and `ANALYSIS_STEP_IDS` are the five steps every run makes. Code that means "the five" (the web job's
     stage catalogue, the results directories, the job parameters) reads them; `STEPS` and `STEP_IDS` hold all six.
-  - The web job has no Step 0 stage until its launcher box exists (T553, which then iterates `STEPS`); the web's own catalogue
-    `web/src/utils/steps.ts` therefore still lists the five, and `steps.test.mjs` compares it to `ANALYSIS_STEPS`.
+  - The web job's stage catalogue iterates `STEPS` since T553 (Step 0 first, flagged `optIn`); the web's own catalogue
+    `web/src/utils/steps.ts` lists all six, and `steps.test.mjs` compares it to `pipeline_steps.STEPS`. The Progress page draws the Step 0
+    stage as "Not requested" for a job whose box was not ticked (§9.3).
 - Command, as built (T546): `funsuite gene-prediction (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N]
   [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--check-input]`.
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
@@ -1074,7 +1075,7 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
 - **In the dataset.** The server's merge (`merge_step_reports`) reads `gene_prediction/gene_prediction.json` when the sample has
   one, validates it whole and puts a summary (`GenePredictionSummary`: strategy, policy version, limit, input record, gene count,
   the tools with their versions, flags, level) in `metadata.gene_prediction` and the level in `metadata.step_status.gene_prediction`.
-  A tree with no Step 0 report merges unchanged. The web reads neither until its Step 0 box and stage exist (T553).
+  A tree with no Step 0 report merges unchanged. The web reads both in one place, `utils/genePrediction.ts` (§9.4, T553).
 - **Directories.** `gene_prediction/` is in `step_reports.REPORT_DIRECTORIES` and in `base.NON_MINING_RESULT_DIRS`: BGC Mining's
   scan for the mining tools' outputs skips it, so the predictors' own files (geneML's GFF3 among them) are never read as a mining
   tool's.
@@ -1088,3 +1089,68 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
 This pack has no accuracy benchmark: the user removed benchmark v2 on 2026-10-29. T554's fixtures detect changes in the
 output; they do not measure accuracy. Where host models are given, truth set v3 (itself made of host models) can no longer
 score the curated output.
+
+## 9. Step 0 in the web **[T553, board decision 65]**
+
+A web job runs Step 0 only when the launcher's box is ticked. The server runs **the command the CLI runs**, `funsuite gene-prediction`, as a subprocess
+of its own interpreter, before BGC Mining, so the guard, the strategy, the intact-model gate, the locus tags and the hand-off (§3.1) are the CLI's own
+code (`server/gene_prediction_job.py`, `server/pipeline_runner.py`). No threshold is sent (decision 21): the size limit is
+`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]` and the launcher shows the number the server reports.
+
+### 9.1 The request and the endpoints
+
+- `POST /api/pipeline/start` takes `gene_prediction` (a JSON boolean; anything else is a 400, never coerced), and, only when it is `true`,
+  `gene_prediction_strategy` and `gene_prediction_host_models` (`ncbi` default, `offline`, `file`, `none`). The two fields without the box ticked are a 400.
+  A sample name that Step 0 would change when it names its files (`<sample>.gbk`, `.gff3`, `.faa`: letters, digits, `.`, `-`, `_`) is a 400.
+- `GET /api/pipeline/gene-prediction` gives the launcher what it offers: the size limit, every strategy with whether it can run now and why not, the
+  host-model ways with their sentences, the upload extensions and size, and the network note. Read-only, the same for everyone.
+- `POST /api/upload-host-models?sample=<staged sample>` stores one GFF3 for a staged genome (`.gff3` or `.gff`, at most 256 MiB, through
+  `server/multipart.py`; the allow-list is the extension). The file is stored by the server at `<upload dir>/.launcher_inputs/<staged sample>/host_models.gff3`,
+  never in the genome's folder (Step 0's input guard refuses a GFF3 beside the sequence) and never at a path the request names: a request carries no path.
+- `GET /api/results/gene-prediction-files?sample=<s>` lists Step 0's files; adding `&file=<role>` sends one as an attachment. The role is matched against
+  an allow-list (`genbank`, `gff3`, `proteins`, `rejected`, `report`), never joined to a path first; the name is the one the step gives that role for the
+  sample its report names, and the file is sent only if it is a regular file whose real path, links followed, is inside `gene_prediction/` (400 / 404 / 403,
+  the pattern of BGC Annotate's `annotation-exports`).
+
+### 9.2 What `combined` does in a web job
+
+The decided default `combined` has no runner until card T559. A web job never runs one predictor in the place of the strategy it was asked for (T552's rule:
+no silent fallback), so a request that ticks the box with no strategy, or names `combined`, is **refused with the reason** (400, the message names the
+strategies that can run). The launcher lists the strategies that can run now, so the person picks one: today `geneml` or `tiberius`, offered as "for tests
+and comparison". When T559 lands, `combined` is the default and the single-predictor strategies stay listed. The strategies are read from
+`runnable_strategies()` and `STRATEGY_HELP` (the memory and time of each are the measurements of §4, never typed in the page).
+
+### 9.3 The stage, the cards and the hand-off
+
+- `PIPELINE_STAGES` gains Step 0 first, `optIn: true`, with two cards, `gene_prediction` (the step's runner) and `host_models` (the host genome's models).
+  The job record carries `gene_prediction` (the request) and `requested_stages`; a stage whose box was not ticked is `bypassed` on its cards and
+  **Not requested** on the Progress page, which counts "N of M pipeline steps run" over the stages that were asked for.
+- A ticked job starts the Step 0 stage first. The pre-flights of every step the job will run (no downloads, no tool started) run inside that stage, then
+  the guard runs in process: an input it refuses fails the job with the guard's reasons before any predictor is started. The step runs under the job's
+  stop switch, so a cancel terminates `funsuite gene-prediction` and the tools it started, its cards turn `stopped` and no later step starts. BGC Mining then reads Step 0's GenBank by name
+  (`discover_bgcs(from_gene_prediction=True)`, §3.1), and the dataset records `metadata.input_from_step = "gene_prediction"`,
+  `metadata.gene_prediction.read_by_bgc_mining` and the request in `metadata.parameters.gene_prediction` (`{"requested": false}` when the box was not ticked).
+  Zero genes predicted is a result, flagged `no_gene_predicted`; the job warns and BGC Mining runs on an annotation with no gene.
+- A job whose box is not ticked runs exactly as before: Step 0's cards are `bypassed`, nothing is read from `gene_prediction/` and the dataset has no
+  Gene Prediction record.
+
+### 9.4 What the web shows
+
+- **Launcher.** One unticked checkbox, "Predict the genes of the sequence first with Gene Prediction (opt-in)", before the BGC Mining engines (the checkbox pattern of
+  T405 and T408). Ticked, it shows the strategy select ("Choose a strategy..." when none can run), the four ways to have the host models as radios (the
+  upload is made at once, the file input is labelled), the size limit, a note, when the staged genome is a FASTA with no GFF3, that BGC Mining needs gene models and Step 0 can predict them, and the network note. The launcher
+  blocks Start with the reason while the box is ticked and a choice is missing.
+- **The network note** (the same words in the launcher, on the Progress card and on the results page; `utils/genePrediction.ts` mirrors
+  `gene_prediction_job.NETWORK_NOTE` and a test compares them):
+
+  > Gene Prediction asks NCBI for the host genome's gene models while it runs (the NCBI Datasets and E-utilities services, over HTTPS, from this server). This is the one place FunSuite downloads at run time. Each answer is cached on the server, recorded in the report with its URL, size and checksum, and a failure is reported, never hidden: the step is then degraded. Choose offline to make no request.
+
+- **Results page** `#/gene-prediction`, and a "Step 0" tab in the strip only when the loaded dataset holds a Gene Prediction record. It shows the status
+  level and the recorded reasons, the run facts (strategy, policy version, size limit, input record, genes kept), the predictors with their versions, the
+  gate's rejections by rule, the host genome (how it was found, what was requested of NCBI and how many answers were cached), the curation, whether BGC
+  Mining read the output, and the files as downloads. A section the record has nothing for says why in the producer's words, and a dataset that has
+  no record says whether the job did not ask for the step or the record is missing; no component is drawn empty (T429's rule). It needs no BGC: a Starship may have none.
+- **One reader.** `web/src/utils/genePrediction.ts` is the only file whose code reads `metadata.gene_prediction` and
+  `metadata.parameters.gene_prediction`; `utils/genePredictionLauncher.ts` reads the launcher's options and `utils/genePredictionFiles.ts` the listing
+  (`frontendGuidelines.test.mjs` fails a read elsewhere). The data contract is `GenePredictionSummary` (`consolidation/models.py`,
+  `docs/data_dictionary.md` §14.R to §14.Z, `web/src/types/bgc.ts`).

@@ -49,6 +49,8 @@ POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
 
 
 GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
+#: The summaries the server's merge puts in the dataset for the same four reports (T553): what the web's Step 0 page is tested against.
+SUMMARY_GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.summary.json"
 
 CREATED_AT = "2026-10-29T12:00:00+00:00"
 RECORD_ID = "SYN000001.1"
@@ -287,6 +289,21 @@ def golden_text() -> str:
     return json.dumps(scenarios(), indent=2, ensure_ascii=False) + "\n"
 
 
+def summary_scenarios() -> dict[str, dict[str, Any]]:
+    """The summaries of the four reports as the dataset carries them (``metadata.gene_prediction``), by name: what the merge writes for a dataset whose
+    BGC Mining read the report (``read_by_bgc_mining`` true)."""
+    from funsuite_bgc_np.gene_prediction.report import gene_prediction_summary
+
+    reports = {"complete": complete_report(), "degraded": degraded_report(), "zero_genes": zero_genes_report(), "failed": failed_report()}
+    return {name: gene_prediction_summary(report, read_by_bgc_mining=True).model_dump(mode="json") for name, report in reports.items()}
+
+
+def summary_golden_text() -> str:
+    return json.dumps(summary_scenarios(), indent=2, ensure_ascii=False) + "\n"
+
+
 if __name__ == "__main__":
     GOLDEN.write_text(golden_text(), encoding="utf-8")
     print(f"wrote {GOLDEN}")
+    SUMMARY_GOLDEN.write_text(summary_golden_text(), encoding="utf-8")
+    print(f"wrote {SUMMARY_GOLDEN}")

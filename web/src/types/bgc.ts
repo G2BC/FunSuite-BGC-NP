@@ -1966,6 +1966,11 @@ export interface JobParameters {
   /** Says what the values are: the documented defaults in force when the job started. */
   basis: string;
   cpus: number;
+  /**
+   * Opt-in Gene Prediction (T553): `{ requested: false }` for a job whose box was not ticked; asked, the request (`strategy`, `host_models`, `offline`,
+   * `host_models_file`, `max_sequence_bp`, `policy_version`). Absent in a dataset written before T553. Read by `utils/genePrediction.ts` only.
+   */
+  gene_prediction?: JsonObject;
   bgc_mining: JsonObject;
   bgc_annotate: JsonObject;
   chemical_structure: JsonObject & { routing?: JobRoutingParameters };
@@ -1995,7 +2000,7 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; gene_prediction?: GenePredictionSummary | null };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Step status levels (T452, audit C19, Claude Science Q9.4): ONE word for each step, written by the step in its own report
@@ -2079,7 +2084,7 @@ export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' |
 // predicts the protein-coding genes of ONE small genomic sequence before BGC Mining (`gene_prediction/gene_prediction.json`,
 // `GenePredictionReport` of `models.py`). The server's merge puts a summary of it into the dataset (`metadata.gene_prediction`,
 // `GenePredictionSummary`) and its status level into `metadata.step_status.gene_prediction`. Coordinates are 1-based inclusive, strand 1 or -1.
-// Nothing in the web reads these before the Gene Prediction launcher box and stage (T553), which adds `gene_prediction` to `ReportMetadata` and the reader.
+// The web reads them in one place, `utils/genePrediction.ts` (T553), which added `gene_prediction` to `ReportMetadata`.
 // ---------------------------------------------------------------------------------------------------------------------
 
 export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
@@ -2355,16 +2360,59 @@ export interface GenePredictionReport {
   step_status: StepStatus | null;
 }
 
-// One tool of the strategy as the dataset summarises it.
+// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it).
 export interface GenePredictorSummary {
   tool: string;
   label: string;
   role: GenePredictionRole;
   state: GenePredictorState;
   version: string | null;
+  genes_called?: number | null;
+  method?: string | null;
+  note?: string | null;
+}
+
+// The gate's rejections of one rule (T553): the rule's id, how many models it rejected and the sentence the report gives the first of them.
+export interface GeneRejectionSummary {
+  rule: string;
+  count: number;
+  reason: string | null;
+}
+
+// The host-genome models of a run as the dataset summarises them (T553): the host found, the annotation it came from, where the sequence lies
+// on it and the counts. `requests_made` + `answered_from_cache` is the number of fetches the report records.
+export interface GenePredictionHostSummary {
+  source: HostModelsSource;
+  status: HostModelsStatus;
+  reason: string | null;
+  requested: string | null;
+  identified_by: HostLookupSource | null;
+  offline: boolean;
+  annotation_source: HostAnnotationSource | null;
+  assembly_accession: string | null;
+  assembly_name: string | null;
+  annotation_name: string | null;
+  annotation_provider: string | null;
+  annotation_pipeline: string | null;
+  annotation_release: string | null;
+  organism: string | null;
+  strain: string | null;
+  placement_route: string | null;
+  placement_identity: number | null;
+  placement_accession: string | null;
+  placement_start: number | null;
+  placement_end: number | null;
+  placement_strand: 1 | -1 | null;
+  models_in_span: number | null;
+  models_lifted: number | null;
+  models_intact: number | null;
+  defects_by_reason: Record<string, number>;
+  requests_made: number;
+  answered_from_cache: number;
 }
 
 // `metadata.gene_prediction` of the dataset the web loads: Gene Prediction summarised by the server's merge when the sample has a report.
+// Every field after `status_level` was added by T553 and is absent in a summary written before it (`utils/genePrediction.ts` is the one reader).
 export interface GenePredictionSummary {
   strategy: string;
   policy_version: string;
@@ -2375,6 +2423,34 @@ export interface GenePredictionSummary {
   predictors: GenePredictorSummary[];
   flags: GenePredictionReportFlag[];
   status_level: StepStatusLevel | null;
+  input_format?: GenePredictionInputFormat | null;
+  input_organism?: string | null;
+  input_strain?: string | null;
+  non_acgt_bp?: number | null;
+  locus_tag_scheme?: string | null;
+  gene_flags?: Record<string, number>;
+  rejected_count?: number;
+  rejected_by_rule?: GeneRejectionSummary[];
+  deferred_lesion_loci?: number;
+  unsupported_candidates?: number;
+  host_models?: GenePredictionHostSummary | null;
+  curation_by_kind?: Record<string, number>;
+  read_by_bgc_mining?: boolean | null;
+}
+
+// One Gene Prediction file the server offers as a download (T553; `GET /api/results/gene-prediction-files`).
+export interface GenePredictionFile {
+  role: string;
+  name: string;
+  kind: string;
+  size_bytes: number;
+}
+
+// The body of `GET /api/results/gene-prediction-files?sample=` (T553): the files of the sample's `gene_prediction/` directory that are there.
+export interface GenePredictionFiles {
+  sample: string;
+  dir: string;
+  files: GenePredictionFile[];
 }
 
 export interface ConsolidatedSampleReport {

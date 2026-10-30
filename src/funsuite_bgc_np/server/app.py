@@ -41,7 +41,7 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
-from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, step_title
+from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, GENE_PREDICTION, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
 from .annotation_exports import (
@@ -53,6 +53,17 @@ from .annotation_exports import (
     list_exports,
 )
 from .annotation_rows import ANNOTATION_ROWS_ENDPOINTS, MAX_BGC_ID_CHARS, AnnotationRowsLoader, AnnotationRowsRefused
+from .gene_prediction_files import content_type_of as gene_prediction_content_type
+from .gene_prediction_files import file_path as gene_prediction_file_path
+from .gene_prediction_files import list_files as list_gene_prediction_files
+from .gene_prediction_job import (
+    HOST_MODELS_UPLOAD_EXTENSIONS,
+    HOST_MODELS_UPLOAD_NAME,
+    MAX_HOST_MODELS_BYTES,
+    GenePredictionRefused,
+    gene_prediction_options,
+    parse_gene_prediction_request,
+)
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .multipart import (
     BodyReader,
@@ -228,6 +239,12 @@ def extract_tar_gz(archive: Path, dest: Path) -> None:
 MISSING_ENTRIES_NAME = "MISSING.txt"
 #: The endpoint that lists BGC Annotate's exports and sends one of them (T368, ``server/annotation_exports.py``).
 ANNOTATION_EXPORTS_ENDPOINT = "/api/results/annotation-exports"
+#: Step 0's files (T553, ``server/gene_prediction_files.py``): the listing, or one file by its role.
+GENE_PREDICTION_FILES_ENDPOINT = "/api/results/gene-prediction-files"
+#: What the launcher asks about opt-in Step 0 (T553): the size limit, the strategies that can run, the host-model ways and the network note.
+GENE_PREDICTION_OPTIONS_ENDPOINT = "/api/pipeline/gene-prediction"
+#: The upload of a host-model file for a staged genome (T553): ``POST ?sample=<staged sample>``, one GFF3.
+HOST_MODELS_UPLOAD_ENDPOINT = "/api/upload-host-models"
 
 
 def attachment_disposition(filename: str) -> str:
@@ -618,6 +635,11 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_json_response(pipeline_catalogue())
             return
 
+        if path == GENE_PREDICTION_OPTIONS_ENDPOINT:
+            # Opt-in Step 0 (T553): read-only, the same for everyone. The launcher shows the limit as the server reports it, never a number of its own.
+            self.send_json_response(gene_prediction_options())
+            return
+
         if path == "/api/pipeline/status":
             job_id = query.get("job_id", [None])[0]
             job = self.job_manager.get_job(job_id) if job_id else self.job_manager.get_active_job()
@@ -695,6 +717,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self._handle_annotation_exports(query)
             return
 
+        if path == GENE_PREDICTION_FILES_ENDPOINT:
+            self._handle_gene_prediction_files(query)
+            return
+
         if path == "/api/tools/availability":
             # The launcher's CASSIS / SMIPS cards (T70) and icsBGC modes (T71), from the job
             # pre-flight's own checks; the Home page asks on every visit, so one run answers 30 s (T140).
@@ -727,6 +753,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self._handle_upload()
             return
 
+        if path == HOST_MODELS_UPLOAD_ENDPOINT:
+            self._handle_upload_host_models(parsed_url.query)
+            return
+
         if path == "/api/pipeline/start":
             self._handle_pipeline_start()
             return
@@ -752,21 +782,21 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         finally:
             shutil.rmtree(incoming, ignore_errors=True)
 
-    def _open_multipart_body(self) -> BodyReader:
+    def _open_multipart_body(self, limit: int | None = None) -> BodyReader:
         """The body of a multipart request, checked before any of it is read: ``UploadRefused`` for
         a request that is not multipart, whose ``Content-Length`` is invalid or over
-        ``MAX_UPLOAD_BYTES`` (413) or that is empty."""
+        ``limit`` (``MAX_UPLOAD_BYTES``, 413) or that is empty."""
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type:
             raise UploadRefused("Expected multipart/form-data request")
-        content_length = self._body_length(MAX_UPLOAD_BYTES)
+        content_length = self._body_length(MAX_UPLOAD_BYTES if limit is None else limit)
         if content_length == 0:
             raise UploadRefused("Empty request payload")
         self.connection.settimeout(UPLOAD_READ_TIMEOUT_SECONDS)
         return BodyReader(self.rfile, content_length)
 
     def _receive_multipart_files(
-        self, body: BodyReader, incoming: Path, check_file: Callable[[str], None]
+        self, body: BodyReader, incoming: Path, check_file: Callable[[str], None], max_part_bytes: int | None = None
     ) -> list[ReceivedFile]:
         """The file parts of a multipart request, written to ``incoming`` as they arrive (never held
         in memory: ``server/multipart.py``). ``check_file(filename)`` runs on the first byte of each
@@ -780,7 +810,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 boundary_of(self.headers.get("Content-Type", "")),
                 incoming,
                 check_file=check_file,
-                max_part_bytes=MAX_UPLOAD_BYTES,
+                max_part_bytes=MAX_UPLOAD_BYTES if max_part_bytes is None else max_part_bytes,
                 max_parts=MAX_UPLOAD_PARTS,
                 too_large=lambda name, limit: f"File '{name}' exceeds this server's limit of {_size_text(limit)} per file",
             )
@@ -821,6 +851,48 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             with self._incoming_files() as incoming:
                 received = self._receive_multipart_files(body, incoming, _check_bgc_mining_upload)
                 result = self._stage_upload(received)
+        except UploadRefused as err:  # sent once the request's files are gone, never before
+            self.send_error_json(err.message, status=err.status)
+            return
+        self.send_json_response(result)
+
+    def _handle_upload_host_models(self, raw_query: str) -> None:
+        """Store a host-genome model file (a GFF3) for a genome already staged, for a Step 0 job that asks for ``gene_prediction_host_models: file`` (T553).
+
+        ``?sample=<staged sample>`` names the folder POST /api/upload staged (a plain name directly under the upload root, so never ``.launcher_inputs``);
+        the body is multipart with one file whose extension is on :data:`HOST_MODELS_UPLOAD_EXTENSIONS` (checked on its first byte, before anything is
+        kept) and at most :data:`MAX_HOST_MODELS_BYTES`. It is stored by the server under ``<upload dir>/.launcher_inputs/<sample>/host_models.gff3``,
+        never in the staged genome's folder (a GFF3 beside the sequence is refused by Step 0's input guard) and never at a path the request names; a start
+        request refers to it by the mode, not by a path. Staging the genome again removes it.
+        """
+        staged_name = (urllib.parse.parse_qs(raw_query).get("sample", [""])[0] or "").strip()
+        if self._staged_genome_dir(staged_name) is None:
+            self.send_error_json(
+                f"sample {staged_name!r} is not a staged genome: upload the genome first (POST /api/upload) and name the folder it staged",
+                status=400,
+            )
+            return
+
+        def check_host_models_file(raw_name: str) -> None:
+            name = upload_file_name(raw_name)
+            if name is None or not name.lower().endswith(HOST_MODELS_UPLOAD_EXTENSIONS):
+                raise UploadRefused(
+                    f"Invalid file format '{raw_name}'. A host-genome model file is a GFF3 ({', '.join(HOST_MODELS_UPLOAD_EXTENSIONS)}) in the coordinates "
+                    "of the sequence (its seqid is the record id)."
+                )
+
+        try:
+            # the body is bounded by the host-model limit (plus the multipart framing), so a larger one is refused before it is read
+            body = self._open_multipart_body(MAX_HOST_MODELS_BYTES + 64 * 1024)
+            with self._incoming_files() as incoming:
+                received = self._receive_multipart_files(body, incoming, check_host_models_file, MAX_HOST_MODELS_BYTES)
+                if len(received) != 1:
+                    raise UploadRefused(f"Send one host-model file, not {len(received)}")
+                target_dir = self._launcher_inputs_dir(staged_name)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                target = target_dir / HOST_MODELS_UPLOAD_NAME
+                os.replace(received[0].path, target)  # the received file moves: it is on the same file system
+                result = {"success": True, "sample": staged_name, "filename": upload_file_name(received[0].filename), "size_bytes": received[0].size}
         except UploadRefused as err:  # sent once the request's files are gone, never before
             self.send_error_json(err.message, status=err.status)
             return
@@ -1066,6 +1138,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"contp must be true or false, not {contp!r}", status=400)
             return
 
+        # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
+        # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
+        # strategy must be one that can run (the decided default `combined` has no runner until T559: refused with the reason, never replaced by a
+        # single predictor), the host-genome models are had by one of four ways, and nothing here names a path.
+        try:
+            gene_prediction = parse_gene_prediction_request(data, self._launcher_inputs_dir(input_path.name), sample_name)
+        except GenePredictionRefused as err:
+            self.send_error_json(str(err), status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -1083,6 +1165,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             cupp=cupp,
             hitec=hitec,
             contp=contp,
+            gene_prediction=gene_prediction,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:
@@ -1097,7 +1180,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 "sample_name": sample_name,
                 "cpus": cpus,
                 "status": "running",
-                "message": f"FunSuite-BGC-NP pipeline started: its {len(ANALYSIS_STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}.",
+                "message": f"FunSuite-BGC-NP pipeline started: its {len(ANALYSIS_STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}"
+                + (f", after opt-in {step_title(GENE_PREDICTION)}." if gene_prediction is not None else "."),
             }
         )
 
@@ -1304,12 +1388,46 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         except AnnotationRowsRefused as err:
             self.send_error_json(err.message, status=err.status)
 
-    def _send_export_file(self, sample: str, name: str, path: Path) -> None:
+    def _handle_gene_prediction_files(self, query: dict[str, list[str]]) -> None:
+        """Step 0's files (T553, ``server/gene_prediction_files.py``): the listing of ``<sample>/gene_prediction/`` as JSON, or, with ``file``, one file
+        by its role as an attachment.
+
+        The checks of the exports endpoint come first and in the same order: ``sample`` a plain name (400), a directory directly under the results
+        root (404), written in the five-step layout (409). ``file`` is a role matched against the allow-list (400, 404, 403); a missing ``file`` is
+        the listing. Nothing is written.
+        """
+        sample = plain_name(query.get("sample", [""])[0])
+        if sample is None:
+            self.send_error_json(
+                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
+                "be a plain name (no '/', '\\', control characters or leading '.')",
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        sample_dir = find_sample_dir(self.results_dir, sample)
+        if sample_dir is None:
+            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
+            return
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{sample}' cannot be read: {problem}", status=HTTPStatus.CONFLICT)
+            return
+        role = query.get("file", [None])[0]
+        try:
+            if role is None:
+                self.send_json_response(list_gene_prediction_files(sample_dir))
+            else:
+                path = gene_prediction_file_path(sample_dir, role)
+                self._send_export_file(sample, path.name, path, gene_prediction_content_type(role))
+        except AnnotationRowsRefused as err:
+            self.send_error_json(err.message, status=err.status)
+
+    def _send_export_file(self, sample: str, name: str, path: Path, content_type: str | None = None) -> None:
         """One export, streamed from disk as ``<sample>_<file name>``."""
         with open(path, "rb") as handle:
             size = os.fstat(handle.fileno()).st_size
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", content_type_of(name))
+            self.send_header("Content-Type", content_type or content_type_of(name))
             self.send_header("Content-Disposition", attachment_disposition(f"{sample}_{os.path.basename(name)}"))
             self.send_header("Content-Length", str(size))
             self.send_header("X-Content-Type-Options", "nosniff")

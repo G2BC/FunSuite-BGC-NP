@@ -22,13 +22,28 @@ export interface CardContext {
   after: Readonly<Record<string, readonly string[]>>;
 }
 
-/** The context of the cards of `job` (null before a job exists) with the server's `stages`. */
+/**
+ * The opt-in stages `job` was asked to run (T553: opt-in Gene Prediction): the job record's own `requested_stages`. A stage of the server's
+ * list that is `optIn` and not in it was not requested; a record that predates T553 sends none, and the server it came from lists no opt-in stage
+ * either.
+ */
+export const requestedStages = (job: Pick<JobState, 'requested_stages'> | null | undefined): readonly string[] => job?.requested_stages ?? [];
+
+/** Was `stage` asked for by `job`? Every stage is, but an opt-in one the job did not request (its box was not ticked). */
+export const stageRequested = (stage: Pick<StageInfo, 'id' | 'optIn'>, job: Pick<JobState, 'requested_stages'> | null | undefined): boolean =>
+  !stage.optIn || requestedStages(job).includes(stage.id);
+
+/**
+ * The context of the cards of `job` (null before a job exists) with the server's `stages`. A stage the job did not request is never waited for:
+ * BGC Mining waits for opt-in Gene Prediction in the server's list, and a job that did not tick its box has no such wait.
+ */
 export function cardContext(job: JobState | null, jobStatus: string, stages: readonly StageInfo[]): CardContext {
+  const notRequested = new Set(stages.filter((stage) => job !== null && !stageRequested(stage, job)).map((stage) => stage.id as string));
   return {
     hasJob: job !== null,
     jobStatus,
     finished: finishedStages(job),
-    after: Object.fromEntries(stages.map((stage) => [stage.id, stage.after])),
+    after: Object.fromEntries(stages.map((stage) => [stage.id, stage.after.filter((prior) => !notRequested.has(prior))])),
   };
 }
 
@@ -91,12 +106,20 @@ export const STAGE_NOT_RUN = 'Not run: the server runs no tool for this step, so
 export const STAGE_NOT_RUN_SUMMARY = 'Not run in a web job';
 
 /**
+ * What the progress page says of an opt-in stage the job did not request (T553: Gene Prediction's box was not ticked), under its tool list's title and on its
+ * button. It is not a stage the server skips and not one that waits: it is a stage nobody asked for.
+ */
+export const STAGE_NOT_REQUESTED = 'Not requested: this step is opt-in and its box was not ticked, so this job did not run it.';
+export const STAGE_NOT_REQUESTED_SUMMARY = 'Not requested (opt-in)';
+
+/**
  * What a stage runs, for the line under its button: the cards the job did not bypass (so a tool the
  * job did not select, and an opt-in tool that was not asked for, are not listed), the opt-in ones
  * marked, then what the stage runs without a card of its own (`alsoRuns`, from the server). A stage
  * a web job does not run says so.
  */
-export function stageSummary(stage: StageInfo, tools: ToolTelemetry[]): string {
+export function stageSummary(stage: StageInfo, tools: ToolTelemetry[], job?: Pick<JobState, 'requested_stages'> | null): string {
+  if (job && !stageRequested(stage, job)) return STAGE_NOT_REQUESTED_SUMMARY;
   if (!stageRuns(stage, tools)) return STAGE_NOT_RUN_SUMMARY;
   const names = stageCards(stage, tools)
     .filter((tool) => tool.status !== 'bypassed')
@@ -112,16 +135,17 @@ export function finishedStages(job: Pick<JobState, 'running_stages' | 'stage_dur
 }
 
 /** Where a stage is in a job: what its button shows. */
-export type StageState = 'finished' | 'running' | 'stopped' | 'waiting' | 'not-run';
+export type StageState = 'finished' | 'running' | 'stopped' | 'waiting' | 'not-run' | 'not-requested';
 
 /**
  * The state of `stage` in `job` (null before a job exists), the job record first: `running` while the job runs it (two
  * stages can run at once), `stopped` when the job failed or was cancelled while it ran, `finished` once it ended; else
- * `not-run` when a web job does not run it at all (`stageRuns()`), else `waiting`.
+ * `not-requested` when it is an opt-in stage the job did not ask for (T553), `not-run` when a web job does not run it at all
+ * (`stageRuns()`), else `waiting`.
  */
 export function stageState(
   stage: StageInfo,
-  job: Pick<JobState, 'status' | 'running_stages' | 'stage_durations'> | null,
+  job: Pick<JobState, 'status' | 'running_stages' | 'stage_durations' | 'requested_stages'> | null,
   tools: readonly Pick<ToolTelemetry, 'stage'>[]
 ): StageState {
   if (job) {
@@ -129,24 +153,28 @@ export function stageState(
     if (inRunning && job.status === 'running') return 'running';
     if (inRunning && (job.status === 'failed' || job.status === 'cancelled')) return 'stopped';
     if (finishedStages(job).includes(stage.id)) return 'finished';
+    if (!stageRequested(stage, job)) return 'not-requested';
   }
   return stageRuns(stage, tools) ? 'waiting' : 'not-run';
 }
 
 /**
  * The stage the page shows the cards of while it follows the job: the first stage running (in the order of the stages),
- * else, for a job that ended, the last stage it reached, else the first stage.
+ * else, for a job that ended, the last stage it reached, else the first stage the job asks for. An opt-in stage nobody asked for
+ * (Gene Prediction with its box unticked, and before any job exists) is never the one followed (T553).
  */
 export function followedStage(
-  job: Pick<JobState, 'running_stages' | 'stage_durations'> | null,
+  job: Pick<JobState, 'running_stages' | 'stage_durations' | 'requested_stages'> | null,
   stages: readonly StageInfo[]
 ): string | null {
-  if (stages.length === 0) return null;
+  const asked = stages.filter((stage) => (job ? stageRequested(stage, job) : !stage.optIn));
+  const candidates = asked.length > 0 ? asked : stages;
+  if (candidates.length === 0) return null;
   const running: readonly string[] = job?.running_stages ?? [];
-  const firstRunning = stages.find((stage) => running.includes(stage.id));
+  const firstRunning = candidates.find((stage) => running.includes(stage.id));
   if (firstRunning) return firstRunning.id;
-  const reached = stages.filter((stage) => job?.stage_durations?.[stage.id] !== undefined);
-  return (reached.length > 0 ? reached[reached.length - 1] : stages[0]).id;
+  const reached = candidates.filter((stage) => job?.stage_durations?.[stage.id] !== undefined);
+  return (reached.length > 0 ? reached[reached.length - 1] : candidates[0]).id;
 }
 
 /**

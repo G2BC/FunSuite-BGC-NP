@@ -1719,6 +1719,31 @@ class AnnotationExports(BaseModel):
     archive: str
 
 
+class GenePredictionFile(BaseModel):
+    """One file of Step 0 the web offers as a download (``GenePredictionFiles.files``, T553): the role (``genbank``, ``gff3``, ``proteins``, ``rejected`` or
+    ``report``), the file's name as the sample's tree holds it, what it is (``kind``, the words of the page) and its size."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str
+    name: str
+    kind: str
+    size_bytes: int = Field(ge=0)
+
+
+class GenePredictionFiles(BaseModel):
+    """The body of ``GET /api/results/gene-prediction-files?sample=<sample>`` (T553; ``server/gene_prediction_files.py``): the files of the sample's
+    ``gene_prediction/`` directory that the allow-list names and that are there, in a fixed order. ``dir`` is the directory relative to the sample's
+    results tree and ``sample`` the results directory the server answered for. The listing is read from the directory, never from the report: a file is
+    listed because it is there. The file is asked for by its role."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: str
+    dir: str
+    files: list[GenePredictionFile]
+
+
 # The BGC Annotate summaries in the flat exports (T280, docs/data_dictionary.md §8.K). A gene's summary is the attribute
 # of its ``CDS`` line in the GFF3 and the qualifier of its CDS in the GenBank, under the same names; a BGC's summary is
 # a column of the BGC table (TSV). Every value is the report's, as text, and only the ones it records: a gene with no
@@ -4508,7 +4533,10 @@ class GenePredictionReport(BaseModel):
 
 class GenePredictorSummary(BaseModel):
     """One tool of the strategy as the dataset the web loads summarises it (``GenePredictionSummary.predictors``): the run record cut
-    down to what a view says (the tool, its role, how it fared and the version it ran)."""
+    down to what a view says (the tool, its role, how it fared and the version it ran).
+
+    Added by T553 (``None`` in a summary written before it): ``genes_called`` (the gene models the tool proposed, before the gate), ``method``
+    (``upstream:<tool>@<version>`` or ``funsuite-heuristic:<name>``, the run record's) and ``note`` (the run record's own sentence)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4517,15 +4545,76 @@ class GenePredictorSummary(BaseModel):
     role: GenePredictionRole
     state: GenePredictorState
     version: str | None = None
+    genes_called: int | None = Field(default=None, ge=0)
+    method: MethodLabel | None = None
+    note: str | None = None
+
+
+class GeneRejectionSummary(BaseModel):
+    """The candidate gene models one gate rule rejected, as the dataset summarises them (``GenePredictionSummary.rejected_by_rule``, T553):
+    the rule's id, how many models it rejected and the sentence the report gives the first of them (``reason``, the producer's words, which
+    name that model's gene: a view quotes it as an example, never as the rule's definition)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule: str
+    count: int = Field(ge=1)
+    reason: str | None = None
+
+
+class GenePredictionHostSummary(BaseModel):
+    """The host-genome models of a run as the dataset summarises them (``GenePredictionSummary.host_models``, T553): what ``HostModelsRecord``
+    says, cut down to the host found, the annotation it came from, where the sequence lies on it, the counts and how many requests went to
+    NCBI. ``requests_made`` counts the fetches that reached the network and ``answered_from_cache`` those the run's cache answered (the
+    sum is ``len(HostModelsRecord.fetches)``). A field the record does not hold is ``None`` (not recorded), never ``0``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: HostModelsSource
+    status: HostModelsStatus
+    reason: str | None = None
+    requested: str | None = None
+    identified_by: HostLookupSource | None = None
+    offline: bool = False
+    annotation_source: HostAnnotationSource | None = None
+    assembly_accession: str | None = None
+    assembly_name: str | None = None
+    annotation_name: str | None = None
+    annotation_provider: str | None = None
+    annotation_pipeline: str | None = None
+    annotation_release: str | None = None
+    organism: str | None = None
+    strain: str | None = None
+    placement_route: str | None = None
+    placement_identity: float | None = Field(default=None, ge=0, le=1)
+    placement_accession: str | None = None
+    placement_start: int | None = Field(default=None, ge=1)
+    placement_end: int | None = Field(default=None, ge=1)
+    placement_strand: Literal[1, -1] | None = None
+    models_in_span: int | None = Field(default=None, ge=0)
+    models_lifted: int | None = Field(default=None, ge=0)
+    models_intact: int | None = Field(default=None, ge=0)
+    defects_by_reason: dict[str, int] = Field(default_factory=dict)
+    requests_made: int = Field(default=0, ge=0)
+    answered_from_cache: int = Field(default=0, ge=0)
 
 
 class GenePredictionSummary(BaseModel):
     """Step 0 as the dataset the web loads records it (``metadata.gene_prediction`` of the consolidated dataset, T547): put there by the
-    server's merge when the sample has a Step 0 report, derived from that report and nothing else.
+    server's merge when the sample has a Step 0 report, derived from that report and nothing else (``read_by_bgc_mining`` apart: it is
+    the merge's own comparison with the BGC Mining report).
 
     It carries the strategy and policy version, the limit applied, the input's record and length, the number of kept genes, the
     tools with their versions and the report's flags. ``status_level`` is the level the report records (``None``: not recorded); the
     level with its tools and reasons is ``metadata.step_status.gene_prediction``.
+
+    Added by T553, for the web's Step 0 views (every field has a default, so a summary written before it loads): the input's format,
+    organism and strain, the bases that are N or an ambiguity code and the locus-tag scheme; ``gene_flags`` (how many kept genes carry each
+    flag); ``rejected_count`` and ``rejected_by_rule`` (the gate's rejections by rule), the counts of ``deferred_lesion_loci`` and
+    ``unsupported_candidates``; ``host_models`` (``None``: the report holds no host-model record); ``curation_by_kind`` (the curation
+    records by kind: empty when the report holds none); and ``read_by_bgc_mining`` (``True`` when the dataset's BGC Mining report records
+    that it read this very Step 0 output - ``metadata.input_from_step`` and the sha256 of this report -, ``False`` when it records
+    something else, ``None`` when the merge did not compare).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -4539,3 +4628,16 @@ class GenePredictionSummary(BaseModel):
     predictors: list[GenePredictorSummary] = Field(default_factory=list)
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     status_level: StepStatusLevel | None = None
+    input_format: GenePredictionInputFormat | None = None
+    input_organism: str | None = None
+    input_strain: str | None = None
+    non_acgt_bp: int | None = Field(default=None, ge=0)
+    locus_tag_scheme: str | None = None
+    gene_flags: dict[str, int] = Field(default_factory=dict)
+    rejected_count: int = Field(default=0, ge=0)
+    rejected_by_rule: list[GeneRejectionSummary] = Field(default_factory=list)
+    deferred_lesion_loci: int = Field(default=0, ge=0)
+    unsupported_candidates: int = Field(default=0, ge=0)
+    host_models: GenePredictionHostSummary | None = None
+    curation_by_kind: dict[str, int] = Field(default_factory=dict)
+    read_by_bgc_mining: bool | None = None

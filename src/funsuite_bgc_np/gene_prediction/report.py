@@ -10,13 +10,18 @@ the key the summary has in the dataset. Nothing here predicts anything.
 from __future__ import annotations
 
 import os
+from collections import Counter
 
 from ..consolidation.models import (
+    GENE_PREDICTION_GENE_FLAGS,
     GENE_PREDICTION_NO_GENE_FLAG,
+    GenePredictionHostSummary,
     GenePredictionInput,
     GenePredictionReport,
     GenePredictionSummary,
     GenePredictorSummary,
+    GeneRejectionSummary,
+    HostModelsRecord,
 )
 from ..step_status import gene_prediction_status
 from .input_guard import GuardResult
@@ -47,9 +52,63 @@ def input_block(guard: GuardResult) -> GenePredictionInput:
     )
 
 
-def gene_prediction_summary(report: GenePredictionReport) -> GenePredictionSummary:
+def _host_summary(record: HostModelsRecord) -> GenePredictionHostSummary:
+    """The host-model record cut down to what a view says (:class:`GenePredictionHostSummary`); every value is the record's own."""
+    annotation = record.annotation
+    placement = record.placement
+    return GenePredictionHostSummary(
+        source=record.source,
+        status=record.status,
+        reason=record.reason,
+        requested=record.requested,
+        identified_by=record.identified_by,
+        offline=record.offline,
+        annotation_source=record.annotation_source,
+        assembly_accession=record.assembly_accession,
+        assembly_name=annotation.assembly_name if annotation else None,
+        annotation_name=annotation.name if annotation else None,
+        annotation_provider=annotation.provider if annotation else None,
+        annotation_pipeline=annotation.pipeline if annotation else None,
+        annotation_release=record.annotation_release,
+        organism=annotation.organism if annotation else None,
+        strain=annotation.strain if annotation else None,
+        placement_route=placement.route if placement else None,
+        placement_identity=placement.identity if placement else None,
+        placement_accession=placement.accession if placement else None,
+        placement_start=placement.start if placement else None,
+        placement_end=placement.end if placement else None,
+        placement_strand=placement.strand if placement else None,
+        models_in_span=record.models_in_span,
+        models_lifted=record.models_lifted,
+        models_intact=record.models_intact,
+        defects_by_reason=dict(record.defects_by_reason),
+        requests_made=sum(1 for fetch in record.fetches if not fetch.cached),
+        answered_from_cache=sum(1 for fetch in record.fetches if fetch.cached),
+    )
+
+
+def _rejections_by_rule(report: GenePredictionReport) -> list[GeneRejectionSummary]:
+    """The gate's rejections by rule, in the order the rules first appear in the report, each with the sentence of its first model."""
+    counts: Counter[str] = Counter()
+    first_reason: dict[str, str | None] = {}
+    for model in report.rejected:
+        counts[model.rule] += 1
+        first_reason.setdefault(model.rule, model.reason)
+    return [GeneRejectionSummary(rule=rule, count=count, reason=first_reason[rule]) for rule, count in counts.items()]
+
+
+def _locus_tag_scheme(report: GenePredictionReport) -> str | None:
+    locus_tags = report.metadata.get("locus_tags")
+    scheme = locus_tags.get("scheme") if isinstance(locus_tags, dict) else None
+    return scheme if isinstance(scheme, str) and scheme.strip() else None
+
+
+def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining: bool | None = None) -> GenePredictionSummary:
     """What the dataset carries of a Step 0 report: the strategy, policy version, limit, input, gene count, the tools with their versions
-    and the report's flags, and the level it records. Derived from the report and nothing else."""
+    and the report's flags, the level it records, the gate's rejections by rule, the host-genome models and the curation counts (T553).
+    Derived from the report and nothing else, except ``read_by_bgc_mining``, which the caller passes: the merge's comparison of the report
+    with the BGC Mining report of the dataset (``None``: not compared)."""
+    flag_counts = Counter(flag for gene in report.genes for flag in gene.flags)
     return GenePredictionSummary(
         strategy=report.strategy,
         policy_version=report.policy_version,
@@ -58,11 +117,33 @@ def gene_prediction_summary(report: GenePredictionReport) -> GenePredictionSumma
         input_length_bp=report.input.length_bp,
         gene_count=len(report.genes),
         predictors=[
-            GenePredictorSummary(tool=run.tool, label=run.label, role=run.role, state=run.state, version=run.version)
+            GenePredictorSummary(
+                tool=run.tool,
+                label=run.label,
+                role=run.role,
+                state=run.state,
+                version=run.version,
+                genes_called=run.genes_called,
+                method=run.method,
+                note=run.note,
+            )
             for run in report.predictors
         ],
         flags=list(report.flags),
         status_level=report.step_status.level if report.step_status is not None else None,
+        input_format=report.input.file_format,
+        input_organism=report.input.organism,
+        input_strain=report.input.strain,
+        non_acgt_bp=report.input.non_acgt_bp,
+        locus_tag_scheme=_locus_tag_scheme(report),
+        gene_flags={flag: flag_counts[flag] for flag in GENE_PREDICTION_GENE_FLAGS if flag_counts[flag]},
+        rejected_count=len(report.rejected),
+        rejected_by_rule=_rejections_by_rule(report),
+        deferred_lesion_loci=len(report.deferred_lesion_loci),
+        unsupported_candidates=len(report.unsupported_candidates),
+        host_models=_host_summary(report.host_models) if report.host_models is not None else None,
+        curation_by_kind=dict(Counter(record.kind for record in report.curation)),
+        read_by_bgc_mining=read_by_bgc_mining,
     )
 
 

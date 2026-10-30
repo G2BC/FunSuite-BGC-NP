@@ -173,7 +173,9 @@ class TestTheReportFieldsAreNamedByFunction:
             mining_tools=["antismash"], cpus=1, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
             starfish_sketch_merge_bp=1, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
-        assert set(record) == {"source", "basis", "cpus", *ANALYSIS_STEP_IDS}  # BGC Annotate's too since its web runner (T266)
+        # BGC Annotate's too since its web runner (T266); and Step 0's, which says `{"requested": false}` when the launcher's box was not ticked (T553)
+        assert set(record) == {"source", "basis", "cpus", *ANALYSIS_STEP_IDS, GENE_PREDICTION}
+        assert record[GENE_PREDICTION] == {"requested": False}
         assert "routing" in record[CHEMICAL_STRUCTURE] and "paras" in record[CHEMICAL_STRUCTURE]
         lines = pipeline_runner.describe_job_parameters(record)
         assert any(line.startswith("bgc_mining antismash: ") for line in lines)
