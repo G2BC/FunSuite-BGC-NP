@@ -91,7 +91,6 @@ class FakeStarfish:
         assert "-g" not in cmd, "Step 0 runs annotate without -g: there are no gene models yet"
         prefix, tag = cmd[cmd.index("-x") + 1], cmd[cmd.index("-i") + 1]
         outdir = cwd / cmd[cmd.index("-o") + 1]
-        ome = prefix[: -len(tag) - 1]
         loci = self.found.get(tag, [])
         if not loci:
             for ext in ("fas", "gff"):
@@ -108,6 +107,7 @@ class FakeStarfish:
             fas.append(f">{name}\n{locus.protein}")
             ids.append(f"{name}\t{tag}")
             old2new.append(f"{abbreviated}\t{name}")
+            hmmout.append(_tblout_row(header, "serenityFam", 5e-4, 5.0))  # a worse hit first: the profile of a locus is the lowest E-value, not the first row
             hmmout.append(_tblout_row(header, locus.profile, locus.evalue, locus.score))
         (outdir / f"{prefix}.filt.gff").write_text("\n".join(gff) + "\n")
         (outdir / f"{prefix}.filt.fas").write_text("\n".join(fas) + "\n")

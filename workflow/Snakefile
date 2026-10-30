@@ -151,8 +151,9 @@ onstart:
     # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
     # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
     bgc_mining_gate = list(BGC_MINING_TOOLS)
+    # Step 0 runs starfish when gene_prediction.starfish is set (T569): its pre-flight is the Step 0 gate's `starfish`, not BGC Mining's
     if GENE_PREDICTION_STARFISH and "starfish" in bgc_mining_gate:
-        bgc_mining_gate.remove("starfish")  # Step 0 runs it (T569): its pre-flight is the Step 0 gate's `starfish`
+        bgc_mining_gate.remove("starfish")
     if "icsbgc" in bgc_mining_gate and config.get("icsbgc", {}).get("skip_cassis"):
         from funsuite_bgc_np.icsbgc import prepare_icsbgc
 

@@ -1,6 +1,6 @@
 # T569 · starfish in Step 0 for its six families; Step 1 skips starfish when Step 0 ran it
 
-**Status:** todo (T568 decided 2026-10-29)
+**Status:** done, except what needs the combined strategy (branch `t569-step0-starfish-families`, this commit; verified: 39 new tests (`tests/test_starfish_step0.py`) plus the changed ones, 23 mutants of the family finder, the link rule, the hand-off, BGC Mining's skip, the consolidation and Step 2 all killed; the chain with the latest MetaEuk 7.bba0d80 / HMMER 3.4 / bedtools 2.31.1 run for real on Af293 (with and without gene models) and on two Starbase Starships; a live Snakemake run Step 0 + FunBGCeX + consolidation; NOT verified: the Linux toolkit's post-deploy script, the Apptainer image (card T583), the web job's runner end to end (T553 owns Step 0's stage), the combined strategy's call (T559) and the family-domain choice (T570))
 
 **Feature:** Step 0 · Gene Prediction · lane Families
 
@@ -108,4 +108,54 @@ Commit: `feat(gene-prediction): starfish families in Step 0; Step 1 skips starfi
 
 ## Outcome
 
-*Written by the session that runs this card.*
+Built on `origin/main` a0717e88 (policy 1.5.0 there); this card takes **policy 1.8.0** (T578 takes 1.6.0, T558 1.7.0: the orchestrator renumbers, and regenerates `web/src/tests/genePrediction.report.json` with
+`PYTHONPATH=src:tests python tests/gene_prediction_testkit.py`, which holds the policy version).
+
+**What was built**
+
+- **The toolkit (task 0, U28).** MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1 in `starfish_toolkit.yaml` (Linux) and `starfish_toolkit_macos.yaml`. The `egluckthaler::starfish` 1.1.0 package pins the older three
+  *exactly*, so the latest cannot sit beside it: Linux now replays the package recipe as macOS always did (new `starfish_toolkit.post-deploy.sh`, `gxx_linux-64` for CNEFinder). **The chain runs with them** (this Mac,
+  osx-64 under Rosetta 2, a scratch env, the user's `funsuite-starfish-toolkit` untouched): Af293 with gene models and from the FASTA alone give the 15 candidate captains of `tests/fixtures/starfish` with the same names,
+  coordinates, origins, families and E-values (`.filt_intersect.gff`, `.filt.old2new.ids` and the BED identical; `.ids`, `.new2overlap.ids`, `.fas` identical as sets, Perl's hash order; one bit score 554.1 against 554.2, HMMER 3.4);
+  SSB000002.1 gives byte-identical `.filt.fas`, `.filt.gff` and `--tblout` rows with MetaEuk 6 and 7. So **no fallback to MetaEuk 6 was needed**. 71 s and 1.5 GB for Af293 at 4 CPUs. Linux: only the solve
+  (`CONDA_SUBDIR=linux-64 mamba create --dry-run`, 233 packages) was checked. A spec fingerprint change makes `funsuite setup` rebuild the named env on every host; `workflow/envs/starfish.yaml` (the rule env) is
+  untouched on purpose (a comment-only edit would rename Snakemake's env: T128), so its header still names the old pins (card T583).
+- **Assets (task 1).** The ten family files join the two YR files in `STARFISH_ALL_ASSET_SHA256` (sha256 of clone `37a0544`, checked against the clone and the user's `~/.funsuite/starfish/db`); `bootstrap_starfish` pins and checks
+  all twelve. Step 1's pre-flight still needs the YR pair only; Step 0's `--starfish` pre-flight needs all twelve (`verify_starfish_dependencies(families=True)`).
+- **Phase 1, the family loci (task 2)**: `gene_prediction/starfish_families.py` `run_starfish_families`. **A finding that changed the design:** `starfish annotate` treats `<outdir>/metaeukData/<genome>.fas` as "MetaEuk already ran"
+  (`main/annotate:101`), so running two families into one `-o` re-uses the first family's MetaEuk output. Measured on Af293: in a shared directory FRE, MYB, NLR and PLP found 0 genes; in their own, 17, 12, 28 and 6 (DUF3723 8 either
+  way). Each family therefore has its own directory (`geneFinder/` for `tyr`, `families/<family>/`). No `-g`, no `consolidate` (a fake that raises if it is run, and a mutant). A family with no gene is a valid answer.
+  "Coverage" in the card's list of what a locus carries is not something `annotate`'s files hold (its table is `--tblout`, no domain coordinates): the loci carry MetaEuk's score and the profile's E-value and score; domain coverage is T570's.
+- **Phase 2, the captain calls (task 3)**: `call_starfish_captains`, run by `finish_step(starfish=...)` once the genes are final. YR loci are the candidates; a YR locus a kept model overlaps on its strand is that model
+  (`link_loci_to_models`, `funsuite-heuristic:starfish-locus-overlap`, the largest overlap, then the lowest start, then the lowest tag; one number, `starfish_captain_link.min_overlap_bp` = 1), else starfish's own protein (`predicted`).
+  `starfish sketch` (Step 1's `-m`) runs on a GFF read from Step 0's GenBank by `build_starfish_inputs` (the code that reads Step 1's input) plus the empty loci's starfish YR models verbatim; the family search is
+  `hmmsearch` with `STARFISH_FAMILY_HMMSEARCH_OPTIONS` and `select_family_hits`; the captains are read back by `StarfishParser` from a run directory in Step 1's layout. The only files FunSuite writes where starfish would are
+  `.filt_intersect.ids` / `.new2overlap.ids` (the manifest says so). `report.starfish` (`StarfishStepRecord`, `StarfishFamilyLocus`) and `report.starfish_captains` (`StarfishCaptain`) are in `models.py`, `bgc.ts`, the dictionary (§14.W)
+  and `dataIngestion.test.mjs`; the `genePrediction.report.json` golden gained a starfish member. A failed phase is a failed `family_finder` run (the step is `degraded`, never `failed`).
+- **The skip (task 4).** `resolve_hand_off` gives `HandOff.starfish` when the report's block records the report's own input (file and sequence sha256) and the run manifest still has the block's sha256 (`starfish_hand_off`; a mismatch is
+  not an error: starfish runs in BGC Mining as before, said in the log). `discover_bgcs` skips the tool and its pre-flight; `funsuite bgc-mining --from-gene-prediction` and `funsuite consolidate --from-gene-prediction` skip it;
+  `consolidate_sample(starfish_dir=...)` reads the captains from Step 0's run with the same parser and records `metadata.starfish_from_step`, `starfish_run_sha256` and `tool_runs.starfish` (`ran_in_step`, `run_dir`, the
+  sentence `skipped in BGC Mining: starfish ran in Step 0 ...`); the step status says it; the web job's starfish card is `bypassed` with the same words (`starfish_skipped_words`, unit-tested only: the web job runs no Step 0 until T553
+  passes `from_gene_prediction`, and the skip is decided in `discover_bgcs`, which the runner calls). **Snakemake:** `gene_prediction.starfish: true` (needs `enabled: true`, else the parse stops) passes `--starfish`, plans no
+  `starfish_mining` job, leaves starfish out of BGC Mining's gate and targets, and the rule script stops the sample if the report holds no starfish record; `bgc_consolidation` needed no change (`--from-gene-prediction` reads the run).
+  A `starfish/` directory of an earlier BGC Mining run is not read when Step 0's is. The captains are carried even if `--tools` did not list starfish.
+- **Step 2 (task 5).** `context_ingest` already read `starfish_captains` by locus tag; with `starfish_from_step` the `starship_captain` row's `coord_source` is `Step 0 gene model`. A `predicted` captain gives no row (as before).
+- **Tests (task 6).** `tests/test_starfish_step0.py` (39; the fake chain is `tests/starfish_step0_testkit.py`, which writes the files in the formats the real run was read from), plus changes in `test_workflow_config.py`,
+  `test_config_step_keys.py`, `test_workflow_patterns.py`, `test_setup.py`, `test_starfish.py`, `test_annotation_context.py`, `test_gene_prediction_report.py`. Step 1's starfish tests (T31, T79) pass unchanged but for the toolkit-file
+  test and the fake-clone helper (they pin the Linux toolkit spec and the pinned assets). "sha256 mismatch -> Step 1 runs" is tested at the hand-off (`starfish_hand_off`, four spoilings) and through `discover_bgcs`.
+
+**Real runs (2026-10-30, `funsuite gene-prediction --strategy geneml --starfish`, ~40 s each at 4 CPUs).**
+
+| Starship | Family loci | Captain |
+| --- | --- | --- |
+| SSB000002.1 (Prometheus, *P. flavigenum*, 32,787 bp) | `tyr` 1,532-3,783 (+), `prometheusFam`; `nlr` 18,386-19,180 (-), NACHT, on the kept gene `SSB000002.1_g00050` | `tyr1`, `predicted`, `prometheusFam` (E 1.6e-33, score 102.1), 1,532-3,783 (+). geneML modelled no gene at the YR locus, so it is starfish's own protein |
+| SSB000004.1 (Hephaestus, *P. roqueforti*, 19,953 bp) | none of the six families | **none.** starfish 1.1.0 finds no YR gene with MetaEuk 6 or 7 (the Step 1 chain, too); miniprot of the YR references finds a degraded copy at 981-2,352 (+; 5 frameshifts, 2 stops) |
+
+A live Snakemake run (rule `gene_prediction` with `starfish: true`, FunBGCeX, `bgc_consolidation` with `--from-gene-prediction`; no `starfish_mining` job, no `results/<sample>/starfish/`) gave the same captain in the consolidated report.
+
+**For the combined strategy (T559) and T570.** Call `run_starfish_families(guard, output_dir, cpus=, limit=, required=False)` before the combination and pass the result to `finish_step(..., starfish=result)`; phase 2 follows on the genes
+it keeps. `StarfishFamiliesResult.loci` and `link_loci_to_models` are what T570 reads for "a locus no kept model overlaps on its strand is empty"; a repair that gives a YR locus a model turns its captain `predicted` into `existing` by itself.
+`required_tools_for_step("gene_prediction", ..., starfish=True)` adds the `starfish` tool. Whether `combined` runs it by default is a one-line decision there (the member is opt-in so far, as asked).
+
+**Not done / follow-ups.** T583: the Linux toolkit's post-deploy and `starfish.def` on the latest versions (the image still installs the package, MetaEuk 6; a run that mixes the image and the host toolkit would mix versions). The web launcher's starfish box
+and the web job's call of `discover_bgcs(from_gene_prediction=True)` are T553's. The family-domain choice and the uncurated family domains are T570's. `annotate`'s MetaEuk options (`-s 7.5 --max-intron 2000 --metaeuk-tcov 0.25 ...`) are starfish's own defaults and are not set by FunSuite.

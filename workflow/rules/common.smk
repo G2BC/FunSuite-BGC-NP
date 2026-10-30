@@ -1196,7 +1196,11 @@ def _gene_prediction_starfish():
     captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the
     consolidation reads Step 0's run instead (`--from-gene-prediction`)."""
     section = config.get("gene_prediction") or {}
-    return GENE_PREDICTION_ENABLED and isinstance(section, dict) and _opt_in_enabled(section.get("starfish"))
+    return (
+        GENE_PREDICTION_ENABLED
+        and isinstance(section, dict)
+        and _opt_in_enabled(section.get("starfish"))
+    )
 
 
 GENE_PREDICTION_STARFISH = _gene_prediction_starfish()

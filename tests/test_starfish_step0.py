@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np import mining
-from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     STARFISH_FAMILY_KEYS,
