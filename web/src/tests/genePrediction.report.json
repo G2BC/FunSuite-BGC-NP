@@ -79,7 +79,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.12.0",
+    "policy_version": "1.13.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -248,7 +248,9 @@
         },
         "flags": [
           "boundary_partial"
-        ]
+        ],
+        "curation": null,
+        "host_source": null
       },
       {
         "locus_tag": "SYN000001.1_g00020",
@@ -289,7 +291,9 @@
           "protein_alignments_intact": 3,
           "protein_alignments_lesion": 0
         },
-        "flags": []
+        "flags": [],
+        "curation": null,
+        "host_source": null
       },
       {
         "locus_tag": "SYN000001.1_g00030",
@@ -327,7 +331,9 @@
         },
         "flags": [
           "ambiguous_residues"
-        ]
+        ],
+        "curation": null,
+        "host_source": null
       },
       {
         "locus_tag": "SYN000001.1_g00040",
@@ -360,7 +366,9 @@
         },
         "flags": [
           "boundary_partial"
-        ]
+        ],
+        "curation": null,
+        "host_source": null
       }
     ],
     "rejected": [
@@ -542,7 +550,22 @@
         "locus_tag": "SYN000001.1_g00020",
         "host_source": "refseq",
         "reason": null,
-        "intact_alignments": 3
+        "intact_alignments": 3,
+        "host_locus_tag": null,
+        "host_protein_id": null,
+        "host_accession": null,
+        "host_start": null,
+        "host_end": null,
+        "host_structure": null,
+        "prediction_structure": null,
+        "prediction_tool": null,
+        "prediction_candidate_id": null,
+        "replaced": [],
+        "host_alignments": null,
+        "prediction_alignments": null,
+        "rule": null,
+        "value": null,
+        "method": null
       }
     ],
     "starfish": {
@@ -796,7 +819,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.12.0",
+    "policy_version": "1.13.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -868,7 +891,9 @@
           }
         ],
         "support": null,
-        "flags": []
+        "flags": [],
+        "curation": null,
+        "host_source": null
       }
     ],
     "rejected": [],
@@ -956,7 +981,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.12.0",
+    "policy_version": "1.13.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1046,7 +1071,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.12.0",
+    "policy_version": "1.13.0",
     "predictors": [
       {
         "tool": "tiberius",

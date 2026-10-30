@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -600,9 +600,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `min_reciprocal_overlap` 0.5 (two predictors agree when the in-frame coding bases they share are at least that share of each CDS), `min_agreeing_predictors` 2, `protein_support_min_overlap` 0.5 (an
     # intact miniprot alignment supports a model when it shares the reading frame and every intron inside the overlap and at least that share of the shorter CDS). The values 0.5 are the judgements
     # T561 names; nothing is tuned: benchmark v2 was removed.
+    # T565 (policy 1.13.0, T561 N2): the host-model curation. `curation.source_order` is the precedence of the annotations a host model can come from (RefSeq > GenBank > a file the user gave); an
+    # intact miniprot alignment *matches* a model when it shares the reading frame over at least `chain_match_min_overlap` (0.5, the judgement of `combined.rescue.protein_support_min_overlap`) of the shorter CDS
+    # and its intron chain is exactly the model's; the protein evidence *favours the prediction* over an overlapping host model when at least `prediction_favoured_min_excess` (1: strictly more) more alignments match
+    # the prediction's chain than the host model's. Nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.12.0",
+        "policy_version": "1.13.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
@@ -687,6 +691,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
                 "min_agreeing_predictors": 2,
                 "protein_support_min_overlap": 0.5,
             },
+        },
+        "curation": {
+            "source_order": ["refseq", "genbank", "user_supplied"],
+            "chain_match_min_overlap": 0.5,
+            "prediction_favoured_min_excess": 1,
         },
     },
 }
