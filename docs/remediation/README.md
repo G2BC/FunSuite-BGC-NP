@@ -315,6 +315,23 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **T572.** No answer was needed; it stays at its recommended option A (the MIBiG cell keeps the consolidation's status and adds BGC Annotate's judgement to its wording).
     - **Not started, on the user's instruction of 2026-10-30 ("don't start new cards").** T565, T566, T567, T570 and T554 wait.
 
+68. **The curated-retrieval pack of 2026-10-30 (curated MIBiG and FunBGCs chemistry over predictions).** **Decided by the user on 2026-10-30**, option A on all eight points of decision card T608, each as recommended. The pack (Claude Science, against `main` `1fc53d61`) is in `curated_pack_2026-10-30/` with 13 task files; its provisional ids T585–T597 were taken, so every card became its id + 11 (T596–T608).
+    - **D-C1 A.** For an S1 match the curated compound set is the chemistry of record in Chemical Structure, Chemical Classification and Bioactivity & Properties; the predicted scaffold is still assembled, stored and classified locally as a benchmark, never sent to an external service and never shown as the BGC's chemistry.
+    - **D-C2 A.** An S2 match replaces predictions as `curated_analogue` (the reference compound, not claimed identical), missing and extra genes listed; it reverts to `analog_of` if T607 measures S2 precision below 0.80 under leave-own-species-out.
+    - **D-C3 A.** Retired MIBiG entries are a compound and structure dictionary and corroboration (`structure_source: mibig_retired`, reason shown), never the only basis of a label.
+    - **D-C4 A.** FunBGCs-only compound names are resolved through PubChem at setup, unique skeletons only (`structure_source: pubchem_name`); families and polymers get no structure; a PI synonym table covers important misses.
+    - **D-C5 A.** Every compound of a cluster is a record, none is a headline; the BGC-level class is the set's, with `class_disagreement`.
+    - **D-C6 A.** MIBiG bioactivities are shown as curated observations; predicted scores are still computed on the curated structures and labelled predictions; contradictions are flagged.
+    - **D-C7 A.** MIBiG's locus evidence is recorded and shown and never lowers the label.
+    - **D-C8 A.** Setup pins `ydmatsd/funbgcex-data` at commit `8f01b431` (800 GenBank files and `fungal_BGCs.xlsx`, MIT), sha256-checked.
+    - **Lane order:** T596 → T597 ∥ T598 → T599 ∥ T600 → T601 → T602 → T603 ∥ T604 ∥ T605 → T606 → T607. The pack supersedes the audit's unwritten T439/T440 and the curated part of T441.
+69. **Speed and robustness answers of 2026-10-30.** **Decided by the user on 2026-10-30.**
+    - **T589.** f-BGM's "No BGC identified" is an empty result, and a Step 0 Starship on which no tool calls a BGC is analysed as one BGC spanning the whole sequence (the user: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis must run normally considering the whole sequence as a BGC"; PR #418, golden re-recorded in PR #429).
+    - **T591.** InterProScan runs as fast as possible on all cores; the PIRSF/PIRSR E-value change from smaller runs "is not a problem" (PR #423).
+    - **T595.** An input with no taxon id is looked up by its exact scientific name (PR #424).
+    - **T593 / T594.** eggNOG-mapper searches only a Fungi-only database derived at setup, at `--dmnd_sensmode default`; an opt-in sensitive mode keeps T593's search on the same database (the user: "It's not a preview mode. should be the default mode --dmnd_sensmode default", "Fungi DB + default sens", "opt-in sensitive mode. DB must be only Fungi"; PRs #425, #426, #428).
+    - **The header's version badge** was removed (PR #421).
+
 ## Recommended order
 
 **Five steps and BGC Annotate (T249–T291, decisions 30–38, imported 2026-10-19):** the order, the merge trains and the facts the cards rely on are in [`five_steps_and_bgc_annotate.md`](five_steps_and_bgc_annotate.md); the status of each card is in its task file.
