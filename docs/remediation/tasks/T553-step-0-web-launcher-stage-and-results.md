@@ -1,6 +1,6 @@
 # T553 · Web: the opt-in launcher box, the Step 0 stage, upload checks and the results card
 
-**Status:** todo (waits for T542 D2)
+**Status:** done (branch t553-step0-web; the launcher box, the Step 0 stage and the results page were checked in headless Chrome on a real job and a real result; `combined` is refused with its reason until T559; a live NCBI fetch, Tiberius and the host-file upload from the web were not run, see Outcome)
 
 **Feature:** Step 0 · Gene Prediction · lane Web
 
@@ -71,4 +71,34 @@ Commit: `feat(web): opt-in Step 0 gene prediction in the launcher, stages and re
 
 ## Outcome
 
-*Written by the session that runs this card.*
+**Built.** Spec: `docs/gene_prediction.md` §9.
+
+- **Server.** A ticked job runs `funsuite gene-prediction`, the CLI's own command, as a subprocess of the server's interpreter before BGC Mining, under the
+  job's stop switch (`server/gene_prediction_job.py`, `server/pipeline_runner.py`); the guard runs in process first and its refusal is the job's error;
+  BGC Mining then reads Step 0's GenBank by name (T552's hand-off). `POST /api/pipeline/start` takes `gene_prediction` (a JSON boolean, off unless sent),
+  `gene_prediction_strategy` and `gene_prediction_host_models` (`ncbi`, `offline`, `file`, `none`); `GET /api/pipeline/gene-prediction` tells the launcher what
+  can run; `POST /api/upload-host-models` stores one GFF3 for a staged genome (extension allow-list, 256 MiB, stored by the server, no path in a request);
+  `GET /api/results/gene-prediction-files` lists and sends the five files by role (allow-list, inside `gene_prediction/`). `PIPELINE_STAGES` gains Step 0 first
+  (`optIn`), the job record `gene_prediction` and `requested_stages`, `metadata.parameters.gene_prediction`, `GenePredictionSummary` grows (`consolidation/models.py`,
+  dictionary §14.R-§14.Z, `web/src/types/bgc.ts`).
+- **Web.** The launcher's unticked box with the strategy, the host-model choice and the network note; the Progress page's Step 0 stage ("Not requested" for a job
+  that did not tick it); the page `#/gene-prediction` and a strip tab only for a dataset that holds a record; the files as downloads. One reader,
+  `utils/genePrediction.ts`; no empty component (T429's rule).
+- **`combined` in a web job today.** Refused with the reason (400): a job that ticks the box with no strategy, or names `combined`, is told which strategies can
+  run (`geneml`, `tiberius`). The launcher lists only those, offered as "for tests and comparison". The web never runs one predictor in the place of the strategy
+  asked for. When T559 lands, `combined` becomes the default there and nothing else changes.
+- **The network note (U14)**, in the launcher, on the Progress card and on the results page, equal to `gene_prediction_job.NETWORK_NOTE` (a test compares them; the
+  text is in the guide §9.4).
+- **Tests.** `tests/test_server_gene_prediction.py` (72), `web/src/tests/genePrediction*.test.mjs`, the T553 block of `frontendGuidelines.test.mjs` and the
+  updated `steps`, `completionSummary` and `dataIngestion` tests, with mutants; the fixtures are real records of the runs below (paths scrubbed).
+
+**Checked in a browser** (headless Chrome 155, not port 8080): a real web job on the Starship `SSB000004.1.gbk` (19,953 bp; geneML in a scratch env; the host
+genome replayed offline from a cache a CLI run had filled) completed all six stages in about 70 s and BGC Mining read Step 0's output; the same sample with the box
+unticked ran as before (Step 0's cards `bypassed`, no Gene Prediction record). The results page and the launcher at 1280, 390 and 320 px, light and dark: no
+sideways page scroll (the tables scroll inside labelled regions) and no console error.
+
+**Not verified.** `combined` itself (T559); a live NCBI fetch from a web job (the job ran the offline replay of a cache filled by a CLI run); the host-model file
+upload through a whole job; Tiberius through the web; a cancel of a running Step 0 live (a unit test stops the command); the guard's refusal in the UI of a
+real too-large genome (unit-tested); Linux and browsers other than Chrome.
+
+**New cards:** none (T582 stays reserved).

@@ -104,17 +104,20 @@ export interface StepAccount {
   unfinished: string[];
   /** A step the server lists no tool for (`stageRuns()` is false). */
   notRun: string[];
+  /** An opt-in step (Gene Prediction, T553) the job did not ask for: its box was not ticked. */
+  notRequested: string[];
 }
 
 /** The steps of `job`, in the server's order, by `stageState()` (the job record first, the cards second). */
 export function stepAccount(
   stages: readonly StageInfo[],
-  job: Pick<JobState, 'status' | 'running_stages' | 'stage_durations'> | null,
+  job: Pick<JobState, 'status' | 'running_stages' | 'stage_durations' | 'requested_stages'> | null,
   tools: readonly ToolTelemetry[]
 ): StepAccount {
-  const account: StepAccount = { finished: [], unfinished: [], notRun: [] };
+  const account: StepAccount = { finished: [], unfinished: [], notRun: [], notRequested: [] };
   for (const stage of stages) {
-    if (!stageRuns(stage, tools)) account.notRun.push(stage.title);
+    if (stageState(stage, job, tools) === 'not-requested') account.notRequested.push(stage.title);
+    else if (!stageRuns(stage, tools)) account.notRun.push(stage.title);
     else if (stageState(stage, job, tools) === 'finished') account.finished.push(stage.title);
     else account.unfinished.push(stage.title);
   }
@@ -127,6 +130,7 @@ export function stepSentences(account: StepAccount): string[] {
   if (account.finished.length > 0) sentences.push(`Steps finished: ${account.finished.join(', ')}.`);
   if (account.unfinished.length > 0) sentences.push(`Steps with no recorded end: ${account.unfinished.join(', ')}.`);
   if (account.notRun.length > 0) sentences.push(`Not run in a web job: ${account.notRun.join(', ')}.`);
+  if (account.notRequested.length > 0) sentences.push(`Not requested (opt-in): ${account.notRequested.join(', ')}.`);
   return sentences;
 }
 

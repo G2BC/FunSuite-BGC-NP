@@ -1,6 +1,7 @@
 /**
- * The five steps of the pipeline: the ONE place the web spells a step number and a step's title (T253, decision 30,
- * `docs/pipeline_five_steps.md` §1, §3.7, §3.8).
+ * The steps of the pipeline: the ONE place the web spells a step number and a step's title (T253, decision 30,
+ * `docs/pipeline_five_steps.md` §1, §3.7, §3.8). Five analysis steps (1 to 5) every run makes and, since T553, opt-in Step 0, Gene Prediction (board
+ * decision 65): its badge is "Step 0" and the five keep "Step N".
  *
  * A step is named by its function everywhere in the interface; its number is only its place in the order of the stages and
  * appears in a badge ("Step 3"), never in a sentence. Every badge, navigation label, stage, tab and page title reads it from
@@ -19,6 +20,7 @@
  */
 
 export type StepId =
+  | 'gene-prediction'
   | 'bgc-mining'
   | 'bgc-annotate'
   | 'chemical-structure'
@@ -26,6 +28,7 @@ export type StepId =
   | 'bioactivity-properties';
 
 // `as const`: a step id stays its literal type in an object or array (a `StepId`), never widened to `string`.
+export const GENE_PREDICTION = 'gene-prediction' as const;
 export const BGC_MINING = 'bgc-mining' as const;
 export const BGC_ANNOTATE = 'bgc-annotate' as const;
 export const CHEMICAL_STRUCTURE = 'chemical-structure' as const;
@@ -43,8 +46,9 @@ export interface PipelineStep {
   readonly after: readonly StepId[];
 }
 
-/** The five steps, in their order: the same as `STEPS` of `src/funsuite_bgc_np/pipeline_steps.py` (`steps.test.mjs`). */
+/** The steps, in their order (opt-in Step 0 first): the same as `STEPS` of `src/funsuite_bgc_np/pipeline_steps.py` (`steps.test.mjs`). */
 export const STEPS: readonly PipelineStep[] = [
+  { id: GENE_PREDICTION, order: 0, title: 'Gene Prediction', after: [] },
   { id: BGC_MINING, order: 1, title: 'BGC Mining', after: [] },
   { id: BGC_ANNOTATE, order: 2, title: 'BGC Annotate', after: [BGC_MINING] },
   { id: CHEMICAL_STRUCTURE, order: 3, title: 'Chemical Structure', after: [BGC_MINING] },
@@ -52,14 +56,17 @@ export const STEPS: readonly PipelineStep[] = [
   { id: BIOACTIVITY_PROPERTIES, order: 5, title: 'Bioactivity & Properties', after: [CHEMICAL_CLASSIFICATION] },
 ];
 
+/** The five analysis steps (numbers 1 to 5): the steps every run makes. Opt-in Step 0 is not one of them (`ANALYSIS_STEPS` of `pipeline_steps.py`). */
+export const ANALYSIS_STEPS: readonly PipelineStep[] = STEPS.filter((step) => step.order >= 1);
+
 const BY_ID: ReadonlyMap<string, PipelineStep> = new Map(STEPS.map((step) => [step.id, step]));
 
-/** Is `value` one of the five step ids? */
+/** Is `value` one of the step ids? */
 export function isStepId(value: unknown): value is StepId {
   return typeof value === 'string' && BY_ID.has(value);
 }
 
-/** The step named `id`; an unknown id is an error naming the five (a typo must not render as an empty badge). */
+/** The step named `id`; an unknown id is an error naming the steps (a typo must not render as an empty badge). */
 export function pipelineStep(id: StepId): PipelineStep {
   const step = BY_ID.get(id);
   if (!step) throw new Error(`unknown pipeline step ${JSON.stringify(id)}; the steps are ${STEPS.map((s) => s.id).join(', ')}`);
@@ -87,6 +94,7 @@ export function stepLabel(id: StepId): string {
  * a step added to the catalogue without a page is a null here, not a wrong route.
  */
 export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
+  [GENE_PREDICTION]: '#/gene-prediction',
   [BGC_MINING]: '#/bgc-mining',
   [BGC_ANNOTATE]: '#/bgc-annotate',
   [CHEMICAL_STRUCTURE]: '#/chemical-structure',
@@ -110,7 +118,7 @@ export function stepOfRoute(route: string): StepId | null {
   return null;
 }
 
-/** The steps that have a page, in their order (the navigation's step items). */
+/** The steps that have a page, in their order (the navigation's step items; the navigation shows opt-in Step 0's tab only for a dataset that records it). */
 export function stepsWithPages(): readonly PipelineStep[] {
   return STEPS.filter((step) => stepRoute(step.id) !== null);
 }
@@ -147,12 +155,18 @@ export interface StageInfo {
   after: StepId[];
   /** What the stage runs without a card of its own. */
   alsoRuns: string[];
+  /**
+   * An opt-in stage (Step 0, T553): a job runs it only when its box was ticked; the job record's `requested_stages` says whether it was. A
+   * server that predates T553 sends none: false.
+   */
+  optIn: boolean;
 }
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
 
 /**
- * The server's stages, checked: a list of the five step ids, each with its order, badge, title, `after` and `alsoRuns`. The
+ * The server's stages, checked: a list of step ids, each with its order, badge, title, `after` and `alsoRuns` (and `optIn`, absent from a
+ * server that predates opt-in Step 0). The
  * values are the server's (the page shows what the backend sends); anything else is an error that says what was wrong.
  */
 export function readStages(value: unknown): StageInfo[] {
@@ -166,9 +180,10 @@ export function readStages(value: unknown): StageInfo[] {
       typeof stage.title !== 'string' ||
       !isStringArray(stage.after) ||
       !stage.after.every(isStepId) ||
-      !isStringArray(stage.alsoRuns)
+      !isStringArray(stage.alsoRuns) ||
+      (stage.optIn !== undefined && typeof stage.optIn !== 'boolean')
     ) {
-      throw new Error(`Stage ${index + 1} of the server's list is not in the expected shape (id, order, badge, title, after, alsoRuns).`);
+      throw new Error(`Stage ${index + 1} of the server's list is not in the expected shape (id, order, badge, title, after, alsoRuns, optIn).`);
     }
     return {
       id: stage.id,
@@ -177,6 +192,7 @@ export function readStages(value: unknown): StageInfo[] {
       title: stage.title,
       after: [...stage.after] as StepId[],
       alsoRuns: [...stage.alsoRuns],
+      optIn: stage.optIn === true,
     };
   });
 }

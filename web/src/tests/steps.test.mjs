@@ -24,11 +24,9 @@ const pythonSteps = read('src', 'funsuite_bgc_np', 'pipeline_steps.py');
 const jobManager = read('src', 'funsuite_bgc_np', 'server', 'job_manager.py');
 
 /**
- * The analysis steps of `pipeline_steps`, parsed from the Python source: [{ id, kebab, number, title, after }].
- *
- * `pipeline_steps.STEPS` also holds opt-in Step 0, Gene Prediction (T546, number 0), which has no stage or page in the web until
- * its launcher box exists (T553). The web catalogue is compared with `ANALYSIS_STEPS`, the steps numbered 1 to 5: the Python
- * definition is pinned below, so this filter cannot drift from it. T553 adds the Step 0 entry to `steps.ts` and compares `STEPS`.
+ * The steps of `pipeline_steps`, parsed from the Python source: [{ id, kebab, number, title, after }]. Since T553 the web catalogue holds opt-in Step 0,
+ * Gene Prediction (T546, number 0) beside the five analysis steps, so it is compared with all of `STEPS`; `ANALYSIS_STEPS` (the steps numbered 1 or more)
+ * is pinned below, and `steps.ts` exports it too.
  */
 function pythonStepMap() {
   const constants = new Map([...pythonSteps.matchAll(/^([A-Z_]+) = "([a-z_]+)"$/gm)].map((m) => [m[1], m[2]]));
@@ -39,7 +37,7 @@ function pythonStepMap() {
     pythonSteps.includes('ANALYSIS_STEPS: tuple[PipelineStep, ...] = tuple(step for step in STEPS if step.number >= 1)'),
     'pipeline_steps.py: ANALYSIS_STEPS is no longer "the steps numbered 1 or more"; the web catalogue is compared with it',
   );
-  return rows.filter((m) => Number(m[3]) >= 1).map((m) => ({
+  return rows.map((m) => ({
     id: constants.get(m[1]),
     kebab: m[2],
     number: Number(m[3]),
@@ -76,6 +74,7 @@ function findings(mod) {
   // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, and BGC Annotate's own page (T351)
   const routes = Object.fromEntries(python.map((step) => [step.kebab, mod.stepRoute(step.kebab)]));
   const wantRoutes = {
+    'gene-prediction': '#/gene-prediction',
     'bgc-mining': '#/bgc-mining',
     'bgc-annotate': '#/bgc-annotate',
     'chemical-structure': '#/chemical-structure',
@@ -88,30 +87,46 @@ function findings(mod) {
     if (mod.stepOfRoute(old) !== null) found.push(`the removed route ${old} still opens a step page`);
   }
   for (const [id, route] of Object.entries(wantRoutes)) if (route && mod.stepOfRoute(route) !== id) found.push(`${route} does not open ${id}`);
-  // all five steps have a page since T351, in the order of the steps (the navigation's five step tabs)
-  if (mod.stepsWithPages().map((step) => step.id).join(',') !== 'bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') {
+  // every step has a page (T351, T553), in the order of the steps; the navigation shows opt-in Step 0's tab only for a dataset that records it
+  if (mod.stepsWithPages().map((step) => step.id).join(',') !== 'gene-prediction,bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') {
     found.push('the navigation lists a step with no page, or misses one');
   }
+  if (mod.stepRoute('gene-prediction') !== '#/gene-prediction' || mod.stepOfRoute('#/gene-prediction') !== 'gene-prediction') found.push('Gene Prediction has no page at #/gene-prediction');
+  for (const other of ['#/gene-prediction/', '#/step0', '#/gene-prediction?x=1']) {
+    if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
+  }
+  // the five analysis steps are the steps numbered 1 or more, as ANALYSIS_STEPS of pipeline_steps.py: Step 0 is not one of them
+  if (mod.ANALYSIS_STEPS.map((step) => step.id).join(',') !== 'bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') found.push('ANALYSIS_STEPS is not the five steps numbered 1 to 5');
   if (mod.stepRoute('bgc-annotate') !== '#/bgc-annotate' || mod.stepOfRoute('#/bgc-annotate') !== 'bgc-annotate') found.push('BGC Annotate has no page at #/bgc-annotate');
   // the BGC page's tab address is not a step page: `?tab=annotate` and the bare BGC route open no step
   for (const other of ['#/bgc-annotate?tab=annotate', '#/bgcs/BGC_001?tab=annotate', '#/bgc-annotate/', '#/bgc-annotate ']) {
     if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
   }
-  // the server's stages: the five, with their badges and titles, are read as sent; any other shape is refused
+  // the server's stages: opt-in Step 0 and the five, with their badges and titles, are read as sent (BGC Mining waits for Step 0 there, and only Step 0
+  // is `optIn`); any other shape is refused
   const sent = python.map((step) => ({
     id: step.kebab,
     order: step.number,
     badge: `Step ${step.number}`,
     title: step.title,
-    after: step.after.map((id) => kebabOf.get(id)),
+    after: step.id === 'bgc_mining' ? ['gene-prediction'] : step.after.map((id) => kebabOf.get(id)),
     alsoRuns: step.id === 'chemical_classification' ? ['MIBiG-hit class', 'FunSuite rule class'] : [],
+    optIn: step.id === 'gene_prediction',
   }));
   try {
     assert.deepStrictEqual(mod.readStages(sent), sent);
   } catch {
     found.push('readStages does not keep the server\'s stages as sent');
   }
+  // a server that predates T553 sends no `optIn`: every stage is then one a job runs
+  const older = sent.map(({ optIn, ...rest }) => rest);
+  try {
+    assert.deepStrictEqual(mod.readStages(older), older.map((stage) => ({ ...stage, optIn: false })));
+  } catch {
+    found.push('readStages does not read a stage with no optIn as not opt-in');
+  }
   for (const [what, bad] of [
+    ['an opt-in flag that is no boolean', [{ ...sent[0], optIn: 'yes' }]],
     ['an old numbered stage', [{ step: 2, title: 'Chemical Structure Prediction', badge: 'Step 2', alsoRuns: [] }]],
     ['an unknown id', [{ ...sent[0], id: 'chemical-structures' }]],
     ['a stage without its after list', [{ ...sent[0], after: undefined }]],
@@ -132,7 +147,7 @@ function findings(mod) {
   if (mod.PREDATES_FIVE_STEPS !== 'This job predates the five-step layout; re-run the pipeline on this sample.') found.push('the predates message changed');
   // the columns: a stage stands one column after the latest stage it starts after; the two that start together share one
   const columns = mod.stageColumns(sent).map((column) => column.map((stage) => stage.id));
-  const wantColumns = [['bgc-mining'], ['bgc-annotate', 'chemical-structure'], ['chemical-classification'], ['bioactivity-properties']];
+  const wantColumns = [['gene-prediction'], ['bgc-mining'], ['bgc-annotate', 'chemical-structure'], ['chemical-classification'], ['bioactivity-properties']];
   if (JSON.stringify(columns) !== JSON.stringify(wantColumns)) found.push(`the stage columns are ${JSON.stringify(columns)}`);
   const chain = mod.stageColumns([{ id: 'c', after: ['b'] }, { id: 'a', after: [] }, { id: 'b', after: ['a'] }]).map((column) => column.map((s) => s.id));
   if (JSON.stringify(chain) !== JSON.stringify([['a'], ['b'], ['c']])) found.push(`a stage listed before the one it waits for is placed at ${JSON.stringify(chain)}`);
@@ -150,11 +165,14 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     assert.deepStrictEqual(findings(steps), []);
   });
 
-  it('sends the same stages from the server: job_manager builds them from pipeline_steps.ANALYSIS_STEPS, with the badge of step_badge', () => {
-    // The catalogue is built from the step map, never a list of its own, and the badge's words are the web's.
-    assert.match(jobManager, /^PIPELINE_STAGES: list\[dict\[str, Any\]\] = \[\n\s+\{\n\s+"id": step\.kebab,\n\s+"order": step\.number,\n\s+"badge": step_badge\(step\.id\),\n\s+"title": step\.title,\n\s+"after": \[stage_of\(prior\) for prior in step\.after\],/m);
-    // the five analysis steps: opt-in Step 0 (T546) has no web stage until T553 iterates `STEPS`
-    assert.match(jobManager, /\n {4}for step in ANALYSIS_STEPS\n\]/);
+  it('sends the same stages from the server: job_manager builds them from pipeline_steps.STEPS, with the badge of step_badge', () => {
+    // The catalogue is built from the step map, never a list of its own, and the badge's words are the web's. BGC Mining waits for Step 0 in it (the
+    // page drops the edge for a job that did not request the step), and only the opt-in stage says so.
+    assert.match(jobManager, /^PIPELINE_STAGES: list\[dict\[str, Any\]\] = \[\n\s+\{\n\s+"id": step\.kebab,\n\s+"order": step\.number,\n\s+"badge": step_badge\(step\.id\),\n\s+"title": step\.title,\n\s+"after": \[stage_of\(prior\) for prior in _WEB_AFTER\.get\(step\.id, step\.after\)\],/m);
+    assert.match(jobManager, /"optIn": step\.kebab in OPT_IN_STAGES,/);
+    assert.match(jobManager, /_WEB_AFTER: dict\[str, tuple\[str, \.\.\.\]\] = \{BGC_MINING: \(GENE_PREDICTION,\)\}/);
+    // all the steps: opt-in Step 0 (T546) has a web stage since T553
+    assert.match(jobManager, /\n {4}for step in STEPS\n\]/);
     assert.match(pythonSteps, /def step_badge\(step_id: str\) -> str:[\s\S]{0,300}return f"Step \{pipeline_step\(step_id\)\.number\}"/);
     // The layout is the web's: every job and the catalogue carry it.
     assert.match(jobManager, /^PIPELINE_LAYOUT = 5$/m);
@@ -171,7 +189,9 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     assert.match(app, /const stepPage = stepOfRoute\(currentRoute\);/);
     // T351: BGC Annotate's page is a step page like the others, read from the catalogue by its id
     assert.match(app, /if \(stepPage === BGC_ANNOTATE\) \{\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;\s*\}/);
-    assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\.map\(\(step\) => \(\{\n\s+id: step\.id,\n\s+label: stepLabel\(step\.id\),/);
+    // T553: opt-in Step 0's tab is drawn only for a dataset that records it
+    assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\n\s+\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\n\s+\.map\(\(step\) => \(\{\n\s+id: step\.id,\n\s+label: stepLabel\(step\.id\),/);
+    assert.match(app, /if \(stepPage === GENE_PREDICTION\) \{\s*return <GenePredictionPage navigate=\{navigate\} \/>;\s*\}/);
     assert.doesNotMatch(navbar, /id: 'step\d'/);
   });
 });
@@ -197,6 +217,13 @@ describe('The battery can fail: mutated copies of utils/steps.ts disagree with i
     ['an unknown id is an empty badge', "if (!step) throw new Error(", "if (!step) return { id, order: 0, title: '', after: [] } as PipelineStep;\n  if (!step) throw new Error("],
     ['the old route stays', "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING };", "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING, '#/step2': CHEMICAL_STRUCTURE };"],
     ['BGC Annotate loses its page', "  [BGC_ANNOTATE]: '#/bgc-annotate',\n", ''],
+    ['Gene Prediction is left out of the steps', "  { id: GENE_PREDICTION, order: 0, title: 'Gene Prediction', after: [] },\n", ''],
+    ['Gene Prediction gets the number 1', "{ id: GENE_PREDICTION, order: 0,", "{ id: GENE_PREDICTION, order: 1,"],
+    ['Gene Prediction loses its page', "  [GENE_PREDICTION]: '#/gene-prediction',\n", ''],
+    ['Gene Prediction shares the BGC Mining address', "[GENE_PREDICTION]: '#/gene-prediction',", "[GENE_PREDICTION]: '#/bgc-mining',"],
+    ['a stage is opt-in whatever the server says', "optIn: stage.optIn === true,", "optIn: true,"],
+    ['an opt-in flag that is no boolean is read', "(stage.optIn !== undefined && typeof stage.optIn !== 'boolean')", "false"],
+    ['the analysis steps include Step 0', "STEPS.filter((step) => step.order >= 1)", "STEPS.filter((step) => step.order >= 0)"],
     ['BGC Annotate gets another address', "[BGC_ANNOTATE]: '#/bgc-annotate',", "[BGC_ANNOTATE]: '#/bgc-annotate/',"],
     ['BGC Annotate shares the Chemical Structure address', "[BGC_ANNOTATE]: '#/bgc-annotate',", "[BGC_ANNOTATE]: '#/chemical-structure',"],
     ['the dashboard alias opens BGC Annotate', "{ '#/dashboard': BGC_MINING }", "{ '#/dashboard': BGC_MINING, '#/bgc-annotate?tab=annotate': BGC_ANNOTATE }"],

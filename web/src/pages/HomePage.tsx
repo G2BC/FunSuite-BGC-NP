@@ -13,25 +13,43 @@ import {
   RotateCcw,
   Database,
   ScrollText,
+  Sprout,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { briefAvailability } from '../utils/availabilityReasons';
 import {
   uploadGenomeFile,
+  uploadHostModels,
   startPipeline,
+  fetchGenePredictionOptions,
   fetchLauncherToolAvailability,
   fetchServerCpus,
   fetchServerEnvWarning,
   StagedUploadResult,
   LauncherToolAvailability,
   PipelineStartOptions,
+  type HostModelsMode,
 } from '../services/api';
+import { NETWORK_NOTE, ONE_SEQUENCE_SENTENCE, OPT_IN_SENTENCE } from '../utils/genePrediction';
+import {
+  FASTA_ALONE_NOTE,
+  defaultStrategyOption,
+  fastaWithoutGff,
+  initialStrategy,
+  launcherBlocker,
+  limitWords,
+  readOptions,
+  runnableStrategies,
+  sampleNameProblem,
+  type GenePredictionOptions,
+} from '../utils/genePredictionLauncher';
 import {
   BGC_ANNOTATE,
   BGC_MINING,
   BIOACTIVITY_PROPERTIES,
   CHEMICAL_CLASSIFICATION,
   CHEMICAL_STRUCTURE,
+  GENE_PREDICTION,
   STEPS,
   stepBadge,
   stepLabel,
@@ -78,6 +96,11 @@ function bgcMiningRejectionMessage(filename: string): string {
 // What each step of the pipeline does, for the launcher's overview; its badge and title are the catalogue's (utils/steps.ts,
 // T253), in the catalogue's order.
 const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: string }> = {
+  [GENE_PREDICTION]: {
+    icon: Sprout,
+    color: 'border-teal-500/40 text-teal-700 dark:text-teal-400',
+    desc: 'Opt-in, before BGC Mining: predicts the intact protein-coding genes of one genomic sequence (a Starship), with the host genome\'s gene models fetched from NCBI at run time. Off unless its box is ticked.',
+  },
   [BGC_MINING]: {
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
@@ -226,6 +249,31 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // needs a third independent method family): the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `hitec: false` (the server's default is on), as PARAS's box is.
   const [hitec, setHitec] = useState<boolean>(true);
+  // Opt-in Gene Prediction (T553, board decision 65, T542 D2): the box starts UNTICKED for every job (the CHAMOIS pattern, decision 15), so a
+  // job that does not tick it runs exactly as before. Everything it shows about the step comes from the server (the size limit, the strategies that can
+  // run, the ways to have the host genome's models, the note on NCBI): the page keeps no number and no predictor of its own. Ticked, the person
+  // chooses the strategy when the decided default cannot run (the server runs exactly the one it is sent), how the host genome's models are had, and
+  // for `file` uploads the GFF3 as soon as it is chosen, so a refusal is read before Start.
+  const [genePrediction, setGenePrediction] = useState<boolean>(false);
+  const [gpOptions, setGpOptions] = useState<GenePredictionOptions | null>(null);
+  const [gpOptionsError, setGpOptionsError] = useState<string | null>(null);
+  const [gpStrategy, setGpStrategy] = useState<string | null>(null);
+  const [gpHostMode, setGpHostMode] = useState<HostModelsMode>('ncbi');
+  const [gpHostUpload, setGpHostUpload] = useState<{ state: 'idle' | 'uploading' | 'done' | 'error'; filename: string | null; message: string | null }>({
+    state: 'idle',
+    filename: null,
+    message: null,
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchGenePredictionOptions(controller.signal)
+      .then((raw) => setGpOptions(readOptions(raw)))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setGpOptionsError(err instanceof Error ? err.message : "Could not read the server's Gene Prediction options.");
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -297,7 +345,20 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const cassisAnchorIds = cassisAnchorText.split(/[\s,;]+/).filter(Boolean);
 
   /** What still blocks the launch (BGC Annotate's InterProScan, the CASSIS anchors, the icsBGC mode, an opt-in box), or null. */
+  // The strategy the box runs: the person's choice, else the decided default when the server says it can run (never a predictor picked for them).
+  const gpEffectiveStrategy = gpStrategy ?? (gpOptions ? initialStrategy(gpOptions) : null);
+  const gpChoice = { strategy: gpEffectiveStrategy, hostMode: gpHostMode, hostFileName: gpHostUpload.state === 'done' ? gpHostUpload.filename : null };
+  const gpSampleName = (sampleName.trim() || stagedInfo?.sample_name) ?? '';
+  const genePredictionBlocker = ((): string | null => {
+    if (!genePrediction) return null;
+    if (gpOptions === null) return gpOptionsError ? `${stepTitle(GENE_PREDICTION)}: ${gpOptionsError}` : `Reading the server's ${stepTitle(GENE_PREDICTION)} options…`;
+    if (gpHostMode === 'file' && gpHostUpload.state === 'uploading') return 'Uploading the host-model file…';
+    return sampleNameProblem(gpSampleName) ?? launcherBlocker(gpOptions, availability, gpChoice);
+  })();
+
   const anchorToolsBlocker = ((): string | null => {
+    // Opt-in Gene Prediction runs first: what blocks it is said first.
+    if (genePredictionBlocker) return genePredictionBlocker;
     // BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job (decision 41): the job would stop at its pre-flight.
     if (availability && !availability.bgc_annotate.ready) {
       return `${stepTitle(BGC_ANNOTATE)}: InterProScan and SMIPS cannot run on this server: ${availability.bgc_annotate.errors[0] ?? 'their pre-flight failed.'} Every job runs them on the BGC proteins; run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine.`;
@@ -385,6 +446,26 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     }
   };
 
+  const resetGenePrediction = () => {
+    setGenePrediction(false);
+    setGpStrategy(null);
+    setGpHostMode(gpOptions?.hostDefault ?? 'ncbi');
+    setGpHostUpload({ state: 'idle', filename: null, message: null });
+  };
+
+  // A host-model file is stored by the server for the staged genome as soon as it is chosen: a refusal (a name that is not a GFF3, a file over
+  // the limit) is read here, not after the job started.
+  const handleHostFile = async (file: File | undefined) => {
+    if (!file || !stagedInfo) return;
+    setGpHostUpload({ state: 'uploading', filename: file.name, message: null });
+    try {
+      const stored = await uploadHostModels(stagedInfo.sample_name, file);
+      setGpHostUpload({ state: 'done', filename: stored.filename, message: null });
+    } catch (err: unknown) {
+      setGpHostUpload({ state: 'error', filename: null, message: err instanceof Error ? err.message : 'The host-model upload failed.' });
+    }
+  };
+
   const handleStartPipeline = async () => {
     if (!stagedInfo || anchorToolsBlocker) return;
     setIsLaunching(true);
@@ -410,6 +491,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (cupp) options.cupp = true;
       // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
       if (!hitec) options.hitec = false;
+      // Opt-in Gene Prediction (T553): sent only when ticked, with the strategy the person chose (or the default the server said can run) and how the host
+      // genome's models are had. The server refuses a strategy that cannot run, with the reason; the page names no path.
+      if (genePrediction && gpEffectiveStrategy !== null) {
+        options.gene_prediction = true;
+        options.gene_prediction_strategy = gpEffectiveStrategy;
+        options.gene_prediction_host_models = gpHostMode;
+      }
       if (isSelected('cassis')) {
         options.cassis_anchor_source = 'ids';
         options.cassis_anchors = cassisAnchorIds;
@@ -641,6 +729,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setParas(true);
                     setCupp(false);
                     setHitec(true);
+                    resetGenePrediction();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 >
@@ -699,6 +788,140 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
               </div>
 
+              {/* Opt-in Gene Prediction (T553, board decision 65): Gene Prediction runs first, on one small sequence, only when this box is ticked (the CHAMOIS
+                  pattern, decision 15). The limit, the strategies and the note on NCBI are the server's own words (GET /api/pipeline/gene-prediction). */}
+              <section
+                aria-labelledby="gene-prediction-option-heading"
+                className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+              >
+                <h4 id="gene-prediction-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                  {stepLabel(GENE_PREDICTION)} &mdash; opt-in, before {stepTitle(BGC_MINING)}
+                </h4>
+                <label htmlFor="gene-prediction-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                  <input
+                    id="gene-prediction-opt-in"
+                    type="checkbox"
+                    checked={genePrediction}
+                    onChange={(e) => setGenePrediction(e.target.checked)}
+                    aria-describedby="gene-prediction-status"
+                    className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                  />
+                  <span>Predict the genes of the sequence first with {stepTitle(GENE_PREDICTION)} (opt-in)</span>
+                </label>
+                <div id="gene-prediction-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                  <p className="text-slate-700 dark:text-slate-300">
+                    {ONE_SEQUENCE_SENTENCE}
+                    {gpOptions ? ` The size limit is ${limitWords(gpOptions)} (set by this server).` : ''} Only intact protein-coding genes are kept.{' '}
+                    {genePrediction
+                      ? `${stepTitle(BGC_MINING)} then reads the predicted genes, not the genes your file may have.`
+                      : `${OPT_IN_SENTENCE} Unticked, ${stepTitle(BGC_MINING)} reads the genes your genome file already has.`}
+                  </p>
+                  {stagedInfo && fastaWithoutGff(stagedInfo.files) && !genePrediction && <p className="text-amber-900 dark:text-amber-200">{FASTA_ALONE_NOTE}</p>}
+                  <p className="text-slate-700 dark:text-slate-300">{gpOptions ? gpOptions.networkNote : NETWORK_NOTE}</p>
+                  {gpOptionsError && !gpOptions && (
+                    <p className="text-rose-700 dark:text-rose-300">
+                      This server did not give its {stepTitle(GENE_PREDICTION)} options: {gpOptionsError} Without them the box cannot start a job.
+                    </p>
+                  )}
+                  {!gpOptions && !gpOptionsError && <p className="text-slate-600 dark:text-slate-400">Reading this server&apos;s {stepTitle(GENE_PREDICTION)} options…</p>}
+                </div>
+
+                {genePrediction && gpOptions && (
+                  <div className="pl-6 space-y-3" data-testid="gene-prediction-choices">
+                    <div className="space-y-1">
+                      <label htmlFor="gene-prediction-strategy" className="block text-xs font-semibold text-slate-900 dark:text-white">
+                        Strategy
+                      </label>
+                      <select
+                        id="gene-prediction-strategy"
+                        value={gpEffectiveStrategy ?? ''}
+                        onChange={(e) => setGpStrategy(e.target.value === '' ? null : e.target.value)}
+                        aria-describedby="gene-prediction-strategy-help"
+                        className="max-w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                      >
+                        {gpEffectiveStrategy === null && <option value="">Choose a strategy…</option>}
+                        {runnableStrategies(gpOptions).map((strategy) => (
+                          <option key={strategy.id} value={strategy.id}>
+                            {strategy.label}
+                            {strategy.kind === 'default' ? ' (the decided default)' : ' (single predictor, for tests and comparison)'}
+                          </option>
+                        ))}
+                      </select>
+                      <div id="gene-prediction-strategy-help" className="space-y-1 text-caption leading-snug break-words">
+                        {(() => {
+                          const chosen = gpOptions.strategies.find((strategy) => strategy.id === gpEffectiveStrategy);
+                          const preferred = defaultStrategyOption(gpOptions);
+                          return (
+                            <>
+                              {chosen && chosen.help && <p className="text-slate-700 dark:text-slate-300">{chosen.help}</p>}
+                              {preferred && !preferred.runnable && (
+                                <p className="text-amber-900 dark:text-amber-200" data-testid="gene-prediction-default-unavailable">
+                                  The decided default, {preferred.label}, cannot run on this server yet: {preferred.reason ?? 'the server gives no reason.'}
+                                </p>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+
+                    <fieldset className="space-y-1">
+                      <legend className="text-xs font-semibold text-slate-900 dark:text-white">Host-genome gene models</legend>
+                      {gpOptions.hostModes.map((mode) => (
+                        <div key={mode.id}>
+                          <label htmlFor={`gene-prediction-host-${mode.id}`} className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                            <input
+                              id={`gene-prediction-host-${mode.id}`}
+                              type="radio"
+                              name="gene-prediction-host-models"
+                              value={mode.id}
+                              checked={gpHostMode === mode.id}
+                              onChange={() => setGpHostMode(mode.id)}
+                              aria-describedby={`gene-prediction-host-${mode.id}-help`}
+                              className="mt-0.5 w-4 h-4 shrink-0 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                            />
+                            <span>{mode.label}</span>
+                          </label>
+                          <p id={`gene-prediction-host-${mode.id}-help`} className="pl-6 text-caption leading-snug text-slate-600 dark:text-slate-400 break-words">
+                            {mode.help}
+                          </p>
+                        </div>
+                      ))}
+                    </fieldset>
+
+                    {gpHostMode === 'file' && (
+                      <div className="space-y-1">
+                        <label htmlFor="gene-prediction-host-file" className="block text-xs font-semibold text-slate-900 dark:text-white">
+                          Host-model file ({gpOptions.uploadExtensions.join(', ')}, up to {(gpOptions.maxUploadBytes / 1024 ** 2).toFixed(0)} MiB)
+                        </label>
+                        <input
+                          id="gene-prediction-host-file"
+                          type="file"
+                          accept={gpOptions.uploadExtensions.join(',')}
+                          onChange={(e) => handleHostFile(e.target.files?.[0])}
+                          aria-describedby="gene-prediction-host-file-status"
+                          className="block max-w-full text-xs text-slate-800 dark:text-slate-200 file:mr-3 file:rounded-lg file:border file:border-slate-400 dark:file:border-slate-500 file:bg-white dark:file:bg-dark-800 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-slate-900 dark:file:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                        />
+                        <p id="gene-prediction-host-file-status" role="status" className="text-caption leading-snug break-words">
+                          {gpHostUpload.state === 'uploading' ? (
+                            <span className="text-slate-700 dark:text-slate-300">Uploading {gpHostUpload.filename}…</span>
+                          ) : gpHostUpload.state === 'done' ? (
+                            <span className="text-emerald-800 dark:text-emerald-300">The server holds {gpHostUpload.filename} for this genome.</span>
+                          ) : gpHostUpload.state === 'error' ? (
+                            <span className="text-rose-700 dark:text-rose-300">{gpHostUpload.message}</span>
+                          ) : (
+                            <span className="text-slate-600 dark:text-slate-400">
+                              The GFF3 must be in the coordinates of the sequence (its seqid is the record id). It is stored by the server, outside the genome&apos;s
+                              folder.
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
               {/* BGC Mining Tool Selection (Checkboxes) */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -722,6 +945,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setParas(true);
                         setCupp(false);
                         setHitec(true);
+                        resetGenePrediction();
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                     >

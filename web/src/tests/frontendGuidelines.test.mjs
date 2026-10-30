@@ -50,7 +50,7 @@ import {
   stageState,
   stageSummary,
 } from '../utils/progressCards.ts';
-import { STEPS as WEB_STEPS, stageColumns } from '../utils/steps.ts';
+import { ANALYSIS_STEPS as WEB_STEPS, stageColumns } from '../utils/steps.ts';
 import {
   bgcPartialStructure,
   countPartialStructures,
@@ -146,7 +146,9 @@ function findOpeningTags(code, tagName) {
 // An option row (the icsBGC, HIT-EC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
 // icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'hitec-opt-in', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+// The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
+const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1310,7 +1312,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1961,7 +1963,7 @@ describe('HIT-EC is on by default in the launcher: its box, its readiness from t
 describe('every launcher checkbox keeps its 16 x 16 px box beside a long label (T405)', () => {
   const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
 
-  it('holds on the real source: the seven checkboxes each spell w-4 h-4 shrink-0', () => {
+  it('holds on the real source: the eight checkboxes each spell w-4 h-4 shrink-0 (T553 added opt-in Gene Prediction\'s)', () => {
     assert.deepStrictEqual(launcherCheckboxProblems(home), []);
     assert.deepStrictEqual(launcherCheckboxTags(home).map(launcherCheckboxId).sort(), [...LAUNCHER_CHECKBOXES].sort(), 'no checkbox the list does not know, none missing');
   });
@@ -2732,7 +2734,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     const sent = [...body.matchAll(/^ {12}"([a-z_]+)":/gm)].map((m) => m[1]);
     assert.ok(sent.includes('warnings') && sent.includes('error_message'), 'Job.to_dict must send warnings and error_message');
     const iface = api.slice(api.indexOf('export interface JobState'), api.indexOf('export interface PipelineStatusResult'));
-    const typed = [...iface.matchAll(/^ {2}([a-z_]+): /gm)].map((m) => m[1]);
+    const typed = [...iface.matchAll(/^ {2}([a-z_]+)\??: /gm)].map((m) => m[1]); // T553: `gene_prediction` and `requested_stages` are optional (a server that predates them sends none)
     // `duration` is sent under that name; every other key is typed under its own.
     assert.deepStrictEqual([...typed].sort(), [...sent].sort(), 'JobState must declare the keys Job.to_dict sends');
     assert.match(iface, /warnings: string\[\];/);
@@ -3020,7 +3022,7 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.doesNotMatch(progress, /mibig_blast|MIBiG DIAMOND/, 'the page keeps no card or tool name of its own (T122, T168)');
     assert.strictEqual(shortToolName('f-BGM (Deep Learning)'), 'f-BGM');
     assert.strictEqual(shortToolName('antiSMASH 8.0'), 'antiSMASH 8.0');
-    assert.match(progress, /\{stageSummary\(s, cards\)\}/);
+    assert.match(progress, /\{stageSummary\(s, cards, activeJob\)\}/);
     assert.match(progress, /\{STAGE_NOT_RUN\}/);
     assert.doesNotMatch(progress, /BGC-MAC Multi-Attention Ensemble/);
   });
@@ -12097,7 +12099,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
       assert.ok(about.includes(`{stepBadge(${id})}`) && about.includes(`{stepTitle(${id})}`), `the About page's ${id} card reads the catalogue`);
     }
     assert.match(about, /\{STEPS\.filter\(\(s\) => TOOLS_DATA\.some\(\(tool\) => tool\.step === s\.id\)\)\.map\(\(s\) => \(/);
-    assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{STEPS\.length\} steps &bull; \{STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\}/);
+    assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{ANALYSIS_STEPS\.length\} steps &bull; \{ANALYSIS_STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\} &bull; opt-in: \{stepTitle\(GENE_PREDICTION\)\}/);
   });
 
   it('shows the stages the server sends, two side by side, a stage a web job does not run as not run, and one message for a job of the old layout', () => {
@@ -12130,7 +12132,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
     assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
     assert.doesNotMatch(progress, /chemical structures synthesized|molecular weights computed/);
-    assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
+    assert.match(progress, /\{stagesRun\} of \{stagesAsked\.length\} pipeline steps run in a web job/);
   });
 });
 
@@ -13472,7 +13474,7 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
     const steps = declarations.get('dashboardItems');
     if (!steps || !ts.isCallExpression(steps)) findings.push('dashboardItems is not a call (stepsWithPages().map(...))');
     else {
-      if (!steps.getText(sf).startsWith('stepsWithPages().map(')) findings.push('the step tabs are not made from stepsWithPages()');
+      if (!steps.getText(sf).startsWith('stepsWithPages()') || !steps.getText(sf).includes('.map(')) findings.push('the step tabs are not made from stepsWithPages()');
       const literals = [];
       const collect = (n) => {
         if (ts.isObjectLiteralExpression(n)) literals.push(n);
@@ -13537,10 +13539,10 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
       ['the padding tighter than decided', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-1 py-1.5 rounded-lg')],
       ['a second horizontal padding', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-2 px-4 py-1.5 rounded-lg')],
       ['a padding on all sides', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 p-2 py-1.5 rounded-lg')],
-      ['an icon on the step tabs', mutate('    label: stepLabel(step.id),\n    path:', '    label: stepLabel(step.id),\n    icon: Home,\n    path:')],
+      ['an icon on the step tabs', mutate('      label: stepLabel(step.id),\n      path:', '      label: stepLabel(step.id),\n      icon: Home,\n      path:')],
       ['the step icon table back', mutate('interface NavbarProps {', "const STEP_ICONS = { 'bgc-mining': Home };\n\ninterface NavbarProps {")],
       ['a step icon imported again', mutate("import { type LucideIcon, Dna,", "import { type LucideIcon, Binary, Dna,")],
-      ['the step tabs built by hand', mutate('const dashboardItems = stepsWithPages().map(', 'const dashboardItems = [].map(')],
+      ['the step tabs built by hand', mutate(STEP_ITEMS_DECLARATION, 'const dashboardItems = [].map(')],
       ['the icon drawn for an item without one', mutate('{Icon && <Icon ', '<Icon ')],
       ['the icon required again', mutate('icon?: LucideIcon', 'icon: LucideIcon')],
       ['Home without its icon', mutate("const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };", "const homeItem = { id: 'home', label: 'Home', path: '#/' };")],
@@ -13969,8 +13971,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(found, code, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto /, 'the strip is the sideways scroller, gap-1, with its ref');
     if (/<nav [^>]*className="[^"]*(?:flex-wrap|overflow-hidden)/.test(code)) found.push('the strip wraps or clips: it scrolls sideways (decision 50)');
     must(found, code, /onFocus=\{revealFocused\}\s+className=\{`flex items-center gap-1\.5 px-2 py-1\.5 rounded-lg text-nav font-bold [^`]*scroll-m-1\.5 /, 'every tab reveals itself on a keyboard focus and keeps scroll-m-1.5, px-2 (decision 50: no tighter)');
-    // the step tabs are the catalogue's: all five come from stepsWithPages(), none typed
-    must(found, code, /const dashboardItems = stepsWithPages\(\)\.map\(/, 'the step tabs come from the catalogue');
+    // the step tabs are the catalogue's: every one comes from stepsWithPages(), none typed
+    must(found, code, /const dashboardItems = stepsWithPages\(\)\s*\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\s*\.map\(/, 'the step tabs come from the catalogue (opt-in Gene Prediction\'s only for a dataset that records it)');
     if (/id: 'bgc-annotate'|'#\/bgc-annotate'/.test(code)) found.push('the BGC Annotate tab is typed in the strip: it comes from the catalogue');
     // nothing moves the page: the strip's own scroll only
     if (/scrollIntoView/.test(code)) found.push('the strip scrolls the page (scrollIntoView): only its own scrollLeft moves');
@@ -14078,7 +14080,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a tab loses its reveal on focus', stripFindings, mutate(navbar, '        onFocus={revealFocused}\n', '')],
       ['a tab loses its scroll margin', stripFindings, mutate(navbar, 'cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
       ['the BGC Annotate tab is typed', stripFindings, mutate(navbar, "const homeItem = { id: 'home',", "const annotateItem = { id: 'bgc-annotate', label: 'BGC Annotate', path: '#/bgc-annotate' };\n  const homeItem = { id: 'home',")],
-      ['the step tabs are not the catalogue\'s', stripFindings, mutate(navbar, 'const dashboardItems = stepsWithPages().map(', 'const dashboardItems = [].map(')],
+      ['the step tabs are not the catalogue\'s', stripFindings, mutate(navbar, STEP_ITEMS_DECLARATION, 'const dashboardItems = [].map(')],
       ['the reveal scrolls the page too', stripFindings, mutate(navbar, 'if (strip && current) revealInStrip(strip, current);', 'if (strip && current) current.scrollIntoView({ inline: \'nearest\' });')],
       // the page
       ['the page reads the records itself', pageFindings, mutate(page, 'const bgcs = report.bgcs || [];', 'const bgcs = report.bgcs || [];\n  const first = bgcs[0]?.annotation;')],
@@ -16161,5 +16163,113 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/annotation/BgcAnnotationCard.tsx', 'export const MibigAnalogueBlock', 'export const analogueOf = (s) => s.mibig_analogue;\nexport const MibigAnalogueBlock'), "reads BGC Annotate's mibig_analogue");
     catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />\n            <MibigAnalogueNote known={bgcKnown} />', '<KnownClusterNote view={known} />'), 'is said beside it');
     catches(mutated('components/inspector/SyntenyTab.tsx', '<MibigAnalogueNote known={bgcKnown} />\n        {funbgcs', '{funbgcs'), 'is said beside it');
+  });
+});
+
+// T553 (board decision 65): opt-in Gene Prediction in the web. The reader of the dataset's record is ONE file (`utils/genePrediction.ts`); the box starts
+// unticked and is sent only when ticked; the page keeps no limit, strategy or predictor of its own (the server's `GET /api/pipeline/gene-prediction` says);
+// every control has its label, role and focus ring; the page and its tables follow the same rules as the other steps' pages. The rendered behaviour is
+// `genePredictionPage.test.mjs`, the readers' words `genePrediction.test.mjs` / `genePredictionLauncher.test.mjs`, the stage `genePredictionProgress.test.mjs`.
+describe('opt-in Gene Prediction: one reader, an unticked box and no number of the page\'s own (T553)', () => {
+  const srcOf = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const sources = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx']).map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  // the files that may name a field of the Gene Prediction record: the type, the API client, the one reader and the two places that hand over what
+  // the JOB's request is (the progress page, the launcher's start options)
+  const SUMMARY_FIELDS = /\.(?:read_by_bgc_mining|rejected_by_rule|rejected_count|curation_by_kind|requests_made|answered_from_cache|deferred_lesion_loci|unsupported_candidates|locus_tag_scheme|non_acgt_bp|gene_flags)\b/;
+  const RECORD_READ = /(?:metadata\??\.gene_prediction|\.parameters\??\.gene_prediction|metadata\??\.input_from_step)\b/;
+
+  function findings(src) {
+    const found = [];
+    for (const [name, code] of Object.entries(src)) {
+      if (name === 'utils/genePrediction.ts') continue;
+      if (/\.ts$/.test(name) && name.startsWith('types/')) continue;
+      if (RECORD_READ.test(code)) found.push(`${name} reads the Gene Prediction record itself: utils/genePrediction.ts does`);
+      if (SUMMARY_FIELDS.test(code)) found.push(`${name} reads a field of the Gene Prediction summary itself: utils/genePrediction.ts does`);
+    }
+    const home = src['pages/HomePage.tsx'];
+    // the box starts unticked and is sent only when ticked
+    if (!/const \[genePrediction, setGenePrediction\] = useState<boolean>\(false\);/.test(home)) found.push('the Gene Prediction box does not start unticked');
+    if ((home.match(/resetGenePrediction\(\);/g) || []).length !== 2) found.push('the box is not unticked on Defaults and on a replaced genome');
+    if (!/if \(genePrediction && gpEffectiveStrategy !== null\) \{\s*options\.gene_prediction = true;\s*options\.gene_prediction_strategy = gpEffectiveStrategy;\s*options\.gene_prediction_host_models = gpHostMode;\s*\}/.test(home)) {
+      found.push('the box is not sent only when ticked, with its strategy and host-model mode');
+    }
+    // the page names no strategy, no limit and no setup tool of its own
+    for (const name of ['pages/HomePage.tsx', 'utils/genePredictionLauncher.ts', 'components/genePrediction/GenePredictionNotes.tsx']) {
+      const code = src[name].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+      if (/['"`](?:geneml|tiberius|combined)['"`]/.test(code)) found.push(`${name} names a strategy: the server lists them`);
+      if (/1[,_]?192[,_]?580/.test(code)) found.push(`${name} spells the size limit: the server reports it`);
+    }
+    // an unticked job and a job the server cannot run are blocked by the launcher's own reader, first of the blockers
+    if (!/const anchorToolsBlocker = \(\(\): string \| null => \{\s*\/\/ [^\n]*\n\s*if \(genePredictionBlocker\) return genePredictionBlocker;/.test(home)) found.push('the Gene Prediction blocker is not the first blocker of the launcher');
+    if (!/launcherBlocker\(gpOptions, availability, gpChoice\)/.test(home) || !/sampleNameProblem\(gpSampleName\)/.test(home)) found.push('the launcher does not use the reader\'s blockers');
+    // every control of the section has its label
+    const section = home.slice(home.indexOf('aria-labelledby="gene-prediction-option-heading"'), home.indexOf('{/* BGC Mining Tool Selection (Checkboxes) */}'));
+    for (const id of ['gene-prediction-opt-in', 'gene-prediction-strategy', 'gene-prediction-host-file']) {
+      if (!section.includes(`htmlFor="${id}"`) || !section.includes(`id="${id}"`)) found.push(`the control ${id} has no label`);
+    }
+    if (!/<fieldset[\s\S]*<legend[^>]*>Host-genome gene models<\/legend>/.test(section)) found.push('the host-genome mode radios are not a fieldset with a legend');
+    const radio = /<input\s+id=\{`gene-prediction-host-\$\{mode\.id\}`\}\s+type="radio"\s+name="gene-prediction-host-models"[\s\S]*?className="([^"]*)"/.exec(section);
+    if (!radio) found.push('the host-genome mode radios are not found');
+    else {
+      for (const token of ['w-4', 'h-4', 'shrink-0', 'focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) {
+        if (!radio[1].split(/\s+/).includes(token)) found.push(`a host-mode radio lost ${token}`);
+      }
+    }
+    if (!/<label htmlFor=\{`gene-prediction-host-\$\{mode\.id\}`\} className="flex items-start gap-2 min-h-6 py-0\.5/.test(section)) found.push('a host-mode label is not a 24 px click target');
+    if (!/<select\s+id="gene-prediction-strategy"[\s\S]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(section)) found.push('the strategy select has no focus ring');
+    if (!/\{gpEffectiveStrategy === null && <option value="">Choose a strategy…<\/option>\}/.test(section)) found.push('the select preselects a strategy for the person');
+    if (!/runnableStrategies\(gpOptions\)\.map\(/.test(section)) found.push('the select lists a strategy the server did not list as runnable');
+    // the page of the step: no BGC needed, every section behind the reader's view, a state for a dataset with no record
+    const page = src['pages/GenePredictionPage.tsx'];
+    if (!/const view = useMemo\(\(\) => stepZeroView\(report\), \[report\]\);/.test(page)) found.push('the page does not take its view from the reader');
+    if (/bgcs\.length === 0|NoBgcNotice/.test(page)) found.push('the Gene Prediction page needs a BGC: a Starship may have none');
+    if (!/view\.state === 'absent' \? \(/.test(page) || !/data-testid="step-zero-absent"/.test(page)) found.push('the page has no state for a dataset with no record');
+    if (!/<StepStatusPanel report=\{report\} step=\{GENE_PREDICTION\} \/>/.test(page)) found.push('the page does not show the status level the step recorded');
+    if (!/useGenePredictionFiles\(servedSampleId, view\.state === 'recorded'\)/.test(page)) found.push('the files are asked for a dataset with no record');
+    // the downloads are the server's listing; a file is a plain link; a refusal has its retry that keeps the focus
+    const card = src['components/genePrediction/GenePredictionFilesCard.tsx'];
+    if (!/getGenePredictionFileUrl\(sampleId, file\.role\)/.test(card)) found.push('a download is not built from the listed role');
+    if (!/sectionRef\.current\?\.focus\(\);/.test(card) || !/tabIndex=\{-1\}/.test(card)) found.push('the retry drops the focus on the body');
+    // the Navbar shows the tab only for a dataset that records the step
+    if (!/\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)/.test(src['components/layout/Navbar.tsx'])) found.push('the Gene Prediction tab is not conditional');
+    // the API client builds the addresses with URLSearchParams, never a path from the person
+    const api = src['services/api.ts'];
+    if (!/new URLSearchParams\(\{ sample: sampleId, file: role \}\)/.test(api) || !/new URLSearchParams\(\{ sample: stagedSample \}\)/.test(api)) found.push('an address of the Gene Prediction endpoints is not encoded');
+    if (/gene_prediction_(?:file|path|dir)|host_models_(?:path|file_path)/.test(api.replace(/host_models_file: string \| null/g, ''))) found.push('the client names a server path');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const catches = (src, what) => assert.ok(findings(src).length > 0, `the scan must catch: ${what}`);
+    catches(mutate('pages/HomePage.tsx', 'useState<boolean>(false);\n  const [gpOptions', 'useState<boolean>(true);\n  const [gpOptions'), 'the box starts ticked');
+    catches(mutate('pages/HomePage.tsx', '                        resetGenePrediction();\n                      }}\n', '                      }}\n'), 'Defaults does not untick it');
+    catches(mutate('pages/HomePage.tsx', 'if (genePrediction && gpEffectiveStrategy !== null) {', 'if (gpEffectiveStrategy !== null) {'), 'sent although unticked');
+    catches(mutate('pages/HomePage.tsx', "const gpEffectiveStrategy = gpStrategy ?? (gpOptions ? initialStrategy(gpOptions) : null);", "const gpEffectiveStrategy = gpStrategy ?? 'geneml';"), 'a predictor is picked for the person');
+    catches(mutate('pages/HomePage.tsx', '{gpEffectiveStrategy === null && <option value="">Choose a strategy…</option>}', ''), 'no choice offered');
+    catches(mutate('pages/HomePage.tsx', '{runnableStrategies(gpOptions).map((strategy) => (', '{gpOptions.strategies.map((strategy) => ('), 'a strategy that cannot run is listed');
+    catches(mutate('pages/HomePage.tsx', '{gpOptions ? ` The size limit is ${limitWords(gpOptions)} (set by this server).` : \'\'}', ' The size limit is 1,192,580 bp.'), 'the limit typed in the page');
+    catches(mutate('pages/HomePage.tsx', '<label htmlFor="gene-prediction-strategy" className="block text-xs font-semibold text-slate-900 dark:text-white">', '<label className="block text-xs font-semibold text-slate-900 dark:text-white">'), 'the select has no label');
+    catches(mutate('pages/HomePage.tsx', 'if (genePredictionBlocker) return genePredictionBlocker;', ''), 'the blocker is dropped');
+    catches(mutate('pages/HomePage.tsx', 'className="mt-0.5 w-4 h-4 shrink-0 border-slate-400 dark:border-slate-600 accent-cyan-700', 'className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700'), 'a radio can be squeezed');
+    catches(mutate('pages/GenePredictionPage.tsx', 'const view = useMemo(() => stepZeroView(report), [report]);', 'const view = useMemo(() => stepZeroView(report), [report]);\n  const first = report.metadata?.gene_prediction;'), 'the page reads the record itself');
+    catches(mutate('pages/GenePredictionPage.tsx', '<StepStatusPanel report={report} step={GENE_PREDICTION} />', ''), 'the level is not shown');
+    catches(mutate('pages/GenePredictionPage.tsx', "view.state === 'absent' ? (", "view.state === 'absent_x' ? ("), 'no state for no record');
+    catches(mutate('pages/GenePredictionPage.tsx', 'const { report, servedSampleId } = useBgcData();', 'const { report, servedSampleId } = useBgcData();\n  if ((report.bgcs ?? []).length === 0) return <NoBgcNotice navigate={navigate} nothingTo="x" />;'), 'a BGC is needed');
+    catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', 'getGenePredictionFileUrl(sampleId, file.role)', 'getGenePredictionFileUrl(sampleId, file.name)'), 'a download by a name');
+    catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', '    sectionRef.current?.focus();\n', ''), 'the retry drops the focus');
+    catches(mutate('components/layout/Navbar.tsx', '.filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n', ''), 'the tab is always drawn');
+    catches(mutate('services/api.ts', 'new URLSearchParams({ sample: sampleId, file: role })', "`sample=${sampleId}&file=${role}`"), 'an unencoded address');
   });
 });

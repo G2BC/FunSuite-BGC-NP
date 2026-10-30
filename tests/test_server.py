@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.defaults import available_cpus
-from funsuite_bgc_np.pipeline_steps import ANALYSIS_STEPS, pipeline_step
+from funsuite_bgc_np.pipeline_steps import STEPS, pipeline_step
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
@@ -99,7 +99,7 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 23  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316); BGC-MAC's card left too (decision 55, T455)
+        assert len(job.tools) == 25  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316); BGC-MAC's card left too (decision 55, T455); opt-in Step 0 has two (T553)
         assert "interproscan" not in job.tools and "smips" not in job.tools
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
@@ -234,10 +234,10 @@ class TestJobManager:
         jm.set_stage_running("job-t", "bioactivity-properties", 88)
         assert job.stage_durations == before and job.running_stages == ["chemical-classification"]
 
-    def test_cards_carry_the_opt_in_flag_only_for_chamois_and_deeppk(self, tmp_path):
-        """PARAS is on by default since T453 (board decision 56): its card is no longer opt-in."""
+    def test_cards_carry_the_opt_in_flag_only_for_chamois_deeppk_and_step_0(self, tmp_path):
+        """PARAS is on by default since T453 (board decision 56): its card is no longer opt-in. Opt-in Step 0's two cards are (T553)."""
         job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
-        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk"}
+        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk", "gene_prediction", "host_models"}
 
     def test_tool_order_corefinder_after_bigscape(self, tmp_path):
         """Verify that CoreFinder is ordered after BiG-SCAPE in the pipeline tool sequence."""
@@ -708,15 +708,16 @@ class TestServerEndpoints:
         ids = {t["id"] for t in data["tools"]}
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
-        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk"}
-        # Five stages, one per analysis step, from the one step map (T253, `pipeline_steps.ANALYSIS_STEPS`): the kebab id, the
-        # number as the order and the badge, the title, what each waits for, and what it runs without a card. Opt-in Step 0
-        # (Gene Prediction, T546) has no stage until the web gets its box (T553).
+        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk", "gene_prediction", "host_models"}
+        # Six stages, one per step, from the one step map (T253, `pipeline_steps.STEPS`): the kebab id, the number as the order and the
+        # badge, the title, what each waits for, and what it runs without a card. Opt-in Step 0 (Gene Prediction, T546, T553) is the first and
+        # the only `optIn` one; BGC Mining waits for it in the web's catalogue (the page drops that edge for a job that did not request Step 0).
         assert data["pipeline_layout"] == 5 and "steps" not in data
         assert [(s["id"], s["order"], s["badge"], s["title"], s["after"]) for s in data["stages"]] == [
-            (step.kebab, step.number, f"Step {step.number}", step.title, [pipeline_step(a).kebab for a in step.after])
-            for step in ANALYSIS_STEPS
+            (step.kebab, step.number, f"Step {step.number}", step.title, [pipeline_step(a).kebab for a in step.after] or ([] if step.id != "bgc_mining" else ["gene-prediction"]))
+            for step in STEPS
         ]
+        assert [s["id"] for s in data["stages"] if s["optIn"]] == ["gene-prediction"]
         # BGC Annotate and Chemical Structure wait for BGC Mining only: they run side by side (§5).
         after = {s["id"]: s["after"] for s in data["stages"]}
         assert after["bgc-annotate"] == after["chemical-structure"] == ["bgc-mining"]
@@ -1288,7 +1289,8 @@ def test_cassis_has_a_card_and_smips_and_interproscan_none() -> None:
     assert reporter._map_tool_id("InterProScan (S1)") is None
     job = JobManager().create_job("j", "S1", "/in", "/out")
     assert "cassis" in job.tools and not {"smips", "interproscan"} & set(job.tools)
-    assert list(job.tools)[0] == "antismash"
+    # Opt-in Step 0's cards come first, as the step does (T553); BGC Mining's engines follow.
+    assert list(job.tools)[:3] == ["gene_prediction", "host_models", "antismash"]
 
 
 def test_chemical_structure_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
@@ -1319,6 +1321,9 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
         "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
+        "geneml": {"ready": False, "errors": ["geneML helper environment not configured"]},
+        "tiberius": {"ready": True, "errors": []},
+        "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
     }
     asked: list[str] = []
     scan_only: list[bool] = []
@@ -1349,9 +1354,15 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
         # ConTP (T540, BGC Annotate's default-on transporter annotator): its files, ESM-2 650M and helper environment, the pre-flight's own check.
         "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
+        # Opt-in Step 0 (T553): the predictors of the strategies that can run now, and minimap2 for the host-genome models.
+        "gene_prediction": {
+            "geneml": {"ready": False, "errors": ["geneML helper environment not configured"]},
+            "tiberius": {"ready": True, "errors": []},
+            "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
+        },
     }
     assert scan_only == [True]
-    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips"} <= set(asked)
+    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips", "geneml", "tiberius", "minimap2"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
     health["smips"] = {"ready": True, "errors": []}
     assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}

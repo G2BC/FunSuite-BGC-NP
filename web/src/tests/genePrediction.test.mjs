@@ -1,0 +1,325 @@
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import * as gp from '../utils/genePrediction.ts';
+
+// T553 (board decision 65): `utils/genePrediction.ts` is the ONE reader of `metadata.gene_prediction`, `metadata.parameters.gene_prediction` and the Gene
+// Prediction page's words. This file checks it four ways, as `toolStates.test.mjs` checks the tool states:
+//   1. against the producer: the vocabularies it words are the ones of `models.py`, the network note is the server's own sentence;
+//   2. against REAL records: `genePrediction.real.json` holds the metadata of two web jobs on the Starship SSB000004.1 made through the launcher
+//      (one ticked the box, one did not), and `genePrediction.summary.json` the summaries of the four reports of `tests/gene_prediction_testkit.py`
+//      (invented values, built by the real models: tests only);
+//   3. against hand-written cases: a summary written before T553, no host record, a host that is not used, nothing recorded at all;
+//   4. against mutants: every rule is changed in a copy of the module, and the battery must notice.
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..', '..', '..');
+const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
+const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
+const jobModule = read('src', 'funsuite_bgc_np', 'server', 'gene_prediction_job.py');
+const real = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.real.json'), 'utf-8'));
+const golden = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.summary.json'), 'utf-8'));
+
+const pyWords = (name) => {
+  const match = models.match(new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`));
+  assert.ok(match, `models.py must define ${name}`);
+  return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+};
+const reportOf = (summary, extra = {}) => ({ metadata: { gene_prediction: summary, ...extra } });
+const withoutNew = (summary) => {
+  const old = { ...summary };
+  for (const key of ['input_format', 'input_organism', 'input_strain', 'non_acgt_bp', 'locus_tag_scheme', 'gene_flags', 'rejected_count', 'rejected_by_rule', 'deferred_lesion_loci', 'unsupported_candidates', 'host_models', 'curation_by_kind', 'read_by_bgc_mining']) delete old[key];
+  old.predictors = old.predictors.map(({ genes_called, method, note, ...rest }) => rest);
+  return old;
+};
+
+/** Everything the battery expects of a copy of the module; returns the list of what it got wrong (empty for the real one). */
+function battery(mod) {
+  const wrong = [];
+  const check = (name, fn) => {
+    try {
+      fn();
+    } catch (error) {
+      wrong.push(`${name}: ${String(error.message).split('\n')[0]}`);
+    }
+  };
+
+  check('the network note is the server\'s sentence', () => {
+    const match = jobModule.match(/NETWORK_NOTE = \(([\s\S]*?)\n\)/);
+    assert.ok(match);
+    const joined = [...match[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
+    assert.strictEqual(mod.NETWORK_NOTE, joined);
+    for (const phrase of ['while it runs', 'the one place FunSuite downloads at run time', 'cached on the server', 'never hidden', 'Choose offline']) assert.ok(mod.NETWORK_NOTE.includes(phrase), phrase);
+  });
+
+  check('every vocabulary word has its words, and no other', () => {
+    const same = (table, words, what) => assert.deepStrictEqual(Object.keys(table).sort(), [...words].sort(), what);
+    same(mod.HOST_STATUS_WORDS, pyWords('HostModelsStatus'), 'HostModelsStatus');
+    same(mod.HOST_STATUS_MEANINGS, pyWords('HostModelsStatus'), 'HostModelsStatus meanings');
+    same(mod.ROLE_WORDS, pyWords('GenePredictionRole'), 'GenePredictionRole');
+    same(mod.PREDICTOR_STATE_WORDS, pyWords('GenePredictorState'), 'GenePredictorState');
+    same(mod.CURATION_WORDS, pyWords('CurationKind'), 'CurationKind');
+    same(mod.GENE_FLAG_WORDS, pyWords('GenePredictionGeneFlag'), 'GenePredictionGeneFlag');
+    same(mod.HOST_NAMED_BY, pyWords('HostLookupSource'), 'HostLookupSource');
+    same(mod.ANNOTATION_SOURCE_WORDS, pyWords('HostAnnotationSource'), 'HostAnnotationSource');
+    same(mod.LEVEL_WORDS, ['complete', 'degraded', 'failed'], 'levels');
+  });
+
+  check('a summary is read only when it has the shape every summary has', () => {
+    assert.ok(mod.genePredictionSummary(reportOf(golden.complete)));
+    assert.strictEqual(mod.genePredictionSummary(reportOf({ ...golden.complete, strategy: '' })), null);
+    assert.strictEqual(mod.genePredictionSummary(reportOf({ ...golden.complete, predictors: 'x' })), null);
+    assert.strictEqual(mod.genePredictionSummary(reportOf({ ...golden.complete, gene_count: -1 })), null);
+    assert.strictEqual(mod.genePredictionSummary(reportOf('a string')), null);
+    assert.strictEqual(mod.genePredictionSummary({ metadata: {} }), null);
+    assert.strictEqual(mod.genePredictionSummary(null), null);
+    assert.strictEqual(mod.hasGenePrediction(reportOf(golden.zero_genes)), true);
+    assert.strictEqual(mod.hasGenePrediction({ metadata: {} }), false);
+  });
+
+  check('the real ticked job: the record, the facts and the words of the producer', () => {
+    const view = mod.stepZeroView(real.ticked);
+    assert.strictEqual(view.state, 'recorded');
+    assert.strictEqual(view.statusLevel, 'complete');
+    assert.strictEqual(view.readByBgcMining, true);
+    assert.strictEqual(view.readNote, mod.READ_BY_YES);
+    assert.strictEqual(view.geneWords, '7 intact gene models kept.');
+    const facts = Object.fromEntries(view.facts.map((f) => [f.label, f.value]));
+    assert.deepStrictEqual(facts, {
+      Strategy: 'geneML alone',
+      'Policy version': '1.4.0',
+      'Size limit applied': '1,192,580 bp',
+      'Input record': 'SSB000004.1, 19,953 bp',
+      'Input format': 'GenBank',
+      Organism: 'Penicillium roqueforti · CBS 147310',
+      'N and ambiguity-code bases': '0 bp',
+      'Locus tags': 'SSB000004.1_g<NNNNN>',
+    });
+    assert.deepStrictEqual(view.geneFlags, []);
+    assert.deepStrictEqual(view.setAside, []);
+  });
+
+  check('the real ticked job: the tools, the rejections, the host and what the network did', () => {
+    const view = mod.stepZeroView(real.ticked);
+    assert.deepStrictEqual(view.predictors.map((p) => [p.tool, p.role, p.state, p.version, p.genesCalled]), [
+      ['geneml', 'Gene predictor', 'Answered', '1.3.2', '7'],
+      ['host_models', 'Host-genome models', 'Answered', 'not recorded', 'not applicable'],
+    ]);
+    assert.strictEqual(view.rejections.state, 'rows');
+    assert.deepStrictEqual(view.rejections.rows.map((r) => [r.rule, r.count]), [['non_representative_transcript', 1]]);
+    assert.ok(view.rejections.rows[0].reason.startsWith('Another transcript of gene GML000004'));
+    assert.strictEqual(view.host.state, 'recorded');
+    assert.strictEqual(view.host.status, 'used');
+    assert.strictEqual(view.host.statusWord, 'Used');
+    const host = Object.fromEntries(view.host.lines.map((l) => [l.label, l.value]));
+    assert.strictEqual(host['Host assembly'], 'GCA_023141305.1 · ASM2314130v1 · Penicillium roqueforti · CBS 147310');
+    assert.strictEqual(host.Annotation, 'GenBank: Annotation submitted by Utrecht University; provider Utrecht University; released 2022-04-26');
+    assert.strictEqual(host['Host named by'], "the GenBank record's DBLINK Assembly line (GCA_023141305.1)");
+    assert.strictEqual(host.Placement, "the assembly's genome package; JAKIKJ010000022.1:3,609-23,568 (plus strand); full-length identity 0.9991");
+    assert.strictEqual(host['Host models'], '2 host transcripts in the placed span, 2 lifted onto the sequence, 1 intact');
+    assert.deepStrictEqual(view.host.defects, [{ reason: 'lift_indel', count: 1 }]);
+    assert.strictEqual(view.host.network, "Offline: no request was made to NCBI; 3 answers were read from the server's cache.");
+    assert.strictEqual(view.curation.state, 'none');
+    assert.strictEqual(view.curation.note, mod.CURATION_NONE);
+  });
+
+  check('a run that went to the network says how many requests and how many answers the cache gave', () => {
+    const view = mod.stepZeroView(reportOf(golden.complete));
+    assert.strictEqual(view.host.network, "Online: 1 request was made to NCBI and 1 answer was read from the server's cache.");
+    const none = { ...golden.complete, host_models: { ...golden.complete.host_models, requests_made: 0, answered_from_cache: 0 } };
+    assert.strictEqual(mod.stepZeroView(reportOf(none)).host.network, 'Online: the report records no fetch from NCBI.');
+    const many = { ...golden.complete, host_models: { ...golden.complete.host_models, requests_made: 3, answered_from_cache: 2 } };
+    assert.strictEqual(mod.stepZeroView(reportOf(many)).host.network, "Online: 3 requests were made to NCBI and 2 answers were read from the server's cache.");
+    const file = { ...golden.complete, host_models: { ...golden.complete.host_models, source: 'file' } };
+    assert.strictEqual(mod.stepZeroView(reportOf(file)).host.network, 'Read from a file the user supplied: no request was made to NCBI.');
+  });
+
+  check('the complete scenario: flags, set-aside loci, curation by kind and the rejected rule', () => {
+    const view = mod.stepZeroView(reportOf(golden.complete));
+    assert.deepStrictEqual(view.geneFlags, ['2 genes cut by the end of the sequence (partial)', '1 gene holds a codon with an ambiguity code']);
+    assert.strictEqual(view.setAside.length, 2);
+    assert.ok(view.setAside[0].startsWith('1 locus with a lesion') && view.setAside[1] === '1 candidate passed the gate and was not kept.');
+    assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'host_recovered', words: 'Host model adopted where the consensus had none', count: 1 }] });
+    assert.deepStrictEqual(view.rejections.rows.map((r) => [r.rule, r.count, r.reason]), [['internal_stop', 1, 'an internal stop codon in the reading frame']]);
+    assert.strictEqual(view.facts[0].value, 'Combined (the decided default)');
+  });
+
+  check('a tool that failed is a row that says Failed; a summary never states a count a tool did not give', () => {
+    const view = mod.stepZeroView(reportOf(golden.degraded));
+    assert.strictEqual(view.statusLevel, 'degraded');
+    const failed = view.predictors.find((p) => p.stateKey === 'failed');
+    assert.ok(failed && failed.state === 'Failed');
+    const noCount = { ...golden.complete, predictors: golden.complete.predictors.map((p) => ({ ...p, genes_called: null })) };
+    assert.strictEqual(mod.stepZeroView(reportOf(noCount)).predictors[0].genesCalled, 'not recorded');
+  });
+
+  check('zero kept genes is a result, worded as one', () => {
+    const view = mod.stepZeroView(reportOf(golden.zero_genes));
+    assert.strictEqual(view.noGene, true);
+    assert.strictEqual(view.geneWords, 'No gene was predicted (the report is flagged no_gene_predicted).');
+    assert.strictEqual(mod.stepZeroView(reportOf(golden.complete)).noGene, false);
+    assert.strictEqual(mod.stepZeroView(reportOf({ ...golden.complete, gene_count: 1 })).geneWords, '1 intact gene model kept.');
+  });
+
+  check('a failed step keeps its words and its level', () => {
+    const view = mod.stepZeroView(reportOf(golden.failed));
+    assert.strictEqual(view.statusLevel, 'failed');
+    assert.strictEqual(view.host.state, 'not_asked');
+    assert.strictEqual(view.host.note, mod.HOST_NOT_ASKED);
+  });
+
+  check('a summary written before T553 says "not recorded" for what it lacks, and nothing else', () => {
+    const view = mod.stepZeroView(reportOf(withoutNew(golden.complete)));
+    assert.strictEqual(view.state, 'recorded');
+    assert.deepStrictEqual([view.rejections.state, view.host.state, view.curation.state], ['not_recorded', 'not_recorded', 'not_recorded']);
+    assert.strictEqual(view.rejections.note, mod.REJECTIONS_NOT_RECORDED);
+    assert.strictEqual(view.host.note, mod.HOST_NOT_RECORDED);
+    assert.strictEqual(view.curation.note, mod.CURATION_NOT_RECORDED);
+    assert.strictEqual(view.readByBgcMining, null);
+    assert.strictEqual(view.readNote, mod.READ_NOT_COMPARED);
+    assert.deepStrictEqual(view.facts.map((f) => f.label), ['Strategy', 'Policy version', 'Size limit applied', 'Input record']);
+    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable']);
+    assert.deepStrictEqual(view.geneFlags, []);
+  });
+
+  check('no rejection is "none", an empty list of rules is never "rows"', () => {
+    const view = mod.stepZeroView(reportOf({ ...golden.complete, rejected_count: 0, rejected_by_rule: [] }));
+    assert.deepStrictEqual([view.rejections.state, view.rejections.note], ['none', mod.REJECTIONS_NONE]);
+    const some = mod.stepZeroView(reportOf({ ...golden.complete, rejected_count: 3, rejected_by_rule: [{ rule: 'a', count: 2, reason: null }, { rule: 'b', count: 1, reason: 'x' }] }));
+    assert.strictEqual(some.rejections.state, 'rows');
+    assert.strictEqual(some.rejections.total, 3);
+    assert.strictEqual(some.rejections.rows[0].reason, null);
+  });
+
+  check('a host that was not used says why, in the report\'s words, and lists no host line', () => {
+    const host = { ...golden.complete.host_models, status: 'unavailable', reason: 'could not reach api.ncbi.nlm.nih.gov: connection refused', models_lifted: null, models_intact: null, models_in_span: null, annotation_source: null, assembly_accession: null };
+    const view = mod.stepZeroView(reportOf({ ...golden.complete, host_models: host }));
+    assert.strictEqual(view.host.status, 'unavailable');
+    assert.strictEqual(view.host.statusWord, 'Unavailable');
+    assert.strictEqual(view.host.reason, 'could not reach api.ncbi.nlm.nih.gov: connection refused');
+    assert.deepStrictEqual(view.host.lines, []);
+    assert.ok(view.host.meaning.includes('step is degraded'));
+    const failedPlacement = mod.stepZeroView(reportOf({ ...golden.complete, host_models: { ...host, status: 'placement_failed', reason: 'identity 0.91' } }));
+    assert.strictEqual(failedPlacement.host.statusWord, 'The sequence did not place on the host');
+  });
+
+  check('BGC Mining that did not read this output is said, never worded as the genes it mined', () => {
+    const view = mod.stepZeroView(reportOf({ ...golden.complete, read_by_bgc_mining: false }));
+    assert.strictEqual(view.readByBgcMining, false);
+    assert.strictEqual(view.readNote, mod.READ_BY_NO);
+    assert.ok(mod.READ_BY_NO.includes('did not read') && !mod.READ_BY_NO.includes('the genes below are the ones it mined'));
+    assert.strictEqual(mod.stepZeroView(reportOf({ ...golden.complete, read_by_bgc_mining: true })).readNote, mod.READ_BY_YES);
+  });
+
+  check('a dataset with no record says why, in the job\'s own words, and invents nothing', () => {
+    const unticked = mod.stepZeroView(real.unticked);
+    assert.strictEqual(unticked.state, 'absent');
+    assert.strictEqual(unticked.note, mod.ABSENT_NOT_REQUESTED);
+    assert.deepStrictEqual(unticked.request, { state: 'not_requested' });
+    const none = mod.stepZeroView({ metadata: {} });
+    assert.strictEqual(none.note, mod.ABSENT_NOT_RECORDED);
+    assert.deepStrictEqual(none.request, { state: 'not_recorded' });
+    const asked = mod.stepZeroView({ metadata: { parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1192580 } } } });
+    assert.strictEqual(asked.note, mod.ABSENT_REQUESTED_WITHOUT_RECORD);
+    assert.deepStrictEqual(asked.request, { state: 'requested', strategy: 'geneml', hostModels: 'ncbi', offline: false, hostModelsFile: null, maxSequenceBp: 1192580 });
+    assert.strictEqual(mod.stepZeroView(null).state, 'absent');
+  });
+
+  check('the job\'s request is read only as the runner writes it', () => {
+    assert.deepStrictEqual(mod.jobRequest(real.ticked), { state: 'requested', strategy: 'geneml', hostModels: 'offline', offline: true, hostModelsFile: null, maxSequenceBp: 1192580 });
+    assert.deepStrictEqual(mod.jobRequest({ metadata: { parameters: { gene_prediction: { requested: 'yes' } } } }), { state: 'not_recorded' });
+    assert.deepStrictEqual(mod.jobRequest({ metadata: { parameters: { gene_prediction: 7 } } }), { state: 'not_recorded' });
+  });
+
+  check('a curation kind the page has no words for is printed as recorded', () => {
+    const view = mod.stepZeroView(reportOf({ ...golden.complete, curation_by_kind: { future_kind: 2 } }));
+    assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'future_kind', words: 'future_kind', count: 2 }] });
+  });
+
+  check('a strategy and a role the page has no name for are printed as recorded', () => {
+    assert.strictEqual(mod.strategyName('geneml'), 'geneML alone');
+    assert.strictEqual(mod.strategyName('vipsania'), 'vipsania');
+    const odd = { ...golden.complete, strategy: 'vipsania', predictors: [{ ...golden.complete.predictors[0], role: 'new_role', state: 'new_state' }] };
+    const row = mod.stepZeroView(reportOf(odd)).predictors[0];
+    assert.deepStrictEqual([row.role, row.state], ['new_role', 'new_state']);
+  });
+
+  return wrong;
+}
+
+describe('Gene Prediction in the web: one reader, the producer\'s words, the real records (T553)', () => {
+  it('holds on the real module', () => {
+    assert.deepStrictEqual(battery(gp), []);
+  });
+
+  it('is built from real records: the ticked job\'s dataset records the hand-off, the unticked one has no Gene Prediction record at all', () => {
+    assert.strictEqual(real.ticked.metadata.input_from_step, 'gene_prediction');
+    assert.strictEqual(real.ticked.metadata.gene_prediction.read_by_bgc_mining, true);
+    assert.strictEqual(real.ticked.metadata.step_status.gene_prediction.level, 'complete');
+    assert.deepStrictEqual(real.unticked.metadata.parameters.gene_prediction, { requested: false });
+    assert.strictEqual(real.unticked.metadata.gene_prediction, undefined);
+    assert.ok(!JSON.stringify(real).includes('/private/') && !JSON.stringify(real).includes('/Users/'), 'no path of this machine');
+  });
+
+  it('keeps no sentence of the producer that the dictionary or the guide does not hold', () => {
+    const dictionary = read('docs', 'data_dictionary.md');
+    for (const word of Object.keys(gp.HOST_STATUS_WORDS)) assert.ok(dictionary.includes(`\`${word}\``), `data dictionary §14 names the host status ${word}`);
+    const guide = read('docs', 'gene_prediction.md');
+    assert.ok(guide.includes(gp.NETWORK_NOTE), 'docs/gene_prediction.md quotes the network note');
+  });
+});
+
+describe('The battery can fail: mutated copies of utils/genePrediction.ts disagree with it (T553)', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'utils', 'genePrediction.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-geneprediction-'));
+  // the copy imports its sibling by a relative path: put the step catalogue beside it
+  fs.copyFileSync(path.join(here, '..', 'utils', 'steps.ts'), path.join(dir, 'steps.ts'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/genePrediction.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  const MUTANTS = [
+    ['a summary with no strategy is read', "text(raw.strategy) === null ||\n", ''],
+    ['a summary whose tools are no list is read', '!Array.isArray(raw.predictors)', 'false'],
+    ['the network note is shortened', "'This is the one place FunSuite downloads at run time. Each answer", "'Each answer"],
+    ['a status gets another word', "  unavailable: 'Unavailable',", "  unavailable: 'Offline',"],
+    ['an absent rejection count is "none"', "if (summary.rejected_count === undefined || summary.rejected_by_rule === undefined) return { state: 'not_recorded', note: REJECTIONS_NOT_RECORDED };", "if (summary.rejected_count === undefined || summary.rejected_by_rule === undefined) return { state: 'none', note: REJECTIONS_NONE };"],
+    ['no rejection is a table with no row', "if (summary.rejected_count === 0) return { state: 'none', note: REJECTIONS_NONE };", ''],
+    ['a summary with no host field is "not asked"', "if (summary.host_models === undefined) return { state: 'not_recorded', note: HOST_NOT_RECORDED };", "if (summary.host_models === undefined) return { state: 'not_asked', note: HOST_NOT_ASKED };"],
+    ['a null host record is "not recorded"', "if (summary.host_models === null) return { state: 'not_asked', note: HOST_NOT_ASKED };", "if (summary.host_models === null) return { state: 'not_recorded', note: HOST_NOT_RECORDED };"],
+    ['an offline run is worded as online', 'if (host.offline) {', 'if (false) {'],
+    ['the requests of an online run are not counted', "return `Online: ${plural(made, 'request was', 'requests were')} made to NCBI and ${plural(cached, 'answer was', 'answers were')} read from the server's cache.`;", "return 'Online.';"],
+    ['an unavailable host lists host lines', "if (host.status === 'used') {", "if (true) {"],
+    ['the reason is dropped', "    reason: host.reason,\n    lines,", "    reason: null,\n    lines,"],
+    ['BGC Mining is said to have read an output it did not', "const readNote = summary.read_by_bgc_mining === true ? READ_BY_YES : summary.read_by_bgc_mining === false ? READ_BY_NO : READ_NOT_COMPARED;", "const readNote = summary.read_by_bgc_mining === false ? READ_BY_YES : summary.read_by_bgc_mining === true ? READ_BY_YES : READ_NOT_COMPARED;"],
+    ['a comparison that was not made is "no"', "readByBgcMining: summary.read_by_bgc_mining ?? null,", "readByBgcMining: summary.read_by_bgc_mining ?? false,"],
+    ['zero genes is not a result', "const noGene = summary.flags.includes('no_gene_predicted');", "const noGene = false;"],
+    ['a tool with no count shows a zero', "typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : 'not recorded'", "typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : '0'"],
+    ['the host-model step counts models like a predictor', "run.role === 'predictor' ? (", "true ? ("],
+    ['a job that did not tick the box is "not recorded"', "if (!raw.requested) return { state: 'not_requested' };", "if (!raw.requested) return { state: 'not_recorded' };"],
+    ['a request that is no boolean is read', "typeof raw.requested !== 'boolean'", 'false'],
+    ['an unticked job is worded as one whose record is missing', "request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED", "request.state === 'not_requested' ? ABSENT_NOT_RECORDED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED"],
+    ['an unknown strategy gets a made-up name', 'export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? strategy;', "export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? 'Combined';"],
+    ['a curation event the page has no words for is dropped', "words: CURATION_WORDS[kind] ?? kind", "words: CURATION_WORDS[kind] ?? ''"],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      const mod = await load(from, to);
+      let found;
+      try {
+        found = battery(mod);
+      } catch (error) {
+        found = [`the checks stopped: ${error.message}`];
+      }
+      assert.ok(found.length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
+});
