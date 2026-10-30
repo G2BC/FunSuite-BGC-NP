@@ -159,9 +159,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 <span className="text-base min-[360px]:text-lg sm:text-xl md:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
                   FunSuite-BGC-NP
                 </span>
-                <span className="hidden sm:inline text-caption font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-400 dark:border-emerald-800">
-                  v0.6
-                </span>
               </div>
               <p className="hidden md:block text-sm font-medium text-slate-600 dark:text-slate-400 mt-0.5">
                 End-to-End Fungal Genome Mining &amp; NP Discovery Platform
