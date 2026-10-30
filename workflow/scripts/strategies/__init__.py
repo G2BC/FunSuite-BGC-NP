@@ -14,6 +14,7 @@ from .base import (
 from .bioactivity_strategies import EnsembleBioactivityStrategy
 from .classification_strategies import BgcMacClassificationStrategy
 from .gene_prediction_strategies import (
+    AnnevoGenePredictionStrategy,
     GenemlGenePredictionStrategy,
     HelixerGenePredictionStrategy,
     SinglePredictorGenePredictionStrategy,
@@ -36,6 +37,7 @@ __all__ = [
     "TiberiusGenePredictionStrategy",
     "VipsaniaGenePredictionStrategy",
     "HelixerGenePredictionStrategy",
+    "AnnevoGenePredictionStrategy",
     "StructurePredictionStrategy",
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",

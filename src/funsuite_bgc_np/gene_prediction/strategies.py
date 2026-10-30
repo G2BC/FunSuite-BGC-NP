@@ -1,7 +1,7 @@
 """Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, and the single-predictor strategies.
 
 A strategy is selected by name (``funsuite gene-prediction --strategy``, later ``gene_prediction.strategy``). The **single-predictor**
-strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``, T556 ``helixer``); the
+strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``, T556 ``helixer``, T557 ``annevo``); the
 default ``combined`` (T559) runs the predictors one after the other and combines them. :data:`PREDICTOR_RUNNERS` maps a predictor's id to its
 runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
 
@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..reporting import TimeLimit
+from .annevo import run_annevo
 from .geneml import run_geneml
 from .helixer import run_helixer
 from .input_guard import GuardResult
@@ -31,6 +32,7 @@ PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
     "tiberius": run_tiberius,
     "vipsania": run_vipsania,
     "helixer": run_helixer,
+    "annevo": run_annevo,
 }
 
 
@@ -40,6 +42,7 @@ PREDICTOR_LABELS: dict[str, str] = {
     "tiberius": "Tiberius",
     "vipsania": "Vipsania",
     "helixer": "Helixer",
+    "annevo": "ANNEVO",
 }
 
 

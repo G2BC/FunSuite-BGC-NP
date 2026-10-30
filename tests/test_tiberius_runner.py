@@ -552,7 +552,7 @@ class TestTheWorkflowSide:
         from factory import StrategyFactory, ToolAdapterFactory
 
         assert "tiberius" in ToolAdapterFactory.list_tools()
-        assert StrategyFactory.list_gene_prediction_strategies() == ["geneml", "helixer", "tiberius", "vipsania"]
+        assert StrategyFactory.list_gene_prediction_strategies() == ["annevo", "geneml", "helixer", "tiberius", "vipsania"]
         assert StrategyFactory.get_gene_prediction_strategy("tiberius").name == "tiberius"
 
     def test_the_adapter_runs_funsuite_tiberius_and_the_cli_accepts_what_it_emits(self, tmp_path):

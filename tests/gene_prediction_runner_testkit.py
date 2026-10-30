@@ -602,3 +602,85 @@ def helixer_gff3(seqid: str, length: int, genes: list[KnownGene], species: str =
         if utr:
             rows.append("\t".join([seqid, "Helixer", "three_prime_UTR" if gene.strand == 1 else "five_prime_UTR", str(end + 1), str(end + 5), ".", strand, ".", f"ID={transcript}.utr.1;Parent={transcript}"]))
     return "\n".join(rows) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------
+# ANNEVO, in the format of the real tool (ANNEVO v2.3.2 = commit 37bdd9a, read on 2026-10-30)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``annotation.py`` of a fake ANNEVO asset root: it is started as ``python -I annotation.py -g <fa> -m <model> -l Fungi -o <gff3> -t n --num_workers n --tmp_path <dir> ...``,
+#: records what it was given (the sequence, the arguments, the environment) and writes the GFF3 and the console lines the scenario says. Like the real script it makes a ``tmp_*`` directory
+#: in ``--tmp_path`` and removes it at the end.
+FAKE_ANNEVO = '''import hashlib, json, os, shutil, sys, tempfile
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag, default=None):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+sequence = value("-g")
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+tmp_path = value("--tmp_path")
+work = tempfile.mkdtemp(prefix="tmp_", dir=tmp_path) if tmp_path else None
+if work and scenario.get("tmp_leftover"):
+    open(os.path.join(work, "model_prediction.h5"), "w").write("x")
+elif work:
+    shutil.rmtree(work)
+sys.stdout.write(scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("-o")
+if scenario.get("gff3") is not None and out:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, "w").write(scenario["gff3"])
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_annevo_environment(root: Path) -> tuple[Path, Path]:
+    """A helper environment (a ``python`` that is this interpreter) and an asset root holding the fake ``annotation.py``. Returns ``(prefix, asset root)``."""
+    bin_dir = root / "env-annevo" / "bin"
+    bin_dir.mkdir(parents=True)
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(python.stat().st_mode | stat.S_IXUSR)
+    assets = root / "annevo-root"
+    (assets / "saved_model").mkdir(parents=True)
+    (assets / "annotation.py").write_text(FAKE_ANNEVO.format())
+    (assets / "saved_model" / "ANNEVO_Fungi.pt").write_bytes(b"stand-in model")
+    return root / "env-annevo", assets
+
+
+def annevo_gff3(seqid: str, length: int, genes: list[KnownGene], version: str | None = "2.3.1", score: float = 0.9, header: bool = True) -> str:
+    """ANNEVO's GFF3 for ``genes``: ``#`` comment lines first and **no** ``##gff-version`` line, one ``# Start gene`` block per gene with the gene line's score (column 6), an ``mRNA`` with ``.``,
+    ``exon`` and ``CDS`` lines with their own ``ID`` each (``<seqid>-g1.t1.CDS.1``) and a ``###`` after the block."""
+    rows = []
+    if header:
+        if version is not None:
+            rows.append(f"# This output was generated with ANNEVO (v{version}).")
+        rows += ["# ANNEVO is an ab initio gene annotation tool written by YeLab.", "# Citation: Zhang, P., Xu, T., Wang, S. et al. Highly accurate ab initio gene annotation with ANNEVO.", "#",
+                 f"# ----- prediction on sequence number 1 (length = {length}, name = {seqid}) -----", "#", "# Predicted genes for sequence number 1 on forward strands"]  # fmt: skip
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        gene_id, transcript = f"{seqid}-g{index}", f"{seqid}-g{index}.t1"
+        start, end = gene.segments[0][0], gene.segments[-1][1]
+        rows.append(f"# Start gene g{index}")
+        rows.append("\t".join([seqid, "ANNEVO", "gene", str(start), str(end), f"{score:.2f}", strand, ".", f"ID={gene_id}"]))
+        rows.append("\t".join([seqid, "ANNEVO", "mRNA", str(start), str(end), ".", strand, ".", f"ID={transcript};Parent={gene_id}"]))
+        ordered = list(gene.segments) if gene.strand == 1 else list(reversed(gene.segments))
+        phases = dict(zip(gene.segments, _phases(gene.strand, gene.segments), strict=True))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "ANNEVO", "exon", str(low), str(high), ".", strand, ".", f"ID={transcript}.exon.{number};Parent={transcript}"]))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "ANNEVO", "CDS", str(low), str(high), f"{score - 0.1:.2f}", strand, str(phases[(low, high)]), f"ID={transcript}.CDS.{number};Parent={transcript}"]))
+        rows.append(f"# End gene g{index}")
+        rows.append("###")
+    return "\n".join(rows) + "\n"

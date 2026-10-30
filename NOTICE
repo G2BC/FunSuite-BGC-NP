@@ -371,12 +371,28 @@ licences. FunSuite's licence does not change any of these terms.
   Trained models", version v0.3, 2024-03-19) is CC-BY-4.0: attribution to the Helixer authors (Holst, Bolger, Kindel, Gunther, Mass, Triesch, Kiel,
   Saadat, Ebenhoeh, Usadel, Schwacke, Weber, Bolger, Denton). It is downloaded at setup into third_party/helixer, never redistributed by FunSuite.
   Every run names the local model (--model-filepath), so Helixer never downloads at run time.
-- The runtime of the four predictors above (conda-forge and bioconda builds, read from the environments'
+- ANNEVO v2.3.2, a deep-learning gene finder (T557, Step 0; https://github.com/xjtu-omics/ANNEVO, tag v2.3.2 =
+  37bdd9aa62ddf24fa55941fb827061f7ed49ce53; Zhang, Xu, Wang et al. Highly accurate ab initio gene annotation with ANNEVO. Nature Methods 23:740-748,
+  2026, DOI 10.1038/s41592-026-03036-7), whose 13 files (11 code files, the LICENSE and saved_model/ANNEVO_Fungi.pt) `funsuite setup --tools annevo`
+  fetches one by one from that commit into third_party/annevo, each checked against a pinned size and sha256. ANNEVO is under the ANNEVO
+  Non-Commercial License v1.0 (Copyright (c) 2025 Pengyu Zhang, Kai Ye, and Xi'an Jiaotong University): "Permission is hereby granted, free of charge,
+  to academic institutions and non-profit organizations to use, copy, and modify this software ... for non-commercial research purposes"; it "may
+  not be used for any commercial purpose, including but not limited to use in a commercial product, service, or for-profit research, without prior
+  written permission from the copyright holder", and "Commercial entities wishing to use the Software must obtain a separate commercial license"
+  (Pengyu Zhang, pengyuzhang@stu.xjtu.edu.cn, or Kai Ye, kaiye@xjtu.edu.cn). It is not an open-source licence and is not compatible with a
+  commercial use of this suite. FunSuite never redistributes ANNEVO and imports none of it (it runs as its own process); it is installed by default
+  after a notice that `funsuite setup` and `funsuite bootstrap-annevo` print, quoting the grant, the limit and the definition of a commercial use,
+  before any download (the KOfam precedent, board decisions 61 and 65), and `funsuite setup --skip annevo` opts out: Step 0 then runs without it
+  and `funsuite annevo` refuses to run. Flagged for the AGPL-3.0 public-release review (board decision 13, still open): a build or image that
+  bundled ANNEVO would carry the licence's terms, and the LICENSE must be kept with any redistribution.
+- The runtime of the five predictors above (conda-forge and bioconda builds, read from the environments'
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
   0.68.0 BSD-2-Clause; enlighten 1.14.1 MPL-2.0; helperlibs 0.2.2 GPL-3.0; and, in Vipsania's, wandb 0.30.0
   MIT (declared by Vipsania, never imported by an annotation run). The Helixer helper environment also holds
   coreutils 9.12 (GPL-3.0-or-later, for md5sum), git 2.45.1 (GPL-2.0-or-later and LGPL-2.1-or-later), rust 1.99.1 (MIT, to compile HelixerPost)
-  and HDF5 1.12.1 (the HDF Group's licence). They run inside the four helper environments and are not part of this package.
+  and HDF5 1.12.1 (the HDF Group's licence). The ANNEVO helper environment holds pytorch 2.1.0 (CPU), numpy 1.26.4, pandas 2.3.3 and h5py 3.14.0
+  (BSD-3-Clause), numba 0.65.1 (BSD-2-Clause), torchmetrics 0.8.2 (Apache-2.0), tqdm 4.67.1 (MPL-2.0 or MIT), bx-python 0.15.1 and pydeprecate 0.3.2 (MIT),
+  biopython 1.88 and bcbio-gff 0.7.1 (the Biopython licence). They run inside the five helper environments and are not part of this package.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
@@ -420,7 +436,7 @@ licences. FunSuite's licence does not change any of these terms.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
-CHAMOIS, geneML, Helixer, HelixerPost, metaeuk, hmmer2 and muscle GPL; MMseqs2, Tiberius and Vipsania MIT). They run as separate programs and are not part of this package. If you redistribute a conda
+CHAMOIS, geneML, Helixer, HelixerPost, metaeuk, hmmer2 and muscle GPL; MMseqs2, Tiberius and Vipsania MIT; ANNEVO, the non-commercial licence described above). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run
 build` and not shipped in the sdist or wheel) contains react, react-dom and scheduler (MIT),

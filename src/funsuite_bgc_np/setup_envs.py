@@ -13,7 +13,7 @@ here from the pinned specs in ``workflow/envs/``:
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
   driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius',
-  Vipsania's and Helixer's (Step 0, T548, T555, T556), the runtime of the
+  Vipsania's, Helixer's and ANNEVO's (Step 0, T548, T555-T557), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -71,6 +71,7 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .gene_prediction.annevo import ANNEVO_ENV_FILE, ANNEVO_ENV_NAME, ANNEVO_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
 from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
@@ -313,6 +314,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         HELIXER_ENV_NAME,
         carries_funsuite=False,
         variable=HELIXER_ENV_VAR,
+    ),
+    # The runtime of the ANNEVO wrapper (T557, Step 0 · Gene Prediction): ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0, installed by default after a printed notice; opt out with
+    # `funsuite setup --skip annevo`) on conda-forge's CPU pytorch 2.1.0, python 3.10; no post-deploy script (ANNEVO is not a package: its pinned files are fetched into
+    # third_party/annevo by `funsuite setup --tools annevo`). Step 0's ANNEVO runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta.
+    CondaEnvSpec(
+        "annevo",
+        ANNEVO_ENV_FILE,
+        ANNEVO_ENV_NAME,
+        carries_funsuite=False,
+        variable=ANNEVO_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

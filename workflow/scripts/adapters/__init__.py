@@ -19,6 +19,7 @@ from .eggnog import EggnogAdapter
 from .fbgm import FbgmAdapter
 from .kofamscan import KofamscanAdapter
 from .funbgcex import FunBgcExAdapter
+from .annevo import AnnevoAdapter
 from .geneml import GenemlAdapter
 from .helixer import HelixerAdapter
 from .contp import ContpAdapter
@@ -72,5 +73,6 @@ __all__ = [
     "TiberiusAdapter",
     "VipsaniaAdapter",
     "HelixerAdapter",
+    "AnnevoAdapter",
 ]
 

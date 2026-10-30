@@ -133,7 +133,7 @@ class TestThePinsAgreeWithTheSpec:
             "subsequence_length": 21384, "batch_size": 32, "window_size": 100, "edge_threshold": 0.1, "peak_threshold": 0.8, "min_coding_length": 60,
         }  # fmt: skip
         assert 21384 % 9 == 0  # a multiple of the model's timestep width, which Helixer.py asserts
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.2.0" and TOOL_TIMEOUTS_MIN["helixer"] == 1440
+        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.3.0" and TOOL_TIMEOUTS_MIN["helixer"] == 1440
 
 
 # --------------------------------------------------------------------------------------------------------------------

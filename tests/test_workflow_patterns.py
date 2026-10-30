@@ -530,6 +530,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
     "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Step 0 (T555)
+    "annevo.yaml": set(),  # helper env of ANNEVO v2.3.2, run as its own process by Step 0 (T557)
     "helixer.yaml": set(),  # helper env of Helixer v0.3.7 and HelixerPost v0.3.0, run as their own processes by Step 0 (T556)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
@@ -609,6 +610,7 @@ HELPER_ENVS = {
     "tiberius.yaml",
     "vipsania.yaml",
     "helixer.yaml",
+    "annevo.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -4254,6 +4256,7 @@ _TIMEOUT_COMMANDS = {
     "tiberius": "tiberius",
     "vipsania": "vipsania",
     "helixer": "helixer",
+    "annevo": "annevo",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -4289,6 +4292,7 @@ _TIMEOUT_ADAPTERS = {
     "tiberius": ({}, "tiberius"),
     "vipsania": ({}, "vipsania"),
     "helixer": ({}, "helixer"),
+    "annevo": ({}, "annevo"),
 }
 
 

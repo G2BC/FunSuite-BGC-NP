@@ -8,7 +8,8 @@ level and the summary the dataset carries; the models are ``consolidation.models
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
 (:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``) and, since T555, Vipsania's (:func:`.vipsania.run_vipsania`,
 ``funsuite vipsania``; the log both Tiberius and Vipsania write is read by :mod:`.bricks2marble_log`) and, since T556, Helixer's (:func:`.helixer.run_helixer`,
-``funsuite helixer``). The intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T557-T559, T562-T570).
+``funsuite helixer``) and, since T557, ANNEVO's (:func:`.annevo.run_annevo`, ``funsuite annevo``; installed by default with a licence notice, ``funsuite setup --skip annevo``
+opts out). The intact-model gate, the other predictors and the outputs come with the cards the specification names (T551, T558, T559, T562-T570).
 """
 
 from __future__ import annotations
@@ -26,14 +27,15 @@ STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
-#: (geneML, Tiberius, Vipsania, Helixer); each card that wraps another member (T557 ANNEVO, T562 and T563 MetaEuk and the
+#: (geneML, Tiberius, Vipsania, Helixer, ANNEVO); each card that wraps another member (T562 and T563 MetaEuk and the
 #: OrthoDB partition, T558 miniprot) adds its tool here, with the strategy cards T549, T550 and T559.
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
     "vipsania": ("vipsania",),
     "helixer": ("helixer",),
-    "combined": ("geneml", "tiberius", "vipsania", "helixer"),
+    "annevo": ("annevo",),
+    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo"),
 }
 
 
@@ -45,11 +47,19 @@ def strategy_tools(strategy: str | None) -> list[str]:
     if strategy is None:
         return []
     try:
-        return list(STRATEGY_TOOLS[strategy])
+        tools = list(STRATEGY_TOOLS[strategy])
     except KeyError:
         raise ValueError(
             f"Unknown gene-prediction strategy {strategy!r}. Known strategies: {', '.join(sorted(STRATEGY_TOOLS))}"
         ) from None
+    if strategy != "annevo":
+        # A user who opted out of ANNEVO at setup (T557, `funsuite setup --skip annevo`): a strategy with other members runs without it and its report says `opted_out`
+        # (T547, T559). The single-predictor strategy `annevo` keeps it, so that its pre-flight refuses to run and says why.
+        from .annevo import annevo_opted_out
+
+        if "annevo" in tools and annevo_opted_out():
+            tools.remove("annevo")
+    return tools
 
 
 __all__ = [

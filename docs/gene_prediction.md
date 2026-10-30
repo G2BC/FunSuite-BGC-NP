@@ -134,8 +134,9 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) T555 (Vipsania: environment, model, pre-flight and runner, §4.4) and T556 (Helixer + HelixerPost, §4.5). **Not built yet:**
-> T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) T555 (Vipsania: environment, model, pre-flight and runner, §4.4), T556 (Helixer + HelixerPost, §4.5) and T557 (ANNEVO: licence notice,
+> opt-out, environment, pinned files, pre-flight and runner, §4.6). **Not built yet:**
+> T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -374,6 +375,66 @@ probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them
 - **Resources.** About 30 s and 1.6 GB (peak resident set) for the 60 kb fragment at 4 CPUs, the quickest predictor of Step 0. `timeouts.helixer` (1440 min) bounds the standalone command.
 - **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input (an answer with no gene), an 800 bp input (an answer with no gene) and the 60 kb fragment
   (27 genes in 27 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/helixer_af293_chr1_frag60k.cds_structures.txt`).
+
+### 4.6 ANNEVO (T557): the licence notice, the opt-out and the runner
+
+`gene_prediction/annevo.py`, `run_annevo`; the shape is §4.2's. ANNEVO (Zhang, Xu, Wang et al., *Nature Methods* 23:740-748, 2026, doi:10.1038/s41592-026-03036-7; tag `v2.3.2` = commit
+`37bdd9aa62ddf24fa55941fb827061f7ed49ce53`) predicts base-wise class probabilities with a deep network and decodes them with a hidden Markov model; the lineage is `Fungi`.
+
+- **The licence, and what the user decided.** ANNEVO is under the **ANNEVO Non-Commercial License v1.0** (the `LICENSE` of the tag, sha256 `7be49b84...d456`): "Permission is hereby granted, free of
+  charge, to academic institutions and non-profit organizations to use, copy, and modify this software ... for non-commercial research purposes"; it "may not be used for any commercial purpose, including
+  but not limited to use in a commercial product, service, or for-profit research, without prior written permission", and commercial entities "must obtain a separate commercial license". It is not
+  open source (the README says so). Board decision 65 (U8, U18; the user, 2026-10-29): **installed by default, as KOfam is** (board decision 61), with a printed notice and an opt-out.
+  - `funsuite setup` (and `funsuite bootstrap-annevo`) **prints the licence's grant and limit, quoted, before it downloads anything** (`print_licence_notice`, the first lines of `bootstrap_annevo`),
+    with the sentence `funsuite setup --skip annevo`. FunSuite never redistributes ANNEVO: the files are downloaded from upstream at the pinned commit.
+  - **`funsuite setup --skip annevo` opts out.** Nothing is installed (no environment, no download) and the choice is recorded in `third_party/annevo/funsuite_annevo_opted_out.json`
+    (`FUNSUITE_ANNEVO_DIR`; `recorded_by`, `opt_back_in`, the time). A plain `funsuite setup` afterwards stays opted out and says so; **`funsuite setup --tools annevo` opts back in** (and installs).
+    `--skip` cannot be combined with `--check-only` (an audit records nothing), may not name a tool that has no opt-out, and contradicts `--tools annevo`. A tool with the record is state `opted_out`
+    in the setup report and the audit (neither fails), whatever files are on disk.
+  - **Effect on the steps.** `strategy_tools("combined")` and `required_tools_for_step("gene_prediction", strategy="combined")` leave ANNEVO out while the record exists, so `combined` runs its other
+    predictors and its report says `opted_out` for ANNEVO (a member opted out at setup is not a failure: §7, T547; the combination itself is T559). The single-predictor strategy `annevo` and
+    `funsuite annevo` **refuse to run**: the pre-flight fails with "ANNEVO is opted out ... check that your use is within its licence ... `funsuite setup --tools annevo`", and a runner that is called
+    anyway returns a failed run with the same text and starts nothing.
+- **Installation** (`funsuite setup --tools annevo`). ANNEVO is not a package. Its files are fetched one by one from
+  `raw.githubusercontent.com/xjtu-omics/ANNEVO/<commit>/<path>` into `third_party/annevo` (`FUNSUITE_ANNEVO_DIR`): the 11 code files the entry point imports (~105 kB), the `LICENSE` and
+  `saved_model/ANNEVO_Fungi.pt` (58,562,884 bytes, sha256 `bb0fa9fe...0262`), each pinned by size and sha256 in `ANNEVO_FILES` (13 files, 58.7 MB; the repository's five other models are not fetched,
+  which keeps the download at 59 MB instead of the clone's 333 MB), with `funsuite_annevo_manifest.json`. Every pin was compared on 2026-10-30 with the tag's archive. A download that is not the pinned file
+  installs nothing and the error says which pin to review. The helper environment `funsuite-annevo` (`workflow/envs/annevo.yaml`, `FUNSUITE_ANNEVO_ENV`, no post-deploy script): python 3.10.22,
+  conda-forge's **CPU** pytorch 2.1.0 (`cpu_generic_py310*`; Step 0 is CPU only, T543 D4), numpy 1.26.4, h5py 3.14.0, pandas 2.3.3, tqdm 4.67.1, numba 0.65.1, biopython 1.88, bcbio-gff 0.7.1,
+  torchmetrics 0.8.2, bx-python 0.15.1 and pydeprecate 0.3.2 (78 packages; `pip check` is clean). `ANNEVO.yml` of the tag is a linux-64 CUDA 12.1 spec that cannot be created on macOS; the
+  README's manual recipe (python 3.10, pytorch 2.1.0, bcbio-gff 0.7.1, h5py 3.14, torchmetrics 0.8.2, pandas 2.3.3, numpy 1.26.4, tqdm 4.67.1, numba 0.65.1) is what the spec pins, plus biopython and
+  bx-python (imported by `src/`), and pydeprecate, which torchmetrics 0.8.2 declares and its conda package does not require.
+  **Platforms measured (2026-10-30):** the environment solves and runs on **osx-arm64 natively**, and also as an osx-64 environment under Rosetta 2 (`CONDA_SUBDIR=osx-64`), where it is 4.5 times slower on
+  the 60 kb fragment (95.9 s against 21.2 s at 4 CPUs) and **produces a byte-identical GFF3 and candidates table**; `funsuite setup` builds the native one. linux-64 is solved only (not run).
+- **The pre-flight** (`check_tool_health("annevo")`): opted out fails with the message above; otherwise the 13 files at their pinned sizes (a run) and sha256 (`funsuite setup`, `--check-only`), the
+  environment's packages importable and at their pinned versions, and their declared requirements met. A miss names `funsuite setup --tools annevo`. No model is loaded.
+- **The command** is `python -I <root>/annotation.py -g input/<id>.fa -m <root>/saved_model/ANNEVO_Fungi.pt -l Fungi -o raw/annevo/annevo.gff3 -t <cpus> --num_workers <n> --tmp_path raw/annevo/tmp
+  --batch_size 32 --min_intron_length 20 --min_prot_length 100 -s 100` (the flags are those of `annotation.py` at the tag; the numbers are `TOOL_DEFAULTS["gene_prediction"]["annevo"]`, ANNEVO's
+  defaults, stated so that a run records them; `--overlap_pred` is left off, as ANNEVO's default is). `annotation.py` starts `prediction.py` and `decoding.py` with the same interpreter, so a run
+  is the environment's interpreter, three processes deep. `-t` is the number of decoding processes and `--num_workers` the prediction's data-loading workers (`min(cpus, 4)`; **at least one**:
+  `--num_workers 0` is a ValueError, because the data loader sets `persistent_workers`).
+- **`TMPDIR` is a short path, not the run directory.** With workers PyTorch starts `torch_shm_manager`, whose Unix socket is `$TMPDIR/torch-shm-dir-XXXXXX/manager.sock`; macOS limits a socket path
+  to 104 bytes, and the first real run (TMPDIR in a scratch run directory) died with `RuntimeError: no response from torch_shm_manager`. `short_temp_directory()` is the system's temporary directory
+  when the socket path fits, else `/tmp`; ANNEVO's intermediate file (`model_prediction.h5`) goes to `raw/annevo/tmp` and the runner removes that directory. An integration test runs the real tool
+  from a run directory of more than 100 characters.
+- **The GFF3 is not valid as written.** ANNEVO's file starts with `#` comment lines (the version, the citation, one block per gene) and has **no `##gff-version 3` line**; the normalised copy puts
+  that directive first and changes nothing else, then gives the CDS lines of a transcript one `ID` (§4.2). ANNEVO's own file stays unchanged in `raw/annevo/`. Its CDS lines each carry an `ID`
+  already (`<transcript>.CDS.<n>`); the exons are separate lines, which FunSuite's reader ignores.
+- **Two versions are recorded.** The tag is `v2.3.2`; the code writes `ANNEVO (v2.3.1)` in its GFF3 header (`src/gene_decoding.py` was not changed for the release). The run record holds the tag
+  (`version` `2.3.2`, `commit`, `parameters.tag`) and, in `parameters.self_reported_version`, what the file says; a header that names yet another version, or none, fails the run, because then
+  the code that ran is not the pinned one.
+- **Candidates.** One transcript per gene (`<sequence>-g1.t1`); the gene line's score (the mean probability of the CDS bases) is the candidate's score; no protein file (the gate derives its own
+  translation). A sequence with no gene is an answer (a GFF3 with its header only); a run whose GFF3 is missing fails.
+- **Threads and determinism (decision 17).** `--cpus` sets the decoding processes and the data-loading workers, and `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMBA_NUM_THREADS`. **Measured
+  (2026-10-30, the 60 kb fragment):** the raw GFF3, the normalised copy and the candidates table are byte-identical for 1 and 4 CPUs and for a rerun, and the genes of a record are unchanged next to
+  another record (a second record added to the file, which ANNEVO accepts although Step 0's guard does not).
+- **No network.** ANNEVO reads local files only; the integration test runs it under `sandbox-exec` with IP traffic denied (Unix sockets stay: `torch_shm_manager` needs one, and `(deny network*)` stops
+  the run for that reason).
+- **Resources.** About 21 s and 0.9 GB (peak resident set) for the 60 kb fragment at 4 CPUs on osx-arm64 (14 s of it the network's prediction, 3 s the decoding); `timeouts.annevo` (1440 min) bounds the
+  standalone command.
+- **Validated** on the 6 kb synthetic fixture (denied the network by the operating system), a poly-A input and an 800 bp input (answers with no gene), a deep run directory and the 60 kb fragment (16
+  genes in 16 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/annevo_af293_chr1_frag60k.cds_structures.txt`) and the header the real tool wrote
+  (`annevo_real_60kb_head.txt`).
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 

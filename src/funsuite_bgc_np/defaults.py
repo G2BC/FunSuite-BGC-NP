@@ -521,8 +521,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `helixer` (T556) holds the numbers a Helixer run passes (`gene_prediction/helixer.py`): `subsequence_length` (`--subsequence-length`: the fungi lineage's value in
     # `Helixer.py`, a multiple of the model's timestep width 9, which `--model-filepath` requires to be named), `batch_size` (`--batch-size`) and the four HelixerPost
     # parameters (`window_size`, `edge_threshold`, `peak_threshold`, `min_coding_length`), all Helixer's own defaults, stated so that a run records them. 1.2.0: T556 adds them.
+    # `annevo` (T557) holds the numbers an ANNEVO run passes (`gene_prediction/annevo.py`): the `lineage` whose model is installed (`-l Fungi`), ANNEVO's own `batch_size`,
+    # `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`-s`) defaults, stated, and `max_workers`, the most data-loading workers a run starts
+    # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch). 1.3.0: T557 adds them.
     "gene_prediction": {
-        "policy_version": "1.2.0",
+        "policy_version": "1.3.0",
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
@@ -532,6 +535,14 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "edge_threshold": 0.1,
             "peak_threshold": 0.8,
             "min_coding_length": 60,
+        },
+        "annevo": {
+            "lineage": "Fungi",
+            "batch_size": 32,
+            "max_workers": 4,
+            "min_intron_length": 20,
+            "min_prot_length": 100,
+            "genome_size_threshold": 100,
         },
     },
 }
@@ -642,6 +653,8 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "vipsania": 1440,
     # `helixer` (T556): Helixer v0.3.7 and HelixerPost on a CPU, about 30 s for a 60 kb fragment, the quickest predictor of Step 0.
     "helixer": 1440,
+    # `annevo` (T557): ANNEVO v2.3.2 on a CPU, about 20 s for a 60 kb fragment.
+    "annevo": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

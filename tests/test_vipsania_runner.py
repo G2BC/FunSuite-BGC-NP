@@ -119,7 +119,7 @@ class TestThePinsAgreeWithTheSpec:
 
     def test_the_numbers_a_run_passes_are_in_the_defaults(self):
         assert vp.vipsania_parameters() == {"batch_size": 1, "context": CONTEXT}
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.2.0"
+        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.3.0"
         assert TOOL_TIMEOUTS_MIN["vipsania"] == 1440
 
 

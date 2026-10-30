@@ -14,6 +14,7 @@ from typing import Type
 try:
     from .adapters import (
         AdmetAiAdapter,
+        AnnevoAdapter,
         AntiSmashAdapter,
         BgcMacMapAdapter,
         BigScapeAdapter,
@@ -49,6 +50,7 @@ try:
         VipsaniaAdapter,
     )
     from .strategies import (
+        AnnevoGenePredictionStrategy,
         BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
@@ -70,6 +72,7 @@ try:
 except (ImportError, ValueError):
     from adapters import (
         AdmetAiAdapter,
+        AnnevoAdapter,
         AntiSmashAdapter,
         BgcMacMapAdapter,
         BigScapeAdapter,
@@ -105,6 +108,7 @@ except (ImportError, ValueError):
         VipsaniaAdapter,
     )
     from strategies import (
+        AnnevoGenePredictionStrategy,
         BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
@@ -244,6 +248,10 @@ class ToolAdapterFactory:
         # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
         # `funsuite gene-prediction --strategy helixer` (the "helixer" gene-prediction strategy below) runs the same predictor.
         "helixer": HelixerAdapter,
+        # ANNEVO (T557, Step 0 · Gene Prediction): `funsuite annevo`, ANNEVO's `annotation.py` as its own process in the funsuite-annevo helper env with the files fetched at setup from the
+        # pinned commit, on the one sequence the Step 0 guard accepts. Installed by default after a licence notice (non-commercial); `funsuite setup --skip annevo` opts out and this command
+        # then refuses to run. Standalone: no rule runs it until T552; `funsuite gene-prediction --strategy annevo` (the "annevo" gene-prediction strategy below) runs the same predictor.
+        "annevo": AnnevoAdapter,
     }
 
     @classmethod
@@ -302,13 +310,14 @@ class StrategyFactory:
     }
 
     # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The single-predictor strategies exist
-    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555, helixer with T556); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
+    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555, helixer with T556, annevo with T557); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
     # in the config with T552.
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
         "geneml": GenemlGenePredictionStrategy,
         "tiberius": TiberiusGenePredictionStrategy,
         "vipsania": VipsaniaGenePredictionStrategy,
         "helixer": HelixerGenePredictionStrategy,
+        "annevo": AnnevoGenePredictionStrategy,
     }
 
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {

@@ -91,6 +91,7 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction.annevo import bootstrap_annevo
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.helixer import bootstrap_helixer
 from .gene_prediction.tiberius import bootstrap_tiberius
@@ -942,6 +943,19 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(helixer_parser, "Helixer may use (OMP and TensorFlow thread pools; the output does not depend on it)")
     _add_timeout_option(helixer_parser, "helixer", "the Helixer run")
     _add_log_dir_option(helixer_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # ANNEVO standalone command (T557): the single-predictor strategy `annevo` without the step around it
+    annevo_parser = subparsers.add_parser(
+        "annevo",
+        help="ANNEVO v2.3.2 (Zhang et al. 2026, lineage Fungi; ANNEVO Non-Commercial License v1.0: academic institutions and non-profit organizations, non-commercial research only; run only as "
+        "its own process in the funsuite-annevo environment with the files `funsuite setup` fetched from the pinned commit): predict the protein-coding genes of ONE small genomic sequence "
+        "(the same single-sequence guard as `funsuite gene-prediction`). Refuses to run for a user who opted out (`funsuite setup --skip annevo`). Keeps ANNEVO's own files under "
+        "<output-dir>/raw/annevo/ and writes every transcript it proposed as a candidate (candidates/annevo.tsv, a normalised candidates/annevo.gff3 and candidates/annevo.run.json).",
+    )
+    _add_gene_prediction_input_options(annevo_parser, check_input=False)
+    _add_cpus_option(annevo_parser, "ANNEVO may use (its decoding processes, data-loading workers and library thread pools; the output does not depend on it)")
+    _add_timeout_option(annevo_parser, "annevo", "the ANNEVO run")
+    _add_log_dir_option(annevo_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -2560,6 +2574,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_helixer_parser, LOGS_IN_CWD)
 
+    bootstrap_annevo_parser = subparsers.add_parser(
+        "bootstrap-annevo",
+        help="Fetch ANNEVO v2.3.2's code and Fungi model (13 files, 59 MB) from the pinned commit of xjtu-omics/ANNEVO into third_party/annevo, each verified against its pinned size and sha256, "
+        "after printing its licence (ANNEVO Non-Commercial License v1.0: academic institutions and non-profit organizations, non-commercial research) (installation only; the environment comes "
+        "from `funsuite setup --tools annevo`; `funsuite setup --skip annevo` opts out).",
+    )
+    _add_log_dir_option(bootstrap_annevo_parser, LOGS_IN_CWD)
+
     bootstrap_hitec_parser = subparsers.add_parser(
         "bootstrap-hitec",
         help="Download the HIT-EC v2.0.0 checkpoint (model.ckpt, 445,155,959 bytes) and keep four files of the tag's code archive in "
@@ -3202,6 +3224,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--skip",
+        default=None,
+        metavar="TOOLS",
+        help=(
+            "Comma-separated tools to opt out of (installed by default; only 'annevo' today: ANNEVO's licence grants use to academic institutions and non-profit organizations "
+            "for non-commercial research only). The choice is recorded: Step 0's default strategy then runs without the tool and its report says so, and a later plain "
+            "'funsuite setup' keeps it. 'funsuite setup --tools annevo' opts back in. Cannot be combined with --check-only."
+        ),
+    )
+    setup_parser.add_argument(
         "--skip-snakemake-envs",
         action="store_true",
         help=(
@@ -3688,7 +3720,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania", "helixer"):
+    elif args.command in ("gene-prediction", "geneml", "tiberius", "vipsania", "helixer", "annevo"):
         return _gene_prediction_command(parser, args)
 
     elif args.command == "antismash":
@@ -3949,6 +3981,7 @@ def _main(argv: list[str] | None = None) -> int:
                 tools=tools,
                 snakemake_envs=not args.skip_snakemake_envs,
                 licensed_packages=packages or None,
+                skip=[t.strip() for t in args.skip.split(",") if t.strip()] if args.skip else None,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -5665,6 +5698,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_helixer(reporter=reporter)
         reporter.progress("Helixer model verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap Helixer Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-annevo":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap ANNEVO Assets")
+        reporter.progress("Fetching ANNEVO's code and Fungi model (the licence notice follows first)...", log_file=log)
+        bootstrap_annevo(reporter=reporter)
+        reporter.progress("ANNEVO files verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap ANNEVO Assets")
         reporter.close()
 
     elif args.command == "bootstrap-hitec":
