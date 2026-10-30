@@ -43,13 +43,13 @@ function launcherBattery(mod) {
     assert.strictEqual(mod.limitWords(options), '1,192,580 bp');
     assert.strictEqual(mod.limitWords(mod.readOptions({ ...rawOptions, max_sequence_bp: 5000 })), '5,000 bp', 'the limit is the server\'s number, whatever it is');
     assert.strictEqual(options.defaultStrategy, 'combined');
-    assert.deepStrictEqual(options.strategies.map((s) => [s.id, s.kind, s.runnable]), [['combined', 'default', false], ['geneml', 'single_predictor', true], ['tiberius', 'single_predictor', true]]);
+    assert.deepStrictEqual(options.strategies.map((s) => [s.id, s.kind, s.runnable]), [['combined', 'default', false], ['annevo', 'single_predictor', true], ['geneml', 'single_predictor', true], ['helixer', 'single_predictor', true], ['tiberius', 'single_predictor', true], ['vipsania', 'single_predictor', true]]);
     assert.deepStrictEqual(options.hostModes.map((m) => m.id), ['ncbi', 'offline', 'file', 'none']);
     assert.strictEqual(options.hostDefault, 'ncbi');
     assert.deepStrictEqual(options.uploadExtensions, ['.gff3', '.gff']);
     assert.strictEqual(options.maxUploadBytes, 268435456);
     assert.strictEqual(options.networkNote, NETWORK_NOTE);
-    assert.deepStrictEqual(mod.runnableStrategies(options).map((s) => s.id), ['geneml', 'tiberius']);
+    assert.deepStrictEqual(mod.runnableStrategies(options).map((s) => s.id), ['annevo', 'geneml', 'helixer', 'tiberius', 'vipsania']);
     assert.ok(options.strategies[0].reason.includes('T559'));
   });
 

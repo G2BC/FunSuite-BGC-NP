@@ -1,4 +1,4 @@
-"""Step 0, Gene Prediction strategies (T549): the single-predictor strategies ``geneml`` (T549) and ``tiberius`` (T550).
+"""Step 0, Gene Prediction strategies (T549): the single-predictor strategies ``geneml`` (T549), ``tiberius`` (T550) and ``vipsania`` (T555), ``helixer`` (T556) and ``annevo`` (T557).
 
 Each runs ``funsuite gene-prediction --strategy <name>`` (the guard, the predictor, its candidates), the workflow's single way into
 the package: the strategy imports none of it. The default ``combined`` (T559) is registered when it exists.
@@ -64,3 +64,21 @@ class TiberiusGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
     its chunk length anyway."""
 
     name: str = "tiberius"
+
+
+class VipsaniaGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
+    """Vipsania alone (``funsuite gene-prediction --strategy vipsania``): the slowest and hungriest predictor of Step 0 (13.9 GB at its peak in benchmark v1)."""
+
+    name: str = "vipsania"
+
+
+class HelixerGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
+    """Helixer + HelixerPost alone (``funsuite gene-prediction --strategy helixer``): the quickest predictor of Step 0 and the lowest in precision in benchmark v1."""
+
+    name: str = "helixer"
+
+
+class AnnevoGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
+    """ANNEVO alone (``funsuite gene-prediction --strategy annevo``): fails when ANNEVO is not installed or the user opted out of it at setup (``funsuite setup --skip annevo``)."""
+
+    name: str = "annevo"

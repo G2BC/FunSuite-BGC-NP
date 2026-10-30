@@ -10,7 +10,15 @@
       "kind": "default",
       "runnable": false,
       "help": "The decided default: the predictors, MetaEuk and miniprot protein evidence, a consensus, the host-model curation and the intact-model gate. It needs a machine with 16 GB of RAM or more; the five predictors took 325 s for an 82 kb Starship and MetaEuk about 9 to 14 minutes for a 20 to 100 kb one on a 10-core Mac (the largest Starship, 795 kb, is estimated at about 50 minutes for MetaEuk, not measured).",
-      "reason": "The strategy 'combined' has no runner yet (strategies that can run now: geneml, tiberius; the others arrive with cards T559 (default strategy 'combined'; the other predictors are T555-T557)). A web job never runs one predictor in the place of the strategy it was asked for."
+      "reason": "The strategy 'combined' has no runner yet (strategies that can run now: geneml, tiberius, vipsania, helixer, annevo; the others arrive with cards T559 (default strategy 'combined')). A web job never runs one predictor in the place of the strategy it was asked for."
+    },
+    {
+      "id": "annevo",
+      "label": "ANNEVO",
+      "kind": "single_predictor",
+      "runnable": true,
+      "help": "",
+      "reason": null
     },
     {
       "id": "geneml",
@@ -21,11 +29,27 @@
       "reason": null
     },
     {
+      "id": "helixer",
+      "label": "Helixer",
+      "kind": "single_predictor",
+      "runnable": true,
+      "help": "",
+      "reason": null
+    },
+    {
       "id": "tiberius",
       "label": "Tiberius",
       "kind": "single_predictor",
       "runnable": true,
       "help": "Tiberius alone, for tests and comparison: 10 to 40 seconds for 6 to 60 kb here.",
+      "reason": null
+    },
+    {
+      "id": "vipsania",
+      "label": "Vipsania",
+      "kind": "single_predictor",
+      "runnable": true,
+      "help": "",
       "reason": null
     }
   ],

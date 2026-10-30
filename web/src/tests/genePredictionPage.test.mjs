@@ -197,7 +197,7 @@ describe('the options the launcher is told draw as one the person can choose fro
   it('lists only the strategies that can run in the select, and says why the default cannot', async () => {
     const launcher = await load('utils/genePredictionLauncher.ts');
     const options = launcher.readOptions(rawOptions);
-    assert.deepStrictEqual(launcher.runnableStrategies(options).map((s) => s.id), ['geneml', 'tiberius']);
+    assert.deepStrictEqual(launcher.runnableStrategies(options).map((s) => s.id), ['annevo', 'geneml', 'helixer', 'tiberius', 'vipsania']);
     assert.strictEqual(launcher.initialStrategy(options), null);
     assert.ok(launcher.defaultStrategyOption(options).reason.includes('T559'));
   });

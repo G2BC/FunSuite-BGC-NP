@@ -1,0 +1,7 @@
+# This output was generated with ANNEVO (v2.3.1).
+# ANNEVO is an ab initio gene annotation tool written by YeLab.
+# Citation: Zhang, P., Xu, T., Wang, S. et al. Highly accurate ab initio gene annotation with ANNEVO. Nat Methods 23, 740–748 (2026). https://doi.org/10.1038/s41592-026-03036-7
+#
+# ----- prediction on sequence number 1 (length = 60000, name = Af293_chr1_200001_260000) -----
+#
+# Predicted genes for sequence number 1 on forward strands

@@ -14,9 +14,12 @@ from .base import (
 from .bioactivity_strategies import EnsembleBioactivityStrategy
 from .classification_strategies import BgcMacClassificationStrategy
 from .gene_prediction_strategies import (
+    AnnevoGenePredictionStrategy,
     GenemlGenePredictionStrategy,
+    HelixerGenePredictionStrategy,
     SinglePredictorGenePredictionStrategy,
     TiberiusGenePredictionStrategy,
+    VipsaniaGenePredictionStrategy,
 )
 from .mining_strategies import ConsensusMiningStrategy
 from .structure_strategies import (
@@ -32,6 +35,9 @@ __all__ = [
     "SinglePredictorGenePredictionStrategy",
     "GenemlGenePredictionStrategy",
     "TiberiusGenePredictionStrategy",
+    "VipsaniaGenePredictionStrategy",
+    "HelixerGenePredictionStrategy",
+    "AnnevoGenePredictionStrategy",
     "StructurePredictionStrategy",
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",

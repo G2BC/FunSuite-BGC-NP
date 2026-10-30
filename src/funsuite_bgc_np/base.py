@@ -100,6 +100,9 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
     GENE_PREDICTION: [
         "geneml",
         "tiberius",
+        "vipsania",
+        "helixer",
+        "annevo",
     ],
     # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
     BGC_MINING: [

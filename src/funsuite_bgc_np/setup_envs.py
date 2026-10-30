@@ -12,8 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's and Tiberius'
-  (Step 0, T548), MetaEuk's (Step 0, T562), the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius',
+  Vipsania's, Helixer's and ANNEVO's (Step 0, T548, T555-T557), MetaEuk's (Step 0, T562), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -71,10 +71,14 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .gene_prediction.annevo import ANNEVO_ENV_FILE, ANNEVO_ENV_NAME, ANNEVO_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
+from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
 from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
 from .gene_prediction.minimap2 import MINIMAP2_ENV_FILE, MINIMAP2_ENV_NAME, MINIMAP2_ENV_VAR
+from .gene_prediction.miniprot import MINIPROT_ENV_FILE, MINIPROT_ENV_NAME, MINIPROT_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
+from .gene_prediction.vipsania import VIPSANIA_ENV_FILE, VIPSANIA_ENV_NAME, VIPSANIA_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -291,6 +295,39 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=TIBERIUS_ENV_VAR,
     ),
+    # The runtime of the Vipsania wrapper (T555, Step 0 · Gene Prediction): Vipsania 1.1.0 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build, python 3.12;
+    # its wheel, bricks2marble and hidten are installed hash-checked by vipsania.post-deploy.sh, the `fh1kg88z` weights by `funsuite setup --tools vipsania`
+    # into third_party/vipsania. Step 0's Vipsania runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # no Intel-macOS TensorFlow (osx-64).
+    CondaEnvSpec(
+        "vipsania",
+        VIPSANIA_ENV_FILE,
+        VIPSANIA_ENV_NAME,
+        carries_funsuite=False,
+        variable=VIPSANIA_ENV_VAR,
+    ),
+    # The runtime of the Helixer wrapper (T556, Step 0 · Gene Prediction): Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) on
+    # conda-forge's TensorFlow 2.15.0 CPU build and HDF5 1.12.1 (the newest hdf5-sys 0.8.1 accepts), python 3.10, with rustc and cargo to build HelixerPost; Helixer, GeenuFF,
+    # dustdas, tensorflow-addons, keras-layer-normalization and SQLAlchemy 1.3.22 are installed hash-checked and HelixerPost is built from its checked archive and a pinned
+    # Cargo.lock by helixer.post-deploy.sh. Step 0's Helixer runner starts `Helixer.py` from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # no Intel-macOS TensorFlow (osx-64).
+    CondaEnvSpec(
+        "helixer",
+        HELIXER_ENV_FILE,
+        HELIXER_ENV_NAME,
+        carries_funsuite=False,
+        variable=HELIXER_ENV_VAR,
+    ),
+    # The runtime of the ANNEVO wrapper (T557, Step 0 · Gene Prediction): ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0, installed by default after a printed notice; opt out with
+    # `funsuite setup --skip annevo`) on conda-forge's CPU pytorch 2.1.0, python 3.10; no post-deploy script (ANNEVO is not a package: its pinned files are fetched into
+    # third_party/annevo by `funsuite setup --tools annevo`). Step 0's ANNEVO runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta.
+    CondaEnvSpec(
+        "annevo",
+        ANNEVO_ENV_FILE,
+        ANNEVO_ENV_NAME,
+        carries_funsuite=False,
+        variable=ANNEVO_ENV_VAR,
+    ),
     # The runtime of Step 0's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
     # process) and nothing else; no funsuite package and no database. `funsuite setup --tools gene_evidence` runs its `createdb` over the
     # light set and the OrthoDB partition, and Step 0's MetaEuk search (T563) starts its modules (`predictexons`, `reduceredundancy`, `unitesetstofasta`, `groupstoacc`). Every platform has a bioconda build
@@ -311,6 +348,15 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         MINIMAP2_ENV_NAME,
         carries_funsuite=False,
         variable=MINIMAP2_ENV_VAR,
+    ),
+    # The runtime of Step 0's protein-to-genome alignment (T558): miniprot 0.18 (r281; MIT) from bioconda and nothing else, run only as its own process by `funsuite miniprot`
+    # (and the strategy `combined` once T559 exists). No funsuite package and no database. Every platform has a bioconda build (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "miniprot",
+        MINIPROT_ENV_FILE,
+        MINIPROT_ENV_NAME,
+        carries_funsuite=False,
+        variable=MINIPROT_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

@@ -20,6 +20,14 @@ from pathlib import Path
 
 from Bio.Seq import Seq
 
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+
+def policy_at_least(*version: int) -> bool:
+    """The Step 0 policy version is moved by every card that changes a number or a rule: a test reads it as 'at least' (T551's pattern), never as an exact pin."""
+    return tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= version
+
+
 #: The fake command: it reads ``$FAKE_PREDICTOR_SCENARIO`` (a JSON file the test wrote) and writes what it says to the paths of its arguments.
 FAKE_COMMAND = '''#!{python}
 import json, os, sys, time
@@ -359,17 +367,18 @@ def _phases(strand: int, segments: tuple[tuple[int, int], ...]) -> list[int]:
     return [by_segment[segment] for segment in segments]
 
 
-def tiberius_gff3(seqid: str, genes: list[KnownGene]) -> str:
-    """Tiberius' GFF3 for ``genes``: one transcript per gene (``g1``, ``g1_t1``), a distinct ``ID`` on every ``CDS`` and ``exon`` line, no score, ascending lines."""
+def tiberius_gff3(seqid: str, genes: list[KnownGene], source: str = "Tiberius") -> str:
+    """Tiberius' GFF3 for ``genes``: one transcript per gene (``g1``, ``g1_t1``), a distinct ``ID`` on every ``CDS`` and ``exon`` line, no score, ascending lines.
+    Vipsania writes the same format (bricks2marble's ``to_gff3``) with ``Vipsania`` as the source."""
     rows = ["##gff-version 3"]
     for index, gene in enumerate(genes, start=1):
         strand = "+" if gene.strand == 1 else "-"
         start, end = gene.segments[0][0], gene.segments[-1][1]
-        rows.append("\t".join([seqid, "Tiberius", "gene", str(start), str(end), ".", strand, ".", f"ID=g{index};Name=g{index}"]))
-        rows.append("\t".join([seqid, "Tiberius", "mRNA", str(start), str(end), ".", strand, ".", f"ID=g{index}_t1;Name=g{index}_t1;Parent=g{index}"]))
+        rows.append("\t".join([seqid, source, "gene", str(start), str(end), ".", strand, ".", f"ID=g{index};Name=g{index}"]))
+        rows.append("\t".join([seqid, source, "mRNA", str(start), str(end), ".", strand, ".", f"ID=g{index}_t1;Name=g{index}_t1;Parent=g{index}"]))
         for number, ((low, high), phase) in enumerate(zip(gene.segments, _phases(gene.strand, gene.segments), strict=True), start=1):
-            rows.append("\t".join([seqid, "Tiberius", "CDS", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.CDS.{number};Parent=g{index}_t1"]))
-            rows.append("\t".join([seqid, "Tiberius", "exon", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.exon.{number};Parent=g{index}_t1"]))
+            rows.append("\t".join([seqid, source, "CDS", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.CDS.{number};Parent=g{index}_t1"]))
+            rows.append("\t".join([seqid, source, "exon", str(low), str(high), ".", strand, str(phase), f"ID=g{index}_t1.exon.{number};Parent=g{index}_t1"]))
     return "\n".join(rows) + "\n"
 
 
@@ -425,3 +434,261 @@ CLAMP_CONSOLE = (
     "2026-10-29 22:48:44,374 - Longest contig ({length} nt) is shorter than seq_len (100080); clamping seq_len to {clamped} to avoid "
     "over-padding short contigs (issue #115).\n"
 )
+
+
+# ---------------------------------------------------------------------------------------------
+# Vipsania, in the format of the real tool (Vipsania 1.1.0, read on 2026-10-29)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``python`` of a fake Vipsania environment: it is started as ``python -I -m vipsania annotate <model> <fasta> -o <gff3> --model_dir <dir> -T n -B n
+#: --protein <faa> --coding <fna>``, records what it was given (the sequence's name, size, sha256 and text) and writes what the scenario says; the log goes beside ``-o``.
+FAKE_VIPSANIA = '''#!{python}
+import hashlib, json, os, sys
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag):
+    return argv[argv.index(flag) + 1] if flag in argv else None
+# started as `python -I -m vipsania annotate <model> <fasta> ...`: the fake is a script, so the interpreter's own flags arrive as its arguments
+sequence = argv[argv.index("annotate") + 2] if "annotate" in argv else None
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k.startswith("TF_NUM") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR", "WANDB_MODE", "XDG_CACHE_HOME", "VIPSANIA_CACHE", "HOME")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+tmpdir = os.environ.get("TMPDIR")
+if scenario.get("tmp_leftover") and tmpdir:
+    open(os.path.join(tmpdir, "leftover.tmp"), "w").write("x")
+sys.stdout.write(scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("-o")
+if scenario.get("gff3") is not None and out:
+    if os.path.exists(out):
+        sys.stderr.write("FileExistsError: " + out + "\\n")
+        sys.exit(1)
+    open(out, "w").write(scenario["gff3"])
+for key, flag in (("faa", "--protein"), ("fna", "--coding")):
+    path = value(flag)
+    if path and scenario.get(key) is not None:
+        open(path, "w").write(scenario[key])
+if scenario.get("log") is not None and out:
+    open(os.path.splitext(out)[0] + ".log", "w").write(scenario["log"])
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_vipsania_environment(root: Path) -> Path:
+    """A helper environment whose ``python`` is a fake Vipsania (see :data:`FAKE_VIPSANIA`). Returns the prefix."""
+    bin_dir = root / "env-vipsania" / "bin"
+    bin_dir.mkdir(parents=True)
+    command = bin_dir / "python"
+    command.write_text(FAKE_VIPSANIA.format(python=sys.executable))
+    command.chmod(command.stat().st_mode | stat.S_IXUSR)
+    return root / "env-vipsania"
+
+
+def vipsania_log(
+    *,
+    genes: int = 0,
+    after: int | None = None,
+    sequences: int = 1,
+    nucleotides: int = 3000,
+    maximal_chunk: int = 200000,
+    group_chunk: int | None = 200000,
+    batch: int = 1,
+    finished: bool = True,
+    seqid: str = "SYN000001.1",
+) -> str:
+    """Vipsania's own log (``<output stem>.log``) in the format of the real tool: the settings, the group block, the ``Finished`` banner and the counts."""
+    rule = "-" * 99
+    out = f"{rule}\n|{'Vipsania genome annotation':^97}|\n{rule}\n\n"
+    out += "> target genome file: /run/input/SYN000001.1.fa\n> output annotation file: /run/raw/vipsania/vipsania.gff3\n"
+    out += f"> maximal chunk length: {maximal_chunk}\n> forced divisors of the chunk length: [400]\n> minimal sequence size: 1000\n"
+    out += "> group size limit: 1000000000\n> reprediction factor: 0.5\n> repredict exons near boundaries: None\n> postprocessing: True\n"
+    out += f"> Vipsania total parameters: 25047166\n> batch size for maximal chunk length: {batch}\n\n"
+    if sequences:
+        out += f"Split {sequences} sequence into 1 group.\n\n{'=' * 14}Group 1{'=' * 14}\n> sequences: {sequences}\n             {seqid}\n"
+        out += f"> chunk length: {group_chunk}\n\n[0.0047s] Start initial prediction of 1 chunks.\n[90.0s] Searching for errors.\n"
+        out += f"[90.0s] Forming transcripts.\n[90.1s] Creating annotation.\n[90.1s] Predicted {genes} genes. Calling postprocessing function.\n"
+        out += f"[90.1s] Removed 0 genes by postprocessing. Writing annotation containing {genes} genes to file.\n[90.1s] Done.\n\n"
+    else:
+        out += "Split 0 sequences into 0 groups.\n\n"
+    if finished:
+        out += f"{rule}\n|{'Finished':^97}|\n{rule}\n"
+        out += f"> genes predicted by Vipsania: {genes}\n> genes after postprocessing: {genes if after is None else after}\n"
+        out += f"> annotated sequences: {sequences} ({nucleotides:,} nt)\n> time: 1m 30s\n> peak memory: 3.39 GiB\n{rule}\n"
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Helixer, in the format of the real tool (Helixer v0.3.7 with HelixerPost v0.3.0, read on 2026-10-30)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``Helixer.py`` of a fake Helixer environment: it is started as ``python -I <env>/bin/Helixer.py --model-filepath ... --gff-output-path ...``, prints the configuration
+#: block the real script prints (from its own arguments), records what it was given and writes the GFF3 and the console lines the scenario says. Like the real script it exits 0 when
+#: HelixerPost fails: ``post_fails`` prints the error line and writes no GFF3.
+FAKE_HELIXER = '''import hashlib, json, os, sys
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag, default=None):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+sequence = value("--fasta-path")
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k.startswith("TF_NUM") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+config = dict(scenario.get("config", {{}}))
+numbers = {{"batch_size": int(value("--batch-size", 32)), "subsequence_length": int(value("--subsequence-length", 0)), "window_size": int(value("--window-size", 100)),
+            "edge_threshold": float(value("--edge-threshold", 0.1)), "peak_threshold": float(value("--peak-threshold", 0.8)),
+            "min_coding_length": int(value("--min-coding-length", 60)), "overlap": True, "overlap_offset": int(value("--subsequence-length", 0)) // 2,
+            "overlap_core_length": int(int(value("--subsequence-length", 0)) * 3 / 4), "no_multiprocess": "--no-multiprocess" in argv, "species": value("--species", "")}}
+numbers.update(config)
+sys.stdout.write("Helixer.py config:\\n")
+items = sorted(numbers.items())
+for index, (key, item) in enumerate(items):
+    shown = repr(item)
+    sys.stdout.write(("{{" if index == 0 else " ") + repr(key) + ": " + shown + ("}}" if index == len(items) - 1 else ",") + "\\n")
+sys.stdout.write("\\n" + scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("--gff-output-path")
+if scenario.get("post_fails"):
+    sys.stderr.write("An error occurred during post processing. Exiting.\\n")
+else:
+    if scenario.get("gff3") is not None and out:
+        open(out, "w").write(scenario["gff3"])
+    if scenario.get("success", True):
+        sys.stdout.write("Helixer successfully finished the annotation of " + str(sequence) + " in 0.12 minutes. GFF file written to " + str(out) + ".\\n")
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_helixer_environment(root: Path) -> Path:
+    """A helper environment holding a fake ``Helixer.py`` (run by a ``python`` that is this interpreter) and the files the pre-flight looks for. Returns the prefix."""
+    bin_dir = root / "env-helixer" / "bin"
+    bin_dir.mkdir(parents=True)
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(python.stat().st_mode | stat.S_IXUSR)
+    (bin_dir / "Helixer.py").write_text(FAKE_HELIXER.format())
+    for name in ("helixer_post_bin", "md5sum", "git"):
+        (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / name).chmod((bin_dir / name).stat().st_mode | stat.S_IXUSR)
+    return root / "env-helixer"
+
+
+def helixer_gff3(seqid: str, length: int, genes: list[KnownGene], species: str = "unknown", utr: bool = True) -> str:
+    """Helixer's GFF3 for ``genes``: the header with the model's md5 and the sequence region, one ``gene`` / ``mRNA`` per gene, ``exon`` and ``CDS`` lines with their own ``ID`` each
+    (``<species>_<seqid>_000001.1.CDS.1``), and a five prime and a three prime UTR on each strand's ends."""
+    rows = ["##gff-version 3.2.1", f"##species {species}", "# c62d9615e722c2f927a0de3f4fcf5b70  /assets/helixer/fungi/fungi_v0.3_a_0100.h5", f"##sequence-region {seqid} 1 {length}"]
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        gene_id = f"{species}_{seqid}_{index:06d}"
+        transcript = f"{gene_id}.1"
+        start, end = gene.segments[0][0], gene.segments[-1][1]
+        rows.append("\t".join([seqid, "Helixer", "gene", str(start), str(end), ".", strand, ".", f"ID={gene_id}"]))
+        rows.append("\t".join([seqid, "Helixer", "mRNA", str(start), str(end), ".", strand, ".", f"ID={transcript};Parent={gene_id}"]))
+        ordered = list(gene.segments) if gene.strand == 1 else list(reversed(gene.segments))
+        phases = _phases(gene.strand, gene.segments)
+        by_segment = dict(zip(gene.segments, phases, strict=True))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "Helixer", "exon", str(low), str(high), ".", strand, ".", f"ID={transcript}.exon.{number};Parent={transcript}"]))
+            rows.append("\t".join([seqid, "Helixer", "CDS", str(low), str(high), ".", strand, str(by_segment[(low, high)]), f"ID={transcript}.CDS.{number};Parent={transcript}"]))
+        if utr:
+            rows.append("\t".join([seqid, "Helixer", "three_prime_UTR" if gene.strand == 1 else "five_prime_UTR", str(end + 1), str(end + 5), ".", strand, ".", f"ID={transcript}.utr.1;Parent={transcript}"]))
+    return "\n".join(rows) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------
+# ANNEVO, in the format of the real tool (ANNEVO v2.3.2 = commit 37bdd9a, read on 2026-10-30)
+# ---------------------------------------------------------------------------------------------
+
+#: The fake ``annotation.py`` of a fake ANNEVO asset root: it is started as ``python -I annotation.py -g <fa> -m <model> -l Fungi -o <gff3> -t n --num_workers n --tmp_path <dir> ...``,
+#: records what it was given (the sequence, the arguments, the environment) and writes the GFF3 and the console lines the scenario says. Like the real script it makes a ``tmp_*`` directory
+#: in ``--tmp_path`` and removes it at the end.
+FAKE_ANNEVO = '''import hashlib, json, os, shutil, sys, tempfile
+scenario = json.loads(open(os.environ["FAKE_PREDICTOR_SCENARIO"]).read())
+argv = sys.argv[1:]
+def value(flag, default=None):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+sequence = value("-g")
+info = {{}}
+if sequence and os.path.isfile(sequence):
+    data = open(sequence, "rb").read()
+    info = {{"sequence": sequence, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode()}}
+calls = scenario.get("calls")
+if calls:
+    env = {{k: v for k, v in os.environ.items() if k.endswith("_NUM_THREADS") or k in ("PATH", "PYTHONPATH", "PYTHONHOME", "TMPDIR")}}
+    with open(calls, "a") as handle:
+        handle.write(json.dumps({{"argv": argv, "cwd": os.getcwd(), "env": env, "sequence": info}}) + "\\n")
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+tmp_path = value("--tmp_path")
+work = tempfile.mkdtemp(prefix="tmp_", dir=tmp_path) if tmp_path else None
+if work and scenario.get("tmp_leftover"):
+    open(os.path.join(work, "model_prediction.h5"), "w").write("x")
+elif work:
+    shutil.rmtree(work)
+sys.stdout.write(scenario.get("console", ""))
+sys.stderr.write(scenario.get("stderr", ""))
+out = value("-o")
+if scenario.get("gff3") is not None and out:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, "w").write(scenario["gff3"])
+sys.exit(scenario.get("exit", 0))
+'''
+
+
+def fake_annevo_environment(root: Path) -> tuple[Path, Path]:
+    """A helper environment (a ``python`` that is this interpreter) and an asset root holding the fake ``annotation.py``. Returns ``(prefix, asset root)``."""
+    bin_dir = root / "env-annevo" / "bin"
+    bin_dir.mkdir(parents=True)
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(python.stat().st_mode | stat.S_IXUSR)
+    assets = root / "annevo-root"
+    (assets / "saved_model").mkdir(parents=True)
+    (assets / "annotation.py").write_text(FAKE_ANNEVO.format())
+    (assets / "saved_model" / "ANNEVO_Fungi.pt").write_bytes(b"stand-in model")
+    return root / "env-annevo", assets
+
+
+def annevo_gff3(seqid: str, length: int, genes: list[KnownGene], version: str | None = "2.3.1", score: float = 0.9, header: bool = True) -> str:
+    """ANNEVO's GFF3 for ``genes``: ``#`` comment lines first and **no** ``##gff-version`` line, one ``# Start gene`` block per gene with the gene line's score (column 6), an ``mRNA`` with ``.``,
+    ``exon`` and ``CDS`` lines with their own ``ID`` each (``<seqid>-g1.t1.CDS.1``) and a ``###`` after the block."""
+    rows = []
+    if header:
+        if version is not None:
+            rows.append(f"# This output was generated with ANNEVO (v{version}).")
+        rows += ["# ANNEVO is an ab initio gene annotation tool written by YeLab.", "# Citation: Zhang, P., Xu, T., Wang, S. et al. Highly accurate ab initio gene annotation with ANNEVO.", "#",
+                 f"# ----- prediction on sequence number 1 (length = {length}, name = {seqid}) -----", "#", "# Predicted genes for sequence number 1 on forward strands"]  # fmt: skip
+    for index, gene in enumerate(genes, start=1):
+        strand = "+" if gene.strand == 1 else "-"
+        gene_id, transcript = f"{seqid}-g{index}", f"{seqid}-g{index}.t1"
+        start, end = gene.segments[0][0], gene.segments[-1][1]
+        rows.append(f"# Start gene g{index}")
+        rows.append("\t".join([seqid, "ANNEVO", "gene", str(start), str(end), f"{score:.2f}", strand, ".", f"ID={gene_id}"]))
+        rows.append("\t".join([seqid, "ANNEVO", "mRNA", str(start), str(end), ".", strand, ".", f"ID={transcript};Parent={gene_id}"]))
+        ordered = list(gene.segments) if gene.strand == 1 else list(reversed(gene.segments))
+        phases = dict(zip(gene.segments, _phases(gene.strand, gene.segments), strict=True))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "ANNEVO", "exon", str(low), str(high), ".", strand, ".", f"ID={transcript}.exon.{number};Parent={transcript}"]))
+        for number, (low, high) in enumerate(ordered, start=1):
+            rows.append("\t".join([seqid, "ANNEVO", "CDS", str(low), str(high), f"{score - 0.1:.2f}", strand, str(phases[(low, high)]), f"ID={transcript}.CDS.{number};Parent={transcript}"]))
+        rows.append(f"# End gene g{index}")
+        rows.append("###")
+    return "\n".join(rows) + "\n"
