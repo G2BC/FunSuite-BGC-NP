@@ -31,8 +31,8 @@
 > searches the one sequence against the protein evidence (§4.5) and writes the OrthoDB proteins miniprot aligns and the EVM track; it keeps no gene. `funsuite miniprot` (T558, §4.9)
 > aligns that evidence to the sequence and writes the alignments with their classes, the lesion calls, a second EVM track and the complete intact models as candidates; it keeps no gene either.
 > `funsuite host-models` (T564) finds the host assembly of the sequence at NCBI, places the sequence on it, lifts the host models and judges them (§5a); `funsuite gene-prediction --use-host-models` records the result in the report.
-> The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
-> stops, saying so, and the Snakemake config refuses it while Step 0 is enabled (§3.1). BGC Mining reads Step 0's output when asked, and refuses a
+> The default strategy `combined` (T559, §4.11) runs the five predictors, MetaEuk and miniprot, TSEBRA and the rescue; `combined_evm` has EVidenceModeler in TSEBRA's place. The
+> Snakemake config accepts both (§3.1). BGC Mining reads Step 0's output when asked, and refuses a
 > stale one (§3.1, T552). The web launcher's box, the Step 0 stage and the results page are built (§9, T553).
 
 ## 1. Scope
@@ -138,8 +138,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
     (`geneml`, `tiberius`, `vipsania`, `helixer` and `annevo`) writes its candidates (§4.2), then gates them, gives the kept models their locus tags and writes the files and
     the report (§5, §6, T551), and ends with `✓ Step 0/5 complete — Gene Prediction: ... 24 intact gene model(s) kept.` (or `⚠ ... degraded`).
-    A strategy with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
-    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason: the report is
+    A registered strategy with no runner fails, exit 1, after the guard; nothing is predicted and nothing is written but the run log (none is left since T559). A predictor that fails fails the step, exit 1, with the tool's reason: the report is
     written (`step_status` `failed`, the reason in the predictor's record) and no gene file, and the files of an earlier run are removed first.
   - The sample the report belongs to is the name of the sample folder, or the stem of the `--assembly` file (`SSB000004.1.gbk` is
     `SSB000004.1`); the output files are named after it.
@@ -187,7 +186,7 @@ directory; neither can stand in for Step 0's output. With the request, BGC Minin
 | `input_refused` | the sample's input (`--from-gene-prediction` on `bgc-mining`, `--sample-input` on `consolidate`) is not an input Step 0's guard accepts now (for example a second sequence file in its folder) |
 | `input_changed` | the sample's input has another sha256 than the report's `input.file_sha256`: Step 0 read another file than the one BGC Mining is told it came from |
 
-**starfish (T569).** When Step 0 ran starfish (`--starfish`), `HandOff.starfish` names its run directory and BGC Mining skips starfish and reads that run (§4.10); a record that does not match is not an error and starfish runs as before.
+**starfish (T569).** When Step 0 ran starfish (`--starfish`), `HandOff.starfish` names its run directory and BGC Mining skips starfish and reads that run (§4.11); a record that does not match is not an error and starfish runs as before.
 
 A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, §7): BGC Mining warns that the mining tools have no gene to read, and the tools say the rest
 (antiSMASH, for one, has no CDS to work on).
@@ -205,7 +204,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Step 0 runs on every sample before BGC Mining. Off: no job, input or target changes; the dry run plans exactly the jobs it planned before |
-| `strategy` | `combined` | The Step 0 strategy. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` can run now (one predictor each); **`combined` is not built (T559): with Step 0 enabled the workflow stops when it is parsed, naming the card, and never runs one predictor in its place** |
+| `strategy` | `combined` | The Step 0 strategy. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` can run now (one predictor each); `combined` (the decided default, T559) and `combined_evm` run the combination (§4.11) |
 | `max_sequence_bp` | 1192580 | The guard's limit (`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`); unset it is not forwarded, so the command applies the table's |
 | `starfish` | `false` | `true` (needs `enabled: true`) passes `--starfish` (T569, §4.10): starfish's six gene families and the captain calls on Step 0's genes; BGC Mining then skips starfish (`starfish_mining` is not planned) and the consolidation reads Step 0's run. The rule script stops the sample if the report holds no starfish record |
 | `threads`, `mem_mb`, `time_min` | every core, 16000, 1440 | the rule's resources; `mem_mb` below 16000 stops the parse (T543: the predictors run one after the other and Vipsania peaked at 13.9 GB). `timeouts.gene_prediction` (1440) bounds each predictor run |
@@ -230,8 +229,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
 > geneML's runner, §4.2), T550 (Tiberius' runner, §4.3), T562 (the protein evidence sets and the MetaEuk environment, §4.4), T563 (MetaEuk's search,
 > the pre-selection for miniprot and the EVM track, §4.5), T555 (Vipsania: environment, model, pre-flight and runner, §4.6), T556 (Helixer + HelixerPost, §4.7) and T557
-> (ANNEVO: licence notice, opt-out, environment, pinned files, pre-flight and runner, §4.8) and T558 (miniprot's alignment, the lesion calls and a second EVM track, §4.9) and T569 (starfish's gene families, §4.10). **Not built yet:** T559
-> (the combination strategies).
+> (ANNEVO: licence notice, opt-out, environment, pinned files, pre-flight and runner, §4.8) and T558 (miniprot's alignment, the lesion calls and a second EVM track, §4.9), T569 (starfish's gene families, §4.10) and T559 (the combining strategies `combined` and `combined_evm`: TSEBRA or EVidenceModeler as the consensus and the relaxed rescue, §4.11). **Not built yet:** T565 to T568 and T570.
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -244,7 +242,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | miniprot | 0.18-r281 | protein alignment (permissive): intact evidence, and lesion loci | MIT |
 | OrthoDB Pezizomycotina partition | v13.0 (1,425 organisms, 16,547,483 proteins) | evidence | CC-BY-4.0 |
 | Swiss-Prot Fungi; MIBiG 5.0rc1 (Ascomycota) | 2026_03; 5.0rc1 (pre-release) | evidence (light set) | CC-BY-4.0; as T491 |
-| TSEBRA | v1.1.2.5 | consensus (default if T561 N7 = A); hints from miniprot | no licence file (accepted for now by the user, 2026-10-29) |
+| TSEBRA | v1.1.2.5 | consensus of `combined` (T561 N7 = A, T559); hints from miniprot's intact alignments | Artistic License 2.0 (`bin/LICENSE.txt`; GitHub shows none) |
 | EVidenceModeler | 2.1.0 | consensus (the strategy `combined_evm`, or the default if N7 = B); weights T561 N6 | BSD-3-Clause |
 | Pfam-A | 38.2 | six-frame domain scan: support and domain-only loci (T561 N10) | CC0 |
 | minimap2 | latest (2.31 on 2026-10-26) | placement on the host assembly (T564) | MIT |
@@ -866,6 +864,26 @@ at 1,532-3,783 (+; MetaEuk score 264) confirmed by `prometheusFam` (E 1.6e-33, s
 own protein: `tyr1`, `predicted`, `prometheusFam`; BGC Mining reads the same record. SSB000004.1 (Hephaestus, *P. roqueforti*, 19,953 bp): no locus of any family, so no captain (starfish 1.1.0 finds no YR gene with MetaEuk 6 or 7);
 miniprot of the YR references finds a degraded copy there (981-2,352 +, 5 frameshifts, 2 stops), the lesion case of T544 D7.
 
+### 4.11 The strategy `combined` and its consensus (T559)
+
+`gene_prediction/strategies.py` (`run_combined_strategy`), `combine_tsebra.py`, `combine_evm.py`, `rescue.py`; `funsuite gene-prediction` (the default `--strategy combined`) and the config key `gene_prediction.strategy`. One tool runs at a time; the step needs 16 GB of RAM or more (the peak of the whole run is MetaEuk's 7.7 GiB).
+
+**The order of the stages** (T561): (1) the five ab initio predictors one after the other (geneML, Tiberius, Vipsania, Helixer, ANNEVO unless the user opted out at setup), each a non-required run: one that fails is recorded and the step is `degraded`; (2) MetaEuk, then miniprot (§4.5, §4.9; protein evidence, never genes), then, with `--starfish` (opt-in, T569, §4.10), starfish's six gene families (evidence; `finish_step` makes the captain calls once the genes are final); (3) **the intact-model gate on each predictor's candidates on its own** (§5): the consensus and the rescue choose among intact models only, and every rejection is kept in `rejected_models.tsv`; (4) **the consensus**: TSEBRA (`combined`) or EVidenceModeler (`combined_evm`), the one tool the strategy cannot do without (`required`: its failure fails the step and no gene file is written); (5) the host-model step (T564, with `--use-host-models`; the curation of T565 is a no-op until that card: the host models are fetched, judged and recorded); (6) **the rescue and the choice of one model per locus** (below); (7) the related-species projection (T566; recorded `not_requested`); (8) the final gate with miniprot's lesion calls (§5), the locus tags and the files (§6).
+
+**TSEBRA v1.1.2.5** (Gabriel et al., *BMC Bioinformatics* 22:566, 2021; tag `v1.1.2.5` = `c87ba3a82df40953d2a9bc19f770b676ad389949`; **Artistic License 2.0**: `bin/LICENSE.txt` of the release, the README's *Licence* section and bioconda's package metadata; GitHub's detector reports no licence, which is why the cards say "no licence file") from bioconda's noarch package in `funsuite-tsebra` (`workflow/envs/tsebra.yaml`, `FUNSUITE_TSEBRA_ENV`, `funsuite setup --tools tsebra`), as its own process (`tsebra.py -g <gene sets> -e <hints> -c <cfg> -o <gtf> -s <scores>`, `PYTHONHASHSEED=0`).
+- *Gene sets:* one GTF per predictor of its gate-kept models, with `start_codon` and `stop_codon` lines written explicitly: TSEBRA 1.1.2.5 does not derive them (`Transcript.find_start_stop_codon` of `genome_anno.py` creates the empty lists and then tests for their absence, so its fallback adds nothing).
+- *Hints:* `intron`, `start` and `stop` hints of the **intact** miniprot alignments, `src=P` and `mult` the number of alignments that give the same hint (`funsuite-heuristic:miniprot-hints`). The upstream converter `tomasbruna/miniprothint` (commit `07cc5abe7fb83d4cbf98a3342e8423beefa81c99`, Artistic License; GitHub reports no licence either) was **not used**: it reads `miniprot --aln` scored by a second program (`miniprot_boundary_scorer`, built from source) and applies BRAKER's thresholds, where Step 0 already has the alignments it classified in one run.
+- *Configuration:* TSEBRA's own `config/default.cfg` (sha256 `3ff8d0da...`) as `TOOL_DEFAULTS["gene_prediction"]["combined"]["tsebra"]`: no value is FunSuite's. With it a multi-exon transcript needs every intron supported (`intron_support` 1.0; `stasto_support` 2 cannot be reached), a transcript without introns is always kept, and between overlapping supported transcripts the better scores win (`e_1`..`e_4`). `--score_tab` gives four values per transcript (the header names six, the rows hold the four of `features.py`).
+- *Measured:* the real run reproduces byte for byte (an integration test) on the recorded gene sets and hints of Starship SSB000004.1; 0.2 s.
+
+**EVidenceModeler 2.1.0** (Haas et al., *Genome Biology* 9:R7, 2008; tag `EVidenceModeler-v2.1.0` = `8eb4fec90f1c01c8e8f97ebb0e745bd9832634fa`; BSD-3-Clause) from bioconda in `funsuite-evm` (`FUNSUITE_EVM_ENV`, `funsuite setup --tools evm`), the strategy `combined_evm`. The inputs are the five predictors' gate-kept models as EVM's gene GFF3 (column 2 the predictor), MetaEuk's and miniprot's protein tracks (§4.5, §4.9: types `metaeuk_protAln` and `miniprot_protAln`) and a weights file (T561 N6): `ABINITIO_PREDICTION` weights are the gene-level precisions of benchmark v1 (Tiberius 0.394, ANNEVO 0.391, Vipsania 0.340, geneML 0.312, Helixer 0.191) and both `PROTEIN` tracks 0.394, the highest. The programs of `EvmUtils/` run one by one as the driver of 2.1.0 runs them (partition, write commands, run the list, recombine, convert) and **the list is run by `xargs -P` where the driver runs ParaFly: bioconda's osx-arm64 package ships a Linux ELF as `plugins/ParaFly/bin/ParaFly` (`cannot execute binary file`) beside a native `bin/ParaFly`**; ParaFly only runs the listed commands, and native ParaFly, `xargs -P 4` and a serial `sh` give byte-identical output on EVM's own example (an integration test). EVM's models are new models: they go through the gate like a predictor's. `segmentSize` 100,000 and `overlapSize` 10,000 are EVM's documented example values.
+
+**The rescue and the choice of one model per locus** (`rescue.py`, `funsuite-heuristic:supported-rescue`; T561 N3 relaxed, T584 option B; the numbers are `TOOL_DEFAULTS["gene_prediction"]["combined"]["rescue"]`). Two models *overlap* when they share a coding base on one strand; two predictors *agree* when the coding bases they share **in the same reading frame** are at least 0.5 of each CDS; an intact miniprot alignment *supports* a model when it shares the frame and every intron inside the overlap and at least 0.5 of the shorter CDS. A model's *support* is the number of predictors that agree on it plus one if any intact alignment supports it (hundreds of references are one line); it is *supported* with two agreeing predictors or an intact alignment. One greedy choice runs over the consensus models and the pool models the consensus did not select, in this order of preference: supported, more support, the longer CDS, a consensus model (it wins a tie), the lower start, the predictor's place in the strategy and the candidate id. So (a) **a model from one predictor that no other predictor's model overlaps is kept where the consensus left the locus empty, flagged `single_source`** (the user's rule of 2026-10-29: "if not overlap with other predictions, one predictor is sufficient to keep"); (b) where models overlap the best-supported one wins; (c) **a consensus model is displaced by an overlapping pool model that ranks higher** (the user's answer of 2026-10-30, T584 option B: TSEBRA kept a 255-nt Helixer fragment at 7169-7423 of SSB000004.1 whose full 1,536-nt model three predictors and three intact alignments support, blocking it; the full model is now kept and the fragment is listed). A model that has the very CDS structure of a kept one is another predictor's copy of that gene (`sources` names it) and is not listed as unsupported; the other losers are `unsupported_candidates.tsv` (the model, the kept model it lost to and the reason). The answer does not depend on the order the models arrive in (a test). The first real run of `combined_evm` found that EVM's `write_EVM_commands.pl` refuses a relative `--weights` path ("must be specified by the full path"; the driver absolutises it): FunSuite now passes the full path.
+
+**What a gene records** (§7): `sources` (every predictor with this very structure), `support.predictors_agreeing` (the predictors with this very structure), `support.protein_alignments_intact` (intact alignments that support it), `support.protein_alignments_lesion` (lesion-called alignments that overlap it), the flag `single_source`, and, for a model the rescue adopted, a `curation` record (`single_source` or `supported_rescue`, with the reason and, where it replaced a consensus model, which). `metadata.combination` records the stages, the rescue numbers, per-predictor gate counts, what the consensus selected, what was kept by stage and kind and the table `candidates/combination.tsv` (every model judged, with its support and what became of it: `kept_consensus`, `kept_rescue_single_source`, `kept_rescue_supported`, `same_as_kept`, `lost_consensus`, `lost_rescue`, `undecided`).
+
+**Measured** (2026-10-30, macOS arm64, 10 cores, 32 GB, `funsuite gene-prediction --strategy combined --cpus 4` on Starship SSB000004.1, *P. roqueforti*, 19,953 bp, one tool at a time, the resident size of the whole process tree sampled every 2 s): 427 s wall, **peak 7.8 GiB (MetaEuk, at 413 s)**. By stage: geneML 16 s (8 transcripts, 7 intact), Tiberius 8 s (6, 6), Vipsania 41 s (5, 4), Helixer 6 s (10, 6), ANNEVO 17 s (5, 5), MetaEuk 325 s (974 calls, 966 OrthoDB proteins), miniprot 8 s (672 alignments, 493 intact, 5 lesion calls), TSEBRA 0.1 s (7 of 28 transcripts selected with 77 hints), the rescue under 0.1 s. **9 genes kept** (4 by TSEBRA, 2 single-source and 3 supported by the rescue; 11 further models are another predictor's copy of a kept gene, 8 intact models were not kept), 6 candidates rejected by the gate. Against one predictor alone: geneML 7 intact genes, Tiberius 6, Vipsania 4, Helixer 6, ANNEVO 5. The locus 7169-8815 is the full 1,536-nt model (Tiberius and ANNEVO; support from 4 predictors and 3 intact alignments), not TSEBRA's 255-nt Helixer fragment. `combined_evm` on the same input (MetaEuk's recorded output, every other stage real): EVM 0.5 s, 6 consensus models, 9 genes kept.
+
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
 > **As built (T551).** The user's scope: only intact protein-coding models are written; pseudogenes and degraded models with an internal stop or a
@@ -950,7 +968,7 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 
 ## 5a. Host-model curation and rescue (`gene_prediction/curation.py`, `rescue.py`, pure) **[T561 N2, N3]**
 
-> **Built so far: items 1-4's retrieval, placement, lift and judging (T564, below).** Not built yet: T559 (rescue), T565 (curation), T566 (related-species projection),
+> **Built so far: items 1-4's retrieval, placement, lift and judging (T564, below) and item 5, the rescue (T559, §4.11).** Not built yet: T565 (curation), T566 (related-species projection),
 > T567 (Pfam on the DNA), T569 and T570 (starfish families and uncurated domains).
 
 ### As built (T564): the host-genome models from NCBI at run time
@@ -1058,7 +1076,8 @@ in the sample folder: a GFF3 beside the sequence is still refused by the guard.
 | `host_model_defects.tsv` | every lifted host model that is not intact: `category`, the gate `rule`, ids, host and input coordinates, `flags`, `value`, `reason` (T564; for feedback to Starbase; the header is written even when there is none) |
 | `host_models/` | `host_models.gff3` (the intact lifted models, validated by `gt gff3validator`, the format `--host-models` reads), `lifted.tsv` (every host transcript in the placed span with its verdict), `host_models.json` (standalone `funsuite host-models` only), `input/<id>.fa` and `raw/minimap2.<n>.*.paf` (T564) |
 | `host_model_conflicts.tsv` | conflicts between an intact host model and a prediction, kept as predictions (T565) |
-| `unsupported_candidates.tsv` | candidates not annotated (rescue losers) (T559) |
+| `unsupported_candidates.tsv` | intact models the combination did not keep: `tool`, `candidate_id`, `start`, `end`, `strand`, `overlaps_locus_tag`, `reason` (T559; written by the combining strategies, the header even when empty) |
+| `candidates/combination.tsv`, `raw/tsebra/`, `raw/evm/` | every model the combination judged with its support and fate; TSEBRA's gene sets, hints, configuration, output and scores; EVM's inputs, command list, partition outputs and GFF3 (T559, §4.11) |
 | `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class (T567) |
 | `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered (T569, T570) |
 | `raw/<tool>/` | each predictor's own files, unchanged, and `console.txt` (its standard output and error) (T549) |
@@ -1207,11 +1226,12 @@ code (`server/gene_prediction_job.py`, `server/pipeline_runner.py`). No threshol
 
 ### 9.2 What `combined` does in a web job
 
-The decided default `combined` has no runner until card T559. A web job never runs one predictor in the place of the strategy it was asked for (T552's rule:
-no silent fallback), so a request that ticks the box with no strategy, or names `combined`, is **refused with the reason** (400, the message names the
-strategies that can run). The launcher lists the strategies that can run now, so the person picks one: today `geneml` or `tiberius`, offered as "for tests
-and comparison". When T559 lands, `combined` is the default and the single-predictor strategies stay listed. The strategies are read from
-`runnable_strategies()` and `STRATEGY_HELP` (the memory and time of each are the measurements of §4, never typed in the page).
+Since T559 the decided default `combined` can run: a request that ticks the box with no strategy runs `combined`, the launcher preselects it, and `combined_evm`
+(EVidenceModeler as the consensus) and the single-predictor strategies ("for tests and comparison") are listed beside it. A web job still never runs one predictor
+in the place of the strategy it was asked for (T552's rule: no silent fallback): a strategy that cannot run is **refused with the reason** (400). Each strategy
+carries the setup `tools` it needs (`strategy_tools`), and `GET /api/tools/availability` reports every tool of every strategy, so the launcher blocks a start the
+server's own pre-flight would refuse. The strategies are read from `runnable_strategies()` and `STRATEGY_HELP` (the memory and time of each are the measurements of
+§4.11, never typed in the page).
 
 ### 9.3 The stage, the cards and the hand-off
 

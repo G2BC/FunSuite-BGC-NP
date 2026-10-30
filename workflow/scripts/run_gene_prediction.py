@@ -53,8 +53,7 @@ def run_gene_prediction_job(
 ) -> tuple[Path, Path]:
     """Run the configured Step 0 strategy on one sample and return ``(GenBank, report)``.
 
-    ``strategy`` is the ``gene_prediction.strategy`` name resolved by ``StrategyFactory``; an unknown one (or ``combined`` until T559
-    builds it) raises ``ValueError`` naming the key and the strategies that exist. A command that exits 0 without the declared files
+    ``strategy`` is the ``gene_prediction.strategy`` name resolved by ``StrategyFactory``; an unknown one raises ``ValueError`` naming the key and the strategies that exist. A command that exits 0 without the declared files
     is an error, never a silent success.
     """
     chosen = StrategyFactory.get_gene_prediction_strategy(strategy)

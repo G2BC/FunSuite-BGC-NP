@@ -1,6 +1,6 @@
 # T559 · The default strategy `combined`: TSEBRA or EVidenceModeler consensus (T561 N7), and the relaxed rescue
 
-**Status:** todo (T545 decided; T561 N3 and N6 decided 2026-10-29; waits for N7)
+**Status:** done (t559-step0-combined-strategy, this commit; policy 1.12.0; `combined` real run on Starship SSB000004.1: 427 s, peak 7.8 GiB, 9 genes; T584 option B built; `combined_evm` real EVM run at stage level; unit tier, ruff, snakefmt, snakemake -n, web tests and build green; NOT verified: a full `combined_evm` run with live MetaEuk, `--starfish` inside `combined` on real data, Linux, the web job end to end)
 
 **Feature:** Step 0 · Gene Prediction · lane Evidence
 
@@ -74,4 +74,14 @@ Commit: `feat(gene-prediction): the combined default strategy (TSEBRA/EVM consen
 
 ## Outcome
 
-*Written by the session that runs this card.*
+### As built
+
+See `docs/gene_prediction.md` §4.11. Order of stages: five predictors one at a time (each gated on its own), MetaEuk, miniprot, optional starfish (`--starfish`, T569's `run_starfish_families`, then `finish_step(starfish=)`), TSEBRA (or EVM), host-model step (recorded, curation is T565's), one greedy choice by the rescue's preference rule (T584 option B: supported, more support, longer CDS, consensus wins ties), projection slot (T566), final gate with miniprot's lesion calls. TSEBRA 1.1.2.5 with upstream's `default.cfg`, hints from intact miniprot alignments (`miniprothint` not used), explicit start/stop lines (TSEBRA 1.1.2.5 never derives them); EVM 2.1.0 weights = benchmark-v1 precisions with the protein tracks at the top weight, command list run with `xargs -P` (the osx-arm64 package's `plugins/ParaFly` is a Linux ELF; native ParaFly, xargs and serial give identical output), full path for `--weights` (found by the first real run). Decisions taken: TSEBRA does have a licence (Artistic-2.0), not "none"; section numbered 4.11 because T569 took 4.10; a consensus failure fails the step and writes no gene file; the kind of web strategy `combined_evm` is `variant`.
+
+### Real runs (SSB000004.1, `--cpus 4`, tree RSS sampled)
+
+`combined`: 427 s, peak 7.8 GiB at MetaEuk. Stage times and counts: docs §4.11. Genes: 9 (geneML alone 7, Tiberius 6, Vipsania 4, Helixer 6, ANNEVO 5, all intact). Locus 7169-8815 (-): full model kept (before T584: fragment 7169-7423 + Vipsania 7805-8815). The first `combined_evm` run failed loudly at `write_EVM_commands.pl` (relative weights path); fixed, then run at stage level with MetaEuk's recorded output: 6 EVM models, 9 genes.
+
+### Kept in scratch (not deleted)
+
+`$SCRATCH/T559/envs/{tiberius,vipsania,annevo,helixer,miniprot,tsebra,evm}` (about 7.5 GB), `$SCRATCH/T559/assets`, `$SCRATCH/T559/live/final_combined`, `final_evm`, `$SCRATCH/T559/dev`; geneML env `$SCRATCH/T551/env-geneml` and MetaEuk/OrthoDB in `$SCRATCH/T562` were not mine to delete. Fixture committed with `git add -f`: `tests/fixtures/gene_prediction/real/combined_ssb000004/` (`.tsv`, `.gff` are git-ignored).

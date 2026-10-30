@@ -224,8 +224,8 @@ onstart:
     # The Step 0 gate (T552, opt-in): the predictors of `gene_prediction.strategy`, read by the same function the command asks
     # (`required_tools_for_step("gene_prediction", strategy=...)`), only when `gene_prediction.enabled` is true. Each predictor
     # runs as its own process in its helper environment (`FUNSUITE_GENEML_ENV`, `FUNSUITE_TIBERIUS_ENV`) and is verified here, with
-    # the weights it reads, before any job: a missing one stops the run naming `funsuite setup --tools <tool>`. A strategy that
-    # is not built (`combined`, T559) was refused when the workflow was parsed.
+    # the weights it reads, before any job: a missing one stops the run naming `funsuite setup --tools <tool>`. `combined` (T559) lists the predictors, MetaEuk,
+    # miniprot with the evidence and TSEBRA; an unknown strategy was refused when the workflow was parsed.
     gene_prediction_gate = []
     if GENE_PREDICTION_ENABLED:
         from funsuite_bgc_np.gene_prediction import DEFAULT_STRATEGY

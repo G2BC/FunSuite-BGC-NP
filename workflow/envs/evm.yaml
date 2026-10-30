@@ -1,0 +1,17 @@
+# Helper environment of the EVidenceModeler consensus of Step 0's strategy `combined_evm` (T559, board decision 65): EVidenceModeler 2.1.0 (Haas et al., Genome Biology 9:R7, 2008,
+# doi:10.1186/gb-2008-9-1-r7; https://github.com/EVidenceModeler/EVidenceModeler, tag EVidenceModeler-v2.1.0 = commit 8eb4fec9; BSD-3-Clause, LICENSE.txt of the release). bioconda's
+# `evidencemodeler` 2.1.0 brings its perl (5.32) and perl modules and the compiled ParaFly (bin/ParaFly). Run only as its own set of programs (EvmUtils/*.pl) by
+# `funsuite gene-prediction --strategy combined_evm`; FunSuite imports none of it. No funsuite package, no database, nothing downloaded at run time.
+# The driver `EVidenceModeler` starts plugins/ParaFly/bin/ParaFly, a Linux ELF in the osx-arm64 package (`cannot execute binary file`): FunSuite runs the command list with `xargs -P` instead
+# (docs/gene_prediction.md section 4.10; the output is byte-identical to ParaFly's and to a serial run).
+# `funsuite setup --tools evm` creates it and stores FUNSUITE_EVM_ENV (its prefix). By hand:
+#   conda env create -f workflow/envs/evm.yaml
+#   export FUNSUITE_EVM_ENV="$(conda env list | awk '$1=="funsuite-evm"{print $NF}')"
+# Pins (2026-10-30): evidencemodeler 2.1.0 (build h28ef24b_5 on osx-arm64, hdbdd923_x on linux-64, h8e8ab34_5 on osx-64); the dependencies are the package's own.
+# Platforms: osx-arm64 (built and run), linux-64 and osx-64 (solved only), 2026-10-30.
+name: funsuite-evm
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - evidencemodeler=2.1.0

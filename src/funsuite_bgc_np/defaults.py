@@ -589,8 +589,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
     # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
     # everything else from Step 1 (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
+    #
+    # T559 (policy 1.12.0; 1.11.0 is T569's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.11) and `combined_evm` its EVM twin.
+    # `combined.predictors` is the order the five ab initio predictors run in and their gene sets are handed to the consensus. `combined.tsebra` is TSEBRA v1.1.2.5's own `config/default.cfg`
+    # (sha256 3ff8d0da... of the tag; read 2026-10-30, no value is FunSuite's): the hint-source weights `P`, `E`, `C`, `M`, `intron_support`, `stasto_support` and `e_1`..`e_4`; `hint_source` is the
+    # `src=` of the hints written from miniprot's intact alignments (`P`: "protein hints that have a good spliced alignment score", TSEBRA's README); `filter_single_exon_genes` and `ignore_tx_phase`
+    # are TSEBRA's two flags, off as upstream's. `combined.evm` is EVidenceModeler 2.1.0: `segment_size` / `overlap_size` its documented example values (`testing/runMe.sh`), `min_intron_length` the gate's, `weights`
+    # T561 N6 (the user's answer of 2026-10-29): the ab initio weights are the gene-level precisions of benchmark v1 (Tiberius 0.394, ANNEVO 0.391, Vipsania 0.340, geneML 0.312, Helixer 0.191) and
+    # `protein_weight` the highest of them for both protein tracks (EVM scores per base with the sum of the weights, so only the ratios matter). `combined.rescue` is T561 N3 (relaxed, 2026-10-29):
+    # `min_reciprocal_overlap` 0.5 (two predictors agree when the in-frame coding bases they share are at least that share of each CDS), `min_agreeing_predictors` 2, `protein_support_min_overlap` 0.5 (an
+    # intact miniprot alignment supports a model when it shares the reading frame and every intron inside the overlap and at least that share of the shorter CDS). The values 0.5 are the judgements
+    # T561 names; nothing is tuned: benchmark v2 was removed.
+    # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.11.0",
+        "policy_version": "1.12.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
@@ -644,6 +656,37 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "region_margin_bp": 10_000,
             "contig_max_bp": 30_000_000,
             "name_candidates_max": 3,
+        },
+        "combined": {
+            "predictors": ["geneml", "tiberius", "vipsania", "helixer", "annevo"],
+            "tsebra": {
+                "version": "1.1.2.5",
+                "commit": "c87ba3a82df40953d2a9bc19f770b676ad389949",
+                "weights": {"P": 1, "E": 20, "C": 1, "M": 1},
+                "intron_support": 1.0,
+                "stasto_support": 2,
+                "e_1": 0.1,
+                "e_2": 0.5,
+                "e_3": 0.05,
+                "e_4": 0.18,
+                "hint_source": "P",
+                "filter_single_exon_genes": False,
+                "ignore_tx_phase": False,
+            },
+            "evm": {
+                "version": "2.1.0",
+                "commit": "8eb4fec90f1c01c8e8f97ebb0e745bd9832634fa",
+                "segment_size": 100_000,
+                "overlap_size": 10_000,
+                "weights": {"tiberius": 0.394, "annevo": 0.391, "vipsania": 0.340, "geneml": 0.312, "helixer": 0.191},
+                "protein_weight": 0.394,
+                "protein_sources": ["metaeuk_protAln", "miniprot_protAln"],
+            },
+            "rescue": {
+                "min_reciprocal_overlap": 0.5,
+                "min_agreeing_predictors": 2,
+                "protein_support_min_overlap": 0.5,
+            },
         },
     },
 }

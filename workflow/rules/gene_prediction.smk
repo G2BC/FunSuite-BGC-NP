@@ -35,8 +35,8 @@ rule gene_prediction:
         mem_mb=config.get("gene_prediction", {}).get("mem_mb", 16000),
         time_min=config.get("gene_prediction", {}).get("time_min", 1440),
     params:
-        # `gene_prediction.strategy`: the strategy StrategyFactory resolves (common.smk refuses an unknown name, and `combined` until
-        # T559 builds it, when the workflow is parsed).
+        # `gene_prediction.strategy`: the strategy StrategyFactory resolves (common.smk refuses an unknown name when the workflow is
+        # parsed; the default is `combined`, T559).
         strategy=config.get("gene_prediction", {}).get("strategy", "combined"),
         # Unset: not forwarded, so `funsuite gene-prediction` applies TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"] and the report
         # records the limit it used.

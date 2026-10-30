@@ -246,12 +246,15 @@ timeouts:
 # typically one Starship; a whole genome, a file with more than one sequence and an input that already carries
 # gene models are refused by the input guard, and a sheet row with `format: fasta` (a sequence with no gene
 # models) is accepted only while Step 0 is enabled. The tools of the strategy are verified before any job
-# (`funsuite setup --tools geneml,tiberius`); nothing is downloaded by a run.
+# (`funsuite setup`); nothing is downloaded by a run.
 #
-# strategy: the decided default of Step 0 is `combined` (the five predictors, the protein evidence and a
-#   consensus; cards T555-T559). It is NOT built yet: with `enabled: true` it stops the workflow when it is
-#   parsed, naming T559, and never runs one predictor in its place. Set `geneml` or `tiberius` (one predictor
-#   each, for tests and comparison) to run Step 0 now.
+# strategy: `combined` is the decided default of Step 0 (T559): the five ab initio predictors one after the other
+#   (geneML, Tiberius, Vipsania, Helixer, ANNEVO), MetaEuk and miniprot over the protein evidence, TSEBRA 1.1.2.5
+#   choosing among the predictors' intact models by the hints of miniprot's intact alignments, and a relaxed rescue in
+#   the loci TSEBRA left empty (a model from one predictor that no other overlaps is kept, flagged single_source;
+#   where models overlap, two agreeing predictors or intact protein support win). `combined_evm` has EVidenceModeler
+#   2.1.0 in TSEBRA's place. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` run one predictor each, for tests
+#   and comparison. The tools of the strategy are verified before any job (`funsuite setup`); nothing is downloaded.
 # max_sequence_bp: the longest sequence the guard accepts, 1.5 x the largest Starship (SSB002339.1, 795,053 bp)
 #   rounded up; no hard ceiling above the value used, which the report records. It states the default of
 #   src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS["gene_prediction"]), and a test keeps both equal.

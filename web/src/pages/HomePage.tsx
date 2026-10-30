@@ -843,7 +843,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         {runnableStrategies(gpOptions).map((strategy) => (
                           <option key={strategy.id} value={strategy.id}>
                             {strategy.label}
-                            {strategy.kind === 'default' ? ' (the decided default)' : ' (single predictor, for tests and comparison)'}
+                            {strategy.kind === 'default' ? ' (the decided default)' : strategy.kind === 'variant' ? ' (EVidenceModeler as the consensus)' : ' (single predictor, for tests and comparison)'}
                           </option>
                         ))}
                       </select>

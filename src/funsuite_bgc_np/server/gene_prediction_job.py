@@ -9,11 +9,10 @@ strategy, the input guard, the intact-model gate, the locus tags and the hand-of
 **What the launcher sends** (this module checks it, :func:`parse_gene_prediction_request`):
 
 * ``gene_prediction`` - a JSON boolean, ``false`` unless sent. The two fields below belong to it and are refused (400) without it, never ignored;
-* ``gene_prediction_strategy`` - a strategy that can run now (``gene_prediction.strategies.runnable_strategies()``). **The decided default
-  ``combined`` has no runner until card T559**, so a request that names no strategy, or names ``combined``, is **refused with the reason**: the web
-  never runs one predictor in the place of the strategy it was asked for (T552's rule: never a silent fallback). The launcher lists the strategies
-  that can run (:func:`gene_prediction_options`, ``GET /api/pipeline/gene-prediction``) and the person picks one; when ``combined`` can run it is the
-  default and the single-predictor strategies stay listed as "for tests and comparison";
+* ``gene_prediction_strategy`` - a strategy that can run (``gene_prediction.strategies.runnable_strategies()``). A request that names none runs the decided
+  default ``combined`` (T559: the five predictors, the protein evidence, TSEBRA and the rescue); ``combined_evm`` has EVidenceModeler in TSEBRA's place; the
+  single-predictor strategies stay listed as "for tests and comparison". The web never runs one predictor in the place of the strategy it was asked for (T552's
+  rule: never a silent fallback). The launcher lists the strategies (:func:`gene_prediction_options`, ``GET /api/pipeline/gene-prediction``);
 * ``gene_prediction_host_models`` - how the host genome's gene models are had (T564, U14): ``ncbi`` (the default: looked up and fetched from NCBI at run time,
   cached and recorded), ``offline`` (``--offline``: no request is made, the server's NCBI cache is read), ``file`` (a GFF3 the person uploaded for this
   genome, :data:`HOST_MODELS_UPLOAD_NAME`, in place of the NCBI lookup) or ``none`` (no host models).
@@ -34,9 +33,9 @@ from pathlib import Path
 from typing import Any
 
 from ..defaults import TOOL_DEFAULTS, resolve_cpus
-from ..gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, STRATEGY_TOOLS
+from ..gene_prediction import DEFAULT_STRATEGY, STRATEGY_TOOLS, strategy_tools
 from ..gene_prediction.runner import safe_file_name
-from ..gene_prediction.strategies import PREDICTOR_LABELS, runnable_strategies
+from ..gene_prediction.strategies import PREDICTOR_LABELS, is_combining, runnable_strategies
 from ..pipeline_steps import GENE_PREDICTION, step_title
 
 #: The ids of Step 0's two cards in ``job_manager.ALL_PIPELINE_TOOLS``: the step's runner (guard, predictors, gate, locus tags and outputs) and the host-genome models.
@@ -93,12 +92,17 @@ NETWORK_NOTE = (
 #: What the launcher says about the memory and time of each strategy, read from the measurements in ``docs/gene_prediction.md`` (§4 and §4.4): never typed in the page.
 STRATEGY_HELP: dict[str, str] = {
     "combined": (
-        "The decided default: the predictors, MetaEuk and miniprot protein evidence, a consensus, the host-model curation and the intact-model gate. "
-        "It needs a machine with 16 GB of RAM or more; the five predictors took 325 s for an 82 kb Starship and MetaEuk about 9 to 14 minutes for a "
-        "20 to 100 kb one on a 10-core Mac (the largest Starship, 795 kb, is estimated at about 50 minutes for MetaEuk, not measured)."
+        "The decided default: the five predictors one after the other, MetaEuk and miniprot protein evidence, TSEBRA choosing among their intact models by the "
+        "evidence, a rescue in the loci it leaves empty (a model from one predictor that no other overlaps is kept and flagged single-source) and the "
+        "intact-model gate. It needs a machine with 16 GB of RAM or more; the five predictors took about 2 minutes for a 20 kb Starship and MetaEuk about 7 "
+        "minutes (7.7 GB) on a 10-core Mac; MetaEuk for the largest Starship, 795 kb, is estimated at about 50 minutes, not measured."
     ),
+    "combined_evm": "As the default, with EvidenceModeler 2.1.0 (weights by the predictors' benchmark precision) in TSEBRA's place as the consensus.",
     "geneml": "geneML alone, for tests and comparison: seconds to a minute for a Starship (7 genes of a 20 kb one in 20 s here).",
     "tiberius": "Tiberius alone, for tests and comparison: 10 to 40 seconds for 6 to 60 kb here.",
+    "vipsania": "Vipsania alone, for tests and comparison: about a minute for a 20 kb Starship, the slowest and hungriest predictor.",
+    "helixer": "Helixer alone, for tests and comparison: the quickest predictor, the lowest in precision in benchmark v1.",
+    "annevo": "ANNEVO alone, for tests and comparison (non-commercial licence; not available to a user who opted out at setup).",
 }
 
 
@@ -118,9 +122,10 @@ def strategy_options() -> list[dict[str, Any]]:
             {
                 "id": name,
                 "label": PREDICTOR_LABELS.get(name, name),
-                "kind": "default" if name == DEFAULT_STRATEGY else "single_predictor",
+                "kind": "default" if name == DEFAULT_STRATEGY else ("variant" if is_combining(name) else "single_predictor"),
                 "runnable": can_run,
                 "help": STRATEGY_HELP.get(name, ""),
+                "tools": strategy_tools(name),
                 "reason": None if can_run else _not_runnable_reason(name),
             }
         )
@@ -129,8 +134,8 @@ def strategy_options() -> list[dict[str, Any]]:
 
 def _not_runnable_reason(name: str) -> str:
     return (
-        f"The strategy {name!r} has no runner yet (strategies that can run now: {', '.join(runnable_strategies())}; the others arrive with cards "
-        f"{STRATEGY_CARDS}). A web job never runs one predictor in the place of the strategy it was asked for."
+        f"The strategy {name!r} has no runner (strategies that can run: {', '.join(runnable_strategies())}). "
+        "A web job never runs one predictor in the place of the strategy it was asked for."
     )
 
 
@@ -191,13 +196,13 @@ def not_requested_record() -> dict[str, Any]:
 
 
 def check_strategy(name: Any) -> str:
-    """``name`` when it is a strategy that can run now, else a :class:`GenePredictionRefused` that says why: no strategy named (the decided default
-    is ``combined``, which cannot run yet), an unknown name, or a known strategy with no runner."""
+    """``name`` when it is a strategy that can run, else a :class:`GenePredictionRefused` that says why: an unknown name, or a known strategy with no runner. No
+    name is the decided default ``combined``."""
     if name is None or name == "":
         name = DEFAULT_STRATEGY
         if name not in runnable_strategies():
             raise GenePredictionRefused(
-                f"Step 0 was asked for with no strategy, and its decided default {DEFAULT_STRATEGY!r} cannot run yet: {_not_runnable_reason(DEFAULT_STRATEGY)} "
+                f"Step 0 was asked for with no strategy, and its decided default {DEFAULT_STRATEGY!r} cannot run: {_not_runnable_reason(DEFAULT_STRATEGY)} "
                 f"Send gene_prediction_strategy with one of: {', '.join(runnable_strategies())}."
             )
     if not isinstance(name, str):

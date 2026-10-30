@@ -193,12 +193,19 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
   });
 });
 
-describe('the options the launcher is told draw as one the person can choose from (T553)', () => {
-  it('lists only the strategies that can run in the select, and says why the default cannot', async () => {
+describe('the options the launcher is told draw as one the person can choose from (T553, T559)', () => {
+  it('lists the strategies that can run in the select, the default first and preselected; one that cannot run says why and is not offered', async () => {
     const launcher = await load('utils/genePredictionLauncher.ts');
     const options = launcher.readOptions(rawOptions);
-    assert.deepStrictEqual(launcher.runnableStrategies(options).map((s) => s.id), ['annevo', 'geneml', 'helixer', 'tiberius', 'vipsania']);
-    assert.strictEqual(launcher.initialStrategy(options), null);
-    assert.ok(launcher.defaultStrategyOption(options).reason.includes('T559'));
+    assert.deepStrictEqual(launcher.runnableStrategies(options).map((s) => s.id), ['combined', 'annevo', 'combined_evm', 'geneml', 'helixer', 'tiberius', 'vipsania']);
+    assert.strictEqual(launcher.initialStrategy(options), 'combined');
+    assert.strictEqual(launcher.defaultStrategyOption(options).reason, null);
+    const older = launcher.readOptions({
+      ...rawOptions,
+      strategies: rawOptions.strategies.map((s) => (s.id === 'combined' ? { ...s, runnable: false, reason: "The strategy 'combined' has no runner (strategies that can run: geneml)." } : s)),
+    });
+    assert.ok(!launcher.runnableStrategies(older).some((s) => s.id === 'combined'));
+    assert.strictEqual(launcher.initialStrategy(older), null);
+    assert.ok(launcher.defaultStrategyOption(older).reason.includes('has no runner'));
   });
 });

@@ -1,26 +1,68 @@
-"""Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, and the single-predictor strategies.
+"""Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, the single-predictor strategies and the combining ones (T559).
 
-A strategy is selected by name (``funsuite gene-prediction --strategy``, later ``gene_prediction.strategy``). The **single-predictor**
-strategies run one predictor and stop at its candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``, T556 ``helixer``, T557 ``annevo``); the
-default ``combined`` (T559) runs the predictors one after the other and combines them. :data:`PREDICTOR_RUNNERS` maps a predictor's id to its
-runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
+A strategy is selected by name (``funsuite gene-prediction --strategy``, ``gene_prediction.strategy``). The **single-predictor** strategies run one predictor and stop at its
+candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``, T556 ``helixer``, T557 ``annevo``). The **combining** strategies are the decided
+default ``combined`` (T545 D2, T561 N7: TSEBRA is the consensus) and ``combined_evm`` (EVidenceModeler 2.1.0 with the weights of T561 N6). :data:`PREDICTOR_RUNNERS` maps a
+predictor's id to its runner (:mod:`.runner` describes the shape every runner has); a card that wraps another predictor adds its runner here.
 
-A strategy ends with the candidates of its predictors; the step that follows is the same for every strategy (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`,
-T551): the intact-model gate, the locus tags, the GenBank, the GFF3, the proteins and ``gene_prediction.json``. The standalone ``funsuite geneml`` and
-``funsuite tiberius`` stop at the candidates.
+**The order of the stages of a combining strategy** (T561, "The strategy ``combined`` runs in this order"; everything runs one tool after the other, never two at once):
+
+1. the five ab initio predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO unless the user opted out at setup), each a ``required=False`` run: one that fails is
+   recorded and the step is ``degraded``;
+2. MetaEuk's search of the protein evidence, then miniprot's alignment of the light set and of the OrthoDB proteins MetaEuk selected (T563, T558; protein evidence, never genes);
+3. the intact-model gate on each predictor's candidates, one predictor at a time (:func:`~funsuite_bgc_np.gene_prediction.gate.apply_gate`): the consensus and the rescue choose among
+   intact models only, so a locus is never lost to a model the final gate would reject. Every rejection is kept and reported;
+4. **the consensus**: TSEBRA on the five gene sets with hints from miniprot's intact alignments (:mod:`.combine_tsebra`), or, for ``combined_evm``, EVidenceModeler on the same
+   gene sets and the two protein tracks (:mod:`.combine_evm`, whose models go through the gate too). It is the one tool the strategy cannot do without (``required``);
+5. **host-model curation** (T565) when the run asks for host-genome models: until T565 the host models are fetched, lifted, judged and *recorded* (T564) and not used;
+6. **the rescue** (:mod:`.rescue`, T561 N3 relaxed): in the loci the consensus left empty a model from one predictor that no other predictor's model overlaps is kept, flagged
+   ``single_source``; where models overlap, two agreeing predictors or intact protein support win, then the higher support, the longer CDS and the lower start;
+7. **related-species projection** (T566): recorded as ``not_requested`` until T566;
+8. the intact-model gate on what remains, the locus tags and the files (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`, T551), with the lesion calls of miniprot.
+
+Slots 5 and 7 are no-ops that say so in the report; the cards that fill them replace :func:`curation_slot` and :func:`projection_slot`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import csv
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Protocol
 
+from ..consolidation.models import GenePredictionMember, GenePredictorRun, PredictedGeneSource, PredictedGeneSupport, StepStatusReason
+from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
-from .annevo import run_annevo
+from .annevo import annevo_opted_out, run_annevo
+from .candidates import GeneCandidate
+from .combine_evm import EvmResult, run_evm
+from .combine_tsebra import TsebraResult, hints_from_alignments, run_tsebra
+from .gate import GateModel, GateParameters, LesionAlignment, apply_gate
 from .geneml import run_geneml
 from .helixer import run_helixer
+from .host_step import HostModelsResult, not_requested_result
 from .input_guard import GuardResult
-from .runner import PredictorResult
+from .metaeuk import SearchResult, run_metaeuk_search
+from .miniprot import MiniprotResult, run_miniprot
+from .rescue import (
+    RESCUE_METHOD,
+    STAGE_CONSENSUS,
+    STAGE_RESCUE,
+    CombinationOutcome,
+    Contender,
+    Footprint,
+    KeptModel,
+    RescueParameters,
+    combine,
+    contender_of,
+    make_footprint,
+    overlaps,
+)
+from .runner import PredictorResult, safe_file_name, candidates_directory
+from .starfish_families import StarfishFamiliesResult
+from .step import CombinationRecord, CurationSeed, GeneExtra, UnsupportedEntry
 from .tiberius import run_tiberius
 from .vipsania import run_vipsania
 
@@ -36,20 +78,33 @@ PREDICTOR_RUNNERS: dict[str, PredictorRunner] = {
     "annevo": run_annevo,
 }
 
-
-#: The name a person reads for each predictor (the run record's ``label``).
+#: The name a person reads for each predictor (the run record's ``label``), and for EVidenceModeler's models.
 PREDICTOR_LABELS: dict[str, str] = {
     "geneml": "geneML",
     "tiberius": "Tiberius",
     "vipsania": "Vipsania",
     "helixer": "Helixer",
     "annevo": "ANNEVO",
+    "evm": "EVidenceModeler",
 }
+
+#: The combining strategies and the consensus tool of each.
+COMBINED_STRATEGIES: dict[str, str] = {"combined": "tsebra", "combined_evm": "evm"}
+
+#: The tool ids of the slots T565 and T566 fill (the host-model step's own id, ``host_models``, is the curation slot's).
+PROJECTION_TOOL = "projection"
+PROJECTION_LABEL = "Related-species projection"
+CONSENSUS_LABELS = {"tsebra": "TSEBRA", "evm": "EVidenceModeler"}
+COMBINATION_TABLE = "combination.tsv"
 
 
 def runnable_strategies() -> tuple[str, ...]:
-    """The strategies that can run now: the single-predictor strategies of the wrapped predictors, in the order they were built."""
-    return tuple(PREDICTOR_RUNNERS)
+    """The strategies that can run now: the combining ones, then the single-predictor strategies of the wrapped predictors, in the order they were built."""
+    return (*COMBINED_STRATEGIES, *PREDICTOR_RUNNERS)
+
+
+def is_combining(strategy: str) -> bool:
+    return strategy in COMBINED_STRATEGIES
 
 
 def run_single_predictor_strategy(
@@ -67,3 +122,431 @@ def run_single_predictor_strategy(
             f"The gene-prediction strategy {name!r} has no runner yet. Strategies that can run: {', '.join(runnable_strategies())}"
         ) from None
     return runner(guard, output_dir, cpus=cpus, limit=limit, required=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# The combining strategies
+# ---------------------------------------------------------------------------------------------
+
+
+class StageProgress(Protocol):
+    """What a caller shows while the stages run: ``begin`` a stage by name, ``note`` a line of detail, ``end`` it with the result in words."""
+
+    def begin(self, name: str) -> None: ...
+    def note(self, message: str) -> None: ...
+    def end(self, details: str) -> None: ...
+
+
+class SilentProgress:
+    def begin(self, name: str) -> None:
+        pass
+
+    def note(self, message: str) -> None:
+        pass
+
+    def end(self, details: str) -> None:
+        pass
+
+
+LimitFactory = Callable[[str], TimeLimit]
+
+
+@dataclass(frozen=True)
+class CombinedRun:
+    """What :func:`run_combined_strategy` made: the strategy's members and run records (in stage order), the candidates the combination chose (for the final gate), miniprot's
+    lesion alignments, what the report records of the combination, and the results of the tools (by tool id) for a caller that prints their files."""
+
+    strategy: str
+    members: tuple[GenePredictionMember, ...]
+    runs: tuple[GenePredictorRun, ...]
+    candidates: tuple[GeneCandidate, ...]
+    lesions: tuple[LesionAlignment, ...]
+    combination: CombinationRecord
+    host: HostModelsResult | None
+    metadata: Mapping[str, Any]
+    starfish: StarfishFamiliesResult | None = None
+    results: Mapping[str, Any] = field(default_factory=dict)
+
+
+def combined_settings() -> dict[str, Any]:
+    return TOOL_DEFAULTS["gene_prediction"]["combined"]
+
+
+def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False) -> int:
+    """How many stages :func:`run_combined_strategy` reports (a caller adds the input guard and the final gate): the predictors that will run, MetaEuk, miniprot, the consensus,
+    the host-model step when asked for, and the selection with the rescue."""
+    predictors = [tool for tool in combined_settings()["predictors"] if not (tool == "annevo" and annevo_opted_out())]
+    if strategy not in COMBINED_STRATEGIES:
+        raise ValueError(f"{strategy!r} is not a combining strategy")
+    return len(predictors) + 2 + int(starfish_requested) + 1 + int(host_requested) + 1
+
+
+def _secs(run: GenePredictorRun, digits: int = 1) -> str:
+    """A run's wall time as text (``?`` for a record that has none)."""
+    return "?" if run.wall_time_s is None else f"{run.wall_time_s:.{digits}f}"
+
+
+def _failed_dependency(tool: str, label: str, reason: str) -> GenePredictorRun:
+    return GenePredictorRun(tool=tool, label=label, role="protein_evidence", state="failed", required=False, reasons=[StepStatusReason(reason=reason, count=1)])
+
+
+def _slot_run(tool: str, label: str, role: str, reason: str) -> tuple[GenePredictionMember, GenePredictorRun]:
+    return (
+        GenePredictionMember(tool=tool, label=label, role=role, installed=True, run=False),  # type: ignore[arg-type]
+        GenePredictorRun(tool=tool, label=label, role=role, state="not_requested", reasons=[StepStatusReason(reason=reason, count=1)]),  # type: ignore[arg-type]
+    )
+
+
+def curation_slot(models: Sequence[Contender], host: HostModelsResult | None) -> Sequence[Contender]:
+    """Host-model curation (T565): a no-op until that card. The host models of a run that asked for them are fetched, lifted, judged and recorded (T564); the consensus is returned unchanged."""
+    return models
+
+
+def projection_slot(models: Sequence[Contender]) -> Sequence[Contender]:
+    """Related-species projection (T566): a no-op until that card."""
+    return models
+
+
+def _footprint_of_alignment(alignment: Any) -> Footprint:
+    """The footprint of a miniprot alignment: its exons (CDS lines) and the phase of the first exon in transcript order."""
+    exons = sorted(alignment.exons, key=lambda exon: exon.start)
+    first = exons[0] if alignment.strand == 1 else exons[-1]
+    return make_footprint([(exon.start, exon.end) for exon in exons], alignment.strand, first.phase)
+
+
+def _structure_index(pool: Sequence[Contender]) -> dict[tuple[int, tuple[tuple[int, int], ...]], list[Contender]]:
+    index: dict[tuple[int, tuple[tuple[int, int], ...]], list[Contender]] = {}
+    for item in pool:
+        index.setdefault((item.strand, item.footprint.segments), []).append(item)
+    return index
+
+
+def _sources_of(kept: KeptModel, index: Mapping[tuple[int, tuple[tuple[int, int], ...]], Sequence[Contender]]) -> tuple[PredictedGeneSource, ...]:
+    """The tools that proposed this very CDS structure: the model's own proposal first, then every other predictor's model with the same parts."""
+    own = kept.assessment.contender
+    sources = [PredictedGeneSource(tool=own.tool, method=own.model.candidate.method, candidate_id=own.candidate_id)]
+    for other in index.get((own.strand, own.footprint.segments), ()):
+        if other.key != own.key:
+            sources.append(PredictedGeneSource(tool=other.tool, method=other.model.candidate.method, candidate_id=other.candidate_id))
+    return tuple(sources)
+
+
+def _reason_for(kept: KeptModel) -> str:
+    a = kept.assessment
+    evidence = f"{len(a.agreeing_tools)} predictor(s) agree on it ({', '.join(a.agreeing_tools) or 'none'})"
+    protein = f"{a.protein_alignments} intact protein alignment(s) support it" if a.protein_alignments else "no intact protein alignment supports it"
+    if kept.displaced:
+        names = ", ".join(f"{tool} {cid}" for tool, cid in kept.displaced)
+        return (
+            f"It replaces the consensus model {names}: it ranks higher by support ({evidence}; {protein}; CDS {a.contender.footprint.cds_length} nt), "
+            f"the preference rule of the rescue (T584 option B). {RESCUE_METHOD}"
+        )
+    if kept.kind == "single_source":
+        return f"The consensus left the locus empty; {a.contender.tool} is the only predictor with a model there, and it is kept ({protein}). {RESCUE_METHOD}"
+    return f"The consensus left the locus empty; adopted by the rescue: {evidence}; {protein}; CDS {a.contender.footprint.cds_length} nt. {RESCUE_METHOD}"
+
+
+def write_combination_table(
+    path: Path,
+    outcome: CombinationOutcome,
+    consensus_keys: set[tuple[str, str]],
+    tsebra_scores: Mapping[tuple[str, str], Mapping[str, float]],
+) -> Path:
+    """``candidates/combination.tsv``: one row for each model the combination judged (every predictor's gate-kept model and every EVidenceModeler model), with what backs it and
+    what became of it: ``kept_consensus``, ``kept_rescue_single_source``, ``kept_rescue_supported``, ``same_as_kept`` (another predictor's copy of a kept gene), ``lost_consensus`` or
+    ``lost_rescue`` (an intact model that overlaps a kept one and ranks below it: it is in ``unsupported_candidates.tsv``)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    kept = {item.assessment.key: item for item in outcome.kept}
+    lost = {item.lost.assessment.key: item for item in outcome.lost}
+    columns = (
+        "tool", "candidate_id", "start", "end", "strand", "cds_nt", "selected_by_consensus", "agreeing_predictors", "overlapping_predictors",
+        "identical_predictors", "protein_alignments", "lesion_alignments", "supported", "support", "tsebra_intron_support", "tsebra_stasto_support",
+        "decision", "lost_to", "reason",
+    )  # fmt: skip
+    rows = []
+    for key, assessment in outcome.assessments.items():
+        c = assessment.contender
+        if key in kept:
+            decision = {"consensus": "kept_consensus", "single_source": "kept_rescue_single_source", "supported_rescue": "kept_rescue_supported"}[kept[key].kind]
+            winner, reason = "", ""
+        elif key not in lost:
+            decision, winner, reason = "undecided", "", "the consensus failed, so no model was chosen"
+        else:
+            entry = lost[key]
+            decision = "same_as_kept" if entry.lost.identical else f"lost_{entry.stage}"
+            winner, reason = f"{entry.lost.winner.tool} {entry.lost.winner.candidate_id}", entry.lost.reason
+        score = tsebra_scores.get(key, {})
+        rows.append(
+            [
+                c.tool, c.candidate_id, c.start, c.end, "+" if c.strand == 1 else "-", c.footprint.cds_length, "yes" if key in consensus_keys else "no",
+                ",".join(assessment.agreeing_tools), ",".join(assessment.overlapping_tools), ",".join(assessment.identical_tools),
+                assessment.protein_alignments, assessment.lesion_alignments, "yes" if assessment.supported else "no", assessment.support,
+                "" if "intron_support" not in score else f"{score['intron_support']:.3f}", "" if "stasto_support" not in score else f"{score['stasto_support']:.3f}",
+                decision, winner, reason,
+            ]
+        )  # fmt: skip
+    rows.sort(key=lambda row: (row[2], row[3], row[4], row[0], row[1]))
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(columns)
+        writer.writerows(rows)
+    return path
+
+
+def run_combined_strategy(
+    strategy: str,
+    guard: GuardResult,
+    output_dir: Path,
+    *,
+    cpus: int,
+    limit_for: LimitFactory,
+    progress: StageProgress | None = None,
+    host_stage: Callable[[], HostModelsResult] | None = None,
+    starfish_stage: Callable[[], StarfishFamiliesResult] | None = None,
+) -> CombinedRun:
+    """Run the stages of a combining strategy (module docstring) on an accepted input and return what the final gate needs.
+
+    ``limit_for(tool)`` makes the time limit of one stage (each stage gets its own budget: a limit starts counting when it is made); ``progress`` is told of each stage; ``host_stage``
+    (T564) runs the host-model step at its place in the order and returns its result (``None``: the run did not ask for host models, and the report says so).
+    A tool that fails is recorded, never raised: a failed predictor or evidence tool degrades the step, a failed consensus fails it. The files are those of §6.
+    """
+    if strategy not in COMBINED_STRATEGIES:
+        raise ValueError(f"{strategy!r} is not a combining strategy; they are {', '.join(COMBINED_STRATEGIES)}")
+    if not guard.accepted or guard.sequence is None or guard.record_id is None:
+        raise ValueError("only an input the guard accepted is predicted")
+    progress = progress or SilentProgress()
+    settings = combined_settings()
+    consensus_tool = COMBINED_STRATEGIES[strategy]
+    consensus_label = CONSENSUS_LABELS[consensus_tool]
+    rescue_params = RescueParameters.from_defaults()
+    gate_params = GateParameters.from_defaults()
+    sequence, seqid = guard.sequence, guard.record_id
+    members: list[GenePredictionMember] = []
+    runs: list[GenePredictorRun] = []
+    results: dict[str, Any] = {}
+
+    # 1. the predictors
+    pool_models: dict[str, list[GateModel]] = {}
+    rejected_before: list[Any] = []
+    pregate: dict[str, Any] = {}
+    for tool in settings["predictors"]:
+        label = PREDICTOR_LABELS[tool]
+        if tool == "annevo" and annevo_opted_out():
+            members.append(GenePredictionMember(tool=tool, label=label, role="predictor", installed=False, run=False, opted_out=True))
+            progress.note(f"{label} is opted out at setup (funsuite setup --skip annevo): it is not part of this run")
+            continue
+        progress.begin(f"{label} gene prediction (upstream predictor, own process)")
+        result = PREDICTOR_RUNNERS[tool](guard, output_dir, cpus=cpus, limit=limit_for(tool), required=False)
+        results[tool] = result
+        members.append(GenePredictionMember(tool=tool, label=label, role="predictor", installed=True, run=True))
+        runs.append(result.run)
+        if result.answered:
+            gated = apply_gate(result.candidates, sequence, gate_params)
+            pool_models[tool] = list(gated.kept)
+            rejected_before.extend(gated.rejected)
+            pregate[tool] = {"candidates": gated.candidates, "genes": gated.genes, "kept": len(gated.kept), "rejected": len(gated.rejected), "rejected_by_rule": gated.rejected_by_rule()}
+            progress.end(
+                f"{result.transcripts} candidate transcript(s) in {result.genes} gene(s); {len(gated.kept)} intact after the gate, {len(gated.rejected)} rejected ({_secs(result.run, 1)} s)"
+            )
+        else:
+            progress.end(f"FAILED: {result.reason.splitlines()[0] if result.reason else 'no reason recorded'}")
+
+    # 2. the protein evidence
+    progress.begin("MetaEuk protein search (upstream tool, own process)")
+    metaeuk: SearchResult = run_metaeuk_search(guard, output_dir, cpus=cpus, limit=limit_for("metaeuk"), required=False)
+    results["metaeuk"] = metaeuk
+    members.append(GenePredictionMember(tool="metaeuk", label="MetaEuk", role="protein_evidence", installed=True, run=True))
+    runs.append(metaeuk.run)
+    if metaeuk.answered:
+        progress.end(f"{metaeuk.run.parameters['calls']} call(s), {metaeuk.run.parameters['predictions']} prediction(s), {metaeuk.run.parameters['preselected_orthodb_proteins']} OrthoDB protein(s) pre-selected ({_secs(metaeuk.run, 0)} s)")
+    else:
+        progress.end(f"FAILED: {metaeuk.reason.splitlines()[0] if metaeuk.reason else 'no reason recorded'}")
+    progress.begin("miniprot protein alignment (upstream tool, own process)")
+    if metaeuk.answered:
+        miniprot: MiniprotResult | None = run_miniprot(guard, output_dir, cpus=cpus, limit=limit_for("miniprot"), required=False)
+        runs.append(miniprot.run)
+    else:
+        miniprot = None
+        runs.append(_failed_dependency("miniprot", "miniprot", "MetaEuk did not answer: its pre-selection of the OrthoDB proteins is miniprot's input"))
+    results["miniprot"] = miniprot
+    members.append(GenePredictionMember(tool="miniprot", label="miniprot", role="protein_evidence", installed=True, run=True))
+    if miniprot is not None and miniprot.answered:
+        by_class = miniprot.run.parameters["alignments_by_class"]
+        progress.end(f"{miniprot.run.parameters['alignments']} alignment(s): {by_class['intact']} intact, {len(miniprot.run.parameters['lesions']['calls'])} lesion call(s) ({_secs(miniprot.run, 1)} s)")
+    else:
+        progress.end("FAILED: " + (miniprot.reason.splitlines()[0] if miniprot is not None and miniprot.reason else runs[-1].reasons[0].reason))
+    miniprot_ok = miniprot is not None and miniprot.answered
+    alignments = list(miniprot.alignments) if miniprot_ok else []
+    classes = dict(miniprot.classes) if miniprot_ok else {}
+
+    # 2b. starfish's gene families (T569; opt-in, `--starfish`): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
+    # (the step is degraded: starfish is never required); `finish_step` makes the captain calls once the genes are final.
+    starfish: StarfishFamiliesResult | None = starfish_stage() if starfish_stage is not None else None
+
+    # 3. the consensus
+    order = {tool: index for index, tool in enumerate(settings["predictors"])}
+    pool = [contender_of(model, order[tool]) for tool, models in pool_models.items() for model in models]
+    consensus_contenders: list[Contender] = []
+    tsebra_scores: Mapping[tuple[str, str], Mapping[str, float]] = {}
+    progress.begin(f"{consensus_label} consensus (upstream tool, own process)")
+    if not pool:
+        reason = "no predictor gave an intact model: there is nothing to combine"
+        members.append(GenePredictionMember(tool=consensus_tool, label=consensus_label, role="consensus", installed=True, run=False))
+        runs.append(GenePredictorRun(tool=consensus_tool, label=consensus_label, role="consensus", state="not_requested", reasons=[StepStatusReason(reason=reason, count=1)]))
+        progress.end(f"not run: {reason}")
+        consensus_result: TsebraResult | EvmResult | None = None
+    elif consensus_tool == "tsebra":
+        hints = hints_from_alignments(alignments, classes) if miniprot_ok else []
+        consensus_result = run_tsebra(pool_models, hints, seqid=seqid, output_dir=output_dir, cpus=cpus, limit=limit_for("tsebra"), required=True)
+        members.append(GenePredictionMember(tool=consensus_tool, label=consensus_label, role="consensus", installed=True, run=True))
+        runs.append(consensus_result.run)
+        if consensus_result.answered:
+            wanted = {(item.tool, item.candidate_id) for item in consensus_result.selected}
+            consensus_contenders = [item for item in pool if item.key in wanted]
+            tsebra_scores = consensus_result.scores
+            progress.end(consensus_result.run.note or "")
+        else:
+            progress.end(f"FAILED: {consensus_result.reason.splitlines()[0] if consensus_result.reason else 'no reason recorded'}")
+    else:
+        tracks = [path for source in (metaeuk, miniprot) if source is not None and source.answered for role, path in source.files.items() if role == "evm_track_gff3"]
+        consensus_result = run_evm(
+            pool_models,
+            tracks,
+            sequence_file=output_dir / "input" / f"{safe_file_name(seqid)}.fa",
+            seqid=seqid,
+            length=guard.length or 0,
+            output_dir=output_dir,
+            cpus=cpus,
+            limit=limit_for("evm"),
+            required=True,
+        )
+        members.append(GenePredictionMember(tool=consensus_tool, label=consensus_label, role="consensus", installed=True, run=True))
+        runs.append(consensus_result.run)
+        if consensus_result.answered:
+            gated = apply_gate(consensus_result.candidates, sequence, gate_params)
+            rejected_before.extend(gated.rejected)
+            pregate["evm"] = {"candidates": gated.candidates, "genes": gated.genes, "kept": len(gated.kept), "rejected": len(gated.rejected), "rejected_by_rule": gated.rejected_by_rule()}
+            consensus_contenders = [contender_of(model, 100) for model in gated.kept]
+            progress.end((consensus_result.run.note or "") + f"; {len(gated.kept)} intact after the gate")
+        else:
+            progress.end(f"FAILED: {consensus_result.reason.splitlines()[0] if consensus_result.reason else 'no reason recorded'}")
+    consensus_failed = consensus_result is not None and not consensus_result.answered
+    results[consensus_tool] = consensus_result
+
+    # 4. the host-model step (T564) and its curation slot (T565)
+    host: HostModelsResult | None = None
+    if host_stage is not None:
+        host = host_stage()
+    else:
+        placeholder = not_requested_result()
+        members.append(placeholder.member)
+        runs.append(placeholder.run)
+    consensus_contenders = list(curation_slot(consensus_contenders, host))
+
+    # 5. the rescue (and the reduction of the consensus to one model per locus)
+    progress.begin("Selection and rescue (FunSuite rule: funsuite-heuristic:supported-rescue)")
+    alignment_prints = [_footprint_of_alignment(a) for a in alignments if classes.get(a.alignment_id) == "intact"]
+    lesion_prints = [_footprint_of_alignment(a) for a in alignments if classes.get(a.alignment_id) == "lesion_called"]
+    outcome = combine(pool, [] if consensus_failed else consensus_contenders, alignment_prints, lesion_prints, rescue_params)
+    if consensus_failed:
+        # a failed consensus fails the step (it is required): nothing is rescued in its place, and no gene is written
+        outcome = CombinationOutcome(kept=(), lost=(), assessments=outcome.assessments, parameters=rescue_params)
+    kept_models = projection_slot([item.assessment.contender for item in outcome.kept])
+    assert len(kept_models) == len(outcome.kept)
+    by_stage, by_kind = outcome.kept_by_stage(), outcome.kept_by_kind()
+    progress.end(
+        f"{len(outcome.kept)} model(s) kept: {by_stage[STAGE_CONSENSUS]} by the consensus, {by_kind['single_source']} single-source and {by_kind['supported_rescue']} supported by the rescue; "
+        f"{sum(1 for item in outcome.lost if not item.lost.identical)} intact model(s) not kept (unsupported_candidates.tsv), {sum(1 for item in outcome.lost if item.lost.identical)} copy(ies) of a kept gene"
+    )
+
+    # the projection slot (T566)
+    member, run = _slot_run(PROJECTION_TOOL, PROJECTION_LABEL, "projection", "related-species projection is built by T566; this run does not ask for it")
+    members.append(member)
+    runs.append(run)
+
+    # what the final gate and the report need
+    index = _structure_index(pool)
+    extras: dict[tuple[str, str], GeneExtra] = {}
+    curation: list[CurationSeed] = []
+    for item in outcome.kept:
+        a = item.assessment
+        extras[a.key] = GeneExtra(
+            sources=_sources_of(item, index),
+            support=PredictedGeneSupport(
+                predictors_agreeing=len(a.identical_tools), protein_alignments_intact=a.protein_alignments, protein_alignments_lesion=a.lesion_alignments
+            ),
+            flags=("single_source",) if a.single_source else (),
+        )
+        if item.stage == STAGE_RESCUE:
+            curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=a.protein_alignments))  # type: ignore[arg-type]
+    unsupported = [
+        UnsupportedEntry(
+            tool=lost.lost.assessment.contender.tool,
+            candidate_id=lost.lost.assessment.contender.candidate_id,
+            start=lost.lost.assessment.contender.start,
+            end=lost.lost.assessment.contender.end,
+            strand=lost.lost.assessment.contender.strand,
+            reason=lost.lost.reason,
+            winner=lost.lost.winner.key,
+        )
+        for lost in outcome.lost
+        if not lost.lost.identical
+    ]
+    consensus_keys = {item.key for item in consensus_contenders}
+    table = write_combination_table(candidates_directory(output_dir) / COMBINATION_TABLE, outcome, consensus_keys, tsebra_scores)
+
+    complete_unused = sum(
+        1
+        for candidate in (miniprot.candidates if miniprot_ok else ())
+        if not any(
+            other.strand == candidate.strand and other.start <= candidate.end and other.end >= candidate.start and _shares_coding(candidate, other)
+            for other in (item.assessment.contender for item in outcome.kept)
+        )
+    )
+    metadata = {
+        "strategy": strategy,
+        "method": RESCUE_METHOD,
+        "stages": [*(m.tool for m in members if m.role == "predictor" and m.run), "metaeuk", "miniprot", consensus_tool, "host_models", "rescue", PROJECTION_TOOL, "gate"],
+        "consensus": {"tool": consensus_tool, "label": consensus_label, "state": runs[[r.tool for r in runs].index(consensus_tool)].state},
+        "rescue": rescue_params.as_record(),
+        "pool_models": {tool: len(models) for tool, models in pool_models.items()},
+        "pregate": pregate,
+        "selected_by_consensus": len(consensus_contenders),
+        "kept_by_stage": by_stage,
+        "kept_by_kind": by_kind,
+        "single_source_genes": sum(1 for item in outcome.kept if item.assessment.single_source),
+        "not_kept": dict(Counter(item.stage for item in outcome.lost if not item.lost.identical)),
+        "same_as_kept": sum(1 for item in outcome.lost if item.lost.identical),
+        "protein_evidence": {
+            "intact_alignments": len(alignment_prints),
+            "lesion_called_alignments": len(lesion_prints),
+            "complete_miniprot_models_in_no_kept_gene": complete_unused,
+        },
+        "table": f"candidates/{COMBINATION_TABLE}",
+        "slots": {"host_curation": "recorded, not used for curation until T565" if host is not None else "not_requested", PROJECTION_TOOL: "not_requested until T566"},
+    }
+    record = CombinationRecord(
+        extras=extras,
+        curation=curation,
+        unsupported=unsupported,
+        rejected_before=tuple(rejected_before),
+        metadata=metadata,
+        extra_files={"combination": table},
+    )
+    return CombinedRun(
+        strategy=strategy,
+        members=tuple(members),
+        runs=tuple(runs),
+        candidates=tuple(item.assessment.contender.model.candidate for item in outcome.kept),
+        lesions=tuple(miniprot.lesion_alignments) if miniprot_ok else (),
+        combination=record,
+        host=host,
+        metadata=metadata,
+        starfish=starfish,
+        results=results,
+    )
+
+
+def _shares_coding(candidate: GeneCandidate, contender: Contender) -> bool:
+    """Whether a candidate's CDS shares a coding base with a kept model (the same strand; frame ignored)."""
+    return overlaps(make_footprint([(part.start, part.end) for part in candidate.segments], candidate.strand, 0), contender.footprint)

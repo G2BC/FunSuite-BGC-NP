@@ -129,7 +129,7 @@ from ..paras import (
     model_tool,
 )
 from ..paras_driver import MODELS as PARAS_MODELS
-from ..gene_prediction import check_single_sequence_input
+from ..gene_prediction import STRATEGY_TOOLS, check_single_sequence_input
 from ..gene_prediction.hand_off import INPUT_FROM_STEP, file_sha256 as hand_off_file_sha256
 from ..gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY, gene_prediction_summary
 from ..step_status import status_line
@@ -2215,7 +2215,9 @@ def launcher_tool_availability() -> dict[str, Any]:
     cupp = check_tool_health("cupp")
     hitec = check_tool_health("hitec")
     contp = check_tool_health("contp")
-    gene_prediction_tools = {tool: check_tool_health(tool) for tool in ("geneml", "tiberius", "minimap2")}
+    # every setup tool a Step 0 strategy needs (T559: `combined` lists the predictors, MetaEuk, miniprot and TSEBRA, `combined_evm` EVidenceModeler) and minimap2
+    gene_prediction_tool_names = list(dict.fromkeys([*(tool for tools in STRATEGY_TOOLS.values() for tool in tools), "minimap2"]))
+    gene_prediction_tools = {tool: check_tool_health(tool) for tool in gene_prediction_tool_names}
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.

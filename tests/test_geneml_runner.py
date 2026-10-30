@@ -705,11 +705,13 @@ class TestTheCommands:
         assert report["step_status"]["level"] == "failed" and report["genes"] == [] and report["flags"] == []
         assert "geneML exploded" in json.dumps(report["predictors"][0]["reasons"]) and not list(out.glob("*.gbk"))
 
-    def test_the_default_strategy_has_no_runner_yet_and_nothing_is_written(self, capsys, tmp_path, fake):
+    def test_a_strategy_with_no_runner_fails_after_the_guard_and_nothing_is_written(self, capsys, tmp_path, fake, monkeypatch):
+        """``combined`` has had a runner since T559, so a strategy with none is simulated."""
+        monkeypatch.setattr("funsuite_bgc_np.cli.runnable_strategies", lambda: ("geneml", "tiberius"))
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
         code, stdout, stderr = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out))
-        assert code == 1 and "'combined' cannot run" in stderr and "no runner yet" in stderr and "T559" in stderr
+        assert code == 1 and "'combined' cannot run" in stderr and "has no runner" in stderr
         assert "SYN000001.1" in stdout and not out.exists() and self.checked == []
 
     def test_an_unknown_strategy_is_a_usage_error(self, capsys, tmp_path):
@@ -751,10 +753,11 @@ class TestTheWorkflowSide:
         from factory import StrategyFactory, ToolAdapterFactory
 
         assert "geneml" in ToolAdapterFactory.list_tools()
-        assert StrategyFactory.list_gene_prediction_strategies() == ["annevo", "geneml", "helixer", "tiberius", "vipsania"]
+        assert StrategyFactory.list_gene_prediction_strategies() == ["annevo", "combined", "combined_evm", "geneml", "helixer", "tiberius", "vipsania"]
         assert StrategyFactory.get_gene_prediction_strategy("geneml").name == "geneml"
+        assert StrategyFactory.get_gene_prediction_strategy("combined").name == "combined"  # built by T559
         with pytest.raises(ValueError, match="gene_prediction.strategy.*geneml"):
-            StrategyFactory.get_gene_prediction_strategy("combined")
+            StrategyFactory.get_gene_prediction_strategy("nope")
 
     def test_the_adapter_runs_funsuite_geneml_and_the_cli_accepts_what_it_emits(self, tmp_path):
         from unittest import mock

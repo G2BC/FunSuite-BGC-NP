@@ -3,8 +3,8 @@
 ``gene_prediction.enabled: true`` runs the rule ``gene_prediction`` before BGC Mining: the mining tools read its directory
 (``results/<sample>/gene_prediction/``, which holds the annotated GenBank), the consolidation reads the GenBank by name
 (``--from-gene-prediction``) and the onstart gate verifies the predictors of the strategy. With it off (the default) a run plans exactly the jobs it
-planned before. ``gene_prediction.strategy: combined``, the decided default, is not built yet (T559): with Step 0 enabled it is refused when the
-workflow is parsed, naming the card, and never runs one predictor in its place. A sheet row with ``format: fasta`` is accepted only while Step 0
+planned before. ``gene_prediction.strategy: combined``, the decided default, is built (T559) and so is ``combined_evm``; the single-predictor strategies stay for tests
+and comparison. A sheet row with ``format: fasta`` is accepted only while Step 0
 is enabled (T542 D5).
 """
 
@@ -97,18 +97,17 @@ class TestTheConfigKeys:
 
 
 class TestTheStrategy:
-    def test_combined_is_refused_while_step_0_is_enabled_naming_the_card_never_run_as_one_predictor(self):
+    def test_combined_is_accepted_while_step_0_is_enabled_since_t559(self):
         for enabled in (True, "true", "yes", "1"):
-            message = _refusal({"gene_prediction": {"enabled": enabled, "strategy": "combined"}})
-            assert "'gene_prediction.strategy' is 'combined'" in message and "T559" in message and "annevo, geneml, helixer, tiberius, vipsania" in message
-        # the shipped default strategy with only the switch on is that refusal
-        assert "T559" in _refusal({"gene_prediction": {"enabled": True}})
+            _parse_common({"gene_prediction": {"enabled": enabled, "strategy": "combined"}})
+        _parse_common({"gene_prediction": {"enabled": True}})  # the shipped default strategy with only the switch on
+        _parse_common({"gene_prediction": {"enabled": True, "strategy": "combined_evm"}})
 
     def test_combined_is_accepted_while_step_0_is_off(self):
         _parse_common({"gene_prediction": {"enabled": False, "strategy": "combined"}})
         _parse_common(_shipped(CONFIG))
 
-    @pytest.mark.parametrize("strategy", ["geneml", "tiberius", "vipsania", "helixer", "annevo", "GeneML", " tiberius ", "ANNEVO"])
+    @pytest.mark.parametrize("strategy", ["combined", "combined_evm", "geneml", "tiberius", "vipsania", "helixer", "annevo", "GeneML", " tiberius ", "ANNEVO", "Combined"])
     def test_the_single_predictor_strategies_run(self, strategy):
         _parse_common({"gene_prediction": {"enabled": True, "strategy": strategy}})
 
@@ -116,7 +115,7 @@ class TestTheStrategy:
     @pytest.mark.parametrize("strategy", ["miniprot", "", None, 3, ["geneml"]])
     def test_an_unknown_strategy_is_refused_whether_or_not_step_0_is_enabled(self, strategy, enabled):
         message = _refusal({"gene_prediction": {"enabled": enabled, "strategy": strategy}})
-        assert "Unknown Step 0 strategy" in message and "'gene_prediction.strategy'" in message and "[annevo, geneml, helixer, tiberius, vipsania, combined]" in message
+        assert "Unknown Step 0 strategy" in message and "'gene_prediction.strategy'" in message and "[annevo, combined, combined_evm, geneml, helixer, tiberius, vipsania]" in message
 
     def test_the_names_are_the_ones_the_package_and_the_factory_register(self):
         """The workflow repeats the names (it does not import the package at parse time); the tests keep them equal."""
@@ -124,12 +123,10 @@ class TestTheStrategy:
 
         namespace = _parse_common({})
         built = namespace["GENE_PREDICTION_STRATEGIES"]
-        pending = namespace["GENE_PREDICTION_PENDING_STRATEGIES"]
+        assert "GENE_PREDICTION_PENDING_STRATEGIES" not in namespace  # T559 built the last one
         assert list(built) == StrategyFactory.list_gene_prediction_strategies()  # what the rule script can run
-        assert set(built) | set(pending) == set(STRATEGY_TOOLS)  # what the package knows; `combined` is the one with no runner yet
-        assert set(pending) == {DEFAULT_STRATEGY} and re.fullmatch(r"T\d+", pending[DEFAULT_STRATEGY])
-        for name in built:
-            assert name in STRATEGY_TOOLS
+        assert set(built) == set(STRATEGY_TOOLS)  # what the package knows
+        assert DEFAULT_STRATEGY in built
 
 
 class TestTheLimits:
@@ -301,9 +298,9 @@ class TestTheRuleScript:
         with pytest.raises(FileNotFoundError, match=r"wrote no .*S1\.gbk"):
             self._run(tmp_path, write=False)
 
-    def test_an_unknown_strategy_and_combined_are_refused_by_the_factory_before_any_command_runs(self, tmp_path):
-        for strategy in ("combined", "nope"):
-            with mock.patch("strategies.base.run_logged_command") as run, pytest.raises(ValueError, match=r"gene_prediction\.strategy.*annevo, geneml, helixer, tiberius, vipsania"):
+    def test_an_unknown_strategy_is_refused_by_the_factory_before_any_command_runs(self, tmp_path):
+        for strategy in ("nope", "combined_x"):
+            with mock.patch("strategies.base.run_logged_command") as run, pytest.raises(ValueError, match=r"gene_prediction\.strategy.*annevo, combined, combined_evm, geneml, helixer, tiberius, vipsania"):
                 import run_gene_prediction as script
 
                 script.run_gene_prediction_job(tmp_path, tmp_path / "o", "S1", strategy)
@@ -430,8 +427,8 @@ class TestTheOnstartGate:
             assert "gene_prediction" not in self._gate(config)
 
     def test_the_gate_asks_the_function_the_command_asks(self):
-        """`required_tools_for_step("gene_prediction", strategy=...)`: the default strategy lists the members wrapped so far (the workflow
-        refuses it at parse time while it has no runner, T559; the gate would verify them all)."""
+        """`required_tools_for_step("gene_prediction", strategy=...)`: the default strategy lists every member of the combination (T559:
+        the five predictors, MetaEuk, miniprot with the evidence, and TSEBRA)."""
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         gated = self._gate({**NO_TOOLS, "gene_prediction": {"enabled": True}})
@@ -494,10 +491,11 @@ class TestTheDag:
         off = _jobs(_dry_run(INTEGRATION, extra=["--config", "gene_prediction={'enabled': False, 'strategy': 'combined'}"]).stdout)
         assert base == off and len(base) >= 10
 
-    def test_combined_with_step_0_enabled_stops_the_dry_run_naming_the_card(self):
+    def test_combined_with_step_0_enabled_plans_the_dry_run_since_t559(self):
         result = _dry_run(INTEGRATION, INTEGRATION_STEP_0, extra=["--config", "gene_prediction={'strategy': 'combined'}"])
         output = result.stdout + result.stderr
-        assert result.returncode != 0 and "WorkflowError" in output and "'gene_prediction.strategy' is 'combined'" in output and "T559" in output
+        assert result.returncode == 0, output
+        assert "gene_prediction" in output and "WorkflowError" not in output
 
     def test_a_fasta_sample_without_step_0_stops_the_dry_run(self):
         result = _dry_run(INTEGRATION, extra=["--config", "samples=.tests/integration/config/samples_gene_prediction.tsv"])

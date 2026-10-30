@@ -1,0 +1,58 @@
+SSB000004.1	funsuite	gene	3972	4205	.	-	.	g.helixer.1
+SSB000004.1	funsuite	transcript	3972	4205	.	-	.	helixer.1
+SSB000004.1	funsuite	CDS	3972	4050	.	-	1	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	exon	3972	4050	.	-	.	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	CDS	4109	4112	.	-	2	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	exon	4109	4112	.	-	.	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	CDS	4199	4205	.	-	0	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	exon	4199	4205	.	-	.	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	start_codon	4203	4205	.	-	0	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	stop_codon	3972	3974	.	-	0	transcript_id "helixer.1"; gene_id "g.helixer.1";
+SSB000004.1	funsuite	gene	6942	7016	.	-	.	g.helixer.2
+SSB000004.1	funsuite	transcript	6942	7016	.	-	.	helixer.2
+SSB000004.1	funsuite	CDS	6942	7016	.	-	0	transcript_id "helixer.2"; gene_id "g.helixer.2";
+SSB000004.1	funsuite	exon	6942	7016	.	-	.	transcript_id "helixer.2"; gene_id "g.helixer.2";
+SSB000004.1	funsuite	start_codon	7014	7016	.	-	0	transcript_id "helixer.2"; gene_id "g.helixer.2";
+SSB000004.1	funsuite	stop_codon	6942	6944	.	-	0	transcript_id "helixer.2"; gene_id "g.helixer.2";
+SSB000004.1	funsuite	gene	7169	7423	.	-	.	g.helixer.3
+SSB000004.1	funsuite	transcript	7169	7423	.	-	.	helixer.3
+SSB000004.1	funsuite	CDS	7169	7423	.	-	0	transcript_id "helixer.3"; gene_id "g.helixer.3";
+SSB000004.1	funsuite	exon	7169	7423	.	-	.	transcript_id "helixer.3"; gene_id "g.helixer.3";
+SSB000004.1	funsuite	start_codon	7421	7423	.	-	0	transcript_id "helixer.3"; gene_id "g.helixer.3";
+SSB000004.1	funsuite	stop_codon	7169	7171	.	-	0	transcript_id "helixer.3"; gene_id "g.helixer.3";
+SSB000004.1	funsuite	gene	9604	10384	.	+	.	g.helixer.4
+SSB000004.1	funsuite	transcript	9604	10384	.	+	.	helixer.4
+SSB000004.1	funsuite	CDS	9604	9646	.	+	0	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	exon	9604	9646	.	+	.	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	CDS	9707	9789	.	+	2	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	exon	9707	9789	.	+	.	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	CDS	9845	10384	.	+	0	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	exon	9845	10384	.	+	.	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	start_codon	9604	9606	.	+	0	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	stop_codon	10382	10384	.	+	0	transcript_id "helixer.4"; gene_id "g.helixer.4";
+SSB000004.1	funsuite	gene	11146	15576	.	+	.	g.helixer.5
+SSB000004.1	funsuite	transcript	11146	15576	.	+	.	helixer.5
+SSB000004.1	funsuite	CDS	11146	11241	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	11146	11241	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	11303	11331	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	11303	11331	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	11383	11428	.	+	1	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	11383	11428	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	11503	11742	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	11503	11742	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	11835	11911	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	11835	11911	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	12018	13013	.	+	1	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	12018	13013	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	CDS	13077	15576	.	+	1	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	exon	13077	15576	.	+	.	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	start_codon	11146	11148	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	stop_codon	15574	15576	.	+	0	transcript_id "helixer.5"; gene_id "g.helixer.5";
+SSB000004.1	funsuite	gene	18078	18475	.	+	.	g.helixer.6
+SSB000004.1	funsuite	transcript	18078	18475	.	+	.	helixer.6
+SSB000004.1	funsuite	CDS	18078	18182	.	+	0	transcript_id "helixer.6"; gene_id "g.helixer.6";
+SSB000004.1	funsuite	exon	18078	18182	.	+	.	transcript_id "helixer.6"; gene_id "g.helixer.6";
+SSB000004.1	funsuite	CDS	18236	18475	.	+	0	transcript_id "helixer.6"; gene_id "g.helixer.6";
+SSB000004.1	funsuite	exon	18236	18475	.	+	.	transcript_id "helixer.6"; gene_id "g.helixer.6";
+SSB000004.1	funsuite	start_codon	18078	18080	.	+	0	transcript_id "helixer.6"; gene_id "g.helixer.6";
+SSB000004.1	funsuite	stop_codon	18473	18475	.	+	0	transcript_id "helixer.6"; gene_id "g.helixer.6";

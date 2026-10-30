@@ -18,8 +18,9 @@ never a gene); and, since T551, the intact-model gate
 and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T552 the hand-off to BGC Mining (:mod:`.hand_off`: Step 0's GenBank is read by name when a
 run asks for it, and a missing, failed, edited or stale output is refused naming ``funsuite gene-prediction``); since T564 the host-genome models, fetched from NCBI at run
 time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
-minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`). The combination strategies come with the cards the
-specification names (T558, T559, T565-T570).
+minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`); and, since T559, the combining strategies ``combined``
+(the default: the five predictors, the protein evidence, TSEBRA, the relaxed rescue) and ``combined_evm`` (EVidenceModeler in TSEBRA's place): :mod:`.strategies`, :mod:`.combine_tsebra`,
+:mod:`.combine_evm`, :mod:`.rescue`. The cards the specification still names are T565-T570 (host-model curation, related-species projection, Pfam on the DNA, starfish families).
 """
 
 from __future__ import annotations
@@ -28,14 +29,12 @@ from .input_guard import GuardRefusal, GuardResult, check_single_sequence_input
 from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_prediction_summary, input_block
 
 #: The default strategy (the user's answer U9 of 2026-10-29: the combination of the predictors). Built by T559; named by
-#: ``funsuite gene-prediction --strategy`` and, since T552, by the config key ``gene_prediction.strategy`` (which the workflow refuses, naming
-#: the card, while Step 0 is enabled and this strategy has no runner).
+#: ``funsuite gene-prediction --strategy`` and by the config key ``gene_prediction.strategy`` (T552).
 DEFAULT_STRATEGY = "combined"
 
-#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the default strategy
-#: ``combined`` (T559). (The runners of geneML, T549, Tiberius, T550, Vipsania, T555, Helixer, T556 and ANNEVO, T557, and the gate and the
-#: outputs, T551, are built.)
-STRATEGY_CARDS = "T559 (default strategy 'combined')"
+#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a registered strategy has no runner. Every strategy has one since T559 (the runners of
+#: geneML, T549, Tiberius, T550, Vipsania, T555, Helixer, T556 and ANNEVO, T557, the combining strategies, T559, and the gate and the outputs, T551).
+STRATEGY_CARDS = "none (every registered strategy has a runner)"
 
 #: The setup tools Step 0's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
 #: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.
@@ -46,16 +45,17 @@ METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
 MINIPROT_TOOLS: tuple[str, ...] = ("miniprot", "orthodb_pezizomycotina", "gene_evidence")
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
-#: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
-#: (geneML, Tiberius, Vipsania, Helixer, ANNEVO); each card that wraps another member (T562 and T563 MetaEuk and the
-#: OrthoDB partition, T558 miniprot) adds its tool here, with the strategy cards T549, T550 and T559.
+#: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the five predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO, which a user can opt out of),
+#: MetaEuk and miniprot with the evidence they read, and TSEBRA (T559); ``combined_evm`` EVidenceModeler in TSEBRA's place. A card that adds another member (T565 and T566 curation and
+#: projection, T567 Pfam, T569 starfish) adds its tool here.
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
     "vipsania": ("vipsania",),
     "helixer": ("helixer",),
     "annevo": ("annevo",),
-    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS)),
+    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), "tsebra"),
+    "combined_evm": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), "evm"),
 }
 
 

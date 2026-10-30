@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..consolidation.models import (
+    CurationKind,
+    CurationRecord,
     GenePredictionMember,
     GenePredictionReport,
     GenePredictionSegment,
@@ -25,6 +27,8 @@ from ..consolidation.models import (
     PredictedGene,
     PredictedGeneSource,
     PredictedGeneSupport,
+    RejectedModel,
+    UnsupportedCandidate,
     StarfishCaptain,
 )
 from ..defaults import TOOL_DEFAULTS
@@ -41,12 +45,64 @@ from .outputs import (
     write_gff3,
     write_proteins,
     write_rejected,
+    write_unsupported,
 )
 from .report import finalize_report, input_block
 
 if TYPE_CHECKING:
     from .host_step import HostModelsResult
     from .starfish_families import StarfishFamiliesResult
+
+
+CandidateKey = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class GeneExtra:
+    """What a combining strategy (T559) knows of a model it chose: the predictors that proposed this very CDS structure (``sources``), the counts that back it (``support``) and
+    the flags that are not the gate's (``single_source``). Keyed by the model's ``(tool, candidate id)``."""
+
+    sources: tuple[PredictedGeneSource, ...]
+    support: PredictedGeneSupport
+    flags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CurationSeed:
+    """An event of the combination for a model, before its locus tag exists: its key, the kind (``single_source`` or ``supported_rescue``), the reason in words and the
+    intact protein alignments that support it."""
+
+    key: CandidateKey
+    kind: CurationKind
+    reason: str
+    intact_alignments: int | None = None
+
+
+@dataclass(frozen=True)
+class UnsupportedEntry:
+    """A model that passed the gate and was not kept, with the model it lost to (``winner``, its key) and the reason in words."""
+
+    tool: str
+    candidate_id: str
+    start: int
+    end: int
+    strand: int
+    reason: str
+    winner: CandidateKey | None = None
+
+
+@dataclass(frozen=True)
+class CombinationRecord:
+    """What a combining strategy (``combined``, ``combined_evm``) hands :func:`finish_step` beside the candidates it chose (T559): the per-model extras, the curation events, the
+    models that lost, the rejections the gate made before the consensus (per predictor, so that every rejection is reported), the facts of the combination (``metadata``) and
+    the files it wrote (``extra_files``, by role, recorded in ``metadata.outputs`` with their sha256)."""
+
+    extras: Mapping[CandidateKey, GeneExtra] = field(default_factory=dict)
+    curation: Sequence[CurationSeed] = ()
+    unsupported: Sequence[UnsupportedEntry] = ()
+    rejected_before: Sequence[RejectedModel] = ()
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    extra_files: Mapping[str, Path] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -63,10 +119,11 @@ class StepOutcome:
         return self.report.step_status is not None and self.report.step_status.level == "failed"
 
 
-def predicted_gene(tag: str, model: GateModel) -> PredictedGene:
+def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -> PredictedGene:
     """The report's :class:`PredictedGene` for a kept model: its tag, span, segments (each with the GFF3 phase it has in the GenBank and the GFF3),
     ``codon_start``, partial ends, sequence key, the tool that proposed it and the flags. ``support.predictors_agreeing`` is 1 (this model's own
-    proposal); no other count is made until the evidence cards (T558)."""
+    proposal) for a single-predictor strategy; a combining strategy (T559) gives ``extra``: the predictors that proposed this very CDS structure, the protein
+    alignments that support it or flag a lesion over it, and its own flags (``single_source``)."""
     candidate = model.candidate
     transcript_order = list(model.segments) if model.strand == 1 else list(reversed(model.segments))
     lengths = [end - start + 1 for start, end in transcript_order]
@@ -81,9 +138,9 @@ def predicted_gene(tag: str, model: GateModel) -> PredictedGene:
         partial_5=model.partial_5,
         partial_3=model.partial_3,
         protein_key=model.protein_key,
-        sources=[PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)],
-        support=PredictedGeneSupport(predictors_agreeing=1),
-        flags=list(model.flags),
+        sources=list(extra.sources) if extra else [PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)],
+        support=extra.support if extra else PredictedGeneSupport(predictors_agreeing=1),
+        flags=list(dict.fromkeys([*model.flags, *(extra.flags if extra else ())])),  # type: ignore[arg-type]
     )
 
 
@@ -100,6 +157,7 @@ def finish_step(
     lesions: Sequence[LesionAlignment] = (),
     metadata: Mapping[str, Any] | None = None,
     host: HostModelsResult | None = None,
+    combination: CombinationRecord | None = None,
     starfish: StarfishFamiliesResult | None = None,
 ) -> StepOutcome:
     """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
@@ -112,6 +170,10 @@ def finish_step(
     its member, its ``host_curation`` run record and its ``host_models`` block join the report, and its files (written already) are recorded in
     ``metadata.outputs``. Without it, the host-model files an earlier run left are removed with the other outputs. The curation of the consensus
     with the host models is T565's; this step records the host models and does not yet use them.
+
+    ``combination`` (T559) is what the strategies ``combined`` and ``combined_evm`` add: ``candidates`` are then the models the consensus and the rescue chose, and the record
+    carries what backs each one, the models that lost (``unsupported_candidates.tsv``, the report's ``unsupported_candidates``), the curation events (the rescue's adoptions) and
+    the rejections the gate made on each predictor's models before the consensus, so that ``rejected_models.tsv`` still lists every candidate that failed the gate.
 
     ``starfish`` (T569) is the result of starfish's family finder (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.run_starfish_families`, phase 1,
     run before the genes exist): its member and run record join the report, and once the genes are final and written this step runs phase 2
@@ -127,16 +189,52 @@ def finish_step(
     params = GateParameters.from_defaults()
     scheme = LocusTagScheme.from_defaults()
     gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
+    if combination is not None and combination.rejected_before:
+        everything = sorted([*combination.rejected_before, *gate.rejected], key=lambda r: (r.start, r.end, r.strand, r.tool, r.candidate_id or ""))
+        gate = replace(gate, rejected=tuple(everything))
     tagged = tuple(assign_locus_tags(gate.kept, guard.record_id, scheme))
+    tag_of = {(model.candidate.tool, model.candidate.candidate_id): tag for tag, model in tagged}
     files = output_files(output_dir, sample_id)
     written: dict[str, Path] = {}
-    if any(run.state == "answered" for run in runs):
+    extras = combination.extras if combination is not None else {}
+    unsupported = [
+        UnsupportedCandidate(
+            tool=item.tool,
+            start=item.start,
+            end=item.end,
+            strand=item.strand,  # type: ignore[arg-type]
+            reason=item.reason,
+            overlaps_locus_tag=tag_of.get(item.winner) if item.winner is not None else None,
+            candidate_id=item.candidate_id,
+        )
+        for item in (combination.unsupported if combination is not None else ())
+    ]
+    curation = [
+        CurationRecord(
+            kind=seed.kind,
+            start=model.start,
+            end=model.end,
+            strand=model.strand,  # type: ignore[arg-type]
+            locus_tag=tag,
+            reason=seed.reason,
+            intact_alignments=seed.intact_alignments,
+        )
+        for seed in (combination.curation if combination is not None else ())
+        for tag, model in tagged
+        if (model.candidate.tool, model.candidate.candidate_id) == seed.key
+    ]
+    # no gene file when no predictor answered, or when a tool the strategy cannot do without failed (the consensus of a combining strategy): a stale or empty GenBank is never BGC Mining's input
+    if any(run.state == "answered" and run.role == "predictor" for run in runs) and not any(run.required and run.state == "failed" for run in runs):
         written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table)
         written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels)
         written["proteins"] = write_proteins(tagged, files["proteins"])
         written["rejected"] = write_rejected(gate.rejected, files["rejected"])
+        if combination is not None:
+            written["unsupported"] = write_unsupported(unsupported, files["unsupported"])
     if host is not None:
         written.update({role: path for role, path in host.files.items() if path.is_file()})
+    if combination is not None:
+        written.update({role: path for role, path in combination.extra_files.items() if path.is_file()})
     starfish_run = starfish.run if starfish is not None else None
     starfish_record = None
     starfish_captains: list[StarfishCaptain] = []
@@ -170,11 +268,14 @@ def finish_step(
         host_models=host.record if host else None,
         starfish=starfish_record,
         starfish_captains=starfish_captains,
-        genes=[predicted_gene(tag, model) for tag, model in tagged],
+        genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
+        unsupported_candidates=unsupported,
+        curation=curation,
         metadata={
             **dict(metadata or {}),
+            **({"combination": dict(combination.metadata)} if combination is not None else {}),
             "gate": gate.as_record(),
             "locus_tags": {
                 "scheme": scheme.describe(prefix),
@@ -185,7 +286,7 @@ def finish_step(
                 "keep_dots": scheme.keep_dots,
                 "ordered_by": "start position",
             },
-            "outputs": {role: {"file": str(path.relative_to(output_dir)), "sha256": file_sha256(path)} for role, path in written.items()},
+            "outputs": {role: {"file": str(path.relative_to(output_dir)), "sha256": file_sha256(path)} for role, path in written.items() if path.is_file()},
         },
     )
     report = finalize_report(report)  # last: the status level and the no_gene_predicted flag

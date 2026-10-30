@@ -1,0 +1,18 @@
+# Helper environment of the TSEBRA consensus of Step 0's strategy `combined` (T559, board decision 65): TSEBRA v1.1.2.5 (Gabriel et al., BMC Bioinformatics 22:566, 2021,
+# doi:10.1186/s12859-021-04482-0; https://github.com/Gaius-Augustus/TSEBRA, tag v1.1.2.5 = commit c87ba3a8; Artistic License 2.0: bin/LICENSE.txt of the release, the README's
+# Licence section, bioconda's package metadata). bioconda's noarch package `tsebra` carries bin/*.py and config/; it depends on numpy and python >= 3.5.2. Run only as its own process
+# (`tsebra.py -g ... -e ... -c ... -o ... -s ...`) by `funsuite gene-prediction --strategy combined`; FunSuite imports none of it. No funsuite package, no database, nothing downloaded at run time.
+# `funsuite setup --tools tsebra` creates it and stores FUNSUITE_TSEBRA_ENV (its prefix). By hand:
+#   conda env create -f workflow/envs/tsebra.yaml
+#   export FUNSUITE_TSEBRA_ENV="$(conda env list | awk '$1=="funsuite-tsebra"{print $NF}')"
+# Pins (the versions the solver chose on 2026-10-30; a rebuilt environment is the same one): python 3.15.2 and numpy 2.5.4. The real TSEBRA run on the recorded gene sets of Starship
+# SSB000004.1 with these versions reproduces tests/fixtures/gene_prediction/real/combined_ssb000004/tsebra.gtf and scores.tab byte for byte (an integration test).
+# Platforms: noarch package; osx-arm64 (built and run), linux-64 (solved only), 2026-10-30.
+name: funsuite-tsebra
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - tsebra=1.1.2.5
+  - python=3.15.2
+  - numpy=2.5.4
