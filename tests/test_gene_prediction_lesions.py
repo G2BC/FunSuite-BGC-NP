@@ -376,3 +376,91 @@ class TestTheGate:
             full = apply_gate([model(GENEML_MODEL, strand, len(sequence), "g")], sequence, lesions=lesions)
             assert full.kept == () and [item.rule for item in full.rejected] == ["internal_stop"] and len(full.deferred_lesion_loci) == 1
         assert CASE_BEYOND_CDS != CASE_ENDS_AT_STOP != CASE_FRAMESHIFT_IN_CDS
+
+
+# --------------------------------------------------------------------------------------------------------------------------------------------------------
+# T554: the lesion copies of one Starship gene, run for real (integration tier), and the guard's refusal of a whole genome
+# --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+import os  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gene_prediction_golden_kit as kit  # noqa: E402
+
+LESION_COPIES = ("del1", "ins1", "stop")
+
+
+def _kept_models_are_intact(genbank: Path) -> list[tuple[str, list[tuple[int, int]]]]:
+    """Every CDS of Step 0's GenBank, derived again from the sequence (not from the report): a whole number of codons, no internal stop, the stored translation equal.
+
+    Returns ``(locus_tag, [(start, end) ...])`` for each, 1-based inclusive, in genomic order."""
+    from Bio import SeqIO
+
+    record = SeqIO.read(genbank, "genbank")
+    found = []
+    for feature in record.features:
+        if feature.type != "CDS":
+            continue
+        tag = feature.qualifiers["locus_tag"][0]
+        partial = any(part.start.__class__.__name__ != "ExactPosition" or part.end.__class__.__name__ != "ExactPosition" for part in feature.location.parts)
+        coding = feature.extract(record.seq)
+        codon_start = int(feature.qualifiers.get("codon_start", ["1"])[0])
+        coding = coding[codon_start - 1 :]
+        if not partial:
+            assert len(coding) % 3 == 0, f"{tag}: {len(coding)} nt in the CDS, a frameshift"
+        protein = str(coding[: len(coding) - len(coding) % 3].translate(table=1))
+        assert "*" not in protein.rstrip("*"), f"{tag}: an internal stop codon in a kept model"
+        assert protein.rstrip("*") == feature.qualifiers["translation"][0], f"{tag}: the stored translation is not the CDS's"
+        found.append((tag, sorted((int(part.start) + 1, int(part.end)) for part in feature.location.parts)))
+    return found
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("lesion", LESION_COPIES)
+def test_a_lesioned_starship_gene_is_never_kept_whole_and_no_kept_model_has_a_stop_or_a_frameshift(lesion: str, tmp_path: Path) -> None:
+    """The real default strategy on the Starship with one gene broken by one base (``scripts/make_lesion_fixtures.py``): the gate and the protein evidence must
+    leave no kept model with an internal stop or a frameshift, and the golden's own model of the gene, which the change breaks, must not come back as it was."""
+    reference = kit.GoldenRun("SSB000004.1", "combined", "combined")
+    reason = kit.missing_for(reference)
+    if reason:
+        pytest.skip(reason)
+    script_path = REPO_ROOT / "scripts" / "make_lesion_fixtures.py"
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("make_lesion_fixtures", script_path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    summary = script.write_lesions(tmp_path / "copies")
+    done = kit.run_gene_prediction(reference, tmp_path / "out", assembly=tmp_path / "copies" / lesion / "SSB000004.1.fasta")
+    assert done.returncode == 0, f"funsuite gene-prediction exited {done.returncode}:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
+    kept = _kept_models_are_intact(tmp_path / "out" / "SSB000004.1.gbk")
+    assert kept, "no gene was kept at all: the other genes of the Starship are intact"
+    original = [tuple(part) for part in summary["cds"]]
+    assert all([tuple(p) for p in parts] != original for _, parts in kept), f"{lesion}: the broken gene was kept with its original structure"
+
+
+WHOLE_GENOME_VARIABLE = "FUNSUITE_AF293_GENOME"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("suffix", [".gbff", ".fna"])
+def test_the_guard_refuses_the_whole_af293_genome(suffix: str) -> None:
+    """GCF_000002655.1 (the RefSeq assembly of Af293: 8 sequences, 29.4 Mb) is refused by the guard, on its record count, as the annotated GenBank (``.gbff``) and as the
+    FASTA (``.fna``), and the command exits 1 saying why. ``FUNSUITE_AF293_GENOME`` names the assembly's directory (``data/genomes/GCF_000002655.1/`` of a checkout that holds it)
+    or one of its files; the files are read only."""
+    named = os.environ.get(WHOLE_GENOME_VARIABLE)
+    if not named or not Path(named).exists():
+        pytest.skip(f"{WHOLE_GENOME_VARIABLE} is not set to the directory of GCF_000002655.1 (or its .gbff or .fna file)")
+    root = Path(named)
+    candidates = sorted(root.glob(f"*{suffix}")) if root.is_dir() else [root] if root.suffix == suffix else []
+    if not candidates:
+        pytest.skip(f"{WHOLE_GENOME_VARIABLE} names no {suffix} file of the assembly")
+    from funsuite_bgc_np.gene_prediction.input_guard import check_single_sequence_input
+
+    guard = check_single_sequence_input(candidates[0], 1_192_580)
+    assert not guard.accepted
+    assert "record_count" in {refusal.code for refusal in guard.refusals}
+    done = subprocess.run([sys.executable, "-m", "funsuite_bgc_np.cli", "gene-prediction", "--assembly", str(candidates[0]), "--check-input"], capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and "Limit: exactly 1 record" in done.stderr, done.stderr[-800:]

@@ -1,4 +1,4 @@
-# Gene prediction fixtures (T546)
+# Gene prediction fixtures (T546, T554)
 
 Synthetic inputs of Step 0's input guard (`src/funsuite_bgc_np/gene_prediction/input_guard.py`, `docs/gene_prediction.md` §2).
 **Nothing here is real data and no tool wrote it** (unlike the other directories of `tests/fixtures/`): the sequences are
@@ -59,3 +59,60 @@ Real outputs of miniprot 0.18-r281 (2026-10-30) for `tests/test_miniprot_parse.p
 | --- | --- |
 | `miniprot_af293_locus3k/` | six 3 kb windows of *Aspergillus fumigatus* Af293 chromosome 1 and miniprot's GFF3 for each (`miniprot -t1 --gff --outs 0.3 -p 0.3 -N 100 --outn 100 -G 10000` against `metaeuk_af293_frag60k/targets.faa`, 16 proteins of which 11 align). `lesion_intact.fa` is the first 3,000 bp of `af293_chr1_frag60k.fasta` (record `lesion_intact`; a three-exon locus at 213-2379 on the plus strand); `lesion_frameshift.fa` has the base at 1300 deleted (2,999 bp); `lesion_stop.fa` has CAA -> TAA at 1906-1908 (in frame with the gene); the three `_minus` files are the reverse complements (record names `lesion_*_minus`). `miniprot_log.txt` is miniprot's log of the intact window with the command line made neutral. The directory holds the GFF3 of each window beside its FASTA, so the input guard must be given a copy of the FASTA alone (the tests do) |
 | `miniprot_ssb000004_excerpt.gff` | five blocks (`##PAF`, `mRNA`, `CDS`, `stop_codon`) of the run on Starship SSB000004.1 (the sequence is not committed): two complete intact alignments on the minus strand, one on the plus strand with six exons, a whole protein with an in-frame stop, and a plus-strand frameshift that ends 204 nt before a stop |
+
+## `starships/` (T554)
+
+Three real **Starbase** Starships, exported unchanged by the user's Starbase export profile `starbase-genbank-funsuite-step0 1` (Starbase 0.4.0-pre, 2026-10-29): one
+GenBank record each, with the structured `Starbase-Data` comment and a `source` feature only (no gene is annotated). They are the inputs of the golden runs below and of
+`tests/test_gene_prediction_fixtures.py`, which checks each file against the sha256 here and against the `Sequence-SHA256` that Starbase wrote in the export.
+
+| File | Starship | Host | Length | sha256 of the file |
+| --- | --- | --- | --- | --- |
+| `SSB000004.1.gbk` | Hephaestus, *Penicillium roqueforti* CBS 147310 | `GCA_023141305.1` | 19,953 bp (the smallest) | `d62238265a9e46a769dad5597749088070660188752d25032ab901208b78a571` |
+| `SSB000002.1.gbk` | Prometheus, *Penicillium flavigenum* IBT14082 | `Penfla1` (JGI portal name; `GCA_002072365.1` at NCBI) | 32,787 bp (about the median, 50,051 bp, of Starbase 0.4.0-pre) | `6d4bdbe7a08cb5a70308eaeffdce0e45e5477e8cec7386d7a2f3881dc3c61307` |
+| `SSB000003.1.gbk` | Prometheus, *Penicilliopsis zonata* CBS 506.65 | `GCF_001890105.1` (RefSeq) | 39,936 bp | `667422b61711dc2c822b7deb285b8d217ed05e6c5452965b1584fcfb2308908f` |
+
+SSB000001.1 (*Aspergillus niger* NRRL3, 115,598 bp, sha256 `bb65e849872f1e7454f31b413308fab45762efef1aaf94d780f411129ccac530`), the one of at least 100 kb that the card T554 asks for
+(geneML's dynamic score threshold), is **not committed** and has no golden: its runs are too long for the tests (card T588).
+
+**Source and licence.** Starbase: Forsythe AE, Gluck-Thaler E, Vogan AA (2025), *starbase: A Database and Toolkit for Exploration of Extremely Large Mobile Elements in
+Fungi*, bioRxiv, doi:10.64898/2025.12.04.686951 (licence CC BY); its database v0.1.0-pre is on Zenodo, doi:10.5281/zenodo.17533381, **CC BY 4.0** (record metadata
+`license: cc-by-4.0`, access `open`, read 2026-10-30), and its code, `FungAGE/starbase`, is MIT. The sequence of each Starship is a stretch of a public host assembly
+(INSDC: `GCA_023141305.1`, `GCF_001890105.1`, `GCA_002072365.1`; `tests/fixtures/ncbi/` already holds the whole RefSeq scaffold that contains SSB000003.1).
+They are committed under CC BY 4.0 with this attribution. **Not verified:** a licence statement for the 0.4.0-pre snapshot itself (the export is newer than the Zenodo
+record) and the JGI data policy for `Penfla1`; if either is not wanted, remove the three files and name a directory that holds them in `FUNSUITE_STEP0_STARSHIPS` (the
+integration tests then read them from there and skip when they are not; the unit tests that read the files skip nothing and fail, so also remove those, see the test file).
+
+## `golden/` (T554): the recorded outputs of the real runs
+
+`golden/GOLDEN.tsv` has one row for each run of `GOLDEN_RUNS` in `tests/gene_prediction_golden_kit.py`: the Starship, the strategy, the options, `--cpus` (4), the Step 0 policy
+version, the number of genes, the sha256 of the GFF3, the GenBank, the proteins and `rejected_models.tsv`, the version, commit and model of every tool that answered,
+the evidence identity (the light set's sha256 and the evidence policy) and the platform it was recorded on. `golden/<sample>/<label>/` holds the GFF3 of the kept models of
+every run and, for `combined`, also the GenBank, the proteins and the rejections. The labels are `combined` (the default strategy), `geneml`, `tiberius`, `vipsania`,
+`helixer`, `annevo` (one predictor each, through the same gate) and, for SSB000003.1, `combined_host_models` (`--use-host-models --offline`: the host models
+read from the recorded NCBI responses of `tests/fixtures/ncbi/`).
+
+*Compare:* `python -m pytest tests/test_gene_prediction_regression.py -m integration -q` (measured 2026-10-30 on macOS arm64 with 4 CPUs: the four runs of `combined` take 7 to 9 minutes each, because MetaEuk's search of the whole evidence database takes 5 to 7 of them
+and 7.8 GiB; the fifteen single-predictor runs and the BGC Mining hand-off take 10 to 100 seconds each; every output reproduced the recording byte for byte, the first golden having been
+recorded under load and the check made unloaded). A difference prints the tool versions that moved first, then the gene lines that changed.
+*Lesions and the guard:* `python -m pytest tests/test_gene_prediction_lesions.py -m integration -q` (the three lesion copies run `combined`: 7 to 11 minutes each; `FUNSUITE_AF293_GENOME=<data/genomes/GCF_000002655.1>` for the Af293 refusal).
+*Record again* (after a version bump, a platform pin, a thread count or a card that changes the output, such as T565): `python tests/gene_prediction_golden_kit.py --record`
+(or `--sample SSB000004.1`, `--label combined`), with the tools installed as the tests need them; commit the files it writes with `git add -f` (`.gitignore` drops
+`*.gff3`, `*.faa` and `*.tsv`). Never edit a golden by hand.
+
+## Lesion copies (T554)
+
+`scripts/make_lesion_fixtures.py` breaks the gene `SSB000004.1_g00050` (the three-exon, 1,536-nt model on the minus strand at 7,169-8,815, kept by every predictor that proposes it) of SSB000004.1
+by one base on its coding strand: `del1` (a base deleted in the middle codon, 19,952 bp), `ins1` (the same base written twice, 19,954 bp) and `stop` (CAG to TAG at codon 197 of the
+gene: a C to T change of the repeat-induced point mutation type, 19,953 bp). The copies are not committed: the script writes them deterministically (`--out-dir`), and the unit
+tests check their sha256 here.
+
+| Copy | Change | sha256 of its FASTA |
+| --- | --- | --- |
+| `lesion_del1` | delete G at 7,971 | `f8d41af72f07452bf3543d00e5d9e2280cdb5864b81cbb1c36544c9a4967334d` |
+| `lesion_ins1` | insert G after 7,971 | `15b03ab5ea30b49b277655952b49f2786fe1fc294ded32497f2890a8cde661bc` |
+| `lesion_stop` | G to A at 8,152 (CAG to TAG on the coding strand) | `28f7028d19781b12ed4c9b28b64f9dbeb3e4d690804bf2aefbf766e5093f2972` |
+
+*Not built here, because T546 did:* the synthetic set for the guard (a two-record FASTA, an annotated GenBank, a GFF3 beside a FASTA, a 1,192,581-bp record: the files above and
+`tests/test_gene_prediction_input_guard.py`). The whole-genome refusal of Af293 (`GCF_000002655.1`) is the integration test `test_the_guard_refuses_the_whole_af293_genome`
+of `tests/test_gene_prediction_lesions.py` (`FUNSUITE_AF293_GENOME`, the `.gbff` or `.fna` file of `data/genomes/GCF_000002655.1/`, read only).

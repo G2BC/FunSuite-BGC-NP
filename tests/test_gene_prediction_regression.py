@@ -1,18 +1,22 @@
-"""Step 0 · Gene Prediction: regression of the predictors' CDS structures against recorded outputs (T549 geneML, T550 Tiberius, T555 Vipsania, T556 Helixer, T557 ANNEVO; integration tier).
+"""Step 0 · Gene Prediction: regression against recorded outputs (integration tier).
 
-The test runs the real predictor in its helper environment (``FUNSUITE_GENEML_ENV``, ``FUNSUITE_TIBERIUS_ENV``, ``FUNSUITE_VIPSANIA_ENV``, ``FUNSUITE_HELIXER_ENV``, ``FUNSUITE_ANNEVO_ENV``) on a small fixed input and compares
-the CDS structures of the candidates it proposed (candidate id, gene id, strand, the CDS parts with their GFF3 phases, the transcript variant)
-with the golden file recorded from the same predictor at the pinned version. **It detects a change in the output; it does not measure accuracy**
-(``docs/gene_prediction.md`` §8: the pack has no accuracy benchmark).
+Two goldens, both **detecting a change in the output, never measuring accuracy** (``docs/gene_prediction.md`` section 8: the pack has no accuracy benchmark):
 
-T554 will build the pack's own fixtures (Starships exported by Starbase, recorded NCBI responses, golden outputs); until it does, the input is a
-60 kb fragment of *Aspergillus fumigatus* Af293 chromosome 1 (NC_007194.1, positions 200,001-260,000) in ``fixtures/gene_prediction/real/``, and a golden
-file is recorded for each predictor that has a runner. A difference stops the work that caused it: report the counts per record and let the user
-decide whether the new output is the right one, then record it again with ``python tests/test_gene_prediction_regression.py --record geneml``
-(the golden of the other predictors stays).
+* **The Starbase Starships (T554):** the real ``funsuite gene-prediction`` on SSB000004.1 (19,953 bp), SSB000002.1 (32,787 bp) and SSB000003.1 (39,936 bp), for the default
+  strategy ``combined`` and for each single predictor, and for SSB000003.1 also ``combined`` with the host-genome models read from the recorded NCBI responses
+  (``tests/fixtures/ncbi/``, ``--use-host-models --offline``). The golden of a run is what it wrote: ``fixtures/gene_prediction/golden/<sample>/<label>/`` (the GFF3 of the
+  kept models; for ``combined`` also the GenBank, the proteins and the rejections) and ``golden/GOLDEN.tsv`` (the sha256 of each file, the policy version, the
+  thread count and the version, commit and model of every tool that answered). A difference fails with the tool versions that moved first (a version bump is the
+  likeliest cause), then the gene lines that changed. The code, the helper and the one command that records the goldens again are in
+  ``tests/gene_prediction_golden_kit.py`` (``python tests/gene_prediction_golden_kit.py --record``), which also says how a Starship is found
+  (``fixtures/gene_prediction/starships/`` or the directory ``FUNSUITE_STEP0_STARSHIPS`` names).
+* **The Af293 fragment (T549 to T557):** the CDS structures of the candidates each predictor proposed on a 60 kb fragment of *Aspergillus fumigatus* Af293
+  chromosome 1 (NC_007194.1, 200,001-260,000) in ``fixtures/gene_prediction/real/``: ``python tests/test_gene_prediction_regression.py --record geneml`` (the
+  golden of the other predictors stays).
 
-The goldens were recorded on macOS arm64 (TensorFlow CPU); the same weights on another platform may differ in the last digit of a score, which
-this file does not compare, and in principle in a borderline transcript, which it does.
+A difference stops the work that caused it: report the counts and let the user decide whether the new output is the right one, then record it again.
+The goldens were recorded on macOS arm64 (TensorFlow CPU); the same weights on another platform may differ in the last digit of a score, which neither
+golden compares, and in principle in a borderline transcript, which both do (the ``recorded_on`` column says where each Starship golden was made).
 """
 
 from __future__ import annotations
@@ -22,6 +26,9 @@ import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gene_prediction_golden_kit as kit  # noqa: E402
 
 from funsuite_bgc_np.gene_prediction.candidates import GeneCandidate, segments_text
 from funsuite_bgc_np.gene_prediction.input_guard import check_single_sequence_input
@@ -94,6 +101,40 @@ def test_the_cds_structures_equal_the_recorded_golden(tool: str, tmp_path: Path)
             f"in {len(set(ids(added)) | set(ids(removed)))} gene(s): {sorted(set(ids(added)) | set(ids(removed)))[:10]}. "
             f"If the new output is the right one, record it again: python tests/test_gene_prediction_regression.py --record {tool}"
         )
+
+
+def _golden_ids() -> list:
+    """The runs of GOLDEN.tsv that are also in GOLDEN_RUNS; a run with no recorded golden fails its own test (never skipped: the fixture is part of the repository)."""
+    return [pytest.param(run, id=run.key) for run in kit.GOLDEN_RUNS]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("run", _golden_ids())
+def test_the_starship_output_equals_the_recorded_golden(run: "kit.GoldenRun", tmp_path: Path) -> None:
+    reason = kit.missing_for(run)
+    if reason:
+        pytest.skip(reason)
+    golden = kit.read_golden()
+    assert run.key in golden, f"{run.key} has no row in {kit.GOLDEN_TSV}: python tests/gene_prediction_golden_kit.py --record --sample {run.sample} --label {run.label}"
+    out = tmp_path / run.sample / run.label
+    done = kit.run_gene_prediction(run, out, cpus=int(golden[run.key]["cpus"]))
+    assert done.returncode == 0, f"funsuite gene-prediction exited {done.returncode}:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
+    problems = kit.compare(run, out, golden_rows=golden)
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.integration
+def test_step_0_to_bgc_mining_hands_the_genes_over_and_equals_the_recorded_golden(tmp_path: Path) -> None:
+    """The real hand-off (T552) on SSB000003.1: Step 0 with geneML, then ``funsuite bgc-mining --from-gene-prediction`` (antiSMASH and FunBGCeX). The tools read exactly
+    the genes of Step 0 (antiSMASH's own GenBank and the consolidation's hold the same CDS as Step 0's GFF3), and the report says what the golden says: the versions
+    of the tools, ``input_from_step`` and what the consolidation made of them (the three Starships hold no BGC: they carry cargo, not clusters)."""
+    reason = kit.missing_for_mining()
+    if reason:
+        pytest.skip(reason)
+    summary = kit.mining_summary(kit.run_mining(tmp_path))
+    golden = kit.read_mining_golden()
+    assert summary["genes_equal_step0_antismash_consolidated"] == "true", summary
+    assert summary == golden, "\n".join(f"{key}: recorded {golden.get(key)!r}, found {summary.get(key)!r}" for key in summary if summary[key] != golden.get(key))
 
 
 def record(tool: str) -> None:

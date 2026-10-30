@@ -1,0 +1,7 @@
+tool	candidate_id	start	end	strand	rule	value	reason
+helixer	Penicillium_roqueforti_SSB000004.1_000010.1	1024	1791	-	splice_site_class	TT-CC at 1112-1141	The CDS intron at 1112-1141 is TT-CC (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.
+helixer	Penicillium_roqueforti_SSB000004.1_000008.1	5739	6070	-	splice_site_class	GA-AC at 5741-5790	The CDS intron at 5741-5790 is GA-AC (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.
+helixer	Penicillium_roqueforti_SSB000004.1_000007.1	6076	6896	-	splice_site_class	GC-AT at 6651-6700	The CDS intron at 6651-6700 is GC-AT (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.
+helixer	Penicillium_roqueforti_SSB000004.1_000005.1	7020	7162	-	splice_site_class	AT-AA at 7087-7118	The CDS intron at 7087-7118 is AT-AA (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.
+geneml	GML000004_mRNA2	9769	10384	+	non_representative_transcript	rank 2 of 2	Another transcript of gene GML000004 is its representative (GML000004_mRNA1): one transcript per gene is kept, the predictor's own first rank among the intact ones.
+vipsania	g5_t1	18078	18475	+	intron_too_short	14 nt at 18211-18224	A CDS intron of 14 nt at 18211-18224 is shorter than the 20 nt minimum.
