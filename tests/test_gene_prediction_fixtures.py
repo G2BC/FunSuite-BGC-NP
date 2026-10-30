@@ -156,7 +156,8 @@ class TestTheMiningGolden:
         assert golden["genes_from_step0"] == golden["genes_read_by_antismash"] == golden["genes_in_consolidated_genbank"] == str(len(kit.gene_lines(gff3)))
         assert golden["genes_sha256"] == hashlib.sha256("\n".join(kit._cds_lines_gff3(step0.golden_dir / f"{step0.sample}.gff3")).encode()).hexdigest()
         assert golden["input_from_step"] == "gene_prediction" and golden["step_status"] == "complete"
-        assert golden["total_consolidated_bgcs"] == "0" and set(golden["tools"].split(",")) >= {"antismash@8.0.4", "funbgcex@1.0.1"}
+        # T589: no tool calls a BGC on SSB000003.1, so the whole Step 0 sequence is one BGC
+        assert golden["total_consolidated_bgcs"] == "1" and golden["total_raw_predictions"] == "0" and set(golden["tools"].split(",")) >= {"antismash@8.0.4", "funbgcex@1.0.1"}
 
 
 class TestTheDifferenceReport:
