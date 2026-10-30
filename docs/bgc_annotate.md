@@ -3178,13 +3178,14 @@ its `kegg_ko` rows.
    the sha256 are checked by setup only (46 GB).
 4. **The run** (`eggnog.run_emapper`): `emapper.py -i <query>.faa -m diamond --itype proteins --tax_scope auto
    --target_orthologs all --donor_pool closest --evalue 0.001 --annot_evalue 0.001 --dmnd_sensmode sensitive
-   --dmnd_iterate yes --dmnd_algo auto --dmnd_block_size 2 --dmnd_index_chunks 4 --report_dropped --data_dir <root>
+   --dmnd_iterate yes --dmnd_algo auto --dmnd_block_size 2 --dmnd_index_chunks 1 --report_dropped --data_dir <root>
    --output_dir <chunk> --temp_dir <tmp> -o emapper --cpu <CPUs> --override`, every flag of the pinned `emapper.py`
    argument parser (`TOOL_DEFAULTS["eggnog_mapper"]`, a `FIXED_SECTIONS` constant: upstream's defaults written out, and
-   DIAMOND's own block size and index chunks, which upstream would otherwise pick from the host's memory, 4 and 2 from
-   32 GB, so a run does not depend on the host). The process gets the env's `bin/` first on `PATH` (upstream finds
+   a fixed DIAMOND block size and number of index chunks, which upstream would otherwise pick from the host's memory
+   (4 and 2 from 32 GB), so a run does not depend on the host; **since T593 the block size is DIAMOND's own 2 and the index
+   chunks are 1, not DIAMOND's 4: item 10**). The process gets the env's `bin/` first on `PATH` (upstream finds
    `diamond` with `shutil.which`) and none of upstream's `EGGNOG_DATA_DIR`, `EGGNOG_DATA_ROOT`, `EGGNOG_SELFTEST_URL`.
-   Proteins are named by sequence key, 2,000 a chunk, each with every CPU (one search of the eggNOG DIAMOND database per
+   Proteins are named by sequence key, **5,000 a chunk since T593** (2,000 before; item 10), each with every CPU (one search of the eggNOG DIAMOND database per
    chunk), under the step's time limit; eggNOG-mapper's own `emapper.emapper.annotations`, `.seed_orthologs`, `.hits` and
    `.dropped` are kept in `raw/eggnog_mapper/<chunk>/`. Offline: eggNOG-mapper's only network code is `--selftest`, never
    called. Measured: the runs below ran under `sandbox-exec` with every network access and every write into the data
@@ -3354,6 +3355,59 @@ its `kegg_ko` rows.
    classes, flags, conflicts, summaries), the BGC summaries, every evidence table, export and table are identical byte for byte, and the
    two reports differ in `metadata.annotator_summaries.eggnog_mapper` (the new `seed_identity` and `diamond_pin`) and the wall times of the tool
    runs only. A genome whose proteins are not in eggNOG's database is the check the comparison asks for (the held-out genomes of T441).
+
+10. **Speed of the search (T593, the user's request of 2026-10-30: "eggnog_mapper is also slow. check it for a faster setting").** The cost
+    of a run is DIAMOND's search of the 21.6 G-letter database (eggNOG-mapper's annotation phase is 78 s wall for 1,061 seeds: 22 s to load the
+    taxid cache, 32 s of setup of ten workers, 24 s at exit; `--cpu 2` is slower, 108 s; beta6 has no `--dbmem`; the search's temporary files are
+    1.4e-5 GB, so `--temp_dir` is no lever; `--dmnd_top` is upstream's default 1, which is already `--top 0`; `--dmnd_algo auto` picks the
+    query-indexed algorithm, which `emapper.py` does for a query file under 5 MB). The search is `diamond blastp --sensitive --iterate`,
+    whose ladder is `faster, fast, linclust-20, default, sensitive` (verbose log): 11 reference blocks of 2 G letters, 50 passes of each
+    (1 + 1 + 30 + 2 + 16 seed shapes per step), and each pass builds the reference seed array of the block again, so the cost is nearly the same for 27
+    and 1,065 proteins. Measured on this host (Apple M5, 10 CPUs, 32 GB, DIAMOND 2.1.24; other jobs were running, so CPU-s, not wall time, is
+    compared; user + system CPU-s of the whole `emapper.py` run, `/usr/bin/time`-style `RUSAGE_CHILDREN`, maximum resident set of its largest
+    process):
+
+    | run (27 proteins of SSB000029.1 unless stated) | CPU-s | wall | peak memory | hits |
+    |---|---|---|---|---|
+    | 4 index chunks, block 2 (DIAMOND's default, until T593) | 18,365 and 18,988 (two runs) | 2,862 s at load 13; 3,891 s at load 12-29 | 5.5 GB | 21 (both) |
+    | **1 index chunk, block 2 (T593)** | **7,316** (7,110 in an earlier run) | 1,093 s at load 4-12 | 5.5-8.0 GB | 22 |
+    | 1 chunk, Af293's 1,065 BGC proteins | 7,025 | 1,527 s at load 19-28 | 6.0 GB | 1,078 (4 chunks: the same) |
+    | 1 chunk, 5,000 proteins (the 1,065, the 27 and 3,908 more of Af293) | 9,136 | 1,375 s at load 15 | 5.6 GB | the subsets' hits identical to their own runs |
+
+    The first pass of the 27 proteins alone (`--fast`, one level, 11 blocks) isolates the two DIAMOND settings: 4, 2 and 1 index chunks cost 301, 209
+    and 138 CPU-s at the same 2.8-3.1 GB, because the query-indexed search scans the whole block again for each chunk and keeps only the seeds
+    of its own part (the hash join and the alignment are 0.1 s); block sizes 2, 4, 6 and 8 G letters at one chunk cost 138, 142, 146 and 152
+    CPU-s and need 3.1, 5.4, 7.1 and 8.2 GB, so the larger blocks (which upstream picks from 32 GB: 4 with 2 chunks) only cost memory here.
+    So the table has **block size 2 and 1 index chunk**, and the runner's chunk is **5,000 proteins** (a search costs the same up to a few
+    thousand proteins: three chunks of 2,000 cost three searches, 5,000 proteins in one cost 1.3 times one; `emapper.py` keeps DIAMOND's
+    query-indexed search while the query file is under 5 MB, 5,000 proteins of 500 residues being 2.6 MB, and above it uses the double-indexed
+    one). **Same rows, with one exception that is why the key moves:** at 1 chunk the four files of the Af293 chunk (`.hits`, `.seed_orthologs`,
+    `.annotations`, `.dropped`) are identical line for line to the 4-chunk run of T538 (0 differences in 1,078, 1,061, 1,027 and 34 lines), and a
+    protein's hits are the same searched alone or among 5,000 (both subsets compared); but the 27 proteins gain one weak seed ortholog (a protein
+    with 30.9 % identity, E-value 2.3e-9, found only by the last, `sensitive`, step of the ladder), and the other 21 hits are identical
+    to the 4-chunk run, which was itself reproduced (the user's own job on this sample and the T593 run have the same 21 hits). The number of chunks therefore decides a
+    rare weak hit and stays in the cache key (`parameters.options`), as do the chunk's contents: **a tree cached before T593 is searched again once**, at
+    2.6 times less cost, and the rows of that chunk are then those of one chunk. What was measured and not adopted, because it changes rows (card T594,
+    a decision for the user): `--dmnd_sensmode default` (ladder `faster, fast, linclust-40, default`) 2,607 CPU-s for the 27 proteins and 3,235
+    for Af293 (7,110 and 7,025 at `sensitive`), 21 hits of the 22 and, on Af293, the same 1,061 seeds with 2 different best hits (1 protein's orthologous
+    groups differ, no KEGG ortholog, GO term or EC); `--mid-sensitive` 4,141 and 4,255 CPU-s, the same rows as `default`; `--dmnd_iterate no` (one pass
+    at `sensitive`) 2,275 and 5,328 CPU-s, 22 hits of which 4 have another, higher-scoring best hit (the iterated search stops at the first
+    level that aligns a query) and, on Af293, 9 of 1,061 seeds changed and 1 to 3 of 1,027 proteins differ in orthologous groups, KEGG
+    ortholog, GO, EC, name, COG category or pathway. Not tried: `diamond makeidx` (a seed index of the 23 GB database, far larger than the
+    database, and not an eggNOG-mapper option), `--dmnd_algo ctg` (upstream: a sensitivity trade-off), eggNOG-mapper's MMseqs2 mode (another
+    index of the 59 M-protein database), `--query_cover` and `--subject_cover` (filters after the search, no speed). A 24 GB or 16 GB host runs the same
+    settings: the memory is DIAMOND's 3-8 GB, not the 40 GB that upstream's formula gives for 32 GB.
+    **A Fungi-only database (the user's question of 2026-10-30; measured, not adopted, card T594).** eggNOG-mapper 3.0.0-beta6's `create_dbs.py` is
+    the v2 script: it downloads eggNOG **5**'s `e5.proteomes.faa` (9 GB) and `e5.taxid_info.tsv` and keeps the proteins of `--taxa`, whose ids are eggNOG
+    5's, not the integer ids of eggNOG 7's `eggnog_proteins.dmnd` and `eggnog.db`, and eggNOG 7's data release has no proteome FASTA or taxid table; upstream
+    has no tool for an eggNOG 7 subset. A scratch build (not upstream's, never a FunSuite code path: `diamond getseq` of the installed database, the proteins
+    whose taxid `eggnog.db`'s `protein_names` table puts under Fungi, taxid 4751 in `eggnog.taxa.db`, then `diamond makedb`, the titles unchanged so
+    `emapper.py --dmnd_db` annotates as before) took 116 s and 63 s at a load of 20: 7,004,677 proteins (11.8 %), 3.15 G letters (14.6 %), 3.3 GB against 23.2 GB.
+    The search then costs 1,156 CPU-s for the 27 proteins and 1,204 for Af293's 1,065 (7,316 and 7,025 on the whole database, 6.3 and 5.8 times less; 339-385 s
+    wall at load 20-33; the annotation phase, 78 s, is unchanged and becomes a fifth of the run). Same seeds in Af293 (1,061, 14 with another fungal protein of
+    the same identity; one protein's orthologous groups differ; no KEGG ortholog, GO term or EC), but in the 27 proteins one protein whose best seed in the whole
+    database is a bacterium (56.2 % identity) takes a fungal seed at 52.1 % and loses its 9 KEGG orthologs and 24 GO terms; E-values are those of the smaller
+    database (lower, so a hit near the 0.001 cut-off can appear).
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
