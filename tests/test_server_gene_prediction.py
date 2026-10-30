@@ -385,7 +385,7 @@ class TestTheWorker:
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML))
         gene_card, host_card = job.tools["gene_prediction"], job.tools["host_models"]
-        assert gene_card.status == "completed" and "4 intact gene model(s) kept by the combined strategy" in gene_card.log_snippet
+        assert gene_card.status == "completed" and "5 intact gene model(s) kept by the combined strategy" in gene_card.log_snippet
         assert gene_card.output_artifact.endswith("gene_prediction/gene_prediction.json")
         assert host_card.status == "completed" and "GCF_000000000.1 (refseq): 5 model(s) lifted, 4 intact" in host_card.log_snippet
 
@@ -537,7 +537,7 @@ class TestTheDatasetSaysWhetherBgcMiningReadStep0:
         ]
         assert dumped["gene_flags"] == {"boundary_partial": 2, "ambiguous_residues": 1}
         assert dumped["host_models"]["requests_made"] == 1 and dumped["host_models"]["answered_from_cache"] == 1
-        assert dumped["curation_by_kind"] == {"host_recovered": 1}
+        assert dumped["curation_by_kind"] == {"host_recovered": 1, "homology_projected": 1}
         assert (dumped["deferred_lesion_loci"], dumped["unsupported_candidates"], dumped["rejected_count"]) == (1, 1, 1)
         assert dumped["read_by_bgc_mining"] is None  # the summary alone does not compare with BGC Mining
 

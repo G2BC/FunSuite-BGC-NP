@@ -3276,7 +3276,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /<Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow"/);
     assert.match(navbar, /text-base min-\[360px\]:text-lg sm:text-xl md:text-3xl font-extrabold/, 'title: 17.33 px at 320, 3xl from md');
     assert.match(navbar, /<p className="hidden md:block text-sm font-medium/, 'the two-line tagline only from md (the footer repeats it)');
-    assert.match(navbar, /<span className="hidden sm:inline text-caption font-mono font-bold/, 'the version badge from sm');
+    assert.doesNotMatch(navbar, /v0\.6|font-mono font-bold px-2 py-0\.5 rounded-md bg-emerald-100/, 'no version badge in the header (removed at the user\'s request, 2026-10-30)');
     // Nothing that the old header drew at 768 px and wider changed: the old values are all still there behind `md:`.
     for (const cls of ['md:py-3', 'md:gap-4', 'md:gap-3.5', 'md:w-12', 'md:h-12', 'md:rounded-2xl', 'md:w-7', 'md:h-7', 'md:text-3xl', 'md:block', 'md:py-2']) {
       assert.ok(navbar.includes(cls), `${cls} must restore the desktop value`);

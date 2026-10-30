@@ -19,7 +19,7 @@
 > - **§4.5 describes what exists** (T563): MetaEuk's search of that evidence, the OrthoDB proteins miniprot aligns, every hit and the EVM protein-alignment track.
 > - **§4.9 describes what exists** (T558): miniprot's alignment of the light set and of the OrthoDB proteins MetaEuk selected, the intact and lesion-flagged alignments and the lesion calls the gate reads.
 > - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads.
-> - **§5a items 1-4 describe what exists since T564** (the "As built (T564)" part): the host-genome models fetched from NCBI at run time, placed, lifted and judged by the gate. The curation, the rescue and the projections of §5a are design.
+> - **§5a items 1-4 describe what exists since T564** (the "As built (T564)" part): the host-genome models fetched from NCBI at run time, placed, lifted and judged by the gate. The curation (T565, *As built (T565)*), the rescue (T559) and the related-species projection (T566, *As built (T566)*) of §5a exist since their cards.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
@@ -869,7 +869,7 @@ miniprot of the YR references finds a degraded copy there (981-2,352 +, 5 frames
 
 `gene_prediction/strategies.py` (`run_combined_strategy`), `combine_tsebra.py`, `combine_evm.py`, `rescue.py`; `funsuite gene-prediction` (the default `--strategy combined`) and the config key `gene_prediction.strategy`. One tool runs at a time; the step needs 16 GB of RAM or more (the peak of the whole run is MetaEuk's 7.7 GiB).
 
-**The order of the stages** (T561): (1) the five ab initio predictors one after the other (geneML, Tiberius, Vipsania, Helixer, ANNEVO unless the user opted out at setup), each a non-required run: one that fails is recorded and the step is `degraded`; (2) MetaEuk, then miniprot (§4.5, §4.9; protein evidence, never genes), then, with `--starfish` (opt-in, T569, §4.10), starfish's six gene families (evidence; `finish_step` makes the captain calls once the genes are final); (3) **the intact-model gate on each predictor's candidates on its own** (§5): the consensus and the rescue choose among intact models only, and every rejection is kept in `rejected_models.tsv`; (4) **the consensus**: TSEBRA (`combined`) or EVidenceModeler (`combined_evm`), the one tool the strategy cannot do without (`required`: its failure fails the step and no gene file is written); (5) the host-model step (T564, with `--use-host-models`: the host models are fetched, lifted and judged) and **the curation of the consensus with the intact host models** (T565, §5a: retrieval, confirmation, correction, conflicts; what it decides is protected from the rescue); (6) **the rescue and the choice of one model per locus** (below), which adopts nothing that overlaps a curated model; (7) the related-species projection (T566; recorded `not_requested`); (8) the final gate with miniprot's lesion calls (§5), the locus tags and the files (§6).
+**The order of the stages** (T561): (1) the five ab initio predictors one after the other (geneML, Tiberius, Vipsania, Helixer, ANNEVO unless the user opted out at setup), each a non-required run: one that fails is recorded and the step is `degraded`; (2) MetaEuk, then miniprot (§4.5, §4.9; protein evidence, never genes), then, with `--starfish` (opt-in, T569, §4.10), starfish's six gene families (evidence; `finish_step` makes the captain calls once the genes are final); (3) **the intact-model gate on each predictor's candidates on its own** (§5): the consensus and the rescue choose among intact models only, and every rejection is kept in `rejected_models.tsv`; (4) **the consensus**: TSEBRA (`combined`) or EVidenceModeler (`combined_evm`), the one tool the strategy cannot do without (`required`: its failure fails the step and no gene file is written); (5) the host-model step (T564, with `--use-host-models`: the host models are fetched, lifted and judged) and **the curation of the consensus with the intact host models** (T565, §5a: retrieval, confirmation, correction, conflicts; what it decides is protected from the rescue); (6) **the rescue and the choice of one model per locus** (below), which adopts nothing that overlaps a curated model; (7) **the related-species projection** (T566, §5a *As built (T566)*: intact projections of related species' proteins adopted in the loci that are still empty); (8) the final gate with miniprot's lesion calls (§5), the locus tags and the files (§6).
 
 **TSEBRA v1.1.2.5** (Gabriel et al., *BMC Bioinformatics* 22:566, 2021; tag `v1.1.2.5` = `c87ba3a82df40953d2a9bc19f770b676ad389949`; **Artistic License 2.0**: `bin/LICENSE.txt` of the release, the README's *Licence* section and bioconda's package metadata; GitHub's detector reports no licence, which is why the cards say "no licence file") from bioconda's noarch package in `funsuite-tsebra` (`workflow/envs/tsebra.yaml`, `FUNSUITE_TSEBRA_ENV`, `funsuite setup --tools tsebra`), as its own process (`tsebra.py -g <gene sets> -e <hints> -c <cfg> -o <gtf> -s <scores>`, `PYTHONHASHSEED=0`).
 - *Gene sets:* one GTF per predictor of its gate-kept models, with `start_codon` and `stop_codon` lines written explicitly: TSEBRA 1.1.2.5 does not derive them (`Transcript.find_start_stop_codon` of `genome_anno.py` creates the empty lists and then tests for their absence, so its fallback adds nothing).
@@ -969,8 +969,8 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 
 ## 5a. Host-model curation and rescue (`gene_prediction/curation.py`, `rescue.py`, pure) **[T561 N2, N3]**
 
-> **Built so far: the host models (T564, below), the curation of the consensus with them (T565, *As built (T565)* below, items 1-4 of the list) and the rescue (T559, §4.11, item 5).** Not built yet: T566
-> (related-species projection), T567 (Pfam on the DNA), T570 (uncurated starfish-family domains).
+> **Built so far: the host models (T564, below), the curation of the consensus with them (T565, *As built (T565)* below, items 1-4 of the list), the rescue (T559, §4.11, item 5) and the related-species projection (T566, *As built (T566)* below, item 6).** Not built yet: T567
+> (Pfam on the DNA), T570 (uncurated starfish-family domains).
 
 ### As built (T564): the host-genome models from NCBI at run time
 
@@ -1091,6 +1091,44 @@ the numbers and the counts by kind, and `candidates/combination.tsv` the fate of
 
 The runs took 9-15 min each (547-874 s) with a peak of 8.1 GiB (MetaEuk); the curation itself is under 0.1 s.
 
+### As built (T566): the related-species projection
+
+`gene_prediction/related_species.py` (policy 1.14.0; `method` `funsuite-heuristic:related-species-projection`; every number is `TOOL_DEFAULTS["gene_prediction"]["projection"]`: `ncbi_max_assemblies` 3, `ncbi_levels` `["genus", "family"]`, `adoption_order`), run by `run_combined_strategy` after the rescue and before the final gate, in **every** combining run
+(also with host models, where it adds the genes the host annotation lacks). A caller that gives no `related_species` options (a unit test) records the slot `not_requested`; a failed consensus records `skipped`. It adds one stage to the run (`Related-species projection ...`) and `taxdump` to the setup tools `combined` and `combined_evm` verify.
+
+**The closeness order** (`resolve_input_taxon`, `rank_of`). The input's taxon is the record's (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`). It is placed in the OrthoDB organism table (T562: species and genus taxids, family name) and, when the table does not hold the species, in the pinned
+NCBI Taxonomy (`funsuite setup --tools taxdump`). Each of the 1,425 organisms of the partition is then `same_species`, `same_genus`, `same_family` or `other`: **by the lineage columns, never by a guess from names.** An input that records no taxon (SSB000002.1 does not: `Taxonomy-TaxID :: not written`) has the order
+`unknown`: every organism is equal and the identity decides; the report says so (`closeness: unknown`).
+
+**Where the proteins come from** (N8 A). The OrthoDB proteins MetaEuk selected and miniprot already aligned (§4.5, §4.9: the pre-selection keeps every OrthoDB protein with a call, so the closest relatives of a locus are among the alignments; nothing is searched again). **Only when the partition holds no organism of the input's genus**
+(`partition_genus_present: false`) the step fetches, through T564's cache and fetch layer (cached under `FUNSUITE_NCBI_CACHE_DIR`, recorded in `related_species.fetches`, loud on failure, no request with `--offline`), the protein sets (`protein_package`: the Datasets package of `PROT_FASTA` alone) of at most 3 annotated NCBI assemblies:
+the genus first, then the family; within a level the same species, a RefSeq assembly, a reference or representative genome, the newest annotation release, the accession. A GenBank assembly whose paired RefSeq assembly is listed is left out. Their proteins are written to one FASTA, **MetaEuk** (the same version and options as §4.5, a database of these proteins alone) selects the ones with a call on the sequence and
+**miniprot** (§4.9's options) aligns them; an alignment is `intact` by the same rule (no frameshift, no in-frame stop, at least 0.8 of the protein covered). An offline run whose cache lacks an entry records `ncbi_fallback: unavailable` with the reason and projects from the partition alone (not a failure); any other failure of the fallback is loud
+(the run record `projection` is `failed`, the step `degraded`) and the partition's projections are still adopted. With an unknown genus no fallback is tried (`not_applicable`). The light set (Swiss-Prot Fungi, MIBiG) is not a proteome and projects nothing.
+
+**What becomes a gene** (N9 A). A candidate is a **complete** intact alignment (it starts at a methionine, reaches the protein's C-terminus and ends at a stop codon: `miniprot.complete_model_segments`), one for each distinct CDS structure, named by its best alignment (the closest organism, then the higher identity).
+1. A candidate that shares a coding base on its strand with a model the run keeps is **protein evidence only** (`evidence_only`): a projection never replaces a gene.
+2. The others lie in empty loci and go through the intact-model gate **one at a time** (the gate resolves overlaps within one tool by the longer CDS; here the preference is the closeness order). A model the gate rejects (`rejected_by_gate`) is listed in `rejected_models.tsv` with the rule.
+3. The survivors are adopted greedily: **the closest rank, then the higher identity, then the longer CDS, then the lower start**, then the candidate id (so the answer does not depend on the order the models arrive in). One that shares a coding base with an adopted model is `lost_to_adopted`.
+An adopted gene is `homology_projected`: it names the protein and the organism it was projected from (`PredictedGene.projected_from`: protein, organism, taxon id, source `orthodb` | `ncbi`, assembly, rank, miniprot's identity and coverage, how many aligned proteins give the structure), its `sources` name the tool `homology_projected`
+(`upstream:miniprot@<version>`), `support.protein_alignments_intact` is that count and `predictors_agreeing` is 0. GFF3: `curation=homology_projected`, `projected_protein`, `projected_organism`, `projected_rank` on its lines, and `inference=similar to AA sequence:<RefSeq|INSD|OrthoDB>:<protein>` (INSDC's evidence type for a protein alignment; OrthoDB is not an INSDC database, so its
+identifiers carry the database's own name). The report's `curation` list has one `CurationRecord` per adoption (`projected_from` and the reason in words), `related_species` (data dictionary §14.AB) the closeness ranks used, the NCBI fallbacks with their accessions, annotation releases and fetches and the counts, and
+`candidates/projection.tsv` the fate of every projected candidate (`adopted`, `evidence_only`, `rejected_by_gate`, `lost_to_adopted`, with the protein, organism, rank, identity and the model it overlaps).
+
+**Measured on the Starbase exports** (2026-10-30, macOS arm64, `funsuite gene-prediction --strategy combined --cpus 4 --use-host-models --offline` on T564's recorded NCBI responses, 547-598 s each, peak 8.1 GiB; the gene sets are compared with T565's run of the same command):
+
+| Starship | Input taxon | Closeness | Projected models (complete, intact) | Over a kept gene (evidence only) | In an empty locus | Genes: T565 -> now |
+| --- | --- | --- | --- | --- | --- | --- |
+| SSB000004.1 (*P. roqueforti*) | 5082 (the table holds the species) | ranked: 1 same species, 93 same genus, 116 same family, 1,215 other | 11 (9 same genus, 1 same family, 1 other) | 11 | 0 | 9 -> 9 |
+| SSB000003.1 (*Penicilliopsis zonata*) | 41063 | ranked: 1 same species (the host's own proteome), 0 same genus, 209 same family | 42 (17 same species, 25 same family) | 42 | 0 | 26 -> 26 |
+| SSB000002.1 (*P. flavigenum*) | none recorded (`Taxonomy-TaxID :: not written`) | **unknown**: every organism is equal | 11 | 11 | 0 | 10 -> 10 |
+
+With host models every locus the projection could fill is already held (the host annotation retrieved it), so nothing is added: the stage confirms the genes. **Without host models** (the case the projection is for) the stage was run on the tree of T565's run without host models of SSB000003.1: 24 genes, 42 projected
+models, 40 over a kept gene and **2 in empty loci, both adopted from the same species** (*P. zonata* CBS 506.65, identity 1.0): 27,386-27,746 and 34,573-34,856, the very two genes T565's host models retrieved (ASPZODRAFT_155542 and ASPZODRAFT_1668562), so the gene set is 26, the host run's. On SSB000004.1 and SSB000002.1 without host models
+no locus was empty (0 added). **The NCBI fallback** needs a genus the partition lacks, which none of the three Starships has; it was run live on SSB000004.1 with the taxon of the genus *Hamigera* (39196, absent from the partition): NCBI listed no annotated *Hamigera* assembly and 2,983,889 bytes of annotated *Aspergillaceae* reports, the three nearest
+(*A. fumigatus* Af293 `GCF_000002655.1`, *A. lentulus* `GCF_001445615.1`, *P. expansum* `GCF_000769745.1`, all RefSeq reference genomes) gave 30,502 proteins, MetaEuk selected 3 of them and miniprot made 3 alignments (identity 0.33, one a PKS-sized gene), none a complete intact model, in 12.7 s: the stage and its record work, the fallback proteins added no gene here.
+The partition's own projections are in the record of every run (`candidates/projection.tsv`).
+
 1. **Host models pass the gate** (§5). A failure is a `host_model_defect`, never adopted. Lift artefacts (`lift_indel`) are
    kept apart from host annotation errors. *(Built: T564, above.)*
 2. **Retrieval:** an intact host model where the consensus has none is adopted (`host_recovered`). *(Built: T565, above.)*
@@ -1102,7 +1140,7 @@ The runs took 9-15 min each (547-874 s) with a peak of 8.1 GiB (MetaEuk); the cu
    is kept (`single_source`). Among overlapping candidates, 2 agreeing predictors or intact protein support win, then the
    tie rules. The losers go to `unsupported_candidates.tsv`.
 6. **Related-species projection** (N8, N9): an intact projected model in a locus that is still empty is adopted
-   (`homology_projected`), from the closest relative first.
+   (`homology_projected`), from the closest relative first. *(Built: T566, above.)*
 7. **Family loci** (T568 S3, S4; T570): at a starfish family hit or a Pfam domain locus, the gate-passing candidate with
    the most complete family domain is kept (within 0.05 of the best, then the shared structure, then predictors first).
    Repaired projections (miniprot of the family references, extended to ATG and stop) are candidates too. No gene is made

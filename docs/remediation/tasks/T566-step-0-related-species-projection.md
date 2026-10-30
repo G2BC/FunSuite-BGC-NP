@@ -1,6 +1,6 @@
 # T566 · Related-species ortholog projection: closest proteomes (OrthoDB first, NCBI when missing), miniprot projection, `homology_projected` genes in empty loci
 
-**Status:** todo (waits for T561 N8, N9)
+**Status:** done (t566-step0-related-species-projection, this commit; unit tier 9,683 passed + web 2,187 passed and built + ruff 0 + snakefmt/`snakemake -n` clean; real runs on the three Starships and a live NCBI fallback; goldens recorded again and `test_gene_prediction_regression.py -m integration` 24 passed, 1 skipped (the BGC Mining golden needs the antiSMASH databases, absent from the worktree); unverified: the fallback adopting a gene from fetched proteins on a real sequence, an exact-name taxon for inputs with no taxid)
 
 **Feature:** Step 0 · Gene Prediction · lane Host models
 
@@ -89,4 +89,14 @@ Commit: `feat(gene-prediction): related-species ortholog projection for empty lo
 
 ## Outcome
 
-*Written by the session that runs this card.*
+**Built** (policy 1.14.0; spec `docs/gene_prediction.md` §5a *As built (T566)*, data dictionary §14.AB):
+
+- `gene_prediction/related_species.py`: the closeness order (`same_species`, `same_genus`, `same_family`, `other`, `unknown` with no taxon) from the lineage columns of T562's table or the pinned NCBI Taxonomy (`taxdump` is now a pre-flight tool of `combined` and `combined_evm`); candidates from the complete intact miniprot alignments of OrthoDB proteins (MetaEuk already pre-selects every OrthoDB protein with a call, so no new search); an overlap with a kept model is protein evidence only; the rest are gated one at a time and adopted by closest rank, identity, CDS length, start, id; the NCBI fallback (only when the partition lacks the input's genus; at most 3 annotated assemblies, genus then family, RefSeq / reference / newest annotation; `NcbiFetcher.protein_package`; MetaEuk database of the fetched proteins, then miniprot).
+- `homology_projected` genes name the protein and organism (`PredictedGene.projected_from`, GFF3 `projected_*`, `/inference` `similar to AA sequence:<RefSeq|INSD|OrthoDB>:<protein>`); `related_species` in the report; `candidates/projection.tsv`.
+- Contract in `models.py`, `bgc.ts`, the dictionary and `dataIngestion.test.mjs`; golden reports of the web regenerated (`tests/gene_prediction_testkit.py`).
+
+**Measured** (spec §5a): with host models 0 genes added on SSB000004.1, SSB000003.1 and SSB000002.1 (the projections all overlap kept genes); without host models SSB000003.1 gains the two genes T565's host models retrieved (24 -> 26, same species); the live fallback on SSB000004.1 with the genus *Hamigera* fetched 3 RefSeq proteomes (30,502 proteins), MetaEuk selected 3 and miniprot aligned them, none a complete intact model, 12.7 s.
+
+**Goldens** (T554): `combined` and `combined_host_models` recorded again (T565 and T566 change them: curation attributes on the GFF3, SSB000003.1 `combined` 24 -> 26 genes) and the single-predictor goldens recorded again for the one policy version a test demands (their files did not change, only the version column).
+
+**Not done / follow-ups:** (1) an input with no taxon id has an unknown order (SSB000002.1: `Taxonomy-TaxID :: not written`, although its own proteome *P. flavigenum* is in OrthoDB at identity 1.0); an exact scientific-name lookup in the pinned NCBI Taxonomy would rank it, but the card says unknown, so it needs a decision. (2) The sample sheet's taxon column does not reach the guard (only the record's taxon is read). (3) No real run adopted a gene from fetched proteins (unit-tested with stand-ins for NCBI and the two programs).

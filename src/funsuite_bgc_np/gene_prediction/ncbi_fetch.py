@@ -284,6 +284,18 @@ class NcbiFetcher:
             headers={"api-key": self.client.api_key} if self.client.api_key else None,
         )
 
+    def protein_package(self, accession: str) -> Retrieved:
+        """The protein data package of an assembly (a ZIP holding its ``protein.faa`` and no genome: T566's related-species projection, which needs the proteins of an annotated
+        assembly and nothing else). Cached under ``datasets/protein_package/``, its own entry beside the genome package's."""
+        return self._entry(
+            f"datasets/protein_package/{accession}.zip",
+            f"{DATASETS_URL}/genome/accession/{accession}/download?include_annotation_type=PROT_FASTA&hydrated=FULLY_HYDRATED&filename={accession}.proteins.zip",
+            accession,
+            "protein_package",
+            check=lambda path: None if zipfile.is_zipfile(path) else "not a ZIP archive",
+            headers={"api-key": self.client.api_key} if self.client.api_key else None,
+        )
+
     # ------------------------------------------------------------------ E-utilities
 
     def efetch(self, accession: str, rettype: str, start: int | None = None, stop: int | None = None) -> Retrieved:

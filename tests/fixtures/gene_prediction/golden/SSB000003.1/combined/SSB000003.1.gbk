@@ -292,12 +292,25 @@ FEATURES             Location/Qualifiers
                      TSQIRRLHLVWQVESIDEMSAALTLLNRLLKDDIVDGGYILHISIYVRDGLGHKKFLLG
                      DHKRVYLYQGLPDYQSIISLEASGNQIERLSNMWDEQGRMLVMVSATDELRDRIRGVVR
                      DYLHEGVKLSELEYQPSD"
+     gene            27386..27746
+                     /locus_tag="SSB000003.1_g00140"
+     mRNA            join(27386..27604,27648..27746)
+                     /locus_tag="SSB000003.1_g00140"
+     CDS             join(27386..27604,27648..27746)
+                     /locus_tag="SSB000003.1_g00140"
+                     /codon_start=1
+                     /transl_table=1
+                     /inference="similar to AA
+                     sequence:OrthoDB:1073090_0:00261f"
+                     /translation="MAAKRSPIGRRRSNSPRSIRQQQTRRRNSLLRKSFEYCRECDADV
+                     FMMIRLRHNGQIVFFNSDSQWPLSREQLASHYPKPQEITWNELAAKYSSPKICDKSHKE
+                     K"
      gene            complement(27857..29267)
-                     /locus_tag="SSB000003.1_g00140"
+                     /locus_tag="SSB000003.1_g00150"
      mRNA            complement(join(27857..28834,28904..29007,29054..29267))
-                     /locus_tag="SSB000003.1_g00140"
+                     /locus_tag="SSB000003.1_g00150"
      CDS             complement(join(27857..28834,28904..29007,29054..29267))
-                     /locus_tag="SSB000003.1_g00140"
+                     /locus_tag="SSB000003.1_g00150"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
@@ -310,11 +323,11 @@ FEATURES             Location/Qualifiers
                      GRSDKKVHFKLADQNMSTQLFRTVFKQLSNKKQCNERYDDETIEGLAREFASKVPEQVF
                      SPAEVLSFLLERKKSPYDAVSGIESWVAKAKD"
      gene            29832..31171
-                     /locus_tag="SSB000003.1_g00150"
+                     /locus_tag="SSB000003.1_g00160"
      mRNA            join(29832..30231,30308..30472,30531..31171)
-                     /locus_tag="SSB000003.1_g00150"
+                     /locus_tag="SSB000003.1_g00160"
      CDS             join(29832..30231,30308..30472,30531..31171)
-                     /locus_tag="SSB000003.1_g00150"
+                     /locus_tag="SSB000003.1_g00160"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
@@ -327,11 +340,11 @@ FEATURES             Location/Qualifiers
                      VQVFGSEIQQAINQSSIRIQEMEKGKLMTECVSMIITEKGAIISLSLGLVQGLEIRKKL
                      YT"
      gene            complement(30044..30551)
-                     /locus_tag="SSB000003.1_g00160"
+                     /locus_tag="SSB000003.1_g00170"
      mRNA            complement(join(30044..30194,30247..30431,30543..30551))
-                     /locus_tag="SSB000003.1_g00160"
+                     /locus_tag="SSB000003.1_g00170"
      CDS             complement(join(30044..30194,30247..30431,30543..30551))
-                     /locus_tag="SSB000003.1_g00160"
+                     /locus_tag="SSB000003.1_g00170"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:Helixer:0.3.7"
@@ -339,22 +352,22 @@ FEATURES             Location/Qualifiers
                      FDSRFELNCLFKDHSCAGKRFGNDWFISVRCCSSPSLLISSRRWAIFMSLTLFWPRATA
                      HNRTACGPQF"
      gene            complement(31198..31496)
-                     /locus_tag="SSB000003.1_g00170"
+                     /locus_tag="SSB000003.1_g00180"
      mRNA            complement(join(31198..31443,31494..31496))
-                     /locus_tag="SSB000003.1_g00170"
+                     /locus_tag="SSB000003.1_g00180"
      CDS             complement(join(31198..31443,31494..31496))
-                     /locus_tag="SSB000003.1_g00170"
+                     /locus_tag="SSB000003.1_g00180"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
                      /translation="MSFEPEPLVSSIDFDNVPENRVTMIIGKGQMVYWQGSNVTVYELD
                      DEGQEQTRKLVDMRNGQGVVPEGVKLYITKGKVKEEC"
      gene            complement(32051..33271)
-                     /locus_tag="SSB000003.1_g00180"
+                     /locus_tag="SSB000003.1_g00190"
      mRNA            complement(join(32051..32477,32525..32744,32794..33271))
-                     /locus_tag="SSB000003.1_g00180"
+                     /locus_tag="SSB000003.1_g00190"
      CDS             complement(join(32051..32477,32525..32744,32794..33271))
-                     /locus_tag="SSB000003.1_g00180"
+                     /locus_tag="SSB000003.1_g00190"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
@@ -366,11 +379,11 @@ FEATURES             Location/Qualifiers
                      QKSPEVALKMIQVLSSDNADFQHCFLESIISKGMHRRLARNGWRLSSCEQGSNGKGNGN
                      ESRPSWSVQHHIFVCCIASLMMMLLAFYIRGWGS"
      gene            complement(33673..34384)
-                     /locus_tag="SSB000003.1_g00190"
+                     /locus_tag="SSB000003.1_g00200"
      mRNA            complement(join(33673..33822,33878..34384))
-                     /locus_tag="SSB000003.1_g00190"
+                     /locus_tag="SSB000003.1_g00200"
      CDS             complement(join(33673..33822,33878..34384))
-                     /locus_tag="SSB000003.1_g00190"
+                     /locus_tag="SSB000003.1_g00200"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
@@ -378,34 +391,46 @@ FEATURES             Location/Qualifiers
                      MDRTFGLAMLHRHFDLKPGEMLVDYQGTSVPWDAGHVSGMKPPQPAIWAVSSDGEFKPT
                      EFYFSEEKGLTIGEEELRFMKRFQELLREHKVTQSFGLCRYPGDDFNGLCEITHGRANI
                      NLKPNDWPKNLSAVDTAWFFWEPIWTRGCRCTCNARSPDHPHGVHIYTVSGYRRQ"
+     gene            34573..34856
+                     /locus_tag="SSB000003.1_g00210"
+     mRNA            join(34573..34600,34654..34856)
+                     /locus_tag="SSB000003.1_g00210"
+     CDS             join(34573..34600,34654..34856)
+                     /locus_tag="SSB000003.1_g00210"
+                     /codon_start=1
+                     /transl_table=1
+                     /inference="similar to AA
+                     sequence:OrthoDB:1073090_0:00261a"
+                     /translation="MHSNASCENGRKWGCIGSWTTQISCLPPFLPPSLSSSTSSSISSS
+                     ISPSISIFLHIFLHIFLHFFLSSILASGTAR"
      gene            complement(34688..34762)
-                     /locus_tag="SSB000003.1_g00200"
+                     /locus_tag="SSB000003.1_g00220"
      mRNA            complement(34688..34762)
-                     /locus_tag="SSB000003.1_g00200"
+                     /locus_tag="SSB000003.1_g00220"
      CDS             complement(34688..34762)
-                     /locus_tag="SSB000003.1_g00200"
+                     /locus_tag="SSB000003.1_g00220"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:Helixer:0.3.7"
                      /translation="MEEEMEEDVEEDRDGGRNGGRHDI"
      gene            complement(34777..34839)
-                     /locus_tag="SSB000003.1_g00210"
+                     /locus_tag="SSB000003.1_g00230"
      mRNA            complement(34777..34839)
-                     /locus_tag="SSB000003.1_g00210"
+                     /locus_tag="SSB000003.1_g00230"
      CDS             complement(34777..34839)
-                     /locus_tag="SSB000003.1_g00210"
+                     /locus_tag="SSB000003.1_g00230"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:Helixer:0.3.7"
                      /translation="MRGSTRGRNGGRYGGRYGEI"
      gene            35124..36096
-                     /locus_tag="SSB000003.1_g00220"
+                     /locus_tag="SSB000003.1_g00240"
      mRNA            join(35124..35343,35393..35457,35503..35604,35660..35941,
                      35992..36096)
-                     /locus_tag="SSB000003.1_g00220"
+                     /locus_tag="SSB000003.1_g00240"
      CDS             join(35124..35343,35393..35457,35503..35604,35660..35941,
                      35992..36096)
-                     /locus_tag="SSB000003.1_g00220"
+                     /locus_tag="SSB000003.1_g00240"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"
@@ -415,21 +440,21 @@ FEATURES             Location/Qualifiers
                      PWHMDTSAFKSFWHYPCPDATRHQRALWMASIGSVGLFTILLGLVILACVQTNLQTQIV
                      TIQIAITSLRKVAISSCLLQTPHNNLGVLLSHEHA"
      gene            complement(35266..35385)
-                     /locus_tag="SSB000003.1_g00230"
+                     /locus_tag="SSB000003.1_g00250"
      mRNA            complement(35266..35385)
-                     /locus_tag="SSB000003.1_g00230"
+                     /locus_tag="SSB000003.1_g00250"
      CDS             complement(35266..35385)
-                     /locus_tag="SSB000003.1_g00230"
+                     /locus_tag="SSB000003.1_g00250"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:Helixer:0.3.7"
                      /translation="MVKEEAKLAKGATYWSLGLLSGLIVERRGLIPRRREHLW"
      gene            complement(36784..38627)
-                     /locus_tag="SSB000003.1_g00240"
+                     /locus_tag="SSB000003.1_g00260"
      mRNA            complement(join(36784..38228,38294..38627))
-                     /locus_tag="SSB000003.1_g00240"
+                     /locus_tag="SSB000003.1_g00260"
      CDS             complement(join(36784..38228,38294..38627))
-                     /locus_tag="SSB000003.1_g00240"
+                     /locus_tag="SSB000003.1_g00260"
                      /codon_start=1
                      /transl_table=1
                      /inference="ab initio prediction:geneML:1.3.2"

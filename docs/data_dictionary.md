@@ -2398,6 +2398,7 @@ Conventions as everywhere: coordinates are **1-based inclusive** and strand is `
 | `evidence` | `list[EvidenceSetRecord]` | No | The provenance of the protein-evidence sets used (T562; §14.L). |
 | `host_models` | `HostModelsRecord \| null` | No | The host-genome models of the run (T564; §14.O). `null`: not recorded, or the run did not ask. |
 | `curation` | `list[CurationRecord]` | No | What happened to a locus when the consensus was curated (T565; §14.Q). |
+| `related_species` | `RelatedSpeciesRecord \| null` | No | What the related-species projection did (T566; §14.AB): the closeness ranks used, the NCBI fallbacks, the counts adopted and rejected. `null`: not recorded (a report written before T566, or a strategy without the projection). |
 | `starfish` | `StarfishStepRecord \| null` | No | What starfish did in Step 0 (T569, `funsuite gene-prediction --starfish`; §14.AA): the single-genome run directory BGC Mining reads when it skips starfish, the family loci, the toolkit. `null`: the run did not ask for starfish, or the report was written before T569. |
 | `starfish_captains` | `list[StarfishCaptain]` | No | The candidate captains on Step 0's own genes, in the shape BGC Mining's starfish run writes (§1, `StarfishCaptain`; read by `consolidation.parsers.starfish.StarfishParser`, the parser of Step 1's own run). `[]` without the `starfish` record. |
 | `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
@@ -2489,8 +2490,9 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
 | `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
 | `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`), `possible_truncation_at_lesion` (an intact-looking model that a *called* lesion of T558's evidence puts in doubt; no model is dropped and no feature is added: T544 D6 and T581 set it when (a) the lesion lies outside the model's CDS but inside a consensus of lesion-flagged alignments that spans the model, (b) the model's terminal stop codon is exactly the site of a called in-frame stop, or (c) the model holds a called frameshift inside a coding segment; a locus a kept model lies on is not a deferred lesion locus). and `single_source` (T559, the strategies `combined` and `combined_evm`: exactly one predictor has a model there, no other predictor's model overlaps it on the same strand; the user's relaxed rule of 2026-10-29; protein support, if any, is in `support.protein_alignments_intact`). Each listed once. |
-| `curation` | `string \| null` | No | T565 (and T559): what a curation or the rescue decided about this gene, one of the `CurationKind` words (§14.Q): `host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict` (the prediction stayed against a host model the protein evidence outweighed: a possible host annotation error), `single_source`, `supported_rescue`. `null`: the consensus model stood with no host model or rescue involved (also every report written before T565). Written as the GFF3 attribute `curation` on the gene's lines. |
+| `curation` | `string \| null` | No | T565 (and T559): what a curation or the rescue decided about this gene, one of the `CurationKind` words (§14.Q): `host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict` (the prediction stayed against a host model the protein evidence outweighed: a possible host annotation error), `single_source`, `supported_rescue`, `homology_projected` (T566: a model projected from a related species' protein, adopted in a locus no other model holds). `null`: the consensus model stood with no host model or rescue involved (also every report written before T565). Written as the GFF3 attribute `curation` on the gene's lines. |
 | `host_source` | `string \| null` | No | T565: the annotation source of the host model that decided it or agrees with it (`refseq`, `genbank` or `user_supplied`); `null` where no host model is involved. Written as the GFF3 attribute `host_source`. |
+| `projected_from` | `ProjectedFrom \| null` | No | T566: for a `homology_projected` gene, the protein of a related species and its organism (§14.AB); `null` for every other gene (and in a report written before T566). Written as the GFF3 attributes `projected_protein`, `projected_organism` and `projected_rank`. |
 
 ### F. Sub-Entity: `GenePredictionSegment`
 
@@ -2588,7 +2590,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 | `sha256` | `string \| null` | No | Their sha256 (a cached file is read again only when its sha256 matches the one recorded). |
 | `cached` | `boolean` | No | The answer came from the cache and no request was made. Default `false`. |
 | `accession` | `string \| null` | No | The accession.version the cache is keyed by (a search by name: the name). `null` in a record written before T564. |
-| `kind` | `string \| null` | No | What the answer is: `dataset_report`, `sequence_report`, `taxon_reports`, `genome_package`, `contig_fasta`, `contig_genbank`, `region_fasta` or `region_genbank`. `null` in a record written before T564. |
+| `kind` | `string \| null` | No | What the answer is: `dataset_report`, `sequence_report`, `taxon_reports`, `genome_package`, `protein_package` (T566: the protein set of an assembly), `contig_fasta`, `contig_genbank`, `region_fasta` or `region_genbank`. `null` in a record written before T564. |
 
 ### O. Sub-Entity: `HostModelsRecord`
 
@@ -2640,7 +2642,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `kind` | `string` | Yes | `host_recovered` (an intact host model adopted where the consensus had no model), `host_corrected` (an intact host model replaced the differently structured prediction(s) it overlaps: the protein evidence did not favour any of them), `host_confirmed` (T565: an intact host model has the very CDS structure of a prediction, which stays), `host_model_conflict` (the protein evidence favoured the prediction, which stays: a possible host annotation error), `host_model_defect` (T565: a host model fails the intact-model gate on the host sequence itself, so the host annotation is incomplete or wrong; never adopted), `single_source` (T559: a model the rescue adopted in a locus the consensus left empty, from one predictor that no other predictor's model overlaps), `supported_rescue` (T559: adopted in such a locus, with two predictors agreeing on it or an intact protein alignment supporting it) or `homology_projected` (spec §5a). |
+| `kind` | `string` | Yes | `host_recovered` (an intact host model adopted where the consensus had no model), `host_corrected` (an intact host model replaced the differently structured prediction(s) it overlaps: the protein evidence did not favour any of them), `host_confirmed` (T565: an intact host model has the very CDS structure of a prediction, which stays), `host_model_conflict` (the protein evidence favoured the prediction, which stays: a possible host annotation error), `host_model_defect` (T565: a host model fails the intact-model gate on the host sequence itself, so the host annotation is incomplete or wrong; never adopted), `single_source` (T559: a model the rescue adopted in a locus the consensus left empty, from one predictor that no other predictor's model overlaps), `supported_rescue` (T559: adopted in such a locus, with two predictors agreeing on it or an intact protein alignment supporting it) or `homology_projected` (T566: an intact model projected from the protein of a related species and adopted in a locus no model of the run holds; `projected_from` names the protein and the organism). |
 | `start` | `integer` | Yes | First base (1-based inclusive). |
 | `end` | `integer` | Yes | Last base. |
 | `strand` | `integer` | Yes | `1` or `-1`. |
@@ -2654,7 +2656,8 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 | `replaced` | `list[string]` | No | T565, `host_corrected`: the predictions the host model replaced (`"<tool> <candidate id>"`). Empty otherwise. |
 | `host_alignments`, `prediction_alignments` | `integer \| null` | No | T565: the intact protein alignments whose intron chain is exactly the host model's, and exactly the prediction's. Each alignment counts once, for the model whose chain it has (an alignment with both chains counts for neither); for a record over several predictions, the pair that decided it. |
 | `rule`, `value` | `string \| null` | No | T565, `host_model_defect`: the intact-model gate's rule the host model fails on the host sequence (`no_start_codon`, `splice_site_class` ...) and the value it measured. |
-| `method` | `string \| null` | No | `funsuite-heuristic:host-curation` for a host kind (the rule, spec §5a); absent for the rescue's records. |
+| `method` | `string \| null` | No | `funsuite-heuristic:host-curation` for a host kind (the rule, spec §5a); `funsuite-heuristic:related-species-projection` for `homology_projected`; absent for the rescue's records. |
+| `projected_from` | `ProjectedFrom \| null` | No | T566, `homology_projected`: the protein and organism the gene was projected from (§14.AB). `null` for every other kind. |
 
 ### R. In the dataset the web loads: `GenePredictionSummary`
 
@@ -2847,3 +2850,65 @@ starfish's gene finder as a member of Step 0's strategy (`docs/gene_prediction.m
 | `method` | `string` | Yes | `upstream:starfish@<version>`. |
 
 In BGC Mining's report (§1) a run that skipped starfish for this reason has `metadata.starfish_from_step` `gene_prediction`, `metadata.starfish_run_sha256` (the manifest's sha256) and `metadata.tool_runs.starfish` with `ran_in_step` `gene_prediction`, `run_dir` (relative to the sample's results directory) and the sentence `skipped in BGC Mining: starfish ran in Step 0 ...`; the step status lists starfish as `answered` with `(skipped here: starfish ran in Step 0 on this input)`.
+
+### AB. Sub-Entities: `RelatedSpeciesRecord`, `RelatedSpeciesFallback` and `ProjectedFrom` (T566)
+
+The related-species projection (`docs/gene_prediction.md` §5a; board decision 65, T561 N8 and N9, the user's answers of 2026-10-29): where the host annotation lacks a gene, or there is no host annotation, the proteins of closely related species are aligned to the input by miniprot and an **intact, complete** alignment (it starts at a methionine, reaches the protein's C-terminus and ends at a stop codon) is a gene model. A candidate that shares a coding base on its strand with a kept model is protein evidence only. The others lie in loci no model of the run holds and go through the intact-model gate, one at a time; the survivors are adopted by the closeness of their organism to the input's (`same_species`, then `same_genus`, `same_family`, `other`; the lineage columns of the OrthoDB organism table, T562, or the pinned NCBI Taxonomy, never a guess from names), then the higher identity, the longer CDS and the lower start. **Only when the OrthoDB partition holds no organism of the input's genus** are the protein sets of at most 3 nearest annotated NCBI assemblies fetched at run time (the cache and the rules of T564: cached, recorded, loud; `--offline` makes no request). The projecting proteins come from OrthoDB (`orthodb`: the proteins MetaEuk selected and miniprot aligned) or from those assemblies (`ncbi`); the light set projects nothing. `method` is `funsuite-heuristic:related-species-projection`; the alignment itself is `upstream:miniprot@<version>`. The fate of every projected candidate is in `candidates/projection.tsv` (`candidate_id`, `start`, `end`, `strand`, `cds_nt`, `protein`, `organism`, `taxon_id`, `source`, `rank`, `identity`, `query_coverage`, `references`, `decision` (`adopted`, `evidence_only`, `rejected_by_gate`, `lost_to_adopted`), `overlaps`, `reason`).
+
+`RelatedSpeciesRecord` (`GenePredictionReport.related_species`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `state` | `string` | Yes | `applied` (the projection ran), `not_requested` (the caller did not ask for it) or `skipped` (it could not run, with `reason`: the consensus failed). |
+| `reason` | `string \| null` | No | Why it did not run. |
+| `method` | `string` | Yes | `funsuite-heuristic:related-species-projection`. |
+| `input_taxon_id` | `integer \| null` | No | The NCBI taxon the input records (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`); `null`: none, so the closeness order is `unknown` and every organism is equal. |
+| `taxon_source` | `string \| null` | No | Where the taxon came from (`the input record`). |
+| `closeness` | `string` | No | `ranked` or `unknown`. |
+| `input_species`, `input_genus`, `input_family` | `string \| null` | No | The lineage the ranks are computed against (from the OrthoDB organism table when it holds the species, else the pinned NCBI Taxonomy). |
+| `partition_by_rank` | `object` | No | How many organisms of the OrthoDB partition are at each rank (`same_species`, `same_genus`, `same_family`, `other`; `unknown` for an unranked input). |
+| `partition_genus_present` | `boolean \| null` | No | Whether the partition holds an organism of the input's genus; `null`: the genus is not known. The NCBI fallback is tried only when it is `false`. |
+| `ncbi_fallback` | `string` | No | `not_needed`, `not_applicable` (genus unknown), `used`, `no_assemblies` (NCBI lists no annotated assembly of the genus or family) or `unavailable` (the fetch failed, or `--offline` found the cache without it; with the reason in `fallback_reason`; an offline miss is recorded and is no failure, any other failure makes the run record `failed` and the step `degraded`). |
+| `fallback_reason` | `string \| null` | No | Why the fallback did not happen or failed. |
+| `fallbacks` | `list[RelatedSpeciesFallback]` | No | The assemblies whose proteins were searched. |
+| `fetches` | `list[HostFetch]` | No | Every request or cache hit of the fallback (§14.N). |
+| `candidates` | `integer` | No | The complete intact projected models, one for each distinct CDS structure; equal to the sum of `candidates_by_rank`. |
+| `candidates_by_rank` | `object` | No | The candidates by the rank of the organism that gave them. |
+| `evidence_only` | `integer` | No | Candidates that overlap a kept model: protein evidence, never a gene. |
+| `gate_rejected` | `integer` | No | Candidates in an empty locus that the intact-model gate rejected (also in `rejected_models.tsv`). |
+| `empty_loci` | `integer` | No | Candidates that no kept model overlaps (the ones gated). |
+| `adopted` | `integer` | No | The genes made; equal to the sum of `adopted_by_rank` and to the genes whose `curation` is `homology_projected`. |
+| `adopted_by_rank` | `object` | No | The genes by the rank of their organism. |
+| `lost_to_adopted` | `integer` | No | Gated candidates that overlap a better adopted one. |
+| `offline` | `boolean` | No | The run made no request. |
+| `parameters` | `object` | No | The numbers read (`TOOL_DEFAULTS["gene_prediction"]["projection"]`) and the alignment counts. |
+
+`RelatedSpeciesFallback` (`RelatedSpeciesRecord.fallbacks`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | The assembly accession.version. |
+| `organism` | `string \| null` | No | Its organism. |
+| `taxon_id` | `string \| null` | No | The organism's NCBI taxon id. |
+| `annotation_source` | `string` | Yes | `refseq` (a GCF assembly) or `genbank`. |
+| `annotation_release` | `string \| null` | No | The release date of the annotation NCBI states. |
+| `refseq_category` | `string \| null` | No | `reference genome`, `representative genome` or none. |
+| `rank` | `string` | Yes | How close the organism is to the input's, as found: `same_species`, `same_genus` (found by the genus) or `same_family`. |
+| `proteins` | `integer` | Yes | The proteins of the set that were searched. |
+| `duplicates` | `integer` | No | Proteins left out because an earlier set holds the same accession. |
+
+`ProjectedFrom` (`PredictedGene.projected_from`, `CurationRecord.projected_from`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `protein` | `string` | Yes | The projecting protein's accession (an OrthoDB id such as `330879_0:000157`, or an NCBI protein accession). |
+| `organism` | `string \| null` | No | Its organism's name. |
+| `taxon_id` | `string \| null` | No | The organism's NCBI taxon id. |
+| `source` | `string` | Yes | `orthodb` or `ncbi`. |
+| `assembly_accession` | `string \| null` | No | The assembly the organism's proteome was built from. |
+| `rank` | `string` | Yes | `same_species`, `same_genus`, `same_family`, `other` or `unknown` (the input records no taxon). |
+| `identity` | `number \| null` | No | miniprot's fraction of identical positions of the alignment. |
+| `query_coverage` | `number \| null` | No | The fraction of the protein the alignment covers. |
+| `references` | `integer \| null` | No | How many aligned proteins give this very CDS structure. |
+| `alignment_id` | `string \| null` | No | miniprot's name for the alignment (`<protein>:<rank>`). |
+| `method` | `string` | No | `funsuite-heuristic:related-species-projection`. |
