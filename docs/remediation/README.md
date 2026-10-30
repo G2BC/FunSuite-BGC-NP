@@ -306,6 +306,14 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 66. **The ConTP vote's subclasses and gate G3's MIBiG nominators (2026-10-29).** **Decided by the user on 2026-10-29.**
     - **ConTP:** T539's restriction applies to ConTP's vote as well: the nearest prototype must be in a solute-transport subclass (1.A, 1.B, 2.A, 3.A), and its family must not be on the list. It is read from the same data as TCDB's vote. On Af293 this changes no gene.
     - **T524 part 1, as recommended:** a MIBiG hit that the label rule marks ineligible nominates nothing at Chemical Structure's gate G3. A hit from an older report that records no eligibility is read as before.
+67. **Step 0's open points and its evidence rules (2026-10-29/30).** **Decided by the user**, each as recommended unless said otherwise.
+    - **The pack's two open points.** T567's Pfam support rule stays removed (a domain never creates or rescues a gene). Uncurated starfish-family domains are registered per locus, not per hit.
+    - **T578, option B.** MetaEuk runs with `--overlap 1`, so a better-scoring same-strand prediction is no longer dropped from the evidence (PR #411).
+    - **T580, option B.** A miniprot lesion call also needs `lesion_min_fraction` (0.5, provisional until T441) of the alignments spanning the site (PR #413).
+    - **T581, option B.** D6 also flags a kept model that ends at a called stop or holds a called frameshift (PR #413).
+    - **T584, option B.** In `combined`, a pool model the rescue ranks higher displaces TSEBRA's consensus model, so a full-length gene four predictors agree on beats a single-exon fragment (PR #415).
+    - **T572.** No answer was needed; it stays at its recommended option A (the MIBiG cell keeps the consolidation's status and adds BGC Annotate's judgement to its wording).
+    - **Not started, on the user's instruction of 2026-10-30 ("don't start new cards").** T565, T566, T567, T570 and T554 wait.
 
 ## Recommended order
 
