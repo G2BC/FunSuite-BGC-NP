@@ -487,6 +487,8 @@ class TestEvmWriters:
         bin_dir = Path("/env/bin")
         assert evm.partition_command(bin_dir, tmp_path / "g.fa", True)[:2] == ["/env/bin/EvmUtils/partition_EVM_inputs.pl", "--partition_dir"]
         write = evm.write_commands_command(bin_dir, tmp_path / "g.fa", True)
+        assert write[write.index("--weights") + 1] == str((Path.cwd() / evm.WEIGHTS_FILE).resolve())  # a full path: EVM refuses a relative one (found by the first real run)
+        assert evm.write_commands_command(bin_dir, tmp_path / "g.fa", True, tmp_path / "w.txt")[write.index("--weights") + 1] == str((tmp_path / "w.txt").resolve())
         assert write[write.index("--min_intron_length") + 1] == "20" and "--protein_alignments" in write and "--protein_alignments" not in evm.write_commands_command(bin_dir, tmp_path / "g.fa", False)
         run = evm.run_commands_command(4)
         assert run[:2] == ["sh", "-c"] and "xargs -0 -n 1 -P 4 sh -c" in run[2] and evm.COMMANDS_FILE in run[2]

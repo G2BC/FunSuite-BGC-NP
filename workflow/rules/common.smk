@@ -1164,7 +1164,15 @@ _check_bgc_annotate()
 #: tests/test_workflow_config.py keeps equal to this tuple and to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS`. `combined` is the decided default of Step 0
 #: (the user's answer U9 of 2026-10-29: the five predictors, the protein evidence, TSEBRA and the rescue; built by T559) and `combined_evm` its twin with
 #: EVidenceModeler as the consensus; the single-predictor strategies exist for tests and comparison.
-GENE_PREDICTION_STRATEGIES = ("annevo", "combined", "combined_evm", "geneml", "helixer", "tiberius", "vipsania")
+GENE_PREDICTION_STRATEGIES = (
+    "annevo",
+    "combined",
+    "combined_evm",
+    "geneml",
+    "helixer",
+    "tiberius",
+    "vipsania",
+)
 #: The least memory (MB) Step 0 is given (T543): its predictors run one after the other, and Vipsania peaked at 13.9 GB in benchmark v1.
 GENE_PREDICTION_MIN_MEM_MB = 16000
 #: The value of `sample sheet` `format` that only Step 0 takes (T542 D5): a sequence with no gene models. BGC Mining without Step 0 keeps
@@ -1186,7 +1194,8 @@ GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 def _check_gene_prediction():
     """Step 0 (T552): `gene_prediction.strategy` is a known strategy; `max_sequence_bp` a positive whole number of bp; `mem_mb` at least
     GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key, instead of a job that fails after BGC
-    Mining's inputs were made. The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`)."""
+    Mining's inputs were made. The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`).
+    """
     section = config.get("gene_prediction") or {}
     if not isinstance(section, dict):
         return  # refused by `_check_config_keys`

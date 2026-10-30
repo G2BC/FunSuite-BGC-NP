@@ -264,12 +264,13 @@ def partition_command(bin_dir: Path, genome: Path, with_protein: bool) -> list[s
     return command
 
 
-def write_commands_command(bin_dir: Path, genome: Path, with_protein: bool) -> list[str]:
-    """``write_EVM_commands.pl`` with the arguments the driver gives it (its standard output is the command list)."""
+def write_commands_command(bin_dir: Path, genome: Path, with_protein: bool, weights: Path | None = None) -> list[str]:
+    """``write_EVM_commands.pl`` with the arguments the driver gives it (its standard output is the command list). ``--weights`` must be a full path ("weights file weights.txt must
+    be specified by the full path": found by the first real run, 2026-10-30; the driver absolutises it)."""
     command = [
         evm_utils(bin_dir, "write_EVM_commands.pl"),
         "--genome", str(genome),
-        "--weights", WEIGHTS_FILE,
+        "--weights", str((weights or Path(WEIGHTS_FILE)).resolve()),
         "--gene_predictions", GENE_PREDICTIONS_FILE,
     ]  # fmt: skip
     if with_protein:
@@ -406,7 +407,7 @@ def run_evm(
         genome = sequence_file.resolve()
         commands = {
             "partition": partition_command(bin_dir, genome, with_protein),
-            "write_commands": write_commands_command(bin_dir, genome, with_protein),
+            "write_commands": write_commands_command(bin_dir, genome, with_protein, work / WEIGHTS_FILE),
             "run_commands": run_commands_command(cpus),
             "recombine": recombine_command(bin_dir),
             "convert": convert_command(bin_dir, genome),
