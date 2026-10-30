@@ -10,6 +10,7 @@
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
 > - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
 >   `funsuite setup` and only read by a run.
+> - **§4.5 describes what exists** (T563): MetaEuk's search of that evidence, the OrthoDB proteins miniprot aligns, every hit and the EVM protein-alignment track.
 > - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads. §5a is design.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
@@ -18,7 +19,8 @@
 > What a run does today: `funsuite gene-prediction --strategy geneml` or `--strategy tiberius` checks the input with the guard, runs the
 > predictor on the one sequence, gates the candidates it proposed (§5: one intact representative transcript per gene), gives the kept models their
 > locus tags and writes `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv` and `gene_prediction.json` (§6), beside the
-> predictor's own files and candidates. `funsuite geneml` and `funsuite tiberius` are the predictor alone: they stop at the candidates.
+> predictor's own files and candidates. `funsuite geneml` and `funsuite tiberius` are the predictor alone: they stop at the candidates. `funsuite metaeuk`
+> searches the one sequence against the protein evidence (§4.5) and writes the OrthoDB proteins miniprot aligns and the EVM track; it keeps no gene.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
 > stops, saying so. BGC Mining does not read Step 0's output yet (T552).
 
@@ -141,8 +143,9 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) and T562 (the protein evidence sets and the MetaEuk environment, §4.4). **Not built
-> yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T563 (the MetaEuk search), T558 (miniprot) and T559 (the combination strategies).
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3), T562 (the protein evidence sets and the MetaEuk environment, §4.4) and T563 (MetaEuk's search,
+> the pre-selection for miniprot and the EVM track, §4.5). **Not built yet:** T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T558 (miniprot) and T559
+> (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -363,7 +366,7 @@ without it, with `--split-memory-limit` set (the default of the search is all me
 `metaeuk easy-predict` of a 100,000 bp fragment of *A. fumigatus* Af293 (NC_007194.1, 1,000,001-1,100,000) against the 9.5 GB database, `--threads 4
 --split-memory-limit 5G`, defaults otherwise): **824 s wall (13.7 min), 1,697 CPU-s, peak 6.5 GB resident, 34 predictions**, all of them OrthoDB
 proteins (Af293's own, organism 330879_0, is in the partition). The time is dominated by building the k-mer index of each of the 20-odd target splits (21 temporary result sets were counted
-while it ran), not by the query; T563 measures the Starships.
+while it ran), not by the query; T563 measures a Starship (§4.5).
 
 **The provenance a report records** (`evidence_records()`, `GenePredictionReport.evidence`): the partition (release, the md5 of each official
 file, the organism list's sha256, the counts, the licence and citation), the light set (releases, the filter, what it kept and left out, the
@@ -371,8 +374,98 @@ taxonomy and `refhits` identities) and the MetaEuk database (version, argv, buil
 
 **Pre-flight.** A run sizes every file and compares each manifest with what is installed (the partition's organism-list sha256, the refhits
 databases the light set was exported from, the MetaEuk version); `funsuite setup` and `--check-only` also compare the md5 and sha256 of the
-partition and the sha256 of every light-set and database file. `T563` adds `metaeuk` and `gene_evidence` to the strategy's required tools when
-it wraps the search.
+partition and the sha256 of every light-set and database file. Since T563 the strategy `combined` lists `metaeuk` and `gene_evidence` among its required tools
+(`gene_prediction.METAEUK_TOOLS`), and so does `funsuite metaeuk`; miniprot (T558) will add `orthodb_pezizomycotina`, because it reads the partition itself.
+
+### 4.5 MetaEuk's search of the evidence (T563)
+
+`gene_prediction/metaeuk.py` (`run_metaeuk_search`, `funsuite metaeuk`) and `gene_prediction/evidence.py` (the formats). MetaEuk 7.bba0d80 searches the guarded sequence against
+the database of §4.4 (the light set and the OrthoDB partition) as its own process in `funsuite-metaeuk`, at its own defaults (T561 N5 A, decided 2026-10-29). **It is
+protein evidence and nothing more: its models are never written as genes, it calls no lesion, and it leaves nothing in `candidates/`** (the run record has the role
+`protein_evidence` and no `genes_called`; `metaeuk` is in neither `PREDICTOR_RUNNERS` nor `STRATEGY_TOOLS`'s single-predictor strategies; a test checks it). A MetaEuk model
+chains stop-to-stop fragments with a minimal intron, so it cannot chain across a 1-2 nt frameshift or an in-frame stop; lesions are miniprot's to call (T558).
+
+**The six modules.** `metaeuk easy-predict` is a shell script of three modules (`data/easypredict.sh` of the release); the runner starts them one by one so that the calls and
+their groups can be read, with the `-v 2` of every module but `predictexons`, whose options table (printed at verbosity 3) is read back:
+
+| # | Command | Output |
+| --- | --- | --- |
+| 1 | `metaeuk createdb input/<id>.fa contigsDB --dbtype 2` | the guard's one sequence as a database |
+| 2 | `metaeuk predictexons contigsDB targetDB calls tmp --threads N --split-memory-limit 5G` | the **calls**: one optimal exon set per target, contig and strand (TCS) |
+| 3 | `metaeuk reduceredundancy calls preds groups` | the **predictions** (one representative per group of calls that share an exon) and the groups |
+| 4 | `metaeuk unitesetstofasta contigsDB targetDB preds raw/metaeuk/predictions` | `predictions.fas`, `.codon.fas`, `.headersMap.tsv`, `.gff` |
+| 5 | `metaeuk unitesetstofasta contigsDB targetDB calls raw/metaeuk/calls` | `calls.headersMap.tsv` is kept (the header of every call); its sequences and GFF are not |
+| 6 | `metaeuk groupstoacc contigsDB targetDB groups raw/metaeuk/groups.tsv` | each representative and the calls it stands for |
+
+Modules 1-6 give the same predictions as `easy-predict` byte for byte (checked on a 60 kb fragment). MetaEuk's working databases and `tmp/` are removed when the run ends.
+
+**Settings.** MetaEuk's defaults, read back from the options table of the run and recorded (`parameters.effective_options`): `--min-intron 15`, `--max-intron 10000`, `--min-exon-aa 11`,
+`--metaeuk-eval 0.001`, `--metaeuk-tcov 0.5`, `-e 100`, `-s 4`, `--max-seqs 300`, `--max-exon-sets 1`. FunSuite sets two things only:
+
+- `--threads` (the run's `--cpus`) and `--split-memory-limit` (`TOOL_DEFAULTS["gene_prediction"]["metaeuk_split_memory_limit"]` = 5G; the default of the search is all the memory of
+  the host). The split limit decides how many parts the database is cut into (23 for this database), so it is part of the result's identity and is recorded.
+- **`--min-intron` can never be below 15.** The homology pilot of 2026-10-26 found that with `--min-intron 1` a lesion became a fake intron of 14 nt or less in 90% of the RIP-type
+  stops and in 16-36% of the frameshifts. `run_metaeuk_search(min_intron=...)` raises for any value under `metaeuk_min_intron_floor` (15, MetaEuk's own default), the option is not on
+  the command line at all, and the value MetaEuk prints for the run is checked against the floor again. (The gate's own minimum intron, 20 nt, judges the genes Step 0 keeps; MetaEuk's models are never
+  genes, so the floor is the one value below which MetaEuk's models stop being usable evidence.)
+
+**Outputs** (`results/<sample>/gene_prediction/`, with the layout of §4.2):
+
+| File | Content |
+| --- | --- |
+| `raw/metaeuk/` | `console.txt` (every command and its output), `predictions.fas`, `.codon.fas`, `.headersMap.tsv`, `.gff`, `calls.headersMap.tsv`, `groups.tsv`: MetaEuk's own files, unchanged |
+| `evidence/metaeuk_hits.tsv` | one row per call: `contig start end strand target_id source set organism bitscore evalue exons group is_prediction group_written` (`source` `light_set` or `orthodb`, told by the database's own `.lookup` file; `set` the light set's own source or `orthodb`; `organism` the light-set protein's organism or the OrthoDB organism id; `group` the representative the call is grouped under) |
+| `evidence/metaeuk_preselection.tsv` | `target_id organism_id calls best_bitscore best_evalue is_prediction`: **the OrthoDB proteins miniprot aligns** (T558 extracts them by id from the partition). Every OrthoDB target with at least one call, best bit score first; the light set is aligned in full and is not listed. No count limit and no threshold of FunSuite's: MetaEuk's own (`--metaeuk-eval`, `--metaeuk-tcov`) already applied |
+| `evidence/metaeuk_protein_alignments.gff3` | **the EVM track** (below) |
+| `evidence/metaeuk.run.json` | the run record (`GenePredictorRun`, data dictionary §14.D): version, commit, argv, the options MetaEuk ran with, the database's identity, the counts, the memory |
+
+**Why all calls, not only the predictions, choose the proteins.** A prediction is one representative per group; the closest relatives of a locus' protein are the other calls of its
+group, and they are exactly what the pre-selection is for. The pre-selection and the track do not depend on the thread count (below).
+
+**The EVM track** is EVM's spliced-alignment GFF3 for the evidence class `PROTEIN` (the wiki of EVidenceModeler 2.1.0 and `EvmUtils/misc/miniprot_GFF_2_EVM_alignment_GFF3.py`, read at the tag; the
+parser in `evidence_modeler.pl`, `parse_evidence_chains`, reads column 2, the coordinates, the strand and `ID=` / `Target=` / `Parent=`): one `nucleotide_to_protein_match` row for
+each exon of each prediction, at the codons it takes (MetaEuk's `CDS` coordinates, 1-based inclusive), column 2 `metaeuk_protAln` (the name T559's weights file uses for the class
+`PROTEIN`), column 6 MetaEuk's bit score of the exon, `ID` MetaEuk's key of the call (`T|C|S|low_coord`, so a row traces to `raw/metaeuk/`), `Target` the protein's accession. **MetaEuk
+reports no coordinates on the target**, so `Target` carries the accession alone (EVM reads the first word; the GFF3 specification also asks for the target's start and end, which FunSuite
+does not invent). The file is the header `##gff-version 3` alone when MetaEuk found nothing.
+
+**Predictions and groups can differ: suppressed representatives (a finding, T563).** `reduceredundancy` writes a group for every cluster, but, without `--overlap 1`, leaves out of the
+predictions each representative that overlaps one with a better combined E-value on the same strand (`excludeSameStrandOverlaps`; an E-value tie is broken by the lower start). On the
+first Starship searched this removed the best-scoring model: SSB000004.1 has 10 groups and 9 predictions, and the 6-exon representative at 11,146-15,573 (2,580 bits, 633 calls from 552 OrthoDB organisms,
+and all 8 light-set hits) is missing because a 4-exon prediction at 9,836-15,561 (1,890 bits) overlaps it and both E-values underflow to 0. The runner accepts a missing representative only
+when a written prediction on the same strand overlaps it with an E-value no worse than its own (anything else is a failed run), records each one (`parameters.suppressed`) and says so in the
+run's note; its calls stay in the hits table (`group_written` `no`) and in the pre-selection. The track has the nine written predictions. `reduceredundancy --overlap 1` keeps all ten
+(the groups are identical; checked on a database built from the 966 hit proteins): `TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]` is off because the decision is MetaEuk's default settings (T561 N5); whether the track
+should keep them is a decision of the user (card T578).
+
+**Provenance.** `upstream:metaeuk@7.bba0d80`, commit `bba0d801...`, the six command lines, the options MetaEuk printed, the database's build command and the sha256 of `targetDB` and
+`targetDB.lookup`, the light set's sha256 and the partition's release and md5 (all from the installed manifest), the wall time of each module and the peak memory.
+
+**Time limit and memory.** `timeouts.metaeuk` (1440 min, a hang guard) bounds the six modules together. The peak resident size is read from the operating system (`getrusage` of the
+children) and recorded; a peak above `metaeuk_peak_rss_limit_bytes` (16 GB, the step's memory, section 4) fails the run and says so, and the evidence is never lowered to fit.
+
+**Measured** (2026-10-30, macOS arm64, 10 cores, 32 GB, `funsuite metaeuk --cpus 4`, the full database of §4.4 on the local disk, while other jobs ran on the host):
+
+| Input | Wall | CPU (user + sys) | Peak resident | Result |
+| --- | --- | --- | --- | --- |
+| Starship SSB000004.1 (*Penicillium roqueforti*, 19,953 bp), 4 threads | 564.5 s (`predictexons` 559.0 s, the other five modules 1.4 s together) | 1,446 s + 15.7 s | 7.7 GiB (8,285,962,240 B) | 974 calls (966 OrthoDB proteins, 8 light set) in 10 groups, 9 predictions, 1 suppressed, 966 OrthoDB proteins pre-selected; 23 splits |
+| 100 kb fragment of Af293 chromosome 1 (T562's baseline) | 824 s | 1,697 s | 6.5 GB | 34 predictions |
+
+The time is dominated by building the k-mer index of each of the 23 target splits, not by the query: a 5 times shorter sequence took 69% of the time. **Starship SSB002339.1 (795,053 bp), the
+largest, was not run**: a straight line through the two points above gives about 50 minutes (3.2 s per kb over a fixed 8 minutes), which is an estimate from two measurements on two
+different loads, not a measurement; the peak memory is bounded by the split limit and was 7.7 GiB for 20 kb, but its growth with the query is not measured. The T554 fixtures do not exist yet
+(T554), so their runtimes are not recorded.
+
+**The 966 pre-selected proteins of the Starship come from 644 of the partition's 1,425 organisms** (100 Aspergillus, 80 Penicillium, 35 Fusarium ...; the species *P. roqueforti* itself has one);
+the 8 light-set proteins are Swiss-Prot Fungi orthologs from *Aspergillus* and other Ascomycota and all lie in the one large group.
+
+**Thread invariance (decision 17).** The calls, groups, predictions, hits table, pre-selection and track are byte-identical at 1 and 4 threads: on the 60 kb Af293 fragment against the 16 proteins it hits
+(integration test) and on Starship SSB000004.1 against the 966 proteins it hits (a database built for the check: 668 calls, 10 groups, every MetaEuk output cmp-identical). The full database was
+searched once, at 4 threads, so its 1-thread identity is not measured. The tables and the track are also sorted by FunSuite, so they do not depend on the order in which MetaEuk's threads wrote.
+
+**Three paths.** `funsuite metaeuk (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]` (the same guard as the predictors; exit 1 for a
+refused input or a failed search), the Snakemake adapter `workflow/scripts/adapters/metaeuk.py` (`ToolAdapterFactory`; no rule runs it until T552), and the strategy `combined` (T559), which lists `metaeuk` and
+`gene_evidence` among its tools.
 
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
@@ -481,7 +574,7 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 ## 6. Outputs (`results/<sample>/gene_prediction/`)
 
 > **As built (T551):** `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv`, `gene_prediction.json`, the locus tags and the identity
-> round trip. Built by T549 and T550: `input/`, `raw/<tool>/` and `candidates/`. **Not built yet:** T564-T570 (host-model, domain and family tables).
+> round trip. Built by T549 and T550: `input/`, `raw/<tool>/` and `candidates/`; by T563: `raw/metaeuk/` and `evidence/` (§4.5). **Not built yet:** T564-T570 (host-model, domain and family tables).
 
 | File | Content |
 | --- | --- |
@@ -497,6 +590,7 @@ None of those models was partial, ambiguous or rejected for a stop, a frame, a s
 | `raw/<tool>/` | each predictor's own files, unchanged, and `console.txt` (its standard output and error) (T549) |
 | `input/<record id>.fa` | the guard's uppercased sequence that the predictors read (T549) |
 | `candidates/<tool>.gff3`, `.tsv`, `.run.json` | the normalised copy of the tool's GFF3, one row per transcript it proposed, and its run record (T549, §4.2) |
+| `raw/metaeuk/`, `evidence/metaeuk_hits.tsv`, `evidence/metaeuk_preselection.tsv`, `evidence/metaeuk_protein_alignments.gff3`, `evidence/metaeuk.run.json` | MetaEuk's own files, every hit, the OrthoDB proteins miniprot aligns, the EVM protein-alignment track and the run record (T563, §4.5): evidence only, no candidate |
 
 The sample name is the sample folder's, or the stem of the `--assembly` file (§3). A run removes the files of an earlier run (the five above) before it
 starts and writes none of them when no predictor answered, so a stale GenBank is never read as this run's.

@@ -511,7 +511,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default
     # strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -531,8 +531,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # ordinal that grows by `step` in order of start position, written with at least `digits` digits; `keep_dots` is False only if a tool of
     # BGC Mining refuses a `.` in a locus tag (the fallback B of D9, which replaces the record id's dots by `_`; tested in
     # tests/test_gene_prediction_locus_tags_tools.py).
+    #
+    # T563 (policy 1.3.0): MetaEuk's search of the protein evidence. MetaEuk runs at its own defaults (T561 N5 A) except for the two options below:
+    # `metaeuk_split_memory_limit` is `--split-memory-limit` (the search's default is all the memory of the host; measured 2026-10-29 on the full
+    # database at `--threads 4`: 5G gives a peak of about 6.5 GB resident), and `metaeuk_min_intron_floor` is the smallest `--min-intron` the runner accepts
+    # (15 is MetaEuk 7.bba0d80's own default; the homology pilot of 2026-10-26 found that `--min-intron 1` turns a lesion into a fake intron of up to
+    # 14 nt in 90% of the RIP-type stops and 16-36% of the frameshifts, and a MetaEuk model is evidence, never a lesion caller). The intact-model gate's
+    # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Step 0 keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
+    # memory the step may use (spec section 4: 16 GB or more): a run whose peak resident size, as the operating system reports it for MetaEuk's
+    # processes, is above it fails and says so, and never lowers the evidence to fit. `metaeuk_allow_same_strand_overlaps` is `reduceredundancy
+    # --overlap 1` (off: MetaEuk's default). By default MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the
+    # same strand, and an E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
+    # prediction of bit score 2580 was dropped for a 4-exon one of 1890; the track then lacks it (decision card T578).
     "gene_prediction": {
-        "policy_version": "1.2.0",
+        "policy_version": "1.3.0",
         "max_sequence_bp": 1192580,
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
@@ -548,6 +560,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "transcripts_per_gene": 1,
         },
         "locus_tag": {"separator": "_g", "digits": 5, "step": 10, "keep_dots": True},
+        "metaeuk_split_memory_limit": "5G",
+        "metaeuk_min_intron_floor": 15,
+        "metaeuk_peak_rss_limit_bytes": 16 * 1024**3,
+        "metaeuk_allow_same_strand_overlaps": False,
     },
 }
 
@@ -653,6 +669,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "gene_prediction": 1440,
     "geneml": 1440,
     "tiberius": 1440,
+    # `funsuite metaeuk` (T563): MetaEuk 7.bba0d80 on one sequence against the full evidence database (about 14 minutes for 100 kb at 4 threads, 5G
+    # split memory, T562); the limit is a hang guard.
+    "metaeuk": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

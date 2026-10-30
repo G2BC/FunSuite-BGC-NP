@@ -1,0 +1,17 @@
+##gff-version 3
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	44	151	51	-	.	ID=293382_0:0018d7|SSB000004.1|-|43;Target=293382_0:0018d7
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	1902	2162	102	+	.	ID=63820_0:001237|SSB000004.1|+|1901;Target=63820_0:001237
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	2456	2767	181	-	.	ID=1070780_0:00122d|SSB000004.1|-|2455;Target=1070780_0:00122d
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	2816	3031	137	-	.	ID=1070780_0:00122d|SSB000004.1|-|2455;Target=1070780_0:00122d
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	3087	3158	50	-	.	ID=1070780_0:00122d|SSB000004.1|-|2455;Target=1070780_0:00122d
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	3579	3650	52	-	.	ID=40296_0:001eb9|SSB000004.1|-|3578;Target=40296_0:001eb9
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	7172	7804	415	-	.	ID=69789_0:0007b9|SSB000004.1|-|7171;Target=69789_0:0007b9
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	8291	8815	314	-	.	ID=69789_0:0007b9|SSB000004.1|-|7171;Target=69789_0:0007b9
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	9616	9738	47	-	.	ID=1882272_0:0028f3|SSB000004.1|-|9615;Target=1882272_0:0028f3
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	9836	10357	205	+	.	ID=2972119_0:002091|SSB000004.1|+|9835;Target=2972119_0:002091
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	11503	11724	143	+	.	ID=2972119_0:002091|SSB000004.1|+|9835;Target=2972119_0:002091
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	12019	13014	431	+	.	ID=2972119_0:002091|SSB000004.1|+|9835;Target=2972119_0:002091
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	13078	15561	1192	+	.	ID=2972119_0:002091|SSB000004.1|+|9835;Target=2972119_0:002091
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	18078	18221	79	+	.	ID=63820_0:00041b|SSB000004.1|+|18077;Target=63820_0:00041b
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	18239	18442	97	+	.	ID=63820_0:00041b|SSB000004.1|+|18077;Target=63820_0:00041b
+SSB000004.1	metaeuk_protAln	nucleotide_to_protein_match	18569	18910	119	-	.	ID=2070753_0:000c02|SSB000004.1|-|18568;Target=2070753_0:000c02

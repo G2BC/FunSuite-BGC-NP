@@ -60,7 +60,9 @@ class TestTheParameters:
         assert set(gate_defaults) == {
             "transl_table", "start_codons", "min_intron_nt", "splice_classes", "keep_boundary_partial", "allow_ambiguity_codes", "transcripts_per_gene"
         }
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.2.0"  # 1.1.0: T562's evidence sets; 1.2.0: this gate and the locus tags
+        # 1.1.0: T562's evidence sets; 1.2.0: this gate and the locus tags; each later card that adds a rule moves it again (T563: 1.3.0)
+        major, minor, _patch = (int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split("."))
+        assert (major, minor) >= (1, 2)
 
     def test_isoforms_are_not_built(self):
         genome = Genome()
