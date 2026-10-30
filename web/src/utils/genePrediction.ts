@@ -125,6 +125,7 @@ export const CURATION_WORDS: Readonly<Record<string, string>> = {
   single_source: 'Single-predictor model kept in an empty locus',
   supported_rescue: 'Model adopted where the consensus left the locus empty or ranked lower (agreeing predictors or protein support)',
   homology_projected: 'Intact projection from a related species',
+  family_domain_choice: 'Model chosen at a family locus for its more complete family domain',
 };
 
 /** The flags a kept gene carries (`GenePredictionGeneFlag`). */

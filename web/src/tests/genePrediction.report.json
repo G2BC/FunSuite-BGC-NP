@@ -95,7 +95,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.16.0",
+    "policy_version": "1.17.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -313,7 +313,17 @@
         ],
         "curation": null,
         "host_source": null,
-        "projected_from": null
+        "projected_from": null,
+        "family": {
+          "families": [
+            "tyr"
+          ],
+          "domain_coverage": 0.97,
+          "profile": "prometheusFam",
+          "choice": "kept",
+          "site": "FC001",
+          "method": "funsuite-heuristic:family-domain-choice"
+        }
       },
       {
         "locus_tag": "SYN000001.1_g00020",
@@ -357,7 +367,8 @@
         "flags": [],
         "curation": null,
         "host_source": null,
-        "projected_from": null
+        "projected_from": null,
+        "family": null
       },
       {
         "locus_tag": "SYN000001.1_g00030",
@@ -398,7 +409,8 @@
         ],
         "curation": null,
         "host_source": null,
-        "projected_from": null
+        "projected_from": null,
+        "family": null
       },
       {
         "locus_tag": "SYN000001.1_g00040",
@@ -434,7 +446,8 @@
         ],
         "curation": null,
         "host_source": null,
-        "projected_from": null
+        "projected_from": null,
+        "family": null
       },
       {
         "locus_tag": "SYN000001.1_g00050",
@@ -480,7 +493,8 @@
           "references": 2,
           "alignment_id": "XP_000000001.1:1",
           "method": "funsuite-heuristic:related-species-projection"
-        }
+        },
+        "family": null
       }
     ],
     "rejected": [
@@ -997,6 +1011,191 @@
         }
       ]
     },
+    "family_domain": {
+      "state": "applied",
+      "reason": null,
+      "parameters": {
+        "coverage_tolerance": 0.05,
+        "min_adopt_coverage": 0.5,
+        "hmm_evalue": 0.001,
+        "z": 1000,
+        "repair_max_extension_nt": 3000,
+        "merge_gap_bp": 1000
+      },
+      "hmm": {
+        "starfish_db": "starfish/db",
+        "pfam_release": "38.2",
+        "pyhmmer": "0.12.3"
+      },
+      "loci": [
+        {
+          "locus_id": "FL001",
+          "strand": 1,
+          "start": 1,
+          "end": 420,
+          "families": [
+            "tyr"
+          ],
+          "starfish_genes": [
+            "SYN0000011_tyr1"
+          ],
+          "pfam_accessions": [
+            "PF11917.14"
+          ],
+          "pfam_hits": 2,
+          "state": "covered",
+          "models": [
+            "SYN000001.1_g00010"
+          ],
+          "method": "funsuite-heuristic:family-locus-merge"
+        },
+        {
+          "locus_id": "FL002",
+          "strand": -1,
+          "start": 62000,
+          "end": 62600,
+          "families": [
+            "duf3723"
+          ],
+          "starfish_genes": [],
+          "pfam_accessions": [
+            "PF12520.15"
+          ],
+          "pfam_hits": 1,
+          "state": "empty",
+          "models": [],
+          "method": "funsuite-heuristic:family-locus-merge"
+        }
+      ],
+      "choices": [
+        {
+          "site": "FC001",
+          "locus_id": "FL001",
+          "families": [
+            "tyr"
+          ],
+          "start": 1,
+          "end": 420,
+          "strand": 1,
+          "outcome": "kept",
+          "kept_tool": "geneml",
+          "kept_candidate_id": "geneml_g1.t1",
+          "chosen_tool": "geneml",
+          "chosen_candidate_id": "geneml_g1.t1",
+          "chosen_source": "predictor",
+          "locus_tag": "SYN000001.1_g00010",
+          "best_coverage": 0.97,
+          "chosen_coverage": 0.97,
+          "host_conflict": false,
+          "reason": "no candidate has a more complete domain; the combination's model stays",
+          "candidates_total": 2,
+          "candidates": [
+            {
+              "tool": "geneml",
+              "candidate_id": "geneml_g1.t1",
+              "source": "predictor",
+              "start": 1,
+              "end": 420,
+              "strand": 1,
+              "coverage": 0.97,
+              "profile": "prometheusFam",
+              "predictors_sharing": 1,
+              "chosen": true
+            },
+            {
+              "tool": "tiberius",
+              "candidate_id": "tiberius.1",
+              "source": "predictor",
+              "start": 1,
+              "end": 390,
+              "strand": 1,
+              "coverage": 0.71,
+              "profile": "prometheusFam",
+              "predictors_sharing": 1,
+              "chosen": false
+            }
+          ],
+          "method": "funsuite-heuristic:family-domain-choice"
+        },
+        {
+          "site": "FC002",
+          "locus_id": "FL002",
+          "families": [
+            "duf3723"
+          ],
+          "start": 62000,
+          "end": 62600,
+          "strand": -1,
+          "outcome": "left_empty",
+          "kept_tool": null,
+          "kept_candidate_id": null,
+          "chosen_tool": null,
+          "chosen_candidate_id": null,
+          "chosen_source": null,
+          "locus_tag": null,
+          "best_coverage": 0.31,
+          "chosen_coverage": null,
+          "host_conflict": false,
+          "reason": "no candidate reaches the adoption coverage 0.50 (best 0.31): the locus stays empty and its domains are registered uncurated",
+          "candidates_total": 1,
+          "candidates": [
+            {
+              "tool": "helixer",
+              "candidate_id": "helixer.7",
+              "source": "predictor",
+              "start": 62000,
+              "end": 62300,
+              "strand": -1,
+              "coverage": 0.31,
+              "profile": "duf3723",
+              "predictors_sharing": 1,
+              "chosen": false
+            }
+          ],
+          "method": "funsuite-heuristic:family-domain-choice"
+        }
+      ],
+      "uncurated": [
+        {
+          "feature_id": "UD001",
+          "kind": "pfam_domain",
+          "family": "duf3723",
+          "accession": "PF12520.15",
+          "name": "DUF3723",
+          "start": 62000,
+          "end": 62600,
+          "strand": -1,
+          "frame": -2,
+          "bitscore": 61.9,
+          "i_evalue": 4.4e-18,
+          "pfam_locus_id": "DL002",
+          "starfish_gene": null,
+          "captain_family": null,
+          "family_evalue": null,
+          "family_bitscore": null,
+          "captain_family_state": "not_applicable",
+          "status": "uncurated",
+          "genbank_key": "misc_feature",
+          "gff3_type": "protein_hmm_match",
+          "method": "upstream:pyhmmer@0.12.3",
+          "registration_method": "funsuite-heuristic:uncurated-domain-registration"
+        }
+      ],
+      "repair": {
+        "method": "funsuite-heuristic:orf-extension",
+        "references_aligned": 120,
+        "alignments": 14,
+        "intact_alignments": 14,
+        "extended": 9,
+        "unrepairable": 2,
+        "kept_by_gate": 7
+      },
+      "replaced": 0,
+      "adopted": 0,
+      "host_conflicts": 0,
+      "genes_from_domains": 0,
+      "method": "funsuite-heuristic:family-domain-choice"
+    },
     "flags": [],
     "metadata": {
       "cpus": 4
@@ -1182,7 +1381,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.16.0",
+    "policy_version": "1.17.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1257,7 +1456,8 @@
         "flags": [],
         "curation": null,
         "host_source": null,
-        "projected_from": null
+        "projected_from": null,
+        "family": null
       }
     ],
     "rejected": [],
@@ -1270,6 +1470,7 @@
     "starfish": null,
     "starfish_captains": [],
     "pfam_scan": null,
+    "family_domain": null,
     "flags": [],
     "metadata": {},
     "step_status": {
@@ -1347,7 +1548,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.16.0",
+    "policy_version": "1.17.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1380,6 +1581,7 @@
     "starfish": null,
     "starfish_captains": [],
     "pfam_scan": null,
+    "family_domain": null,
     "flags": [
       "no_gene_predicted"
     ],
@@ -1439,7 +1641,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.16.0",
+    "policy_version": "1.17.0",
     "predictors": [
       {
         "tool": "tiberius",
@@ -1478,6 +1680,7 @@
     "starfish": null,
     "starfish_captains": [],
     "pfam_scan": null,
+    "family_domain": null,
     "flags": [],
     "metadata": {},
     "step_status": {

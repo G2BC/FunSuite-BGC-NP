@@ -2132,7 +2132,7 @@ export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annota
 export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
 export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
-export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
+export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected' | 'family_domain_choice';
 // The related-species projection (T566; data dictionary §14.AB). How close a related species is to the input's organism (`unknown`: the input records no taxon, every organism is
 // equal), where a projecting protein comes from, how the projection ended and what became of the NCBI fallback.
 export type RelatedSpeciesRank = 'same_species' | 'same_genus' | 'same_family' | 'other' | 'unknown';
@@ -2243,6 +2243,20 @@ export interface PredictedGene {
   host_source: HostAnnotationSource | null;
   /** The protein of a related species the gene was projected from (T566); null for every other gene. */
   projected_from: ProjectedFrom | null;
+  /** The family-domain choice behind a gene at a locus of one of starfish's families (T570); null for every other gene. */
+  family: PredictedGeneFamily | null;
+}
+
+// What the family-domain choice did for a kept gene (T570; data dictionary §14.AD): `kept` = the model the combination had is the chosen one, `replaced` = it replaced the combination's model, `adopted` = a gene where the locus had none.
+export type FamilyChoiceKind = 'kept' | 'replaced' | 'adopted';
+// The families of the locus, the share of the family HMM the gene's protein covers (0 to 1), the HMM that covered most, what the choice did and the choice record's id.
+export interface PredictedGeneFamily {
+  families: StarfishFamilyKey[];
+  domain_coverage: number | null;
+  profile: string | null;
+  choice: FamilyChoiceKind;
+  site: string;
+  method: MethodLabel;
 }
 
 // A candidate the intact-model gate rejected, with the rule it broke.
@@ -2557,6 +2571,110 @@ export interface PfamScanRecord {
   loci_list: PfamDomainLocus[];
 }
 
+// The family-domain choice and the uncurated starfish-family domains (T570; data dictionary §14.AD).
+// Where a candidate of the choice comes from; what the choice at one site did; how an uncurated domain was found; the state of its captain family.
+export type FamilyCandidateSource = 'predictor' | 'host' | 'related_species' | 'repaired_projection';
+export type FamilyChoiceOutcome = 'kept' | 'replaced' | 'adopted' | 'left_empty';
+export type UncuratedDomainKind = 'pfam_domain' | 'starfish_yr_call';
+export type CaptainFamilyState = 'starfish_family' | 'no_family_hit' | 'starfish_not_run' | 'not_applicable';
+
+// A family locus: starfish's family loci and the Pfam hits of its families merged per strand. `covered` = a kept gene overlaps it on its strand, else `empty`. 1-based inclusive.
+export interface FamilyLocusRecord {
+  locus_id: string;
+  strand: 1 | -1;
+  start: number;
+  end: number;
+  families: StarfishFamilyKey[];
+  starfish_genes: string[];
+  pfam_accessions: string[];
+  pfam_hits: number;
+  state: 'covered' | 'empty';
+  models: string[];
+  method: MethodLabel;
+}
+
+// One candidate of a family-domain choice with its domain coverage (null: no HMM matched) and the predictors that proposed its CDS structure.
+export interface FamilyCandidateScore {
+  tool: string;
+  candidate_id: string;
+  source: FamilyCandidateSource;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  coverage: number | null;
+  profile: string | null;
+  predictors_sharing: number;
+  chosen: boolean;
+}
+
+// What the family-domain choice decided at one site.
+export interface FamilyChoice {
+  site: string;
+  locus_id: string;
+  families: StarfishFamilyKey[];
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  outcome: FamilyChoiceOutcome;
+  kept_tool: string | null;
+  kept_candidate_id: string | null;
+  chosen_tool: string | null;
+  chosen_candidate_id: string | null;
+  chosen_source: FamilyCandidateSource | null;
+  locus_tag: string | null;
+  best_coverage: number | null;
+  chosen_coverage: number | null;
+  host_conflict: boolean;
+  reason: string;
+  /** How many candidates competed; `candidates` lists the chosen and the kept model and the best of the others (at most `max_listed_candidates`). */
+  candidates_total: number;
+  candidates: FamilyCandidateScore[];
+  method: MethodLabel;
+}
+
+// A domain of a starfish family registered at its location in a locus with no kept gene: never a gene (no CDS, no translation, no locus tag).
+export interface UncuratedDomain {
+  feature_id: string;
+  kind: UncuratedDomainKind;
+  family: StarfishFamilyKey;
+  accession: string | null;
+  name: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  frame: number | null;
+  bitscore: number | null;
+  i_evalue: number | null;
+  pfam_locus_id: string | null;
+  starfish_gene: string | null;
+  captain_family: string | null;
+  family_evalue: number | null;
+  family_bitscore: number | null;
+  captain_family_state: CaptainFamilyState;
+  status: 'uncurated';
+  genbank_key: 'misc_feature';
+  gff3_type: 'protein_hmm_match';
+  method: MethodLabel;
+  registration_method: MethodLabel;
+}
+
+// What Gene Prediction did with starfish's families beyond the gene models. No gene is made from a domain (`genes_from_domains` is 0).
+export interface FamilyDomainRecord {
+  state: 'applied' | 'failed';
+  reason: string | null;
+  parameters: JsonObject;
+  hmm: JsonObject;
+  loci: FamilyLocusRecord[];
+  choices: FamilyChoice[];
+  uncurated: UncuratedDomain[];
+  repair: JsonObject;
+  replaced: number;
+  adopted: number;
+  host_conflicts: number;
+  genes_from_domains: 0;
+  method: MethodLabel;
+}
+
 // The report of Gene Prediction. `flags` holds `no_gene_predicted` for zero kept genes that are a result; `step_status` null = not recorded.
 export interface GenePredictionReport {
   sample_id: string;
@@ -2582,6 +2700,8 @@ export interface GenePredictionReport {
   starfish_captains: StarfishCaptain[];
   /** The Pfam domain scan of the DNA (T567); null = not recorded (a report written before it, or a scan that failed). */
   pfam_scan: PfamScanRecord | null;
+  /** The family-domain choice and the uncurated starfish-family domains (T570); null = not recorded (a report written before it, or a run with neither starfish nor the Pfam scan). */
+  family_domain: FamilyDomainRecord | null;
   flags: GenePredictionReportFlag[];
   metadata: JsonObject;
   step_status: StepStatus | null;

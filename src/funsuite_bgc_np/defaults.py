@@ -540,7 +540,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan; 1.17.0: T570's family-domain choice and uncurated starfish-family domains). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -635,12 +635,25 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # the prediction's chain than the host model's. Nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.16.0",
+        "policy_version": "1.17.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
         # T567 (policy 1.16.0), the Pfam domain scan of the DNA (decision 65; decision 67: per locus): the stop-to-stop six-frame segments of at least `min_segment_aa` residues are searched
         # against Pfam-A 38.2 with pyhmmer's hmmsearch at each family's gathering thresholds (`bit_cutoffs`), and the hits of one family on one strand merge into one domain locus when
         # they overlap or lie within `merge_gap_bp` (1,000 bp, measured in T568) of each other. No gene is made from a domain (T568 S4).
         "pfam": {"min_segment_aa": 30, "merge_gap_bp": 1000, "bit_cutoffs": "gathering"},
+        # T570 (policy 1.17.0), the family-domain choice at the loci of starfish's families (decision 65, T568 S3; decision 67): `coverage_tolerance` is how far below the best domain coverage a
+        # candidate may lie and still compete (0.05, the user's rule); `min_adopt_coverage` is the coverage a candidate needs to become a gene in a locus that has none (provisional: 0.50, the
+        # card names none; a candidate below it leaves the locus empty and its domains are registered uncurated); the family HMMs are searched with `hmmsearch --max` semantics (no heuristic filter)
+        # at a fixed Z and domZ (`z`) so that two proteins' coverages compare, and a domain counts when its independent E-value is at most `hmm_evalue` (starfish's own -E 0.001).
+        # `repair_max_extension_nt` caps the in-frame extension of a repaired projection at each end (3,000 nt = 1,000 codons; the longest CDS of truth v3 is 14.5 kb); `max_listed_candidates` is how many candidates a choice record lists (the chosen and the kept model, then the best by the rule: a locus can have 60 repaired candidates; `candidates_total` says how many competed).
+        "family_choice": {
+            "coverage_tolerance": 0.05,
+            "min_adopt_coverage": 0.5,
+            "hmm_evalue": 0.001,
+            "z": 1000,
+            "repair_max_extension_nt": 3000,
+            "max_listed_candidates": 12,
+        },
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
