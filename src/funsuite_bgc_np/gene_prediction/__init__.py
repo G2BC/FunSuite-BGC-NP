@@ -20,7 +20,7 @@ run asks for it, and a missing, failed, edited or stale output is refused naming
 time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
 minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`); and, since T559, the combining strategies ``combined``
 (the default: the five predictors, the protein evidence, TSEBRA, the relaxed rescue) and ``combined_evm`` (EVidenceModeler in TSEBRA's place): :mod:`.strategies`, :mod:`.combine_tsebra`,
-:mod:`.combine_evm`, :mod:`.rescue`. The cards the specification still names are T565-T570 (host-model curation, related-species projection, Pfam on the DNA, starfish families).
+:mod:`.combine_evm`, :mod:`.rescue`. Since T565 the consensus is curated with the intact host models (:mod:`.curation`: retrieval, correction, conflicts, host annotation errors). The cards the specification still names are T566 and T567 (related-species projection, Pfam on the DNA) and T570 (uncurated family domains).
 """
 
 from __future__ import annotations
