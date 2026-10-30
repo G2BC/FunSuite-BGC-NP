@@ -996,9 +996,10 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 #: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
 #: lines continue theirs; `funsuite bgc-mining` takes no option for it. ``asked_tools`` (T452) is the names of the mining
 #: tools it ran, which the report's ``step_status`` needs to say that an asked tool left no output. ``input_from_step`` (T552) is
-#: what the report records of an input that is Step 0's GenBank, set from ``discover_bgcs(from_gene_prediction=True)``.
+#: what the report records of an input that is Step 0's GenBank, set from ``discover_bgcs(from_gene_prediction=True)``. ``starfish_dir`` (T569) is Step 0's starfish run
+#: directory, named to the consolidation when BGC Mining skipped starfish because Step 0 ran it on the same input.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
-    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools", "input_from_step"}
+    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools", "input_from_step", "starfish_dir"}
 )
 #: The tool keywords ``discover_bgcs`` sets itself for each genome beyond ``TOOL_RUN_ARGUMENTS``: never an option.
 #: ``antismash_dir`` (T260) is the sample's own antiSMASH output, named to ``ANTISMASH_CASSIS_READERS`` when antiSMASH is
@@ -1202,8 +1203,23 @@ def discover_bgcs(
         """What a mining tool reads for ``genome``: Step 0's folder (the tools take a genome folder; it holds the one GenBank, checked), else the genome as given."""
         return hand_offs[s_name].directory if s_name in hand_offs else Path(genome).expanduser()
 
+    def step_0_starfish(s_name: str) -> Any:
+        """Step 0's starfish run for the sample (``HandOff.starfish``), when BGC Mining skips starfish and reads it instead (T569): Step 0 ran starfish on this very input."""
+        hand_off = hand_offs.get(s_name)
+        return hand_off.starfish if hand_off is not None else None
+
+    for s_name, hand_off in hand_offs.items():
+        if reporter and hand_off.starfish is not None:
+            reporter.initialization(
+                f"starfish ran in Step 0 for sample {s_name} ({hand_off.starfish.captains} candidate captain(s), run directory {hand_off.starfish.directory}, "
+                f"manifest sha256 {hand_off.starfish.manifest_sha256[:12]}...): BGC Mining does not run it again and reads that run."
+            )
+        elif reporter and hand_off.starfish_not_reused and any(t.name == "starfish" for t in tool_objects):
+            reporter.initialization(f"starfish runs in BGC Mining for sample {s_name}: Step 0's result is not reused ({hand_off.starfish_not_reused}).")
+
     output_path.mkdir(parents=True, exist_ok=True)
-    total_tools = len(tool_objects) * len(genomes)
+    skipped_starfish = sum(1 for genome in genomes if step_0_starfish(sample_of(genome)) is not None and any(t.name == "starfish" for t in tool_objects))
+    total_tools = len(tool_objects) * len(genomes) - skipped_starfish
     tool_counter = 0
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
     # The standalone CASSIS output of each sample, once that tool has run on it in this run (T321).
@@ -1211,6 +1227,8 @@ def discover_bgcs(
 
     for tool in tool_objects:
         for genome in genomes:
+            if tool.name == "starfish" and step_0_starfish(sample_of(genome)) is not None:
+                continue  # Step 0 ran starfish on this input (T569): its run is read by the consolidation below, and the report says so
             tool_counter += 1
             s_name = sample_of(genome)
             display_name = (
@@ -1288,7 +1306,8 @@ def discover_bgcs(
                         input_from_step=hand_offs[s_name].metadata() if s_name in hand_offs else None,
                         reporter=reporter,
                         tools_before=total_tools,
-                        asked_tools=[tool.name for tool in tool_objects],
+                        asked_tools=[tool.name for tool in tool_objects if not (tool.name == "starfish" and step_0_starfish(s_name) is not None)],
+                        starfish_dir=step_0_starfish(s_name).directory if step_0_starfish(s_name) is not None else None,
                         run_mibig_blast=run_mibig,
                         skip_mibig_blast=not run_mibig,
                         run_bigscape=run_bs,

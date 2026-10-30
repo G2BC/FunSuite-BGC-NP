@@ -562,12 +562,12 @@ def link_loci_to_models(
     min_overlap_bp: int | None = None,
 ) -> tuple[LocusLink, ...]:
     """For each family locus, the kept models that overlap it **on its strand** by at least ``min_overlap_bp`` (default
-    ``TOOL_DEFAULTS["gene_prediction"]["starfish"]["captain_min_overlap_bp"]``), the largest overlap first, then the lowest start, then the lowest locus tag.
+    ``TOOL_DEFAULTS["gene_prediction"]["starfish_captain_link"]["min_overlap_bp"]``), the largest overlap first, then the lowest start, then the lowest locus tag.
 
     The first is the locus' gene; an empty list is an empty locus. A rule of FunSuite's (``funsuite-heuristic:starfish-locus-overlap``), and the one rule of "a
     locus no kept gene model overlaps on its strand is empty" (T568 S7, T570). Pure.
     """
-    floor = TOOL_DEFAULTS["gene_prediction"]["starfish"]["captain_min_overlap_bp"] if min_overlap_bp is None else min_overlap_bp
+    floor = TOOL_DEFAULTS["gene_prediction"]["starfish_captain_link"]["min_overlap_bp"] if min_overlap_bp is None else min_overlap_bp
     links = []
     for locus in loci:
         scored = []

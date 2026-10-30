@@ -73,7 +73,8 @@ if GENOMES:
         TARGETS.extend(expand("results/{sample}/cassis", sample=GENOMES))
     if "icsbgc" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/icsbgc", sample=GENOMES))
-    if "starfish" in BGC_MINING_TOOLS:
+    # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run.
+    if "starfish" in BGC_MINING_TOOLS and not GENE_PREDICTION_STARFISH:
         TARGETS.extend(expand("results/{sample}/starfish", sample=GENOMES))
     if "mibig_blast" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/mibig_blast", sample=GENOMES))
@@ -150,6 +151,8 @@ onstart:
     # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
     # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
     bgc_mining_gate = list(BGC_MINING_TOOLS)
+    if GENE_PREDICTION_STARFISH and "starfish" in bgc_mining_gate:
+        bgc_mining_gate.remove("starfish")  # Step 0 runs it (T569): its pre-flight is the Step 0 gate's `starfish`
     if "icsbgc" in bgc_mining_gate and config.get("icsbgc", {}).get("skip_cassis"):
         from funsuite_bgc_np.icsbgc import prepare_icsbgc
 
@@ -234,6 +237,7 @@ onstart:
             )
             .lower()
             .strip(),
+            starfish=GENE_PREDICTION_STARFISH,
         )
     # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
     # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).

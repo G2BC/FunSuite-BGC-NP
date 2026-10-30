@@ -625,6 +625,8 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
             captains = len(report.starfish_captains)
             if key in seen or captains:
                 note = f"{captains} candidate captain(s)"
+                if isinstance(runs.get(seen.get(key, "")), Mapping) and runs[seen[key]].get("ran_in_step"):
+                    note += " (skipped here: starfish ran in Step 0 on this input)"  # T569
                 tools.append(StepToolStatus(tool=key, label=label, state="answered", note=note))
                 continue
         elif key in seen:

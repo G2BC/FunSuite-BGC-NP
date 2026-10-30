@@ -564,13 +564,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
     # The policy version is 1.5.0 (T557 on top of T564's 1.4.0; T578 also heads for 1.5.0 and the orchestrator renumbers whichever merges second).
     #
-    # T569 (policy 1.8.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.9; T568 S1-S7). `starfish`
-    # holds the one number Step 0 owns: `captain_min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
+    # T569 (policy 1.8.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.9; T568 S1-S7).
+    # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
     # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
     # everything else from Step 1 (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
     "gene_prediction": {
         "policy_version": "1.8.0",
-        "starfish": {"captain_min_overlap_bp": 1},
+        "starfish_captain_link": {"min_overlap_bp": 1},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {

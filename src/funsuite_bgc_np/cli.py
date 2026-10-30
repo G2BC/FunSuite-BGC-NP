@@ -4031,14 +4031,17 @@ def _main(argv: list[str] | None = None) -> int:
                 "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
                 "and 'funsuite smips' run them alone on a genome."
             )
+        step_0_ran_starfish = False
         if args.from_gene_prediction:
             # Step 0's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
             # the reporter, the pre-flight or any tool, and makes nothing.
             try:
-                resolve_for_genome(args.genome_folder, args.output_dir)
+                step_0_hand_off = resolve_for_genome(args.genome_folder, args.output_dir)
             except HandOffRefused as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
+            # starfish ran in Step 0 on this input (T569): BGC Mining skips it, so its toolkit is not part of this run's pre-flight
+            step_0_ran_starfish = step_0_hand_off.starfish is not None
         reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
@@ -4063,6 +4066,8 @@ def _main(argv: list[str] | None = None) -> int:
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
+            if t == "starfish" and step_0_ran_starfish:
+                continue  # skipped: Step 0 ran it on this input (T569)
             if t == "antismash":
                 # The MEME Suite of antiSMASH's CASSIS is verified only for a profile that runs it.
                 ensure_tool_ready(
@@ -4103,7 +4108,7 @@ def _main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
-        if "starfish" in tool_names:
+        if "starfish" in tool_names and not step_0_ran_starfish:
             prepare_starfish(reporter=reporter)
 
         reporter.complete_initialization()
@@ -4455,6 +4460,7 @@ def _main(argv: list[str] | None = None) -> int:
         only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
         assembly_path = Path(args.assembly) if args.assembly else None
         input_from_step = None
+        starfish_dir = None
         if args.sample_input and not args.from_gene_prediction:
             parser.error("--sample-input belongs to --from-gene-prediction: it names the input Step 0's output is compared with")
         if args.from_gene_prediction:
@@ -4467,6 +4473,7 @@ def _main(argv: list[str] | None = None) -> int:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
             assembly_path, input_from_step = hand_off.genbank, hand_off.metadata()
+            starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Step 0 ran starfish on this input (T569)
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -4493,6 +4500,7 @@ def _main(argv: list[str] | None = None) -> int:
             fasta_path=Path(args.fasta) if args.fasta else None,
             gff_path=Path(args.gff) if args.gff else None,
             input_from_step=input_from_step,
+            starfish_dir=starfish_dir,
             reporter=reporter,
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,

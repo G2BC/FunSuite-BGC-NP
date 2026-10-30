@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import inspect
+import os
 import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
@@ -588,6 +589,7 @@ class ConsolidationEngine:
         tools_before: int = 0,
         asked_tools: Sequence[str] | None = None,
         input_from_step: Mapping[str, Any] | None = None,
+        starfish_dir: str | Path | None = None,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -634,6 +636,12 @@ class ConsolidationEngine:
         pass :meth:`~funsuite_bgc_np.gene_prediction.hand_off.HandOff.metadata` (``input_from_step``, the sha256 of Step 0's
         report and of the original input), and the keys are written to the report's ``metadata`` as given. It is a keyword of the
         calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` records nothing, as before.
+
+        ``starfish_dir`` (T569) is the single-genome starfish run directory Step 0 (Gene Prediction) made on this input
+        (``<results>/<sample>/gene_prediction/starfish/``, checked by :func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`): BGC Mining
+        skipped starfish and the consolidation reads the candidate captains from it with the same parser, ``StarfishParser``, as from a run of its own
+        (``tool_runs['starfish']`` says ``ran_in_step`` ``gene_prediction``). A ``starfish/`` directory of an earlier BGC Mining run in the sample is not read
+        then. It is a keyword of the calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` reads the sample's own, as before.
 
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
@@ -711,7 +719,7 @@ class ConsolidationEngine:
         tool_runs: dict[str, dict[str, Any]] = {}
         raw_bgcs, captains, tools_detected = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names,
-            tool_runs=tool_runs,
+            tool_runs=tool_runs, starfish_dir=Path(starfish_dir).expanduser().resolve() if starfish_dir else None,
         )
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
@@ -1010,6 +1018,7 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         only: Iterable[str | Path] | None = None,
         tool_runs: dict[str, dict[str, Any]] | None = None,
+        starfish_dir: Path | None = None,
     ) -> tuple[list[RawBGC], list[StarfishCaptain], list[str]]:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
@@ -1037,6 +1046,9 @@ class ConsolidationEngine:
         named directory (naming ``corefinder`` reads nothing from it). ``None`` reads every
         directory under ``sample_dir``. A directory that is missing or outside ``sample_dir`` is a
         ``FileNotFoundError`` / ``ValueError`` naming it.
+
+        ``starfish_dir`` (T569) replaces the sample's own ``starfish/`` directory: the candidate captains are read from Step 0's run with
+        ``StarfishParser`` and the sample's own ``starfish/`` (an earlier BGC Mining run's) is not read.
 
         ``known_scaffolds`` is the set of the assembly's record ids
         (:func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`). Whatever spelling
@@ -1071,6 +1083,28 @@ class ConsolidationEngine:
                     pass
 
         for parser in self.parsers:
+            if isinstance(parser, StarfishParser) and starfish_dir is not None:
+                # BGC Mining skipped starfish: Step 0 ran it on this input (T569). Same parser, Step 0's run directory.
+                if not parser.can_parse(starfish_dir):
+                    raise FileNotFoundError(
+                        f"Step 0's starfish run directory {starfish_dir} holds no single-genome starfish manifest; run `funsuite gene-prediction --starfish` again"
+                    )
+                run_captains = [
+                    StarfishCaptain.model_validate(c.model_dump())
+                    for c in parser.parse_candidate_captains(starfish_dir, sample_name, known_scaffolds=known_scaffolds)
+                ]
+                captains.extend(run_captains)
+                tools_detected.append(parser.tool_name)
+                run_dir = os.path.relpath(starfish_dir, sample_dir)  # relative to the sample's results directory (a results tree is relocatable, T138)
+                note = (
+                    f"skipped in BGC Mining: starfish ran in Step 0 (Gene Prediction) on this input; {len(run_captains)} candidate captain(s) read from "
+                    f"{run_dir} (a single-genome run delimits no Starship element and calls no BGC)"
+                )
+                if tool_runs is not None:
+                    tool_runs[parser.tool_name] = {"predictions": 0, "notes": [note], "ran_in_step": "gene_prediction", "run_dir": run_dir}
+                if reporter:
+                    reporter.progress(f"Read {len(run_captains)} starfish candidate captain(s) from Step 0 (starfish was skipped in BGC Mining)", log_file=log_file)
+                continue
             # Check candidate directories by the parser's tool name and by any legacy result
             # directory name it declares (``BaseParser.output_dir_names``).
             names = [parser.tool_name.lower(), *(n.lower() for n in parser.output_dir_names)]
@@ -1812,6 +1846,7 @@ def consolidate_sample(
     tools_before: int = 0,
     asked_tools: Sequence[str] | None = None,
     input_from_step: Mapping[str, Any] | None = None,
+    starfish_dir: str | Path | None = None,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -1854,6 +1889,7 @@ def consolidate_sample(
         tools_before=tools_before,
         asked_tools=asked_tools,
         input_from_step=input_from_step,
+        starfish_dir=starfish_dir,
     )
 
 
