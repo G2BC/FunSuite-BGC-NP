@@ -33,6 +33,7 @@ import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
 import { bgcRoute, type BgcTabId } from '../utils/bgcRoute';
 import { SplitFromNote } from '../components/common/SplitFromNote';
+import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
 
 interface VisualizerPageProps {
   bgcId?: string;
@@ -228,6 +229,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
               Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
             </div>
             <SplitFromNote bgc={currentBgc} />
+            <WholeSequenceNote bgc={currentBgc} />
           </div>
         </div>
 

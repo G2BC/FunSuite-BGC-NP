@@ -3422,3 +3422,48 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     }
   });
 });
+
+// T589 (the user's rule of 2026-10-30): a Gene Prediction Starship no BGC Mining tool called is analysed as one BGC spanning the whole sequence. Additive (a report written
+// before it loads: the field is absent or `null`), typed and documented in all three places; models.py is the source of truth for the words.
+describe('the whole-sequence BGC is the same in models.py, bgc.ts and the data dictionary (T589)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const rule = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'whole_sequence.py'), 'utf-8');
+  const ENTITIES = ['WholeSequenceBgc', 'WholeStarshipRuleMetadata'];
+
+  it('declares the same fields of the two entities and documents each one', () => {
+    for (const entity of ENTITIES) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)`(?: \/ `(\w+)`)? \|/gm)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'WholeSequenceBgc'), [
+      'method', 'rule_version', 'reason', 'input_from_step', 'detectors_asked', 'detector_predictions', 'start', 'end', 'gene_count',
+    ]);
+    assert.deepStrictEqual(pydanticFields(models, 'WholeStarshipRuleMetadata'), ['method', 'rule_version', 'enabled', 'applied', 'reason', 'rule']);
+  });
+
+  it('puts the record on the BGC, absent in an older report, and checks the rule record when a report loads', () => {
+    assert.match(models, /\n {4}whole_sequence: WholeSequenceBgc \| None = None\n/);
+    assert.match(types, /\n {2}whole_sequence\?: WholeSequenceBgc \| null;/);
+    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `whole_sequence` \| `WholeSequenceBgc \\\| null` \| No \|[^\n]*never a detection/);
+    assert.match(models, /if value\.get\("whole_starship_bgc"\) is not None:[^\n]*\n\s*WholeStarshipRuleMetadata\.model_validate\(value\["whole_starship_bgc"\]\)/);
+    assert.ok(dictionary.includes('`metadata.whole_starship_bgc`'));
+    // no detector predicted it: the count is the literal 0 in all three places
+    assert.match(models, /detector_predictions: Literal\[0\] = 0/);
+    assert.match(types, /detector_predictions: 0;/);
+  });
+
+  it('has one home for the method, the version and the switch, which is a constant of the code', () => {
+    assert.match(models, /WHOLE_STARSHIP_BGC_METHOD = heuristic_method\("whole-starship-bgc"\)/);
+    assert.match(rule, /\nWHOLE_STARSHIP_RULE_VERSION = "1"\n/);
+    assert.match(rule, /\nSTEP_0_INPUT = "gene_prediction"\n/);
+    assert.match(defaults, /"whole_starship_bgc": \{"enabled": True\}/);
+    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"whole_starship_bgc"/, 'a constant of the code: no flag and no config key');
+    assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`1`: the revision of the rule/);
+  });
+});

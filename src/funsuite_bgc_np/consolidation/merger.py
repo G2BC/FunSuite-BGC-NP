@@ -33,6 +33,7 @@ from .models import (
     MobilomeContext,
     ReferenceFamily,
     ReferenceFamilyMember,
+    WHOLE_STARSHIP_BGC_METHOD,
     SplitDecision,
     StarfishCaptain,
     ToolEvidence,
@@ -44,6 +45,7 @@ from .ontology import (
     version_alias_matches,
 )
 from .parsers.base import RawBGC
+from .whole_sequence import NO_CORE_REASON, whole_sequence_record
 from .split import SplitParameters, anchors_of_part, holds_anchor, part_class, part_ids, plan_split, split_rule_version
 
 
@@ -398,6 +400,54 @@ class ConsensusMerger:
                 )
 
         return consolidated_bgcs
+
+    def whole_sequence_bgcs(
+        self,
+        assembly_record: Any | None,
+        captains: Sequence[StarfishCaptain] | None = None,
+        *,
+        detectors_asked: Sequence[str] = (),
+    ) -> tuple[list[ConsolidatedBGC], str | None]:
+        """The one consensus BGC of a Step 0 Starship no tool called (T589): ``([bgc], None)``, or ``([], why not)``.
+
+        The BGC spans the record (1 to its length) with every CDS of it; it has no tool prediction, so no detector support, tier
+        ``Low``, class ``Other`` and an empty core (a FunSuite rule, ``WholeSequenceBgc``). It is built by the same code as any consensus BGC,
+        with no prediction to read, so its envelope, core record, split record, captain proximity and organism are made as theirs. Only
+        a single-record assembly with a known length and at least one gene is made: what Step 0 hands over is one sequence; anything else is not guessed.
+        """
+        if isinstance(assembly_record, dict):
+            records = {rec.id: rec for rec in assembly_record.values() if getattr(rec, "id", "")}
+        elif isinstance(assembly_record, list):
+            records = {rec.id: rec for rec in assembly_record if getattr(rec, "id", "")}
+        elif assembly_record is not None and getattr(assembly_record, "id", ""):
+            records = {assembly_record.id: assembly_record}
+        else:
+            records = {}
+        if len(records) != 1:
+            return [], (
+                f"the input holds {len(records)} sequence record(s) and the rule needs exactly one (Step 0 takes one sequence); "
+                "no whole-sequence BGC is made"
+            )
+        (scaffold, record), = records.items()
+        length = self._contig_length(scaffold, assembly_record)
+        if not length:
+            return [], "the length of the sequence is not known, so no span can be recorded; no whole-sequence BGC is made"
+        genes = self._consolidate_genes(
+            scaffold=scaffold, max_start=1, max_end=length, predictions=[], assembly_record=assembly_record, unplaced_bgcs=[]
+        )
+        if not genes:
+            return [], "Step 0 kept no gene on the sequence, so there is nothing to analyse as a BGC; no whole-sequence BGC is made"
+        bgc = self._build_bgc(
+            f"BGC_001_{scaffold}", scaffold, [], genes, 1, length, list(captains or []), assembly_record, [],
+            anchors=[], split_from=None, split_version=split_rule_version(self.split_parameters),
+        )
+        bgc.method = WHOLE_STARSHIP_BGC_METHOD
+        bgc.whole_sequence = whole_sequence_record(
+            detectors_asked=list(detectors_asked), start=1, end=length, gene_count=len(genes)
+        )
+        if bgc.core is not None and bgc.core.status == "empty":
+            bgc.core = bgc.core.model_copy(update={"reason": f"{bgc.core.reason}; {NO_CORE_REASON}" if bgc.core.reason else NO_CORE_REASON})
+        return [bgc], None
 
     def _synthesize_component(
         self,

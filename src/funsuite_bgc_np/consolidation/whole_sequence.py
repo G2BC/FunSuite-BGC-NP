@@ -1,0 +1,82 @@
+"""A Step 0 Starship that no BGC Mining tool called is analysed as one BGC spanning the whole sequence (T589).
+
+The user's rule of 2026-10-30: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis must
+run normally considering the whole sequence as a BGC." Without it a sequence on which antiSMASH, f-BGM and the other tools call nothing gives a
+zero-BGC report and BGC Annotate, Chemical Structure, Chemical Classification and Bioactivity & Properties have nothing to read.
+
+The rule (:data:`WHOLE_STARSHIP_RULE_TEXT`) applies only when **all** of these hold:
+
+* the input of BGC Mining is Step 0's annotated GenBank (``metadata.input_from_step`` is ``gene_prediction``, T552): a genome that did not
+  come through Step 0 with no BGC stays a zero-BGC report, as it always was;
+* ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]`` is true (the default);
+* the consolidation found no BGC from any tool (no prediction that locates a BGC on the sequence);
+* the input holds exactly one record (Step 0 takes one sequence: ``gene_prediction/input_guard.py``) and a record length is known.
+
+The BGC it makes is the consensus BGC of nothing: no tool prediction, no per-gene detector support, so no core (the core-extent rule needs
+detector support), class ``Other``, tier ``Low`` (the bottom of the tier scale, with ``detectors`` ``0``), ``method``
+:data:`~funsuite_bgc_np.consolidation.models.WHOLE_STARSHIP_BGC_METHOD` and ``whole_sequence`` (what it is and why). Every gene of Step 0
+is in it. It is never a detection: no view and no export says a tool predicted it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from ..defaults import TOOL_DEFAULTS
+from .models import WHOLE_STARSHIP_BGC_METHOD, WholeSequenceBgc, WholeStarshipRuleMetadata
+
+#: Moves with any change to the rule below (its conditions, the class, the tier, the core) and is recorded with every BGC it makes and in the report.
+WHOLE_STARSHIP_RULE_VERSION = "1"
+
+#: ``metadata.input_from_step`` of a BGC Mining report whose input was Step 0's GenBank
+#: (``gene_prediction.hand_off.INPUT_FROM_STEP``; a test keeps the two equal: that module imports this package).
+STEP_0_INPUT = "gene_prediction"
+
+WHOLE_STARSHIP_RULE_TEXT = (
+    "When BGC Mining's input is Step 0's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC "
+    "that spans the whole sequence with every gene of Step 0, so the steps after BGC Mining run on it. No detector called it: it has no tool "
+    "prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+)
+
+#: Why a whole-sequence BGC has no core, appended to the core extent's own reason.
+NO_CORE_REASON = (
+    "the whole-sequence BGC of a Step 0 Starship has no detector support (no BGC Mining tool called it), and the core extent needs "
+    "detector support, so no gene is in a core"
+)
+
+
+def whole_sequence_enabled() -> bool:
+    return bool(TOOL_DEFAULTS["whole_starship_bgc"]["enabled"])
+
+
+def from_step_0(input_from_step: Mapping[str, Any] | None) -> bool:
+    """Whether the input of BGC Mining was Step 0's output, as ``metadata.input_from_step`` records it."""
+    return bool(input_from_step) and input_from_step.get("input_from_step") == STEP_0_INPUT
+
+
+def rule_record(*, enabled: bool, applied: bool, reason: str) -> WholeStarshipRuleMetadata:
+    """``metadata["whole_starship_bgc"]``: the rule and what it did for this report."""
+    return WholeStarshipRuleMetadata(
+        rule_version=WHOLE_STARSHIP_RULE_VERSION, enabled=enabled, applied=applied, reason=reason, rule=WHOLE_STARSHIP_RULE_TEXT
+    )
+
+
+def whole_sequence_record(
+    *, detectors_asked: list[str], start: int, end: int, gene_count: int
+) -> WholeSequenceBgc:
+    """The record of the one BGC the rule makes."""
+    return WholeSequenceBgc(
+        method=WHOLE_STARSHIP_BGC_METHOD,
+        rule_version=WHOLE_STARSHIP_RULE_VERSION,
+        reason=(
+            "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0)"
+            + (f" (asked: {', '.join(detectors_asked)})" if detectors_asked else "")
+            + ", so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection)."
+        ),
+        input_from_step=STEP_0_INPUT,
+        detectors_asked=list(detectors_asked),
+        start=start,
+        end=end,
+        gene_count=gene_count,
+    )

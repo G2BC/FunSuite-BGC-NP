@@ -33,6 +33,15 @@ logger = logging.getLogger(__name__)
 FBGM_TOOL = "f-bgm"
 FBGM_CSV_NAME = "putative_BGC.csv"
 FBGM_MANIFEST_NAME = "fbgm_manifest.json"
+#: What ``f-bgm.py`` says when no putative BGC passes the prediction-score threshold (T589). Upstream raises it as
+#: ``Exception("No BGC identified. ...")`` at ``src/model/fbgm/bgc_prediction.py:219`` (pinned commit ``1d5430b``), after the whole model ran and before
+#: any ``putative_BGC.csv`` is written, and ``f-bgm.py:409-410`` catches it and prints ``Exception: <message>`` with exit code 0. It is an
+#: answer ("no BGC at this threshold"), not an error of the run; any other printed exception, and any other wording of this one, is a failure.
+FBGM_NO_BGC_MESSAGE = (
+    "No BGC identified. Please try to adjust the prediction score threshold for more possible results."
+)
+#: ``result`` of ``fbgm_manifest.json`` for a run that ended with :data:`FBGM_NO_BGC_MESSAGE`.
+FBGM_RESULT_NO_BGC = "no_bgc_identified"
 FBGM_CSV_COLUMNS = (
     "BGC_id",
     "contig",
@@ -64,6 +73,27 @@ def latest_fbgm_run_dir(tool_dir: Path) -> Path | None:
     return runs[-1] if runs else None
 
 
+def fbgm_no_bgc_record(tool_dir: Path, run_dir: Path | None) -> str | None:
+    """The upstream message of a run that identified no BGC, or ``None`` (T589).
+
+    The wrapper writes ``result: "no_bgc_identified"``, ``upstream_message`` and the ``run_dir`` it applies to into ``fbgm_manifest.json``
+    when ``f-bgm.py`` printed exactly :data:`FBGM_NO_BGC_MESSAGE`. The record counts only for the newest run directory it names: a
+    newer run that failed (upstream exits 0 either way) is not covered by an older run's record, and a directory with a CSV needs none.
+    """
+    if run_dir is None:
+        return None
+    manifest = safe_read_json(Path(tool_dir) / FBGM_MANIFEST_NAME)
+    if not isinstance(manifest, dict) or manifest.get("result") != FBGM_RESULT_NO_BGC:
+        return None
+    try:
+        named = run_dir.relative_to(Path(tool_dir)).as_posix()
+    except ValueError:
+        return None
+    if manifest.get("run_dir") != named or manifest.get("upstream_message") != FBGM_NO_BGC_MESSAGE:
+        return None
+    return FBGM_NO_BGC_MESSAGE
+
+
 def fbgm_method_label(manifest: dict[str, Any]) -> str:
     """``upstream:f-bgm@<clone commit>`` (``unknown`` when the manifest lacks the commit)."""
     commit = manifest.get("source_commit")
@@ -85,6 +115,13 @@ class FBGMParser(BaseParser):
 
     tool_name = "f-BGM"
 
+    def __init__(self) -> None:
+        super().__init__()
+        self._notes: list[str] = []
+
+    def run_notes(self) -> list[str]:
+        return list(self._notes)
+
     def can_parse(self, tool_dir: Path) -> bool:
         return tool_dir.is_dir() and latest_fbgm_run_dir(tool_dir) is not None
 
@@ -94,11 +131,20 @@ class FBGMParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
+        self._notes = []
         run_dir = latest_fbgm_run_dir(tool_dir) if tool_dir.is_dir() else None
         if run_dir is None:
             return []
         csv_file = run_dir / FBGM_CSV_NAME
         if not csv_file.is_file():
+            no_bgc = fbgm_no_bgc_record(tool_dir, run_dir)
+            if no_bgc is not None:
+                # f-BGM ran and identified no BGC at its prediction-score threshold (T589): an empty answer, not a failed run.
+                self._notes = [
+                    f"f-bgm.py ran and printed 'Exception: {no_bgc}': it identified no BGC at its prediction-score threshold "
+                    f"(run {run_dir.name}; an empty answer, not a failed run)"
+                ]
+                return []
             raise FileNotFoundError(
                 f"The newest f-BGM run {run_dir} has no {FBGM_CSV_NAME}: that run failed "
                 "(f-bgm.py prints 'Exception: ...' and exits 0). Older runs are not read in its "

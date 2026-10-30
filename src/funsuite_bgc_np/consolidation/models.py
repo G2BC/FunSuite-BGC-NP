@@ -2959,6 +2959,57 @@ class ReferenceFamily(BaseModel):
         return self
 
 
+# ---------------------------------------------------------------------------
+# A Step 0 Starship that no BGC Mining tool called is analysed as one BGC (T589)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the whole-sequence BGC and of its rule's record: FunSuite's own rule, never a detector's call.
+WHOLE_STARSHIP_BGC_METHOD = heuristic_method("whole-starship-bgc")
+
+
+class WholeSequenceBgc(BaseModel):
+    """``ConsolidatedBGC.whole_sequence`` (T589, the user's rule of 2026-10-30): this BGC is the whole sequence, made by a FunSuite rule.
+
+    "For Starships that run Step 0, even if no BGC can be predicted for the Starship, the downstream analysis must run normally considering
+    the whole sequence as a BGC." When the input of BGC Mining is Step 0's output (``metadata.input_from_step`` ``gene_prediction``) and the
+    consolidation finds no BGC from any tool, it makes ONE consensus BGC that spans the whole record with every gene of Step 0. No detector
+    called it: ``detectors_asked`` are the BGC Mining tools the run asked for and ``detector_predictions`` is always ``0``; the BGC has no
+    tool prediction, no per-gene detector support and therefore no core (the core-extent rule needs detector support). It is a unit of
+    analysis, never a detected BGC, and every view says so. ``start`` / ``end`` are 1-based inclusive. Absent: a BGC a detector called
+    (every report written before T589).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
+    rule_version: str
+    reason: str
+    input_from_step: str
+    detectors_asked: list[str] = Field(default_factory=list)
+    detector_predictions: Literal[0] = 0
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    gene_count: int = Field(ge=0)
+
+
+class WholeStarshipRuleMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["whole_starship_bgc"]`` (T589): the rule, written for every consolidation of a Step 0 input.
+
+    ``enabled`` is ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]``; ``applied`` says whether this report's BGC is the whole-sequence one,
+    and ``reason`` says why or why not (a detector called a BGC; the rule is off; the input holds more than one record). Absent: the input
+    was not Step 0's output (the rule never applies to it) or the report was written before T589.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
+    rule_version: str
+    enabled: bool
+    applied: bool
+    reason: str
+    rule: str
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -3015,6 +3066,9 @@ class ConsolidatedBGC(BaseModel):
     # BGC Annotate's summary of the BGC (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: BgcAnnotationSummary | None = None
+    # A Step 0 Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC,
+    # which has ``method`` ``funsuite-heuristic:whole-starship-bgc`` and no detector prediction. ``null``: a detector called this BGC.
+    whole_sequence: WholeSequenceBgc | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -3426,6 +3480,8 @@ class ConsolidatedSampleReport(BaseModel):
             GeneSupportMetadata.model_validate(value["gene_support"])
         if value.get("core_extent") is not None:
             CoreExtentMetadata.model_validate(value["core_extent"])
+        if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
+            WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
         if value.get("split_rule") is not None:
             SplitRuleMetadata.model_validate(value["split_rule"])
         return value

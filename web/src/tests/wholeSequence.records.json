@@ -1,0 +1,168 @@
+{
+ "_about": "REAL records of the T589 whole-sequence BGC: SSB000029.1, a Step 0 Starship (77,903 bp, 27 genes) on which antiSMASH and f-BGM called no BGC, consolidated by the real `funsuite consolidate` code from Step 0's output. The BGC's genes are cut to the first three of its 27 (the helper reads none); `detected` is a real BGC a detector called (bgcSplit.records.json), `rule_not_applied` is DERIVED from the real rule record by switching `applied` off.",
+ "whole": {
+  "consolidated_id": "BGC_001_SSB000029.1",
+  "scaffold": "SSB000029.1",
+  "consensus_class": "Other",
+  "consensus_tier": "Low",
+  "max_start": 1,
+  "max_end": 77903,
+  "organism": "Fusarium pilosicola",
+  "strain": "CMWF1183",
+  "cassis_boundaries": null,
+  "cassis_boundary_evidence": [],
+  "genes": [
+   {
+    "locus_tag": "SSB000029.1_g00010",
+    "gene_name": null,
+    "product": null,
+    "start": 14815,
+    "end": 17531,
+    "strand": 1,
+    "function": "other",
+    "is_core": false,
+    "is_tailoring": false,
+    "annotations": {},
+    "domains": [],
+    "origins": [],
+    "detector_support": {
+     "method": "funsuite-heuristic:gene-detector-support",
+     "support_types": [],
+     "tier_types": [],
+     "detectors": [],
+     "in_core": false,
+     "core_basis": []
+    },
+    "annotation": null
+   },
+   {
+    "locus_tag": "SSB000029.1_g00020",
+    "gene_name": null,
+    "product": null,
+    "start": 19019,
+    "end": 19875,
+    "strand": 1,
+    "function": "other",
+    "is_core": false,
+    "is_tailoring": false,
+    "annotations": {},
+    "domains": [],
+    "origins": [],
+    "detector_support": {
+     "method": "funsuite-heuristic:gene-detector-support",
+     "support_types": [],
+     "tier_types": [],
+     "detectors": [],
+     "in_core": false,
+     "core_basis": []
+    },
+    "annotation": null
+   },
+   {
+    "locus_tag": "SSB000029.1_g00030",
+    "gene_name": null,
+    "product": null,
+    "start": 21350,
+    "end": 22099,
+    "strand": 1,
+    "function": "other",
+    "is_core": false,
+    "is_tailoring": false,
+    "annotations": {},
+    "domains": [],
+    "origins": [],
+    "detector_support": {
+     "method": "funsuite-heuristic:gene-detector-support",
+     "support_types": [],
+     "tier_types": [],
+     "detectors": [],
+     "in_core": false,
+     "core_basis": []
+    },
+    "annotation": null
+   }
+  ],
+  "envelope": {
+   "start": 1,
+   "end": 77903,
+   "gene_count": 27,
+   "contig_edge": true
+  },
+  "core": {
+   "method": "funsuite-heuristic:core-extent",
+   "rule_version": "1:k2g2b1",
+   "status": "empty",
+   "reason": "no gene of the BGC has 2 or more detector types (as a tier counts them), no detector calls a core gene of it and no prediction holds one; the whole-sequence BGC of a Step 0 Starship has no detector support (no BGC Mining tool called it), and the core extent needs detector support, so no gene is in a core",
+   "start": null,
+   "end": null,
+   "gene_count": 0,
+   "contig_edge": null,
+   "runs": [],
+   "backbone_genes": [],
+   "boundary_sources": [],
+   "starship_captain_genes": [],
+   "notes": []
+  },
+  "split_from": null,
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": [],
+  "tool_predictions": [],
+  "mobilome": {
+   "nearest_captain": null
+  },
+  "gcf_id": null,
+  "reference_family": null,
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "structure_prediction": null,
+  "chemical_classification": null,
+  "bioactivity_properties": null,
+  "annotation": null,
+  "whole_sequence": {
+   "method": "funsuite-heuristic:whole-starship-bgc",
+   "rule_version": "1",
+   "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0) (asked: antismash, fbgm, funbgcex), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
+   "input_from_step": "gene_prediction",
+   "detectors_asked": [
+    "antismash",
+    "fbgm",
+    "funbgcex"
+   ],
+   "detector_predictions": 0,
+   "start": 1,
+   "end": 77903,
+   "gene_count": 27
+  },
+  "method": "funsuite-heuristic:whole-starship-bgc",
+  "metadata": {
+   "tool_count": 0,
+   "tools": []
+  }
+ },
+ "rule_applied": {
+  "method": "funsuite-heuristic:whole-starship-bgc",
+  "rule_version": "1",
+  "enabled": true,
+  "applied": true,
+  "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0) (asked: antismash, fbgm, funbgcex), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
+  "rule": "When BGC Mining's input is Step 0's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC that spans the whole sequence with every gene of Step 0, so the steps after BGC Mining run on it. No detector called it: it has no tool prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+ },
+ "detected": {
+  "consolidated_id": "BGC_022_NC_007197.1",
+  "scaffold": "NC_007197.1",
+  "consensus_class": "Terpene",
+  "max_start": 1514323,
+  "max_end": 1515582,
+  "split_from": null,
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": []
+ },
+ "rule_not_applied": {
+  "method": "funsuite-heuristic:whole-starship-bgc",
+  "rule_version": "1",
+  "enabled": false,
+  "applied": false,
+  "reason": "the rule is switched off (TOOL_DEFAULTS['whole_starship_bgc']['enabled'] is false)",
+  "rule": "When BGC Mining's input is Step 0's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC that spans the whole sequence with every gene of Step 0, so the steps after BGC Mining run on it. No detector called it: it has no tool prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+ }
+}
