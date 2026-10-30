@@ -103,7 +103,7 @@ from ..tool_envs import env_bin_dir, tool_subprocess_env, unset_variable_note
 from . import evidence as ev
 from .candidates import CandidateSegment, GeneCandidate, write_candidates_tsv
 from .evidence_sets import evidence_problems, light_set_path, light_table_path, orthodb_problems, partition_path
-from .gate import LesionAlignment, LesionSite
+from .gate import SIGNAL_FRAMESHIFT, SIGNAL_STOP, LesionAlignment, LesionSite
 from .input_guard import GuardResult
 from .metaeuk import PRESELECTION_FILE, children_peak_rss_bytes
 from .metaeuk import run_record_path as metaeuk_run_record_path
@@ -142,14 +142,12 @@ CANDIDATES_FILE = "miniprot.tsv"
 WORK_DIRECTORY = "work"
 GENOME_INDEX = "genome.mpi"
 
-#: The classes of an alignment (see the module docstring) and the words of a lesion site (``LesionLocus.signals``).
+#: The classes of an alignment (see the module docstring). The words of a lesion site, ``SIGNAL_FRAMESHIFT`` and ``SIGNAL_STOP`` (``LesionLocus.signals``), are the gate's (imported above).
 CLASS_INTACT = "intact"
 CLASS_PARTIAL = "partial"
 CLASS_LESION_CALLED = "lesion_called"
 CLASS_LESION_UNCONFIRMED = "lesion_unconfirmed"
 ALIGNMENT_CLASSES: tuple[str, ...] = (CLASS_INTACT, CLASS_PARTIAL, CLASS_LESION_CALLED, CLASS_LESION_UNCONFIRMED)
-SIGNAL_FRAMESHIFT = "frameshift"
-SIGNAL_STOP = "internal_stop"
 #: The ``status`` of a flagged site in ``evidence/miniprot_lesions.tsv``: in a confirmed call, in a candidate that fewer than ``lesion_min_fraction`` of the
 #: covering alignments flag (T580), or in a group of fewer than ``lesion_min_organisms`` organisms.
 STATUS_CALLED = "called"

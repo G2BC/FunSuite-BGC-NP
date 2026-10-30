@@ -4,7 +4,8 @@ A single lesion-flagged alignment is not a lesion call: on intact RefSeq genes 8
 tests has one (P79051). **A call needs flagged sites of at least two different organisms within 10 nt of one another on one strand** (the candidate) **and, since T580, that the alignments
 that flag it are at least ``lesion_min_fraction`` (0.5) of the alignments of that strand whose span holds it.** The rules are tested on their own, with sites and spans made by
 hand, and on the real alignments of ``tests/fixtures/gene_prediction/real/miniprot_af293_locus3k/`` (the intact window, one deleted base, one new stop codon, each on both strands),
-whose sites are positioned by the CIGAR walk of :func:`~funsuite_bgc_np.gene_prediction.miniprot.alignment_sites`. The gate receives the alignments the calls confirm.
+whose sites are positioned by the CIGAR walk of :func:`~funsuite_bgc_np.gene_prediction.miniprot.alignment_sites`. The gate receives the alignments the calls confirm and, since T581, flags
+``possible_truncation_at_lesion`` a kept model that ends at the stop codon a called lesion created and one that holds a called frameshift inside its CDS (beside D6's lesion outside the CDS).
 """
 
 from __future__ import annotations
@@ -16,7 +17,17 @@ import pytest
 
 from funsuite_bgc_np.gene_prediction import miniprot as mp
 from funsuite_bgc_np.gene_prediction.candidates import CandidateSegment, GeneCandidate
-from funsuite_bgc_np.gene_prediction.gate import FLAG_LESION, LesionAlignment, LesionSite, apply_gate
+from funsuite_bgc_np.gene_prediction import gate as gate_module
+from funsuite_bgc_np.gene_prediction.gate import (
+    CASE_BEYOND_CDS,
+    CASE_ENDS_AT_STOP,
+    CASE_FRAMESHIFT_IN_CDS,
+    FLAG_LESION,
+    LesionAlignment,
+    LesionSite,
+    apply_gate,
+    lesion_cases,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL = REPO_ROOT / "tests" / "fixtures" / "gene_prediction" / "real"
@@ -325,10 +336,43 @@ class TestTheGate:
         assert locus.alignments == len(mp.lesion_alignments(alignments, calls))
 
     @pytest.mark.parametrize("name", ["lesion_stop", "lesion_stop_minus"])
-    def test_a_model_that_ends_at_the_new_stop_codon_is_kept_and_not_flagged_by_d6_as_written(self, name):
-        """What a predictor would call on the stop copy is the gene cut at the new stop. D6 (T544: the lesion lies *outside* the model's CDS) does not see it: the lesion
-        is the model's own last codon, so the model is kept, unflagged, and no deferred locus is listed. The gap is the decision card T581; this test records today's behaviour."""
+    def test_a_model_that_ends_at_the_new_stop_codon_is_kept_and_flagged(self, name):
+        """What a predictor would call on the stop copy is the gene cut at the new stop. D6 as T544 worded it (the lesion lies *outside* the model's CDS) did not see it: the lesion is the
+        model's own last codon. T581 (option B) flags it, with no model dropped and no locus listed."""
         sequence, alignments, _, calls, _, _ = real_window(name, FRACTION)
         strand = -1 if name.endswith("minus") else 1
-        result = apply_gate([model(TRUNCATED_MODEL, strand, len(sequence), "g")], sequence, lesions=mp.lesion_alignments(alignments, calls))
-        assert len(result.kept) == 1 and result.kept[0].flags == () and FLAG_LESION not in result.kept[0].flags and result.deferred_lesion_loci == ()
+        lesions = mp.lesion_alignments(alignments, calls)
+        built = model(TRUNCATED_MODEL, strand, len(sequence), "g")
+        result = apply_gate([built], sequence, lesions=lesions)
+        assert len(result.kept) == 1 and result.rejected == () and result.deferred_lesion_loci == ()
+        kept = result.kept[0]
+        assert kept.flags == (FLAG_LESION,) and result.as_record()["possible_truncation_at_lesion"] == 1
+        assert lesion_cases(kept, gate_module._lesion_consensus(lesions)) == (CASE_ENDS_AT_STOP,)  # the references continue 480 nt past the model: the consensus does not span it
+        assert gate_module.terminal_stop_extent(kept) == ((1906, 1908) if strand == 1 else (len(sequence) - 1908 + 1, len(sequence) - 1906 + 1))
+
+    @pytest.mark.parametrize("name", ["lesion_frameshift", "lesion_frameshift_minus"])
+    def test_a_model_that_follows_the_shifted_frame_is_kept_and_flagged(self, name):
+        """The frameshift copy of the window has no stop in the shifted frame of the real gene, so no predictor's model of it exists. The ORF below is DERIVED from the window's own
+        sequence (an ATG at 934 and the first stop in its frame, 1306-1308, which holds the called deleted base at 1276-1295), not a predictor's output: it shows what the rule does to a
+        model a predictor would make by following a shifted frame to a stop."""
+        sequence, alignments, _, calls, _, _ = real_window(name, FRACTION)
+        strand = -1 if name.endswith("minus") else 1
+        plus = real_window("lesion_frameshift")[0]
+        assert plus[933:936] == "ATG" and plus[1305:1308] == "TGA" and all(plus[i : i + 3] not in ("TAA", "TAG", "TGA") for i in range(933, 1305, 3))
+        lesions = mp.lesion_alignments(alignments, calls)
+        result = apply_gate([model([(934, 1308)], strand, len(sequence), "g")], sequence, lesions=lesions)
+        assert len(result.kept) == 1 and result.deferred_lesion_loci == ()
+        assert result.kept[0].flags == (FLAG_LESION,)
+        assert lesion_cases(result.kept[0], gate_module._lesion_consensus(lesions)) == (CASE_FRAMESHIFT_IN_CDS,)  # the one confirmed call; the second (27%) is not a call
+        # the rule of the card T558 alone also calls the second site, 1306-1307 (the stop codon itself): the same case
+        every_call = mp.lesion_alignments(*(real_window(name)[i] for i in (1, 3)))
+        assert lesion_cases(result.kept[0], gate_module._lesion_consensus(every_call)) == (CASE_FRAMESHIFT_IN_CDS,)
+
+    def test_the_cases_are_told_apart_by_the_real_calls_and_the_full_geneml_model_is_still_rejected(self):
+        # the full model of the gene is rejected on every lesion copy (internal stop), the truncated one is kept: the flag does not change which models are kept
+        for name, strand in [("lesion_stop", 1), ("lesion_stop_minus", -1)]:
+            sequence, alignments, _, calls, _, _ = real_window(name, FRACTION)
+            lesions = mp.lesion_alignments(alignments, calls)
+            full = apply_gate([model(GENEML_MODEL, strand, len(sequence), "g")], sequence, lesions=lesions)
+            assert full.kept == () and [item.rule for item in full.rejected] == ["internal_stop"] and len(full.deferred_lesion_loci) == 1
+        assert CASE_BEYOND_CDS != CASE_ENDS_AT_STOP != CASE_FRAMESHIFT_IN_CDS
