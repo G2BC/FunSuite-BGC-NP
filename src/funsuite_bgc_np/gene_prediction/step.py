@@ -24,6 +24,7 @@ from ..consolidation.models import (
     GenePredictionReport,
     GenePredictionSegment,
     GenePredictorRun,
+    HostAnnotationSource,
     PredictedGene,
     PredictedGeneSource,
     PredictedGeneSupport,
@@ -43,6 +44,7 @@ from .outputs import (
     remove_previous_outputs,
     write_genbank,
     write_gff3,
+    write_host_conflicts,
     write_proteins,
     write_rejected,
     write_unsupported,
@@ -65,17 +67,28 @@ class GeneExtra:
     sources: tuple[PredictedGeneSource, ...]
     support: PredictedGeneSupport
     flags: tuple[str, ...] = ()
+    curation: CurationKind | None = None
+    host_source: HostAnnotationSource | None = None
 
 
 @dataclass(frozen=True)
 class CurationSeed:
-    """An event of the combination for a model, before its locus tag exists: its key, the kind (``single_source`` or ``supported_rescue``), the reason in words and the
-    intact protein alignments that support it."""
+    """An event of the combination or of the host-model curation for a model, before its locus tag exists: the kind (``single_source``, ``supported_rescue``, or one of the host kinds of T565),
+    the reason in words and the intact protein alignments that support the kept model.
 
-    key: CandidateKey
+    ``key`` is the kept model it concerns (``None``: no kept model, e.g. a host model with an error that no gene overlaps). A seed with ``start`` / ``end`` / ``strand`` (the host model's own span) is
+    always recorded, with the tag of ``key`` when that model was kept; a seed without them (the rescue's) is recorded only for a kept model, at its span. ``details`` are the further fields of the
+    :class:`~funsuite_bgc_np.consolidation.models.CurationRecord` (the host model's identifiers, both structures, the alignment counts)."""
+
+    key: CandidateKey | None
     kind: CurationKind
     reason: str
     intact_alignments: int | None = None
+    start: int | None = None
+    end: int | None = None
+    strand: int | None = None
+    host_source: HostAnnotationSource | None = None
+    details: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -141,6 +154,8 @@ def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -
         sources=list(extra.sources) if extra else [PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)],
         support=extra.support if extra else PredictedGeneSupport(predictors_agreeing=1),
         flags=list(dict.fromkeys([*model.flags, *(extra.flags if extra else ())])),  # type: ignore[arg-type]
+        curation=extra.curation if extra else None,
+        host_source=extra.host_source if extra else None,
     )
 
 
@@ -169,7 +184,8 @@ def finish_step(
     ``host`` (T564) is the result of the host-model step (:func:`~funsuite_bgc_np.gene_prediction.host_step.run_host_models`), run before this:
     its member, its ``host_curation`` run record and its ``host_models`` block join the report, and its files (written already) are recorded in
     ``metadata.outputs``. Without it, the host-model files an earlier run left are removed with the other outputs. The curation of the consensus
-    with the host models is T565's; this step records the host models and does not yet use them.
+    with the host models (T565, :mod:`.curation`) happened in the strategy, before this step: the models it chose are ``candidates`` and its records are in ``combination``
+    (``CurationSeed``: the host kinds are recorded here with the tags of the genes they concern, and ``host_model_conflicts.tsv`` is written).
 
     ``combination`` (T559) is what the strategies ``combined`` and ``combined_evm`` add: ``candidates`` are then the models the consensus and the rescue chose, and the record
     carries what backs each one, the models that lost (``unsupported_candidates.tsv``, the report's ``unsupported_candidates``), the curation events (the rescue's adoptions) and
@@ -209,28 +225,42 @@ def finish_step(
         )
         for item in (combination.unsupported if combination is not None else ())
     ]
-    curation = [
-        CurationRecord(
-            kind=seed.kind,
-            start=model.start,
-            end=model.end,
-            strand=model.strand,  # type: ignore[arg-type]
-            locus_tag=tag,
-            reason=seed.reason,
-            intact_alignments=seed.intact_alignments,
+    by_key = {(model.candidate.tool, model.candidate.candidate_id): (tag, model) for tag, model in tagged}
+    curation: list[CurationRecord] = []
+    for seed in combination.curation if combination is not None else ():
+        found = by_key.get(seed.key) if seed.key is not None else None
+        if seed.start is None and found is None:
+            continue  # a rescue event of a model that did not survive the final gate
+        tag, model = found if found is not None else (None, None)
+        curation.append(
+            CurationRecord(
+                kind=seed.kind,
+                start=seed.start if seed.start is not None else model.start,  # type: ignore[union-attr]
+                end=seed.end if seed.end is not None else model.end,  # type: ignore[union-attr]
+                strand=seed.strand if seed.strand is not None else model.strand,  # type: ignore[union-attr,arg-type]
+                locus_tag=tag,
+                host_source=seed.host_source,
+                reason=seed.reason,
+                intact_alignments=seed.intact_alignments,
+                **dict(seed.details),
+            )
         )
-        for seed in (combination.curation if combination is not None else ())
-        for tag, model in tagged
-        if (model.candidate.tool, model.candidate.candidate_id) == seed.key
-    ]
+    gene_notes: dict[str, dict[str, str]] = {}
+    for tag, model in tagged:
+        extra = extras.get((model.candidate.tool, model.candidate.candidate_id))
+        if extra is not None and (extra.curation or extra.host_source):
+            gene_notes[tag] = {name: value for name, value in (("curation", extra.curation), ("host_source", extra.host_source)) if value}
     # no gene file when no predictor answered, or when a tool the strategy cannot do without failed (the consensus of a combining strategy): a stale or empty GenBank is never BGC Mining's input
     if any(run.state == "answered" and run.role == "predictor" for run in runs) and not any(run.required and run.state == "failed" for run in runs):
         written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table)
-        written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels)
+        written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels, notes=gene_notes)
         written["proteins"] = write_proteins(tagged, files["proteins"])
         written["rejected"] = write_rejected(gate.rejected, files["rejected"])
         if combination is not None:
             written["unsupported"] = write_unsupported(unsupported, files["unsupported"])
+            conflicts = [record for record in curation if record.kind == "host_model_conflict"]
+            if conflicts:
+                written["host_conflicts"] = write_host_conflicts(conflicts, files["host_conflicts"])
     if host is not None:
         written.update({role: path for role, path in host.files.items() if path.is_file()})
     if combination is not None:

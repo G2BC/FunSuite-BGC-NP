@@ -3291,7 +3291,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'starfish', 'starfish_captains', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
-      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags',
+      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source',
     ]);
     // a Step 0 gene carries identity and provenance only: nothing functional (decision 34)
     for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Step 0 field`);

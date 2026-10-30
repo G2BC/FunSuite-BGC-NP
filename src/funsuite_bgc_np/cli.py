@@ -872,8 +872,9 @@ def _add_host_model_options(parser: argparse.ArgumentParser, *, lookup_flag: boo
             help="Look up the host genome of the sequence at NCBI (DBLINK Assembly:, the Starbase comment, then the organism name), place the "
             "sequence on it, lift its annotation (RefSeq before GenBank) and judge it with the intact-model gate; the models and their "
             "provenance go into the report and host_model_defects.tsv. This is the decided exception to 'no download at run time': every fetch is "
-            "cached (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi), recorded and loud on failure. The curation of the consensus "
-            "with them is card T565; `--host-assembly` and `--host-models` imply this.",
+            "cached (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi), recorded and loud on failure. The strategies `combined` and `combined_evm` "
+            "curate the consensus with the intact host models (T565): they retrieve genes the predictors missed, correct predictions the protein evidence does not "
+            "defend and record host annotation errors (host_model_conflicts.tsv, host_model_defects.tsv); `--host-assembly` and `--host-models` imply this.",
         )
     parser.add_argument(
         "--host-assembly",
@@ -3821,6 +3822,16 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         f"{len(gate.rejected)} ({reasons}); locus tags {outcome.report.metadata['locus_tags']['scheme']}.",
         log_file=glog,
     )
+    curation = outcome.report.metadata.get("combination", {}).get("curation", {})
+    if curation.get("state") == "applied":
+        by_kind = ", ".join(f"{count} {kind}" for kind, count in curation.get("by_kind", {}).items()) or "no change"
+        reporter.progress(
+            f"Host-model curation: {curation['host_models_used']} intact host model(s) took part ({by_kind}); {curation['predictions_replaced']} prediction(s) replaced; "
+            "host_model_conflicts.tsv lists the host models the protein evidence outweighed and host_model_defects.tsv the host annotation errors.",
+            log_file=glog,
+        )
+    elif curation.get("state") == "skipped":
+        reporter.progress(f"Host-model curation skipped: {curation.get('reason')}", log_file=glog)
     for role, path in outcome.files.items():
         reporter.progress(f"{role}: {path}", log_file=glog)
     reporter.complete_tool(GENE_PREDICTION, tool_count, tool_count, gate_name, details=f"{len(gate.kept)} gene(s) kept, {len(gate.rejected)} rejected")

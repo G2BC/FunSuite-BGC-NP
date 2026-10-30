@@ -14,13 +14,15 @@ predictor's id to its runner (:mod:`.runner` describes the shape every runner ha
    intact models only, so a locus is never lost to a model the final gate would reject. Every rejection is kept and reported;
 4. **the consensus**: TSEBRA on the five gene sets with hints from miniprot's intact alignments (:mod:`.combine_tsebra`), or, for ``combined_evm``, EVidenceModeler on the same
    gene sets and the two protein tracks (:mod:`.combine_evm`, whose models go through the gate too). It is the one tool the strategy cannot do without (``required``);
-5. **host-model curation** (T565) when the run asks for host-genome models: until T565 the host models are fetched, lifted, judged and *recorded* (T564) and not used;
+5. **host-model curation** (T565, :mod:`.curation`) when the run asks for host-genome models: the host models are fetched, lifted, judged and recorded (T564); the intact ones retrieve the genes the consensus
+   missed, correct the predictions the protein evidence does not defend and are recorded as errors where it does, and what the curation decides is protected from the rescue that follows;
 6. **the rescue** (:mod:`.rescue`, T561 N3 relaxed): in the loci the consensus left empty a model from one predictor that no other predictor's model overlaps is kept, flagged
    ``single_source``; where models overlap, two agreeing predictors or intact protein support win, then the higher support, the longer CDS and the lower start;
 7. **related-species projection** (T566): recorded as ``not_requested`` until T566;
 8. the intact-model gate on what remains, the locus tags and the files (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`, T551), with the lesion calls of miniprot.
 
-Slots 5 and 7 are no-ops that say so in the report; the cards that fill them replace :func:`curation_slot` and :func:`projection_slot`.
+Slot 7 is a no-op that says so in the report; the card that fills it replaces :func:`projection_slot`. Slot 5 says ``not_requested`` (the run did not ask for host models) or ``skipped`` (it did and none could be used) in
+``metadata.combination.curation``.
 """
 
 from __future__ import annotations
@@ -39,16 +41,35 @@ from .annevo import annevo_opted_out, run_annevo
 from .candidates import GeneCandidate
 from .combine_evm import EvmResult, run_evm
 from .combine_tsebra import TsebraResult, hints_from_alignments, run_tsebra
+from .curation import (
+    KIND_CONFIRMED,
+    KIND_CONFLICT,
+    KIND_DEFECT,
+    CURATION_METHOD,
+    CurationAction,
+    CurationOutcome,
+    CurationParameters,
+    HostSelection,
+    candidate_facts,
+    curate,
+    host_defects,
+    select_host_models,
+    structure_text,
+)
 from .gate import GateModel, GateParameters, LesionAlignment, apply_gate
 from .geneml import run_geneml
 from .helixer import run_helixer
+from .host_models import HOST_TOOL
 from .host_step import HostModelsResult, not_requested_result
 from .input_guard import GuardResult
 from .metaeuk import SearchResult, run_metaeuk_search
 from .miniprot import MiniprotResult, run_miniprot
 from .rescue import (
+    KIND_HOST_CORRECTED,
+    KIND_HOST_RECOVERED,
     RESCUE_METHOD,
     STAGE_CONSENSUS,
+    STAGE_CURATION,
     STAGE_RESCUE,
     CombinationOutcome,
     Contender,
@@ -91,7 +112,7 @@ PREDICTOR_LABELS: dict[str, str] = {
 #: The combining strategies and the consensus tool of each.
 COMBINED_STRATEGIES: dict[str, str] = {"combined": "tsebra", "combined_evm": "evm"}
 
-#: The tool ids of the slots T565 and T566 fill (the host-model step's own id, ``host_models``, is the curation slot's).
+#: The tool id of the slot T566 fills (the host-model step's own id, ``host_models``, is the curation's too: T565).
 PROJECTION_TOOL = "projection"
 PROJECTION_LABEL = "Related-species projection"
 CONSENSUS_LABELS = {"tsebra": "TSEBRA", "evm": "EVidenceModeler"}
@@ -197,11 +218,6 @@ def _slot_run(tool: str, label: str, role: str, reason: str) -> tuple[GenePredic
     )
 
 
-def curation_slot(models: Sequence[Contender], host: HostModelsResult | None) -> Sequence[Contender]:
-    """Host-model curation (T565): a no-op until that card. The host models of a run that asked for them are fetched, lifted, judged and recorded (T564); the consensus is returned unchanged."""
-    return models
-
-
 def projection_slot(models: Sequence[Contender]) -> Sequence[Contender]:
     """Related-species projection (T566): a no-op until that card."""
     return models
@@ -254,7 +270,8 @@ def write_combination_table(
 ) -> Path:
     """``candidates/combination.tsv``: one row for each model the combination judged (every predictor's gate-kept model and every EVidenceModeler model), with what backs it and
     what became of it: ``kept_consensus``, ``kept_rescue_single_source``, ``kept_rescue_supported``, ``same_as_kept`` (another predictor's copy of a kept gene), ``lost_consensus`` or
-    ``lost_rescue`` (an intact model that overlaps a kept one and ranks below it: it is in ``unsupported_candidates.tsv``)."""
+    ``lost_rescue`` (an intact model that overlaps a kept one and ranks below it: it is in ``unsupported_candidates.tsv``), ``kept_curation_host_recovered`` / ``kept_curation_host_corrected`` (a host
+    model the curation adopted, T565) and ``lost_curation`` (a consensus model a host model replaced)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = {item.assessment.key: item for item in outcome.kept}
     lost = {item.lost.assessment.key: item for item in outcome.lost}
@@ -267,7 +284,13 @@ def write_combination_table(
     for key, assessment in outcome.assessments.items():
         c = assessment.contender
         if key in kept:
-            decision = {"consensus": "kept_consensus", "single_source": "kept_rescue_single_source", "supported_rescue": "kept_rescue_supported"}[kept[key].kind]
+            decision = {
+                "consensus": "kept_consensus",
+                "single_source": "kept_rescue_single_source",
+                "supported_rescue": "kept_rescue_supported",
+                KIND_HOST_RECOVERED: "kept_curation_host_recovered",
+                KIND_HOST_CORRECTED: "kept_curation_host_corrected",
+            }[kept[key].kind]
             winner, reason = "", ""
         elif key not in lost:
             decision, winner, reason = "undecided", "", "the consensus failed, so no model was chosen"
@@ -433,7 +456,7 @@ def run_combined_strategy(
     consensus_failed = consensus_result is not None and not consensus_result.answered
     results[consensus_tool] = consensus_result
 
-    # 4. the host-model step (T564) and its curation slot (T565)
+    # 4. the host-model step (T564)
     host: HostModelsResult | None = None
     if host_stage is not None:
         host = host_stage()
@@ -441,13 +464,24 @@ def run_combined_strategy(
         placeholder = not_requested_result()
         members.append(placeholder.member)
         runs.append(placeholder.run)
-    consensus_contenders = list(curation_slot(consensus_contenders, host))
 
-    # 5. the rescue (and the reduction of the consensus to one model per locus)
-    progress.begin("Selection and rescue (FunSuite rule: funsuite-heuristic:supported-rescue)")
+    # 5. the curation of the consensus with the host models (T565), then the rescue (and the reduction of the consensus to one model per locus)
+    progress.begin("Selection and rescue (FunSuite rules: funsuite-heuristic:host-curation, funsuite-heuristic:supported-rescue)")
     alignment_prints = [_footprint_of_alignment(a) for a in alignments if classes.get(a.alignment_id) == "intact"]
     lesion_prints = [_footprint_of_alignment(a) for a in alignments if classes.get(a.alignment_id) == "lesion_called"]
-    outcome = combine(pool, [] if consensus_failed else consensus_contenders, alignment_prints, lesion_prints, rescue_params)
+    curation_params = CurationParameters.from_defaults()
+    curation_state, curation_reason = _curation_state(host, consensus_failed)
+    selection = HostSelection(())
+    curated = CurationOutcome(consensus=tuple(consensus_contenders), protected=(), replaced=(), actions=())
+    if curation_state == "applied":
+        assert host is not None
+        selection = select_host_models(host.candidates, sequence, curation_params, gate_params)
+        curated = curate(consensus_contenders, selection.models, alignment_prints, curation_params)
+        progress.note(
+            f"host-model curation: {len(selection.models)} intact host model(s) take part; "
+            + (", ".join(f"{count} {kind}" for kind, count in sorted(curated.count_by_kind().items())) or "no change")
+        )
+    outcome = combine(pool, [] if consensus_failed else list(curated.consensus), alignment_prints, lesion_prints, rescue_params, protected=curated.protected, replaced=curated.replaced)
     if consensus_failed:
         # a failed consensus fails the step (it is required): nothing is rescued in its place, and no gene is written
         outcome = CombinationOutcome(kept=(), lost=(), assessments=outcome.assessments, parameters=rescue_params)
@@ -455,7 +489,7 @@ def run_combined_strategy(
     assert len(kept_models) == len(outcome.kept)
     by_stage, by_kind = outcome.kept_by_stage(), outcome.kept_by_kind()
     progress.end(
-        f"{len(outcome.kept)} model(s) kept: {by_stage[STAGE_CONSENSUS]} by the consensus, {by_kind['single_source']} single-source and {by_kind['supported_rescue']} supported by the rescue; "
+        f"{len(outcome.kept)} model(s) kept: {by_stage[STAGE_CONSENSUS]} by the consensus, {by_stage.get(STAGE_CURATION, 0)} by the host-model curation, {by_kind['single_source']} single-source and {by_kind['supported_rescue']} supported by the rescue; "
         f"{sum(1 for item in outcome.lost if not item.lost.identical)} intact model(s) not kept (unsupported_candidates.tsv), {sum(1 for item in outcome.lost if item.lost.identical)} copy(ies) of a kept gene"
     )
 
@@ -468,17 +502,36 @@ def run_combined_strategy(
     index = _structure_index(pool)
     extras: dict[tuple[str, str], GeneExtra] = {}
     curation: list[CurationSeed] = []
+    action_of: dict[tuple[str, str], CurationAction] = {}
+    for action in curated.actions:
+        if action.kind in (KIND_HOST_RECOVERED, KIND_HOST_CORRECTED, KIND_CONFIRMED):
+            action_of.setdefault(action.kept.key, action)
+        elif action.kind == KIND_CONFLICT:
+            for prediction in action.predictions:
+                action_of.setdefault(prediction.key, action)
     for item in outcome.kept:
         a = item.assessment
+        action = action_of.get(a.key)
+        sources = _sources_of(item, index)
+        if action is not None and action.kind == KIND_CONFIRMED:
+            sources = (*sources, PredictedGeneSource(tool=HOST_TOOL, method=action.host.candidate.method, candidate_id=action.host.candidate.candidate_id))
         extras[a.key] = GeneExtra(
-            sources=_sources_of(item, index),
+            sources=sources,
             support=PredictedGeneSupport(
                 predictors_agreeing=len(a.identical_tools), protein_alignments_intact=a.protein_alignments, protein_alignments_lesion=a.lesion_alignments
             ),
-            flags=("single_source",) if a.single_source else (),
+            flags=("single_source",) if a.single_source and item.stage != STAGE_CURATION else (),
+            curation=action.kind if action is not None else item.kind if item.stage == STAGE_RESCUE else None,  # type: ignore[arg-type]
+            host_source=action.host.source if action is not None else None,  # type: ignore[arg-type]
         )
         if item.stage == STAGE_RESCUE:
             curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=a.protein_alignments))  # type: ignore[arg-type]
+    kept_contenders = [item.assessment.contender for item in outcome.kept]
+    for action in curated.actions:
+        support = outcome.assessments[action.kept.key].protein_alignments if action.kept.key in outcome.assessments else None
+        curation.append(_seed_of_action(action, support))
+    if curation_state == "applied" and host is not None:
+        curation.extend(_seed_of_defect(item, kept_contenders) for item in host_defects(host.lifted))
     unsupported = [
         UnsupportedEntry(
             tool=lost.lost.assessment.contender.tool,
@@ -523,7 +576,8 @@ def run_combined_strategy(
             "complete_miniprot_models_in_no_kept_gene": complete_unused,
         },
         "table": f"candidates/{COMBINATION_TABLE}",
-        "slots": {"host_curation": "recorded, not used for curation until T565" if host is not None else "not_requested", PROJECTION_TOOL: "not_requested until T566"},
+        "curation": _curation_metadata(curation_state, curation_reason, curation_params, selection, curated, host, curation),
+        "slots": {"host_curation": curation_state, PROJECTION_TOOL: "not_requested until T566"},
     }
     record = CombinationRecord(
         extras=extras,
@@ -550,3 +604,113 @@ def run_combined_strategy(
 def _shares_coding(candidate: GeneCandidate, contender: Contender) -> bool:
     """Whether a candidate's CDS shares a coding base with a kept model (the same strand; frame ignored)."""
     return overlaps(make_footprint([(part.start, part.end) for part in candidate.segments], candidate.strand, 0), contender.footprint)
+
+
+# ---------------------------------------------------------------------------------------------
+# The host-model curation's records (T565)
+# ---------------------------------------------------------------------------------------------
+
+
+def _curation_state(host: HostModelsResult | None, consensus_failed: bool) -> tuple[str, str | None]:
+    """``(state, reason)`` of the curation slot: ``not_requested`` (the run did not ask for host models), ``skipped`` (it did, and none can be used, or the consensus failed) or ``applied``."""
+    if host is None or host.record.status == "not_requested":
+        return "not_requested", "the run did not ask for host-genome models"
+    if host.record.status != "used":
+        return "skipped", f"host models: {host.record.status}" + (f" ({host.record.reason})" if host.record.reason else "")
+    if consensus_failed:
+        return "skipped", "the consensus failed: nothing is curated"
+    return "applied", None
+
+
+def _host_details(action_host: Any) -> dict[str, Any]:
+    return {**candidate_facts(action_host.candidate), "host_structure": structure_text(action_host.contender.footprint), "method": CURATION_METHOD}
+
+
+def _seed_of_action(action: CurationAction, support: int | None) -> CurationSeed:
+    """The curation record of one decision about a host model (:class:`~funsuite_bgc_np.gene_prediction.curation.CurationAction`)."""
+    host = action.host
+    details = _host_details(host)
+    if action.predictions:
+        first = action.predictions[0]
+        details.update(
+            prediction_tool=first.tool,
+            prediction_candidate_id=first.candidate_id,
+            prediction_structure=structure_text(first.footprint),
+            host_alignments=action.host_alignments,
+            prediction_alignments=action.prediction_alignments,
+        )
+        if action.kind == KIND_HOST_CORRECTED:
+            details["replaced"] = [f"{item.tool} {item.candidate_id}" for item in action.predictions]
+    return CurationSeed(
+        key=action.kept.key,
+        kind=action.kind,  # type: ignore[arg-type]
+        reason=action.reason,
+        intact_alignments=support,
+        start=host.contender.start,
+        end=host.contender.end,
+        strand=host.contender.strand,
+        host_source=host.source,  # type: ignore[arg-type]
+        details=details,
+    )
+
+
+def _seed_of_defect(lifted: Any, kept: Sequence[Contender]) -> CurationSeed:
+    """The record of a host model that fails the gate on the host sequence itself: the host annotation is incomplete or wrong. ``kept`` are the models the step kept; the one that lies at the locus, if any, is named."""
+    candidate = lifted.candidate
+    names = "/".join(part for part in (candidate.attributes.get("locus_tag"), candidate.attributes.get("protein_id")) if part) or candidate.candidate_id
+    source = str(candidate.attributes.get("host_source") or "user_supplied")
+    footprint = make_footprint([(part.start, part.end) for part in candidate.segments], candidate.strand, 0)
+    at_locus = next((item for item in kept if item.strand == candidate.strand and overlaps(footprint, item.footprint)), None)
+    where = (
+        f"The kept model {at_locus.tool} {at_locus.candidate_id} ({at_locus.start}-{at_locus.end}) lies at this locus."
+        if at_locus is not None
+        else "No kept model lies at this locus."
+    )
+    reason = (
+        f"The {source} host model {names} fails the intact-model gate on the host sequence itself ({lifted.rule}: {lifted.reason}): the host annotation is incomplete or wrong here. "
+        f"It is never adopted. {where} {CURATION_METHOD}"
+    )
+    details = {
+        **candidate_facts(candidate),
+        "host_structure": ",".join(f"{part.start}-{part.end}" for part in candidate.segments),
+        "rule": lifted.rule,
+        "value": lifted.value,
+        "method": CURATION_METHOD,
+    }
+    return CurationSeed(
+        key=at_locus.key if at_locus is not None else None,
+        kind=KIND_DEFECT,  # type: ignore[arg-type]
+        reason=reason,
+        start=candidate.start,
+        end=candidate.end,
+        strand=candidate.strand,
+        host_source=source,  # type: ignore[arg-type]
+        details=details,
+    )
+
+
+def _curation_metadata(
+    state: str,
+    reason: str | None,
+    params: CurationParameters,
+    selection: HostSelection,
+    curated: CurationOutcome,
+    host: HostModelsResult | None,
+    seeds: Sequence[CurationSeed],
+) -> dict[str, Any]:
+    """``metadata.combination.curation``: the state, the numbers of the rules and what the curation decided (counts by kind, the host models that did not take part and why)."""
+    record: dict[str, Any] = {"state": state, "method": CURATION_METHOD, "parameters": params.as_record()}
+    if reason:
+        record["reason"] = reason
+    if state != "applied":
+        return record
+    kinds = Counter(seed.kind for seed in seeds if seed.kind in (KIND_HOST_RECOVERED, KIND_HOST_CORRECTED, KIND_CONFIRMED, KIND_CONFLICT, KIND_DEFECT))
+    record.update(
+        host_models_intact=len(host.candidates) if host is not None else 0,
+        host_models_used=len(selection.models),
+        host_models_not_used=dict(Counter(item.reason for item in selection.not_used)),
+        by_kind={kind: kinds[kind] for kind in (KIND_HOST_RECOVERED, KIND_HOST_CORRECTED, KIND_CONFIRMED, KIND_CONFLICT, KIND_DEFECT) if kinds[kind]},
+        predictions_replaced=len(curated.replaced),
+        protected=len(curated.protected),
+    )
+    return record

@@ -2132,7 +2132,7 @@ export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annota
 export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
 export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
-export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
+export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
 
 // The input the guard accepted. `path` is provenance (absolute by design); the sha256 of the file's bytes is what BGC Mining compares.
 export interface GenePredictionInput {
@@ -2217,6 +2217,8 @@ export interface PredictedGene {
   sources: PredictedGeneSource[];
   support: PredictedGeneSupport | null;
   flags: GenePredictionGeneFlag[];
+  curation: CurationKind | null;
+  host_source: HostAnnotationSource | null;
 }
 
 // A candidate the intact-model gate rejected, with the rule it broke.
@@ -2371,6 +2373,21 @@ export interface CurationRecord {
   host_source: HostAnnotationSource | null;
   reason: string | null;
   intact_alignments: number | null;
+  host_locus_tag: string | null;
+  host_protein_id: string | null;
+  host_accession: string | null;
+  host_start: number | null;
+  host_end: number | null;
+  host_structure: string | null;
+  prediction_structure: string | null;
+  prediction_tool: string | null;
+  prediction_candidate_id: string | null;
+  replaced: string[];
+  host_alignments: number | null;
+  prediction_alignments: number | null;
+  rule: string | null;
+  value: string | null;
+  method: MethodLabel | null;
 }
 
 // starfish's six gene families in Gene Prediction (T569; data dictionary §14.AA). `tyr` is the YR family of the Starship captains.

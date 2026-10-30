@@ -44,9 +44,14 @@ RESCUE_METHOD = heuristic_method("supported-rescue")
 #: The stages a model can be kept or lost in, and the kinds of kept model.
 STAGE_CONSENSUS = "consensus"
 STAGE_RESCUE = "rescue"
+#: The stage of the host-model curation (T565, :mod:`.curation`): a host model it adopted, a prediction it replaced.
+STAGE_CURATION = "curation"
 KIND_CONSENSUS = "consensus"
 KIND_SINGLE_SOURCE = "single_source"
 KIND_SUPPORTED_RESCUE = "supported_rescue"
+#: The kinds of a model the curation adopted (the CurationKind words of the report).
+KIND_HOST_RECOVERED = "host_recovered"
+KIND_HOST_CORRECTED = "host_corrected"
 
 Key = tuple[str, str]
 
@@ -408,13 +413,16 @@ def choose(
         same = next((other for other in rivals if other.footprint.segments == mine.footprint.segments), None)
         rival = same or rivals[0]
         where = f"{rival.tool} {rival.candidate_id} ({rival.start}-{rival.end})"
-        what = "the consensus model" if rival.key in blocker_keys or rival.key in consensus_keys else "the model chosen before it"
+        what = "the host-curated model" if rival.key in blocker_keys else "the consensus model" if rival.key in consensus_keys else "the model chosen before it"
         mine_stage = STAGE_CONSENSUS if mine.key in consensus_keys else stage
-        reason = (
-            f"{mine_stage}: it has the same CDS structure as {what} {where}: another predictor's copy of the same gene."
-            if same is not None
-            else f"{mine_stage}: it shares coding bases on the same strand with {what} {where} and ranks below it ({_describe(assessment)})."
-        )
+        if rival.key in blocker_keys and same is None:
+            reason = f"{mine_stage}: it shares coding bases on the same strand with {what} {where}, which the host-model curation decided (T565): it is not adopted ({_describe(assessment)})."
+        else:
+            reason = (
+                f"{mine_stage}: it has the same CDS structure as {what} {where}: another predictor's copy of the same gene."
+                if same is not None
+                else f"{mine_stage}: it shares coding bases on the same strand with {what} {where} and ranks below it ({_describe(assessment)})."
+            )
         lost.append(Lost(assessment=assessment, winner=rival, reason=reason, identical=same is not None))
     adopted.sort(key=lambda item: (item.contender.start, item.contender.end, item.contender.strand, item.contender.order, item.contender.candidate_id))
     lost.sort(key=lambda item: (item.assessment.contender.start, item.assessment.contender.end, item.assessment.contender.strand, item.assessment.contender.candidate_id))
@@ -450,6 +458,25 @@ class LostModel:
 
 
 @dataclass(frozen=True)
+class ProtectedModel:
+    """A model the host-model curation decided (T565): it is kept as it is and nothing overlapping it is adopted. ``stage`` and ``kind`` are what the kept model reports
+    (``curation`` and ``host_recovered`` / ``host_corrected`` for a host model it adopted; ``consensus`` and ``consensus`` for a prediction it kept against a host model)."""
+
+    contender: Contender
+    stage: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class ReplacedModel:
+    """A consensus model the curation replaced by a host model (``winner``), with the reason in words."""
+
+    contender: Contender
+    winner: Contender
+    reason: str
+
+
+@dataclass(frozen=True)
 class CombinationOutcome:
     """What the consensus and the rescue made of the pool: the kept models (ascending by start), the lost ones and every assessment (by key)."""
 
@@ -459,15 +486,16 @@ class CombinationOutcome:
     parameters: RescueParameters = field(default_factory=RescueParameters.from_defaults)
 
     def kept_by_stage(self) -> dict[str, int]:
+        """The kept models by the stage that adopted them; ``curation`` is there only when the host-model curation adopted a model (a run without host models keeps the two keys it always had)."""
         counts: dict[str, int] = {STAGE_CONSENSUS: 0, STAGE_RESCUE: 0}
         for item in self.kept:
-            counts[item.stage] += 1
+            counts[item.stage] = counts.get(item.stage, 0) + 1
         return counts
 
     def kept_by_kind(self) -> dict[str, int]:
         counts: dict[str, int] = {KIND_CONSENSUS: 0, KIND_SINGLE_SOURCE: 0, KIND_SUPPORTED_RESCUE: 0}
         for item in self.kept:
-            counts[item.kind] += 1
+            counts[item.kind] = counts.get(item.kind, 0) + 1
         return counts
 
 
@@ -477,6 +505,8 @@ def combine(
     alignments: Sequence[Footprint] = (),
     lesion_alignments: Sequence[Footprint] = (),
     params: RescueParameters | None = None,
+    protected: Sequence[ProtectedModel] = (),
+    replaced: Sequence[ReplacedModel] = (),
 ) -> CombinationOutcome:
     """The two choices of ``combined`` over the predictors' pool.
 
@@ -485,13 +515,24 @@ def combine(
     tie): a pool model the consensus did not select is adopted where no better model overlaps it, that is where the consensus left the locus empty (the rescue: ``single_source``
     when only its own predictor has a model there, else ``supported_rescue``) **or where it outranks the consensus model there** (T584, option B, the user's answer of 2026-10-30:
     the consensus model is displaced and listed among the losses; the kept model's ``displaced`` names it).
+
+    The host-model curation (T565, :mod:`.curation`) decides first: its ``protected`` models are kept as they are (a host model it adopted, a prediction it kept against a host model;
+    they are not in ``consensus``), every model that overlaps one loses to it, and the ``replaced`` consensus models are listed among the losses at the stage ``curation``.
+    A protected model is assessed like any other (its support is reported); it is never displaced and never adopted twice.
     """
     params = params or RescueParameters.from_defaults()
     selected = frozenset(item.key for item in consensus)
-    contenders = [*consensus, *(item for item in pool if item.key not in selected)]
+    protected_keys = {item.contender.key for item in protected}
+    replaced_keys = {item.contender.key for item in replaced}
+    contenders = [*consensus, *(item for item in pool if item.key not in selected and item.key not in protected_keys and item.key not in replaced_keys)]
     voters = list(pool)
-    assessments = assess(contenders, voters, alignments, lesion_alignments, params)
-    adopted, lost_all = choose(assessments.values(), stage=STAGE_RESCUE, consensus_keys=selected)
+    assessments = assess([*contenders, *(item.contender for item in protected), *(item.contender for item in replaced)], voters, alignments, lesion_alignments, params)
+    adopted, lost_all = choose(
+        [assessments[item.key] for item in contenders],
+        blockers=[item.contender for item in protected],
+        stage=STAGE_RESCUE,
+        consensus_keys=selected,
+    )
     displaced: dict[Key, list[Key]] = {}
     for item in lost_all:
         if item.assessment.key in selected and not item.identical:
@@ -502,7 +543,9 @@ def combine(
         else KeptModel(item, STAGE_RESCUE, KIND_SINGLE_SOURCE if item.single_source else KIND_SUPPORTED_RESCUE, tuple(displaced.get(item.key, ())))
         for item in adopted
     ]
+    kept.extend(KeptModel(assessments[item.contender.key], item.stage, item.kind) for item in protected)
     kept.sort(key=lambda item: (item.assessment.contender.start, item.assessment.contender.end, item.assessment.contender.strand, item.assessment.contender.candidate_id))
     lost = [LostModel(item, STAGE_CONSENSUS if item.assessment.key in selected else STAGE_RESCUE) for item in lost_all]
+    lost.extend(LostModel(Lost(assessment=assessments[item.contender.key], winner=item.winner, reason=item.reason), STAGE_CURATION) for item in replaced)
     lost.sort(key=lambda item: (item.lost.assessment.contender.start, item.lost.assessment.contender.end, item.lost.assessment.contender.strand, item.lost.assessment.contender.candidate_id))
     return CombinationOutcome(kept=tuple(kept), lost=tuple(lost), assessments=assessments, parameters=params)

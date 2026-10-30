@@ -1,7 +1,7 @@
 """Step 0's host-genome models: the lookup, the placement, the lift and the gate, from the host assembly NCBI names to the report block (T564,
 board decision 65, U12 and U14, ``docs/gene_prediction.md`` §5a).
 
-:func:`run_host_models` is what a strategy calls (T565 will curate with its result; until then ``funsuite host-models`` and the
+:func:`run_host_models` is what a strategy calls (T565 curates the consensus with its result, :mod:`.curation`; ``funsuite host-models`` and the
 ``funsuite gene-prediction --host-models ...`` options run it and record it):
 
 1. **Find the host** (:mod:`~funsuite_bgc_np.gene_prediction.host_lookup`): ``--host-assembly``, the sample sheet, ``DBLINK Assembly:``, the Starbase
@@ -141,7 +141,7 @@ class HostSide:
 @dataclass
 class HostModelsResult:
     """What :func:`run_host_models` made: the report block, the run record and the member, the intact candidates (in the input's coordinates, for the
-    curation of T565) and every lifted model, and the files written by role."""
+    curation of T565, :mod:`.curation`) and every lifted model, and the files written by role."""
 
     record: HostModelsRecord
     run: GenePredictorRun
