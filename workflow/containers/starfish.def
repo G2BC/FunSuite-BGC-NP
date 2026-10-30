@@ -5,9 +5,11 @@
 # commit 37a0544). Author: Emile Gluck-Thaler (the label section of that file). Licence: GNU Affero
 # General Public License version 3.0 or greater (LICENSE and README of that repository).
 # Gluck-Thaler & Vogan 2024, Nucleic Acids Research 52(10):5496-5513, DOI 10.1093/nar/gkae327.
-# Modified by the FunSuite-BGC-NP contributors in 2026: the conda package is pinned to 1.1.0, the
-# environment section also exports FUNSUITE_STARFISH_ENV (T79), the label and help sections are
-# FunSuite's, and this header documents the build. This file is offered under
+# Modified by the FunSuite-BGC-NP contributors in 2026: the toolkit is the host helper env
+# (`workflow/envs/starfish_toolkit.yaml` + `starfish_toolkit.post-deploy.sh`, T583: starfish 1.1.0's
+# recipe replayed with the latest MetaEuk, HMMER and bedtools) instead of the conda package, the base is
+# conda-forge's Miniforge image, the environment section also exports FUNSUITE_STARFISH_ENV (T79),
+# the label and help sections are FunSuite's, and this header documents the build. This file is offered under
 # AGPL-3.0-or-later, like the rest of FunSuite-BGC-NP (LICENSE, NOTICE). The algorithm is never
 # reimplemented; this image exists only so the upstream CLI can run (T30 wraps it).
 #
@@ -17,9 +19,22 @@
 # on Linux (`starfish_toolkit.yaml`) and on macOS (`starfish_toolkit_macos.yaml`, the package
 # recipe replayed), and without `use_container` the rule runs on it.
 #
-# Build (Linux host with Apptainer, during installation - never during a pipeline run):
+# The same toolkit as the host (T583, board decision 65, U28: "try to use the latest version
+# always, step 0 and 1", "never mix versions between the steps"): the package pins MetaEuk
+# 6.a5d39d9, HMMER 3.3.2 and bedtools 2.30.0 exactly, so this image does NOT install it. `%files`
+# copies the host's own spec and post-deploy script into the image and `%post` builds
+# /opt/conda/envs/starfish from them exactly as `funsuite setup` builds `funsuite-starfish-toolkit`:
+# MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1, starfish 1.1.0 built from the commit the package
+# was built from (37a05449a97a1bdf512d4fafe8342df1d5340bbb). One spec, so the image and the host cannot
+# drift; `setup_tools.check_image_health` runs the four programs inside the image and refuses any version
+# but `STARFISH_TOOLKIT_VERSIONS` (starfish.py). Change a pin in `starfish_toolkit.yaml`, the
+# post-deploy script and that constant together (a test keeps them equal).
+#
+# Build (Linux host with Apptainer, during installation - never during a pipeline run), from the
+# repository root because `%files` paths are read from the current directory:
 #   apptainer build containers/starfish.sif workflow/containers/starfish.def
-# then point `containers.starfish` in the config file at that `.sif`.
+# then point `containers.starfish` in the config file at that `.sif`. The build downloads the base
+# image, the conda packages and one commit of the starfish repository: installation time only.
 #
 # How the rule reaches the toolkit (T79): with `--use-conda --use-apptainer` the rule runs
 # `funsuite starfish` in its own conda env built inside this image, and the adapter rebuilds
@@ -31,54 +46,52 @@
 # same name (Apptainer user guide, "Environment and Metadata"; checked with Apptainer 1.5.4, T81),
 # so the FUNSUITE_STARFISH_ENV `funsuite setup` stores on the host never reaches the job.
 #
-# Pre-flight (T81): with `use_container: true` the `onstart` gate runs this image once
+# Pre-flight (T81, T583): with `use_container: true` the `onstart` gate runs this image once
 # (`apptainer exec --home <workdir> <image> sh -c ...`, as Snakemake runs the job) and requires
-# `starfish`, `metaeuk`, `hmmsearch` and `bedtools` in "$FUNSUITE_STARFISH_ENV/bin"; a missing
-# one, a missing `.sif` or a `docker://` entry stops the run before any job.
+# `starfish`, `metaeuk`, `hmmsearch` and `bedtools` in "$FUNSUITE_STARFISH_ENV/bin" at the
+# versions above; a missing one, a different version, a missing `.sif` or a `docker://` entry
+# stops the run before any job.
 #
-# UNVERIFIED: this image has not been built or executed here (macOS, no Apptainer). The gate
-# ran with real Apptainer (1.5.4, in a privileged Docker linux/amd64 container on the macOS
-# host) only against a trivial stand-in image with the same %environment mechanism (T81).
-# The Miniconda installer is fetched as "latest" by the upstream recipe and is therefore
-# not pinned. Both must be confirmed on a Linux/HPC host before the image is trusted.
+# Verification status: see the T583 outcome (docs/remediation/tasks/T583-*.md) for how the image was
+# built and run. The base image is pinned by digest (conda-forge Miniforge3 24.11.3-2).
 
 Bootstrap: docker
-From: quay.io/centos/centos:stream9
+From: condaforge/miniforge3@sha256:1148ac0d3edaa4f25ca77d35e440766883a1be275fd5552f106c4756ac53f532
+
+%files
+    workflow/envs/starfish_toolkit.yaml /opt/funsuite/starfish_toolkit.yaml
+    workflow/envs/starfish_toolkit.post-deploy.sh /opt/funsuite/starfish_toolkit.post-deploy.sh
 
 %post
-    yum -y update
-    yum -y install wget which bzip2 ca-certificates libxcrypt-compat
-
-    # Miniconda: the image ships conda so that Snakemake can also create the rule's
-    # conda env inside the container (`--use-conda --use-apptainer`).
-    wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
-    bash Miniconda3-latest-Linux-x86_64.sh -b -p /opt/conda
-    rm Miniconda3-latest-Linux-x86_64.sh
+    set -eu
     export PATH="/opt/conda/bin:$PATH"
-
-    conda config --add channels bioconda
-    conda config --add channels conda-forge
-    conda config --add channels egluckthaler
-    conda config --set channel_priority strict
-
-    conda create -n starfish python=3.8
-    source activate starfish
-    conda install -c egluckthaler starfish=1.1.0 || { echo "starfish 1.1.0 not found in the egluckthaler channel"; exit 1; }
+    # The Miniforge image ships conda at /opt/conda, so that Snakemake can also create the rule's
+    # conda env inside the container (`--use-conda --use-apptainer`).
+    conda env create --yes --prefix /opt/conda/envs/starfish --file /opt/funsuite/starfish_toolkit.yaml
+    # What `funsuite setup` does after creating the host env: the recipe's build.sh (CNEFinder with
+    # the env's g++, then aux/, main/, bin/, db/ and lib/ into the prefix), inside the new env.
+    conda run --no-capture-output --prefix /opt/conda/envs/starfish bash /opt/funsuite/starfish_toolkit.post-deploy.sh
+    # The package cache is build-time only.
+    conda clean --all --yes
+    rm -rf /root/.cache
 
 %environment
     export PATH="/opt/conda/envs/starfish/bin:/opt/conda/bin:$PATH"
     # Read by funsuite_bgc_np.starfish (T79): survives the adapter's PATH rebuild.
     export FUNSUITE_STARFISH_ENV=/opt/conda/envs/starfish
-    source activate starfish
 
 %labels
     Upstream_Author Emile Gluck-Thaler
     Upstream_Recipe third_party/starfish/apptainer/starfish.def
     Tool starfish
     Tool_Version 1.1.0
-    FunSuite_Task T06,T79,T81
+    Toolkit_MetaEuk 7.bba0d80
+    Toolkit_HMMER 3.4
+    Toolkit_bedtools 2.31.1
+    FunSuite_Task T06,T79,T81,T583
 
 %help
     starfish (giant mobile element / Starship mining) for the `starfish_mining` rule.
-    Provides the `starfish` and `cnef` executables plus conda at /opt/conda.
+    Provides the `starfish` and `cnef` executables, MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1
+    in /opt/conda/envs/starfish (the host's funsuite-starfish-toolkit spec), plus conda at /opt/conda.
     Upstream: https://github.com/egluckthaler/starfish

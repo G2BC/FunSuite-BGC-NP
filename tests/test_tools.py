@@ -2195,6 +2195,22 @@ def _executables(directory: Path, *names: str, body: str = "exit 0") -> Path:
     return directory
 
 
+#: What each toolkit program prints for its version probe (the real first lines, T583: checked in the image built from starfish.def).
+_VERSION_OUTPUT = {
+    "starfish": "starfish version 1.1.0",
+    "metaeuk": "7.bba0d80",
+    "hmmsearch": "# hmmsearch :: search profile(s) against a sequence database\n# HMMER 3.4 (Aug 2023); http://hmmer.org/",
+    "bedtools": "bedtools v2.31.1",
+}
+
+
+def _toolkit_stand_in(directory: Path, **versions: str) -> Path:
+    """The four toolkit programs, each printing its version line (``versions`` replaces a program's whole output)."""
+    for name, output in {**_VERSION_OUTPUT, **versions}.items():
+        _executables(directory, name, body=f"cat <<'EOF'\n{output}\nEOF")
+    return directory
+
+
 @pytest.fixture
 def fake_apptainer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """An `apptainer` first on PATH; returns the file its argv is written to."""
@@ -2219,7 +2235,7 @@ def test_containerized_starfish_is_verified_inside_its_image(
 
     image = tmp_path / "starfish.sif"
     image.write_bytes(b"SIF")
-    toolkit = _executables(tmp_path / "image" / "opt" / "starfish" / "bin", "starfish", "metaeuk", "hmmsearch", "bedtools")
+    toolkit = _toolkit_stand_in(tmp_path / "image" / "opt" / "starfish" / "bin")
     # The host's FUNSUITE_STARFISH_ENV (as `funsuite setup` stores it) names an empty env; the
     # image's %environment replaces it inside the job, as starfish.def does.
     monkeypatch.setenv("FUNSUITE_STARFISH_ENV", str(_executables(tmp_path / "host-env" / "bin")))
@@ -2242,6 +2258,72 @@ def test_containerized_starfish_is_verified_inside_its_image(
     assert f"runs in the image {image}" in message
     assert f"metaeuk not found in {toolkit}" in message and "starfish, metaeuk" in message
     assert "apptainer build" in message and "workflow/containers/starfish.def" in message
+
+
+@pytest.mark.parametrize(
+    ("binary", "printed", "found"),
+    [
+        ("metaeuk", "6.a5d39d9", "6.a5d39d9"),
+        ("hmmsearch", "# HMMER 3.3.2 (Nov 2020); http://hmmer.org/", "3.3.2"),
+        ("bedtools", "bedtools v2.30.0", "2.30.0"),
+        ("starfish", "starfish version 1.0.0", "1.0.0"),
+    ],
+)
+def test_image_with_another_toolkit_version_fails_the_gate(
+    binary: str, printed: str, found: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    """T583 (board decision 65, U28): an image built on the package's older MetaEuk, HMMER or bedtools would mix versions with the
+    host toolkit; the gate runs the four programs inside the image and names the program, the version found and the pin."""
+    from funsuite_bgc_np.setup_tools import check_image_health, preflight_check_tools
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"SIF")
+    toolkit = _toolkit_stand_in(tmp_path / "image" / "bin", **{binary: printed})
+    monkeypatch.setenv("FAKE_IMAGE_ENV", f"FUNSUITE_STARFISH_ENV={toolkit.parent}")
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is False
+    assert health["binaries"][binary] is False
+    assert sum(health["binaries"].values()) == 3
+    assert health["errors"][0].startswith(f"{binary} inside {image} is {found}, but the toolkit pins ")
+    assert "7.bba0d80" in health["errors"][0] and "2.31.1" in health["errors"][0]
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_starfish_assets", return_value=True),
+        pytest.raises(RuntimeError, match=f"{binary} inside {image} is {found}"),
+    ):
+        preflight_check_tools(tools={"step1": ["starfish"]}, container_images={"starfish": str(image)})
+
+
+def test_image_whose_version_cannot_be_read_fails_the_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    from funsuite_bgc_np.setup_tools import check_image_health
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"SIF")
+    toolkit = _toolkit_stand_in(tmp_path / "image" / "bin", metaeuk="usage: metaeuk <command>")
+    monkeypatch.setenv("FAKE_IMAGE_ENV", f"FUNSUITE_STARFISH_ENV={toolkit.parent}")
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is False
+    assert f"metaeuk inside {image} is a version FunSuite could not read" in health["errors"][0]
+
+
+def test_image_with_the_pinned_toolkit_passes_and_a_missing_binary_is_not_a_version_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    from funsuite_bgc_np.setup_tools import check_image_health
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"SIF")
+    toolkit = _toolkit_stand_in(tmp_path / "image" / "bin")
+    monkeypatch.setenv("FAKE_IMAGE_ENV", f"FUNSUITE_STARFISH_ENV={toolkit.parent}")
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is True and health["errors"] == []
+    assert set(health["binaries"].values()) == {True}
+    (toolkit / "bedtools").unlink()
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is False
+    assert [e for e in health["errors"] if "inside" in e and " is " in e] == []  # reported as missing, not as a version
+    assert f"bedtools not found in {toolkit}" in health["errors"][0]
 
 
 def test_image_that_keeps_the_host_starfish_env_fails_the_gate(

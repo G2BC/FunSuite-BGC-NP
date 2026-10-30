@@ -1146,6 +1146,36 @@ def test_toolkit_env_file_holds_the_package_recipe_with_the_latest_metaeuk_hmmer
     assert "export FUNSUITE_STARFISH_ENV=/opt/conda/envs/starfish" in environment
 
 
+def test_toolkit_versions_constant_equals_the_spec_the_macos_spec_and_the_image() -> None:
+    """T583: one toolkit. The constant the image probe enforces equals the pins of both specs, and the image is built from the
+    host's spec and post-deploy script (no second recipe), so the image and the host cannot drift (board decision 65, U28)."""
+    import yaml
+
+    from funsuite_bgc_np.starfish import STARFISH_TOOLKIT_VERSIONS, STARFISH_VERSION_PROBES
+
+    assert set(STARFISH_TOOLKIT_VERSIONS) == set(STARFISH_VERSION_PROBES) == {"starfish", "metaeuk", "hmmsearch", "bedtools"}
+    for name in ("starfish_toolkit.yaml", "starfish_toolkit_macos.yaml"):
+        deps = set(yaml.safe_load((REPO_ROOT / "workflow" / "envs" / name).read_text())["dependencies"])
+        assert {
+            f"metaeuk={STARFISH_TOOLKIT_VERSIONS['metaeuk']}",
+            f"hmmer={STARFISH_TOOLKIT_VERSIONS['hmmsearch']}",
+            f"bedtools={STARFISH_TOOLKIT_VERSIONS['bedtools']}",
+        } <= deps
+    post_deploy = (REPO_ROOT / "workflow" / "envs" / "starfish_toolkit.post-deploy.sh").read_text()
+    assert f"starfish version {STARFISH_TOOLKIT_VERSIONS['starfish']}" in post_deploy
+    definition = (REPO_ROOT / "workflow" / "containers" / "starfish.def").read_text()
+    files = definition.split("\n%files\n", 1)[1].split("\n%post\n", 1)[0]
+    assert "workflow/envs/starfish_toolkit.yaml " in files and "workflow/envs/starfish_toolkit.post-deploy.sh " in files
+    post = definition.split("\n%post\n", 1)[1].split("\n%environment\n", 1)[0]
+    assert "conda env create" in post and "starfish_toolkit.yaml" in post and "starfish_toolkit.post-deploy.sh" in post
+    # The package pins the older three exactly: the image never installs it.
+    assert not any(
+        "starfish=1.1.0" in line or "-c egluckthaler" in line for line in post.splitlines() if not line.lstrip().startswith("#")
+    )
+    for label, tool in (("Toolkit_MetaEuk", "metaeuk"), ("Toolkit_HMMER", "hmmsearch"), ("Toolkit_bedtools", "bedtools")):
+        assert f"{label} {STARFISH_TOOLKIT_VERSIONS[tool]}" in definition
+
+
 def test_rule_adapter_passes_the_variable_through_its_path_rebuild(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

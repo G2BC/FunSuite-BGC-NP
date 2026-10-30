@@ -28,11 +28,15 @@
 # 2026-09-25), so it is the same starfish.
 # Verified on 2026-10-30 on macOS (the same chain on osx-64 under Rosetta 2, where the three
 # latest run the chain of Af293 with and without gene models identically to MetaEuk 6.a5d39d9,
-# HMMER 3.3.2 and bedtools 2.30.0: tests/fixtures/starfish). For linux-64 only the solve was
-# checked (`CONDA_SUBDIR=linux-64 mamba create --dry-run`, 2026-10-30); this spec and its
-# post-deploy script have NOT been run on a Linux host (the older spec, the package itself,
-# ran in a linux/amd64 container on 2026-09-24). Rerun `funsuite setup --tools starfish` to
-# rebuild an older toolkit env (its recorded spec fingerprint no longer matches).
+# HMMER 3.3.2 and bedtools 2.30.0: tests/fixtures/starfish) and on Linux (T583, a linux/amd64
+# container: this spec and its post-deploy script, gxx_linux-64 16.2.0, built the toolkit inside
+# the Apptainer image of workflow/containers/starfish.def, which copies this file and the script in
+# at build time; `funsuite starfish` in that image gave the 15 captains of the fixture, with and
+# without gene models). The image and the host therefore share this one spec, and
+# `check_image_health` refuses an image whose versions differ from `STARFISH_TOOLKIT_VERSIONS`
+# (starfish.py): change a pin here, in that constant and in the post-deploy script together. Rerun
+# `funsuite setup --tools starfish` to rebuild an older toolkit env (its recorded spec fingerprint no
+# longer matches).
 name: funsuite-starfish-toolkit
 channels:
   - conda-forge
