@@ -1,0 +1,194 @@
+# Pfam-A 38.2 families of mobile elements (T567; Step 0's Pfam domain scan class `mobile_element_like`).
+# Made by build_pfam_lists.py from the NAME (ID) and DESCRIPTION (DE) of each family in pfam_a.dat of Pfam 38.2: transposases, integrases, reverse transcriptases,
+# the gag / protease / RNase H of retroelements and the accessory domains of a transposase (the rule, the families it leaves out and the ones it adds by name are in the script).
+# A property of the family, decided here once: the scan reads this file and never matches text at run time. Accessions are written without their version.
+# curation_status: proposed. The PI reviews the list; a change is a decision of the project and a new Step 0 policy version.
+accession	name	version	description	category	basis
+PF00075	RNase_H	31	RNase H	rnase_h	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00077	RVP	26	Retroviral aspartyl protease	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00078	RVT_1	33	Reverse transcriptase (RNA-dependent DNA polymerase)	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00540	Gag_p17	24	gag gene protein p17 (matrix protein)	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00552	IN_DBD_C	28	Integrase DNA binding domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00589	Phage_integrase	28	Phage integrase family	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00607	Gag_p24	26	gag protein p24 N-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00665	rve	33	Integrase core domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF00872	Transposase_mut	25	Transposase, Mutator family	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01021	TYA	26	Ty transposon capsid protein	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01141	Gag_p12	24	Gag polyprotein, inner coat protein p12	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01359	Transposase_1	25	Transposase (partial DDE domain)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01385	OrfB_IS605	26	Probable transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01498	HTH_Tnp_Tc3_2	25	Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01526	DDE_Tnp_Tn3	24	Tn3 transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01527	HTH_Tnp_1	27	Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01548	DEDD_Tnp_IS110	24	Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01609	DDE_Tnp_1	28	Transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01610	DDE_Tnp_ISL3	24	Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01710	HTH_Tnp_IS630	23	Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF01797	Y1_Tnp	22	Transposase IS200 like	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02022	Integrase_Zn	26	Integrase Zinc binding domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02093	Gag_p30	21	Gag P30 core shell protein	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02281	Dimer_Tnp_Tn5	22	Transposase Tn5 dimerisation domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02337	Gag_p10	23	Retroviral GAG p10 protein	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02371	Transposase_20	23	Transposase IS116/IS110/IS902 family	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02813	Retro_M	19	Retroviral M domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02899	Phage_int_SAM_1	24	Phage integrase, N-terminal SAM-like domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02914	DDE_2	22	Bacteriophage Mu transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02920	Integrase_DNA	22	DNA binding domain of tn916 integrase	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02992	Transposase_21	21	Transposase family tnp2	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF02994	Transposase_22	21	L1 transposable element RBD-like domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03004	Transposase_24	20	Plant transposase (Ptta/En/Spm family)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03017	Transposase_23	19	TNP1/EN/SPM transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03050	DDE_Tnp_IS66	21	Transposase IS66 family	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03108	DBD_Tnp_Mut	21	MuDR family transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03184	DDE_1	26	DDE superfamily endonuclease	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03221	HTH_Tnp_Tc5	23	Tc5 transposase DNA-binding domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03276	Gag_spuma_N	20	Spumavirus gag protein, N-terminal	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03400	DDE_Tnp_IS1	19	IS1 transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF03732	PEG10_N-capsid	25	Retrotransposon-derived protein PEG10, N-terminal capsid-like domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04195	Transposase_28	18	Putative gypsy type transposon	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04236	Transp_Tc5_C	21	Tc5 transposase C-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04693	DDE_Tnp_2	18	Archaeal putative transposase ISC1217	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04754	Transposase_31	19	Putative transposase, YhgA-like	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04827	Plant_tran	21	Plant transposon protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF04986	Y2_Tnp	19	Putative transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF05225	HTH_psq	23	helix-turn-helix, Psq domain	transposase	added by name: HTH_psq: the Psq helix-turn-helix of the pogo / Tc1 transposases
+PF05380	Pao_retrotransp	19	Pao retrotransposon-like RNaseH-like domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF05598	DUF772	17	Transposase domain (DUF772)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF05699	Dimer_Tnp_hAT	20	hAT family C-terminal dimerisation region	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF05717	TnpB_IS66	19	IS66 Orf2 like protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF05928	Zea_mays_MuDR	17	Zea mays MURB-like protein (MuDR)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF06122	TraH	17	Conjugative relaxosome accessory transposon protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF06815	RVT_connect	20	Reverse transcriptase connection domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF06817	RVT_thumb	20	Reverse transcriptase thumb domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF07253	Gypsy	16	Gypsy protein	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF07592	DDE_Tnp_ISAZ013	18	Rhodopirellula transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF07727	RVT_2	20	Reverse transcriptase (RNA-dependent DNA polymerase)	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF07863	CtnDOT_TraJ	17	Homologues of TraJ from Bacteroides conjugative transposon	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF08284	RVP_2	17	Retroviral aspartyl protease	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF08705	Gag_p6	17	Gag protein p6	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF08723	Gag_p15	15	Gag protein p15	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF09003	Arm-DNA-bind_1	17	Bacteriophage lambda integrase, Arm DNA-binding domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF09035	Tn916-Xis	17	Excisionase from transposon Tn916	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF09299	Mu-transpos_C	18	Mu transposase, C-terminal	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF09853	DUF2080	15	Putative transposon-encoded protein (DUF2080)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF10551	MULE	16	MULE transposase domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF10626	TraO	16	Conjugative transposon protein TraO	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF10683	DBD_Tnp_Hermes	16	Hermes transposase DNA-binding domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF11426	Tn7_TnsC_Int	15	Tn7 transposition regulator TnsC	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF11427	HTH_Tnp_Tc3_1	15	Tc3 transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12017	Tnp_P_element	14	Transposable element P transposase-like, HTH domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12382	Peptidase_A2_2	14	Retrotransposon peptidase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12384	Peptidase_A2B	13	Ty3 transposon peptidase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12482	DUF3701	15	Phage integrase protein	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12508	Transposon_TraM	15	Conjugative transposon, TraM	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12596	Tnp_P_element_C	14	87kDa Transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12642	TpcC	14	Conjugative transposon protein TcpC	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12760	Zn_ribbon_IS1595	13	Transposase zinc-ribbon domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12762	DDE_Tnp_IS1595	14	ISXO2-like transposase domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12784	PDDEXK_2	14	PD-(D/E)XK nuclease family transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12834	Phage_int_SAM_2	14	Phage integrase, N-terminal	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF12835	Integrase_1	13	Integrase	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13005	zf-IS66	13	zinc-finger binding domain of transposase IS66	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13006	Nterm_IS4	13	Insertion element 4 transposase N-terminal	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13007	LZ_Tnp_IS66	13	Transposase C of IS166 homeodomain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13009	Integrase_2	12	Putative integrase	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13011	LZ_Tnp_IS481	12	leucine-zipper of insertion element IS481	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13022	HTH_Tnp_1_2	13	Helix-turn-helix of insertion element transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13102	Phage_int_SAM_5	13	Phage integrase SAM-like domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13150	TraL_transposon	12	Conjugative transposon protein TraL	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13333	rve_2	13	Integrase core domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13340	DUF4096	12	Putative transposase of IS4/5 family (DUF4096)	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13358	DDE_3	13	DDE superfamily endonuclease	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13359	DDE_Tnp_4	13	DDE superfamily endonuclease	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13456	RVT_3	13	Reverse transcriptase-like	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13495	Phage_int_SAM_4	13	Phage integrase, N-terminal SAM-like domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13542	HTH_Tnp_ISL3	13	Helix-turn-helix domain of transposase family ISL3	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13546	DDE_5	13	DDE superfamily endonuclease	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13586	DDE_Tnp_1_2	13	Transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13610	DDE_Tnp_IS240	13	DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13612	DDE_Tnp_1_3	13	Transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13613	HTH_Tnp_4	13	Helix-turn-helix of DDE superfamily endonuclease	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13655	RVT_N	12	N-terminal domain of reverse transcriptase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13683	rve_3	13	Integrase core domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13701	DDE_Tnp_1_4	13	Transposase DDE domain group 1	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13737	DDE_Tnp_1_5	13	Transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13751	DDE_Tnp_1_6	13	Transposase DDE domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13817	DDE_Tnp_IS66_C	12	IS66 C-terminal element	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13842	zf-Tnp_2	13	DDE_Tnp_1-like zinc finger	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13843	DDE_Tnp_1_7	13	Transposase IS4	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13963	Transpos_assoc	12	Transposase-associated domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13966	zf-RVT	12	zinc-binding in reverse transcriptase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13975	gag-asp_proteas	12	gag-polyprotein putative aspartyl protease	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF13976	gag_pre-integrs	12	GAG-pre-integrase domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14198	TnpV	12	Transposon-encoded protein TnpV	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14202	TnpW	12	Transposon-encoded protein TnpW	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14203	TTRAP	12	Putative transposon-transfer assisting protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14214	Helitron_like_N	12	Helitron helicase-like domain at N-terminus	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14223	Retrotran_gag_2	15	gag-polypeptide of LTR copia-type	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14244	Retrotran_gag_3	13	Gag-polypeptide of LTR copia-type	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14319	Zn_Tnp_IS91	12	Transposase zinc-binding domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14372	hAT-like_RNase-H	13	hAT-like transposase, RNase-H fold	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14529	Exo_endo_phos_2	13	Endonuclease-reverse transcriptase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14659	Phage_int_SAM_3	13	Phage integrase, N-terminal SAM-like domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14690	Zn_ribbon_ISL3	12	zinc-finger of transposase IS204/IS1001/IS1096/IS1165	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14706	Tnp_DNA_bind	12	Transposase DNA-binding	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14787	zf-CCHC_5	12	GAG-polyprotein viral zinc-finger	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF14882	INT_rpt	12	Integrase repeat unit	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF15978	TnsD	12	Tn7-like transposition protein D	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF16795	Phage_integr_3	11	Archaeal phage integrase	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17241	Retrotran_gag_4	9	Ty5 Gag N-terminal region	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17489	Tnp_22_trimer	8	L1 transposable element trimerization domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17490	Tnp_22_dsRBD	8	L1 transposable element dsRBD-like domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17906	HTH_48	8	HTH domain in Mos1 transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17917	RT_RNaseH	8	RNase H-like domain found in reverse transcriptase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17919	RT_RNaseH_2	8	RNase H-like domain found in reverse transcriptase	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF17921	Integrase_H2C2	8	Integrase zinc binding domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18103	SH3_11	8	Retroviral integrase C-terminal SH3 domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18221	MU2_FHA	7	Mutator 2 Fork head associated domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18644	Phage_int_SAM_6	8	Phage integrase SAM-like domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18697	MLVIN_C	8	Murine leukemia virus (MLV) integrase (IN) C-terminal domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18717	CxC4	7	CxC4 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18718	CxC5	7	CxC5 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18721	CxC6	7	CxC6 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18758	KDZ	8	Kyakuja-Dileera-Zisupton transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18759	Plavaka	8	Plavaka transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18802	CxC1	7	CxC1 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18803	CxC2	7	CxC2 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18804	CxC3	7	CxC3 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF18866	CxC7	8	CxC7 like cysteine cluster associated with KDZ transposases	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF19259	Ty3_capsid	5	Ty3 transposon capsid-like protein	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF19317	Gag_p24_C	5	Gag protein p24 C-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF20167	Retrotransp-rel	4	Putative plant retrotransposon-related domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF20310	HTH_Tnp_2	4	Transposon related HTH domain protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF20672	Gag_FV_central	4	Spumavirus Gag polyprotein, conserved central domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF20673	Gag_spuma_C	3	Spumavirus Gag polyprotein, C-terminal	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF20700	Mutator	4	Mutator-like transposase	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF21517	HTH_Tnp_Tc3_2_like	4	Transposable element Tc3 transposase, HTH	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF21804	Transposase_29	4	Transposase protein	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF22022	Phage_int_M	3	Phage integrase central domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF22483	Mu-transpos_C_2	3	Mu transposase, C-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF22938	Integrase_p58_C	3	Integrase p58, C-terminal domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF24614	Tf2-1_C	2	Transposon Tf2-1 polyprotein, C-terminal	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF24624	Int_N	2	Phage integrase, N-terminal domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF24764	rva_4	2	Integrase core domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF25597	SH3_retrovirus	2	Retroviral polymerase SH3-like domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF25787	HTH_SB	2	Sleeping Beauty transposase HTH domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF26003	Integrase_N_phage	1	Phage integrase, N-terminal domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF27135	HTH_TnsB	1	TnsB transposase helix-turn-helix domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF27608	RNaseH_ERVK-8	1	ERVK-8-like, RNaseH-like domain	rnase_h	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF28119	TnpC_reg	1	Transposon-encoded protein TnpC-like	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF28962	Mu-transpos_M	1	Mu-like transposase middle domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29000	Retr_N	1	Retrotransposon-like protein N-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29013	RETR1_C	1	Retrotransposon-like protein 1 C-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29702	Ty4_N	1	Transposon Ty4 N-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29703	Ty4_C	1	Transposon Ty4 C-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29741	R1_ORF1_N	1	R1 retrotransposon ORF1 N-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF29829	Ty4_M	1	Ty4 retrotransposon middle domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30021	Gag_N	1	Retroviral Gag protein N-terminal domain	reverse_transcriptase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30374	Tnp_IS481_C	1	IS481 family transposase, C-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30395	Phage_integr_N	1	Phage integrase N-terminal domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30405	Phage_int_CB	1	Phage integrase core-binding domain	integrase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30413	Tnp_IS1634_N	1	IS1634 family transposase, N-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30445	Tnp_IS2_N	1	IS2 transposase InsD, N-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30461	Tnp_IS30_N	1	IS30 family transposase, N-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein
+PF30517	Tnp_cyano_C	1	Cyanobacterial transposase-derived protein, C-terminal domain	transposase	Pfam name/description names a transposase, integrase, reverse transcriptase or retroelement protein

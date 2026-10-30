@@ -143,7 +143,7 @@ function battery(mod) {
     assert.deepStrictEqual(view.geneFlags, ['2 genes cut by the end of the sequence (partial)', '1 gene holds a codon with an ambiguity code']);
     assert.strictEqual(view.setAside.length, 2);
     assert.ok(view.setAside[0].startsWith('1 locus with a lesion') && view.setAside[1] === '1 candidate passed the gate and was not kept.');
-    assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'host_recovered', words: 'Host model adopted where the consensus had none', count: 1 }] });
+    assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'host_recovered', words: 'Host model adopted where the consensus had none', count: 1 }, { kind: 'homology_projected', words: 'Intact projection from a related species', count: 1 }] });
     assert.deepStrictEqual(view.rejections.rows.map((r) => [r.rule, r.count, r.reason]), [['internal_stop', 1, 'an internal stop codon in the reading frame']]);
     assert.strictEqual(view.facts[0].value, 'Combined (the decided default)');
   });
@@ -182,7 +182,7 @@ function battery(mod) {
     assert.strictEqual(view.readByBgcMining, null);
     assert.strictEqual(view.readNote, mod.READ_NOT_COMPARED);
     assert.deepStrictEqual(view.facts.map((f) => f.label), ['Strategy', 'Policy version', 'Size limit applied', 'Input record']);
-    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable', 'not applicable']);
+    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable']);
     assert.deepStrictEqual(view.geneFlags, []);
   });
 

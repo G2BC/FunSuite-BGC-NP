@@ -2133,6 +2133,12 @@ export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_
 export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
 export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
+// The related-species projection (T566; data dictionary §14.AB). How close a related species is to the input's organism (`unknown`: the input records no taxon, every organism is
+// equal), where a projecting protein comes from, how the projection ended and what became of the NCBI fallback.
+export type RelatedSpeciesRank = 'same_species' | 'same_genus' | 'same_family' | 'other' | 'unknown';
+export type RelatedSpeciesSource = 'orthodb' | 'ncbi';
+export type RelatedSpeciesState = 'applied' | 'not_requested' | 'skipped';
+export type RelatedSpeciesFallbackState = 'not_needed' | 'not_applicable' | 'used' | 'no_assemblies' | 'unavailable';
 
 // The input the guard accepted. `path` is provenance (absolute by design); the sha256 of the file's bytes is what BGC Mining compares.
 export interface GenePredictionInput {
@@ -2203,6 +2209,22 @@ export interface PredictedGeneSupport {
   protein_alignments_lesion: number | null;
 }
 
+// The protein of a related species a `homology_projected` gene was projected from (T566). `rank` is the closeness of its organism to the input's; `identity` and `query_coverage`
+// are miniprot's numbers for the alignment, `references` how many aligned proteins gave this very CDS structure.
+export interface ProjectedFrom {
+  protein: string;
+  organism: string | null;
+  taxon_id: string | null;
+  source: RelatedSpeciesSource;
+  assembly_accession: string | null;
+  rank: RelatedSpeciesRank;
+  identity: number | null;
+  query_coverage: number | null;
+  references: number | null;
+  alignment_id: string | null;
+  method: MethodLabel;
+}
+
 // One intact protein-coding gene model Gene Prediction kept. `partial_5` / `partial_3` mark an ORF cut by the sequence end (transcript orientation).
 export interface PredictedGene {
   locus_tag: string;
@@ -2219,6 +2241,8 @@ export interface PredictedGene {
   flags: GenePredictionGeneFlag[];
   curation: CurationKind | null;
   host_source: HostAnnotationSource | null;
+  /** The protein of a related species the gene was projected from (T566); null for every other gene. */
+  projected_from: ProjectedFrom | null;
 }
 
 // A candidate the intact-model gate rejected, with the rule it broke.
@@ -2388,6 +2412,52 @@ export interface CurationRecord {
   rule: string | null;
   value: string | null;
   method: MethodLabel | null;
+  /** T566, `homology_projected`: the protein and organism the gene was projected from. */
+  projected_from: ProjectedFrom | null;
+}
+
+// One annotated NCBI assembly whose protein set the projection fetched because the partition held no organism of the input's genus (T566).
+export interface RelatedSpeciesFallback {
+  accession: string;
+  organism: string | null;
+  taxon_id: string | null;
+  annotation_source: HostAnnotationSource;
+  annotation_release: string | null;
+  refseq_category: string | null;
+  rank: RelatedSpeciesRank;
+  proteins: number;
+  duplicates: number;
+}
+
+// What the related-species projection did (T566, data dictionary §14.AB): the closeness ranks used, the NCBI fallbacks with their accessions, the counts adopted and rejected.
+export interface RelatedSpeciesRecord {
+  state: RelatedSpeciesState;
+  reason: string | null;
+  method: MethodLabel;
+  input_taxon_id: number | null;
+  taxon_source: string | null;
+  taxon_name: string | null;
+  taxon_note: string | null;
+  closeness: 'ranked' | 'unknown';
+  input_species: string | null;
+  input_genus: string | null;
+  input_family: string | null;
+  partition_by_rank: Record<string, number>;
+  partition_genus_present: boolean | null;
+  ncbi_fallback: RelatedSpeciesFallbackState;
+  fallback_reason: string | null;
+  fallbacks: RelatedSpeciesFallback[];
+  fetches: HostFetch[];
+  candidates: number;
+  candidates_by_rank: Record<string, number>;
+  evidence_only: number;
+  gate_rejected: number;
+  empty_loci: number;
+  adopted: number;
+  adopted_by_rank: Record<string, number>;
+  lost_to_adopted: number;
+  offline: boolean;
+  parameters: JsonObject;
 }
 
 // starfish's six gene families in Gene Prediction (T569; data dictionary §14.AA). `tyr` is the YR family of the Starship captains.
@@ -2435,6 +2505,58 @@ export interface StarfishStepRecord {
   notes: string[];
 }
 
+// How a Pfam domain locus relates to the kept models (T567; data dictionary §14.AC): a kept model overlaps it on its strand, it is empty and a starfish family's (registered as an uncurated domain feature, never a gene), or empty and another family's.
+export type PfamLocusStatus = 'covered' | 'uncurated' | 'domain_only';
+
+// One domain locus of the Pfam scan: the hits of one family on one strand merged within the gap. Evidence for a locus, never a gene. 1-based inclusive coordinates.
+export interface PfamDomainLocus {
+  locus_id: string;
+  accession: string;
+  name: string;
+  description: string | null;
+  strand: 1 | -1;
+  start: number;
+  end: number;
+  hits: number;
+  frames: number[];
+  best_bitscore: number;
+  best_i_evalue: number;
+  mobile_element_like: boolean;
+  starfish_family: StarfishFamilyKey | null;
+  models: string[];
+  status: PfamLocusStatus;
+  method: MethodLabel;
+  merge_method: MethodLabel;
+  link_method: MethodLabel;
+  class_method: MethodLabel;
+}
+
+// What the Pfam domain scan of the DNA did in Gene Prediction (T567; data dictionary §14.AC). No gene is made from a domain: `genes_from_domains` is 0.
+export interface PfamScanRecord {
+  state: 'applied';
+  release: string;
+  database_file: string;
+  database_size: number;
+  database_sha256: string;
+  method: MethodLabel;
+  parameters: JsonObject;
+  segments: number;
+  residues: number;
+  hits: number;
+  loci: number;
+  covered: number;
+  uncurated: number;
+  domain_only: number;
+  mobile_element_like: number;
+  uncurated_by_family: Record<string, number>;
+  mobile_list: JsonObject;
+  starfish_list: JsonObject;
+  genes_from_domains: 0;
+  cpus: number;
+  wall_time_s: number;
+  loci_list: PfamDomainLocus[];
+}
+
 // The report of Gene Prediction. `flags` holds `no_gene_predicted` for zero kept genes that are a result; `step_status` null = not recorded.
 export interface GenePredictionReport {
   sample_id: string;
@@ -2452,10 +2574,14 @@ export interface GenePredictionReport {
   evidence: EvidenceSetRecord[];
   host_models: HostModelsRecord | null;
   curation: CurationRecord[];
+  /** The related-species projection (T566); null = not recorded (a report written before it). */
+  related_species: RelatedSpeciesRecord | null;
   /** starfish's gene families (T569); null = the run did not ask for starfish (or the report predates it). */
   starfish: StarfishStepRecord | null;
   /** The candidate captains on Gene Prediction's genes, in the shape BGC Mining's starfish run writes. */
   starfish_captains: StarfishCaptain[];
+  /** The Pfam domain scan of the DNA (T567); null = not recorded (a report written before it, or a scan that failed). */
+  pfam_scan: PfamScanRecord | null;
   flags: GenePredictionReportFlag[];
   metadata: JsonObject;
   step_status: StepStatus | null;

@@ -1,0 +1,15 @@
+# Pfam families of starfish's six gene families, by their current Pfam 38.2 entries (T567; T568 S7, the user's answers of 2026-10-29).
+# An empty locus (no kept gene model overlaps it on its strand) of one of these families is registered as an `uncurated` domain feature by T570 and
+# listed as such in domain_loci.tsv / domain_loci.gff3 by the Pfam scan: never a gene, never a CDS. `family` is starfish's own tag
+# (`starfish annotate -i`: tyr = the YR captains, duf3723, fre, myb, nlr, plp). Accessions are written without their version; the versions of Pfam 38.2 are
+# PF11917.14, PF12520.15, PF29418.1, PF01794.26, PF00249.38, PF05729.19, PF06985.18 and PF01734.28 (pfam_a.dat of the release, read 2026-10-30).
+# curation_status: proposed (the PI reviews the families; a change is a decision of the project and a new Step 0 policy version).
+accession	name	family	description	source
+PF11917	DUF3435	tyr	Protein of unknown function (DUF3435)	YR (tyrosine recombinase) captains of the Starships; the Pfam domain truth v3 used for captains (T568 S7, the user's answer of 2026-10-29: keep PF11917)
+PF12520	DUF3723	duf3723	Protein of unknown function (DUF3723) central domain	starfish's DUF3723 family (T568 S7)
+PF29418	DUF3723_N	duf3723	Protein of unknown function (DUF3723) N-terminal domain	starfish's DUF3723 family; added by the user on 2026-10-29 ('yes')
+PF01794	Ferric_reduct	fre	Ferric reductase like transmembrane component	starfish's ferric reductase (FRE) family (T568 S7)
+PF00249	Myb_DNA-binding	myb	Myb-like DNA-binding domain	starfish's Myb family (T568 S7)
+PF05729	NACHT	nlr	NACHT domain	starfish's NLR family (T568 S7)
+PF06985	HET	nlr	Heterokaryon incompatibility protein (HET)	starfish's NLR family (T568 S7)
+PF01734	Patatin	plp	Patatin-like phospholipase	starfish's patatin-like phospholipase (PLP) family (T568 S7)

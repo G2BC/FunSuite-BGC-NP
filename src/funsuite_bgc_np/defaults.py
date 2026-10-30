@@ -405,6 +405,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # C of the card would leave out PIRSF and PIRSR. No reconciliation rule reads an E-value.
         "reconcile_ignored_interproscan_members": [],
     },
+    # How a run of InterProScan 6 is scheduled (T591), a constant of the code (see FIXED_SECTIONS): pure speed, never what a run finds,
+    # so none of it is in the cache key (`interproscan_ingest` describe()) or a run record's reuse test. `--max-workers` is the run's CPUs
+    # and `--cpus` the threads of ONE task (InterProScan 6's docs): 6.0.3.0 gives every process of the `dynamic` label `params.cpus` while its
+    # local executor holds `--max-workers` CPUs, so `--cpus` = `--max-workers` made each HMMER member (Pfam, NCBIfam, PIRSF ... one
+    # `hmmsearch --cpu N`, which uses one thread on an input of under 1,000 sequences: 97 to 117 % CPU in every trace) take the whole
+    # executor and the members ran one after the other. `task_cpus`: the threads of a task. `threaded_processes`: the processes that do
+    # use their threads (measured, Af293 trace of 2026-10-27 on a quiet host: DeepTMHMM2 730 to 830 % CPU of 10, MobiDB-lite 700 to 810 %), by
+    # process name, in the run's own Nextflow config (`withName`, above the `dynamic` label's `params.cpus`); a number of 1 or more is
+    # threads, a number below 1 a share of the run's CPUs (at least one thread): DeepTMHMM2 (label `mem_high`, 8 GB a task, so about two at
+    # once in the executor's 24 GB) takes half of them. `sub_batch_size`: InterProScan's `--subBatchSize` (None: the pipeline's 500); 15 gave
+    # identical results and a slower run (T591), and a set one is in the cache key.
+    "interproscan_schedule": {
+        "task_cpus": 1,
+        "threaded_processes": {"RUN_DEEPTMHMM2_CPU": 0.5, "RUN_MOBIDBLITE": 2},
+        "sub_batch_size": None,
+    },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
     # (its `emapper.py` argument parser), written out so the record names it, except DIAMOND's block size and index
@@ -524,7 +540,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -619,8 +635,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # the prediction's chain than the host model's. Nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     "gene_prediction": {
-        "policy_version": "1.13.0",
+        "policy_version": "1.16.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
+        # T567 (policy 1.16.0), the Pfam domain scan of the DNA (decision 65; decision 67: per locus): the stop-to-stop six-frame segments of at least `min_segment_aa` residues are searched
+        # against Pfam-A 38.2 with pyhmmer's hmmsearch at each family's gathering thresholds (`bit_cutoffs`), and the hits of one family on one strand merge into one domain locus when
+        # they overlap or lie within `merge_gap_bp` (1,000 bp, measured in T568) of each other. No gene is made from a domain (T568 S4).
+        "pfam": {"min_segment_aa": 30, "merge_gap_bp": 1000, "bit_cutoffs": "gathering"},
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
@@ -710,6 +730,14 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "chain_match_min_overlap": 0.5,
             "prediction_favoured_min_excess": 1,
         },
+        # T566 (policy 1.14.0), the related-species projection (T561 N8, N9): intact miniprot alignments of the proteins of related species adopted in the loci that are still empty.
+        # `ncbi_max_assemblies` and `ncbi_levels` are the NCBI fallback, tried only when the OrthoDB partition holds no organism of the input's genus: at most 3 annotated assemblies, the
+        # genus first, then the family. `adoption_order` is what the record says the rule is (the code ranks by exactly this tuple).
+        "projection": {
+            "ncbi_max_assemblies": 3,
+            "ncbi_levels": ["genus", "family"],
+            "adoption_order": ["closeness_rank", "identity_desc", "cds_length_desc", "start_asc"],
+        },
     },
 }
 
@@ -726,6 +754,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "whole_starship_bgc",
         "split_rule",
         "bgc_annotate",
+        "interproscan_schedule",
         "eggnog_mapper",
         "kofamscan",
         "dbcan",

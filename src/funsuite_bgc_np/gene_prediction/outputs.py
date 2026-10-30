@@ -50,6 +50,10 @@ INFERENCE_AB_INITIO = "ab initio prediction"
 #: The INSDC ``/inference`` types of a host-genome model (T565): a model transferred from the host sequence's annotation, and the type for a model whose origin is a file the user gave.
 INFERENCE_SIMILAR_DNA = "similar to DNA sequence"
 INFERENCE_NO_DETAILS = "non-experimental evidence, no additional details recorded"
+#: The INSDC ``/inference`` type of a model projected from the protein of a related species (T566): ``similar to AA sequence:<database>:<protein>``.
+INFERENCE_SIMILAR_AA = "similar to AA sequence"
+#: The tool id a projected model carries (``related_species.PROJECTED_TOOL``; named here so that writing the files does not import the projection).
+PROJECTED_TOOL = "homology_projected"
 #: The width of a FASTA line in ``<sample>.faa``.
 PROTEIN_LINE_WIDTH = 60
 #: The columns of ``rejected_models.tsv``, in order (spec §6).
@@ -92,14 +96,20 @@ HOST_DIR = "host_models"
 #: starfish's run directory and its family-loci table (T569): the single-genome run Step 1 reads when it skips starfish, and the evidence table.
 STARFISH_DIR = "starfish"
 STARFISH_LOCI_FILE = "evidence/starfish_family_loci.tsv"
+#: The Pfam domain scan's files (T567): every included domain, then the loci made of them once the genes are final (``domain_loci.tsv`` / ``domain_loci.gff3``).
+PFAM_HITS_FILE = "evidence/pfam_domain_hits.tsv"
+PFAM_LOCI_TSV_FILE = "evidence/domain_loci.tsv"
+PFAM_LOCI_GFF3_FILE = "evidence/domain_loci.gff3"
 
 
-def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False) -> None:
+def remove_previous_outputs(
+    output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False, keep_pfam_files: bool = False
+) -> None:
     """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own.
 
     The host-model files (:data:`HOST_DEFECTS_FILE`, :data:`HOST_DIR`, T564) of an earlier run go too, unless ``keep_host_files``: the run that
     calls this made its own just before it. So do starfish's run directory and family-loci table (T569), unless ``keep_starfish_files``: a run that
-    does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered."""
+    does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered. The Pfam scan's evidence files (T567) go too, unless ``keep_pfam_files``."""
     for path in output_files(output_dir, sample_id).values():
         path.unlink(missing_ok=True)
     if not keep_host_files:
@@ -108,6 +118,9 @@ def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files
     if not keep_starfish_files:
         shutil.rmtree(output_dir / STARFISH_DIR, ignore_errors=True)
         (output_dir / STARFISH_LOCI_FILE).unlink(missing_ok=True)
+    if not keep_pfam_files:
+        for name in (PFAM_HITS_FILE, PFAM_LOCI_TSV_FILE, PFAM_LOCI_GFF3_FILE):
+            (output_dir / name).unlink(missing_ok=True)
 
 
 def file_sha256(path: Path) -> str:
@@ -129,13 +142,23 @@ def _version_of(method: str) -> str:
 
 
 def inference_value(model: GateModel, labels: Mapping[str, str]) -> str:
-    """The INSDC ``/inference`` of a model: ``ab initio prediction:geneML:1.3.2``, the predictor's label (else its id) and version. A host-genome model (T565) is not a prediction: it is
+    """The INSDC ``/inference`` of a model: ``ab initio prediction:geneML:1.3.2``, the predictor's label (else its id) and version. A model projected from a related species' protein (T566) is ``similar to AA sequence:<RefSeq|INSD|OrthoDB>:<protein>``. A host-genome model (T565) is not a prediction: it is
     ``similar to DNA sequence:INSD:<host accession>`` (``RefSeq`` for a RefSeq accession) where the host sequence is known (a model lifted from NCBI's annotation), else ``non-experimental evidence, no additional details recorded``."""
     candidate = model.candidate
     if candidate.tool == HOST_TOOL:
         accession = str(candidate.attributes.get("host_accession") or "")
         database = "RefSeq" if re.match(r"^[A-Z]{2}_", accession) else "INSD"  # a RefSeq accession (NW_019208946.1) is named so, a GenBank one is an INSDC accession
         return f"{INFERENCE_SIMILAR_DNA}:{database}:{accession}" if accession else INFERENCE_NO_DETAILS
+    if candidate.tool == PROJECTED_TOOL:
+        protein = str(candidate.attributes.get("protein") or "")
+        if not protein:
+            return INFERENCE_NO_DETAILS
+        # NCBI's own protein accessions are INSDC (a RefSeq one, XP_ / NP_ / WP_ / YP_, is RefSeq's); an OrthoDB id is OrthoDB's own (not an INSDC database, said in the specification)
+        if candidate.attributes.get("source") == "orthodb":
+            database = "OrthoDB"
+        else:
+            database = "RefSeq" if re.match(r"^[A-Z]{2}_", protein) else "INSD"
+        return f"{INFERENCE_SIMILAR_AA}:{database}:{protein}"
     return f"{INFERENCE_AB_INITIO}:{labels.get(candidate.tool, candidate.tool)}:{_version_of(candidate.method)}"
 
 

@@ -1044,6 +1044,24 @@ class TestSequencesAndTheCache:
         second = _run(sample, fake).metadata["cache"][ANNOTATOR]
         assert second["cache_key"] != first and second["chunks_run"] == 1 and len(fake.chunks) == 1
 
+    def test_the_schedule_is_in_no_cache_key_but_a_set_sub_batch_is(self, tmp_path, monkeypatch):
+        """T591: the threads and the tasks at once are speed only: another CPU count gives the same key, a chunk is served and
+        InterProScan is not run again. A sub-batch (None by default) changes which proteins a task searches together, so a set one
+        is in the key; the default adds nothing, so no tree cached before T591 runs InterProScan again."""
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        sample = _tree(tmp_path)
+        first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        monkeypatch.setitem(TOOL_DEFAULTS["interproscan_schedule"], "task_cpus", 2)
+        monkeypatch.setitem(TOOL_DEFAULTS["interproscan_schedule"], "threaded_processes", {"RUN_DEEPTMHMM2_CPU": 1})
+        fake = FakeInterProScan()
+        again = _run(sample, fake).metadata["cache"][ANNOTATOR]
+        assert again["cache_key"] == first and fake.chunks == []
+        monkeypatch.setitem(TOOL_DEFAULTS["interproscan_schedule"], "sub_batch_size", 20)
+        fake = FakeInterProScan()
+        changed = _run(sample, fake).metadata["cache"][ANNOTATOR]
+        assert changed["cache_key"] != first and len(fake.chunks) == 1
+
     def test_chunks_assemble_into_the_run_one_chunk_gives(self, tmp_path, ingested):
         """Three chunks of two, two and one protein: three InterProScan and SMIPS runs, one run of the scope, the same
         rows as one chunk (the stand-in's result for a sequence is its own; spec §12.8 explains the E-values of a real

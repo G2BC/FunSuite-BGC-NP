@@ -182,10 +182,11 @@ class TestTheReport:
         report = complete_report()
         assert report.strategy == "combined" and report.policy_version == TOOL_DEFAULTS["gene_prediction"]["policy_version"] and report.max_sequence_bp_used == 1_192_580
         assert [m.tool for m in report.strategy_members if m.opted_out] == ["annevo"]
-        assert [r.tool for r in report.predictors] == ["geneml", "tiberius", "metaeuk", "miniprot", "tsebra", "starfish"]
+        assert [r.tool for r in report.predictors] == ["geneml", "tiberius", "metaeuk", "miniprot", "tsebra", "projection", "starfish", "pfam"]
         assert report.starfish is not None and report.starfish.captains == len(report.starfish_captains) == 1 and report.starfish.models_written == 0  # T569
-        assert len(report.genes) == 4 and report.rejected and report.deferred_lesion_loci and report.unsupported_candidates
+        assert len(report.genes) == 5 and report.rejected and report.deferred_lesion_loci and report.unsupported_candidates
         assert report.evidence and report.host_models is not None and report.curation
+        assert report.related_species is not None and report.related_species.adopted == 1 and [g.curation for g in report.genes].count("homology_projected") == 1  # T566
         assert report.step_status is not None and report.step_status.level == "complete" and report.flags == []
 
     def test_the_policy_version_is_the_one_of_the_defaults(self) -> None:
@@ -364,7 +365,7 @@ def _dataset() -> dict[str, Any]:
 class TestTheSummary:
     def test_it_carries_the_strategy_the_tools_with_their_versions_the_count_and_the_level(self) -> None:
         summary = gene_prediction_summary(complete_report())
-        assert (summary.strategy, summary.policy_version, summary.gene_count, summary.status_level) == ("combined", TOOL_DEFAULTS["gene_prediction"]["policy_version"], 4, "complete")
+        assert (summary.strategy, summary.policy_version, summary.gene_count, summary.status_level) == ("combined", TOOL_DEFAULTS["gene_prediction"]["policy_version"], 5, "complete")
         assert (summary.input_record_id, summary.input_length_bp, summary.max_sequence_bp_used) == ("SYN000001.1", LENGTH_BP, 1_192_580)
         assert [(p.tool, p.role, p.state, p.version) for p in summary.predictors][:2] == [
             ("geneml", "predictor", "answered", "1.3.2"),
@@ -433,7 +434,7 @@ class TestTheMerge:
         sample = _tree(tmp_path)
         _write_report(sample, complete_report())
         merged = pipeline_runner.merge_step_reports({"sample_id": "S", "bgcs": []}, sample).data
-        assert merged["metadata"][GENE_PREDICTION_SUMMARY_KEY]["gene_count"] == 4
+        assert merged["metadata"][GENE_PREDICTION_SUMMARY_KEY]["gene_count"] == 5
 
     @pytest.mark.parametrize("breakage", ["not json {", json.dumps({"sample_id": "S"}), "unknown field"])
     def test_a_report_that_breaks_the_contract_is_a_failure_and_none_of_it_is_merged(self, tmp_path: Path, breakage: str) -> None:

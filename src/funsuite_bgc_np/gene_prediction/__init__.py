@@ -20,7 +20,7 @@ run asks for it, and a missing, failed, edited or stale output is refused naming
 time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
 minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`); and, since T559, the combining strategies ``combined``
 (the default: the five predictors, the protein evidence, TSEBRA, the relaxed rescue) and ``combined_evm`` (EVidenceModeler in TSEBRA's place): :mod:`.strategies`, :mod:`.combine_tsebra`,
-:mod:`.combine_evm`, :mod:`.rescue`. Since T565 the consensus is curated with the intact host models (:mod:`.curation`: retrieval, correction, conflicts, host annotation errors). The cards the specification still names are T566 and T567 (related-species projection, Pfam on the DNA) and T570 (uncurated family domains).
+:mod:`.combine_evm`, :mod:`.rescue`. Since T565 the consensus is curated with the intact host models (:mod:`.curation`: retrieval, correction, conflicts, host annotation errors). Since T566 the loci that are still empty are filled with the intact miniprot projections of related species' proteins (:mod:`.related_species`: closeness order, NCBI proteomes when the partition lacks the genus). The cards the specification still names are T567 (Pfam on the DNA) and T570 (uncurated family domains).
 """
 
 from __future__ import annotations
@@ -44,18 +44,25 @@ METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
 #: aligns in full (``gene_evidence``). The standalone ``funsuite miniprot`` verifies them, and so does the strategy ``combined`` (which lists ``gene_evidence`` once).
 MINIPROT_TOOLS: tuple[str, ...] = ("miniprot", "orthodb_pezizomycotina", "gene_evidence")
 
+#: The setup tool the related-species projection reads (T566): the pinned NCBI Taxonomy (``funsuite setup --tools taxdump``) places the input's taxon when the OrthoDB organism table does not hold
+#: its species. The combining strategies verify it (a run cannot know before it reads the input whether it will be needed).
+PROJECTION_TOOLS: tuple[str, ...] = ("taxdump",)
+
+#: The setup tool the Pfam domain scan reads (T567): the pinned Pfam-A 38.2 (``funsuite setup --tools pfam``; it links InterProScan's copy when that is the same file). The combining strategies
+#: verify it (the scan runs in every combined run; it finds domains and never makes a gene).
+PFAM_TOOLS: tuple[str, ...] = ("pfam",)
+
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the five predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO, which a user can opt out of),
-#: MetaEuk and miniprot with the evidence they read, and TSEBRA (T559); ``combined_evm`` EVidenceModeler in TSEBRA's place. A card that adds another member (T565 and T566 curation and
-#: projection, T567 Pfam, T569 starfish) adds its tool here.
+#: MetaEuk and miniprot with the evidence they read, and TSEBRA (T559); ``combined_evm`` EVidenceModeler in TSEBRA's place. T566's projection adds ``taxdump`` and T567's domain scan ``pfam``. A card that adds another member adds its tool here.
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
     "vipsania": ("vipsania",),
     "helixer": ("helixer",),
     "annevo": ("annevo",),
-    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), "tsebra"),
-    "combined_evm": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), "evm"),
+    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), *PROJECTION_TOOLS, *PFAM_TOOLS, "tsebra"),
+    "combined_evm": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS), *PROJECTION_TOOLS, *PFAM_TOOLS, "evm"),
 }
 
 
@@ -86,6 +93,8 @@ __all__ = [
     "DEFAULT_STRATEGY",
     "METAEUK_TOOLS",
     "MINIPROT_TOOLS",
+    "PROJECTION_TOOLS",
+    "PFAM_TOOLS",
     "GENE_PREDICTION_SUMMARY_KEY",
     "STRATEGY_CARDS",
     "STRATEGY_TOOLS",
