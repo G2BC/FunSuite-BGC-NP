@@ -587,6 +587,7 @@ class ConsolidationEngine:
         only: Iterable[str | Path] | None = None,
         tools_before: int = 0,
         asked_tools: Sequence[str] | None = None,
+        input_from_step: Mapping[str, Any] | None = None,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -627,6 +628,12 @@ class ConsolidationEngine:
         report's ``step_status`` marks one of them whose output the consolidation did not find as ``failed``, which a report
         cannot say alone (a tool nobody asked for is absent too). It is a keyword of the calling code and never a user option;
         ``None`` (``funsuite consolidate`` and the ``bgc_consolidation`` rule, which do not know) lists only the tools found.
+
+        ``input_from_step`` (T552) is what the caller records of an input that came from an earlier step instead of the
+        sample's own file: ``funsuite bgc-mining --from-gene-prediction`` and ``funsuite consolidate --from-gene-prediction``
+        pass :meth:`~funsuite_bgc_np.gene_prediction.hand_off.HandOff.metadata` (``input_from_step``, the sha256 of Step 0's
+        report and of the original input), and the keys are written to the report's ``metadata`` as given. It is a keyword of the
+        calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` records nothing, as before.
 
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
@@ -858,6 +865,8 @@ class ConsolidationEngine:
         )
         if only_names is not None:
             report.metadata["only"] = only_names  # the scope of the read; absent: every directory
+        if input_from_step:
+            report.metadata.update(input_from_step)  # the input was an earlier step's output (T552): which step, and the hashes
 
         # Propagate sample organism and strain to every BGC: explicit sample metadata wins,
         # otherwise the report value only fills BGCs whose assembly record declared none.
@@ -1802,6 +1811,7 @@ def consolidate_sample(
     only: Iterable[str | Path] | None = None,
     tools_before: int = 0,
     asked_tools: Sequence[str] | None = None,
+    input_from_step: Mapping[str, Any] | None = None,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -1843,6 +1853,7 @@ def consolidate_sample(
         only=only,
         tools_before=tools_before,
         asked_tools=asked_tools,
+        input_from_step=input_from_step,
     )
 
 

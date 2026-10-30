@@ -1,0 +1,8 @@
+{
+  "url": "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_001890105.1/dataset_report",
+  "accession": "GCF_001890105.1",
+  "kind": "dataset_report",
+  "retrieved_at": "2026-10-29T23:57:48+00:00",
+  "size_bytes": 3525,
+  "sha256": "138d745f1917452b7ae407e5886c03046ebdb0386d37c9543a00dbb0b6994efa"
+}

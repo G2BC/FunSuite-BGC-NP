@@ -511,9 +511,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
-    # the Snakemake config key (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default
-    # strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
+    # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
     # T562 (policy 1.1.0): the protein evidence sets. `orthodb_stream_attempts` is how often the 39.2 GB OrthoDB archive is streamed again
     # when the connection breaks (a stream cannot resume; `--keep-source` stores the archive and resumes). `orthodb_min_free_bytes` is the
@@ -543,8 +543,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # --overlap 1` (off: MetaEuk's default). By default MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the
     # same strand, and an E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
     # prediction of bit score 2580 was dropped for a 4-exon one of 1890; the track then lacks it (decision card T578).
+    # T564 (policy 1.4.0): `host_models` is the retrieval, placement, lift and gate of the host-genome models (`gene_prediction/host_step.py`,
+    # `docs/gene_prediction.md` §5a; T561 N1, N2, the user's decisions of 2026-10-29). `min_identity` is the full-length identity at which the
+    # input sequence is accepted on the host (truth set v3: 0.99; identical bases divided by the input's length, `gene_prediction/lift.py`).
+    # `region_margin_bp` is the margin added each side of the placed span (or of the element's coordinates) when a window of the host contig is
+    # fetched, so a host gene that the element's end cuts is read whole. `contig_max_bp` is the longest contig fetched whole for the placement of a
+    # contig the input names (a longer one goes to the assembly route). `name_candidates_max` is how many assemblies of the organism a search by
+    # name may try (each is a placement attempt, and a genome download when it is the assembly route).
     "gene_prediction": {
-        "policy_version": "1.3.0",
+        "policy_version": "1.4.0",
         "max_sequence_bp": 1192580,
         "orthodb_stream_attempts": 3,
         "orthodb_min_free_bytes": 2 * 1024**3,
@@ -564,6 +571,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "metaeuk_min_intron_floor": 15,
         "metaeuk_peak_rss_limit_bytes": 16 * 1024**3,
         "metaeuk_allow_same_strand_overlaps": False,
+        "host_models": {
+            "min_identity": 0.99,
+            "region_margin_bp": 10_000,
+            "contig_max_bp": 30_000_000,
+            "name_candidates_max": 3,
+        },
     },
 }
 
@@ -590,6 +603,16 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "gene_prediction",
     }
 )
+
+#: The keys of a ``FIXED_SECTIONS`` section that a config key of the same name ALSO sets (T552): the section's other keys are constants of
+#: the code, but these are the settings the Snakemake config states and the ``funsuite`` command reads from the table when the config leaves
+#: them out. ``gene_prediction.max_sequence_bp`` is the one: the longest sequence Step 0 accepts (``--max-sequence-bp``, the rule's
+#: ``gene_prediction.max_sequence_bp`` param, forwarded only when set, so the command's own default applies). The tests that keep the
+#: config keys, the shipped configs and the table equal read this dictionary; a key listed here is in ``CONFIG_SECTION_KEYS`` of
+#: ``workflow/rules/common.smk`` and in ``config/config.yaml``.
+SETTABLE_KEYS_OF_FIXED_SECTIONS: dict[str, tuple[str, ...]] = {
+    "gene_prediction": ("max_sequence_bp",),
+}
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set

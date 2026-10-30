@@ -1,0 +1,8 @@
+{
+  "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NW_019208946.1&rettype=fasta&retmode=text&tool=FunSuite-BGC-NP",
+  "accession": "NW_019208946.1",
+  "kind": "contig_fasta",
+  "retrieved_at": "2026-10-30T00:04:47+00:00",
+  "size_bytes": 60224,
+  "sha256": "077c9f510d67e753f9f03bc503cc2a448d9f6c57154adde19f27164606ab9a15"
+}

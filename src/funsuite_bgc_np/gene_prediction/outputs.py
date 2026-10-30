@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import shutil
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -63,10 +64,21 @@ def output_files(output_dir: Path, sample_id: str) -> dict[str, Path]:
     }
 
 
-def remove_previous_outputs(output_dir: Path, sample_id: str) -> None:
-    """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own."""
+#: The host-model files of a run (T564): the defects table beside the report and the directory of the lifted models and the placement.
+HOST_DEFECTS_FILE = "host_model_defects.tsv"
+HOST_DIR = "host_models"
+
+
+def remove_previous_outputs(output_dir: Path, sample_id: str, *, keep_host_files: bool = False) -> None:
+    """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own.
+
+    The host-model files (:data:`HOST_DEFECTS_FILE`, :data:`HOST_DIR`, T564) of an earlier run go too, unless ``keep_host_files``: the run that
+    calls this made its own just before it."""
     for path in output_files(output_dir, sample_id).values():
         path.unlink(missing_ok=True)
+    if not keep_host_files:
+        (output_dir / HOST_DEFECTS_FILE).unlink(missing_ok=True)
+        shutil.rmtree(output_dir / HOST_DIR, ignore_errors=True)
 
 
 def file_sha256(path: Path) -> str:

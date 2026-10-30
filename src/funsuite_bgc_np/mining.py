@@ -995,9 +995,10 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 #: The consolidation keywords ``discover_bgcs`` sets itself for each genome: never an option.
 #: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
 #: lines continue theirs; `funsuite bgc-mining` takes no option for it. ``asked_tools`` (T452) is the names of the mining
-#: tools it ran, which the report's ``step_status`` needs to say that an asked tool left no output.
+#: tools it ran, which the report's ``step_status`` needs to say that an asked tool left no output. ``input_from_step`` (T552) is
+#: what the report records of an input that is Step 0's GenBank, set from ``discover_bgcs(from_gene_prediction=True)``.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
-    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools"}
+    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools", "input_from_step"}
 )
 #: The tool keywords ``discover_bgcs`` sets itself for each genome beyond ``TOOL_RUN_ARGUMENTS``: never an option.
 #: ``antismash_dir`` (T260) is the sample's own antiSMASH output, named to ``ANTISMASH_CASSIS_READERS`` when antiSMASH is
@@ -1079,6 +1080,7 @@ def discover_bgcs(
     reporter: PipelineReporter | None = None,
     consolidate: bool = True,
     sample_name: str | None = None,
+    from_gene_prediction: bool = False,
     **kwargs: Any,
 ) -> list[Path] | dict[str, list[Path]]:
     """Run Step 1 BGC mining tools for a collection of genome folders.
@@ -1096,6 +1098,12 @@ def discover_bgcs(
     for any genome raises ``RuntimeError`` naming every failed sample. The consolidation reports each
     stage it runs as one more tool of Step 1, numbered after the mining tools (``Tool 1/1:
     ANTISMASH``, then ``Tool 2/4: MIBiG DIAMOND search``, T168).
+
+    ``from_gene_prediction`` (T552, ``funsuite bgc-mining --from-gene-prediction``) gives the consolidation Step 0's annotated GenBank of the
+    sample, ``<output_dir>/<sample>/gene_prediction/<sample>.gbk`` (named, never found), and every tool Step 0's folder, which holds only that
+    file (the tools take a genome folder), instead of the genome as given. A Step 0 output that is missing, failed, edited or made from another
+    input than the genome given is refused before any tool runs (:func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`, naming ``funsuite gene-prediction``). The consolidated report
+    records it as ``metadata.input_from_step``. The sample keeps the name of the genome given.
 
     ``kwargs`` holds every Step 1 tool's options and the consolidation's at once; each tool
     picks its own (``BaseTool.run_options``) and the consolidation the ones
@@ -1167,6 +1175,33 @@ def discover_bgcs(
     consolidation_options.setdefault("corefinder_threads", cpus)
 
     output_path = Path(output_dir).expanduser().resolve()
+
+    def sample_of(genome: str | Path) -> str:
+        return sample_name if (sample_name and len(genomes) == 1) else extract_sample_name(genome)
+
+    # Step 0's GenBank in place of each genome, when asked (T552): resolved, and so checked, before anything is made or run.
+    hand_offs: dict[str, Any] = {}
+    if from_gene_prediction:
+        from .gene_prediction.hand_off import resolve_for_genome
+
+        for genome in genomes:
+            hand_off = resolve_for_genome(genome, output_path, sample_name=sample_of(genome))
+            hand_offs[hand_off.sample] = hand_off
+            if reporter:
+                reporter.initialization(
+                    f"Reading Step 0's annotated GenBank {hand_off.genbank} for sample {hand_off.sample} ({hand_off.gene_count} gene model(s) "
+                    f"kept by the {hand_off.strategy} strategy; original input sha256 {hand_off.original_input_sha256[:12]}...)."
+                )
+                if not hand_off.gene_count:
+                    reporter.warn(
+                        f"Step 0 kept no gene model for sample {hand_off.sample} (its report is flagged no_gene_predicted): the mining tools "
+                        "have no gene to read in this GenBank."
+                    )
+
+    def tool_input(genome: str | Path, s_name: str) -> Path:
+        """What a mining tool reads for ``genome``: Step 0's folder (the tools take a genome folder; it holds the one GenBank, checked), else the genome as given."""
+        return hand_offs[s_name].directory if s_name in hand_offs else Path(genome).expanduser()
+
     output_path.mkdir(parents=True, exist_ok=True)
     total_tools = len(tool_objects) * len(genomes)
     tool_counter = 0
@@ -1177,11 +1212,7 @@ def discover_bgcs(
     for tool in tool_objects:
         for genome in genomes:
             tool_counter += 1
-            s_name = (
-                sample_name
-                if (sample_name and len(genomes) == 1)
-                else extract_sample_name(genome)
-            )
+            s_name = sample_of(genome)
             display_name = (
                 f"{tool.name.upper()} ({s_name})"
                 if len(genomes) > 1 or len(tool_objects) > 1
@@ -1217,7 +1248,7 @@ def discover_bgcs(
                     )
                 tool_kwargs["standalone_cassis_dir"] = standalone_cassis_dirs[s_name]
             result_dir = tool.run(
-                Path(genome).expanduser(),
+                tool_input(genome, s_name),
                 output_dir=tool_out,
                 reporter=reporter,
                 log_file=log_file,
@@ -1247,17 +1278,14 @@ def discover_bgcs(
         # failures are raised together, so no caller can carry on with a stale dataset.
         failures: list[tuple[str, Exception]] = []
         for genome in genomes:
-            s_name = (
-                sample_name
-                if (sample_name and len(genomes) == 1)
-                else extract_sample_name(genome)
-            )
+            s_name = sample_of(genome)
             sample_root = sample_root_dir(output_path, s_name)
             if sample_root.is_dir():
                 try:
                     consolidate_sample(
                         sample_dir=sample_root,
-                        assembly_path=genome,
+                        assembly_path=hand_offs[s_name].genbank if s_name in hand_offs else genome,
+                        input_from_step=hand_offs[s_name].metadata() if s_name in hand_offs else None,
                         reporter=reporter,
                         tools_before=total_tools,
                         asked_tools=[tool.name for tool in tool_objects],

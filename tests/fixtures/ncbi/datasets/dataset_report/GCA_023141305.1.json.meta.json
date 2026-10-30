@@ -1,0 +1,8 @@
+{
+  "url": "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCA_023141305.1/dataset_report",
+  "accession": "GCA_023141305.1",
+  "kind": "dataset_report",
+  "retrieved_at": "2026-10-29T23:57:48+00:00",
+  "size_bytes": 3108,
+  "sha256": "0ec1e8c8e52e98a188397b4d3038365a5a3c01e2b29b7939e448c017713f5152"
+}

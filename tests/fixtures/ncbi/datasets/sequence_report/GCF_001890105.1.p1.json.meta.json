@@ -1,0 +1,8 @@
+{
+  "url": "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_001890105.1/sequence_reports?page_size=1000",
+  "accession": "GCF_001890105.1",
+  "kind": "sequence_report",
+  "retrieved_at": "2026-10-29T23:57:49+00:00",
+  "size_bytes": 77029,
+  "sha256": "f9da093f7aec079d7bf27fbd5d926bb38c17ec8a62950ce59c5d69a960291847"
+}

@@ -27,7 +27,7 @@ from unittest import mock
 
 import yaml
 
-from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.defaults import FIXED_SECTIONS, SETTABLE_KEYS_OF_FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMON_SMK = REPO_ROOT / "workflow" / "rules" / "common.smk"
@@ -106,6 +106,8 @@ def _targets(config: dict) -> list[str]:
         if "bgc_annotate" in tools
         else annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"])),
         "GENOMES": ["s"],
+        # common.smk's switch of Step 0 (T552): the targets of a config without `gene_prediction.enabled` are what they were
+        "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         "expand": lambda pattern, sample: [pattern.format(sample=name) for name in sample],
     }
     exec(compile(block, str(SNAKEFILE), "exec"), namespace)
@@ -568,8 +570,9 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
         refused like any other unknown key."""
         keys = _section_keys()
         for section, defaults in TOOL_DEFAULTS.items():
-            if section in FIXED_SECTIONS:  # constants of the code: no config key sets them
-                self.assertTrue(set(defaults).isdisjoint(keys.get(section, ())), section)
+            if section in FIXED_SECTIONS:  # constants of the code: no config key sets them, but the few listed as settable (T552)
+                settable = set(SETTABLE_KEYS_OF_FIXED_SECTIONS.get(section, ()))
+                self.assertEqual(set(defaults) & set(keys.get(section, ())), settable, section)
                 continue
             with self.subTest(section=section):
                 self.assertLessEqual(set(defaults), set(keys[section]))
@@ -613,6 +616,9 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
         def full_config() -> dict:
             config = {path: _full_section(path, keys, shipped) for path in keys if "." not in path and path not in NOT_MEASURED}
             config["tools"] = copy.deepcopy(shipped["tools"])
+            # Step 0 is on in this config, and its shipped strategy `combined` is refused until T559 builds it (common.smk): a strategy
+            # that can run is set instead, so the readers of every key are reached
+            dict.__setitem__(config["gene_prediction"], "strategy", "geneml")
             return config
 
         variants = [full_config()]
@@ -676,7 +682,13 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
                 with mock.patch.object(module, "dict", lambda value: value, create=True):
                     config_class.from_mapping(sections[section])
             # the parse-time checks of common.smk, but the key check itself
-            _parse_common(config, without=("_check_config_keys()",))
+            try:
+                _parse_common(config, without=("_check_config_keys()",))
+            except _WorkflowError as error:
+                # the variant without `gene_prediction.strategy` asks for the default `combined` with Step 0 on, which is refused until
+                # T559 builds it (the refusal is the behaviour under test in tests/test_workflow_config.py); nothing else may be refused
+                if "'gene_prediction.strategy' is 'combined'" not in str(error):
+                    raise
 
         with tempfile.TemporaryDirectory() as tmp:
             for variant in variants:
