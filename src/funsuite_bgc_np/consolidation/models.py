@@ -3947,7 +3947,8 @@ GenePredictionInputFormat = Literal["genbank", "fasta"]
 
 #: The flags a kept gene model can carry (spec §5, the intact-model gate): ``boundary_partial`` (the ORF runs off the end of the sequence at one end
 #: or both: T544 D2, T551; the model's ``partial_5`` / ``partial_3`` say which), ``ambiguous_residues`` (a codon holds an IUPAC ambiguity code),
-#: ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments).
+#: ``possible_truncation_at_lesion`` (an intact-looking model that a called lesion puts in doubt, T544 D6 and T581: the lesion lies outside the model's CDS but inside a consensus of
+#: lesion-flagged alignments that spans it, or the model's terminal stop codon is the site of a called in-frame stop, or the model holds a called frameshift inside its CDS).
 GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion")
 GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion"]
 

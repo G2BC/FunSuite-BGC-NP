@@ -33,11 +33,22 @@ A kept partial model is flagged ``boundary_partial``; the GenBank and GFF3 write
 **Ambiguity codes (D8)** are allowed: a codon with a base other than A, C, G or T translates as Biopython's standard table says (``X``, or the
 one residue every resolution gives, or ``B``/``Z``/``J`` for the two-residue ambiguities) and the model is flagged ``ambiguous_residues``.
 
-**Lesions (D6, D7).** Protein alignments that signal a lesion (a frameshift or a stop in the reference's frame) come from T558; the gate takes
-them as :class:`LesionAlignment` objects. A kept model that a consensus of lesion-flagged alignments spans, with a lesion that lies outside the
-model's CDS span but inside the consensus, is kept and flagged ``possible_truncation_at_lesion`` (the model stops short of the lesion). A
-lesion consensus on which no kept model lies is a *deferred lesion locus* (:class:`~funsuite_bgc_np.consolidation.models.LesionLocus`): listed
-in the report, "uncalled", and never written as a feature.
+**Lesions (D6, D7).** Protein alignments that signal a lesion (a frameshift or a stop in the reference's frame) come from T558, as the *called*
+lesions only (two organisms and, since T580, half of the covering alignments); the gate takes them as :class:`LesionAlignment` objects. A kept
+model is kept and flagged ``possible_truncation_at_lesion`` (no model is dropped and no feature is added) in three cases, :data:`LESION_CASES`
+(:func:`lesion_cases`):
+
+* ``lesion_beyond_cds`` (D6 as T544 worded it, T551): a consensus of lesion-flagged alignments on the model's strand spans the model, and a
+  called lesion that lies outside the model's CDS span but inside the consensus: the model stops short of the lesion;
+* ``ends_at_called_stop`` (T581, the user's decision of 2026-10-30, option B): the model's terminal stop codon is the site of a called in-frame
+  stop (the three coding bases the model ends with, or the two ends of the codon an intron splits, are exactly the site): a predictor ends the gene at
+  the stop codon a lesion created, so the references continue past the model; the consensus need not span the model;
+* ``frameshift_in_cds`` (T581): a called frameshift lies inside a coding segment of the model (it shares a base with one; a frameshift in an intron
+  of the model is not inside its CDS): a predictor followed the shifted frame to the first downstream stop.
+
+A lesion consensus on which no kept model lies is a *deferred lesion locus* (:class:`~funsuite_bgc_np.consolidation.models.LesionLocus`): listed
+in the report, "uncalled", and never written as a feature. A locus a kept model lies on is not listed whatever the flag, so the lesion is told once,
+on the model.
 
 Coordinates are 1-based inclusive and the strand is ``1`` / ``-1``; every conversion to a Biopython location or slice is in
 ``consolidation.genome_io`` (:func:`~funsuite_bgc_np.consolidation.genome_io.segments_location`, ``interval_sequence``, ``segments_sequence``).
@@ -94,6 +105,16 @@ GATE_RULES: tuple[str, ...] = (
 FLAG_AMBIGUOUS = "ambiguous_residues"
 FLAG_BOUNDARY_PARTIAL = "boundary_partial"
 FLAG_LESION = "possible_truncation_at_lesion"
+
+#: The words of a lesion site, ``LesionSite.signal`` and ``LesionLocus.signals`` (T558's miniprot writes them).
+SIGNAL_FRAMESHIFT = "frameshift"
+SIGNAL_STOP = "internal_stop"
+
+#: Why a kept model is flagged :data:`FLAG_LESION` (:func:`lesion_cases`): D6 as T544 worded it, and the two cases T581 added.
+CASE_BEYOND_CDS = "lesion_beyond_cds"
+CASE_ENDS_AT_STOP = "ends_at_called_stop"
+CASE_FRAMESHIFT_IN_CDS = "frameshift_in_cds"
+LESION_CASES: tuple[str, ...] = (CASE_BEYOND_CDS, CASE_ENDS_AT_STOP, CASE_FRAMESHIFT_IN_CDS)
 
 _ACGT = frozenset("ACGT")
 
@@ -488,15 +509,46 @@ def _lesion_consensus(lesions: Iterable[LesionAlignment]) -> list[_LesionConsens
     return sorted(found, key=lambda c: (c.start, c.end, c.strand))
 
 
-def _truncated_at_lesion(model: GateModel, consensus: Sequence[_LesionConsensus]) -> bool:
-    """D6: a consensus on the model's strand spans the model, and a lesion it flags lies outside the model's CDS span but inside the consensus."""
+def terminal_stop_extent(model: GateModel) -> tuple[int, int] | None:
+    """The first and last genomic base of the model's terminal stop codon, or ``None`` for a model that has none (``partial_3``: the sequence ends first).
+
+    The stop codon is the last three coding bases in transcript order: the high end of the last segment on the plus strand, the low end of the first segment on the
+    minus strand. A codon an intron splits has its bases in two segments, and its extent runs across the intron, as the site of a stop that miniprot reads across a phase-1
+    or phase-2 intron does (``alignment_sites``)."""
+    if model.partial_3:
+        return None
+    needed = 3
+    bases: list[int] = []
+    for start, end in reversed(model.segments) if model.strand == 1 else model.segments:
+        take = min(needed, end - start + 1)
+        bases += [end, end - take + 1] if model.strand == 1 else [start, start + take - 1]
+        needed -= take
+        if not needed:
+            break
+    return min(bases), max(bases)
+
+
+def lesion_cases(model: GateModel, consensus: Sequence[_LesionConsensus]) -> tuple[str, ...]:
+    """Why the lesion consensuses on the model's strand flag the model ``possible_truncation_at_lesion``: the cases of :data:`LESION_CASES` that hold, in that order (empty: not flagged)."""
+    found: set[str] = set()
+    stop = terminal_stop_extent(model)
     for item in consensus:
-        if item.strand != model.strand or item.start > model.start or item.end < model.end:
+        if item.strand != model.strand:
             continue
+        spans_model = item.start <= model.start and item.end >= model.end
         for site in item.sites():
-            if item.start <= site.start and site.end <= item.end and (site.end < model.start or site.start > model.end):
-                return True
-    return False
+            if spans_model and item.start <= site.start and site.end <= item.end and (site.end < model.start or site.start > model.end):
+                found.add(CASE_BEYOND_CDS)
+            if site.signal == SIGNAL_STOP and stop is not None and (site.start, site.end) == stop:
+                found.add(CASE_ENDS_AT_STOP)
+            if site.signal == SIGNAL_FRAMESHIFT and any(site.start <= end and site.end >= start for start, end in model.segments):
+                found.add(CASE_FRAMESHIFT_IN_CDS)
+    return tuple(case for case in LESION_CASES if case in found)
+
+
+def _truncated_at_lesion(model: GateModel, consensus: Sequence[_LesionConsensus]) -> bool:
+    """D6 with T581's two cases: the model is flagged when any of :func:`lesion_cases` holds."""
+    return bool(lesion_cases(model, consensus))
 
 
 def deferred_lesion_loci(consensus: Sequence[_LesionConsensus], kept: Sequence[GateModel]) -> list[LesionLocus]:
