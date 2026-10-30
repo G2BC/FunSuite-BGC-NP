@@ -99,6 +99,7 @@ from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, StarfishFamiliesResult, run_starfish_families
 from .gene_prediction.step import StepOutcome, finish_step
+from .gene_prediction.related_species import RelatedSpeciesOptions
 from .gene_prediction.strategies import PREDICTOR_LABELS, is_combining, run_combined_strategy, run_single_predictor_strategy, runnable_strategies, stage_count
 from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
 from .gene_prediction.helixer import bootstrap_helixer
@@ -897,7 +898,9 @@ def _add_host_model_options(parser: argparse.ArgumentParser, *, lookup_flag: boo
         "--offline",
         action="store_true",
         help="Make no request to NCBI: the cache (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi) is read and an entry it lacks is "
-        "host_models: unavailable (the step is degraded). A --host-models FILE still works.",
+        "host_models: unavailable (the step is degraded). A --host-models FILE still works. The related-species projection (combining strategies) fetches "
+        "the protein sets of the nearest annotated assemblies only when the OrthoDB partition holds no organism of the input's genus; with --offline an entry the "
+        "cache lacks is recorded (related_species.ncbi_fallback: unavailable) and the projection goes on with the partition.",
     )
 
 
@@ -917,7 +920,7 @@ def build_parser() -> argparse.ArgumentParser:
         "The default strategy `combined` runs the five ab initio predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO) one after the other, "
         "searches the protein evidence with MetaEuk and miniprot, lets TSEBRA choose among the predictors' intact models by the miniprot hints, then rescues in "
         "the loci left empty (a model from one predictor that no other overlaps is kept, flagged single_source; where models overlap, two agreeing "
-        "predictors or intact protein support win); `combined_evm` uses EVidenceModeler in TSEBRA's place; the single-predictor strategies "
+        "predictors or intact protein support win), and finally adopts intact projections of related species' proteins (closest relative first) in the loci still empty; `combined_evm` uses EVidenceModeler in TSEBRA's place; the single-predictor strategies "
         f"({', '.join(name for name in runnable_strategies() if not is_combining(name))}) are for tests and comparison. The kept models are the intact ones (one "
         "representative transcript per gene; start and stop codon, no internal stop or frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice "
         "class; a model cut by the sequence's end is kept as partial), they get locus tags (<record id>_g<NNNNN>) and the step writes "
@@ -3891,7 +3894,7 @@ def _combined_command(
         return _run_starfish_families_step(reporter, args, guard, output_dir, index=progress.reserve(), tool_count=tool_count)
 
     reporter.progress(
-        f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the consensus, the rescue, the gate; {args.cpus} CPU(s); one tool at a time.",
+        f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the consensus, the rescue, the related-species projection, the gate; {args.cpus} CPU(s); one tool at a time.",
         log_file=None,
     )
     run = run_combined_strategy(
@@ -3903,6 +3906,7 @@ def _combined_command(
         progress=progress,
         host_stage=host_stage if host_requested else None,
         starfish_stage=starfish_stage if starfish_requested else None,
+        related_species=RelatedSpeciesOptions(offline=bool(getattr(args, "offline", False))),
     )
     gate_name = "Intact-model gate, locus tags and outputs"
     glog = reporter.start_tool(GENE_PREDICTION, tool_count, tool_count, gate_name)

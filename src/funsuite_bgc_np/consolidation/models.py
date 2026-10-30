@@ -4039,6 +4039,19 @@ CurationKind = Literal[
     "host_recovered", "host_corrected", "host_confirmed", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected"
 ]
 GENE_PREDICTION_CURATION_METHOD = heuristic_method("host-curation")
+GENE_PREDICTION_PROJECTION_METHOD = heuristic_method("related-species-projection")
+#: How close a related species is to the input's organism (T566, spec §5a): the same species, the same genus, the same family or any other species of the partition; ``unknown`` when the
+#: input records no taxon (the order is then not used: every organism is equal).
+RelatedSpeciesRank = Literal["same_species", "same_genus", "same_family", "other", "unknown"]
+#: Where a projecting protein comes from: the OrthoDB v13.0 Pezizomycotina partition installed by ``funsuite setup`` or, when the partition holds no organism of the input's genus, the protein
+#: set of an annotated NCBI assembly fetched at run time.
+RelatedSpeciesSource = Literal["orthodb", "ncbi"]
+#: How the related-species projection ended: ``applied`` (it ran), ``not_requested`` (the caller did not ask for it) or ``skipped`` (it could not run, with the reason).
+RelatedSpeciesState = Literal["applied", "not_requested", "skipped"]
+#: What became of the NCBI fallback (T561 N8): ``not_needed`` (the partition holds an organism of the input's genus), ``not_applicable`` (the input's genus is not known),
+#: ``used`` (the proteomes of the nearest annotated assemblies were fetched and searched), ``no_assemblies`` (NCBI lists no annotated assembly of the genus or family) or ``unavailable``
+#: (the fetch failed, or ``--offline`` found the cache without it: recorded, never a failure of the step on its own).
+RelatedSpeciesFallbackState = Literal["not_needed", "not_applicable", "used", "no_assemblies", "unavailable"]
 
 GENE_PREDICTION_INPUT_METHOD = heuristic_method("gene-prediction-input-guard")
 GENE_PREDICTION_SUPPORT_METHOD = heuristic_method("gene-prediction-support")
@@ -4192,6 +4205,32 @@ class PredictedGeneSupport(BaseModel):
     protein_alignments_lesion: int | None = Field(default=None, ge=0)
 
 
+class ProjectedFrom(BaseModel):
+    """Where a ``homology_projected`` gene comes from (``PredictedGene.projected_from`` and ``CurationRecord.projected_from``, T566): the protein of a related species that miniprot
+    aligned to the input and whose alignment became the gene's CDS.
+
+    ``protein`` is the projecting protein's accession (an OrthoDB id such as ``330879_0:000157``, or an NCBI protein accession), ``organism`` its organism's name and ``taxon_id`` the
+    organism's NCBI taxon id (``None`` where the source records none). ``source`` is ``orthodb`` or ``ncbi``; ``assembly_accession`` the assembly the organism's proteome was built from (the
+    OrthoDB organism table's, or the fetched assembly's). ``rank`` is how close the organism is to the input's (``unknown``: the input records no taxon, so every organism is equal);
+    ``identity`` and ``query_coverage`` are miniprot's own numbers for the alignment (the fraction of identical positions, and the fraction of the protein it covers);
+    ``references`` is how many aligned proteins gave this very CDS structure, ``alignment_id`` miniprot's name for the alignment and ``method`` the rule that adopted it
+    (``funsuite-heuristic:related-species-projection``; the alignment itself is ``upstream:miniprot@<version>``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    protein: str
+    organism: str | None = None
+    taxon_id: str | None = None
+    source: RelatedSpeciesSource
+    assembly_accession: str | None = None
+    rank: RelatedSpeciesRank
+    identity: float | None = Field(default=None, ge=0, le=1)
+    query_coverage: float | None = Field(default=None, ge=0, le=1)
+    references: int | None = Field(default=None, ge=1)
+    alignment_id: str | None = None
+    method: MethodLabel = GENE_PREDICTION_PROJECTION_METHOD
+
+
 class PredictedGene(BaseModel):
     """One intact protein-coding gene model Step 0 kept (``GenePredictionReport.genes``).
 
@@ -4220,6 +4259,7 @@ class PredictedGene(BaseModel):
     flags: list[GenePredictionGeneFlag] = Field(default_factory=list)
     curation: CurationKind | None = None
     host_source: HostAnnotationSource | None = None
+    projected_from: ProjectedFrom | None = None
 
     @field_validator("protein_key")
     @classmethod
@@ -4349,7 +4389,7 @@ class HostFetch(BaseModel):
     """One fetch of host-genome data at run time (``HostModelsRecord.fetches``): the URL, when, the bytes received and their sha256.
     ``cached`` is ``True`` when the answer came from the run's cache and no request was made (``retrieved_at`` is then the date of the original
     retrieval). ``accession`` is the accession.version the cache is keyed by and ``kind`` what the answer is (``dataset_report``,
-    ``sequence_report``, ``taxon_reports``, ``genome_package``, ``contig_fasta``, ``region_fasta``, ``region_genbank``); both are ``None`` in a record written before T564."""
+    ``sequence_report``, ``taxon_reports``, ``genome_package``, ``protein_package`` (T566), ``contig_fasta``, ``region_fasta``, ``region_genbank``); both are ``None`` in a record written before T564."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4524,11 +4564,81 @@ class CurationRecord(BaseModel):
     rule: str | None = None
     value: str | None = None
     method: MethodLabel | None = None
+    projected_from: ProjectedFrom | None = None
 
     @model_validator(mode="after")
     def _check_record(self) -> CurationRecord:
         if self.start > self.end:
             raise ValueError(f"curation record start {self.start} > end {self.end}")
+        return self
+
+
+class RelatedSpeciesFallback(BaseModel):
+    """One annotated NCBI assembly whose protein set the related-species projection fetched because the partition held no organism of the input's genus
+    (``RelatedSpeciesRecord.fallbacks``, T566): the accession.version, the organism and its taxon id, the annotation source (``refseq`` for a GCF assembly) and release, how close the
+    organism is to the input's and how many proteins the set holds (``duplicates`` of them were left out: the same accession in an earlier set)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accession: str
+    organism: str | None = None
+    taxon_id: str | None = None
+    annotation_source: HostAnnotationSource
+    annotation_release: str | None = None
+    refseq_category: str | None = None
+    rank: RelatedSpeciesRank
+    proteins: int = Field(ge=0)
+    duplicates: int = Field(default=0, ge=0)
+
+
+class RelatedSpeciesRecord(BaseModel):
+    """What the related-species projection did (``GenePredictionReport.related_species``, T566, spec §5a).
+
+    ``input_taxon_id`` is the taxon the input records (``None``: none, so ``closeness`` is ``unknown`` and every organism is equal), ``taxon_source`` where it came from and
+    ``input_species`` / ``input_genus`` / ``input_family`` its lineage (from the OrthoDB organism table when it holds the taxon, else the pinned NCBI Taxonomy). ``partition_by_rank`` counts the
+    organisms of the OrthoDB partition at each rank and ``partition_genus_present`` says whether it holds an organism of the input's genus (``None``: the genus is not known); only when it
+    does not is the NCBI fallback tried (``ncbi_fallback``; ``fallbacks`` and ``fetches`` say what was fetched, ``fallback_reason`` why it did not happen).
+    ``candidates`` counts the complete intact projected models (one for each distinct CDS structure), ``candidates_by_rank`` by the rank of the organism that gave them;
+    ``evidence_only`` those that overlap a kept model (protein evidence, never a gene), ``gate_rejected`` those in an empty locus that the intact-model gate rejected (listed in
+    ``rejected_models.tsv``), ``adopted`` the genes made (``adopted_by_rank``) and ``lost_to_adopted`` the candidates that overlap a better adopted one. ``empty_loci`` is how many
+    loci with a candidate no kept model overlapped. ``method`` is ``funsuite-heuristic:related-species-projection``; ``parameters`` holds the numbers read (``TOOL_DEFAULTS``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: RelatedSpeciesState
+    reason: str | None = None
+    method: MethodLabel = GENE_PREDICTION_PROJECTION_METHOD
+    input_taxon_id: int | None = Field(default=None, ge=1)
+    taxon_source: str | None = None
+    closeness: Literal["ranked", "unknown"] = "unknown"
+    input_species: str | None = None
+    input_genus: str | None = None
+    input_family: str | None = None
+    partition_by_rank: dict[str, int] = Field(default_factory=dict)
+    partition_genus_present: bool | None = None
+    ncbi_fallback: RelatedSpeciesFallbackState = "not_needed"
+    fallback_reason: str | None = None
+    fallbacks: list[RelatedSpeciesFallback] = Field(default_factory=list)
+    fetches: list[HostFetch] = Field(default_factory=list)
+    candidates: int = Field(default=0, ge=0)
+    candidates_by_rank: dict[str, int] = Field(default_factory=dict)
+    evidence_only: int = Field(default=0, ge=0)
+    gate_rejected: int = Field(default=0, ge=0)
+    empty_loci: int = Field(default=0, ge=0)
+    adopted: int = Field(default=0, ge=0)
+    adopted_by_rank: dict[str, int] = Field(default_factory=dict)
+    lost_to_adopted: int = Field(default=0, ge=0)
+    offline: bool = False
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_record(self) -> RelatedSpeciesRecord:
+        if self.adopted != sum(self.adopted_by_rank.values()):
+            raise ValueError(f"adopted = {self.adopted} but adopted_by_rank counts {sum(self.adopted_by_rank.values())}")
+        if self.candidates != sum(self.candidates_by_rank.values()):
+            raise ValueError(f"candidates = {self.candidates} but candidates_by_rank counts {sum(self.candidates_by_rank.values())}")
+        if self.state != "applied" and (self.candidates or self.adopted):
+            raise ValueError(f"a projection that is {self.state!r} adopted nothing")
         return self
 
 
@@ -4653,6 +4763,8 @@ class GenePredictionReport(BaseModel):
     evidence: list[EvidenceSetRecord] = Field(default_factory=list)
     host_models: HostModelsRecord | None = None
     curation: list[CurationRecord] = Field(default_factory=list)
+    # the related-species projection (T566): ``None`` = not recorded (a report written before it, or a strategy without it)
+    related_species: RelatedSpeciesRecord | None = None
     # starfish's gene families (T569, §14.AA): ``None`` = the run did not ask for starfish (or the report was written before it). ``starfish_captains``
     # are the candidate captains on Step 0's genes, in the shape BGC Mining's starfish run writes (``StarfishCaptain``), and ``[]`` otherwise.
     starfish: StarfishStepRecord | None = None

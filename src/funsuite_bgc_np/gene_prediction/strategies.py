@@ -18,10 +18,11 @@ predictor's id to its runner (:mod:`.runner` describes the shape every runner ha
    missed, correct the predictions the protein evidence does not defend and are recorded as errors where it does, and what the curation decides is protected from the rescue that follows;
 6. **the rescue** (:mod:`.rescue`, T561 N3 relaxed): in the loci the consensus left empty a model from one predictor that no other predictor's model overlaps is kept, flagged
    ``single_source``; where models overlap, two agreeing predictors or intact protein support win, then the higher support, the longer CDS and the lower start;
-7. **related-species projection** (T566): recorded as ``not_requested`` until T566;
+7. **related-species projection** (T566, :mod:`.related_species`): intact miniprot alignments of the proteins of related species, closest relative first, are adopted as ``homology_projected`` genes in the loci that
+   are still empty (and, only when the OrthoDB partition holds no organism of the input's genus, the proteins of the nearest annotated NCBI assemblies are fetched and searched too);
 8. the intact-model gate on what remains, the locus tags and the files (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`, T551), with the lesion calls of miniprot.
 
-Slot 7 is a no-op that says so in the report; the card that fills it replaces :func:`projection_slot`. Slot 5 says ``not_requested`` (the run did not ask for host models) or ``skipped`` (it did and none could be used) in
+Slot 7 says ``not_requested`` (a caller that gives no ``related_species`` options) or ``skipped`` (the consensus failed) in ``metadata.combination.slots``. Slot 5 says ``not_requested`` (the run did not ask for host models) or ``skipped`` (it did and none could be used) in
 ``metadata.combination.curation``.
 """
 
@@ -34,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from ..consolidation.models import GenePredictionMember, GenePredictorRun, PredictedGeneSource, PredictedGeneSupport, StepStatusReason
+from ..consolidation.models import GENE_PREDICTION_PROJECTION_METHOD as METHOD, GenePredictionMember, GenePredictorRun, PredictedGeneSource, PredictedGeneSupport, StepStatusReason
 from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
 from .annevo import annevo_opted_out, run_annevo
@@ -60,10 +61,19 @@ from .gate import GateModel, GateParameters, LesionAlignment, apply_gate
 from .geneml import run_geneml
 from .helixer import run_helixer
 from .host_models import HOST_TOOL
+from .host_lookup import read_hints
 from .host_step import HostModelsResult, not_requested_result
 from .input_guard import GuardResult
 from .metaeuk import SearchResult, run_metaeuk_search
 from .miniprot import MiniprotResult, run_miniprot
+from .related_species import (
+    PROJECTED_TOOL,
+    PROJECTION_TABLE,
+    PROJECTION_TOOL,
+    RelatedSpeciesOptions,
+    not_requested_outcome,
+    project_related_species,
+)
 from .rescue import (
     KIND_HOST_CORRECTED,
     KIND_HOST_RECOVERED,
@@ -112,9 +122,6 @@ PREDICTOR_LABELS: dict[str, str] = {
 #: The combining strategies and the consensus tool of each.
 COMBINED_STRATEGIES: dict[str, str] = {"combined": "tsebra", "combined_evm": "evm"}
 
-#: The tool id of the slot T566 fills (the host-model step's own id, ``host_models``, is the curation's too: T565).
-PROJECTION_TOOL = "projection"
-PROJECTION_LABEL = "Related-species projection"
 CONSENSUS_LABELS = {"tsebra": "TSEBRA", "evm": "EVidenceModeler"}
 COMBINATION_TABLE = "combination.tsv"
 
@@ -193,13 +200,13 @@ def combined_settings() -> dict[str, Any]:
     return TOOL_DEFAULTS["gene_prediction"]["combined"]
 
 
-def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False) -> int:
+def stage_count(strategy: str, *, host_requested: bool, starfish_requested: bool = False, projection_requested: bool = True) -> int:
     """How many stages :func:`run_combined_strategy` reports (a caller adds the input guard and the final gate): the predictors that will run, MetaEuk, miniprot, the consensus,
-    the host-model step when asked for, and the selection with the rescue."""
+    the host-model step when asked for, the selection with the rescue and, when the caller gives ``related_species`` options (the command always does), the related-species projection."""
     predictors = [tool for tool in combined_settings()["predictors"] if not (tool == "annevo" and annevo_opted_out())]
     if strategy not in COMBINED_STRATEGIES:
         raise ValueError(f"{strategy!r} is not a combining strategy")
-    return len(predictors) + 2 + int(starfish_requested) + 1 + int(host_requested) + 1
+    return len(predictors) + 2 + int(starfish_requested) + 1 + int(host_requested) + 1 + int(projection_requested)
 
 
 def _secs(run: GenePredictorRun, digits: int = 1) -> str:
@@ -209,18 +216,6 @@ def _secs(run: GenePredictorRun, digits: int = 1) -> str:
 
 def _failed_dependency(tool: str, label: str, reason: str) -> GenePredictorRun:
     return GenePredictorRun(tool=tool, label=label, role="protein_evidence", state="failed", required=False, reasons=[StepStatusReason(reason=reason, count=1)])
-
-
-def _slot_run(tool: str, label: str, role: str, reason: str) -> tuple[GenePredictionMember, GenePredictorRun]:
-    return (
-        GenePredictionMember(tool=tool, label=label, role=role, installed=True, run=False),  # type: ignore[arg-type]
-        GenePredictorRun(tool=tool, label=label, role=role, state="not_requested", reasons=[StepStatusReason(reason=reason, count=1)]),  # type: ignore[arg-type]
-    )
-
-
-def projection_slot(models: Sequence[Contender]) -> Sequence[Contender]:
-    """Related-species projection (T566): a no-op until that card."""
-    return models
 
 
 def _footprint_of_alignment(alignment: Any) -> Footprint:
@@ -326,11 +321,13 @@ def run_combined_strategy(
     progress: StageProgress | None = None,
     host_stage: Callable[[], HostModelsResult] | None = None,
     starfish_stage: Callable[[], StarfishFamiliesResult] | None = None,
+    related_species: RelatedSpeciesOptions | None = None,
 ) -> CombinedRun:
     """Run the stages of a combining strategy (module docstring) on an accepted input and return what the final gate needs.
 
     ``limit_for(tool)`` makes the time limit of one stage (each stage gets its own budget: a limit starts counting when it is made); ``progress`` is told of each stage; ``host_stage``
-    (T564) runs the host-model step at its place in the order and returns its result (``None``: the run did not ask for host models, and the report says so).
+    (T564) runs the host-model step at its place in the order and returns its result (``None``: the run did not ask for host models, and the report says so). ``related_species`` (T566)
+    holds what the projection needs (``--offline``, the cache directory); ``None``: the caller did not ask for the projection, and the report says so.
     A tool that fails is recorded, never raised: a failed predictor or evidence tool degrades the step, a failed consensus fails it. The files are those of §6.
     """
     if strategy not in COMBINED_STRATEGIES:
@@ -485,18 +482,42 @@ def run_combined_strategy(
     if consensus_failed:
         # a failed consensus fails the step (it is required): nothing is rescued in its place, and no gene is written
         outcome = CombinationOutcome(kept=(), lost=(), assessments=outcome.assessments, parameters=rescue_params)
-    kept_models = projection_slot([item.assessment.contender for item in outcome.kept])
-    assert len(kept_models) == len(outcome.kept)
     by_stage, by_kind = outcome.kept_by_stage(), outcome.kept_by_kind()
     progress.end(
         f"{len(outcome.kept)} model(s) kept: {by_stage[STAGE_CONSENSUS]} by the consensus, {by_stage.get(STAGE_CURATION, 0)} by the host-model curation, {by_kind['single_source']} single-source and {by_kind['supported_rescue']} supported by the rescue; "
         f"{sum(1 for item in outcome.lost if not item.lost.identical)} intact model(s) not kept (unsupported_candidates.tsv), {sum(1 for item in outcome.lost if item.lost.identical)} copy(ies) of a kept gene"
     )
 
-    # the projection slot (T566)
-    member, run = _slot_run(PROJECTION_TOOL, PROJECTION_LABEL, "projection", "related-species projection is built by T566; this run does not ask for it")
-    members.append(member)
-    runs.append(run)
+    # 6. the related-species projection (T566): intact projected models in the loci that are still empty
+    if related_species is None:
+        projection = not_requested_outcome("the caller did not ask for the related-species projection")
+    elif consensus_failed:
+        projection = not_requested_outcome("the consensus failed: nothing is projected", state="skipped")
+    else:
+        progress.begin("Related-species projection (miniprot alignments of related species' proteins; NCBI proteomes only when the partition lacks the genus)")
+        projection = project_related_species(
+            guard,
+            output_dir,
+            kept=[item.assessment.contender for item in outcome.kept],
+            alignments=alignments,
+            classes=classes,
+            options=related_species,
+            cpus=cpus,
+            limit=limit_for("projection"),
+            tax_id=read_hints(guard.sequence_file, guard.file_format, guard.organism).tax_id,
+            taxon_source="the input record",
+            progress=progress.note,
+        )
+        failed = projection.run.state == "failed"
+        record = projection.record
+        progress.end(
+            ("FAILED: " + projection.run.reasons[0].reason)
+            if failed and projection.run.reasons
+            else f"{record.adopted} gene(s) adopted from {record.candidates} projected model(s); closeness {record.closeness}; NCBI fallback {record.ncbi_fallback} ({_secs(projection.run, 1)} s)"
+        )
+    members.append(projection.member)
+    runs.append(projection.run)
+    rejected_before.extend(projection.rejected)
 
     # what the final gate and the report need
     index = _structure_index(pool)
@@ -526,6 +547,26 @@ def run_combined_strategy(
         )
         if item.stage == STAGE_RESCUE:
             curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=a.protein_alignments))  # type: ignore[arg-type]
+    for decision in projection.adopted:
+        gated = decision.gated
+        assert gated is not None
+        key = (gated.candidate.tool, gated.candidate.candidate_id)
+        origin = decision.model.provenance()
+        extras[key] = GeneExtra(
+            sources=(PredictedGeneSource(tool=PROJECTED_TOOL, method=gated.candidate.method, candidate_id=gated.candidate.candidate_id),),
+            support=PredictedGeneSupport(predictors_agreeing=0, protein_alignments_intact=decision.model.references),
+            curation="homology_projected",
+            projected_from=origin,
+        )
+        curation.append(
+            CurationSeed(
+                key=key,
+                kind="homology_projected",
+                reason=_projection_reason(decision.model),
+                intact_alignments=decision.model.references,
+                details={"projected_from": origin, "method": METHOD},
+            )
+        )
     kept_contenders = [item.assessment.contender for item in outcome.kept]
     for action in curated.actions:
         support = outcome.assessments[action.kept.key].protein_alignments if action.kept.key in outcome.assessments else None
@@ -577,7 +618,8 @@ def run_combined_strategy(
         },
         "table": f"candidates/{COMBINATION_TABLE}",
         "curation": _curation_metadata(curation_state, curation_reason, curation_params, selection, curated, host, curation),
-        "slots": {"host_curation": curation_state, PROJECTION_TOOL: "not_requested until T566"},
+        "slots": {"host_curation": curation_state, PROJECTION_TOOL: projection.record.state},
+        "projection": {"state": projection.record.state, "adopted": projection.record.adopted, "candidates": projection.record.candidates, "table": f"candidates/{PROJECTION_TABLE}"},
     }
     record = CombinationRecord(
         extras=extras,
@@ -585,19 +627,33 @@ def run_combined_strategy(
         unsupported=unsupported,
         rejected_before=tuple(rejected_before),
         metadata=metadata,
-        extra_files={"combination": table},
+        extra_files={"combination": table, **projection.files},
+        related_species=projection.record if related_species is not None else None,
     )
     return CombinedRun(
         strategy=strategy,
         members=tuple(members),
         runs=tuple(runs),
-        candidates=tuple(item.assessment.contender.model.candidate for item in outcome.kept),
+        candidates=(*(item.assessment.contender.model.candidate for item in outcome.kept), *(item.gated.candidate for item in projection.adopted if item.gated is not None)),
         lesions=tuple(miniprot.lesion_alignments) if miniprot_ok else (),
         combination=record,
         host=host,
         metadata=metadata,
         starfish=starfish,
         results=results,
+    )
+
+
+def _projection_reason(model: Any) -> str:
+    """The sentence of a ``homology_projected`` record: the protein, its organism and rank, the alignment and the rule."""
+    origin = model.origin
+    where = {"same_species": "the same species", "same_genus": "the same genus", "same_family": "the same family", "other": "another species of the partition", "unknown": "a species of the partition (the input's taxon is not recorded, so no species is closer)"}[
+        origin.rank
+    ]
+    return (
+        f"A locus that no model of the run holds. The protein {origin.protein} of {origin.organism or 'an organism the source does not name'} ({where}; {origin.source}) aligns over "
+        f"{model.query_coverage:.0%} of its length at {model.identity:.1%} identity as a complete intact model of {model.cds_length} nt ({model.references} aligned protein(s) give this structure); "
+        f"adopted by the related-species projection, closest relative first. {METHOD}"
     )
 
 

@@ -38,7 +38,10 @@ from funsuite_bgc_np.consolidation.models import (
     PredictedGene,
     PredictedGeneSource,
     PredictedGeneSupport,
+    ProjectedFrom,
     RejectedModel,
+    RelatedSpeciesFallback,
+    RelatedSpeciesRecord,
     StarfishCaptain,
     StarfishFamilyLocus,
     StarfishStepRecord,
@@ -108,6 +111,13 @@ def gene(tag: str, start: int, end: int, strand: int, protein: str, *parts: tupl
     )
 
 
+#: The protein a ``homology_projected`` gene of the complete report was projected from (T566): a fetched RefSeq protein of an annotated assembly of the input's genus.
+PROJECTED = ProjectedFrom(
+    protein="XP_000000001.1", organism="Synthetica relativa SYN 2", taxon_id="9000002", source="ncbi", assembly_accession="GCF_000000002.1", rank="same_genus",
+    identity=0.8123, query_coverage=0.9871, references=2, alignment_id="XP_000000001.1:1",
+)
+
+
 def complete_report() -> GenePredictionReport:
     """A combined run in which every tool answered but ANNEVO, which the user opted out of at setup, with a record of every part."""
     sources = [
@@ -133,6 +143,10 @@ def complete_report() -> GenePredictionReport:
             "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, flags=["boundary_partial"], sources=sources[1:],
             support=PredictedGeneSupport(predictors_agreeing=1),
         ),
+        gene(
+            "SYN000001.1_g00050", 60_600, 61_200, 1, "MTSDQRTLAAEFRKIVPHGE", sources=[PredictedGeneSource(tool="homology_projected", method="upstream:miniprot@0.18-r281", candidate_id="proj:XP_000000001.1:1")],
+            support=PredictedGeneSupport(predictors_agreeing=0, protein_alignments_intact=2), curation="homology_projected", projected_from=PROJECTED,
+        ),
     ]
     report = GenePredictionReport(
         sample_id="SYN000001",
@@ -148,6 +162,7 @@ def complete_report() -> GenePredictionReport:
             member("metaeuk", "MetaEuk", "protein_evidence"),
             member("miniprot", "miniprot", "protein_evidence"),
             member("tsebra", "TSEBRA", "consensus"),
+            member("projection", "Related-species projection", "projection"),
             member("starfish", "starfish (gene families)", "family_finder"),
         ],
         predictors=[
@@ -164,6 +179,10 @@ def complete_report() -> GenePredictionReport:
             run(
                 "tsebra", "TSEBRA", "consensus", required=True, method="upstream:tsebra@1.1.2.5", version="1.1.2.5",
                 note="2 predictors combined; 1 candidate without support set aside",
+            ),
+            run(
+                "projection", "Related-species projection", "projection", method="funsuite-heuristic:related-species-projection", genes_called=1, wall_time_s=95.0,
+                note="closeness ranked; 7 complete intact projected model(s): 5 overlap a kept model (protein evidence only), 0 rejected by the gate, 1 lost to a better projection, 1 adopted; NCBI fallback used",
             ),
             run(
                 "starfish", "starfish (gene families)", "family_finder", method="upstream:starfish@1.1.0", version="1.1.0", raw_dir="starfish",
@@ -225,7 +244,32 @@ def complete_report() -> GenePredictionReport:
         ),
         curation=[
             CurationRecord(kind="host_recovered", start=1200, end=2100, strand=-1, locus_tag="SYN000001.1_g00020", host_source="refseq", intact_alignments=3),
+            CurationRecord(
+                kind="homology_projected", start=60_600, end=61_200, strand=1, locus_tag="SYN000001.1_g00050", intact_alignments=2, projected_from=PROJECTED,
+                reason="A locus that no model of the run holds; adopted by the related-species projection, closest relative first.",
+                method="funsuite-heuristic:related-species-projection",
+            ),
         ],
+        related_species=RelatedSpeciesRecord(
+            state="applied", input_taxon_id=9000001, taxon_source="the input record", closeness="ranked", input_species="Synthetica fungus", input_genus="Synthetica",
+            input_family="Syntheticaceae", partition_by_rank={"same_species": 0, "same_genus": 0, "same_family": 3, "other": 1_422}, partition_genus_present=False,
+            ncbi_fallback="used",
+            fallbacks=[
+                RelatedSpeciesFallback(
+                    accession="GCF_000000002.1", organism="Synthetica relativa SYN 2", taxon_id="9000002", annotation_source="refseq", annotation_release="2018-05-01",
+                    refseq_category="reference genome", rank="same_genus", proteins=9_800, duplicates=0,
+                )
+            ],
+            fetches=[
+                HostFetch(
+                    url="https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_000000002.1/download?include_annotation_type=PROT_FASTA&hydrated=FULLY_HYDRATED&filename=GCF_000000002.1.proteins.zip",
+                    retrieved_at=CREATED_AT, size_bytes=4_200_000, sha256=sha("protein package"), cached=False, accession="GCF_000000002.1", kind="protein_package",
+                )
+            ],
+            candidates=7, candidates_by_rank={"same_genus": 4, "same_family": 3}, evidence_only=5, gate_rejected=0, empty_loci=2, adopted=1, adopted_by_rank={"same_genus": 1},
+            lost_to_adopted=1, offline=False,
+            parameters={"ncbi_max_assemblies": 3, "ncbi_levels": ["genus", "family"], "adoption_order": ["closeness_rank", "identity_desc", "cds_length_desc", "start_asc"]},
+        ),
         starfish=StarfishStepRecord(
             genome_id="SYN0000011", run_dir="starfish", manifest_sha256=sha("starfish manifest"),
             input_file_sha256=sha("synthetic input file"), input_sequence_sha256=sha("synthetic input sequence"),
