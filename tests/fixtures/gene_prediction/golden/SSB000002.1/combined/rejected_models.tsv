@@ -1,0 +1,3 @@
+tool	candidate_id	start	end	strand	rule	value	reason
+helixer	Penicillium_flavigenum_SSB000002.1_000005.1	18002	19960	-	splice_site_class	GT-GG at 19865-19926	The CDS intron at 19865-19926 is GT-GG (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.
+helixer	Penicillium_flavigenum_SSB000002.1_000004.1	26341	27952	+	splice_site_class	GT-AA at 27646-27703	The CDS intron at 27646-27703 is GT-AA (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG.

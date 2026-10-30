@@ -202,6 +202,14 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   annotators against it and records the release in each row (go_release). Cite the release date
   wherever the checked GO terms are published.
 
+- Starbase (T554, tests/fixtures/gene_prediction/starships/), licensed CC BY 4.0: Forsythe AE,
+  Gluck-Thaler E, Vogan AA, "starbase: A Database and Toolkit for Exploration of Extremely Large
+  Mobile Elements in Fungi", bioRxiv 2025, DOI 10.64898/2025.12.04.686951 (CC BY); the database
+  v0.1.0-pre is Zenodo 10.5281/zenodo.17533381 (CC BY 4.0, read 2026-10-30) and its code,
+  github.com/FungAGE/starbase, is MIT. Three Starship GenBank files (SSB000002.1, SSB000003.1 and
+  SSB000004.1, Starbase 0.4.0-pre export of 2026-10-29), copied unchanged, are the inputs of the
+  Step 0 regression tests; each sequence is a stretch of a public host assembly (INSDC).
+
 
 3. Terms a user inherits (FunSuite never redistributes these)
 =============================================================

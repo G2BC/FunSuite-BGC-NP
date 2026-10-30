@@ -1,0 +1,25 @@
+##gff-version 3
+##sequence-region SSB000004.1 1 19953
+SSB000004.1	FunSuite-GenePrediction	gene	2453	3158	.	-	.	ID=SSB000004.1_g00010;locus_tag=SSB000004.1_g00010
+SSB000004.1	FunSuite-GenePrediction	mRNA	2453	3158	.	-	.	ID=SSB000004.1_g00010_mRNA;Parent=SSB000004.1_g00010;locus_tag=SSB000004.1_g00010
+SSB000004.1	FunSuite-GenePrediction	CDS	2453	2768	.	-	1	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	2817	3032	.	-	1	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	3088	3158	.	-	0	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	gene	7805	8815	.	-	.	ID=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020
+SSB000004.1	FunSuite-GenePrediction	mRNA	7805	8815	.	-	.	ID=SSB000004.1_g00020_mRNA;Parent=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020
+SSB000004.1	FunSuite-GenePrediction	CDS	7805	8214	.	-	2	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	8290	8815	.	-	0	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	gene	9604	10384	.	+	.	ID=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030
+SSB000004.1	FunSuite-GenePrediction	mRNA	9604	10384	.	+	.	ID=SSB000004.1_g00030_mRNA;Parent=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030
+SSB000004.1	FunSuite-GenePrediction	CDS	9604	9646	.	+	0	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	9707	9789	.	+	2	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	9845	10384	.	+	0	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	gene	11146	15576	.	+	.	ID=SSB000004.1_g00040;locus_tag=SSB000004.1_g00040
+SSB000004.1	FunSuite-GenePrediction	mRNA	11146	15576	.	+	.	ID=SSB000004.1_g00040_mRNA;Parent=SSB000004.1_g00040;locus_tag=SSB000004.1_g00040
+SSB000004.1	FunSuite-GenePrediction	CDS	11146	11241	.	+	0	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	11303	11331	.	+	0	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	11383	11428	.	+	1	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	11503	11755	.	+	0	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	11813	11954	.	+	2	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	12018	13013	.	+	1	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
+SSB000004.1	FunSuite-GenePrediction	CDS	13077	15576	.	+	1	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Vipsania:1.1.0
