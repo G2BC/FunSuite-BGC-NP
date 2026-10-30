@@ -530,6 +530,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
     "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Step 0 (T562)
+    "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -607,6 +608,7 @@ HELPER_ENVS = {
     "geneml.yaml",
     "tiberius.yaml",
     "metaeuk.yaml",
+    "minimap2.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -2193,6 +2195,8 @@ def _run_onstart(config: dict) -> None:
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
+        # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
+        "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
         ),
@@ -4064,6 +4068,8 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         self.assertIn('bigscape_classify=config.get("bigscape", {}).get("classify"),', consolidation)
         self.assertIn('mibig_evalue=config.get("mibig_blast", {}).get("evalue"),', consolidation)
         threshold_keys = {key for keys in TOOL_DEFAULTS.values() for key in keys}
+        # Step 0's rule (T552) reads `gene_prediction.max_sequence_bp`, a key of the fixed section: with no fallback, so the table stays its one default
+        blocks = {**blocks, **_parse_rule_blocks(RULES_DIR / "gene_prediction.smk")}
         for rule, block in blocks.items():
             for key in re.findall(r'\.get\(\s*"(\w+)",', block):
                 self.assertNotIn(key, threshold_keys, f"rule {rule} repeats a default for {key}")

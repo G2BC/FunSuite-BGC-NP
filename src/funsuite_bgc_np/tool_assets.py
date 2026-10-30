@@ -72,6 +72,13 @@ def home_assets_dir() -> Path:
     return Path.home() / ".funsuite"
 
 
+def cache_home_dir() -> Path:
+    """``$XDG_CACHE_HOME``, else ``~/.cache``: the per-user cache base that is not a FunSuite base (torch's own cache, and, since T564, Step 0's NCBI cache
+    ``<base>/funsuite/ncbi``, ``gene_prediction/ncbi_fetch.py``)."""
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    return Path(xdg).expanduser() if xdg else Path.home() / ".cache"
+
+
 def asset_dir_variable(tool: str) -> str:
     """The variable that overrides ``tool``'s asset root (``stachelhaus_nn`` ->
     ``FUNSUITE_STACHELHAUS_NN_DIR``)."""

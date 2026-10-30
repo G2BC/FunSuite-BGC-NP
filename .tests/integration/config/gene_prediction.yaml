@@ -1,0 +1,23 @@
+# ==============================================================================
+# FunSuite-BGC-NP Integration Test Configuration: Step 0, Gene Prediction (T552)
+# ==============================================================================
+# A variant of config.yaml, given AFTER it so that its keys override the base (Snakemake merges several
+# --configfile files section by section):
+#
+#   snakemake -n --configfile .tests/integration/config/config.yaml .tests/integration/config/gene_prediction.yaml
+#
+# It runs the opt-in Step 0 on one sequence-only sample (`format: fasta`, which only Step 0 takes) in front of
+# the BGC Mining tools of config.yaml: the dry run plans `gene_prediction` before every mining job, which read
+# results/<sample>/gene_prediction/<sample>.gbk, and the consolidation with `--from-gene-prediction`. The
+# strategy is a single predictor, because the default `combined` is not built yet (T559): with Step 0 enabled it
+# is refused when the workflow is parsed. The dry run runs no job and no pre-flight; a real run needs
+# `funsuite setup --tools geneml`.
+
+samples: ".tests/integration/config/samples_gene_prediction.tsv"
+
+gene_prediction:
+  enabled: true
+  strategy: "geneml"
+  max_sequence_bp: 1192580
+  mem_mb: 16000
+  time_min: 10

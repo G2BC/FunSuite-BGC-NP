@@ -1,0 +1,8 @@
+{
+  "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NW_019208946.1&rettype=gbwithparts&retmode=text&tool=FunSuite-BGC-NP&seq_start=1998&seq_stop=59253",
+  "accession": "NW_019208946.1",
+  "kind": "region_genbank",
+  "retrieved_at": "2026-10-30T00:04:48+00:00",
+  "size_bytes": 103380,
+  "sha256": "f6f0ca5566c6c75f4cb33b13b691c41e6372161cdb43ddf66834f7b989145e71"
+}

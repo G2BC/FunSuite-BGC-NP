@@ -1,0 +1,19 @@
+# Helper environment of Step 0's host-model placement and validation (T564, board decision 65, U14): minimap2 2.31 (MIT; the placement of the input
+# sequence on the host assembly, `-x asm5 -c --eqx --cs -N 50 --secondary=yes`, the parameters of truth set v3) and GenomeTools 1.6.6 (ISC-style
+# licence; `gt gff3validator` checks the lifted models' GFF3), both from bioconda. Not a rule environment and a spec WITHOUT the funsuite package:
+# `funsuite gene-prediction` and `funsuite host-models` start `minimap2` and `gt` as their own processes from any funsuite environment, `bin/`
+# first on PATH. `funsuite setup --tools minimap2` creates it and stores FUNSUITE_MINIMAP2_ENV (its prefix) in the funsuite environments. It
+# holds no database and nothing is downloaded at setup or run time by the environment. By hand:
+#   conda env create -f workflow/envs/minimap2.yaml
+#   export FUNSUITE_MINIMAP2_ENV="$(conda env list | awk '$1=="funsuite-minimap2"{print $NF}')"
+#
+# Why these pins (2026-10-30): 2.31 is the newest minimap2 on bioconda (the version of truth set v3, `minimap2 --version` prints `2.31-r1302`);
+# `genometools-genometools` 1.6.6 is the newest GenomeTools on bioconda (the package ships the `gt` binary; it pulls Python 3.11 for its bindings,
+# which nothing here uses). Both build for linux-64, linux-aarch64, osx-64 and osx-arm64, so no Rosetta.
+name: funsuite-minimap2
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - minimap2=2.31
+  - genometools-genometools=1.6.6

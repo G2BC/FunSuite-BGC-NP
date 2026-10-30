@@ -370,6 +370,7 @@ CONFIG_TOP_LEVEL_KEYS = (
     "containers",
     "tools",
     "timeouts",
+    "gene_prediction",
     "antismash",
     "fbgm",
     "funbgcex",
@@ -440,6 +441,17 @@ TIMEOUT_CONFIG_KEYS = (
 #: Keys that every rule's own section takes besides its tool's settings: `threads`, the optional
 #: override `rule_cpus` reads (T100), and `mem_mb` / `time_min`, the rule's `resources:`.
 RULE_CONFIG_KEYS = ("threads", "mem_mb", "time_min")
+#: Keys of the `gene_prediction:` section (Step 0, opt-in; T552): exactly what the gene_prediction rule, the parse-time checks and the
+#: onstart gate read. `enabled` puts Step 0 before BGC Mining (default false), `strategy` is the Step 0 strategy (default `combined`, which
+#: T559 builds: until then it is refused when Step 0 is enabled, and `geneml` or `tiberius` run) and `max_sequence_bp` the longest sequence
+#: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`). T564 adds `offline`, `host_assembly_column`
+#: and `host_models_column` with the code that reads them; a key nothing reads is not listed here.
+GENE_PREDICTION_CONFIG_KEYS = (
+    "enabled",
+    "strategy",
+    "max_sequence_bp",
+    *RULE_CONFIG_KEYS,
+)
 #: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
 CONSOLIDATION_CONFIG_KEYS = (
     "strategy",
@@ -486,6 +498,7 @@ CONFIG_SECTION_KEYS = {
     "containers": CONTAINERIZED_TOOLS,
     "tools": TOOLS_CONFIG_KEYS,
     "timeouts": TIMEOUT_CONFIG_KEYS,
+    "gene_prediction": GENE_PREDICTION_CONFIG_KEYS,
     "antismash": ("annotation_profile", "extra_args", *RULE_CONFIG_KEYS),
     "fbgm": (
         "pred_score_top_ratio",
@@ -1135,6 +1148,140 @@ def _check_bgc_annotate():
 
 
 _check_bgc_annotate()
+
+
+# ------------------------------------------------------------------------------
+# Step 0, Gene Prediction (T552, board decision 65): opt-in, before BGC Mining
+# ------------------------------------------------------------------------------
+# `gene_prediction.enabled: true` runs the rule `gene_prediction` (gene_prediction.smk) on every sample and gives BGC Mining its
+# annotated GenBank, `results/<sample>/gene_prediction/<sample>.gbk` (the directory is the mining tools' input, the file the consolidation's), as the input of every mining tool and as the assembly of the
+# consolidation (`get_mining_input`, `get_gene_prediction_dir`, `get_gene_prediction_sample_input`). The file is named, never found. With the key absent or false nothing
+# below changes a job, an input or a target: the default run plans exactly what it planned before Step 0 existed.
+#: The Step 0 strategies that can run now: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py), which
+#: tests/test_workflow_config.py keeps equal to this tuple. The single-predictor strategies exist for tests and comparison.
+GENE_PREDICTION_STRATEGIES = ("geneml", "tiberius")
+#: The strategies the decisions name that no card has built yet, with the card that builds them. `combined`, the decided default of
+#: Step 0 (the user's answer U9 of 2026-10-29), needs the predictors, the protein evidence and the consensus of T555-T559: a config that
+#: asks for it while Step 0 is enabled is refused when the workflow is parsed, naming the card, never run with one predictor in its
+#: place. tests/test_workflow_config.py keeps the names equal to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS` (so the entry goes
+#: when T559 registers the strategy, and this tuple gains it).
+GENE_PREDICTION_PENDING_STRATEGIES = {"combined": "T559"}
+#: The least memory (MB) Step 0 is given (T543): its predictors run one after the other, and Vipsania peaked at 13.9 GB in benchmark v1.
+GENE_PREDICTION_MIN_MEM_MB = 16000
+#: The value of `sample sheet` `format` that only Step 0 takes (T542 D5): a sequence with no gene models. BGC Mining without Step 0 keeps
+#: refusing a FASTA without its GFF3 (`fasta_gff`).
+GENE_PREDICTION_SEQUENCE_FORMAT = "fasta"
+
+
+def _gene_prediction_enabled():
+    """Whether `gene_prediction.enabled` asks for Step 0, as an opt-in switch is read everywhere (`_opt_in_enabled`: `true`, or the string
+    `"1"`, `"true"`, `"yes"` or `"on"`, which `snakemake --config` hands over for a YAML true). A section that is not a mapping was
+    refused by `_check_config_keys`."""
+    section = config.get("gene_prediction") or {}
+    return isinstance(section, dict) and _opt_in_enabled(section.get("enabled"))
+
+
+GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
+
+
+def _check_gene_prediction():
+    """Step 0 (T552): `gene_prediction.strategy` is a known strategy, and a built one when Step 0 is enabled; `max_sequence_bp` a positive
+    whole number of bp; `mem_mb` at least GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key,
+    instead of a job that fails after BGC Mining's inputs were made. The strategy `combined` is named by the decisions and not built
+    (GENE_PREDICTION_PENDING_STRATEGIES): with Step 0 enabled it is refused here naming the card, never run as a single predictor.
+    The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`)."""
+    section = config.get("gene_prediction") or {}
+    if not isinstance(section, dict):
+        return  # refused by `_check_config_keys`
+    strategy = section.get("strategy", "combined")
+    known = (*GENE_PREDICTION_STRATEGIES, *GENE_PREDICTION_PENDING_STRATEGIES)
+    name = strategy.lower().strip() if isinstance(strategy, str) else None
+    if name not in known:
+        raise WorkflowError(
+            f"Unknown Step 0 strategy {strategy!r} (config key 'gene_prediction.strategy'). Valid choices: "
+            f"[{', '.join(known)}] (config/README.md)."
+        )
+    if GENE_PREDICTION_ENABLED and name in GENE_PREDICTION_PENDING_STRATEGIES:
+        raise WorkflowError(
+            f"'gene_prediction.strategy' is {strategy!r}, the decided default of Step 0, which is not built yet: card "
+            f"{GENE_PREDICTION_PENDING_STRATEGIES[name]} builds it. Step 0 does not run with one predictor in its place unasked. Set "
+            f"gene_prediction.strategy to one of the strategies that can run now ({', '.join(GENE_PREDICTION_STRATEGIES)}, one predictor "
+            "each, for tests and comparison) or set gene_prediction.enabled: false (config/README.md)."
+        )
+    size = section.get("max_sequence_bp")
+    if size is not None and (
+        isinstance(size, bool) or not isinstance(size, int) or size < 1
+    ):
+        raise WorkflowError(
+            f"'gene_prediction.max_sequence_bp' must be a whole number of bp, 1 or more; got {size!r} (config/README.md)."
+        )
+    memory = section.get("mem_mb")
+    if memory is not None and (
+        isinstance(memory, bool)
+        or not isinstance(memory, (int, float))
+        or memory < GENE_PREDICTION_MIN_MEM_MB
+    ):
+        raise WorkflowError(
+            f"'gene_prediction.mem_mb' must be a number of MB, {GENE_PREDICTION_MIN_MEM_MB} or more: Step 0 runs its predictors one after "
+            f"the other and needs 16 GB or more (Vipsania peaked at 13.9 GB in benchmark v1); got {memory!r} (config/README.md)."
+        )
+
+
+_check_gene_prediction()
+
+
+def _check_gene_prediction_sample_formats():
+    """A sample-sheet row with `format: fasta` (a sequence with no gene models) is refused unless `gene_prediction.enabled` is true (T542 D5):
+    only Step 0 takes it, and BGC Mining without Step 0 keeps refusing a FASTA without its GFF3 (`format: fasta_gff`). The sheet is read at the top
+    of this file (`SAMPLES_DF`; None without a sheet); the harnesses that execute only the part below it have none, and this check has nothing to
+    read there."""
+    samples = globals().get("SAMPLES_DF")
+    if samples is None or "format" not in samples.columns or GENE_PREDICTION_ENABLED:
+        return
+    rows = [
+        str(sample)
+        for sample, value in samples["format"].items()
+        if not _blank(value)
+        and str(value).strip().lower() == GENE_PREDICTION_SEQUENCE_FORMAT
+    ]
+    if rows:
+        raise WorkflowError(
+            f"Sample sheet {globals().get('samples_file')}: sample(s) {', '.join(rows)} have format {GENE_PREDICTION_SEQUENCE_FORMAT!r}, a "
+            "sequence with no gene models, which only Step 0 (Gene Prediction) takes. Set gene_prediction.enabled: true in the config, or "
+            "give BGC Mining a GenBank file or a FASTA with its GFF3 (format genbank or fasta_gff) (config/README.md)."
+        )
+
+
+_check_gene_prediction_sample_formats()
+
+
+def get_mining_input(wildcards):
+    """What every BGC Mining tool reads for a sample: Step 0's directory, `results/<sample>/gene_prediction`, when `gene_prediction.enabled` is
+    true (the rule `gene_prediction` makes it, so the mining jobs wait for it), else the sample's own input (`get_genome_input`). The mining
+    tools take a genome folder: this one holds Step 0's annotated GenBank `<sample>.gbk` and no other sequence file, and the consolidation
+    is given the GenBank itself by name (`--from-gene-prediction`), never found (T552).
+    """
+    if GENE_PREDICTION_ENABLED:
+        return f"results/{wildcards.sample}/gene_prediction"
+    return get_genome_input(wildcards)
+
+
+def get_gene_prediction_dir(wildcards):
+    """Step 0's directory of a sample when Step 0 is enabled, else nothing: the `gene_prediction` input of the `bgc_consolidation` rule, whose
+    script then passes `--from-gene-prediction`. An empty list adds no input, so a job of a run without Step 0 is what it was.
+    """
+    if GENE_PREDICTION_ENABLED:
+        return [f"results/{wildcards.sample}/gene_prediction"]
+    return []
+
+
+def get_gene_prediction_sample_input(wildcards):
+    """The sample's own input (what Step 0 read) when Step 0 is enabled, else nothing: the `sample_input` input of the `bgc_consolidation`
+    rule, whose script passes it as `--sample-input` so that the consolidation compares it with the input Step 0's report recorded.
+    """
+    if GENE_PREDICTION_ENABLED:
+        return [get_genome_input(wildcards)]
+    return []
 
 
 def _check_timeouts():
