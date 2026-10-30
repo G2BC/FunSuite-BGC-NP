@@ -1619,7 +1619,7 @@ def job_parameters(
         bgc_annotate["smips"] = {"applications": list(SMIPS_APPLICATIONS)}
     if "eggnog_mapper" in annotators:
         # eggNOG-mapper (T271, decision 33): the pinned release, its data release and the options of every run (a constant of
-        # the code, copied from the table: upstream's defaults written out, DIAMOND's own block size and index chunks).
+        # the code, copied from the table: upstream's defaults written out, DIAMOND's block size 2 and one index chunk, T593).
         bgc_annotate["eggnog_mapper"] = {
             "version": EMAPPER_VERSION,
             "commit": EMAPPER_COMMIT,

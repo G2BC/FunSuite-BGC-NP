@@ -42,8 +42,10 @@ subject coverage) is the evidence of every row of the protein. The ``PFAMs`` col
 (InterProScan, T268, owns Pfam domains), nor are ``KEGG_Module``, ``KEGG_Reaction``, ``KEGG_rclass``, ``BRITE``,
 ``KEGG_TC`` and ``BiGG_Reaction`` (no feature type of the vocabulary holds them): they stay in eggNOG-mapper's own table
 under ``raw/eggnog_mapper/<chunk>/``. A protein with no seed ortholog, or whose seed gave
-no annotation (``.emapper.dropped`` says why), has no row. The chunks run through the runner's per-key cache (2,000
-proteins a chunk, each with every CPU: one DIAMOND search of the 23 GB eggNOG database per chunk).
+no annotation (``.emapper.dropped`` says why), has no row. The chunks run through the runner's per-key cache (5,000
+proteins a chunk, each with every CPU: one DIAMOND search of the 23 GB eggNOG database per chunk; T593: a search costs
+about 7,000 CPU-s whatever the number of proteins up to a few thousand, so a chunk is as large as DIAMOND's
+query-indexed search takes, which also keeps a protein's hits independent of the chunk it is searched in).
 """
 
 from __future__ import annotations
@@ -354,7 +356,10 @@ class EggnogMapper(Annotator):
     # transfers its terms from orthologs, so a protein with a bulk of them has them tagged
     go_terms = ("go_term",)
     go_bulk_transfer = True
-    chunk_size = 2000
+    # T593: 5,000 proteins. DIAMOND's search of the 21.6 G-letter database costs about 7,000 CPU-s for 27 proteins, 7,025 for 1,065 and
+    # 9,136 for 5,000 (the same hits for a protein in a chunk of 5,000 as alone), so a larger chunk saves whole searches; emapper picks
+    # DIAMOND's query-indexed algorithm for a query file under 5 MB (5,000 proteins of 500 residues: 2.6 MB), its double-indexed one above.
+    chunk_size = 5000
     cpus_per_chunk = None
 
     def __init__(self) -> None:

@@ -2410,7 +2410,7 @@ def build_parser() -> argparse.ArgumentParser:
         "eggnog",
         help=f"Annotate proteins with eggNOG-mapper {EMAPPER_VERSION} and the eggNOG 7 data (release "
         f"emapper-{EGGNOG_DATA_RELEASE}) `funsuite setup --tools eggnog` installs: emapper.py -m diamond --itype proteins "
-        "with upstream's defaults (--tax_scope auto ...; DIAMOND's own block size and index chunks), offline. Given a "
+        "with upstream's defaults (--tax_scope auto ...; DIAMOND block size 2 and one index chunk), offline. Given a "
         "sample directory (or its fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as "
         f"BGC Annotate's eggnog_mapper annotator does, and writes {EGGNOG_DIR}/ in the sample; given --fasta, the "
         "proteins of the FASTA. Writes eggnog.tsv (one line per protein: seed ortholog, orthologous groups, COG "
