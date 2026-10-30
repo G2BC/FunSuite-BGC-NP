@@ -46,6 +46,7 @@ from .genome_io import (
 from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster, mibig_label_rule_metadata
 from .split import split_rule_metadata
+from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
@@ -819,6 +820,40 @@ class ConsolidationEngine:
             captains=captains,
             annotations=annotations,
         )
+        # 3.5 A Step 0 Starship no tool called is analysed as one BGC spanning the whole sequence (T589, the user's rule of 2026-10-30).
+        # Only for an input that came from Step 0, only when no tool called a BGC, and only while TOOL_DEFAULTS says so; the report records
+        # the rule whether or not it applied. The BGC is no detection: it has no tool prediction, so the MIBiG search and BiG-SCAPE above
+        # (which read predictions) did not see it.
+        if from_step_0(input_from_step):
+            whole_enabled = whole_sequence_enabled()
+            whole_applied = False
+            if not whole_enabled:
+                whole_reason = "the rule is switched off (TOOL_DEFAULTS['whole_starship_bgc']['enabled'] is false)"
+            elif consolidated:
+                whole_reason = f"{len(consolidated)} BGC(s) were called by BGC Mining tools, so no whole-sequence BGC is made"
+            else:
+                whole_bgcs, why_not = self.merger.whole_sequence_bgcs(assembly_recs, captains, detectors_asked=list(asked_tools or tools_detected))
+                if whole_bgcs:
+                    consolidated = whole_bgcs
+                    whole_applied = True
+                    whole_reason = whole_bgcs[0].whole_sequence.reason  # type: ignore[union-attr]
+                    for meta in (mibig_meta, bigscape_meta):
+                        if isinstance(meta, dict) and meta.get("status") == "skipped" and str(meta.get("reason", "")).startswith("no candidate BGCs"):
+                            meta["reason"] = f"{meta['reason']}: the whole-sequence BGC of a Gene Prediction sequence is a unit of analysis, not a prediction"
+                    whole_note = (
+                        f"No BGC Mining tool called a BGC on sample {sample_name}: it is analysed as ONE BGC spanning the whole sequence "
+                        f"({whole_bgcs[0].max_end:,} bp, {len(whole_bgcs[0].genes)} gene(s); {whole_bgcs[0].method}), so the steps after BGC Mining run on it. "
+                        "This BGC is no detection."
+                    )
+                    if reporter:
+                        reporter.progress(whole_note, log_file=log_file)
+                    else:
+                        logger.info(whole_note)
+                else:
+                    whole_reason = why_not or "no whole-sequence BGC was made"
+            whole_record: dict[str, Any] | None = rule_record(enabled=whole_enabled, applied=whole_applied, reason=whole_reason).model_dump(mode="json")
+        else:
+            whole_record = None
         stages.complete(STAGE_MERGE)
         if captains and reporter:
             # The threshold decides which BGCs carry a captain, so say what it did: with the default
@@ -897,6 +932,8 @@ class ConsolidationEngine:
         report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
         # The rule every BGC's core extent followed, with the two numbers it ran with (T443 b)
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
+        if whole_record is not None:  # the rule of a Step 0 input and what it did (T589); absent for an input that did not come from Step 0
+            report.metadata["whole_starship_bgc"] = whole_record
         # The rule that decided which MIBiG hit may name a BGC, with the numbers it ran with (T479)
         report.metadata["mibig_label_rule"] = mibig_label_rule_metadata()
         # The rule every BGC's split followed and what it decided for each BGC that held two or more anchors (T443 c)

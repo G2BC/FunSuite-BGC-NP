@@ -2959,6 +2959,57 @@ class ReferenceFamily(BaseModel):
         return self
 
 
+# ---------------------------------------------------------------------------
+# A Step 0 Starship that no BGC Mining tool called is analysed as one BGC (T589)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the whole-sequence BGC and of its rule's record: FunSuite's own rule, never a detector's call.
+WHOLE_STARSHIP_BGC_METHOD = heuristic_method("whole-starship-bgc")
+
+
+class WholeSequenceBgc(BaseModel):
+    """``ConsolidatedBGC.whole_sequence`` (T589, the user's rule of 2026-10-30): this BGC is the whole sequence, made by a FunSuite rule.
+
+    "For Starships that run Step 0, even if no BGC can be predicted for the Starship, the downstream analysis must run normally considering
+    the whole sequence as a BGC." When the input of BGC Mining is Step 0's output (``metadata.input_from_step`` ``gene_prediction``) and the
+    consolidation finds no BGC from any tool, it makes ONE consensus BGC that spans the whole record with every gene of Step 0. No detector
+    called it: ``detectors_asked`` are the BGC Mining tools the run asked for and ``detector_predictions`` is always ``0``; the BGC has no
+    tool prediction, no per-gene detector support and therefore no core (the core-extent rule needs detector support). It is a unit of
+    analysis, never a detected BGC, and every view says so. ``start`` / ``end`` are 1-based inclusive. Absent: a BGC a detector called
+    (every report written before T589).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
+    rule_version: str
+    reason: str
+    input_from_step: str
+    detectors_asked: list[str] = Field(default_factory=list)
+    detector_predictions: Literal[0] = 0
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    gene_count: int = Field(ge=0)
+
+
+class WholeStarshipRuleMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["whole_starship_bgc"]`` (T589): the rule, written for every consolidation of a Step 0 input.
+
+    ``enabled`` is ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]``; ``applied`` says whether this report's BGC is the whole-sequence one,
+    and ``reason`` says why or why not (a detector called a BGC; the rule is off; the input holds more than one record). Absent: the input
+    was not Step 0's output (the rule never applies to it) or the report was written before T589.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
+    rule_version: str
+    enabled: bool
+    applied: bool
+    reason: str
+    rule: str
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -3015,6 +3066,9 @@ class ConsolidatedBGC(BaseModel):
     # BGC Annotate's summary of the BGC (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: BgcAnnotationSummary | None = None
+    # A Step 0 Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC,
+    # which has ``method`` ``funsuite-heuristic:whole-starship-bgc`` and no detector prediction. ``null``: a detector called this BGC.
+    whole_sequence: WholeSequenceBgc | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -3426,6 +3480,8 @@ class ConsolidatedSampleReport(BaseModel):
             GeneSupportMetadata.model_validate(value["gene_support"])
         if value.get("core_extent") is not None:
             CoreExtentMetadata.model_validate(value["core_extent"])
+        if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
+            WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
         if value.get("split_rule") is not None:
             SplitRuleMetadata.model_validate(value["split_rule"])
         return value
@@ -3977,10 +4033,12 @@ HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
 #: (``host_recovered``) or in place of a differently structured prediction (``host_corrected``); a host model the prediction
 #: outweighed (``host_model_conflict``, the prediction stays); a host model that failed the gate (``host_model_defect``); a model
 #: kept from one predictor in an empty locus (``single_source``); a model the rescue adopted where the consensus left none and two predictors agree on it or a protein alignment
-#: supports it (``supported_rescue``, T559); an intact projection from a related species (``homology_projected``).
+#: supports it (``supported_rescue``, T559); an intact projection from a related species (``homology_projected``). T565 adds ``host_confirmed``: an intact host model whose CDS structure is exactly
+#: that of a prediction (the prediction stays, tagged with the host annotation that agrees with it).
 CurationKind = Literal[
-    "host_recovered", "host_corrected", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected"
+    "host_recovered", "host_corrected", "host_confirmed", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected"
 ]
+GENE_PREDICTION_CURATION_METHOD = heuristic_method("host-curation")
 
 GENE_PREDICTION_INPUT_METHOD = heuristic_method("gene-prediction-input-guard")
 GENE_PREDICTION_SUPPORT_METHOD = heuristic_method("gene-prediction-support")
@@ -4160,6 +4218,8 @@ class PredictedGene(BaseModel):
     sources: list[PredictedGeneSource] = Field(default_factory=list)
     support: PredictedGeneSupport | None = None
     flags: list[GenePredictionGeneFlag] = Field(default_factory=list)
+    curation: CurationKind | None = None
+    host_source: HostAnnotationSource | None = None
 
     @field_validator("protein_key")
     @classmethod
@@ -4426,8 +4486,18 @@ class HostModelsRecord(BaseModel):
 
 class CurationRecord(BaseModel):
     """What happened to a locus when the consensus was curated (``GenePredictionReport.curation``, T565, spec §5a): the kind of event,
-    where it lies, the annotation source of the host model involved and the reason. ``locus_tag`` is the kept gene it concerns (``None``
-    for a host model that was not kept)."""
+    where it lies, the annotation source of the host model involved and the reason. ``locus_tag`` is the kept gene it concerns: the host model
+    adopted (``host_recovered``, ``host_corrected``), the prediction a host model confirms (``host_confirmed``) or the prediction that stays against a host
+    model it outweighed (``host_model_conflict``); ``None`` for a ``host_model_defect`` that no kept gene overlaps. ``start`` / ``end`` / ``strand`` are
+    the host model's own span on the input (the kept gene's for a rescue record).
+
+    Added by T565 for the host kinds (all ``None`` / empty in a record of the rescue and in a report written before it): ``host_locus_tag``,
+    ``host_protein_id``, ``host_accession``, ``host_start`` and ``host_end`` name the model in the host annotation (what a correction goes back to Starbase
+    with); ``host_structure`` and ``prediction_structure`` are the CDS parts on the input (``"a-b,c-d"``, ascending); ``prediction_tool`` and
+    ``prediction_candidate_id`` name the prediction involved; ``replaced`` lists the predictions a ``host_corrected`` model replaced (``"<tool> <candidate id>"``);
+    ``host_alignments`` and ``prediction_alignments`` are the intact protein alignments whose intron chain is exactly the host model's and the prediction's
+    (for a record that replaces or outweighs several predictions, the largest count of the one that decided it); ``rule`` and ``value`` are the gate's rule and measurement
+    for a ``host_model_defect``; ``method`` is ``funsuite-heuristic:host-curation``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -4439,6 +4509,21 @@ class CurationRecord(BaseModel):
     host_source: HostAnnotationSource | None = None
     reason: str | None = None
     intact_alignments: int | None = Field(default=None, ge=0)
+    host_locus_tag: str | None = None
+    host_protein_id: str | None = None
+    host_accession: str | None = None
+    host_start: int | None = Field(default=None, ge=1)
+    host_end: int | None = Field(default=None, ge=1)
+    host_structure: str | None = None
+    prediction_structure: str | None = None
+    prediction_tool: str | None = None
+    prediction_candidate_id: str | None = None
+    replaced: list[str] = Field(default_factory=list)
+    host_alignments: int | None = Field(default=None, ge=0)
+    prediction_alignments: int | None = Field(default=None, ge=0)
+    rule: str | None = None
+    value: str | None = None
+    method: MethodLabel | None = None
 
     @model_validator(mode="after")
     def _check_record(self) -> CurationRecord:

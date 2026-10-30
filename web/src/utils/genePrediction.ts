@@ -119,8 +119,9 @@ export const PLACEMENT_ROUTE_WORDS: Readonly<Record<string, string>> = {
 export const CURATION_WORDS: Readonly<Record<string, string>> = {
   host_recovered: 'Host model adopted where the consensus had none',
   host_corrected: 'Host model replaced a differently structured prediction',
-  host_model_conflict: 'Host model outweighed by the prediction (the prediction stays)',
-  host_model_defect: 'Host model failed the gate',
+  host_confirmed: 'Host model agrees with the prediction (the prediction stays)',
+  host_model_conflict: 'Host model outweighed by the prediction (the prediction stays; a possible host annotation error)',
+  host_model_defect: 'Host model failed the gate on the host sequence (a host annotation error)',
   single_source: 'Single-predictor model kept in an empty locus',
   supported_rescue: 'Model adopted where the consensus left the locus empty or ranked lower (agreeing predictors or protein support)',
   homology_projected: 'Intact projection from a related species',

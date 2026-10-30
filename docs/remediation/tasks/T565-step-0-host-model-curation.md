@@ -1,6 +1,6 @@
 # T565 · Host-model curation: retrieve missed genes, correct predictions, record host annotation errors
 
-**Status:** todo (T561 N2 decided 2026-10-29)
+**Status:** done (t565-step0-host-model-curation, one commit; 46 unit tests incl. the recorded SSB000003.1 RefSeq fixture; the real `funsuite gene-prediction --strategy combined --use-host-models --offline` on SSB000002.1, SSB000003.1 and SSB000004.1 against the same command without host models; full unit tier, ruff, snakefmt, `snakemake -n`, web tests and build green; not verified: the integration tier of T554 (not on main yet), a live NCBI fetch, the web page's new fields on a rendered dataset; decision card T587 opened)
 
 **Feature:** Step 0 · Gene Prediction · lane Host models
 
@@ -69,4 +69,16 @@ Commit: `feat(gene-prediction): host-model curation of the combined strategy (T5
 
 ## Outcome
 
-*Written by the session that runs this card.*
+Built as specified, with the following choices where the card is silent (all reversible, all in `docs/gene_prediction.md` §5a):
+
+- **Order and protection.** `curate` runs after the consensus; what it decides (a host model it adopted, a prediction it kept) is *protected* (`rescue.combine(protected=, replaced=)`): the rescue, T584's displacement included, adopts nothing that overlaps it, and a replaced prediction is listed as `lost_curation` in `combination.tsv` and in `unsupported_candidates.tsv` with the host model it lost to.
+- **Exact intron chains.** An intact alignment matches a model when it shares the reading frame over `chain_match_min_overlap` (0.5) of the shorter CDS and its introns are exactly the model's; an alignment with the chain of both models counts for neither; the prediction is favoured when `prediction_favoured_min_excess` (1) more alignments match it (strictly more). Numbers in `TOOL_DEFAULTS["gene_prediction"]["curation"]`; policy 1.13.0.
+- **`host_confirmed`** (not in the card): an intact host model with the very structure of a prediction. The prediction stays, tagged with the host source, and is protected. It makes "every intact host model is in the output or explained" true by construction.
+- **Host models that take part:** `select_host_models` applies the gate once more per source in the order RefSeq > GenBank > user file (a lower source overlapping a kept higher one is `source_outranked`); within a source, one representative transcript per gene in the annotation's own order and the longer CDS between overlapping genes (the gate's rules, nothing new).
+- **A host model that would replace a prediction another host model's conflict keeps** is itself a conflict (a prediction is kept or replaced, never both).
+- **`host_model_defect`** records only the host models that fail the gate on the host sequence itself (a lift artefact is not a host error), each with the gate's rule and value, the host names and the kept model at the locus; `host_model_defects.tsv` (T564) is unchanged and, as T564 wrote it, exists with its header even when empty; `host_model_conflicts.tsv` is written only when there is a conflict.
+- **Provenance.** `PredictedGene.curation` / `host_source` and the GFF3 attributes `curation` / `host_source` on every line of a curated model (the rescue's `single_source` / `supported_rescue` too); the `/inference` of a host model is `similar to DNA sequence:INSD:<host accession>`, not `ab initio prediction`. Contract: `models.py` (`CurationKind` + `host_confirmed`, `CurationRecord` fields, `PredictedGene`), `bgc.ts`, data dictionary §14.E and §14.Q, `dataIngestion.test.mjs`; the goldens are regenerated; old reports load unchanged.
+
+Real results (2026-10-30, T564's recorded NCBI cache as `FUNSUITE_NCBI_CACHE_DIR`, `--offline`): SSB000003.1 (RefSeq): 24 genes without curation, 26 with (6 retrieved, 3 corrected, 7 confirmed, 1 conflict, 2 host annotation errors recorded); SSB000004.1: 9 and 9 (1 conflict); SSB000002.1: 10 and 10 (1 retrieved, 2 confirmed, 3 conflicts). Details in §5a.
+
+Found and not decided: a pool model the consensus did not select is not defended by the protein evidence against a host model (T587, decision card); SSB000002.1 26,341-27,361 shows a host model with a 6-nt exon replacing a five-predictor model.

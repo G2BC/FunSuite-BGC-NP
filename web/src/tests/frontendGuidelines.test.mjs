@@ -16273,3 +16273,124 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     catches(mutate('services/api.ts', 'new URLSearchParams({ sample: sampleId, file: role })', "`sample=${sampleId}&file=${role}`"), 'an unencoded address');
   });
 });
+
+
+describe('A BGC that is the whole Gene Prediction sequence says it is no detection, read by ONE module (T589)', () => {
+  // `whole_sequence` of a BGC and `metadata.whole_starship_bgc` of a report are read ONLY in `utils/wholeSequence.ts`; `components/common/WholeSequenceNote.tsx` draws the page's note, the
+  // badge that replaces the tier (a tier is the agreement of tools: no tool predicted this BGC) and the zero-BGC line. `wholeSequence.test.mjs` runs the reader over the real records
+  // with mutants; this block pins the wiring, the one-reader rule and the dual-theme pairs over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/wholeSequence.ts';
+  const NOTE = 'components/common/WholeSequenceNote.tsx';
+  const PAGE = 'pages/VisualizerPage.tsx';
+  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const TOP = 'components/dashboard/TopHitsTable.tsx';
+  const KPI = 'components/dashboard/KpiBanner.tsx';
+  const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const NONE = 'components/common/NoBgcNotice.tsx';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['whole_sequence', 'whole_starship_bgc']);
+
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(PAGE, /import \{ WholeSequenceNote \} from '\.\.\/components\/common\/WholeSequenceNote';/, 'the BGC page imports the note');
+    must(PAGE, /<WholeSequenceNote bgc=\{currentBgc\} \/>/, 'the BGC page says the BGC is the whole sequence');
+    must(GRID, /import \{ ConsensusCell \} from '\.\.\/common\/WholeSequenceNote';/, 'the Explorer imports the tier cell');
+    must(GRID, /<ConsensusCell bgc=\{bgc\} \/>/, 'the Explorer shows the badge in place of the tier');
+    must(GRID, /\$\{wholeSequenceLabel\(bgc\)\}\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
+    must(TOP, /import \{ ConsensusCell \} from '\.\.\/common\/WholeSequenceNote';/, 'the dashboard table imports the tier cell');
+    must(TOP, /<ConsensusCell bgc=\{bgc\} \/>/, 'the dashboard table shows the badge in place of the tier');
+    must(KPI, /\$\{wholeSequenceTileNote\(bgcs\)\}/, 'the BGC count tile says how many are the whole sequence');
+    must(TRACK, /wholeSequenceSubtitle\(bgc\) \?\? `Consensus:/, 'the track export does not say a consensus of tools for it');
+    must(NONE, /<WholeSequenceRuleLine \/>/, 'the zero-BGC notice says why the rule made no BGC');
+    must(NOTE, /const view = wholeSequenceView\(bgc\);\s*if \(view === null\) return null;[\s\S]*?role="note"/, 'the note draws nothing for a detected BGC and is a note');
+    must(NOTE, /if \(wholeSequenceView\(bgc\) !== null\) return <WholeSequenceBadge bgc=\{bgc\} \/>;\s*return <ConsensusBadge /, 'a whole-sequence BGC gets no tier badge, a detected one keeps it');
+    must(NOTE, /data-testid="whole-sequence-note"/, 'the note has its test id');
+    must(NOTE, /data-testid="whole-sequence-badge"/, 'the badge has its test id');
+    must(NOTE, /\{view\.heading\}<\/span> \{view\.rest\}/, 'the note prints the helper\'s heading and sentence');
+    must(NOTE, /\{view\.tag\}/, 'the badge prints the helper\'s words');
+    must(NOTE, /\[overflow-wrap:anywhere\]/, 'a recorded reason breaks anywhere (T205)');
+    const note = all[NOTE] ?? '';
+    for (const m of note.matchAll(/className="([^"]*)"/g)) {
+      const tokens = m[1].split(/\s+/);
+      if (tokens.some((t) => /^text-slate-[3-9]00$/.test(t)) && !tokens.some((t) => t.startsWith('dark:text-'))) found.push(`${NOTE}: a text colour has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^text-slate-[45]00$/.test(t))) found.push(`${NOTE}: a bare ${m[1]} is under 4.5:1 on white`);
+      if (tokens.includes('bg-white') && !tokens.some((t) => t.startsWith('dark:bg-'))) found.push(`${NOTE}: a surface has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^border-slate-\d+$/.test(t)) && !tokens.some((t) => t.startsWith('dark:border-'))) found.push(`${NOTE}: a border has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^opacity-/.test(t))) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    }
+    for (const rel of [GRID, TOP]) if (/<ConsensusBadge /.test(all[rel] ?? '')) found.push(`${rel}: a table draws the tier through ConsensusCell, never ConsensusBadge directly`);
+    return found;
+  }
+
+  it('reads the whole-sequence fields in the helper alone and wires the note, the badge and the zero-BGC line', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, PAGE, GRID, TOP, KPI, TRACK, NONE]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(readerFindings(all), []);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.whole_sequence;' }), 'reads .whole_sequence');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (m) => m.whole_starship_bgc;' }), 'reads .whole_starship_bgc');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (b) => b['whole_sequence'];" }), "reads ['whole_sequence']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// b.whole_sequence' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(PAGE, '<WholeSequenceNote bgc={currentBgc} />'), 'the BGC page says the BGC is the whole sequence');
+    caught(drop(GRID, '<ConsensusCell bgc={bgc} />'), 'the Explorer shows the badge in place of the tier');
+    caught(drop(GRID, '${wholeSequenceLabel(bgc)}', ''), 'the row\'s accessible name says it too');
+    caught(drop(TOP, '<ConsensusCell bgc={bgc} />', '<ConsensusBadge tier={bgc.consensus_tier} />'), 'never ConsensusBadge directly');
+    caught(drop(KPI, '${wholeSequenceTileNote(bgcs)}', ''), 'the BGC count tile says how many');
+    caught(drop(TRACK, 'wholeSequenceSubtitle(bgc) ?? `Consensus:', '`Consensus:'), 'a consensus of tools');
+    caught(drop(NONE, '<WholeSequenceRuleLine />', ''), 'the zero-BGC notice says why');
+    caught(drop(NOTE, 'if (view === null) return null;', ''), 'draws nothing for a detected BGC');
+    caught(drop(NOTE, 'role="note"', ''), 'is a note');
+    caught(drop(NOTE, 'if (wholeSequenceView(bgc) !== null) return <WholeSequenceBadge bgc={bgc} />;', ''), 'gets no tier badge');
+    caught(drop(NOTE, '</span> {view.rest}', '</span> a sentence typed here'), 'prints the helper\'s heading and sentence');
+    caught(drop(NOTE, '{view.tag}', 'a word typed here'), 'prints the helper\'s words');
+    caught(drop(NOTE, 'text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]', 'text-slate-700 [overflow-wrap:anywhere]'), 'a text colour has no dark: pair');
+    caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl text-slate-500 dark:text-slate-300 text-xs'), 'under 4.5:1 on white');
+    caught(drop(NOTE, 'bg-white dark:bg-dark-900', 'bg-white'), 'a surface has no dark: pair');
+    caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
+  });
+});

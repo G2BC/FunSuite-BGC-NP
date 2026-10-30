@@ -30,10 +30,14 @@ from typing import Any
 
 from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
 from .pipeline_steps import BGC_MINING
+from .bgc_mac_map import torch_hub_checkpoints_dir
 from .consolidation.parsers.fbgm import (
     FBGM_CSV_NAME,
     FBGM_MANIFEST_NAME,
+    FBGM_NO_BGC_MESSAGE,
+    FBGM_RESULT_NO_BGC,
     FBGM_TOOL,
+    fbgm_no_bgc_record,
     latest_fbgm_run_dir,
 )
 from .defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
@@ -94,7 +98,28 @@ FBGM_EXTERNAL_FILES = (
     "Pfam-A.hmm.h3p",
 )
 
+#: The protein language model ``f-bgm.py`` loads (T589). ``src/model/fbgm/model.py:260`` builds it with ``eval("esm.pretrained." + name + "()")``
+#: where ``name`` is ``pretrained_model_name`` of the Figshare file ``model/f-BGM/esm_config.json``; fair-esm 2.0.0 then reads the checkpoint
+#: and its contact-regression head from torch's hub cache and DOWNLOADS whichever is missing, which is a run-time download. ``funsuite
+#: setup`` puts both there instead (:func:`fetch_fbgm_esm`) and the pre-flight and :func:`run_fbgm` refuse to run without them.
+FBGM_ESM_MODEL = "esm2_t30_150M_UR50D"
+#: file name -> (URL fair-esm fetches it from, size, sha256). Sizes are the server's Content-Length; the sha256 is of the files downloaded on
+#: 2026-10-30 (the checkpoint twice, both runs equal; the 3,431-byte head's md5 equals the server's ETag ``539e6b14...``).
+FBGM_ESM_FILES: dict[str, tuple[str, int, str]] = {
+    f"{FBGM_ESM_MODEL}.pt": (
+        f"https://dl.fbaipublicfiles.com/fair-esm/models/{FBGM_ESM_MODEL}.pt",
+        592_774_773,
+        "881c7176cf198ef8dec26a3c375d40eb58d0c33df95c22562ca6cc6d3f812c62",
+    ),
+    f"{FBGM_ESM_MODEL}-contact-regression.pt": (
+        f"https://dl.fbaipublicfiles.com/fair-esm/regression/{FBGM_ESM_MODEL}-contact-regression.pt",
+        3_431,
+        "6a604b96722ed052eef8a094ad90b275ba2e987d406315dbed0bdc6b3c4238a7",
+    ),
+}
+
 _SETUP_HINT = "Run 'funsuite setup' (or 'funsuite bootstrap-fbgm') during installation."
+_ESM_SETUP_HINT = "Run 'funsuite setup --tools fbgm' during installation (it puts the weights in torch's hub cache)."
 
 _IUPAC_OLD = "set_alphabet_nucleotide={'A','C','G','T','a','c','g','t','N'}"
 _IUPAC_NEW = (
@@ -291,7 +316,7 @@ def find_fbgm_script(script: str | Path | None = None) -> Path:
 
 
 #: Keys of :func:`fbgm_asset_problems`.
-FBGM_ASSET_KEYS: tuple[str, ...] = ("source", "model", "external_file", "augustus_config")
+FBGM_ASSET_KEYS: tuple[str, ...] = ("source", "model", "external_file", "esm2_150M", "augustus_config")
 
 
 def fbgm_asset_problems(script: str | Path | None = None) -> dict[str, list[str]]:
@@ -300,16 +325,19 @@ def fbgm_asset_problems(script: str | Path | None = None) -> dict[str, list[str]
     Verification only, nothing is downloaded. ``source``: ``f-bgm.py`` present, clone HEAD
     at :data:`FBGM_COMMIT`, compatibility edits applied. ``model`` / ``external_file``: the
     Figshare files ``f-bgm.py`` reads from ``model/f-BGM/`` and ``external_file/`` beside
-    itself. ``augustus_config``: the AUGUSTUS config directory pygustus needs at import.
+    itself. ``esm2_150M``: the ESM-2 150M checkpoint and its regression head in torch's hub cache,
+    which ``f-bgm.py`` loads through fair-esm and would download when missing (T589). ``augustus_config``: the AUGUSTUS config directory pygustus needs at import.
     """
     problems: dict[str, list[str]] = {key: [] for key in FBGM_ASSET_KEYS}
     try:
         script_path = find_fbgm_script(script)
     except RuntimeError as exc:
         problems["source"].append(str(exc))
+        problems["esm2_150M"].extend(fbgm_esm_problems())
     else:
         for key, found in _installed_asset_problems(script_path.parent).items():
             problems[key].extend(found)
+        problems["esm2_150M"].extend(fbgm_esm_problems(model_dir=script_path.parent / "model" / "f-BGM"))
 
     if _find_augustus_config_path() is None:
         configured = os.environ.get("AUGUSTUS_CONFIG_PATH")
@@ -324,6 +352,99 @@ def fbgm_asset_problems(script: str | Path | None = None) -> dict[str, list[str]
             f"{FBGM_ENV_VAR}); or point AUGUSTUS_CONFIG_PATH at its config/ directory."
         )
     return problems
+
+
+def _sha256(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fbgm_esm_problems(
+    hub_dir: Path | None = None, *, deep: bool = False, model_dir: Path | None = None
+) -> list[str]:
+    """What is missing of the ESM-2 150M weights ``f-bgm.py`` loads (T589); empty when it can run.
+
+    Sizes always, sha256 when ``deep`` (``funsuite setup --check-only`` and the install). With ``model_dir`` (``model/f-BGM`` of the
+    clone) it also checks that the installed ``esm_config.json`` still names :data:`FBGM_ESM_MODEL`: another name is another file
+    fair-esm would download, so it is an installation problem and not a silent download.
+    """
+    hub = hub_dir or torch_hub_checkpoints_dir()
+    problems: list[str] = []
+    for name, (_url, size, digest) in FBGM_ESM_FILES.items():
+        path = hub / name
+        try:
+            actual = path.stat().st_size if path.is_file() else None
+        except OSError:
+            actual = None
+        if actual != size:
+            problems.append(
+                f"f-BGM's ESM-2 150M weights are missing or truncated in torch's hub cache: {path} (expected {size} bytes). "
+                f"f-bgm.py loads them through fair-esm, which would download them during the run. {_ESM_SETUP_HINT}"
+            )
+        elif deep and _sha256(path) != digest:
+            problems.append(
+                f"{path} does not match the pinned sha256 {digest[:12]}...: delete it and run 'funsuite setup --tools fbgm' again."
+            )
+    config = (model_dir / "esm_config.json") if model_dir is not None else None
+    if config is not None and config.is_file():
+        try:
+            named = json.loads(config.read_text(encoding="utf-8")).get("pretrained_model_name")
+        except (OSError, ValueError, AttributeError):
+            named = None
+        if named != FBGM_ESM_MODEL:
+            problems.append(
+                f"{config} names the protein language model {named!r}, not the pinned {FBGM_ESM_MODEL!r}: f-bgm.py would download "
+                "another checkpoint during the run. The pin (FBGM_ESM_FILES) and the Figshare model must move together."
+            )
+    return problems
+
+
+def fetch_fbgm_esm(hub_dir: Path | None = None, reporter: PipelineReporter | None = None) -> Path:
+    """Put the ESM-2 150M checkpoint and its regression head in torch's hub cache (installation only, T589).
+
+    A file present with the pinned size and sha256 is left alone; any other is downloaded again from the URL fair-esm itself uses,
+    through a ``.part`` file, and verified before it replaces anything.
+    """
+    hub = hub_dir or torch_hub_checkpoints_dir()
+    hub.mkdir(parents=True, exist_ok=True)
+    for name, (url, size, digest) in FBGM_ESM_FILES.items():
+        target = hub / name
+        if target.is_file() and target.stat().st_size == size and _sha256(target) == digest:
+            if reporter:
+                reporter.initialization(f"{name} already present and intact in {hub}")
+            continue
+        part = target.with_name(target.name + ".part")
+        if reporter:
+            reporter.initialization(f"Downloading {url} ({size} bytes) -> {target}")
+        sha = hashlib.sha256()
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP"})
+            with urllib.request.urlopen(request, timeout=60) as response, part.open("wb") as out:
+                for chunk in iter(lambda: response.read(8 * 1024 * 1024), b""):
+                    sha.update(chunk)
+                    out.write(chunk)
+        except OSError as exc:
+            part.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Failed to download {url}: {exc}. Download it by hand into {hub} (sha256 {digest}) and rerun "
+                "'funsuite setup --tools fbgm'."
+            ) from exc
+        problem = None
+        if part.stat().st_size != size:
+            problem = f"{part.stat().st_size} bytes, not the pinned {size}"
+        elif sha.hexdigest() != digest:
+            problem = f"sha256 {sha.hexdigest()}, not the pinned {digest}"
+        if problem:
+            part.unlink()
+            raise RuntimeError(f"The download of {url} has {problem}; it was deleted and nothing was installed.")
+        os.replace(part, target)
+    problems = fbgm_esm_problems(hub, deep=True)
+    if problems:
+        raise RuntimeError("f-BGM's ESM-2 weights are incomplete:\n  - " + "\n  - ".join(problems))
+    return hub
 
 
 def _installed_asset_problems(source_dir: Path) -> dict[str, list[str]]:
@@ -506,7 +627,8 @@ def bootstrap_fbgm(
     Clones the upstream repository at :data:`FBGM_COMMIT`, downloads ``model.zip`` and
     ``external_file.zip`` from Figshare when their files are missing (each md5-verified
     before extraction), applies :func:`_patch_fbgm_compat`, and links ``model/`` and
-    ``external_file/`` next to ``f-bgm.py``, which reads them relative to itself.
+    ``external_file/`` next to ``f-bgm.py``, which reads them relative to itself, and puts the ESM-2 150M weights that
+    ``f-bgm.py`` loads in torch's hub cache (:func:`fetch_fbgm_esm`, size and sha256 pinned; T589).
 
     Returns (script_path, model_dir, external_file_dir).
     """
@@ -567,9 +689,11 @@ def bootstrap_fbgm(
                 _link_into_source(link, target)
 
         if download_models:
+            # The ESM-2 150M weights f-bgm.py loads through fair-esm, which would download them during a run (T589).
+            fetch_fbgm_esm(reporter=reporter)
             problems = [
                 p for found in _installed_asset_problems(source_dir).values() for p in found
-            ]
+            ] + fbgm_esm_problems(model_dir=model_dir / "f-BGM")
             if problems:
                 details = "\n  - ".join(problems)
                 raise RuntimeError(f"f-BGM installation incomplete:\n  - {details}")
@@ -581,9 +705,17 @@ def bootstrap_fbgm(
     return script, model_dir, external_dir
 
 
-def fbgm_run_dir_complete(run_dir: Path | None) -> bool:
-    """Whether one ``prediction_result/<timestamp>/`` run directory holds its CSV."""
-    return run_dir is not None and (run_dir / FBGM_CSV_NAME).is_file()
+def fbgm_run_dir_complete(run_dir: Path | None, tool_dir: Path | None = None) -> bool:
+    """Whether one ``prediction_result/<timestamp>/`` run directory holds its CSV.
+
+    With ``tool_dir`` a run that identified no BGC (``f-bgm.py`` printed :data:`FBGM_NO_BGC_MESSAGE`, which the wrapper recorded in
+    ``fbgm_manifest.json`` for this very run directory, T589) is complete too: it has no CSV by design.
+    """
+    if run_dir is None:
+        return False
+    if (run_dir / FBGM_CSV_NAME).is_file():
+        return True
+    return tool_dir is not None and fbgm_no_bgc_record(tool_dir, run_dir) is not None
 
 
 def is_fbgm_complete(output_dir: Path) -> bool:
@@ -592,16 +724,31 @@ def is_fbgm_complete(output_dir: Path) -> bool:
     Older runs do not count: a failed re-run leaves a newer timestamp directory without the
     CSV, and the previous run's result must not be reused as if it were current.
     """
-    return fbgm_run_dir_complete(latest_fbgm_run_dir(Path(output_dir)))
+    return fbgm_run_dir_complete(latest_fbgm_run_dir(Path(output_dir)), Path(output_dir))
 
 
 _UPSTREAM_EXCEPTION = re.compile(r"^Exception:\s*(.*)$", re.MULTILINE)
 
 
+def _upstream_exceptions(text: str) -> list[str]:
+    """Every ``Exception: ...`` line ``f-bgm.py`` printed, in order (it catches its own errors and exits 0)."""
+    return [match.strip() for match in _UPSTREAM_EXCEPTION.findall(text)]
+
+
 def _upstream_exception(text: str) -> str | None:
     """The last ``Exception: ...`` line ``f-bgm.py`` printed (it catches and exits 0)."""
-    matches = _UPSTREAM_EXCEPTION.findall(text)
-    return matches[-1].strip() if matches else None
+    matches = _upstream_exceptions(text)
+    return matches[-1] if matches else None
+
+
+def _identified_no_bgc(text: str) -> bool:
+    """Whether ``f-bgm.py`` ended with its own "no BGC" answer and nothing else went wrong (T589).
+
+    True only when every ``Exception:`` line it printed is exactly :data:`FBGM_NO_BGC_MESSAGE`, which upstream raises when the model ran and
+    no putative BGC passed the prediction-score threshold; any other message, or this one in other words, is a failure.
+    """
+    found = _upstream_exceptions(text)
+    return bool(found) and all(message == FBGM_NO_BGC_MESSAGE for message in found)
 
 
 def _link_latest_result(sample_output: Path, run_dir: Path) -> None:
@@ -669,9 +816,14 @@ def run_fbgm(
         ``contig_detail/``); the newest one is linked at the directory root and described in
         ``fbgm_manifest.json``.
 
+    ``f-bgm.py`` raises ``Exception("No BGC identified. ...")`` when no putative BGC passes the prediction-score
+    threshold, catches it and exits 0 without writing ``putative_BGC.csv``: that exact message is an empty answer, recorded in
+    ``fbgm_manifest.json`` (``result: "no_bgc_identified"``, count 0), not a failure (T589).
+
     Raises:
         RuntimeError: when the newest run has no ``putative_BGC.csv`` or ``f-bgm.py`` printed
-            an ``Exception:`` line (it catches its own errors and exits 0).
+            an ``Exception:`` line other than that one (it catches its own errors and exits 0), or the
+            ESM-2 150M weights it loads are not in torch's hub cache (nothing downloads at run time).
     """
     resolved_input = Path(input_path).expanduser().resolve()
     genome_info = resolve_genome_inputs(resolved_input)
@@ -716,6 +868,11 @@ def run_fbgm(
         return sample_output
 
     script = find_fbgm_script(fbgm_script)
+    # f-bgm.py loads the ESM-2 150M weights through fair-esm, which downloads a missing file: nothing downloads at run time, so a run
+    # without them stops here, naming the setup command (T589).
+    esm_problems = fbgm_esm_problems(model_dir=script.parent / "model" / "f-BGM")
+    if esm_problems:
+        raise RuntimeError("f-BGM is not ready:\n  - " + "\n  - ".join(esm_problems))
     sample_output.mkdir(parents=True, exist_ok=True)
     threads = resolve_cpus(threads)
 
@@ -776,7 +933,9 @@ def run_fbgm(
 
     run_dir = latest_fbgm_run_dir(sample_output)
     upstream_error = _upstream_exception(run_output)
-    if run_dir is None or upstream_error or not fbgm_run_dir_complete(run_dir):
+    # f-bgm.py's own "No BGC identified" is an answer, not a failure (T589): the model ran and no putative BGC passed the threshold.
+    no_bgc = run_dir is not None and not fbgm_run_dir_complete(run_dir) and _identified_no_bgc(run_output)
+    if not no_bgc and (run_dir is None or upstream_error or not fbgm_run_dir_complete(run_dir)):
         where = run_dir or sample_output / "prediction_result"
         if upstream_error:
             reason = f"f-bgm.py printed 'Exception: {upstream_error}'"
@@ -790,8 +949,11 @@ def run_fbgm(
 
     _link_latest_result(sample_output, run_dir)
     csv_path = run_dir / FBGM_CSV_NAME
-    with csv_path.open(encoding="utf-8") as fh:
-        num_bgcs = max(0, sum(1 for line in fh if line.strip()) - 1)
+    if no_bgc:
+        num_bgcs = 0
+    else:
+        with csv_path.open(encoding="utf-8") as fh:
+            num_bgcs = max(0, sum(1 for line in fh if line.strip()) - 1)
 
     manifest = {
         "tool": FBGM_TOOL,
@@ -812,13 +974,28 @@ def run_fbgm(
         },
         "putative_bgc_count": num_bgcs,
     }
+    if no_bgc:
+        # The answer, recorded where the parser and the idempotency check read it (fbgm_no_bgc_record): the message, the run it ends and
+        # where upstream raises it. No CSV is made up.
+        manifest.update(
+            {
+                "result": FBGM_RESULT_NO_BGC,
+                "upstream_message": FBGM_NO_BGC_MESSAGE,
+                "upstream_message_source": "src/model/fbgm/bgc_prediction.py (pinned commit 1d5430b)",
+            }
+        )
     (sample_output / FBGM_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
 
     if reporter and log_file:
         reporter.progress(
-            f"f-BGM: identified {num_bgcs} putative BGC cluster(s) in {run_dir.name}",
+            (
+                f"f-BGM: identified no BGC in {run_dir.name} (f-bgm.py: 'Exception: {FBGM_NO_BGC_MESSAGE}'); "
+                "an empty answer at its prediction-score threshold, not a failure"
+            )
+            if no_bgc
+            else f"f-BGM: identified {num_bgcs} putative BGC cluster(s) in {run_dir.name}",
             log_file=log_file,
         )
         if own_tool_lifecycle:

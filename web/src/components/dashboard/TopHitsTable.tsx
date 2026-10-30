@@ -1,7 +1,7 @@
 import React from 'react';
 import { Award, ArrowUpRight } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
-import { ConsensusBadge } from '../common/ConsensusBadge';
+import { ConsensusCell } from '../common/WholeSequenceNote';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
@@ -100,7 +100,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     <AnchorOnlyNote predictions={bgc.tool_predictions} />
                   </td>
                   <td className="py-3 whitespace-nowrap">
-                    <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
+                    <ConsensusCell bgc={bgc} />
                   </td>
                   <td className="py-3 px-3 align-top">
                     <BgcAnnotateCell bgc={bgc} />

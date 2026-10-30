@@ -610,6 +610,36 @@ export interface CoreExtentMetadata {
   rule: string;
 }
 
+/**
+ * `ConsolidatedBGC.whole_sequence` (T589; data dictionary §2.I): this BGC is the whole Gene Prediction sequence, made by the FunSuite rule
+ * `funsuite-heuristic:whole-starship-bgc` because no BGC Mining tool called a BGC on it. No detector called it (`detector_predictions` is
+ * always `0`): it is a unit of analysis, never a detection. 1-based inclusive. Read by `utils/wholeSequence.ts` alone.
+ */
+export interface WholeSequenceBgc {
+  method: MethodLabel;
+  rule_version: string;
+  reason: string;
+  input_from_step: string;
+  detectors_asked: string[];
+  detector_predictions: 0;
+  start: number;
+  end: number;
+  gene_count: number;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.whole_starship_bgc` (T589; data dictionary §1.M): the rule of the whole-sequence BGC and what it did
+ * for this report. Written for every consolidation of a Gene Prediction input; absent for any other input and for a report written before T589.
+ */
+export interface WholeStarshipRuleMetadata {
+  method: MethodLabel;
+  rule_version: string;
+  enabled: boolean;
+  applied: boolean;
+  reason: string;
+  rule: string;
+}
+
 /** One protocluster of an antiSMASH region (`BgcAnchor.protoclusters`, T443 c; data dictionary §2.G). 1-based inclusive. */
 export interface AntismashProtocluster {
   region: string;
@@ -1790,6 +1820,11 @@ export interface ConsolidatedBGC {
   bioactivity_properties?: BioactivityProperties | null;
   /** BGC Annotate's summary of the BGC (T263); null in the consolidated report, set by the server's merge. */
   annotation?: BgcAnnotationInDataset | null;
+  /**
+   * A Gene Prediction Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC, never a
+   * detection. Absent or `null`: a detector called this BGC (every report written before T589). Read by `utils/wholeSequence.ts` alone.
+   */
+  whole_sequence?: WholeSequenceBgc | null;
   // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;
@@ -2097,7 +2132,7 @@ export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annota
 export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
 export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
-export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
+export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
 
 // The input the guard accepted. `path` is provenance (absolute by design); the sha256 of the file's bytes is what BGC Mining compares.
 export interface GenePredictionInput {
@@ -2182,6 +2217,8 @@ export interface PredictedGene {
   sources: PredictedGeneSource[];
   support: PredictedGeneSupport | null;
   flags: GenePredictionGeneFlag[];
+  curation: CurationKind | null;
+  host_source: HostAnnotationSource | null;
 }
 
 // A candidate the intact-model gate rejected, with the rule it broke.
@@ -2336,6 +2373,21 @@ export interface CurationRecord {
   host_source: HostAnnotationSource | null;
   reason: string | null;
   intact_alignments: number | null;
+  host_locus_tag: string | null;
+  host_protein_id: string | null;
+  host_accession: string | null;
+  host_start: number | null;
+  host_end: number | null;
+  host_structure: string | null;
+  prediction_structure: string | null;
+  prediction_tool: string | null;
+  prediction_candidate_id: string | null;
+  replaced: string[];
+  host_alignments: number | null;
+  prediction_alignments: number | null;
+  rule: string | null;
+  value: string | null;
+  method: MethodLabel | null;
 }
 
 // starfish's six gene families in Gene Prediction (T569; data dictionary §14.AA). `tyr` is the YR family of the Starship captains.

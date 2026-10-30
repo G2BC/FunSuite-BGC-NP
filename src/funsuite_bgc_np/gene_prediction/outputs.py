@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 import shutil
 import warnings
 from collections.abc import Mapping, Sequence
@@ -37,14 +38,18 @@ from Bio.SeqFeature import SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from ..consolidation.genome_io import gff3_attribute_value, segments_location
-from ..consolidation.models import RejectedModel, UnsupportedCandidate
+from ..consolidation.models import CurationRecord, RejectedModel, UnsupportedCandidate
 from .gate import GateModel, implied_phases
+from .host_models import HOST_TOOL
 from .input_guard import GuardResult
 
 #: GFF3 column 2 of every line Step 0 writes.
 GFF3_SOURCE = "FunSuite-GenePrediction"
 #: The INSDC ``/inference`` type of a model a predictor proposed from the sequence alone.
 INFERENCE_AB_INITIO = "ab initio prediction"
+#: The INSDC ``/inference`` types of a host-genome model (T565): a model transferred from the host sequence's annotation, and the type for a model whose origin is a file the user gave.
+INFERENCE_SIMILAR_DNA = "similar to DNA sequence"
+INFERENCE_NO_DETAILS = "non-experimental evidence, no additional details recorded"
 #: The width of a FASTA line in ``<sample>.faa``.
 PROTEIN_LINE_WIDTH = 60
 #: The columns of ``rejected_models.tsv``, in order (spec §6).
@@ -57,16 +62,24 @@ TaggedModel = tuple[str, GateModel]
 
 #: The file of the candidates the rescue did not keep (T559); written by the combining strategies only.
 UNSUPPORTED_FILE = "unsupported_candidates.tsv"
+#: The file of the host models the protein evidence outweighed (T565): possible host annotation errors; written only when there is one.
+HOST_CONFLICTS_FILE = "host_model_conflicts.tsv"
+#: The columns of ``host_model_conflicts.tsv``: the kept prediction's locus tag, the host model's identifiers in its annotation, both structures on the input and the intact-alignment counts.
+HOST_CONFLICT_COLUMNS = (
+    "locus_tag", "host_source", "host_locus_tag", "host_protein_id", "host_accession", "host_start", "host_end", "start", "end", "strand",
+    "host_structure", "prediction_tool", "prediction_candidate_id", "prediction_structure", "host_alignments", "prediction_alignments", "reason",
+)  # fmt: skip
 
 
 def output_files(output_dir: Path, sample_id: str) -> dict[str, Path]:
-    """The files of the step by role, in ``output_dir``: ``genbank``, ``gff3``, ``proteins``, ``rejected``, ``unsupported`` (T559) and ``report``."""
+    """The files of the step by role, in ``output_dir``: ``genbank``, ``gff3``, ``proteins``, ``rejected``, ``unsupported`` (T559), ``host_conflicts`` (T565) and ``report``."""
     return {
         "genbank": output_dir / f"{sample_id}.gbk",
         "gff3": output_dir / f"{sample_id}.gff3",
         "proteins": output_dir / f"{sample_id}.faa",
         "rejected": output_dir / "rejected_models.tsv",
         "unsupported": output_dir / UNSUPPORTED_FILE,
+        "host_conflicts": output_dir / HOST_CONFLICTS_FILE,
         "report": output_dir / "gene_prediction.json",
     }
 
@@ -116,9 +129,14 @@ def _version_of(method: str) -> str:
 
 
 def inference_value(model: GateModel, labels: Mapping[str, str]) -> str:
-    """The INSDC ``/inference`` of a model: ``ab initio prediction:geneML:1.3.2``, the predictor's label (else its id) and version."""
-    tool = model.candidate.tool
-    return f"{INFERENCE_AB_INITIO}:{labels.get(tool, tool)}:{_version_of(model.candidate.method)}"
+    """The INSDC ``/inference`` of a model: ``ab initio prediction:geneML:1.3.2``, the predictor's label (else its id) and version. A host-genome model (T565) is not a prediction: it is
+    ``similar to DNA sequence:INSD:<host accession>`` (``RefSeq`` for a RefSeq accession) where the host sequence is known (a model lifted from NCBI's annotation), else ``non-experimental evidence, no additional details recorded``."""
+    candidate = model.candidate
+    if candidate.tool == HOST_TOOL:
+        accession = str(candidate.attributes.get("host_accession") or "")
+        database = "RefSeq" if re.match(r"^[A-Z]{2}_", accession) else "INSD"  # a RefSeq accession (NW_019208946.1) is named so, a GenBank one is an INSDC accession
+        return f"{INFERENCE_SIMILAR_DNA}:{database}:{accession}" if accession else INFERENCE_NO_DETAILS
+    return f"{INFERENCE_AB_INITIO}:{labels.get(candidate.tool, candidate.tool)}:{_version_of(candidate.method)}"
 
 
 def _partial_sides(model: GateModel) -> tuple[bool, bool]:
@@ -197,22 +215,24 @@ def _partial_attributes(model: GateModel) -> list[str]:
     return attributes
 
 
-def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[str, str]) -> list[str]:
-    """The GFF3 lines of one kept model (module docstring): ``gene``, ``mRNA``, then one ``CDS`` line for each segment, ascending."""
+def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[str, str], notes: Mapping[str, str] | None = None) -> list[str]:
+    """The GFF3 lines of one kept model (module docstring): ``gene``, ``mRNA``, then one ``CDS`` line for each segment, ascending. ``notes`` are the provenance attributes of a curated model
+    (T565: ``curation`` and ``host_source``), written on every line after ``locus_tag``."""
     seqid = gff3_attribute_value(record_id)
     strand = "+" if model.strand == 1 else "-"
     mrna_id, cds_id = f"{tag}_mRNA", f"{tag}_CDS"
     escaped_tag = gff3_attribute_value(tag)
+    provenance = [f"{name}={gff3_attribute_value(value)}" for name, value in (notes or {}).items()]
     partial = _partial_attributes(model)
 
     def row(feature: str, start: int, end: int, phase: str, attributes: list[str]) -> str:
         return "\t".join([seqid, GFF3_SOURCE, feature, str(start), str(end), ".", strand, phase, ";".join(attributes)])
 
     lines = [
-        row("gene", model.start, model.end, ".", [f"ID={escaped_tag}", f"locus_tag={escaped_tag}", *partial]),
+        row("gene", model.start, model.end, ".", [f"ID={escaped_tag}", f"locus_tag={escaped_tag}", *provenance, *partial]),
         row(
             "mRNA", model.start, model.end, ".",
-            [f"ID={gff3_attribute_value(mrna_id)}", f"Parent={escaped_tag}", f"locus_tag={escaped_tag}", *partial],
+            [f"ID={gff3_attribute_value(mrna_id)}", f"Parent={escaped_tag}", f"locus_tag={escaped_tag}", *provenance, *partial],
         ),
     ]
     transcript_order = list(model.segments) if model.strand == 1 else list(reversed(model.segments))
@@ -228,6 +248,7 @@ def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[st
                     f"Parent={gff3_attribute_value(mrna_id)}",
                     f"locus_tag={escaped_tag}",
                     f"inference={inference}",
+                    *provenance,
                     *partial,
                 ],
             )
@@ -236,16 +257,16 @@ def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[st
 
 
 def write_gff3(
-    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str]
+    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str], notes: Mapping[str, Mapping[str, str]] | None = None
 ) -> Path:
-    """Write ``<sample>.gff3`` (module docstring). Returns ``path``."""
+    """Write ``<sample>.gff3`` (module docstring). ``notes`` are the ``curation`` and ``host_source`` attributes of a curated model, by locus tag. Returns ``path``."""
     record_id = guard.record_id or ""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write("##gff-version 3\n")
         handle.write(f"##sequence-region {gff3_attribute_value(record_id)} 1 {guard.length}\n")
         for tag, model in tagged:
-            for line in gff3_lines(tag, model, record_id, labels=labels):
+            for line in gff3_lines(tag, model, record_id, labels=labels, notes=(notes or {}).get(tag)):
                 handle.write(line + "\n")
     return path
 
@@ -284,4 +305,26 @@ def write_unsupported(items: Sequence[UnsupportedCandidate], path: Path) -> Path
         writer.writerow(UNSUPPORTED_COLUMNS)
         for item in items:
             writer.writerow([item.tool, item.candidate_id or "", item.start, item.end, "+" if item.strand == 1 else "-", item.overlaps_locus_tag or "", item.reason])
+    return path
+
+
+def write_host_conflicts(records: Sequence[CurationRecord], path: Path) -> Path:
+    """Write ``host_model_conflicts.tsv`` (:data:`HOST_CONFLICT_COLUMNS`): one row for each host model the protein evidence outweighed, with the prediction that stays, both structures and the
+    intact-alignment counts (T565). Written only when there is a conflict: the caller passes the ``host_model_conflict`` records."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def cell(value: object) -> object:
+        return "" if value is None else value
+
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(HOST_CONFLICT_COLUMNS)
+        for item in records:
+            writer.writerow(
+                [
+                    cell(item.locus_tag), cell(item.host_source), cell(item.host_locus_tag), cell(item.host_protein_id), cell(item.host_accession), cell(item.host_start), cell(item.host_end),
+                    item.start, item.end, "+" if item.strand == 1 else "-", cell(item.host_structure), cell(item.prediction_tool), cell(item.prediction_candidate_id),
+                    cell(item.prediction_structure), cell(item.host_alignments), cell(item.prediction_alignments), cell(item.reason),
+                ]
+            )  # fmt: skip
     return path

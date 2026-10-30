@@ -5,6 +5,7 @@ import { OrganismPanel } from '../common/OrganismPanel';
 import { KNOWN_CLUSTER_NOTE, KNOWN_CLUSTER_WORDS, knownClusterCounts } from '../../utils/knownCluster';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
+import { wholeSequenceTileNote } from '../../utils/wholeSequence';
 import { bigscapeCutoff, readBigscapeMetadata, referenceRunSummary, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   STARFISH_RUN_STATE_TEXT,
@@ -85,7 +86,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'Consolidated BGCs',
       value: totalBgcs.toLocaleString(),
-      subvalue: `Avg size: ${avgSizeKb} kb${anchorOnlyNote} · ${uniqueScaffolds} scaffold${uniqueScaffolds !== 1 ? 's' : ''}`,
+      subvalue: `Avg size: ${avgSizeKb} kb${anchorOnlyNote} · ${uniqueScaffolds} scaffold${uniqueScaffolds !== 1 ? 's' : ''}${wholeSequenceTileNote(bgcs)}`,
       icon: Layers,
       color: 'from-cyan-500/20 to-blue-500/20',
       border: 'border-cyan-500/30',
