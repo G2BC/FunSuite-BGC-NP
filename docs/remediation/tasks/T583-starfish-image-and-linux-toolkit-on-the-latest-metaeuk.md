@@ -6,7 +6,7 @@
 
 Setup + containers · effort S · depends on: T569
 
-This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/gene_prediction.md` §4.9 and the files under **Files**. Board protocol as for every
+This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/gene_prediction.md` §4.10 and the files under **Files**. Board protocol as for every
 card: one task = one branch = one commit in its own worktree; never touch the main checkout, `~/funsuite-demo/`, `third_party/` or port 8080; no download or configuration at
 run time (`funsuite setup` does all of it); a missing binary, package, weight or database is a loud pre-flight failure, never a silent fallback; set this file's `**Status:**` line.
 
@@ -30,7 +30,7 @@ Starbase Starship. Two places still carry the old pins, and the Linux half was n
 
 1. Build the toolkit in a linux/amd64 container (Docker, as T31 and T79 did) from `starfish_toolkit.yaml` and run its post-deploy script; run `funsuite starfish` on
    `tests/fixtures/starfish`'s genome (with and without gene models) and compare with the fixture exactly as T569 did on macOS (the `.filt*` files, the BED and the parsed captains;
-   `docs/gene_prediction.md` §4.9). Record the result in the spec and in `starfish_toolkit.yaml`'s header. If the chain fails with the latest, the decision is U28's: both steps go back
+   `docs/gene_prediction.md` §4.10). Record the result in the spec and in `starfish_toolkit.yaml`'s header. If the chain fails with the latest, the decision is U28's: both steps go back
    to MetaEuk 6.a5d39d9, never mixed.
 2. Rebuild `starfish.def` on the same recipe (the toolkit env, not the package), or retire the image; the `%environment` (`FUNSUITE_STARFISH_ENV`), `setup_tools.check_image_health` and
    `tests/test_starfish.py::test_toolkit_env_file_holds_the_package_recipe...` follow. Build it on a Linux host with Apptainer (T81 ran Apptainer 1.5.4 in a privileged container).
@@ -39,7 +39,7 @@ Starbase Starship. Two places still carry the old pins, and the Linux half was n
 ## Files
 
 `workflow/containers/starfish.def` · `workflow/envs/starfish_toolkit.yaml` · `workflow/envs/starfish_toolkit.post-deploy.sh` · `src/funsuite_bgc_np/setup_tools.py` (image health text) ·
-`docs/gene_prediction.md` §4.9 · `README.md`
+`docs/gene_prediction.md` §4.10 · `README.md`
 
 ## Acceptance
 

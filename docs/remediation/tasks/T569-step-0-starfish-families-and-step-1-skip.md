@@ -130,7 +130,7 @@ Built on `origin/main` a0717e88 (policy 1.5.0 there); this card takes **policy 1
   (`link_loci_to_models`, `funsuite-heuristic:starfish-locus-overlap`, the largest overlap, then the lowest start, then the lowest tag; one number, `starfish_captain_link.min_overlap_bp` = 1), else starfish's own protein (`predicted`).
   `starfish sketch` (Step 1's `-m`) runs on a GFF read from Step 0's GenBank by `build_starfish_inputs` (the code that reads Step 1's input) plus the empty loci's starfish YR models verbatim; the family search is
   `hmmsearch` with `STARFISH_FAMILY_HMMSEARCH_OPTIONS` and `select_family_hits`; the captains are read back by `StarfishParser` from a run directory in Step 1's layout. The only files FunSuite writes where starfish would are
-  `.filt_intersect.ids` / `.new2overlap.ids` (the manifest says so). `report.starfish` (`StarfishStepRecord`, `StarfishFamilyLocus`) and `report.starfish_captains` (`StarfishCaptain`) are in `models.py`, `bgc.ts`, the dictionary (§14.W)
+  `.filt_intersect.ids` / `.new2overlap.ids` (the manifest says so). `report.starfish` (`StarfishStepRecord`, `StarfishFamilyLocus`) and `report.starfish_captains` (`StarfishCaptain`) are in `models.py`, `bgc.ts`, the dictionary (§14.AA)
   and `dataIngestion.test.mjs`; the `genePrediction.report.json` golden gained a starfish member. A failed phase is a failed `family_finder` run (the step is `degraded`, never `failed`).
 - **The skip (task 4).** `resolve_hand_off` gives `HandOff.starfish` when the report's block records the report's own input (file and sequence sha256) and the run manifest still has the block's sha256 (`starfish_hand_off`; a mismatch is
   not an error: starfish runs in BGC Mining as before, said in the log). `discover_bgcs` skips the tool and its pre-flight; `funsuite bgc-mining --from-gene-prediction` and `funsuite consolidate --from-gene-prediction` skip it;
@@ -177,3 +177,5 @@ funsuite gene-prediction data/genomes/SSB000002.1 --strategy geneml --starfish -
 funsuite bgc-mining data/genomes/SSB000002.1 --tools antismash,starfish --from-gene-prediction --output-dir results   # starfish skipped: Step 0 ran it
 jq '.starfish.families, .starfish_captains' results/SSB000002.1/gene_prediction/gene_prediction.json
 ```
+
+**Merged with origin/main 2e4cfba8 (T553, T580, T581; 2026-10-30).** Policy 1.11.0 (the miniprot section kept §4.9, this card is §4.10, dictionary §14.AA). The web job's runner already passed `from_gene_prediction=gene_prediction is not None` (T553), so the skip happens by itself when Step 0 ran starfish; no launcher option was added (the card asks for none), so a web job's Step 0 does not run starfish yet. Goldens regenerated (`genePrediction.report.json`, `.summary.json`; the options fixture is untouched). Gates after the merge: ruff 0, unit tier 9538 passed, snakefmt clean, `snakemake -n` 14 jobs without Step 0 and no `starfish_mining` with `starfish: true`, web 2178 tests 0 failed, build ok.

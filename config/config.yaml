@@ -220,6 +220,7 @@ timeouts:
   annevo: 1440 # standalone `funsuite annevo` (ANNEVO v2.3.2, non-commercial licence, T557; about 20 s on a 60 kb fragment)
   vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Step 0)
   metaeuk: 1440 # standalone `funsuite metaeuk` (MetaEuk 7.bba0d80 over the evidence database, T563)
+  miniprot: 1440 # standalone `funsuite miniprot` (miniprot 0.18 on one sequence against the light set and the OrthoDB proteins MetaEuk selected, T558)
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default

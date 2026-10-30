@@ -1,0 +1,245 @@
+{
+  "complete": {
+    "strategy": "combined",
+    "policy_version": "1.11.0",
+    "max_sequence_bp_used": 1192580,
+    "input_record_id": "SYN000001.1",
+    "input_length_bp": 80000,
+    "gene_count": 4,
+    "predictors": [
+      {
+        "tool": "geneml",
+        "label": "geneML",
+        "role": "predictor",
+        "state": "answered",
+        "version": "1.3.2",
+        "genes_called": 4,
+        "method": "upstream:geneml@1.3.2",
+        "note": null
+      },
+      {
+        "tool": "tiberius",
+        "label": "Tiberius",
+        "role": "predictor",
+        "state": "answered",
+        "version": "2.0.9",
+        "genes_called": 3,
+        "method": "upstream:tiberius@2.0.9",
+        "note": null
+      },
+      {
+        "tool": "metaeuk",
+        "label": "MetaEuk",
+        "role": "protein_evidence",
+        "state": "answered",
+        "version": "7-bba0d80",
+        "genes_called": 5,
+        "method": "upstream:metaeuk@7-bba0d80",
+        "note": null
+      },
+      {
+        "tool": "miniprot",
+        "label": "miniprot",
+        "role": "protein_evidence",
+        "state": "answered",
+        "version": "0.18-r281",
+        "genes_called": null,
+        "method": "upstream:miniprot@0.18-r281",
+        "note": null
+      },
+      {
+        "tool": "tsebra",
+        "label": "TSEBRA",
+        "role": "consensus",
+        "state": "answered",
+        "version": "1.1.2.5",
+        "genes_called": null,
+        "method": "upstream:tsebra@1.1.2.5",
+        "note": "2 predictors combined; 1 candidate without support set aside"
+      },
+      {
+        "tool": "starfish",
+        "label": "starfish (gene families)",
+        "role": "family_finder",
+        "state": "answered",
+        "version": "1.1.0",
+        "genes_called": null,
+        "method": "upstream:starfish@1.1.0",
+        "note": "2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
+      }
+    ],
+    "flags": [],
+    "status_level": "complete",
+    "input_format": "genbank",
+    "input_organism": "synthetic construct",
+    "input_strain": null,
+    "non_acgt_bp": 12,
+    "locus_tag_scheme": null,
+    "gene_flags": {
+      "boundary_partial": 2,
+      "ambiguous_residues": 1
+    },
+    "rejected_count": 1,
+    "rejected_by_rule": [
+      {
+        "rule": "internal_stop",
+        "count": 1,
+        "reason": "an internal stop codon in the reading frame"
+      }
+    ],
+    "deferred_lesion_loci": 1,
+    "unsupported_candidates": 1,
+    "host_models": {
+      "source": "ncbi",
+      "status": "used",
+      "reason": null,
+      "requested": "GCF_000000000.1",
+      "identified_by": "dblink",
+      "offline": false,
+      "annotation_source": "refseq",
+      "assembly_accession": "GCF_000000000.1",
+      "assembly_name": "Syn1",
+      "annotation_name": "Annotation submitted by Example Institute",
+      "annotation_provider": "Example Institute",
+      "annotation_pipeline": "NCBI Eukaryotic Annotation Propagation Pipeline",
+      "annotation_release": "2017-10-03",
+      "organism": "Synthetica fungus",
+      "strain": "SYN 1",
+      "placement_route": "contig",
+      "placement_identity": 0.998,
+      "placement_accession": "NW_000000000.1",
+      "placement_start": 1200000,
+      "placement_end": 1280000,
+      "placement_strand": -1,
+      "models_in_span": 5,
+      "models_lifted": 5,
+      "models_intact": 4,
+      "defects_by_reason": {
+        "internal_stop": 1
+      },
+      "requests_made": 1,
+      "answered_from_cache": 1
+    },
+    "curation_by_kind": {
+      "host_recovered": 1
+    },
+    "read_by_bgc_mining": true
+  },
+  "degraded": {
+    "strategy": "combined",
+    "policy_version": "1.11.0",
+    "max_sequence_bp_used": 1192580,
+    "input_record_id": "SYN000002.1",
+    "input_length_bp": 25000,
+    "gene_count": 1,
+    "predictors": [
+      {
+        "tool": "geneml",
+        "label": "geneML",
+        "role": "predictor",
+        "state": "answered",
+        "version": "1.3.2",
+        "genes_called": 1,
+        "method": "upstream:geneml@1.3.2",
+        "note": null
+      },
+      {
+        "tool": "tiberius",
+        "label": "Tiberius",
+        "role": "predictor",
+        "state": "failed",
+        "version": "2.0.9",
+        "genes_called": null,
+        "method": "upstream:tiberius@2.0.9",
+        "note": null
+      }
+    ],
+    "flags": [],
+    "status_level": "degraded",
+    "input_format": "genbank",
+    "input_organism": "synthetic construct",
+    "input_strain": null,
+    "non_acgt_bp": 12,
+    "locus_tag_scheme": null,
+    "gene_flags": {},
+    "rejected_count": 0,
+    "rejected_by_rule": [],
+    "deferred_lesion_loci": 0,
+    "unsupported_candidates": 0,
+    "host_models": null,
+    "curation_by_kind": {},
+    "read_by_bgc_mining": true
+  },
+  "zero_genes": {
+    "strategy": "geneml",
+    "policy_version": "1.11.0",
+    "max_sequence_bp_used": 1192580,
+    "input_record_id": "SYN000003.1",
+    "input_length_bp": 5000,
+    "gene_count": 0,
+    "predictors": [
+      {
+        "tool": "geneml",
+        "label": "geneML",
+        "role": "predictor",
+        "state": "answered",
+        "version": "1.3.2",
+        "genes_called": 0,
+        "method": "upstream:geneml@1.3.2",
+        "note": null
+      }
+    ],
+    "flags": [
+      "no_gene_predicted"
+    ],
+    "status_level": "complete",
+    "input_format": "genbank",
+    "input_organism": "synthetic construct",
+    "input_strain": null,
+    "non_acgt_bp": 12,
+    "locus_tag_scheme": null,
+    "gene_flags": {},
+    "rejected_count": 0,
+    "rejected_by_rule": [],
+    "deferred_lesion_loci": 0,
+    "unsupported_candidates": 0,
+    "host_models": null,
+    "curation_by_kind": {},
+    "read_by_bgc_mining": true
+  },
+  "failed": {
+    "strategy": "tiberius",
+    "policy_version": "1.11.0",
+    "max_sequence_bp_used": 1192580,
+    "input_record_id": "SYN000004.1",
+    "input_length_bp": 5000,
+    "gene_count": 0,
+    "predictors": [
+      {
+        "tool": "tiberius",
+        "label": "Tiberius",
+        "role": "predictor",
+        "state": "failed",
+        "version": "2.0.9",
+        "genes_called": null,
+        "method": null,
+        "note": null
+      }
+    ],
+    "flags": [],
+    "status_level": "failed",
+    "input_format": "genbank",
+    "input_organism": "synthetic construct",
+    "input_strain": null,
+    "non_acgt_bp": 12,
+    "locus_tag_scheme": null,
+    "gene_flags": {},
+    "rejected_count": 0,
+    "rejected_by_rule": [],
+    "deferred_lesion_loci": 0,
+    "unsupported_candidates": 0,
+    "host_models": null,
+    "curation_by_kind": {},
+    "read_by_bgc_mining": true
+  }
+}

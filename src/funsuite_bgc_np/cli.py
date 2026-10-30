@@ -90,11 +90,12 @@ from .deeppk import (
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
-from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, GuardResult, check_single_sequence_input
+from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, MINIPROT_TOOLS, STRATEGY_CARDS, GuardResult, check_single_sequence_input
 from .gene_prediction.annevo import bootstrap_annevo
 from .gene_prediction.candidates import GeneCandidate
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
 from .gene_prediction.metaeuk import run_metaeuk_search
+from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, StarfishFamiliesResult, run_starfish_families
 from .gene_prediction.step import StepOutcome, finish_step
@@ -1056,6 +1057,22 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(metaeuk_parser, "MetaEuk may use (--threads; the output does not depend on it)")
     _add_timeout_option(metaeuk_parser, "metaeuk", "the MetaEuk search")
     _add_log_dir_option(metaeuk_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # miniprot standalone command (T558): the protein-to-genome alignment of Step 0's evidence, without the step around it. It reads what `funsuite metaeuk` left in the same --output-dir.
+    miniprot_parser = subparsers.add_parser(
+        "miniprot",
+        help="miniprot (Li 2023, 0.18-r281; MIT, run only as its own process in the funsuite-miniprot environment): align Step 0's protein evidence to ONE small genomic sequence "
+        "(the same single-sequence guard as `funsuite gene-prediction`) with splicing, frameshifts and in-frame stops: the light set in full and the OrthoDB proteins that "
+        "`funsuite metaeuk` selected (read from evidence/metaeuk_preselection.tsv of the same --output-dir, which that command must have written; they are extracted from the "
+        "partition `funsuite setup --tools orthodb_pezizomycotina` installed). Writes miniprot's own GFF3 under <output-dir>/raw/miniprot/, every alignment with its class "
+        "(evidence/miniprot_alignments.tsv: intact, partial, lesion_called, lesion_unconfirmed), the flagged frameshifts and in-frame stops with the lesion calls (a call needs two "
+        "references of different organisms within 10 nt: evidence/miniprot_lesions.tsv), the intact alignments as an EVidenceModeler protein-alignment track "
+        "(evidence/miniprot_protein_alignments.gff3), candidates/miniprot.tsv and evidence/miniprot.run.json. The alignments are evidence: no gene is kept from them.",
+    )
+    _add_gene_prediction_input_options(miniprot_parser, check_input=False)
+    _add_cpus_option(miniprot_parser, "miniprot may use (-t; the output does not depend on it)")
+    _add_timeout_option(miniprot_parser, "miniprot", "the miniprot alignment")
+    _add_log_dir_option(miniprot_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -3915,6 +3932,93 @@ def _run_starfish_families_step(
     return result
 
 
+def _miniprot_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """``funsuite miniprot`` (T558): the input guard, then the miniprot alignment of the protein evidence.
+
+    The alignment is evidence, not a predictor: it leaves ``evidence/``, ``raw/miniprot/`` and ``candidates/miniprot.tsv`` and Step 0 keeps no gene from it. It needs the MetaEuk
+    run of the same sequence in ``--output-dir`` (its pre-selection). Exit 1: the input was refused or the alignment failed; exit 2 (a usage error): the arguments are inconsistent.
+    """
+    if bool(args.sample_dir) == bool(args.assembly):
+        parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
+    if not args.output_dir:
+        parser.error("--output-dir is required")
+    reporter = _reporter(args)
+    # Pre-flight (verify only, no downloads): the miniprot environment, the OrthoDB partition and the light set.
+    for tool in MINIPROT_TOOLS:
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+    reporter.complete_initialization()
+    guard_name = "Input guard (one small sequence per file)"
+    log = reporter.start_tool(GENE_PREDICTION, 1, 2, guard_name)
+    guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
+    if not guard.accepted:
+        for message in guard.messages():
+            print(f"error: {message}", file=sys.stderr)
+            reporter.record(log, f"REFUSED: {message}")
+        reporter.fail_step(
+            GENE_PREDICTION,
+            f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)}); max_sequence_bp={guard.max_sequence_bp}",
+        )
+        reporter.close(ok=False)
+        return 1
+    organism = (guard.organism or {}).get("organism")
+    reporter.progress(
+        f"Input: {guard.sequence_file} ({guard.file_format}), record {guard.record_id}, {guard.length:,} bp "
+        f"(limit {guard.max_sequence_bp:,} bp; {guard.non_acgt_bp:,} bp are N or an ambiguity code); organism: {organism or 'not recorded'}; "
+        f"sequence sha256 {guard.sequence_sha256}",
+        log_file=log,
+    )
+    reporter.complete_tool(GENE_PREDICTION, 1, 2, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    name = "miniprot protein alignment (upstream tool, own process)"
+    slog = reporter.start_tool(GENE_PREDICTION, 2, 2, name)
+    reporter.progress(
+        f"Running miniprot on the guarded sequence ({guard.length:,} bp) against the light set and the OrthoDB proteins MetaEuk selected in {output_dir} with {args.cpus} thread(s); "
+        f"its own files stay unchanged under {output_dir / 'raw' / 'miniprot'}. The alignment takes seconds to minutes...",
+        log_file=slog,
+    )
+    limit = TimeLimit.start("miniprot", args.timeout_min, tool="miniprot (funsuite miniprot)")
+    result = run_miniprot(guard, output_dir, cpus=args.cpus, limit=limit, required=True)
+    run = result.run
+    if not result.answered:
+        reason = f"{run.label} failed: {result.reason}"
+        print(f"error: {reason}", file=sys.stderr)
+        reporter.record(slog, f"FAILED: {reason}")
+        reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
+        reporter.close(ok=False)
+        return 1
+    parameters = run.parameters
+    peak = parameters.get("peak_rss_bytes")
+    reporter.progress(
+        f"{run.label} {run.version}: {run.note} in {run.wall_time_s:.1f} s"
+        + (f", peak {peak / 1024**3:.2f} GB resident" if peak else "")
+        + f"; method {run.method}",
+        log_file=slog,
+    )
+    reporter.progress(
+        f"Alignments: {result.files['alignments_tsv']}; lesions: {result.files['lesions_tsv']}; EVM protein-alignment track: {result.files['evm_track_gff3']}; "
+        f"candidates: {result.files['candidates_tsv']}; run record: {result.files['run_json']}",
+        log_file=slog,
+    )
+    reporter.complete_tool(
+        GENE_PREDICTION,
+        2,
+        2,
+        name,
+        details=(
+            f"{parameters['alignments']} alignment(s) of {parameters['proteins_aligned']} protein(s): "
+            f"{parameters['alignments_by_class']['intact']} intact, {len(parameters['lesions']['calls'])} lesion call(s)"
+        ),
+    )
+    print(
+        "miniprot's alignments are evidence for the gate's lesion rules (D6, D7), the support classes and the combiners (T559), never genes: nothing is kept or annotated by this command.",
+        file=sys.stderr,
+    )
+    reporter.close()
+    return 0
+
+
 def _run_host_models_step(
     reporter: PipelineReporter,
     args: argparse.Namespace,
@@ -4177,6 +4281,8 @@ def _main(argv: list[str] | None = None) -> int:
 
     elif args.command == "metaeuk":
         return _metaeuk_command(parser, args)
+    elif args.command == "miniprot":
+        return _miniprot_command(parser, args)
     elif args.command == "host-models":
         return _host_models_command(parser, args)
 

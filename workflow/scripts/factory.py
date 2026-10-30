@@ -40,6 +40,7 @@ try:
         MeropsAdapter,
         MetaeukAdapter,
         MibigBlastAdapter,
+        MiniprotAdapter,
         NPClassifierAdapter,
         ParasAdapter,
         RefHitsAdapter,
@@ -99,6 +100,7 @@ except (ImportError, ValueError):
         MeropsAdapter,
         MetaeukAdapter,
         MibigBlastAdapter,
+        MiniprotAdapter,
         NPClassifierAdapter,
         ParasAdapter,
         RefHitsAdapter,
@@ -258,6 +260,10 @@ class ToolAdapterFactory:
         # --tools gene_evidence` built, on the one sequence the Step 0 guard accepts, at MetaEuk's own defaults. It is protein evidence (the OrthoDB proteins miniprot aligns, an EVM protein-alignment
         # track), never a predictor: no candidate and no gene. Standalone: no rule runs it until T552.
         "metaeuk": MetaeukAdapter,
+        # miniprot (T558, Step 0 · Gene Prediction): `funsuite miniprot`, upstream's `miniprot` as its own process in the funsuite-miniprot helper env, aligning the light set and the OrthoDB proteins
+        # MetaEuk selected to the one sequence the Step 0 guard accepts. It is protein evidence (intact alignments as an EVM track, the lesion calls the intact-model gate reads, candidate models),
+        # never a gene by itself. Standalone: no rule runs it until a strategy does (T559).
+        "miniprot": MiniprotAdapter,
     }
 
     @classmethod

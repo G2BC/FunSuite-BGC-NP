@@ -116,6 +116,7 @@ from .gene_prediction.evidence_sets import (
 )
 from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
+from .gene_prediction.miniprot import check_miniprot_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -469,6 +470,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_MINIMAP2_ENV), which holds no database. The models themselves are fetched from NCBI at run time (the decided exception, cached and
     # recorded: gene_prediction/ncbi_fetch.py); setup installs only the two programs. Opt-in governs running, never installing.
     SetupStep("minimap2", helpers=("minimap2",)),
+    # Step 0's protein-to-genome alignment (T558): miniprot 0.18-r281 (MIT, run only as its own process) in its helper environment funsuite-miniprot (FUNSUITE_MINIPROT_ENV), which holds
+    # no database. `funsuite miniprot` aligns the light set and the OrthoDB proteins MetaEuk selected, which it extracts from the partition (`orthodb_pezizomycotina`); a run verifies
+    # `miniprot`, `orthodb_pezizomycotina` and `gene_evidence` (gene_prediction.MINIPROT_TOOLS). Opt-in governs running, never installing.
+    SetupStep("miniprot", helpers=("miniprot",)),
     SetupStep("orthodb_pezizomycotina"),
     SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
@@ -538,6 +543,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "annevo",
         "metaeuk",
         "minimap2",
+        "miniprot",
         "orthodb_pezizomycotina",
         "gene_evidence",
         "refhits",
@@ -1480,6 +1486,10 @@ def check_tool_health(
         # nothing runs but the two version probes.
         return check_minimap2_health()
 
+    elif name == "miniprot":
+        # miniprot of Step 0's protein alignment (T558): its helper environment, `miniprot` in its bin/ and the pinned version; nothing runs but `miniprot --version`.
+        return check_miniprot_health()
+
     elif name == "orthodb_pezizomycotina":
         # The OrthoDB v13.0 Pezizomycotina partition of Step 0 (T562): its manifest, the organism list it was selected with and the file's size
         # (setup and --check-only compare the md5 and sha256 too, verify_tool); nothing is read but those and nothing is downloaded.
@@ -1974,6 +1984,9 @@ def bootstrap_tool(
         return True
     elif name == "minimap2":
         # minimap2 and GenomeTools (T564): nothing to download, the helper environment holds both programs and no database.
+        return True
+    elif name == "miniprot":
+        # miniprot (T558): nothing to download, the helper environment holds the program and no database.
         return True
     elif name == "orthodb_pezizomycotina":
         bootstrap_orthodb_pezizomycotina(reporter=reporter, from_file=orthodb_from_file, keep_source=keep_source)

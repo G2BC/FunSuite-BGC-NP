@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as summary from '../utils/completionSummary.ts';
-import { STEPS } from '../utils/steps.ts';
+import { ANALYSIS_STEPS, STEPS } from '../utils/steps.ts';
 
 // T304: `utils/completionSummary.ts` words what a finished job produced from the job record and the tool cards the server sent, and
 // from nothing else. Until T304 the completion dialog said, for every completed job, that RAIChU structures were synthesized and
@@ -30,6 +30,7 @@ const jobManager = read('src', 'funsuite_bgc_np', 'server', 'job_manager.py');
 const runner = read('src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py');
 
 const STAGE_OF = {
+  _GENE_PREDICTION: 'gene-prediction',
   _MINING: 'bgc-mining',
   _ANNOTATE: 'bgc-annotate',
   _STRUCTURE: 'chemical-structure',
@@ -40,7 +41,7 @@ const STAGE_OF = {
 /** The cards of `ALL_PIPELINE_TOOLS`, parsed from the Python source in the server's order: [{ id, name, stage, optIn }]. */
 function serverCards() {
   const block = jobManager.slice(jobManager.indexOf('ALL_PIPELINE_TOOLS = ['), jobManager.indexOf('\n]\n', jobManager.indexOf('ALL_PIPELINE_TOOLS = [')));
-  const cards = [...block.matchAll(/\{"id": "([a-z_]+)", "name": "([^"]+)", "stage": (_[A-Z]+)(, "optIn": True)?\}/g)].map((m) => ({
+  const cards = [...block.matchAll(/\{"id": "([a-z_]+)", "name": "([^"]+)", "stage": (_[A-Z_]+)(, "optIn": True)?\}/g)].map((m) => ({
     id: m[1],
     name: m[2],
     stage: STAGE_OF[m[3]],
@@ -50,15 +51,20 @@ function serverCards() {
   return cards;
 }
 
-/** The five stages as `GET /api/pipeline/tools` sends them (`PIPELINE_STAGES`): the step map, plus what a stage runs without a card. */
-const STAGES = STEPS.map((step) => ({
+/** The stages as `GET /api/pipeline/tools` sends them (`PIPELINE_STAGES`): the step map, plus what a stage runs without a card. */
+const stageOf = (step) => ({
   id: step.id,
   order: step.order,
   badge: `Step ${step.order}`,
   title: step.title,
   after: [...step.after],
   alsoRuns: step.id === 'chemical-classification' ? ['MIBiG-hit class', 'FunSuite rule class'] : [],
-}));
+  optIn: step.id === 'gene-prediction',
+});
+/** The five analysis stages every job runs (most checks below). */
+const STAGES = ANALYSIS_STEPS.map(stageOf);
+/** The six stages the server sends since T553: opt-in Step 0 first. */
+const STAGES_WITH_STEP_ZERO = STEPS.map(stageOf);
 
 /**
  * A job record's cards: every card of the server with `over` ({ id: [status, snippet] }) applied, the others `pending`; an opt-in
@@ -253,12 +259,36 @@ function battery(mod) {
     assert.deepStrictEqual(mod.stepSentences(account).slice(-1), ['Not run in a web job: Chemical Classification.']);
   });
 
+  check('opt-in Step 0 (T553): a job that did not tick its box names it as not requested, never as unfinished or not run', () => {
+    const unticked = { ...job('completed'), requested_stages: [] };
+    const account = mod.stepAccount(STAGES_WITH_STEP_ZERO, unticked, tools(CLASS_ONLY));
+    assert.deepStrictEqual(account, {
+      finished: ['BGC Mining', 'BGC Annotate', 'Chemical Structure', 'Chemical Classification', 'Bioactivity & Properties'],
+      unfinished: [],
+      notRun: [],
+      notRequested: ['Gene Prediction'],
+    });
+    assert.deepStrictEqual(mod.stepSentences(account).slice(-1), ['Not requested (opt-in): Gene Prediction.']);
+  });
+
+  check('opt-in Step 0 (T553): a job that ticked it finishes it first, and its card prints a line when it finished', () => {
+    const ticked = { ...job('completed', ['gene-prediction', ...ALL_STAGES]), requested_stages: ['gene-prediction'] };
+    const account = mod.stepAccount(STAGES_WITH_STEP_ZERO, ticked, tools({ ...CLASS_ONLY, gene_prediction: ['completed', '7 intact gene model(s) kept by the geneml strategy; 1 candidate(s) rejected by the intact-model gate'] }));
+    assert.deepStrictEqual(account.finished, ['Gene Prediction', 'BGC Mining', 'BGC Annotate', 'Chemical Structure', 'Chemical Classification', 'Bioactivity & Properties']);
+    assert.deepStrictEqual(account.notRequested, []);
+    const l = mod.completionLines(STAGES_WITH_STEP_ZERO, tools({ ...CLASS_ONLY, gene_prediction: ['completed', '7 intact gene model(s) kept'] }));
+    assert.deepStrictEqual(l[0] && [l[0].stageId, l[0].cardId, l[0].tone, l[0].words], ['gene-prediction', 'gene_prediction', 'produced', '7 intact gene model(s) kept']);
+    // the unticked job's two cards are bypassed and print nothing
+    assert.ok(!mod.completionLines(STAGES_WITH_STEP_ZERO, tools(CLASS_ONLY)).some((x) => x.stageId === 'gene-prediction'));
+  });
+
   check('a completed job: every step the record gives a time is finished, in the server\'s order', () => {
     const account = mod.stepAccount(STAGES, job('completed'), tools(CLASS_ONLY));
     assert.deepStrictEqual(account, {
       finished: ['BGC Mining', 'BGC Annotate', 'Chemical Structure', 'Chemical Classification', 'Bioactivity & Properties'],
       unfinished: [],
       notRun: [],
+      notRequested: [],
     });
     assert.deepStrictEqual(mod.stepSentences(account), ['Steps finished: BGC Mining, BGC Annotate, Chemical Structure, Chemical Classification, Bioactivity & Properties.']);
   });
@@ -402,7 +432,7 @@ function battery(mod) {
     assert.strictEqual(mod.NO_RESULT_CARDS, 'No tool card recorded a result.');
     assert.strictEqual(mod.FINISHED_NO_SUMMARY, 'finished; the card records no summary line');
     assert.strictEqual(mod.NO_REASON_RECORDED, 'the card records no reason');
-    assert.deepStrictEqual(mod.stepSentences({ finished: [], unfinished: [], notRun: [] }), []);
+    assert.deepStrictEqual(mod.stepSentences({ finished: [], unfinished: [], notRun: [], notRequested: [] }), []);
   });
   return wrong;
 }
@@ -429,7 +459,7 @@ describe('The completion text of a finished job comes from its record and its to
 
   it('prints the opt-in cards the server marks, and only those', () => {
     const optIn = serverCards().filter((card) => card.optIn).map((card) => card.id).sort();
-    assert.deepStrictEqual(optIn, ['chamois', 'deeppk']);
+    assert.deepStrictEqual(optIn, ['chamois', 'deeppk', 'gene_prediction', 'host_models']); // opt-in Step 0's two cards (T553)
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'bypassed', optIn: true }), false, `${id}: not requested`);
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'completed', optIn: true }), true, `${id}: requested`);
     assert.strictEqual(summary.isShown({ id: 'fbgm', status: 'completed', optIn: false }), false);
@@ -502,6 +532,8 @@ describe('The battery can fail: mutated copies of utils/completionSummary.ts dis
     ['the finished sentence is dropped', "if (account.finished.length > 0) sentences.push(`Steps finished: ${account.finished.join(', ')}.`);", ''],
     ['the unfinished sentence is dropped', "if (account.unfinished.length > 0) sentences.push(`Steps with no recorded end: ${account.unfinished.join(', ')}.`);", ''],
     ['the not-run sentence is dropped', "if (account.notRun.length > 0) sentences.push(`Not run in a web job: ${account.notRun.join(', ')}.`);", ''],
+    ['the not-requested sentence is dropped', "if (account.notRequested.length > 0) sentences.push(`Not requested (opt-in): ${account.notRequested.join(', ')}.`);", ''],
+    ['a step nobody asked for counts as unfinished', "if (stageState(stage, job, tools) === 'not-requested') account.notRequested.push(stage.title);\n    else if", "if (false) account.notRequested.push(stage.title);\n    else if"],
     ['the intro claims a result', "export const RESULTS_INTRO = 'What the tool cards recorded:';", "export const RESULTS_INTRO = 'What the job produced:';"],
     ['an empty list says nothing', "export const NO_RESULT_CARDS = 'No tool card recorded a result.';", "export const NO_RESULT_CARDS = '';"],
     ['a stopped card counts as failed', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => tool.status === 'failed' || tool.status === 'stopped').length"],

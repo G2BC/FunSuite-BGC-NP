@@ -2298,7 +2298,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null; gene_prediction\?: GenePredictionSummary \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
@@ -2314,7 +2314,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
 
     const fields = [...tsInterfaceFields(types, 'JobParameters')].sort();
-    assert.deepStrictEqual(fields, ['basis', 'bgc_annotate', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'source', 'tool_methods']);
+    assert.deepStrictEqual(fields, ['basis', 'bgc_annotate', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'gene_prediction', 'source', 'tool_methods']);
+    // T553: opt-in Step 0's entry comes first (it runs first): `{ requested: false }` for a job whose box was not ticked, the request when it was
+    assert.match(runner, /GENE_PREDICTION: gene_prediction\.as_record\(\) if gene_prediction is not None else not_requested_record\(\),\n\s+BGC_MINING: bgc_mining,/);
     // T252: the steps are keyed by their id, the runner's own constants, never by a number; BGC Annotate's entry (T266) follows
     // BGC Mining's, in the order of the steps.
     assert.match(runner, /BGC_MINING: bgc_mining,\n\s+BGC_ANNOTATE: bgc_annotate,/);
@@ -3257,6 +3259,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
     // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
     'StarfishFamilyLocus', 'StarfishStepRecord',
+    // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
+    'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
   ];
 
   // The words of a `Name = Literal[...]` in models.py and of an `export type Name = ...;` in bgc.ts.
@@ -3271,7 +3275,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 24 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 28 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3317,7 +3321,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('records the status of Step 0 by its own id beside the other steps', () => {
     assert.match(types, /export type StepStatusRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'chemical_classification' \| 'bioactivity_properties', StepStatus>>;/);
     assert.match(runner, /GENE_PREDICTION_JSON = GENE_PREDICTION_REPORT/);
-    assert.match(runner, /metadata\[GENE_PREDICTION_SUMMARY_KEY\] = gene_prediction_summary\(gene_prediction_report\)\.model_dump\(mode="json"\)/);
+    // T553: the summary also says whether BGC Mining read this very output (the merge's own comparison with the BGC Mining report)
+    assert.match(runner, /metadata\[GENE_PREDICTION_SUMMARY_KEY\] = gene_prediction_summary\(\n\s+gene_prediction_report,\n\s+read_by_bgc_mining=_bgc_mining_read_step_0\(metadata, Path\(gene_prediction_json_path\)\),\n\s+\)\.model_dump\(mode="json"\)/);
     assert.match(runner, /statuses\[GENE_PREDICTION\] = gene_prediction_report\.step_status\.model_dump\(mode="json"\)/);
     assert.match(stepReports, /GENE_PREDICTION_REPORT = GENE_PREDICTION_DIR \/ "gene_prediction\.json"/);
     for (const key of ['`metadata.gene_prediction`', '`metadata.step_status.gene_prediction`', '`gene_prediction/gene_prediction.json`']) {

@@ -41,6 +41,10 @@ STRATEGY_CARDS = "T559 (default strategy 'combined')"
 #: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.
 METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
 
+#: The setup tools Step 0's miniprot alignment needs (T558): the helper environment, the OrthoDB partition it extracts the pre-selected proteins from and the light set it
+#: aligns in full (``gene_evidence``). The standalone ``funsuite miniprot`` verifies them, and so does the strategy ``combined`` (which lists ``gene_evidence`` once).
+MINIPROT_TOOLS: tuple[str, ...] = ("miniprot", "orthodb_pezizomycotina", "gene_evidence")
+
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
 #: (geneML, Tiberius, Vipsania, Helixer, ANNEVO); each card that wraps another member (T562 and T563 MetaEuk and the
@@ -51,7 +55,7 @@ STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "vipsania": ("vipsania",),
     "helixer": ("helixer",),
     "annevo": ("annevo",),
-    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS),
+    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS, *(tool for tool in MINIPROT_TOOLS if tool not in METAEUK_TOOLS)),
 }
 
 
@@ -81,6 +85,7 @@ def strategy_tools(strategy: str | None) -> list[str]:
 __all__ = [
     "DEFAULT_STRATEGY",
     "METAEUK_TOOLS",
+    "MINIPROT_TOOLS",
     "GENE_PREDICTION_SUMMARY_KEY",
     "STRATEGY_CARDS",
     "STRATEGY_TOOLS",

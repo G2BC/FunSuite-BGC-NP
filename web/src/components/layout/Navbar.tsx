@@ -5,7 +5,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
 import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
-import { stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
+import { hasGenePrediction } from '../../utils/genePrediction';
+import { GENE_PREDICTION, stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
 interface NavbarProps {
   currentRoute: string;
@@ -60,11 +61,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // 1,321 px wide in its 1,214 px box and scrolls sideways at every desktop width: the user's decision of 2026-10-22 (board
   // decision 50) is to accept that, not to drop the other icons or tighten the gaps. What keeps every tab reachable is T180's
   // `revealFocused` and `scroll-m-1.5` on each tab, and the current page's tab being brought into the strip (below).
-  const dashboardItems = stepsWithPages().map((step) => ({
-    id: step.id,
-    label: stepLabel(step.id),
-    path: stepRoute(step.id) ?? '#/',
-  }));
+  // Opt-in Gene Prediction (T553) has a tab only for a dataset that records it: most runs do not ask for it, and the strip scrolls already. The
+  // page itself (`#/gene-prediction`) answers for a dataset that holds no Gene Prediction record.
+  const hasStepZero = hasGenePrediction(report);
+  const dashboardItems = stepsWithPages()
+    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)
+    .map((step) => ({
+      id: step.id,
+      label: stepLabel(step.id),
+      path: stepRoute(step.id) ?? '#/',
+    }));
 
   // Additional page items — visible only when a run is loaded
   const additionalItems = [

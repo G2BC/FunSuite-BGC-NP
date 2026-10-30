@@ -1,0 +1,18 @@
+# Helper environment of Step 0's protein alignments (T558, board decision 65): miniprot 0.18 (r281; https://github.com/lh3/miniprot, tag v0.18 of
+# 2025-07-11, commit 671db243f964a68bd724af11cd9964d840f29c43, the newest release on 2026-10-30; MIT per its LICENSE.txt and the bioconda recipe),
+# bioconda's `miniprot` 0.18 (build hba9b596_0 on osx-arm64; `miniprot --version` prints `0.18-r281`).
+# Not a rule environment and a spec WITHOUT the funsuite package: Step 0's miniprot runner (`funsuite miniprot`, and the strategy `combined` once T559
+# exists) starts `miniprot` as its own process from any funsuite environment, `bin/` first on PATH. `funsuite setup --tools miniprot` creates it and
+# stores FUNSUITE_MINIPROT_ENV (its prefix) in the funsuite environments. It holds no database: nothing is downloaded at setup or run time by the
+# environment. By hand:
+#   conda env create -f workflow/envs/miniprot.yaml
+#   export FUNSUITE_MINIPROT_ENV="$(conda env list | awk '$1=="funsuite-miniprot"{print $NF}')"
+#
+# Why this pin (2026-10-30): 0.18 is the newest miniprot release (v0.18 follows v0.17); bioconda builds it for linux-64, linux-aarch64, osx-64 and
+# osx-arm64, so no Rosetta. The package depends on libzlib alone.
+name: funsuite-miniprot
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - miniprot=0.18

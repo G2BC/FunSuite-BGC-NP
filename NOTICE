@@ -422,6 +422,12 @@ licences. FunSuite's licence does not change any of these terms.
   environment and run only as their own processes by Step 0's host-genome models (the placement of the input
   on the host assembly; `gt gff3validator`): minimap2 is MIT (LICENSE.txt of the package), GenomeTools is
   released under the ISC licence (LICENSE of the conda package, read 2026-10-30). FunSuite imports neither.
+- miniprot 0.18 (r281; T558; https://github.com/lh3/miniprot, tag v0.18, commit
+  671db243f964a68bd724af11cd9964d840f29c43; Li H. Protein-to-genome alignment with miniprot.
+  Bioinformatics 39(1):btad014 (2023), DOI 10.1093/bioinformatics/btad014), installed by
+  `funsuite setup --tools miniprot` from bioconda (0.18, build hba9b596_0 on osx-arm64) in its own conda
+  environment and run only as its own process by Step 0's protein alignment (T558, `funsuite miniprot`):
+  MIT (LICENSE.txt of the release and the bioconda recipe, read 2026-10-30). FunSuite imports none of it.
 - The host genome's annotation (T564, Step 0, the user's decision of 2026-10-29): the assembly reports,
   genome packages and nuccore records Step 0 fetches from NCBI at run time (Datasets v2 API and
   E-utilities; cached under ~/.cache/funsuite/ncbi/, never shipped) are NCBI data. NCBI places no

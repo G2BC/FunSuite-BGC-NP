@@ -31,6 +31,7 @@ from funsuite_bgc_np.gene_prediction.strategies import PREDICTOR_RUNNERS
 from funsuite_bgc_np.reporting import TimeLimit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gene_prediction_runner_testkit import policy_at_least  # noqa: E402
 from metaeuk_testkit import fake_metaeuk_environment, read_calls, write_scenario  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,7 @@ FRAGMENT = REAL / "af293_chr1_frag60k.fasta"  # 60,000 bp of A. fumigatus Af293 
 LIGHT = REAL / "metaeuk_af293_frag60k"  # the real outputs of a search of that fragment against the light set (16 calls, 2 predictions)
 FULL = REAL / "metaeuk_af293_frag100k_full_database"  # the real predictions of a 100 kb fragment against the whole database (34 predictions)
 STARSHIP = REAL / "metaeuk_ssb000004_full_database"  # `funsuite metaeuk` on Starship SSB000004.1 (19,953 bp) against the whole database: 974 calls, 9 predictions
+OVERLAP1 = REAL / "metaeuk_ssb000004_overlap1"  # the same search with `reduceredundancy --overlap 1` (T578): only the files that differ from STARSHIP (10 predictions)
 SUPPRESSED = "69789_0:0007b7|SSB000004.1|+|11145"  # the 6-exon representative (2580 bits) that reduceredundancy left out of the predictions
 RIVAL = "2972119_0:002091|SSB000004.1|+|9835"  # the 4-exon prediction (1890 bits) that overlaps it; both have a combined E-value of 0
 CONTIG = "Af293_chr1_200001_260000"
@@ -70,6 +72,17 @@ def light_hits() -> ev.MetaeukHits:
 
 def starship_hits() -> ev.MetaeukHits:
     return dataset_hits(STARSHIP)
+
+
+def overlap1_hits() -> ev.MetaeukHits:
+    """The Starship's four outputs of the run with ``--overlap 1``: the calls and the groups are those of the run without it (byte-identical), the predictions differ."""
+    return ev.assemble_hits(
+        ev.read_headers_map(STARSHIP / "calls.headersMap.tsv"),
+        ev.read_headers_map(OVERLAP1 / "predictions.headersMap.tsv"),
+        ev.read_groups(STARSHIP / "groups.tsv"),
+        ev.read_cds_rows(OVERLAP1 / "predictions.gff"),
+        allow_overlaps=True,
+    )
 
 
 def dataset_lookup(directory: Path) -> dict[int, tuple[str, int]]:
@@ -416,8 +429,12 @@ class TestTheOptions:
         prefix = fake_metaeuk_environment(tmp_path)
         monkeypatch.setenv("FUNSUITE_METAEUK_ENV", str(prefix))
         args = (tmp_path / "in.fa", tmp_path / "work", tmp_path / "raw", tmp_path / "db", mk.predictexons_options(2))
-        assert "--overlap" not in mk.search_commands(*args)["reduceredundancy"] and TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"] is False
+        # the command builder's own default is MetaEuk's (--overlap 0); the policy (T578, the user's decision of 2026-10-30) is on
+        assert "--overlap" not in mk.search_commands(*args)["reduceredundancy"] and "--overlap" not in mk.search_commands(*args, allow_overlaps=False)["reduceredundancy"]
         assert mk.search_commands(*args, allow_overlaps=True)["reduceredundancy"][-4:-2] == ["--overlap", "1"]
+        assert TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"] is True and mk.same_strand_overlaps_allowed() is True
+        assert policy_at_least(1, 6, 0)  # T578 moved the policy version to 1.6.0 (1.5.0 is T555-T557's); a later card moves it again, so this reads it as "at least"
+        monkeypatch.setitem(TOOL_DEFAULTS["gene_prediction"], "metaeuk_allow_same_strand_overlaps", False)
         assert mk.same_strand_overlaps_allowed() is False
 
     def test_the_six_commands(self, tmp_path, monkeypatch):
@@ -754,9 +771,11 @@ CONSOLE = "console.txt"
 
 
 class TestAStarshipAgainstTheWholeDatabase:
-    """The real outputs of ``funsuite metaeuk`` on Starship SSB000004.1 (Penicillium roqueforti, 19,953 bp) against the light set and the OrthoDB partition:
+    """The real outputs of ``funsuite metaeuk`` on Starship SSB000004.1 (Penicillium roqueforti, 19,953 bp) against the light set and the OrthoDB partition,
+    **with ``reduceredundancy`` at MetaEuk's default (``--overlap 0``, the policy of T563 and the option ``metaeuk_allow_same_strand_overlaps`` off)**:
     974 calls in 10 groups, of which MetaEuk wrote 9 predictions. The group of the 10th (the best-scoring: 6 exons, 2580 bits, 633 calls) overlaps a 4-exon prediction
-    (1890 bits) and is left out by ``reduceredundancy``'s default rule because both combined E-values are 0 and the tie goes to the lower start."""
+    (1890 bits) and is left out by ``reduceredundancy``'s default rule because both combined E-values are 0 and the tie goes to the lower start. Since T578 the policy
+    asks for ``--overlap 1``; these tests set the option off to read this output, and :class:`TestTheSameStarshipWithOverlap1` has the output of the policy."""
 
     def test_the_outputs_account_for_each_other_with_one_suppressed_representative(self):
         hits = starship_hits()
@@ -828,7 +847,7 @@ class TestAStarshipAgainstTheWholeDatabase:
     def test_the_runner_reads_it_and_records_the_suppressed_representative(self, tmp_path, fake, guard):
         fake.scenario(STARSHIP)
         out = tmp_path / "out"
-        result = mk.run_metaeuk_search(guard, out, cpus=4, limit=limit())
+        result = mk.run_metaeuk_search(guard, out, cpus=4, limit=limit(), allow_overlaps=False)
         assert result.answered, result.reason
         p = result.run.parameters
         assert (p["calls"], p["predictions"], p["suppressed_representatives"], p["prefilter_splits"]) == (974, 9, 1, 23)
@@ -844,12 +863,89 @@ class TestAStarshipAgainstTheWholeDatabase:
         assert not result.answered and "--overlap 1 was given" in result.reason
         assert fake.calls_made()[2]["argv"][-4:-2] == ["--overlap", "1"]
 
-    def test_the_policy_switch_turns_the_option_on(self, tmp_path, fake, guard, monkeypatch):
+    def test_the_policy_asks_for_overlap_1_and_its_switch_turns_it_off(self, tmp_path, fake, guard, monkeypatch):
         fake.scenario()
-        monkeypatch.setitem(TOOL_DEFAULTS["gene_prediction"], "metaeuk_allow_same_strand_overlaps", True)
-        result = mk.run_metaeuk_search(guard, tmp_path / "out", cpus=2, limit=limit())
+        result = mk.run_metaeuk_search(guard, tmp_path / "out", cpus=2, limit=limit())  # the policy of T578: on
         assert result.answered and result.run.parameters["same_strand_overlaps_allowed"] is True
         assert fake.calls_made()[2]["argv"][-4:-2] == ["--overlap", "1"]
+        assert "--overlap 1: every representative is in the predictions" in result.run.note
+        monkeypatch.setitem(TOOL_DEFAULTS["gene_prediction"], "metaeuk_allow_same_strand_overlaps", False)
+        off = mk.run_metaeuk_search(guard, tmp_path / "out_off", cpus=2, limit=limit())
+        assert off.answered and off.run.parameters["same_strand_overlaps_allowed"] is False
+        assert "--overlap" not in fake.calls_made()[-4]["argv"] and "--overlap 1" not in off.run.note
+
+    def test_a_default_run_over_the_output_made_without_overlap_1_fails_naming_the_missing_representative(self, tmp_path, fake, guard):
+        """The data of the first Starship has a suppressed representative: under the policy of T578 (``--overlap 1``) that output cannot come from MetaEuk, so
+        the runner refuses it instead of recording it as the overlap rule's doing."""
+        fake.scenario(STARSHIP)
+        result = mk.run_metaeuk_search(guard, tmp_path / "out", cpus=4, limit=limit())
+        assert not result.answered and "--overlap 1 was given but 1 representative(s) are not among MetaEuk's predictions" in result.reason
+
+
+class TestTheSameStarshipWithOverlap1:
+    """The real outputs of ``funsuite metaeuk`` on Starship SSB000004.1 with the policy of T578 (``reduceredundancy --overlap 1``, 2026-10-30, policy 1.6.0, 417 s at
+    4 threads): the same 974 calls and 10 groups, now 10 predictions. The 6-exon, 2580-bit representative that the default rule dropped is the 10th, and it is in the track."""
+
+    def test_the_calls_and_groups_are_the_runs_without_the_option_and_all_ten_representatives_are_predictions(self):
+        hits = overlap1_hits()
+        assert (len(hits.calls), len(hits.predictions), len(hits.groups), len(hits.suppressed)) == (974, 10, 10, 0)
+        assert hits.suppressed_by == {} and set(hits.groups) == {call.key for call in hits.predictions}
+        best = next(call for call in hits.predictions if call.key == SUPPRESSED)
+        assert (best.bitscore, best.evalue, len(best.exons), best.start, best.end, best.strand) == (2580, "0", 6, 11146, 15573, "+")
+        assert len(hits.groups[SUPPRESSED]) == 633
+        rival = next(call for call in hits.predictions if call.key == RIVAL)
+        assert rival.start <= best.start and best.start <= rival.end  # the two overlap on the plus strand and both are written
+
+    def test_a_complete_output_is_accepted_whether_or_not_the_option_was_asked_for(self):
+        """Nothing is missing from the predictions here, so the reading of the output does not depend on the option; only a missing representative does."""
+        args = (
+            ev.read_headers_map(STARSHIP / "calls.headersMap.tsv"),
+            ev.read_headers_map(OVERLAP1 / "predictions.headersMap.tsv"),
+            ev.read_groups(STARSHIP / "groups.tsv"),
+            ev.read_cds_rows(OVERLAP1 / "predictions.gff"),
+        )
+        assert len(ev.assemble_hits(*args).predictions) == len(ev.assemble_hits(*args, allow_overlaps=True).predictions) == 10
+
+    def test_the_track_has_the_six_exon_chain_of_the_best_supported_locus(self):
+        hits = overlap1_hits()
+        track = ev.format_evm_track(hits.predictions)
+        assert track == (OVERLAP1 / "metaeuk_protein_alignments.gff3").read_text()
+        rows = track.splitlines()[1:]
+        chains = {re.search(r"ID=([^;]+)", line).group(1) for line in rows}
+        assert len(chains) == 10 and RIVAL in chains and SUPPRESSED in chains
+        assert sum(SUPPRESSED in line for line in rows) == 6  # one row per exon
+        assert len(rows) == len(gff_cds_lines(OVERLAP1 / "predictions.gff"))
+
+    def test_the_hits_table_and_the_preselection_mark_all_ten_as_predictions_and_every_group_as_written(self):
+        hits = overlap1_hits()
+        sources = ev.resolve_sources(hits, dataset_lookup(STARSHIP))
+        wanted = {target for target, source in sources.items() if source == "light_set"}
+        rows = ev.hit_rows(hits, sources, mk.read_light_set_rows(STARSHIP / "light_set.subset.tsv", wanted))
+        assert ev.format_table(ev.HITS_COLUMNS, rows) == (OVERLAP1 / "metaeuk_hits.tsv").read_text()
+        assert sum(row["is_prediction"] == "yes" for row in rows) == 10 and all(row["group_written"] == "yes" for row in rows)
+        preselected = ev.preselect(hits, sources)
+        assert ev.format_preselection(preselected) == (OVERLAP1 / "metaeuk_preselection.tsv").read_text()
+        assert len(preselected) == 966 and sum(row.is_prediction for row in preselected) == 10
+        # the pre-selection is the run without the option's but for the one flag: 633 calls and one protein now lie in a written group
+        before = (STARSHIP / "metaeuk_preselection.tsv").read_text().splitlines()
+        after = (OVERLAP1 / "metaeuk_preselection.tsv").read_text().splitlines()
+        assert [i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b] == [1] and before[1].endswith("no") and after[1].endswith("yes")
+
+    def test_the_runner_under_the_default_policy_writes_the_ten_predictions_and_says_nothing_was_left_out(self, tmp_path, fake, guard):
+        fake.scenario(STARSHIP, files={
+            "calls.headersMap.tsv": str(STARSHIP / "calls.headersMap.tsv"),
+            "groups.tsv": str(STARSHIP / "groups.tsv"),
+            "predictions.headersMap.tsv": str(OVERLAP1 / "predictions.headersMap.tsv"),
+            "predictions.gff": str(OVERLAP1 / "predictions.gff"),
+        })
+        out = tmp_path / "out"
+        result = mk.run_metaeuk_search(guard, out, cpus=4, limit=limit())
+        assert result.answered, result.reason
+        p = result.run.parameters
+        assert (p["calls"], p["predictions"], p["suppressed_representatives"], p["suppressed"], p["same_strand_overlaps_allowed"]) == (974, 10, 0, [], True)
+        assert fake.calls_made()[2]["argv"][-4:-2] == ["--overlap", "1"] and "left out of the predictions" not in result.run.note
+        for name in ("metaeuk_hits.tsv", "metaeuk_preselection.tsv", "metaeuk_protein_alignments.gff3"):
+            assert (out / "evidence" / name).read_text() == (OVERLAP1 / name).read_text(), name
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -908,7 +1004,8 @@ class TestTheCommand:
 class TestTheStrategies:
     def test_the_default_strategy_needs_the_search_tools_and_no_single_predictor_strategy_is_metaeuk(self):
         assert METAEUK_TOOLS == ("metaeuk", "gene_evidence")
-        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence")
+        combined = STRATEGY_TOOLS["combined"]  # later cards add predictors and miniprot's tools (T558): it holds the search tools, each once
+        assert set(METAEUK_TOOLS) <= set(combined) and len(combined) == len(set(combined))
         assert "metaeuk" not in STRATEGY_TOOLS and "metaeuk" not in PREDICTOR_RUNNERS
 
 

@@ -60,7 +60,19 @@ export interface PipelineStartOptions {
   // ConTP (T540, the user's answers of 2026-10-29): BGC Annotate's `contp` annotator (ConTP 1.0.0, a non-commercial licence, run locally:
   // nothing is sent anywhere). ON when absent; a JSON boolean only, never a model, environment or path. The launcher has no box for it yet.
   contp?: boolean;
+  // Opt-in Gene Prediction (T553, board decision 65, T542 D2): true runs `funsuite gene-prediction` before BGC Mining on the staged genome (one
+  // small sequence). Off unless the user ticks the box; a JSON boolean only. The two fields below belong to it and the server refuses them without it.
+  gene_prediction?: boolean;
+  // The strategy that runs (one that can run now: `GET /api/pipeline/gene-prediction` lists them); the decided default `combined` has no runner until
+  // T559, so a request that names none is refused with the reason, never run with another predictor.
+  gene_prediction_strategy?: string;
+  // How the host genome's gene models are had: `ncbi` (default; fetched at run time), `offline` (the server's cache only), `file` (an uploaded GFF3,
+  // `uploadHostModels`) or `none`. A name, never a path.
+  gene_prediction_host_models?: HostModelsMode;
 }
+
+/** The ways the host genome's gene models are had (`gene_prediction_job.HOST_MODES`). */
+export type HostModelsMode = 'ncbi' | 'offline' | 'file' | 'none';
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
 export interface LauncherToolAvailability {
@@ -98,6 +110,11 @@ export interface LauncherToolAvailability {
    * files at their pinned size and sha256 and ESM-2 650M's two files in torch's hub cache); nothing is downloaded or sent anywhere.
    */
   contp: { ready: boolean; errors: string[] };
+  /**
+   * Opt-in Gene Prediction (T553): the pre-flight of the predictors that can run now (geneml, tiberius) and of minimap2, which the host-genome models need
+   * (a mode other than `none`). Absent from a server that predates T553. Nothing is downloaded or sent anywhere by the check.
+   */
+  gene_prediction?: Record<string, { ready: boolean; errors: string[] }>;
 }
 
 export interface PipelineStartResult {
@@ -137,6 +154,17 @@ export interface PipelineCatalogue {
   pipeline_layout?: number;
   tools: Pick<ToolTelemetry, 'id' | 'name' | 'stage' | 'optIn'>[];
   stages: StageInfo[];
+}
+
+/** What the job record keeps of the Gene Prediction request (T553; `gene_prediction_job.GenePredictionRequest.as_record`). */
+export interface GenePredictionJobRecord {
+  requested: true;
+  strategy: string;
+  host_models: HostModelsMode;
+  offline: boolean;
+  host_models_file: string | null;
+  max_sequence_bp: number;
+  policy_version: string;
 }
 
 export interface JobState {
@@ -179,6 +207,13 @@ export interface JobState {
    * recorded" (read through `utils/stepStatus.ts`, which also reads a server that predates T452, and sends none, as "not recorded").
    */
   stage_status: Partial<Record<StepId, StepStatus>>;
+  /**
+   * Opt-in Gene Prediction as this job was asked for it (T553; `GenePredictionRequest.as_record()`): the strategy, how the host genome's models are had and
+   * the size limit; `null` when the box was not ticked. Absent from a server that predates T553. Read by `utils/progressCards.ts` only.
+   */
+  gene_prediction?: GenePredictionJobRecord | null;
+  /** The opt-in stages this job was asked to run (step ids): `['gene-prediction']` when its box was ticked. Absent from a server that predates T553. */
+  requested_stages?: StepId[];
   tools: ToolTelemetry[];
   total_logs: number;
 }
@@ -331,6 +366,55 @@ export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvail
   }
   const data = await res.json();
   return data.tools as LauncherToolAvailability;
+}
+
+/**
+ * What the launcher is told about opt-in Gene Prediction (T553; `GET /api/pipeline/gene-prediction`): the size limit this server applies, the strategies and
+ * whether each can run now, the ways to have the host-genome models and the network note. Returned as received; `utils/genePredictionLauncher.ts`
+ * reads it. A server that predates T553 answers 404, which is an error here (the launcher then offers no Gene Prediction box and says why).
+ */
+export async function fetchGenePredictionOptions(signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/pipeline/gene-prediction`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server for its Gene Prediction options.`);
+  }
+  return res.json();
+}
+
+/**
+ * Store a host-model file (a GFF3 in the coordinates of the sequence) for the genome already staged as `stagedSample` (T553;
+ * `POST /api/upload-host-models`). The server keeps it under its own name, outside the staged genome's folder, and a start request refers to it by
+ * the mode `file`, never by a path.
+ */
+export async function uploadHostModels(stagedSample: string, file: File): Promise<{ filename: string; size_bytes: number }> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  const res = await fetch(`${BASE_URL}/api/upload-host-models?${new URLSearchParams({ sample: stagedSample })}`, { method: 'POST', body: formData });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `The host-model upload failed with status ${res.status}`);
+  }
+  return data as { filename: string; size_bytes: number };
+}
+
+/**
+ * Gene Prediction's files of a sample (T553; `GET /api/results/gene-prediction-files`): the annotated GenBank, the GFF3, the proteins, the rejected models and the
+ * report that are in its `gene_prediction/` folder. Returned as received; `utils/genePredictionFiles.ts` words it. An error carries the server's
+ * own reason (a 404 says Gene Prediction has not run on the sample) and a cancelled request (`signal`) throws an AbortError.
+ */
+export async function fetchGenePredictionFiles(sampleId: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/results/gene-prediction-files?${new URLSearchParams({ sample: sampleId })}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server for the Gene Prediction files of sample ${sampleId}.`);
+  }
+  return res.json();
+}
+
+/** The address that downloads one of Gene Prediction's files by its role (`genbank`, `gff3`, `proteins`, `rejected`, `report`). A plain link: the server answers with an attachment. */
+export function getGenePredictionFileUrl(sampleId: string, role: string): string {
+  return `${BASE_URL}/api/results/gene-prediction-files?${new URLSearchParams({ sample: sampleId, file: role })}`;
 }
 
 /**
