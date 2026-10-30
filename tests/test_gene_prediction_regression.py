@@ -1,6 +1,6 @@
-"""Step 0 · Gene Prediction: regression of the predictors' CDS structures against recorded outputs (T549 geneML, T550 Tiberius; integration tier).
+"""Step 0 · Gene Prediction: regression of the predictors' CDS structures against recorded outputs (T549 geneML, T550 Tiberius, T555 Vipsania, T556 Helixer, T557 ANNEVO; integration tier).
 
-The test runs the real predictor in its helper environment (``FUNSUITE_GENEML_ENV``, ``FUNSUITE_TIBERIUS_ENV``) on a small fixed input and compares
+The test runs the real predictor in its helper environment (``FUNSUITE_GENEML_ENV``, ``FUNSUITE_TIBERIUS_ENV``, ``FUNSUITE_VIPSANIA_ENV``, ``FUNSUITE_HELIXER_ENV``, ``FUNSUITE_ANNEVO_ENV``) on a small fixed input and compares
 the CDS structures of the candidates it proposed (candidate id, gene id, strand, the CDS parts with their GFF3 phases, the transcript variant)
 with the golden file recorded from the same predictor at the pinned version. **It detects a change in the output; it does not measure accuracy**
 (``docs/gene_prediction.md`` §8: the pack has no accuracy benchmark).
@@ -33,6 +33,9 @@ INPUT = REAL / "af293_chr1_frag60k.fasta"
 GOLDEN = {
     "geneml": REAL / "geneml_af293_chr1_frag60k.cds_structures.txt",
     "tiberius": REAL / "tiberius_af293_chr1_frag60k.cds_structures.txt",
+    "vipsania": REAL / "vipsania_af293_chr1_frag60k.cds_structures.txt",
+    "helixer": REAL / "helixer_af293_chr1_frag60k.cds_structures.txt",
+    "annevo": REAL / "annevo_af293_chr1_frag60k.cds_structures.txt",
 }
 HEADER = "candidate_id\tgene_id\tstrand\tsegments\ttranscript_variant"
 

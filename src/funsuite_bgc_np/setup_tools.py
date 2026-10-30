@@ -94,8 +94,18 @@ from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
 from .contp import bootstrap_contp, check_contp_health
+from .gene_prediction.annevo import (
+    annevo_deep_problems,
+    annevo_opted_out,
+    bootstrap_annevo,
+    check_annevo_health,
+    clear_opt_out,
+    record_opt_out,
+)
 from .gene_prediction.geneml import bootstrap_geneml, check_geneml_health, geneml_deep_problems
+from .gene_prediction.helixer import bootstrap_helixer, check_helixer_health, helixer_deep_problems
 from .gene_prediction.tiberius import bootstrap_tiberius, check_tiberius_health, tiberius_deep_problems
+from .gene_prediction.vipsania import bootstrap_vipsania, check_vipsania_health, vipsania_deep_problems
 from .gene_prediction.evidence_sets import (
     bootstrap_gene_evidence,
     bootstrap_orthodb_pezizomycotina,
@@ -434,6 +444,20 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # for the weight file is not stated: setup prints the notice) with the tag's model configuration and licence, each pinned by size and
     # sha256, in third_party/tiberius (FUNSUITE_TIBERIUS_DIR). Every run names those local weights, so Tiberius never downloads.
     SetupStep("tiberius", helpers=("tiberius",)),
+    # Vipsania 1.1.0 (MIT) in funsuite-vipsania (FUNSUITE_VIPSANIA_ENV: python 3.12, conda-forge's TensorFlow 2.19.1 CPU build; its wheel, bricks2marble and
+    # hidten are hash-checked by vipsania.post-deploy.sh), and the weights of its `fh1kg88z` model (100.8 MB; the authors state no licence for them: setup
+    # prints the notice), pinned by size and sha256, in third_party/vipsania (FUNSUITE_VIPSANIA_DIR). Every run names that directory (--model_dir), so Vipsania
+    # never downloads (T555).
+    SetupStep("vipsania", helpers=("vipsania",)),
+    # Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) in funsuite-helixer (FUNSUITE_HELIXER_ENV: python 3.10, conda-forge's TensorFlow 2.15.0
+    # CPU build, HDF5 1.12.1; the sources are hash-checked and HelixerPost is built by helixer.post-deploy.sh), and the model `fungi_v0.3_a_0100` (25.1 MB, CC-BY-4.0), pinned by
+    # size and sha256, in third_party/helixer (FUNSUITE_HELIXER_DIR). Every run names that file (--model-filepath, never --lineage, which downloads), so Helixer never downloads (T556).
+    SetupStep("helixer", helpers=("helixer",)),
+    # ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0: academic institutions and non-profit organizations, non-commercial research) in funsuite-annevo (FUNSUITE_ANNEVO_ENV: python 3.10,
+    # conda-forge's CPU pytorch 2.1.0) and its code and Fungi model, 13 files fetched one by one from the pinned commit (59 MB), each pinned by size and sha256, in third_party/annevo
+    # (FUNSUITE_ANNEVO_DIR). Installed BY DEFAULT, after the licence's grant and commercial-use sentences are printed and before anything is downloaded (the KOfam pattern, decision 61);
+    # `funsuite setup --skip annevo` opts out, recorded (OPT_OUT_TOOLS), and `--tools annevo` opts back in (T557).
+    SetupStep("annevo", helpers=("annevo",)),
     # Step 0's protein evidence (T562, T561 N4 and N5): MetaEuk 7.bba0d80 (GPL-3.0, run only as its own process) in its helper environment
     # funsuite-metaeuk (FUNSUITE_METAEUK_ENV), which holds no database; the OrthoDB v13.0 Pezizomycotina partition (8.27 GB, CC-BY-4.0), selected
     # in ONE streamed pass from the official odb13v0_aa_fasta.gz (39.2 GB, never stored unless `--keep-source`) with the pinned organism list, or
@@ -448,6 +472,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("orthodb_pezizomycotina"),
     SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
+
+#: The tools a user may opt out of with ``funsuite setup --skip <tool>`` (T557): installed by default, but under a licence that limits who may use them. The opt-out is recorded in the
+#: tool's asset root, so a later plain ``funsuite setup`` keeps it and the tool's strategies report it ``opted_out``.
+OPT_OUT_TOOLS: tuple[str, ...] = ("annevo",)
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
 
@@ -505,6 +533,9 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "contp",
         "geneml",
         "tiberius",
+        "vipsania",
+        "helixer",
+        "annevo",
         "metaeuk",
         "minimap2",
         "orthodb_pezizomycotina",
@@ -555,7 +586,7 @@ def required_tools_for_step(
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
 
-    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius`` or ``combined``; ``None``: none) and, with
+    ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania``, ``helixer``, ``annevo`` or ``combined``; ``None``: none; ``combined`` leaves ANNEVO out for a user who opted out of it) and, with
     ``host_models`` (T564: the run asks for the host-genome models), ``minimap2`` (minimap2 and GenomeTools in their helper environment).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
@@ -570,7 +601,7 @@ def required_tools_for_step(
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
-        # `tiberius`, and `combined`, which lists the members wrapped so far), each verified by its own `check_tool_health`. `None`: the
+        # `tiberius`, `vipsania`, `helixer`, `annevo`, and `combined`, which lists the members wrapped so far, ANNEVO unless the user opted out), each verified by its own `check_tool_health`. `None`: the
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
@@ -1422,6 +1453,20 @@ def check_tool_health(
         # and the `fungi` weights, model files and tag files (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_tiberius_health()
 
+    elif name == "vipsania":
+        # Vipsania of Step 0 (T555): its helper environment, the packages at their pinned versions (Vipsania's own among them) and the `fh1kg88z` weights
+        # and configuration (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_vipsania_health()
+
+    elif name == "helixer":
+        # Helixer + HelixerPost of Step 0 (T556): the helper environment, the packages at their pinned versions (Helixer's own among them), the HDF5 HelixerPost shares with h5py,
+        # the programs Helixer.py runs by name (helixer_post_bin must print its usage) and the model (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_helixer_health()
+
+    elif name == "annevo":
+        # ANNEVO of Step 0 (T557): an opted-out user gets `ready: False` with the opt-out message; otherwise the helper environment, the packages at their pinned versions and the 13 pinned files
+        # (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
+        return check_annevo_health()
     elif name == "metaeuk":
         # MetaEuk of Step 0 (T562): its helper environment, `metaeuk` in its bin/ and the pinned version; nothing runs but `metaeuk version`.
         return check_metaeuk_health()
@@ -1911,6 +1956,15 @@ def bootstrap_tool(
     elif name == "tiberius":
         bootstrap_tiberius(reporter=reporter)
         return True
+    elif name == "vipsania":
+        bootstrap_vipsania(reporter=reporter)
+        return True
+    elif name == "helixer":
+        bootstrap_helixer(reporter=reporter)
+        return True
+    elif name == "annevo":
+        bootstrap_annevo(reporter=reporter)
+        return True
     elif name == "metaeuk":
         # MetaEuk (T562): nothing to download, the helper environment holds the program and no database.
         return True
@@ -2207,6 +2261,8 @@ FAILED = "installation failed"
 BLOCKED = "blocked"
 #: A licensed tool the user has not installed (decision 39): reported, never a failure.
 OPTIONAL = NOT_INSTALLED
+#: A tool the user opted out of (``funsuite setup --skip <tool>``, :data:`OPT_OUT_TOOLS`): reported, never a failure.
+OPTED_OUT = "opted out (--skip)"
 
 
 def _expand_setup_name(name: str) -> list[str]:
@@ -2325,7 +2381,7 @@ class SetupReport:
     def ok(self) -> bool:
         """Every tool ready, a licensed tool the user has not installed aside (decision 39)."""
         return (
-            all(o.ready or o.state == OPTIONAL for o in self.outcomes.values()) and not self.rule_env_problems
+            all(o.ready or o.state in (OPTIONAL, OPTED_OUT) for o in self.outcomes.values()) and not self.rule_env_problems
         )
 
 
@@ -2334,6 +2390,9 @@ class SetupReport:
 DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "geneml": geneml_deep_problems,
     "tiberius": tiberius_deep_problems,
+    "vipsania": vipsania_deep_problems,
+    "helixer": helixer_deep_problems,
+    "annevo": annevo_deep_problems,
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
 }
@@ -2580,7 +2639,7 @@ def _verify_plan(plan: Sequence[SetupStep], report: SetupReport) -> None:
         if outcome.state in (FAILED, BLOCKED):
             print(f"  ✗ {step.tool}: {outcome.errors[0]}")
             continue
-        if outcome.state == OPTIONAL:
+        if outcome.state in (OPTIONAL, OPTED_OUT):
             print(f"  - {step.tool}: {outcome.errors[0]}")
             continue
         health = verify_tool(step, report.env_problems)
@@ -2631,20 +2690,24 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("\n" + "=" * 70)
     ready = [tool for tool, outcome in report.outcomes.items() if outcome.ready]
     optional = [tool for tool, outcome in report.outcomes.items() if outcome.state == OPTIONAL]
-    print(f"Ready ({len(ready)}/{len(report.outcomes) - len(optional)}): {', '.join(ready) or 'none'}")
+    opted_out = [tool for tool, outcome in report.outcomes.items() if outcome.state == OPTED_OUT]
+    print(f"Ready ({len(ready)}/{len(report.outcomes) - len(optional) - len(opted_out)}): {', '.join(ready) or 'none'}")
+    if opted_out:
+        print(f"Opted out: {', '.join(opted_out)}. Step 0's default strategy runs without them and its report says so; to use one, check its licence and run 'funsuite setup --tools <tool>'.")
     if optional:
         print(
             f"{NOT_INSTALLED.capitalize()}: {', '.join(optional)}. Nothing needs them unless you ask for "
             "them; to install your own copy: 'funsuite setup --tools <tool> --licensed-package <tool>=<dir>'."
         )
     for tool, outcome in report.outcomes.items():
-        if not outcome.ready and outcome.state != OPTIONAL:
+        if not outcome.ready and outcome.state not in (OPTIONAL, OPTED_OUT):
             reason = outcome.errors[0] if outcome.errors else "no detail"
             print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
     for env_file, problem in report.rule_env_problems.items():
         print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
     if report.ok:
         aside = " (the licensed tools above are not installed: optional)" if optional else ""
+        aside += f" ({', '.join(opted_out)}: opted out)" if opted_out else ""
         print(
             f"Pre-flight audit passed: every tool is ready{aside}."
             if check_only
@@ -2687,12 +2750,49 @@ def licensed_sources(
     return sources
 
 
+def resolve_opt_outs(
+    plan: Sequence[SetupStep], tools: Sequence[str] | None, skip: Sequence[str] | None, check_only: bool
+) -> set[str]:
+    """The planned tools the user has opted out of (T557): ``skip`` (``funsuite setup --skip annevo``, recorded now), plus a tool opted out earlier that ``tools`` does not name.
+
+    A tool named in ``tools`` (``--tools annevo``) is asked for: its recorded opt-out is cleared and it is installed. A plain ``funsuite setup`` (``tools`` ``None``) keeps a recorded
+    opt-out. ``ValueError``: ``skip`` names a tool that cannot be opted out of (:data:`OPT_OUT_TOOLS`), contradicts ``tools``, or comes with ``check_only`` (an audit records
+    nothing). A tool the plan does not hold is neither recorded nor cleared.
+    """
+    skipped = {name.lower().strip() for name in (skip or ()) if name.strip()}
+    unknown = sorted(skipped - set(OPT_OUT_TOOLS))
+    if unknown:
+        raise ValueError(f"--skip names {', '.join(unknown)}, which cannot be opted out of (only {', '.join(OPT_OUT_TOOLS)}: the tools whose licence limits who may use them)")
+    if skipped and check_only:
+        raise ValueError("--skip records a choice: it cannot be combined with --check-only")
+    named = {name.lower().strip() for name in (tools or ())}
+    contradicting = sorted(skipped & named)
+    if contradicting:
+        raise ValueError(f"--skip {', '.join(contradicting)} contradicts --tools {', '.join(contradicting)}: choose one")
+    planned = {step.tool for step in plan}
+    opted_out: set[str] = set()
+    for tool in OPT_OUT_TOOLS:
+        if tool not in planned:
+            continue
+        if tool in skipped:
+            opted_out.add(tool)
+            if not check_only:
+                record_opt_out()
+        elif tool in named:
+            if not check_only:
+                clear_opt_out()
+        elif annevo_opted_out():
+            opted_out.add(tool)
+    return opted_out
+
+
 def setup_all_tools(
     reporter: PipelineReporter | None = None,
     check_only: bool = False,
     tools: Sequence[str] | None = None,
     snakemake_envs: bool = True,
     licensed_packages: Mapping[str, str | Path] | None = None,
+    skip: Sequence[str] | None = None,
     orthodb_from_file: str | Path | None = None,
     keep_source: bool = False,
 ) -> SetupReport:
@@ -2727,6 +2827,9 @@ def setup_all_tools(
     included; the report stays ``ok`` (decision 39). ``licensed_packages`` with ``check_only`` is a
     ``ValueError``: an audit installs nothing.
 
+    ANNEVO (T557, Step 0) is installed by default, under a licence that limits who may use it: its installer prints the licence's grant and commercial-use sentences before it
+    downloads anything, and ``skip`` (``--skip annevo``) opts out. The opt-out is recorded (:func:`resolve_opt_outs`): the tool is skipped in every phase, its environment
+    included, the report stays ``ok``, and a later plain run keeps it; ``--tools annevo`` opts back in.
     ``orthodb_from_file`` (``--from-file``) registers an existing OrthoDB Pezizomycotina partition after its md5 check, downloading
     nothing; ``keep_source`` (``--keep-source``) stores the 39.2 GB OrthoDB archive instead of streaming it (T562). Both are read by the
     ``orthodb_pezizomycotina`` step only, and both are a ``ValueError`` with ``check_only``.
@@ -2734,6 +2837,7 @@ def setup_all_tools(
     plan = setup_plan(tools)
     if check_only and licensed_packages:
         raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
+    opted_out = resolve_opt_outs(plan, tools, skip, check_only)
     if check_only and (orthodb_from_file or keep_source):
         raise ValueError("--from-file and --keep-source install the OrthoDB partition: they cannot be combined with --check-only")
     if (orthodb_from_file or keep_source) and "orthodb_pezizomycotina" not in {step.tool for step in plan}:
@@ -2743,10 +2847,16 @@ def setup_all_tools(
     sources = {} if check_only else licensed_sources(plan, licensed_packages)
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
     for step in plan:
-        if step.licensed and step.tool not in sources and is_optional_absence(step.tool):
+        if step.tool in opted_out:
+            report.outcomes[step.tool].state = OPTED_OUT
+            report.outcomes[step.tool].errors = [
+                f"opted out ('funsuite setup --skip {step.tool}'): not installed, not verified; Step 0's default strategy runs without it. "
+                f"To use it, check its licence and run 'funsuite setup --tools {step.tool}'."
+            ]
+        elif step.licensed and step.tool not in sources and is_optional_absence(step.tool):
             report.outcomes[step.tool].state = OPTIONAL
             report.outcomes[step.tool].errors = [not_installed_note(step.tool)]
-    active = [step for step in plan if report.outcomes[step.tool].state != OPTIONAL]
+    active = [step for step in plan if report.outcomes[step.tool].state not in (OPTIONAL, OPTED_OUT)]
     # Phase 1 exports the variables it stores into this process, so remember what the shell had.
     environment_at_start = dict(os.environ)
     print("=" * 70)
@@ -2756,9 +2866,11 @@ def setup_all_tools(
     )
     print("=" * 70)
     print("Installation order: " + " -> ".join(step.tool for step in plan))
-    skipped = [step.tool for step in plan if step not in active]
+    skipped = [step.tool for step in plan if step not in active and step.tool not in opted_out]
     if skipped:
         print(f"{NOT_INSTALLED.capitalize()}, skipped: {', '.join(skipped)}")
+    if opted_out:
+        print(f"Opted out, skipped: {', '.join(sorted(opted_out))}")
     if not check_only:
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
         report.env_problems = _setup_tool_envs(active, reporter)

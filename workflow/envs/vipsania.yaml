@@ -1,0 +1,40 @@
+# Helper environment of the Vipsania wrapper (T555, Step 0 · Gene Prediction, board decision 65): the runtime of the upstream unsupervised
+# deep-learning gene finder Vipsania 1.1.0 (Krieg and Stanke, bioRxiv 2026, doi:10.64898/2026.08.26.747235; https://github.com/gaius-augustus/vipsania,
+# tag v1.1.0 = commit 62a49aa, MIT). Step 0's Vipsania runner starts this environment's interpreter on the single guarded sequence.
+# Vipsania, bricks2marble and hidten are on PyPI only: vipsania.post-deploy.sh installs their wheels hash-checked, WITHOUT dependency
+# resolution (--no-deps: every requirement comes from this file, at the version it pins, so pip never installs the Linux-only
+# `tensorflow[and-cuda]` that `bricks2marble[tf]` -> `hidten[tensorflow]` would pull) and `pip check` then fails on any requirement left
+# unsatisfied (the tiberius and eggnog pattern).
+# The model weights (`fh1kg88z`, the Fungi model, 100.8 MB) are NOT in this environment: `funsuite setup --tools vipsania` downloads them,
+# pinned by size and sha256, into third_party/vipsania (FUNSUITE_VIPSANIA_DIR), and every run names them with `--model_dir` so Vipsania
+# never downloads (its default is to fetch the model into ~/.cache/vipsania on a miss).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools vipsania` creates it and stores
+# FUNSUITE_VIPSANIA_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/vipsania.yaml
+#   sh workflow/envs/vipsania.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_VIPSANIA_ENV="$(conda env list | awk '$1=="funsuite-vipsania"{print $NF}')"
+#
+# Why these pins (2026-10-29):
+# - python 3.12.16: Vipsania needs >= 3.12, < 3.13 (pyproject.toml).
+# - tensorflow 2.19.1 `cpu_py312*` (conda-forge): Vipsania declares tensorflow < 2.20; conda-forge has no 2.20 and 2.19.1 is the newest release
+#   it builds for osx-arm64 and linux-64 (the same build the Tiberius environment uses). The `cpu_` build string keeps a CUDA build out (Step 0
+#   is CPU only, decision T543 D4). The documented `pip install vipsania` pulls `tensorflow[and-cuda]`, whose nvidia-*-cu12 wheels exist for
+#   Linux only, so it fails on macOS.
+# - keras 3.15.1, numpy 2.5.4, pydantic 2.14.1: the versions the Tiberius environment pins (the same solve), and the ones bricks2marble
+#   (numpy, pydantic) and hidten (numpy, pydantic) need.
+# - wandb 0.30.0: Vipsania declares `wandb` (its training code logs to Weights & Biases). An annotation run never imports it (the package imports it
+#   only in vipsania/train/); it is installed so that `pip check` and the pre-flight's requirement check stay clean, and the runner sets
+#   WANDB_MODE=disabled besides. Nothing contacts a server.
+# - No Intel macOS (osx-64): conda-forge builds no TensorFlow for it; the environment is created for osx-arm64 and linux-64 only.
+# Platforms: osx-arm64 (built and run), linux-64 (solved only), 2026-10-29.
+name: funsuite-vipsania
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - tensorflow=2.19.1=cpu_py312*
+  - keras=3.15.1
+  - numpy=2.5.4
+  - pydantic=2.14.1
+  - wandb=0.30.0
+  - pip

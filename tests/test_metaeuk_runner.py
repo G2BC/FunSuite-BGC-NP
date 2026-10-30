@@ -908,7 +908,7 @@ class TestTheCommand:
 class TestTheStrategies:
     def test_the_default_strategy_needs_the_search_tools_and_no_single_predictor_strategy_is_metaeuk(self):
         assert METAEUK_TOOLS == ("metaeuk", "gene_evidence")
-        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "metaeuk", "gene_evidence")
+        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence")
         assert "metaeuk" not in STRATEGY_TOOLS and "metaeuk" not in PREDICTOR_RUNNERS
 
 

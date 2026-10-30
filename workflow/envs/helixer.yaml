@@ -1,0 +1,31 @@
+name: funsuite-helixer
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.14
+  - tensorflow=2.15.0=cpu_py310*
+  - keras=2.15.0
+  - numpy=1.26.4
+  - hdf5=1.12.1=nompi*
+  - h5py=3.6.0
+  - scipy=1.15.2
+  - scikit-learn=1.7.2
+  - pandas=2.3.3
+  - matplotlib=3.10.1
+  - seaborn=0.13.2
+  - intervaltree=3.1.0
+  - numcodecs=0.13.1
+  - multiprocess=0.70.19
+  - appdirs=1.4.4
+  - requests=2.34.2
+  - termcolor=3.3.0
+  - terminaltables=3.1.10
+  - pyyaml=6.0.3
+  - pytest=9.2.0
+  - typeguard=2.13.3
+  - rust=1.99.1
+  - coreutils=9.12
+  - git=2.45.1
+  - setuptools=71.0.4
+  - wheel
+  - pip

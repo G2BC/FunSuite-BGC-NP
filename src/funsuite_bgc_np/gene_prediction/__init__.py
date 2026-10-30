@@ -6,7 +6,10 @@ skeleton (``funsuite gene-prediction``), the report (:mod:`.report`, T547: the i
 level and the summary the dataset carries; the models are ``consolidation.models.GenePredictionReport``), since T548 the installation and pre-flight of the first two predictors
 (:mod:`.geneml`, :mod:`.tiberius`, with the pinned-download helpers of :mod:`.assets`) and, since T549, the shape of a predictor runner
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
-(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``); since T562, the protein
+(:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``) and, since T555, Vipsania's (:func:`.vipsania.run_vipsania`,
+``funsuite vipsania``; the log both Tiberius and Vipsania write is read by :mod:`.bricks2marble_log`) and, since T556, Helixer's (:func:`.helixer.run_helixer`,
+``funsuite helixer``) and, since T557, ANNEVO's (:func:`.annevo.run_annevo`, ``funsuite annevo``; installed by default with a licence notice, ``funsuite setup --skip annevo``
+opts out); since T562, the protein
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
 database; :mod:`.metaeuk`: the helper environment's pre-flight); since T563 MetaEuk's search of that evidence (:func:`.metaeuk.run_metaeuk_search`,
 ``funsuite metaeuk``; :mod:`.evidence`: the pre-selection of OrthoDB proteins for miniprot and the EVM protein-alignment track; evidence only,
@@ -15,8 +18,8 @@ never a gene); and, since T551, the intact-model gate
 and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T552 the hand-off to BGC Mining (:mod:`.hand_off`: Step 0's GenBank is read by name when a
 run asks for it, and a missing, failed, edited or stale output is refused naming ``funsuite gene-prediction``); since T564 the host-genome models, fetched from NCBI at run
 time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
-minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`). The other predictors and the combination come with the cards the
-specification names (T555-T559, T565-T570).
+minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`). The combination strategies come with the cards the
+specification names (T558, T559, T565-T570).
 """
 
 from __future__ import annotations
@@ -30,9 +33,9 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 DEFAULT_STRATEGY = "combined"
 
 #: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a strategy has no runner yet: the default strategy
-#: ``combined`` (T559) and, with it, the other predictors (T555-T557). (The runners of geneML, T549, and Tiberius, T550, and the gate and the
+#: ``combined`` (T559). (The runners of geneML, T549, Tiberius, T550, Vipsania, T555, Helixer, T556 and ANNEVO, T557, and the gate and the
 #: outputs, T551, are built.)
-STRATEGY_CARDS = "T559 (default strategy 'combined'; the other predictors are T555-T557)"
+STRATEGY_CARDS = "T559 (default strategy 'combined')"
 
 #: The setup tools Step 0's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
 #: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.
@@ -40,12 +43,15 @@ METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
 
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
-#: (geneML, Tiberius); each card that wraps another member (T555 Vipsania, T556 Helixer, T557 ANNEVO, T562 and T563 MetaEuk and the
+#: (geneML, Tiberius, Vipsania, Helixer, ANNEVO); each card that wraps another member (T562 and T563 MetaEuk and the
 #: OrthoDB partition, T558 miniprot) adds its tool here, with the strategy cards T549, T550 and T559.
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
-    "combined": ("geneml", "tiberius", *METAEUK_TOOLS),
+    "vipsania": ("vipsania",),
+    "helixer": ("helixer",),
+    "annevo": ("annevo",),
+    "combined": ("geneml", "tiberius", "vipsania", "helixer", "annevo", *METAEUK_TOOLS),
 }
 
 
@@ -57,11 +63,19 @@ def strategy_tools(strategy: str | None) -> list[str]:
     if strategy is None:
         return []
     try:
-        return list(STRATEGY_TOOLS[strategy])
+        tools = list(STRATEGY_TOOLS[strategy])
     except KeyError:
         raise ValueError(
             f"Unknown gene-prediction strategy {strategy!r}. Known strategies: {', '.join(sorted(STRATEGY_TOOLS))}"
         ) from None
+    if strategy != "annevo":
+        # A user who opted out of ANNEVO at setup (T557, `funsuite setup --skip annevo`): a strategy with other members runs without it and its report says `opted_out`
+        # (T547, T559). The single-predictor strategy `annevo` keeps it, so that its pre-flight refuses to run and says why.
+        from .annevo import annevo_opted_out
+
+        if "annevo" in tools and annevo_opted_out():
+            tools.remove("annevo")
+    return tools
 
 
 __all__ = [

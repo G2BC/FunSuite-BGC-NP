@@ -19,7 +19,9 @@ from .eggnog import EggnogAdapter
 from .fbgm import FbgmAdapter
 from .kofamscan import KofamscanAdapter
 from .funbgcex import FunBgcExAdapter
+from .annevo import AnnevoAdapter
 from .geneml import GenemlAdapter
+from .helixer import HelixerAdapter
 from .contp import ContpAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
@@ -35,6 +37,7 @@ from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 from .tcdb import TcdbAdapter
 from .tiberius import TiberiusAdapter
+from .vipsania import VipsaniaAdapter
 
 __all__ = [
     "ToolAdapter",
@@ -69,6 +72,9 @@ __all__ = [
     "StarfishAdapter",
     "TcdbAdapter",
     "TiberiusAdapter",
+    "VipsaniaAdapter",
+    "HelixerAdapter",
+    "AnnevoAdapter",
     "MetaeukAdapter",
 ]
 
