@@ -1,6 +1,6 @@
 # T597 · Setup: compound structure table (MIBiG structures, retired-entry structures, PubChem resolution of FunBGCs names) with cross-source QC
 
-**Status:** todo (pack id T586, renumbered at import; decisions D-C3, D-C4 of T608)
+**Status:** in progress (code, name rules and synonym table written and run on the real data; tests, recorded fixtures, docs, live build and offline rebuild remain)
 
 **Feature:** setup · `curated_bgc/compounds.tsv` · curated pack 2026-10-30, lane Curated
 

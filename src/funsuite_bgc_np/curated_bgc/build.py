@@ -1,9 +1,10 @@
-"""``funsuite setup --tools curated_bgc``: build, install and verify the curated BGC reference tables (T596).
+"""``funsuite setup --tools curated_bgc``: build, install and verify the curated BGC reference tables (T596, T597).
 
-Three tables are written to the asset root ``FUNSUITE_CURATED_BGC_DIR`` (default ``third_party/curated_bgc``) with ``manifest.json``
+Five tables are written to the asset root ``FUNSUITE_CURATED_BGC_DIR`` (default ``third_party/curated_bgc``) with ``manifest.json``
 last: ``mibig_entries.jsonl`` (:mod:`~funsuite_bgc_np.curated_bgc.mibig_entries`), ``funbgcs_clusters.jsonl``
-(:mod:`~funsuite_bgc_np.curated_bgc.funbgcs`) and ``crosswalk.tsv`` (:mod:`~funsuite_bgc_np.curated_bgc.crosswalk`); the formats are
-in :mod:`~funsuite_bgc_np.curated_bgc.records` and ``docs/data_dictionary.md`` section 15.
+(:mod:`~funsuite_bgc_np.curated_bgc.funbgcs`), ``crosswalk.tsv`` (:mod:`~funsuite_bgc_np.curated_bgc.crosswalk`) and, since T597,
+``compounds.tsv`` and ``compound_conflicts.tsv`` (:mod:`~funsuite_bgc_np.curated_bgc.compounds`); the formats are in
+:mod:`~funsuite_bgc_np.curated_bgc.records` and ``docs/data_dictionary.md`` section 15.
 
 **Where the inputs come from.** Nothing here is downloaded at run time; setup downloads four pinned things and keeps them in
 ``<root>/cache/`` so that a second setup (offline, or after a change of this builder) rebuilds the tables from them and writes the
@@ -15,7 +16,13 @@ same bytes:
   ``refhits``, whose builder version would then move and invalidate every cached annotation;
 * from ``ydmatsd/funbgcex-data`` at the pinned commit (MIT): ``LICENSE``, ``fungal_BGCs/fungal_BGCs.xlsx`` and the 800 GenBank files,
   each pinned by size and sha256 in ``resources/curated_bgc/funbgcex_data_8f01b431.tsv`` (the commit's source archive is the
-  transport, 18 MB, and is not itself pinned: the files of a commit never change, the bytes of a generated archive are not promised).
+  transport, 18 MB, and is not itself pinned: the files of a commit never change, the bytes of a generated archive are not promised);
+* **PubChem's answers** (T597, :mod:`~funsuite_bgc_np.curated_bgc.pubchem`): the structure behind each compound NAME and each CID MIBiG
+  records, asked of PUG-REST at setup (at most five requests a second; about 1,900 requests, a quarter of an hour) and kept, every raw
+  response in its own file, in ``<root>/cache/pubchem/``. PubChem has no release number: those files are the record of what the
+  tables rest on, so a rebuild (offline, or after a change of this builder) reads them, asks nothing and writes the same bytes. The
+  PubChem requests are the one network use of this step that has no pinned checksum; a change in PubChem's answers cannot change a
+  table until the cache is deleted.
 
 It also READS what ``funsuite setup --tools refhits`` installed (the two protein sets of the crosswalk and the protein ids of each
 MIBiG entry) and the NCBI Taxonomy of ``taxdump`` (an entry's taxon id is resolved and the fungal ones are marked); both are
@@ -37,7 +44,7 @@ import tarfile
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -48,24 +55,40 @@ from ..refhits_db import PinMismatch, PinnedFile
 from ..reporting import PipelineReporter, TimeLimit
 from ..taxonomy import Taxonomy, TaxonomyError
 from ..tool_assets import asset_root_hint, tool_asset_root
+from . import compounds as compounds_mod
 from . import crosswalk as crosswalk_mod
 from . import funbgcs as funbgcs_mod
 from . import mibig_entries as mibig_mod
-from .records import SCHEMA_VERSION, CrosswalkRow, FunbgcsCluster, MibigEntry, dump_json_line
+from . import pubchem as pubchem_mod
+from .records import (
+    COMPOUND_COLUMNS,
+    CONFLICT_COLUMNS,
+    SCHEMA_VERSION,
+    CompoundConflict,
+    CrosswalkRow,
+    CuratedCompound,
+    FunbgcsCluster,
+    MibigEntry,
+    dump_json_line,
+    table_text,
+)
 
 #: The ``funsuite setup`` tool, the pre-flight's name and the asset root's key (``FUNSUITE_CURATED_BGC_DIR``).
 TOOL = "curated_bgc"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 #: The version of the build rules: in the manifest, so a change rebuilds the tables (the pre-flight asks for it). It moves with
 #: any change to what a table contains; :data:`~funsuite_bgc_np.curated_bgc.records.SCHEMA_VERSION` with the file formats.
-BUILDER_VERSION = "1"
+BUILDER_VERSION = "2"
 
 MIBIG_ENTRIES_FILE = "mibig_entries.jsonl"
 FUNBGCS_CLUSTERS_FILE = "funbgcs_clusters.jsonl"
 CROSSWALK_FILE = "crosswalk.tsv"
+COMPOUNDS_FILE = "compounds.tsv"
+COMPOUND_CONFLICTS_FILE = "compound_conflicts.tsv"
 MANIFEST_FILE = "manifest.json"
 CACHE_DIR = "cache"
-TABLES: tuple[str, ...] = (MIBIG_ENTRIES_FILE, FUNBGCS_CLUSTERS_FILE, CROSSWALK_FILE)
+PUBCHEM_CACHE_DIR = Path(CACHE_DIR) / "pubchem"
+TABLES: tuple[str, ...] = (MIBIG_ENTRIES_FILE, FUNBGCS_CLUSTERS_FILE, CROSSWALK_FILE, COMPOUNDS_FILE, COMPOUND_CONFLICTS_FILE)
 
 # --------------------------------------------------------------------------------------------------------------------
 # The pins
@@ -158,6 +181,32 @@ def expected_sources() -> dict[str, Any]:
             "funbgcex_bundled": dict(FUNBGCEX_BUNDLED_RELEASE),
             "citation": CITATION,
         },
+        "pubchem": expected_pubchem_source(),
+    }
+
+
+#: PubChem's data policy: NCBI places no restrictions on the use or distribution of the data in its databases, and the submitters of a
+#: record may claim rights in it (https://www.ncbi.nlm.nih.gov/home/about/policies/ and https://pubchem.ncbi.nlm.nih.gov/docs/citation-guidelines).
+PUBCHEM_LICENCE = (
+    "PubChem data as retrieved (NCBI Website and Data Usage Policies: NCBI places no restrictions on the use or distribution of the data; "
+    "the submitters of a record may claim rights in it); PubChem has no release number, the date of every response is in the cache"
+)
+PUBCHEM_CITATION = "Kim et al. 2025, PubChem 2025 update, Nucleic Acids Res., doi:10.1093/nar/gkae1059"
+
+
+def expected_pubchem_source() -> dict[str, Any]:
+    """What the pre-flight compares of the compound structure table's inputs besides the pinned files: the service and properties asked
+    of PubChem, the versions and checksums of the two lists of this package (the name rules and the PI's synonym table) and the
+    structure toolkit's role. A change of either list makes the tables stale: they were built with the other one."""
+    rules = compounds_mod.NameRules.load()
+    synonyms = compounds_mod.SynonymTable.load()
+    return {
+        "service": pubchem_mod.PUG_REST,
+        "properties": list(pubchem_mod.PROPERTIES),
+        "licence": PUBCHEM_LICENCE,
+        "citation": PUBCHEM_CITATION,
+        "name_rules": {"file": compounds_mod.RULES_FILE, "version": rules.version, "curation_status": rules.curation_status, "sha256": rules.sha256},
+        "synonyms": {"file": compounds_mod.SYNONYMS_FILE, "rows": len(synonyms.rows), "sha256": synonyms.sha256},
     }
 
 
@@ -360,9 +409,15 @@ class Tables:
     clusters: list[FunbgcsCluster]
     crosswalk: list[CrosswalkRow]
     summary: dict[str, Any]
+    compounds: list[CuratedCompound] = field(default_factory=list)
+    conflicts: list[CompoundConflict] = field(default_factory=list)
+    #: The PubChem requests the compound table rests on and the answers recorded for them (for the manifest).
+    pubchem_requests: list[pubchem_mod.PubchemRequest] = field(default_factory=list)
 
 
 SearchFunction = Callable[..., list[dict[str, Any]]]
+#: Makes sure every PubChem request has a recorded answer and returns the lookup of them (the one place the build may open the network).
+PubchemProvider = Callable[[Sequence[pubchem_mod.PubchemRequest]], compounds_mod.Lookup]
 
 
 def build_tables(
@@ -375,11 +430,14 @@ def build_tables(
     parameters: Mapping[str, Any],
     workdir: Path,
     threads: int,
+    pubchem: PubchemProvider,
     search: SearchFunction = crosswalk_mod.run_search,
     reporter: PipelineReporter | None = None,
+    rules: compounds_mod.NameRules | None = None,
+    synonyms: compounds_mod.SynonymTable | None = None,
 ) -> Tables:
-    """The three tables from the pinned files and the installed ``refhits`` (pure but for the DIAMOND search, which ``search``
-    stands in for in tests)."""
+    """The five tables from the pinned files, the installed ``refhits`` and the recorded PubChem answers (pure but for the DIAMOND search,
+    which ``search`` stands in for in tests, and ``pubchem``, which records the answers the compound table needs)."""
     proteins_by_entry, source_by_entry, mibig_entry_of = mibig_proteins(refhits.mibig_refs)
     entries = mibig_mod.build_entries(mibig_tar, taxonomy, proteins_by_entry, source_by_entry)
     missing = sorted(set(proteins_by_entry) - {entry.accession for entry in entries})
@@ -399,6 +457,18 @@ def build_tables(
     mibig_genes = {entry.accession: len(entry.proteins) for entry in entries if entry.proteins}
     crosswalk_rows = crosswalk_mod.build_rows(hits, funbgcs_entry_of, mibig_entry_of, funbgcs_genes, mibig_genes, parameters)
     _say(f"{TOOL}: crosswalk of {n_queries} FunBGCs proteins: {len(crosswalk_rows)} pairs of entries", reporter)
+    rules = rules or compounds_mod.NameRules.load()
+    synonyms = synonyms or compounds_mod.SynonymTable.load()
+    book = compounds_mod.collect_names(entries, clusters)
+    _, requests = compounds_mod.plan_requests(book, rules, synonyms)
+    _say(f"{TOOL}: {len(book)} compound names, {len(requests)} PubChem answers needed", reporter)
+    lookup = pubchem(requests)
+    compound_tables = compounds_mod.build_compounds(entries, clusters, crosswalk_rows, lookup, rules, synonyms)
+    _say(
+        f"{TOOL}: {len(compound_tables.compounds)} compounds, {sum(1 for c in compound_tables.compounds if c.has_structure)} with a structure, "
+        f"{len(compound_tables.conflicts)} discrepancies between sources",
+        reporter,
+    )
     summary = {
         "mibig": mibig_mod.fungal_summary(entries),
         "funbgcs": funbgcs_mod.cluster_summary(clusters),
@@ -407,8 +477,9 @@ def build_tables(
             "query_proteins": n_queries,
             "hits": len(hits),
         },
+        "compounds": compound_tables.summary,
     }
-    return Tables(entries, clusters, crosswalk_rows, summary)
+    return Tables(entries, clusters, crosswalk_rows, summary, compound_tables.compounds, compound_tables.conflicts, list(requests))
 
 
 def write_tables(tables: Tables, directory: Path) -> dict[str, dict[str, Any]]:
@@ -417,10 +488,40 @@ def write_tables(tables: Tables, directory: Path) -> dict[str, dict[str, Any]]:
     (directory / MIBIG_ENTRIES_FILE).write_text("".join(dump_json_line(e.to_dict()) + "\n" for e in tables.entries), encoding="utf-8")
     (directory / FUNBGCS_CLUSTERS_FILE).write_text("".join(dump_json_line(c.to_dict()) + "\n" for c in tables.clusters), encoding="utf-8")
     (directory / CROSSWALK_FILE).write_text(crosswalk_mod.crosswalk_text(tables.crosswalk), encoding="utf-8")
-    counts = {MIBIG_ENTRIES_FILE: len(tables.entries), FUNBGCS_CLUSTERS_FILE: len(tables.clusters), CROSSWALK_FILE: len(tables.crosswalk)}
+    (directory / COMPOUNDS_FILE).write_text(table_text(COMPOUND_COLUMNS, (c.to_row() for c in tables.compounds)), encoding="utf-8")
+    (directory / COMPOUND_CONFLICTS_FILE).write_text(table_text(CONFLICT_COLUMNS, (c.to_row() for c in tables.conflicts)), encoding="utf-8")
+    counts = {
+        MIBIG_ENTRIES_FILE: len(tables.entries),
+        FUNBGCS_CLUSTERS_FILE: len(tables.clusters),
+        CROSSWALK_FILE: len(tables.crosswalk),
+        COMPOUNDS_FILE: len(tables.compounds),
+        COMPOUND_CONFLICTS_FILE: len(tables.conflicts),
+    }
     return {
         name: {"records": counts[name], "size": (directory / name).stat().st_size, "sha256": sha256_file(directory / name)}
         for name in TABLES
+    }
+
+
+def pubchem_record(requests: Sequence[pubchem_mod.PubchemRequest], cache: pubchem_mod.PubchemCache) -> dict[str, Any]:
+    """What the manifest says of the PubChem answers the compound table rests on (the requests of THIS build, not every file in the cache):
+    how many, of which kind and status, the days they were retrieved and one sha256 over all of them (:func:`~.pubchem.cache_digest`)."""
+    responses = []
+    for request in requests:
+        response = cache.get(request)
+        if response is None:
+            raise pubchem_mod.PubchemError(f"the answer to {request.kind} {request.query!r} is not recorded in {cache.directory}")
+        responses.append(response)
+    days = sorted({response.retrieved for response in responses})
+    return {
+        "requests": len(responses),
+        "by_kind": {kind: sum(1 for r in responses if r.request.kind == kind) for kind in (pubchem_mod.KIND_NAME, pubchem_mod.KIND_CID)},
+        "by_http_status": {str(status): sum(1 for r in responses if r.http_status == status) for status in sorted({r.http_status for r in responses})},
+        "retrieved_first": days[0] if days else None,
+        "retrieved_last": days[-1] if days else None,
+        "responses_sha256": pubchem_mod.cache_digest(responses),
+        "cache": PUBCHEM_CACHE_DIR.as_posix(),
+        "release": "none: PubChem has no release number; the date of each answer is in its cache file",
     }
 
 
@@ -432,6 +533,8 @@ def manifest_for(
     parameters: Mapping[str, Any],
     diamond_version: str,
     data_pins: Sequence[PinnedFile],
+    pubchem_record: Mapping[str, Any],
+    toolkit: Mapping[str, str],
 ) -> dict[str, Any]:
     """The manifest. It holds no time, no path and no host name: the same inputs give the same bytes."""
     provenance = taxonomy.provenance()
@@ -451,6 +554,8 @@ def manifest_for(
         "parameters": dict(parameters),
         "diamond_version": diamond_version,
         "diamond_options": list(crosswalk_mod.search_options(parameters)),
+        "pubchem": dict(pubchem_record),
+        "structure_toolkit": dict(toolkit),
         "outputs": {name: dict(record) for name, record in outputs.items()},
         "counts": tables.summary,
     }
@@ -465,10 +570,14 @@ def build_installation(
     taxonomy_factory: Callable[[], Taxonomy] = Taxonomy.open_installed,
     search: SearchFunction = crosswalk_mod.run_search,
     diamond_version: Callable[[], str] | None = None,
+    pubchem_client: pubchem_mod.PubchemClient | None = None,
+    offline: bool = False,
 ) -> dict[str, Any]:
-    """Fetch (or take from ``<root>/cache``) the pinned files, build the three tables and write them with the manifest. The tables
-    land in ``root`` only when all are built and the manifest is written last (no manifest means not installed, so an installation
-    of another build is never left half replaced and described as complete). Returns the manifest."""
+    """Fetch (or take from ``<root>/cache``) the pinned files and PubChem's answers, build the five tables and write them with the
+    manifest. The tables land in ``root`` only when all are built and the manifest is written last (no manifest means not installed,
+    so an installation of another build is never left half replaced and described as complete). ``offline`` (a rebuild that must not
+    open the network) refuses a PubChem answer the cache lacks; otherwise ``pubchem_client`` (default: a real one) is asked for it.
+    Returns the manifest."""
     threads = threads or available_cpus()
     refhits = refhits or refhits_inputs()
     parameters = expected_parameters()
@@ -482,6 +591,23 @@ def build_installation(
     data_dir = cached_data_repo(pins, cache / f"funbgcex-data-{DATA_REPO_COMMIT[:8]}", fetch, reporter)
     version = (diamond_version or (lambda: refhits_db.diamond_version(TimeLimit.fixed("diamond version", 60, "fixed (probe)"))))()
     taxonomy = _pinned_taxonomy(taxonomy_factory)
+    pubchem_cache = pubchem_mod.PubchemCache(root / PUBCHEM_CACHE_DIR)
+    client = None if offline else (pubchem_client or pubchem_mod.PubchemClient())
+
+    def pubchem_answers(requests: Sequence[pubchem_mod.PubchemRequest]) -> compounds_mod.Lookup:
+        def progress(done: int, total: int, sent: int) -> None:
+            _say(f"{TOOL}: PubChem: {done} of {total} answers recorded", reporter)
+
+        pubchem_mod.retrieve(requests, pubchem_cache, client, progress)
+
+        def lookup(request: pubchem_mod.PubchemRequest) -> pubchem_mod.PubchemResponse:
+            response = pubchem_cache.get(request)
+            if response is None:
+                raise pubchem_mod.PubchemError(f"the answer to {request.kind} {request.query!r} is not recorded in {pubchem_cache.directory}")
+            return response
+
+        return lookup
+
     with taxonomy, tempfile.TemporaryDirectory(dir=root, prefix=".build-") as tmp:
         staging = Path(tmp)
         tables = build_tables(
@@ -493,11 +619,22 @@ def build_installation(
             parameters=parameters,
             workdir=staging,
             threads=threads,
+            pubchem=pubchem_answers,
             search=search,
             reporter=reporter,
         )
         outputs = write_tables(tables, staging)
-        manifest = manifest_for(tables, outputs, refhits, taxonomy, parameters, version, pins)
+        manifest = manifest_for(
+            tables,
+            outputs,
+            refhits,
+            taxonomy,
+            parameters,
+            version,
+            pins,
+            pubchem_record(tables.pubchem_requests, pubchem_cache),
+            compounds_mod.rdkit_versions(),
+        )
         part = staging / f"{MANIFEST_FILE}.part"
         part.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (root / MANIFEST_FILE).unlink(missing_ok=True)
@@ -514,8 +651,9 @@ def build_installation(
 
 def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
     """What makes the installation in ``root`` not the one this package's pins and rules build (empty: it is): the builder and
-    schema versions, the pins, the parameters, the three tables at the recorded size and sha256, the NCBI Taxonomy the taxa were
-    resolved with, and the ``refhits`` databases the tables were made from."""
+    schema versions, the pins, the parameters, the five tables at the recorded size and sha256, the NCBI Taxonomy the taxa were
+    resolved with, the two lists of the compound table (the name rules and the PI's synonyms) it was made with, and the ``refhits``
+    databases the tables were made from."""
     errors: list[str] = []
     if manifest.get("builder_version") != BUILDER_VERSION or manifest.get("schema_version") != SCHEMA_VERSION:
         errors.append(
@@ -531,8 +669,13 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
             f"the FunBGCs releases the tables of {root} were built from are not the pinned ones "
             f"(the data repository commit {DATA_REPO_COMMIT[:8]}, its file pins, the refhits proteins.csv)"
         )
+    if recorded_sources.get("pubchem") != expected["pubchem"]:
+        errors.append(
+            f"the compound table of {root} was built with other name rules or another synonym table than this package's "
+            f"(resources/curated_bgc/{compounds_mod.RULES_FILE}, {compounds_mod.SYNONYMS_FILE}) or with other PubChem properties"
+        )
     if manifest.get("parameters") != expected_parameters():
-        errors.append(f"the tables of {root} were built with other crosswalk parameters than the package's TOOL_DEFAULTS['curated_bgc']")
+        errors.append(f"the tables of {root} were built with other parameters than the package's TOOL_DEFAULTS['curated_bgc']")
     outputs = manifest.get("outputs") or {}
     for name in TABLES:
         path = root / name
@@ -564,7 +707,7 @@ def _refhits_problems(manifest: Mapping[str, Any]) -> list[str]:
 
 
 def check_curated_bgc_health() -> dict[str, Any]:
-    """The pre-flight of the curated BGC reference tables: a manifest written by this builder for these pins, the three tables there
+    """The pre-flight of the curated BGC reference tables: a manifest written by this builder for these pins, the five tables there
     at their recorded size and sha256, the pinned NCBI Taxonomy and the ``refhits`` databases the tables were made from. About a
     second (it hashes the tables). Nothing runs and nothing is downloaded."""
     status: dict[str, Any] = {"name": TOOL, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
@@ -591,16 +734,22 @@ def check_curated_bgc_health() -> dict[str, Any]:
     status["mibig_entries"] = (counts.get("mibig") or {}).get("entries")
     status["funbgcs_entries"] = (counts.get("funbgcs") or {}).get("fbgc_entries")
     status["crosswalk_pairs"] = (counts.get("crosswalk") or {}).get("pairs")
+    status["compounds"] = (counts.get("compounds") or {}).get("compounds")
     return status
 
 
 def bootstrap_curated_bgc(reporter: PipelineReporter | None = None) -> Path:
-    """``funsuite setup --tools curated_bgc``: take the pinned files from the cache or download them, build the three tables from them
-    and the installed ``refhits`` and ``taxdump`` and write the manifest. An installation that is complete for these pins is kept."""
+    """``funsuite setup --tools curated_bgc``: take the pinned files and PubChem's recorded answers from the cache or fetch them, build the
+    five tables from them and the installed ``refhits`` and ``taxdump`` and write the manifest. An installation that is complete for
+    these pins is kept."""
     root = curated_bgc_root()
     health = check_curated_bgc_health()
     if health.get("ready"):
-        _say(f"{TOOL}: present in {root} ({health.get('mibig_entries')} MIBiG entries, {health.get('funbgcs_entries')} FunBGCs entries, {health.get('crosswalk_pairs')} crosswalk pairs)", reporter)
+        _say(
+            f"{TOOL}: present in {root} ({health.get('mibig_entries')} MIBiG entries, {health.get('funbgcs_entries')} FunBGCs entries, "
+            f"{health.get('crosswalk_pairs')} crosswalk pairs, {health.get('compounds')} compounds)",
+            reporter,
+        )
         return root
     refhits_health = refhits_db.check_refhits_health()
     if not refhits_health.get("ready"):
@@ -610,12 +759,24 @@ def bootstrap_curated_bgc(reporter: PipelineReporter | None = None) -> Path:
             + " Run 'funsuite setup --tools refhits' first."
         )
     refhits_db.diamond_binary()
-    _say(f"{TOOL}: building the curated BGC reference tables in {root} (about 6 MB of MIBiG and proteins.csv and 18 MB of the FunBGCs data repository to download once, kept in {root / CACHE_DIR})", reporter)
+    try:
+        import rdkit  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "the compound structure table is described with RDKit (formula, mass, InChIKey), which comes with environment.yml "
+            "(conda-forge rdkit); run 'funsuite setup' from the funsuite-bgc-np environment. Nothing is pip-installed."
+        ) from exc
+    _say(
+        f"{TOOL}: building the curated BGC reference tables in {root} (about 6 MB of MIBiG and proteins.csv and 18 MB of the FunBGCs data repository "
+        f"to download once, and about 1,900 PubChem answers at no more than {1 / pubchem_mod.MIN_INTERVAL_S:.0f} requests a second, all kept in {root / CACHE_DIR})",
+        reporter,
+    )
     manifest = build_installation(root, reporter)
     counts = manifest["counts"]
     _say(
         f"{TOOL}: {counts['mibig']['entries']} MIBiG entries, {counts['funbgcs']['fbgc_entries']} FunBGCs entries "
-        f"({counts['funbgcs']['position_basis_genbank']} with GenBank positions) and {counts['crosswalk']['pairs']} crosswalk pairs in {root}",
+        f"({counts['funbgcs']['position_basis_genbank']} with GenBank positions), {counts['crosswalk']['pairs']} crosswalk pairs and "
+        f"{counts['compounds']['compounds']} compounds in {root}",
         reporter,
     )
     return root
