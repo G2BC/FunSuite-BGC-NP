@@ -550,6 +550,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "max_target_seqs": 10,
         "max_hsps": 1,
     },
+    # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
+    # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
+    # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
+    # (`crosswalk_min_query_coverage`, `crosswalk_min_subject_coverage`, percent) of at least the value: the numbers the pack's assessment measured with
+    # (docs/remediation/curated_pack_2026-10-30). The hits of two entries are matched one to one; their `shared_genes` are the matched proteins, at least
+    # `crosswalk_min_shared_genes` for a row to exist. The relation: `same_locus` when the shared genes are at least `crosswalk_same_locus_min_fraction`
+    # of BOTH entries' genes, `overlapping_locus` when at least `crosswalk_overlapping_min_fraction` of EITHER, else `partial_overlap`. Any change here
+    # changes the tables (the manifest records them and the pre-flight asks for setup again).
+    "curated_bgc": {
+        "crosswalk_min_identity": 95.0,
+        "crosswalk_min_query_coverage": 90.0,
+        "crosswalk_min_subject_coverage": 90.0,
+        "crosswalk_min_shared_genes": 1,
+        "crosswalk_same_locus_min_fraction": 0.80,
+        "crosswalk_overlapping_min_fraction": 0.50,
+    },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
@@ -792,6 +808,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "contp",
         "merops",
         "tcdb",
+        "curated_bgc",
         "gene_prediction",
     }
 )
