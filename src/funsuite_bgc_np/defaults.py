@@ -405,6 +405,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # C of the card would leave out PIRSF and PIRSR. No reconciliation rule reads an E-value.
         "reconcile_ignored_interproscan_members": [],
     },
+    # How a run of InterProScan 6 is scheduled (T591), a constant of the code (see FIXED_SECTIONS): pure speed, never what a run finds,
+    # so none of it is in the cache key (`interproscan_ingest` describe()) or a run record's reuse test. `--max-workers` is the run's CPUs
+    # and `--cpus` the threads of ONE task (InterProScan 6's docs): 6.0.3.0 gives every process of the `dynamic` label `params.cpus` while its
+    # local executor holds `--max-workers` CPUs, so `--cpus` = `--max-workers` made each HMMER member (Pfam, NCBIfam, PIRSF ... one
+    # `hmmsearch --cpu N`, which uses one thread on an input of under 1,000 sequences: 97 to 117 % CPU in every trace) take the whole
+    # executor and the members ran one after the other. `task_cpus`: the threads of a task. `threaded_processes`: the processes that do
+    # use their threads (measured, Af293 trace of 2026-10-27 on a quiet host: DeepTMHMM2 730 to 830 % CPU of 10, MobiDB-lite 700 to 810 %), by
+    # process name, in the run's own Nextflow config (`withName`, above the `dynamic` label's `params.cpus`); a number of 1 or more is
+    # threads, a number below 1 a share of the run's CPUs (at least one thread): DeepTMHMM2 (label `mem_high`, 8 GB a task, so about two at
+    # once in the executor's 24 GB) takes half of them. `sub_batch_size`: InterProScan's `--subBatchSize` (None: the pipeline's 500); 15 gave
+    # identical results and a slower run (T591), and a set one is in the cache key.
+    "interproscan_schedule": {
+        "task_cpus": 1,
+        "threaded_processes": {"RUN_DEEPTMHMM2_CPU": 0.5, "RUN_MOBIDBLITE": 2},
+        "sub_batch_size": None,
+    },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
     # (its `emapper.py` argument parser), written out so the record names it, except DIAMOND's block size and index
@@ -727,6 +743,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "whole_starship_bgc",
         "split_rule",
         "bgc_annotate",
+        "interproscan_schedule",
         "eggnog_mapper",
         "kofamscan",
         "dbcan",

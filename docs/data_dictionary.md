@@ -102,7 +102,7 @@ proteome and refuses a run made on another, `notes`; BGC Annotate's assembled ru
 same proteome, and, when PANTHER ran, with the install's TreeGrafter script, T343); `members` (`run`: the members asked for, every one of which ran when the run exit status is 0;
 `deep_learning`: those among them; `not_run`: every other application of the release with why: a licensed copy not installed,
 a deep-learning member left out, not asked for, or not run by FunSuite); `scheduling` (`engine_memory_bytes`,
-`executor_memory_mb`, `container_network`, `config`, and since T482 what the engine itself said, never what the host is:
+`executor_memory_mb`, `container_network`, `config`, since T591 the schedule (speed only, never in a reuse test or a cache key: `workers`, the tasks run at once = `--max-workers`; `task_cpus`, `--cpus`, the threads of a task; `threaded_processes`, the threads of the processes that use more, by Nextflow process name; `sub_batch_size`, `--subBatchSize`, `null` = the pipeline's 500; a record written before T591 has none of them and was run with `--cpus` = `--max-workers`), and since T482 what the engine itself said, never what the host is:
 `executor_memory_floored` (`true` when the engine's memory is below the 8192 MiB a DeepTMHMM2 task asks and the executor was given
 that budget anyway; `null` when the memory is not reported), `engine_memory_required_mb` (the pre-flight's requirement for a run with
 DeepTMHMM2, `bgc_annotate.deeptmhmm2_min_engine_memory_mb`; `null` without it), `engine_architecture` (`amd64`, `arm64`; `null` for

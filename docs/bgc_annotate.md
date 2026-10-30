@@ -1365,7 +1365,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    (`interproscan.prepare_interproscan`: the container engine must answer), writes one FASTA record per locus tag of each
    sequence key of its chunk (the normalized translation, §1.5) and runs `interproscan.run_interproscan_on_proteins` on it:
    the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
-   --formats json,tsv --no-matches-api`, `NXF_OFFLINE=true`, `--cpus N --max-workers N`, the licensed members'
+   --formats json,tsv --no-matches-api`, `NXF_OFFLINE=true`, `--max-workers N` (the step's CPUs) and `--cpus 1` (one thread a task; item 11, T591), the licensed members'
    `licensed.conf` and `funsuite_run.config`: the trace, `--network none` for Docker and Podman containers, the executor's
    memory raised to the 8 GB of a deep-learning task when the engine has less, which the record and the progress say and the pre-flight bounds: item 9; data dictionary §0d), bounded by the step's time limit
    (`timeouts.bgc_annotate`). Then SMIPS on that run (`cassis.run_smips_on_interproscan_run`: the rows of its five members of
@@ -1731,6 +1731,35 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     script up to 6.0.3.0); when a tag holds the fix, drop the replacement, the `treegrafter_script` entry of the cache key
     and this statement together. *Checked 2026-10-29*: the newest tag is 6.0.3.0 (2026-10-15) and its script is `bf30c68a…`;
     pull request #360 is open (7 commits, head `67ba715`), and its head file is byte for byte the pinned one.
+
+11. **How the run is scheduled (T591, the user's request of 2026-10-30: "verify interproscan call to check if embedded tools are running
+    in parallel mode and using all cores. adjust parameters to ensure that interproscan run as fast as possible").** InterProScan 6's
+    `--max-workers N` is the number of tasks the local executor runs at once and `--cpus N` the threads of **one** task (upstream's
+    `docs/options.md`, `docs/interproscan5.md`). Until T591 FunSuite passed both as the CPU count, and 6.0.3.0 gives every process of
+    its `dynamic` label (Pfam, NCBIfam, PIRSF, PIRSR, SMART, HAMAP, PROSITE profiles, PANTHER, CATH-Gene3D and FunFam, SUPERFAMILY,
+    MobiDB-lite, DeepTMHMM2, SignalP's parse ...) `params.cpus`, so each of them asked for the whole executor and **they ran one after
+    the other**: the user's run on 27 proteins took 2,745 s, and the sum of its tasks' times is 2,631 s. Their threads were idle too:
+    `hmmsearch --cpu 10` threads over blocks of 1,000 target sequences, and a chunk holds fewer, so every HMMER member ran at 97 to
+    117 % CPU (the task's time is the parse of the member's HMM file, 2.2 GB for Pfam and 2.9 GB for NCBIfam, the same for 1 protein and
+    for 1,000). Now `interproscan.scheduling_settings` gives `--max-workers` the run's CPUs, `--cpus` 1, and, in `funsuite_run.config`
+    (`process { withName: ... { cpus = N } }`), more threads to the two members whose traces show they use them (DeepTMHMM2 730 to 830 %
+    of 10, MobiDB-lite 700 to 810 %): DeepTMHMM2 half the CPUs (its tasks ask 8 GB, so about two run at once), MobiDB-lite two
+    (`TOOL_DEFAULTS["interproscan_schedule"]`: `task_cpus`, `threaded_processes`, `sub_batch_size`;
+    the schedule is in the run record's `scheduling`, data dictionary §0d). It is speed only: results are the same (below), so none of it
+    is in the cache key (`describe` puts a sub-batch in it only when one is set, which none is by default), and a cached tree is served.
+    *Measured* (the 27 proteins of Starship SSB000029.1, the user's run as the baseline; the host was saturated by other jobs during
+    both new runs, load average 35 to 47 against about 9, so every task ran 1.5 to 2.2 times slower than in the baseline: Pfam 450 s
+    against 242, Gene3D 852 against 623): 2,745 s (tasks one after the other) to **1,222 s** (`--max-workers 10 --cpus 1`, DeepTMHMM2
+    4 threads, MobiDB-lite 2), a run whose critical path is now CATH-Gene3D then CATH-FunFam, which depend on each other (623 s + 182 s in
+    the baseline's own times: about 3.3 times faster on a quiet host). `--subBatchSize 15`, which splits DeepTMHMM2 (3 proteins a task), PANTHER,
+    CATH, SUPERFAMILY, MobiDB-lite and PRINTS into parallel tasks, took 1,443 s, slower (each split task pays the member's fixed
+    cost), so it stays at the pipeline's 500. **Identical results**: both new runs' `interproscan.tsv` hold the baseline's 135 rows, and
+    their JSON the same matches of every protein (the order of a protein's matches in the JSON list differs, as task completion order
+    differs from run to run; the rows `interproscan_ingest` makes from them are identical, order included). PIRSF and PIRSR E-values did not
+    move: `--batchSize` (5,000, which decides their target database, T332) is untouched. **The emulation**: all 14 member images are
+    `linux/amd64` single-platform images (no arm64 build of any pinned tag exists) and run under Rosetta 2 on Apple silicon; one
+    `hmmsearch` of Pfam on 1 protein, one thread, takes 229 to 303 s in `interpro/hmmer:3.3` (the HMM file in `/dev/shm`: still 229 s, so not
+    I/O) and 20 s with a native arm64 HMMER 3.4, a factor of 11 to 15 that no scheduling removes (the run record says `emulated: true`).
 
 ## 13. The context ingest (`context_ingest`, T269)
 
