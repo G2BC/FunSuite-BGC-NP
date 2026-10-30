@@ -1004,7 +1004,8 @@ class TestTheCommand:
 class TestTheStrategies:
     def test_the_default_strategy_needs_the_search_tools_and_no_single_predictor_strategy_is_metaeuk(self):
         assert METAEUK_TOOLS == ("metaeuk", "gene_evidence")
-        assert STRATEGY_TOOLS["combined"] == ("geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence")
+        combined = STRATEGY_TOOLS["combined"]  # later cards add predictors and miniprot's tools (T558): it holds the search tools, each once
+        assert set(METAEUK_TOOLS) <= set(combined) and len(combined) == len(set(combined))
         assert "metaeuk" not in STRATEGY_TOOLS and "metaeuk" not in PREDICTOR_RUNNERS
 
 

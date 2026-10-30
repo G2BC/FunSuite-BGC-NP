@@ -151,6 +151,7 @@ CPU_COMMANDS = {
     "helixer": "cpus",
     "annevo": "cpus",
     "metaeuk": "cpus",
+    "miniprot": "cpus",
     "bgc-mining": "cpus",
     "antismash": "cpus",
     "fbgm": "cpus",
@@ -440,6 +441,7 @@ class TestAdaptersAndStrategies:
         "helixer": ({}, "--cpus"),
         "annevo": ({}, "--cpus"),
         "metaeuk": ({}, "--cpus"),
+        "miniprot": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

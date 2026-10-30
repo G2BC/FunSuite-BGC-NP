@@ -57,6 +57,7 @@ ROWS: dict[str, Row] = {
     "helixer": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "annevo": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "metaeuk": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
+    "miniprot": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "bgc-mining": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "antismash": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "fbgm": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
