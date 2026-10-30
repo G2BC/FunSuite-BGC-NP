@@ -9,12 +9,13 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..pipeline_steps import (
-    ANALYSIS_STEPS,
     BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    GENE_PREDICTION,
+    STEPS,
     pipeline_step,
     step_badge,
 )
@@ -34,6 +35,7 @@ def stage_of(step_id: str) -> str:
     return pipeline_step(step_id).kebab
 
 
+_GENE_PREDICTION = stage_of(GENE_PREDICTION)
 _MINING = stage_of(BGC_MINING)
 _ANNOTATE = stage_of(BGC_ANNOTATE)
 _STRUCTURE = stage_of(CHEMICAL_STRUCTURE)
@@ -42,6 +44,12 @@ _BIOACTIVITY = stage_of(BIOACTIVITY_PROPERTIES)
 
 
 ALL_PIPELINE_TOOLS = [
+    # Gene Prediction (Step 0, T553, board decision 65): opt-in, so both cards are `bypassed` ("not requested") unless the launcher's box was ticked (no
+    # card may claim it ran, T11). The first is the step's runner (`funsuite gene-prediction`: the input guard, the strategy's predictors, the
+    # intact-model gate, the locus tags and the files), filled from its report; the second the host-genome models (looked up and fetched from NCBI
+    # at run time, or read from the server's cache or an uploaded file; it is `bypassed` too when the box asked for none).
+    {"id": "gene_prediction", "name": "Gene prediction (input guard, predictors, intact-model gate, locus tags; FunSuite)", "stage": _GENE_PREDICTION, "optIn": True},
+    {"id": "host_models", "name": "Host-genome models (NCBI at run time; optional)", "stage": _GENE_PREDICTION, "optIn": True},
     # BGC Mining. InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): BGC Annotate runs them on the
     # proteins of the consolidated BGCs, and its "Annotation runner" card says what its report records.
     {"id": "antismash", "name": "antiSMASH 8.0", "stage": _MINING},
@@ -108,24 +116,27 @@ ALL_PIPELINE_TOOLS = [
 #: ``ALL_PIPELINE_TOOLS`` plus these.
 _ALSO_RUNS: dict[str, tuple[str, ...]] = {CHEMICAL_CLASSIFICATION: ("MIBiG-hit class", "FunSuite rule class")}
 
-#: The five stages of a web job, one per analysis step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the
-#: one catalogue the progress page reads (T122: the page keeps no list of its own). Opt-in Step 0 (Gene Prediction, T546) has no
-#: stage until the web gets its launcher box and stage (T553, which then iterates ``STEPS``). ``id`` is the step's kebab-case id,
-#: ``order`` its number, ``badge`` and ``title`` come from ``pipeline_steps`` (the one place they live), ``after`` names
-#: the stages it waits for (§5: BGC Annotate and Chemical Structure both wait for BGC Mining only, so they run at the same
-#: time), and ``alsoRuns`` what it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the
-#: web job does not run, and the page would say so; every stage has a card since BGC Annotate's runner joined the job
-#: (T266).
+#: The stages of a web job, one per step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the one catalogue the progress page reads (T122:
+#: the page keeps no list of its own). Opt-in Step 0 (Gene Prediction, T546, T553) is the first, ``optIn``: a job that did not tick the launcher's box
+#: lists it in no ``requested_stages`` and its cards are ``bypassed``. ``id`` is the step's kebab-case id, ``order`` its number, ``badge`` and ``title``
+#: come from ``pipeline_steps`` (the one place they live), ``after`` names the stages it waits for (§5: BGC Annotate and Chemical Structure both wait
+#: for BGC Mining only, so they run at the same time; **BGC Mining waits for Step 0 here**, although ``pipeline_steps.STEPS`` gives it no ``after``,
+#: because the edge exists only in a job that asks for Step 0 and the page drops the edge of a stage the job did not request), and ``alsoRuns`` what
+#: it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the web job does not run, and the page would say so; every
+#: stage has a card since BGC Annotate's runner joined the job (T266).
+OPT_IN_STAGES: frozenset[str] = frozenset({_GENE_PREDICTION})
+_WEB_AFTER: dict[str, tuple[str, ...]] = {BGC_MINING: (GENE_PREDICTION,)}
 PIPELINE_STAGES: list[dict[str, Any]] = [
     {
         "id": step.kebab,
         "order": step.number,
         "badge": step_badge(step.id),
         "title": step.title,
-        "after": [stage_of(prior) for prior in step.after],
+        "after": [stage_of(prior) for prior in _WEB_AFTER.get(step.id, step.after)],
         "alsoRuns": list(_ALSO_RUNS.get(step.id, ())),
+        "optIn": step.kebab in OPT_IN_STAGES,
     }
-    for step in ANALYSIS_STEPS
+    for step in STEPS
 ]
 
 #: The stage ids, in their order.
@@ -145,17 +156,17 @@ CANCELLED_REASON = "the job was cancelled"
 #: What a card says when a cancel stopped the subprocess that runs it; its status is ``stopped``.
 CANCELLED_SNIPPET = "Stopped: the job was cancelled"
 
-#: The stages a web job runs as ``funsuite`` subprocesses under the job's stop switch (``Job.stop``, T266, T305): BGC
-#: Annotate and Chemical Structure. A cancel terminates them at once; the other stages run in this server's process
+#: The stages a web job runs as ``funsuite`` subprocesses under the job's stop switch (``Job.stop``, T266, T305): Gene
+#: Prediction (T553), BGC Annotate and Chemical Structure. A cancel terminates them at once; the other stages run in this server's process
 #: (BGC Mining's tools, Chemical Classification, Bioactivity & Properties) and end first.
-SUBPROCESS_STAGES = frozenset({stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE)})
+SUBPROCESS_STAGES = frozenset({_GENE_PREDICTION, stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE)})
 
-#: Stages that run as ONE process or call (Chemical Structure: ``funsuite chemical-structure``; Chemical Classification and
+#: Stages that run as ONE process or call (Gene Prediction: ``funsuite gene-prediction``, T553; Chemical Structure: ``funsuite chemical-structure``; Chemical Classification and
 #: Bioactivity & Properties: one ``process_sample`` call each; BGC Annotate: ``funsuite bgc-annotate``, T266). Their cards start and
 #: end together, so a card's own duration would be the stage's, repeated on every card: they get none, and
 #: ``Job.stage_durations`` carries the stage's. BGC Mining runs its mining tools one after another and each one is timed.
 STAGE_TIMED_STAGES = frozenset(
-    {stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE), stage_of(CHEMICAL_CLASSIFICATION), stage_of(BIOACTIVITY_PROPERTIES)}
+    {_GENE_PREDICTION, stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE), stage_of(CHEMICAL_CLASSIFICATION), stage_of(BIOACTIVITY_PROPERTIES)}
 )
 
 
@@ -222,6 +233,10 @@ class Job:
     #: reach the dataset is not "completed with warnings": it is ``failed`` with the reason.
     warnings: list[str] = field(default_factory=list)
     cancel_requested: bool = False
+    #: Step 0 (Gene Prediction, opt-in, T553) as this job was asked for it: the strategy, how the host genome's models are had and the size limit
+    #: (:meth:`~funsuite_bgc_np.server.gene_prediction_job.GenePredictionRequest.as_record`), or ``None`` when the launcher's box was not ticked. The web
+    #: reads ``requested_stages`` of this record: a stage the job did not request is "not requested", never "waiting".
+    gene_prediction: dict[str, Any] | None = None
     #: When each stage began (epoch seconds) and how long each stage that ended took (T122), by stage id: the stage's
     #: own time, for the stages whose cards share one process (``STAGE_TIMED_STAGES``). A stage that finished has a
     #: time and is not running; a stage the job stopped in has a time and stays in ``running_stages``.
@@ -235,6 +250,10 @@ class Job:
     #: failure in either branch throws it, and so does a cancel (:data:`CANCELLED_REASON`). Each is a ``funsuite``
     #: command, so each gets :data:`~funsuite_bgc_np.reporting.FUNSUITE_COMMAND_GRACE_S` to stop the tools it runs.
     stop: ProcessStop = field(default_factory=lambda: ProcessStop(FUNSUITE_COMMAND_GRACE_S), repr=False, compare=False)
+
+    def requested_stages(self) -> list[str]:
+        """The opt-in stages this job was asked to run (a stage of :data:`OPT_IN_STAGES` is here only when its box was ticked): today Gene Prediction."""
+        return [_GENE_PREDICTION] if self.gene_prediction is not None else []
 
     def close_stage(self, stage: str, now: float) -> None:
         """End the timing of ``stage`` at ``now`` (once: a stage already closed keeps its time)."""
@@ -264,6 +283,8 @@ class Job:
             "warnings": list(self.warnings),
             "stage_durations": {stage: self.stage_durations[stage] for stage in STAGE_IDS if stage in self.stage_durations},
             "stage_status": {stage: self.stage_status[stage] for stage in STAGE_IDS if stage in self.stage_status},
+            "gene_prediction": dict(self.gene_prediction) if self.gene_prediction is not None else None,
+            "requested_stages": self.requested_stages(),
             "tools": [
                 {
                     "id": t.id,
@@ -296,6 +317,7 @@ class JobManager:
         sample_name: str,
         input_path: str,
         output_dir: str,
+        gene_prediction: dict[str, Any] | None = None,
     ) -> Job:
         with self._lock:
             tools_map = {
@@ -314,6 +336,7 @@ class JobManager:
                 input_path=input_path,
                 output_dir=output_dir,
                 tools=tools_map,
+                gene_prediction=dict(gene_prediction) if gene_prediction is not None else None,
             )
             self._jobs[job_id] = job
             self._active_job_id = job_id

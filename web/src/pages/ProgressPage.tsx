@@ -43,9 +43,11 @@ import {
   sampleResultsDir,
   sideBySideNote,
   stageCards,
+  stageRequested,
   stageRuns,
   stageState,
   stageSummary,
+  STAGE_NOT_REQUESTED,
   STAGE_NOT_RUN,
   type StageState,
 } from '../utils/progressCards';
@@ -54,6 +56,8 @@ import { CompletionResults } from '../components/common/CompletionResults';
 import { completionHeading, endedHeading, failedCardCount, isEndedStatus } from '../utils/completionSummary';
 import { degradedStageCount, stageStatusOf } from '../utils/stepStatus';
 import { StageStatusLine, StepStatusChip } from '../components/common/StepStatusNote';
+import { GenePredictionRequestNote } from '../components/genePrediction/GenePredictionNotes';
+import { GENE_PREDICTION } from '../utils/steps';
 import { useModalDialog } from '../utils/useModalDialog';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
@@ -73,6 +77,7 @@ const STAGE_STATE_WORDS: Record<StageState, string> = {
   stopped: 'stopped when the job ended',
   waiting: 'not started',
   'not-run': 'not run in a web job',
+  'not-requested': 'not requested (opt-in)',
 };
 
 // The problems a finished job survived (T116), one per line: the same text is in the job log.
@@ -338,8 +343,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const resultsDir = activeJob ? sampleResultsDir(activeJob.output_dir, activeJob.sample_name) : null;
   // A step a web job does not run (no card and nothing else, from the server's catalogue) is named, never implied; every
   // step has a card since BGC Annotate's runner joined the job (T266).
-  const stagesNotRun = stages.filter((stage) => !stageRuns(stage, cards));
-  const stagesRun = stages.length - stagesNotRun.length;
+  // The steps this job was asked to run: every analysis step, and an opt-in one (Gene Prediction, T553) only when its box was ticked. An opt-in step nobody
+  // asked for is named, never counted as a step that did not run.
+  const stagesAsked = stages.filter((stage) => stageRequested(stage, activeJob));
+  const stagesNotAsked = stages.filter((stage) => !stageRequested(stage, activeJob));
+  const stagesNotRun = stagesAsked.filter((stage) => !stageRuns(stage, cards));
+  const stagesRun = stagesAsked.length - stagesNotRun.length;
 
   // The view follows the job to the stage it is in and otherwise stays on the stage the reader picked.
   const followed = followedStage(activeJob, stages);
@@ -528,7 +537,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </h1>
           {stages.length > 0 && (
             <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-              {stagesRun} of {stages.length} pipeline steps run in a web job
+              {stagesRun} of {stagesAsked.length} pipeline steps run in a web job
+              {stagesNotAsked.length > 0 ? ` (${stagesNotAsked.map((stage) => stage.title).join(', ')}: not requested, opt-in)` : ''}
             </p>
           )}
         </div>
@@ -772,7 +782,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           {/* THE STAGES, from the server's catalogue (T253): one button per pipeline step, in columns by when they can start, so
               the steps that start together (BGC Annotate and Chemical Structure, after BGC Mining) stand side by side, under a
               sentence that says so. */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {stageColumns(stages).map((column) => {
               const note = sideBySideNote(column, stages);
               const noteId = `stage-group-${column[0].id}`;
@@ -782,7 +792,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 const isPassed = state === 'finished';
                 const isRunning = state === 'running';
                 const isStopped = state === 'stopped';
-                const isNotRun = state === 'not-run';
+                const isNotRun = state === 'not-run' || state === 'not-requested';
                 // A stage that has not started (no job yet, or a later stage of a running one), and one a web job does not run,
                 // is an outline with muted text and an icon, never a faded card: the opacity of an element blends its text, icon
                 // and ring with the page (2.8:1 for the tool names, 2.3:1 for the clock at opacity-60; T157).
@@ -831,7 +841,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                     >
                       {s.title}
                     </div>
-                    <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stageSummary(s, cards)}</div>
+                    <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stageSummary(s, cards, activeJob)}</div>
                     {took && (
                       <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
                     )}
@@ -880,7 +890,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               </span>
             </div>
 
-            {telemetryChecked && hasJob && shownStage && stageRuns(shownStage, cards) && (
+            {telemetryChecked && hasJob && shownStage && stageRequested(shownStage, activeJob) && stageRuns(shownStage, cards) && (
               <StageStatusLine
                 title={shownStage.title}
                 status={stageStatusOf(activeJob, shownStage.id)}
@@ -896,9 +906,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <p role="alert" className="text-xs font-semibold text-rose-800 dark:text-rose-300">
                 The server did not answer, so the state of the job is not known. The cards appear when it does.
               </p>
+            ) : shownStage && !stageRequested(shownStage, activeJob) ? (
+              <p className="text-xs text-slate-700 dark:text-slate-300">{STAGE_NOT_REQUESTED}</p>
             ) : shownStage && !stageRuns(shownStage, cards) ? (
               <p className="text-xs text-slate-700 dark:text-slate-300">{STAGE_NOT_RUN}</p>
             ) : (
+              <>
+              {shownStage?.id === GENE_PREDICTION && <GenePredictionRequestNote request={activeJob?.gene_prediction ?? null} />}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {shownCards.map((tool) => {
                   const output = artifactLabel(tool.outputArtifact, resultsDir);
@@ -958,6 +972,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   );
                 })}
               </div>
+              </>
             )}
           </div>
         </>
