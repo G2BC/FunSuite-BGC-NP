@@ -2862,8 +2862,10 @@ The related-species projection (`docs/gene_prediction.md` §5a; board decision 6
 | `state` | `string` | Yes | `applied` (the projection ran), `not_requested` (the caller did not ask for it) or `skipped` (it could not run, with `reason`: the consensus failed). |
 | `reason` | `string \| null` | No | Why it did not run. |
 | `method` | `string` | Yes | `funsuite-heuristic:related-species-projection`. |
-| `input_taxon_id` | `integer \| null` | No | The NCBI taxon the input records (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`); `null`: none, so the closeness order is `unknown` and every organism is equal. |
-| `taxon_source` | `string \| null` | No | Where the taxon came from (`the input record`). |
+| `input_taxon_id` | `integer \| null` | No | The NCBI taxon of the input: the id it records (`db_xref="taxon:..."`, the Starbase comment's `Taxonomy-TaxID`) or, for an input with no id, the one taxon whose scientific name its organism name is exactly (T595); `null`: none, so the closeness order is `unknown` and every organism is equal. |
+| `taxon_source` | `string \| null` | No | How the taxon was found (T595): `record_taxid` (the id the input records), `name_lookup` (an input with no id: its organism name is the exact scientific name of one taxon in the pinned NCBI Taxonomy) or `none`; a report written before T595 holds `the input record`. |
+| `taxon_name` | `string \| null` | No | The organism name that was looked up (`null`: no lookup was made). |
+| `taxon_note` | `string \| null` | No | Why the order is `unknown` when the taxon could not be found or placed (no name, a name that is no taxon's scientific name, an ambiguous name, a taxid the taxonomy cannot resolve). |
 | `closeness` | `string` | No | `ranked` or `unknown`. |
 | `input_species`, `input_genus`, `input_family` | `string \| null` | No | The lineage the ranks are computed against (from the OrthoDB organism table when it holds the species, else the pinned NCBI Taxonomy). |
 | `partition_by_rank` | `object` | No | How many organisms of the OrthoDB partition are at each rank (`same_species`, `same_genus`, `same_family`, `other`; `unknown` for an unranked input). |

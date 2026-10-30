@@ -126,6 +126,95 @@ class TestTheClosenessOrder:
         assert rs.genus_in_partition(organisms, taxon) is True
 
 
+class TestTheExactTaxonNameLookup:
+    """T595: an input with a name and no taxon id is looked up by its exact scientific name; an unknown or ambiguous name stays ``unknown``."""
+
+    @staticmethod
+    def finder(table: dict[str, tuple[int, ...]], asked: list[str] | None = None):
+        def find(name: str):
+            if asked is not None:
+                asked.append(name)
+            return table.get(name, ())
+
+        return find
+
+    def test_a_unique_name_is_the_taxon_and_the_record_says_how_it_was_found(self, table):
+        asked: list[str] = []
+        taxon = rs.resolve_input_taxon(None, table, organism_name="  Penicillium   alpha ", name_finder=self.finder({"Penicillium alpha": (100,)}, asked))
+        assert asked == ["Penicillium alpha"]  # white space folded, nothing else changed: no genus-only, no strain, no synonym
+        assert (taxon.taxon_id, taxon.taxon_source, taxon.asked_name, taxon.lineage_source) == (100, rs.TAXON_SOURCE_NAME, "Penicillium alpha", "organism_table")
+        assert taxon.ranked and rs.rank_of(table["100_0"], taxon) == "same_species" and rs.rank_of(table["200_0"], taxon) == "same_genus"
+        assert rs.partition_ranks(table, taxon) == {"same_species": 2, "same_genus": 1, "same_family": 1, "other": 2}
+
+    def test_a_name_the_table_lacks_is_placed_by_the_taxonomy(self, table):
+        taxon = rs.resolve_input_taxon(
+            None, table, organism_name="Newus novus", name_finder=self.finder({"Newus novus": (777,)}),
+            lineage_of=lambda taxid: ("Newus novus", "777", "Newus", "55", "Fam A"),
+        )  # fmt: skip
+        assert (taxon.taxon_source, taxon.lineage_source, taxon.genus, taxon.family) == (rs.TAXON_SOURCE_NAME, "ncbi_taxonomy", "Newus", "Fam A")
+
+    @pytest.mark.parametrize("found", [(), (100, 200)])
+    def test_an_unknown_or_ambiguous_name_stays_unknown_with_the_reason(self, table, found):
+        taxon = rs.resolve_input_taxon(
+            None, table, organism_name="Penicillium alpha", name_finder=self.finder({"Penicillium alpha": found}),
+            lineage_of=lambda taxid: pytest.fail("nothing is placed without one taxon"),
+        )  # fmt: skip
+        assert taxon.taxon_id is None and not taxon.ranked and taxon.taxon_source == rs.TAXON_SOURCE_NONE and taxon.asked_name == "Penicillium alpha"
+        assert ("ambiguous" if found else "no taxon") in taxon.reason
+        assert rs.partition_ranks(table, taxon) == {"unknown": 6} and rs.rank_of(table["100_0"], taxon) == rs.UNKNOWN
+
+    def test_a_recorded_taxid_wins_and_the_name_is_never_looked_up(self, table):
+        taxon = rs.resolve_input_taxon("taxon:100", table, organism_name="Penicillium beta", name_finder=lambda name: pytest.fail("the record's id is used"))
+        assert (taxon.taxon_id, taxon.taxon_source, taxon.asked_name) == (100, rs.TAXON_SOURCE_RECORD, None)
+
+    def test_no_id_and_no_name_is_none(self, table):
+        for name in (None, "", "   "):
+            taxon = rs.resolve_input_taxon(None, table, organism_name=name, name_finder=lambda n: pytest.fail("no name, no lookup"))
+            assert taxon.taxon_source == rs.TAXON_SOURCE_NONE and not taxon.ranked and "no organism name" in taxon.reason
+
+    def test_the_stage_records_the_source_the_name_and_the_note(self, table, tmp_path):
+        genome = Genome(3000, seed=9)
+        fasta = tmp_path / "in" / "S.fa"
+        fasta.parent.mkdir()
+        fasta.write_text(">SSB000009.1\n" + genome.sequence + "\n")
+        guard = check_single_sequence_input(fasta, 1_192_580)
+
+        def project(**options):
+            return rs.project_related_species(guard, tmp_path / "out", kept=[], alignments=[], classes={}, options=rs.RelatedSpeciesOptions(fetcher=FakeFetcher(tmp_path), **options), cpus=1, limit=limit())  # type: ignore[arg-type]
+
+        found = project(organism_name="Penicillium flavigenum", name_finder=lambda name: (254877,)).record
+        assert (found.input_taxon_id, found.taxon_source, found.taxon_name, found.taxon_note, found.closeness) == (254877, "name_lookup", "Penicillium flavigenum", None, "ranked")
+        assert found.partition_by_rank["same_species"] == 1 and found.partition_genus_present is True and found.ncbi_fallback == "not_needed"
+        lost = project(organism_name="Penicillium nothing", name_finder=lambda name: ()).record
+        assert (lost.input_taxon_id, lost.taxon_source, lost.taxon_name, lost.closeness) == (None, "none", "Penicillium nothing", "unknown") and "no taxon" in lost.taxon_note
+        recorded = project(tax_id=254877, organism_name="Penicillium nothing", name_finder=lambda name: pytest.fail("not asked")).record
+        assert (recorded.input_taxon_id, recorded.taxon_source, recorded.taxon_name) == (254877, "record_taxid", None)
+
+    def test_a_report_written_before_t595_still_loads(self):
+        old = {"state": "applied", "input_taxon_id": 5082, "taxon_source": "the input record", "closeness": "ranked"}
+        record = RelatedSpeciesRecord.model_validate(old)
+        assert record.taxon_source == "the input record" and record.taxon_name is None and record.taxon_note is None
+
+    def test_the_policy_is_at_least_1_15(self):
+        assert policy_at_least(1, 15, 0)
+
+    @pytest.mark.integration
+    def test_the_installed_taxonomy_ranks_penicillium_flavigenum_first_for_ssb000002(self):
+        """SSB000002.1 records no taxon id (``Taxonomy-TaxID :: not written``, organism *Penicillium flavigenum*): the exact scientific name of the pinned NCBI Taxonomy gives
+        taxon 254877, so the partition's own *P. flavigenum* proteome ranks first. Needs ``funsuite setup --tools taxdump``."""
+        from funsuite_bgc_np.taxonomy import TaxonomyNotInstalled
+
+        organisms = rs.read_organisms()
+        try:
+            taxon = rs.resolve_input_taxon(None, organisms, organism_name="Penicillium flavigenum")
+        except TaxonomyNotInstalled as exc:
+            pytest.skip(f"the NCBI Taxonomy is not installed: {exc}")
+        assert (taxon.taxon_id, taxon.taxon_source) == (254877, "name_lookup")
+        first = min(organisms.values(), key=lambda organism: (rs.rank_index(rs.rank_of(organism, taxon)), organism.org_id))
+        assert first.name == "Penicillium flavigenum" and rs.rank_of(first, taxon) == "same_species"
+        assert rs.resolve_input_taxon(None, organisms, organism_name="Penicillium flavigen").taxon_source == "none"  # a partial name matches nothing
+
+
 # ---------------------------------------------------------------------------------------------
 # The candidates, from real miniprot output
 # ---------------------------------------------------------------------------------------------
@@ -331,7 +420,7 @@ class FakeFetcher:
 
 
 def genus_taxon() -> rs.InputTaxon:
-    return rs.InputTaxon(5555, "the input record", "ncbi_taxonomy", "Newus novus", "5555", "Newus", "55", "Fam A")
+    return rs.InputTaxon(5555, "record_taxid", None, "ncbi_taxonomy", "Newus novus", "5555", "Newus", "55", "Fam A")
 
 
 class TestTheNcbiFallbackChoice:

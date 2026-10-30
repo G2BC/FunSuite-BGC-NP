@@ -251,7 +251,7 @@ def complete_report() -> GenePredictionReport:
             ),
         ],
         related_species=RelatedSpeciesRecord(
-            state="applied", input_taxon_id=9000001, taxon_source="the input record", closeness="ranked", input_species="Synthetica fungus", input_genus="Synthetica",
+            state="applied", input_taxon_id=9000001, taxon_source="record_taxid", closeness="ranked", input_species="Synthetica fungus", input_genus="Synthetica",
             input_family="Syntheticaceae", partition_by_rank={"same_species": 0, "same_genus": 0, "same_family": 3, "other": 1_422}, partition_genus_present=False,
             ncbi_fallback="used",
             fallbacks=[

@@ -2436,6 +2436,8 @@ export interface RelatedSpeciesRecord {
   method: MethodLabel;
   input_taxon_id: number | null;
   taxon_source: string | null;
+  taxon_name: string | null;
+  taxon_note: string | null;
   closeness: 'ranked' | 'unknown';
   input_species: string | null;
   input_genus: string | null;

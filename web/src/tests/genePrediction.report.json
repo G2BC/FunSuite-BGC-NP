@@ -87,7 +87,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.14.0",
+    "policy_version": "1.15.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -689,7 +689,9 @@
       "reason": null,
       "method": "funsuite-heuristic:related-species-projection",
       "input_taxon_id": 9000001,
-      "taxon_source": "the input record",
+      "taxon_source": "record_taxid",
+      "taxon_name": null,
+      "taxon_note": null,
       "closeness": "ranked",
       "input_species": "Synthetica fungus",
       "input_genus": "Synthetica",
@@ -1020,7 +1022,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.14.0",
+    "policy_version": "1.15.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1184,7 +1186,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.14.0",
+    "policy_version": "1.15.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1275,7 +1277,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.14.0",
+    "policy_version": "1.15.0",
     "predictors": [
       {
         "tool": "tiberius",

@@ -4594,7 +4594,9 @@ class RelatedSpeciesFallback(BaseModel):
 class RelatedSpeciesRecord(BaseModel):
     """What the related-species projection did (``GenePredictionReport.related_species``, T566, spec §5a).
 
-    ``input_taxon_id`` is the taxon the input records (``None``: none, so ``closeness`` is ``unknown`` and every organism is equal), ``taxon_source`` where it came from and
+    ``input_taxon_id`` is the taxon of the input (``None``: none, so ``closeness`` is ``unknown`` and every organism is equal), ``taxon_source`` how it was found (T595: ``record_taxid``, the id the
+    input records; ``name_lookup``, the exact scientific-name lookup of its organism name in the pinned NCBI Taxonomy; ``none``; a report written before holds ``the input record``),
+    ``taxon_name`` the organism name that was looked up (``None`` when it was not), ``taxon_note`` why the order is ``unknown`` when the lookup or the lineage failed, and
     ``input_species`` / ``input_genus`` / ``input_family`` its lineage (from the OrthoDB organism table when it holds the taxon, else the pinned NCBI Taxonomy). ``partition_by_rank`` counts the
     organisms of the OrthoDB partition at each rank and ``partition_genus_present`` says whether it holds an organism of the input's genus (``None``: the genus is not known); only when it
     does not is the NCBI fallback tried (``ncbi_fallback``; ``fallbacks`` and ``fetches`` say what was fetched, ``fallback_reason`` why it did not happen).
@@ -4610,6 +4612,8 @@ class RelatedSpeciesRecord(BaseModel):
     method: MethodLabel = GENE_PREDICTION_PROJECTION_METHOD
     input_taxon_id: int | None = Field(default=None, ge=1)
     taxon_source: str | None = None
+    taxon_name: str | None = None
+    taxon_note: str | None = None
     closeness: Literal["ranked", "unknown"] = "unknown"
     input_species: str | None = None
     input_genus: str | None = None

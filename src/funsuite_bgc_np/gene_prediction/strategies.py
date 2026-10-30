@@ -71,6 +71,7 @@ from .related_species import (
     PROJECTION_TABLE,
     PROJECTION_TOOL,
     RelatedSpeciesOptions,
+    TAXON_SOURCE_RECORD,
     not_requested_outcome,
     project_related_species,
 )
@@ -495,6 +496,7 @@ def run_combined_strategy(
         projection = not_requested_outcome("the consensus failed: nothing is projected", state="skipped")
     else:
         progress.begin("Related-species projection (miniprot alignments of related species' proteins; NCBI proteomes only when the partition lacks the genus)")
+        hints = read_hints(guard.sequence_file, guard.file_format, guard.organism)
         projection = project_related_species(
             guard,
             output_dir,
@@ -504,8 +506,9 @@ def run_combined_strategy(
             options=related_species,
             cpus=cpus,
             limit=limit_for("projection"),
-            tax_id=read_hints(guard.sequence_file, guard.file_format, guard.organism).tax_id,
-            taxon_source="the input record",
+            tax_id=hints.tax_id,
+            taxon_source=TAXON_SOURCE_RECORD,
+            organism_name=hints.organism,
             progress=progress.note,
         )
         failed = projection.run.state == "failed"
