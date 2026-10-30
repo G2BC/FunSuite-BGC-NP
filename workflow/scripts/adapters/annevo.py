@@ -7,7 +7,7 @@ ANNEVO's own files (``raw/annevo/``) and every transcript it proposed as a candi
 ``candidates/annevo.run.json``; ``src/funsuite_bgc_np/gene_prediction/annevo.py``).
 
 This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the single-predictor strategy
-``annevo`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy annevo``) and as a member of ``combined``; no rule runs either until T552.
+``annevo`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy annevo``) and as a member of ``combined``; the rule `gene_prediction` (T552) runs the strategy, not this adapter.
 """
 
 from __future__ import annotations

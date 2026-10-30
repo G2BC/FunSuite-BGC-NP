@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import math
+import re
 import shutil
 from pathlib import Path
 
@@ -58,8 +59,8 @@ class TestTheLimit:
     def test_the_default_is_one_and_a_half_times_the_largest_starship_rounded_up(self):
         """SSB002339.1, 795,053 bp, Starbase 0.4.0-pre: ceil(1.5 x 795,053) = ceil(1,192,579.5) (U3, the user's rule of 2026-10-29)."""
         assert DEFAULT_LIMIT == math.ceil(1.5 * 795_053) == 1_192_580
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.3.0"
-        # a constant of the code until T552 adds the config keys: no config key reads the section yet
+        assert re.fullmatch(r"\d+\.\d+\.\d+", TOOL_DEFAULTS["gene_prediction"]["policy_version"])  # moved by each card that changes a rule (T562: 1.1.0)
+        # a constant of the code: the one setting the config has is `gene_prediction.max_sequence_bp` (T552, SETTABLE_KEYS_OF_FIXED_SECTIONS)
         assert "gene_prediction" in FIXED_SECTIONS
 
     def test_the_cli_option_takes_its_default_from_the_table(self):
@@ -383,9 +384,8 @@ class TestTheCommand:
         assert code == 1
         assert "SYN000001.1" in out  # the guard accepted the input
         assert "'combined' cannot run" in err and "no runner yet" in err
-        for card in ("T551", "T559"):  # the cards that build what is missing (the runners of geneML, T549, and Tiberius, T550, are built)
-            assert card in err
-        assert "strategies that can run: geneml, tiberius" in err
+        assert "T559" in err  # the card that builds what is missing (the runners of the five predictors, T549, T550, T555-T557, and the gate, T551, are built)
+        assert "strategies that can run: geneml, tiberius, vipsania, helixer, annevo" in err
         assert "Step 0/5 failed — Gene Prediction" in out
         assert not output.exists()  # nothing is predicted and nothing is written but the run log
 

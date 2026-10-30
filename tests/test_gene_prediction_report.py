@@ -33,6 +33,7 @@ from pydantic import ValidationError
 
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.consolidation.models import (
     GENE_PREDICTION_GENE_FLAGS,
     GENE_PREDICTION_NO_GENE_FLAG,
@@ -143,7 +144,7 @@ class TestAGeneModel:
     def test_a_codon_start_other_than_one_is_only_for_a_model_cut_at_its_5_prime_end(self) -> None:
         with pytest.raises(ValidationError, match="only for a model cut at its 5' end"):
             self._gene(codon_start=2)
-        assert self._gene(codon_start=3, partial_5=True).codon_start == 3
+        assert self._gene(codon_start=3, partial_5=True, flags=["boundary_partial"]).codon_start == 3
 
     def test_the_key_is_the_sequence_key_a_locus_tag_has_no_whitespace_and_a_flag_is_listed_once(self) -> None:
         with pytest.raises(ValidationError, match="64 lower-case hexadecimal"):
@@ -177,7 +178,7 @@ class TestTheReport:
 
     def test_the_report_names_what_it_ran_and_what_it_made(self) -> None:
         report = complete_report()
-        assert report.strategy == "combined" and report.policy_version == "1.3.0" and report.max_sequence_bp_used == 1_192_580
+        assert report.strategy == "combined" and report.policy_version == TOOL_DEFAULTS["gene_prediction"]["policy_version"] and report.max_sequence_bp_used == 1_192_580
         assert [m.tool for m in report.strategy_members if m.opted_out] == ["annevo"]
         assert [r.tool for r in report.predictors] == ["geneml", "tiberius", "metaeuk", "miniprot", "tsebra"]
         assert len(report.genes) == 4 and report.rejected and report.deferred_lesion_loci and report.unsupported_candidates
@@ -185,8 +186,6 @@ class TestTheReport:
         assert report.step_status is not None and report.step_status.level == "complete" and report.flags == []
 
     def test_the_policy_version_is_the_one_of_the_defaults(self) -> None:
-        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-
         assert complete_report().policy_version == TOOL_DEFAULTS["gene_prediction"]["policy_version"]
 
     def test_the_input_must_be_within_the_limit_the_report_says_was_applied(self) -> None:
@@ -352,7 +351,7 @@ def _dataset() -> dict[str, Any]:
 class TestTheSummary:
     def test_it_carries_the_strategy_the_tools_with_their_versions_the_count_and_the_level(self) -> None:
         summary = gene_prediction_summary(complete_report())
-        assert (summary.strategy, summary.policy_version, summary.gene_count, summary.status_level) == ("combined", "1.3.0", 4, "complete")
+        assert (summary.strategy, summary.policy_version, summary.gene_count, summary.status_level) == ("combined", TOOL_DEFAULTS["gene_prediction"]["policy_version"], 4, "complete")
         assert (summary.input_record_id, summary.input_length_bp, summary.max_sequence_bp_used) == ("SYN000001.1", LENGTH_BP, 1_192_580)
         assert [(p.tool, p.role, p.state, p.version) for p in summary.predictors][:2] == [
             ("geneml", "predictor", "answered", "1.3.2"),

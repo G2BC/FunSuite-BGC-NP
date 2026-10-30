@@ -73,6 +73,8 @@ def run_consolidation_job(
     timeout_min: float | None = None,
     log_file: Path | None = None,
     only: list[str] | None = None,
+    from_gene_prediction: bool = False,
+    sample_input: Path | None = None,
 ) -> Path:
     """Run the configured Step 1 strategy on one sample and return the output JSON path.
 
@@ -99,6 +101,11 @@ def run_consolidation_job(
 
     ``only`` is the list of directory names below ``sample_dir`` to read the tool predictions
     from (``funsuite consolidate --only``, T146); ``None`` or empty reads every tool directory.
+
+    ``from_gene_prediction`` (``gene_prediction.enabled``, T552) makes Step 0's annotated GenBank the assembly
+    (``funsuite consolidate --from-gene-prediction``: named, never found, and refused when it is not the file Step 0
+    wrote); ``sample_input`` is the sample's own input Step 0 read (``--sample-input``), whose sha256 must equal the one
+    Step 0's report recorded.
     """
     mining = StrategyFactory.get_mining_strategy(strategy)
     target_output_dir = output_dir or (sample_dir / "consolidated")
@@ -115,6 +122,8 @@ def run_consolidation_job(
         "mibig_db_dir": mibig_db_dir,
         "timeout_min": timeout_min,
         "only": only or None,
+        "from_gene_prediction": True if from_gene_prediction else None,
+        "sample_input": str(sample_input) if sample_input is not None else None,
     }
     logger.info(f"Consolidating sample results from {sample_dir} with strategy: {mining.name}")
     output_json = mining.mine(
@@ -131,11 +140,25 @@ def run_consolidation_job(
     return output_json
 
 
+def _named_inputs(smk: object, name: str) -> list[str]:
+    """The paths of the rule's named input ``name`` (a list, a single path, or nothing when the rule has none or its input function gave
+    an empty list)."""
+    value = getattr(getattr(smk, "input", None), name, None)
+    if not value:
+        return []
+    return [str(item) for item in value] if isinstance(value, (list, tuple)) else [str(value)]
+
+
 def main_snakemake(smk: object) -> None:
     sample = getattr(getattr(smk, "wildcards", None), "sample", None)
     sample_dir = Path("results") / sample if sample else Path(smk.input[0])
+    # Step 0's report and the sample's own input are declared inputs only when gene_prediction.enabled is true (T552, common.smk): they
+    # are not tool directories, so they are never part of `--only`, and their presence is what asks for `--from-gene-prediction`.
+    step0_report = _named_inputs(smk, "gene_prediction")
+    step0_inputs = _named_inputs(smk, "sample_input")
     # Only what the rule declares is read, not every directory an earlier run left under the sample
-    only = declared_subdirectories(sample_dir, list(smk.input)) if sample else None
+    tool_directories = [path for path in smk.input if str(path) not in {*step0_report, *step0_inputs}]
+    only = declared_subdirectories(sample_dir, tool_directories) if sample else None
     output_file = Path(smk.output[0])
     output_dir = output_file.parent
     log_file = Path(smk.log[0]) if getattr(smk, "log", None) else None
@@ -185,6 +208,8 @@ def main_snakemake(smk: object) -> None:
         timeout_min=rule_timeout_min(smk, "consolidation"),
         log_file=log_file,
         only=only,
+        from_gene_prediction=bool(step0_report),
+        sample_input=Path(step0_inputs[0]) if step0_inputs else None,
         **thresholds,
     )
 

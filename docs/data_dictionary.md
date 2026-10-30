@@ -163,7 +163,7 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
 | `starfish_captains` | `list[StarfishCaptain]` | No | Every candidate Starship captain of the sample's starfish run, in `sketch` BED order (§4.B). `[]` when starfish did not run or found none; absent in reports written before T77. Upstream values, never elements. |
-| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs: `total_raw_predictions` counts the candidate BGC predictions merged (records that carry a span; CoreFinder's gene-role summaries are annotations and are not counted, T108). `only` (`list[string]`, T146) is present only when `funsuite consolidate --only` (the `bgc_consolidation` rule passes it) limited the tool directories read: the directory names below the sample as given, non-mining ones such as `corefinder` or `bigscape` included (they are never read as predictions); absent when every tool directory present was read and in every report written before T146. `tool_runs` (T141; `dict`, §1.D) records what each parser that found its output produced: `{<tool>: {"predictions": <int>, "notes": [<string>]}}`; absent in reports written before T141. `captain_max_distance_bp` (T192; integer, bp) is the farthest a starfish candidate captain could lie from a BGC to be reported as its `mobilome.nearest_captain` (default 1000, inclusive; §4.A): the consolidation writes it on every path (`funsuite consolidate`, `funsuite bgc-mining`, Snakemake, the web job), so a BGC with `nearest_captain: null` can be told to have none within it; absent in reports written before T192. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "reused_from", "output_dir", "bgcs_enriched"}` (`output_dir` is the run integrated: the consolidation's own `consolidated/corefinder/`, or the matching run it reused, also named by `reused_from`, `null` for a run made here; a run is reused only when its summary's `run` record lists the same cluster files by SHA-256 and the same revisions, T105), `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. `metadata.bigscape` records the BiG-SCAPE run as a `BigscapeMetadata` record (§1.A), with its below-cutoff pairs as `BigscapeEdge` records (§1.B); since T431 a run skipped by `--skip-bigscape` is recorded too (`status: skipped` with its reason). `metadata.mibig_blast` (T431) records the MIBiG search the consolidation makes as a `MibigBlastMetadata` record (§1.E), `completed` with the search's own sentence or `skipped` with the reason, so that a BGC with no `mibig_top_hit` is not read as novel when no search was made. `metadata.corefinder` is typed as `CorefinderMetadata` (§1.F). `metadata.gene_support` (T443 a) records the rule the per-gene `detector_support` followed as a `GeneSupportMetadata` record (§1.G); absent in a report written before it. `metadata.core_extent` (T443 b) records the rule every BGC's core extent followed, with the constants it ran with, as a `CoreExtentMetadata` record (§1.H); absent in a report written before part (b). `metadata.split_rule` (T443 c) records the rule the split of every BGC followed, with the constants it ran with and what it decided for each BGC that held two or more anchors, as a `SplitRuleMetadata` record (§1.K); absent in a report written before part (c). A report written by a **web job** (T126) also carries `metadata.parameters`, the thresholds that job ran with (`JobParameters`, §1.C); reports from `funsuite bgc-mining` / `funsuite consolidate`, from Snakemake and from before T126 do not, and the web reads them unchanged. `bgc_annotate` (T432, [§8.O](#o-how-the-run-ended-bgcannotatestates-metadatabgc_annotate-of-the-dataset-t432)) is not written by BGC Mining: the web server's merge puts it in the dataset it serves when the sample has a BGC Annotate report, with the report's tool runs and their recorded reasons. |
+| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs: `total_raw_predictions` counts the candidate BGC predictions merged (records that carry a span; CoreFinder's gene-role summaries are annotations and are not counted, T108). `only` (`list[string]`, T146) is present only when `funsuite consolidate --only` (the `bgc_consolidation` rule passes it) limited the tool directories read: the directory names below the sample as given, non-mining ones such as `corefinder` or `bigscape` included (they are never read as predictions); absent when every tool directory present was read and in every report written before T146. `tool_runs` (T141; `dict`, §1.D) records what each parser that found its output produced: `{<tool>: {"predictions": <int>, "notes": [<string>]}}`; absent in reports written before T141. `captain_max_distance_bp` (T192; integer, bp) is the farthest a starfish candidate captain could lie from a BGC to be reported as its `mobilome.nearest_captain` (default 1000, inclusive; §4.A): the consolidation writes it on every path (`funsuite consolidate`, `funsuite bgc-mining`, Snakemake, the web job), so a BGC with `nearest_captain: null` can be told to have none within it; absent in reports written before T192. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "reused_from", "output_dir", "bgcs_enriched"}` (`output_dir` is the run integrated: the consolidation's own `consolidated/corefinder/`, or the matching run it reused, also named by `reused_from`, `null` for a run made here; a run is reused only when its summary's `run` record lists the same cluster files by SHA-256 and the same revisions, T105), `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. `metadata.bigscape` records the BiG-SCAPE run as a `BigscapeMetadata` record (§1.A), with its below-cutoff pairs as `BigscapeEdge` records (§1.B); since T431 a run skipped by `--skip-bigscape` is recorded too (`status: skipped` with its reason). `metadata.mibig_blast` (T431) records the MIBiG search the consolidation makes as a `MibigBlastMetadata` record (§1.E), `completed` with the search's own sentence or `skipped` with the reason, so that a BGC with no `mibig_top_hit` is not read as novel when no search was made. `metadata.corefinder` is typed as `CorefinderMetadata` (§1.F). `metadata.gene_support` (T443 a) records the rule the per-gene `detector_support` followed as a `GeneSupportMetadata` record (§1.G); absent in a report written before it. `metadata.core_extent` (T443 b) records the rule every BGC's core extent followed, with the constants it ran with, as a `CoreExtentMetadata` record (§1.H); absent in a report written before part (b). `metadata.split_rule` (T443 c) records the rule the split of every BGC followed, with the constants it ran with and what it decided for each BGC that held two or more anchors, as a `SplitRuleMetadata` record (§1.K); absent in a report written before part (c). A report whose input was **Step 0's annotated GenBank** (T552: `funsuite bgc-mining --from-gene-prediction`, `funsuite consolidate --from-gene-prediction`, Snakemake `gene_prediction.enabled: true`; §14) also carries `input_from_step` (`"gene_prediction"`), `gene_prediction_report_sha256` (the sha256 of the Step 0 report as read), `original_input_sha256` (the sha256 of the sample's own input file as Step 0's report recorded it, `input.file_sha256`) and `original_input_checked` (`true` when this run compared that hash with the sample's own file, `false` when it did not know the file, as `funsuite consolidate` without `--sample-input`); a run that read the sample's own input records none of the four, as does every report written before T552. A report written by a **web job** (T126) also carries `metadata.parameters`, the thresholds that job ran with (`JobParameters`, §1.C); reports from `funsuite bgc-mining` / `funsuite consolidate`, from Snakemake and from before T126 do not, and the web reads them unchanged. `bgc_annotate` (T432, [§8.O](#o-how-the-run-ended-bgcannotatestates-metadatabgc_annotate-of-the-dataset-t432)) is not written by BGC Mining: the web server's merge puts it in the dataset it serves when the sample has a BGC Annotate report, with the report's tool runs and their recorded reasons. |
 | `step_status` | `StepStatus \| null` | No | BGC Mining's status level (T452, [§13](#13-step-status-levels-stepstatus-t452)): `complete`, `degraded` or `failed`, with the tools that lack a result, the counts and the reasons the step recorded. `null` in a report written before T452, which the web reads as "not recorded" and never as `complete`. |
 
 ### A. Sub-Entity: `BigscapeMetadata` (`metadata.bigscape`)
@@ -2368,7 +2368,7 @@ Conventions as everywhere: coordinates are **1-based inclusive** and strand is `
 | `host_models` | `HostModelsRecord \| null` | No | The host-genome models of the run (T564; §14.O). `null`: not recorded, or the run did not ask. |
 | `curation` | `list[CurationRecord]` | No | What happened to a locus when the consensus was curated (T565; §14.Q). |
 | `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
-| `metadata` | `object` | No | Free-form facts of the run (CPUs, timings). Nothing reads it for a decision. |
+| `metadata` | `object` | No | Free-form facts of the run; nothing reads it for a decision. Since T551: `gate` (`method` `funsuite-heuristic:gene-prediction-intact-gate`, `parameters` (the `TOOL_DEFAULTS["gene_prediction"]["gate"]` values used), `candidates`, `genes_proposed`, `kept`, `rejected`, `rejected_by_rule`, `representative_not_first_rank`, `boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `deferred_lesion_loci`), `locus_tags` (`scheme` such as `SSB000001.1_g<NNNNN>`, `prefix`, `separator`, `digits`, `step`, `keep_dots`, `ordered_by`), `outputs` (each file written, `file` and `sha256`: the GenBank, the GFF3, the proteins and the rejections; the report cannot hold its own), `cpus` and `command`. |
 | `step_status` | `StepStatus \| null` | No | Step 0's status level (§13). `null` = not recorded, never `complete`. |
 
 The model checks what it can: the input is within `max_sequence_bp_used`; the locus tags are unique and every gene lies within the input; every member has at most one run record and every run record a member of the same role; a member that ran has a run record and an opted-out member has none; the flag and the status agree with the genes; the recorded level follows from its tools (§13).
@@ -2429,11 +2429,13 @@ One tool the strategy is made of. A member that ran is installed; an opted-out m
 
 **What `parameters` holds for Tiberius (T550, `docs/gene_prediction.md` §4.3).** `chunk_length` and `maximal_chunk_length` (the lengths its log reports, both the model's `default_seq_len` for a run that was used), `default_seq_len` (read from the pinned `model_cfg/fungi.yaml`), `clamped` (whether its console or log says it clamped `seq_len`; a run that did is `failed`), `group_chunk_lengths` (the length `annotate_genome` chose for each group of sequences, at most the maximal one), `batch_size` (Tiberius' own: 16 without a GPU), `minimum_sequence_length`, `softmasking`, `hmm_parallel_factor`, `input_format` (`fasta.gz`), `input_length_bp`, `input_sha256` (of the gzip file given to Tiberius), `annotated_sequences`, `genes_predicted` and `genes_after_postprocessing` (Tiberius' totals, before and after its own postprocessing), `peak_memory_gib`, `transcripts`, `genes` and `normalisation`. `argv` is the command as started; the CPUs asked for are in the environment, not the command, and never change the output.
 
-**What `parameters` holds for Helixer (T556, `docs/gene_prediction.md` §4.5).** `subsequence_length` (`--subsequence-length`: 21,384 for the fungi model), `batch_size`, `window_size`, `edge_threshold`, `peak_threshold` and `min_coding_length` (`TOOL_DEFAULTS["gene_prediction"]["helixer"]`, Helixer's defaults, and what `Helixer.py` printed it used: a difference is a `failed` run), `overlap` (always `true`), `overlap_offset` and `overlap_core_length` (as printed), `species` (the label passed: the input's organism or `unknown`), `input_format` (`fasta`), `input_length_bp`, `input_sha256`, `helixer_post` (HelixerPost's version and commit), `transcripts`, `genes` and `normalisation`. `model_name` is `fungi_v0.3_a_0100`; `commit` is Helixer's.
+**What `parameters` holds for MetaEuk (T563, `docs/gene_prediction.md` §4.5; role `protein_evidence`, `genes_called` always `null`: a MetaEuk model is evidence, never a gene).** `threads`, `split_memory_limit` (`--split-memory-limit`), `same_strand_overlaps_allowed` (`reduceredundancy --overlap 1`, off), `input_length_bp`, `contig`, `min_intron_floor` (15, the smallest `--min-intron` the runner accepts), `commands` (the six module command lines, by module name), `module_wall_time_s`, `effective_options` (the options table MetaEuk printed for `predictexons`: `min_intron`, `max_intron`, `min_exon_aa`, `metaeuk_eval`, `metaeuk_tcov`, `evalue`, `sensitivity`, `max_seqs`, ..., and `version`), `prefilter_splits`, `peak_rss_bytes` (the largest resident size of any process the run waited for, from the operating system; `null` with `peak_rss_note` when it was not above an earlier child process of the same run) and `peak_rss_limit_bytes` (16 GB: a peak above it fails the run), `database` (the identity of the MetaEuk database read: its build command, MetaEuk version, the sha256 of `targetDB` and `targetDB.lookup`, the light set's sha256 and record count, the partition's release, md5, organism-list sha256 and record count), and the counts: `calls`, `predictions`, `suppressed_representatives` (representatives of a group that `reduceredundancy` left out of the predictions because they overlap a better-E-value one on the same strand; each is listed in `suppressed` with its `key`, `bitscore`, `evalue`, `exons`, `calls_in_group` and `overlapped_by`), `calls_by_set`, `calls_light_set`, `calls_orthodb`, `targets_light_set`, `targets_orthodb`, `preselected_orthodb_proteins`, `light_set_aligned_in_full` (always `true`) and `evm_source` (`metaeuk_protAln`). The tables beside the record (`evidence/metaeuk_hits.tsv`, `evidence/metaeuk_preselection.tsv`) and the track (`evidence/metaeuk_protein_alignments.gff3`) are described in `docs/gene_prediction.md` §4.5.
 
-**What `parameters` holds for ANNEVO (T557, `docs/gene_prediction.md` §4.6).** `lineage` (`Fungi`), `batch_size`, `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`TOOL_DEFAULTS["gene_prediction"]["annevo"]`, ANNEVO's defaults, stated), `overlap_pred` (always `false`: ANNEVO's default), `decoding_processes` (`-t`, the CPUs) and `num_workers` (the data-loading workers, `min(cpus, 4)` and never fewer than one), `tag` (`v2.3.2`: what the run asked for) and `self_reported_version` (what ANNEVO's GFF3 header says it was generated by: `2.3.1` for the pinned tag, a different value fails the run, `null` when the file has no header line), `input_format` (`fasta`), `input_length_bp`, `input_sha256`, `transcripts`, `genes` and `normalisation` (the `##gff-version 3` directive ANNEVO's file lacks was added: `gff_version_directive_added` `true`). `version` is the tag's (`2.3.2`) and `commit` is `37bdd9aa62ddf24fa55941fb827061f7ed49ce53`; `model_name` is `ANNEVO_Fungi` and `model_sha256` that of `saved_model/ANNEVO_Fungi.pt`. A user who opted out of ANNEVO at setup (`funsuite setup --skip annevo`) gets, from the single-predictor strategy, a `failed` run whose `reason` says so and names the licence; `combined` records the member as `opted_out` instead (§7 of the specification). A candidate's `score` is the gene line's score (the mean probability of the CDS bases).
+**What `parameters` holds for Helixer (T556, `docs/gene_prediction.md` §4.7).** `subsequence_length` (`--subsequence-length`: 21,384 for the fungi model), `batch_size`, `window_size`, `edge_threshold`, `peak_threshold` and `min_coding_length` (`TOOL_DEFAULTS["gene_prediction"]["helixer"]`, Helixer's defaults, and what `Helixer.py` printed it used: a difference is a `failed` run), `overlap` (always `true`), `overlap_offset` and `overlap_core_length` (as printed), `species` (the label passed: the input's organism or `unknown`), `input_format` (`fasta`), `input_length_bp`, `input_sha256`, `helixer_post` (HelixerPost's version and commit), `transcripts`, `genes` and `normalisation`. `model_name` is `fungi_v0.3_a_0100`; `commit` is Helixer's.
 
-**What `parameters` holds for Vipsania (T555, `docs/gene_prediction.md` §4.4).** `context` (`-T`, the maximal chunk length asked for: 200,000) and `maximal_chunk_length` (what its log reports; a run where they differ is `failed`), `group_chunk_lengths` (the length `annotate_genome` chose for each group of sequences: 200,000 for a sequence of 20,000 bp or more, a multiple of 400 of its own length below that), `batch_size` (`-B`, `TOOL_DEFAULTS["gene_prediction"]["vipsania"]`: 1) and `batch_size_logged` (the log's), `minimum_sequence_length`, `forced_divisors_of_the_chunk_length`, `model_parameters` (Vipsania's own parameter count), `input_format` (`fasta`), `input_length_bp`, `input_sha256` (of the file given to Vipsania), `annotated_sequences`, `genes_predicted` and `genes_after_postprocessing` (Vipsania's totals, before and after its own postprocessing), `peak_memory_gib`, `transcripts`, `genes` and `normalisation`.
+**What `parameters` holds for ANNEVO (T557, `docs/gene_prediction.md` §4.8).** `lineage` (`Fungi`), `batch_size`, `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`TOOL_DEFAULTS["gene_prediction"]["annevo"]`, ANNEVO's defaults, stated), `overlap_pred` (always `false`: ANNEVO's default), `decoding_processes` (`-t`, the CPUs) and `num_workers` (the data-loading workers, `min(cpus, 4)` and never fewer than one), `tag` (`v2.3.2`: what the run asked for) and `self_reported_version` (what ANNEVO's GFF3 header says it was generated by: `2.3.1` for the pinned tag, a different value fails the run, `null` when the file has no header line), `input_format` (`fasta`), `input_length_bp`, `input_sha256`, `transcripts`, `genes` and `normalisation` (the `##gff-version 3` directive ANNEVO's file lacks was added: `gff_version_directive_added` `true`). `version` is the tag's (`2.3.2`) and `commit` is `37bdd9aa62ddf24fa55941fb827061f7ed49ce53`; `model_name` is `ANNEVO_Fungi` and `model_sha256` that of `saved_model/ANNEVO_Fungi.pt`. A user who opted out of ANNEVO at setup (`funsuite setup --skip annevo`) gets, from the single-predictor strategy, a `failed` run whose `reason` says so and names the licence; `combined` records the member as `opted_out` instead (§7 of the specification). A candidate's `score` is the gene line's score (the mean probability of the CDS bases).
+
+**What `parameters` holds for Vipsania (T555, `docs/gene_prediction.md` §4.6).** `context` (`-T`, the maximal chunk length asked for: 200,000) and `maximal_chunk_length` (what its log reports; a run where they differ is `failed`), `group_chunk_lengths` (the length `annotate_genome` chose for each group of sequences: 200,000 for a sequence of 20,000 bp or more, a multiple of 400 of its own length below that), `batch_size` (`-B`, `TOOL_DEFAULTS["gene_prediction"]["vipsania"]`: 1) and `batch_size_logged` (the log's), `minimum_sequence_length`, `forced_divisors_of_the_chunk_length`, `model_parameters` (Vipsania's own parameter count), `input_format` (`fasta`), `input_length_bp`, `input_sha256` (of the file given to Vipsania), `annotated_sequences`, `genes_predicted` and `genes_after_postprocessing` (Vipsania's totals, before and after its own postprocessing), `peak_memory_gib`, `transcripts`, `genes` and `normalisation`.
 
 ### E. Sub-Entity: `PredictedGene`
 
@@ -2452,7 +2454,7 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `protein_key` | `string` | Yes | FunSuite's sequence key of the translation (the sha256 of the normalised protein, `docs/bgc_annotate.md` §1.5): the key BGC Annotate searches by. The protein itself is in the `.faa` and the GenBank. |
 | `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
 | `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
-| `flags` | `list[string]` | No | `ambiguous_residues` (an IUPAC codon translates to `X`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments). Each listed once. |
+| `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments, the lesion outside the model's CDS: T544 D6, set by T558's evidence). Each listed once. |
 
 ### F. Sub-Entity: `GenePredictionSegment`
 
@@ -2487,7 +2489,7 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `start` | `integer` | Yes | First base (1-based inclusive). |
 | `end` | `integer` | Yes | Last base. |
 | `strand` | `integer` | Yes | `1` or `-1`. |
-| `rule` | `string` | Yes | The id of the gate rule it broke (lower case, letters, digits and underscore: `internal_stop`). |
+| `rule` | `string` | Yes | The id of the gate rule it broke (lower case, letters, digits and underscore). The gate's rules (T551, `gene_prediction.gate.GATE_RULES`, §5 of `docs/gene_prediction.md`), in the order they are judged: `phase_mismatch`, `no_start_codon`, `internal_stop`, `no_stop_codon`, `frame_not_multiple_of_3`, `boundary_partial`, `intron_too_short`, `splice_site_class`, `translation_failed`, then among the intact ones `non_representative_transcript` and `same_strand_overlap`. A candidate that breaks several has the first here and the others named in `reason`. |
 | `reason` | `string` | Yes | The reason in words. |
 | `value` | `string \| null` | No | The value measured. |
 | `candidate_id` | `string \| null` | No | The id the tool's output gave the candidate. |
@@ -2540,43 +2542,63 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 
 ### N. Sub-Entity: `HostFetch`
 
-One fetch of host-genome data at run time (T564; the exception to the rule of no download at run time, decided by the user on 2026-10-29: cached, recorded, loud on failure, `--offline` disables it).
+One fetch of host-genome data at run time (T564; the exception to the rule of no download at run time, decided by the user on 2026-10-29: cached under `~/.cache/funsuite/ncbi/` (`FUNSUITE_NCBI_CACHE_DIR`), recorded, loud on failure, `--offline` makes no request).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `url` | `string` | Yes | What was asked. |
-| `retrieved_at` | `string \| null` | No | When. |
+| `url` | `string` | Yes | What was asked (an API key is never in it). |
+| `retrieved_at` | `string \| null` | No | When. For a cache hit, the date of the original retrieval. |
 | `size_bytes` | `integer \| null` | No | The bytes received. |
-| `sha256` | `string \| null` | No | Their sha256. |
-| `cached` | `boolean` | No | The answer came from the run's cache and no request was made. Default `false`. |
+| `sha256` | `string \| null` | No | Their sha256 (a cached file is read again only when its sha256 matches the one recorded). |
+| `cached` | `boolean` | No | The answer came from the cache and no request was made. Default `false`. |
+| `accession` | `string \| null` | No | The accession.version the cache is keyed by (a search by name: the name). `null` in a record written before T564. |
+| `kind` | `string \| null` | No | What the answer is: `dataset_report`, `sequence_report`, `taxon_reports`, `genome_package`, `contig_fasta`, `contig_genbank`, `region_fasta` or `region_genbank`. `null` in a record written before T564. |
 
 ### O. Sub-Entity: `HostModelsRecord`
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `source` | `string` | Yes | `ncbi` (fetched at run time), `file` (`--host-models FILE`) or `none`. |
-| `status` | `string` | Yes | `used`, `not_requested`, `no_host`, `unavailable` (the fetch failed: step `degraded`, with `reason`) or `placement_failed`. |
+| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity). |
 | `reason` | `string \| null` | No | Why, when `status` is not `used`. |
 | `annotation_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`, in that order of precedence. |
-| `assembly_accession` | `string \| null` | No | The host assembly. |
-| `annotation_release` | `string \| null` | No | The annotation's release. |
+| `assembly_accession` | `string \| null` | No | The host assembly whose annotation is used (a GenBank assembly with a current annotated paired RefSeq assembly is replaced by the RefSeq one). |
+| `annotation_release` | `string \| null` | No | The annotation's release date as NCBI states it. |
 | `accessions` | `list[string]` | No | The host sequences used. |
 | `placement` | `HostPlacement \| null` | No | Where the input lies on the host (§14.P). |
 | `fetches` | `list[HostFetch]` | No | Every fetch (§14.N). |
-| `models_lifted` | `integer \| null` | No | How many host models were lifted onto the input. |
-| `models_intact` | `integer \| null` | No | How many passed the gate. |
-| `defects_by_reason` | `object` | No | The host models that failed the gate, counted by reason. |
+| `models_lifted` | `integer \| null` | No | How many host CDS transcripts had a counterpart on the input and were lifted onto it. |
+| `models_intact` | `integer \| null` | No | How many of them passed the intact-model gate on the host and on the input. |
+| `defects_by_reason` | `object` | No | The lifted models that are not intact, counted by reason: the gate's rule (`no_start_codon`, `internal_stop`, `splice_site_class` ...) for a model that fails on the host sequence itself (a host annotation error); `lift_indel` (intact on the host, rejected on the input because an indel or a substitution inside the CDS makes the input differ from the host: a lift artefact, never a host error); `lift_clipped` (intact on the host, rejected on the input because the input's end cuts the gene); `ncbi_translation_mismatch` (the CDS translated from the host sequence is not the protein NCBI states) and `lift_translation_mismatch` (an unclipped, unflagged lifted CDS does not translate to its NCBI protein). `host_model_defects.tsv` lists them. |
+| `requested` | `string \| null` | No | What named the host: the accession tried first (T564). |
+| `identified_by` | `string \| null` | No | Where the host that was used was named: `option`, `sample_sheet`, `dblink`, `starbase_comment`, `organism_name` or `file`. |
+| `lookup` | `list[HostLookupAttempt]` | No | Every step of the lookup, in the order tried, with what it found (§14.T). |
+| `annotation` | `HostAnnotation \| null` | No | The annotation, as NCBI states it (§14.U). |
+| `offline` | `boolean` | No | The run made no request to NCBI. Default `false`. |
+| `models_in_span` | `integer \| null` | No | Host CDS transcripts that overlap the placed span. |
+| `models_clipped` | `integer \| null` | No | Lifted models cut by an end of the input (`clipped_end`). |
+| `models_indel_affected` | `integer \| null` | No | Lifted models with an indel inside the CDS (`lift_indel_affected`). |
+| `translations_checked` | `integer \| null` | No | Models whose translation was compared with the protein NCBI states. |
+| `translation_mismatches` | `integer \| null` | No | ... of which differ. |
+| `validation` | `HostValidation \| null` | No | The check of the lifted models' GFF3 by `gt gff3validator` (§14.V). |
 
 ### P. Sub-Entity: `HostPlacement`
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `route` | `string` | Yes | How the input was placed (`minimap2` ...). |
-| `identity` | `number \| null` | No | The placement's identity (0 to 1). |
+| `route` | `string` | Yes | How the host sequence was reached: `coordinates` (the Starbase element rows name an NCBI sequence and an interval: only a window around it was fetched), `contig` (a sequence was named without usable coordinates and fetched whole) or `assembly` (the genome package of the assembly from NCBI Datasets). |
+| `identity` | `number \| null` | No | The full-length identity of the placement (0 to 1): the input bases identical to the host at an aligned position, divided by the input's length. Accepted from `TOOL_DEFAULTS["gene_prediction"]["host_models"]["min_identity"]` (0.99). |
 | `accession` | `string \| null` | No | The host sequence it lies on. |
 | `start` | `integer \| null` | No | First base on it (1-based inclusive). |
 | `end` | `integer \| null` | No | Last base on it. |
-| `strand` | `integer \| null` | No | `1` or `-1`. |
+| `strand` | `integer \| null` | No | The input's strand on the host sequence, `1` or `-1`. |
+| `alternate_placements` | `integer \| null` | No | Other chains (another sequence, or the other strand) that also reach the accepted identity: copies of the element elsewhere. `null` in a record written before T564. |
+| `method` | `string \| null` | No | `upstream:minimap2@2.31`. |
+| `aligner` | `string \| null` | No | The release minimap2 printed (`2.31-r1302`). |
+| `parameters` | `list[string]` | No | minimap2's options (`-x asm5 -c --eqx --cs -N 50 --secondary=yes`). |
+| `mismatches` | `integer \| null` | No | Substitutions in the chain. |
+| `inserted_bp` | `integer \| null` | No | Input bases the host lacks. |
+| `deleted_bp` | `integer \| null` | No | Host bases the input lacks. |
 
 ### Q. Sub-Entity: `CurationRecord`
 
@@ -2616,3 +2638,42 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `role` | `string` | Yes | The tool's role (§14.C). |
 | `state` | `string` | Yes | `answered`, `failed` or `not_requested`. |
 | `version` | `string \| null` | No | The version it ran. |
+
+### T. Sub-Entity: `HostLookupAttempt`
+
+One step of the host lookup (T564, `docs/gene_prediction.md` §5a): `--host-assembly`, the sample sheet's `host_assembly`, the GenBank `DBLINK Assembly:` line, the Starbase structured comment's `Host-Assembly`, then the organism name searched at NCBI Datasets (strain first, RefSeq before GenBank, at most `name_candidates_max` assemblies).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `option`, `sample_sheet`, `dblink`, `starbase_comment`, `organism_name` or `file`. |
+| `value` | `string \| null` | No | What the source named: an accession, or (for `starbase_comment`) the text it holds; `null` when it names nothing. |
+| `outcome` | `string` | Yes | `used` (the host the run went on with), `not_given`, `not_an_accession` (a name that is not a `GCA_` / `GCF_` accession, e.g. a JGI portal name), `not_found` (NCBI has no such assembly), `no_annotation`, `placement_failed` or `unavailable`. |
+| `reason` | `string \| null` | No | The reason in words. |
+
+### U. Sub-Entity: `HostAnnotation`
+
+The annotation the host models come from, as the NCBI Datasets assembly report states it (`annotation_info`, verbatim; `null` = NCBI gives none).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `refseq` (a `GCF_` assembly) or `genbank` (a `GCA_` one). |
+| `assembly_accession` | `string` | Yes | The assembly that carries it. |
+| `assembly_name` | `string \| null` | No | Its name. |
+| `organism` | `string \| null` | No | The organism NCBI names. |
+| `strain` | `string \| null` | No | Its strain or isolate. |
+| `name` | `string \| null` | No | The annotation's name (`Annotation submitted by DOE Joint Genome Institute`). |
+| `provider` | `string \| null` | No | Who made it. |
+| `pipeline` | `string \| null` | No | The pipeline (`NCBI Eukaryotic Annotation Propagation Pipeline`), when NCBI states one. |
+| `status` | `string \| null` | No | The annotation's status (`Full annotation`). |
+| `release_date` | `string \| null` | No | Its release date. |
+| `paired_accession` | `string \| null` | No | The paired assembly of the other database. |
+
+### V. Sub-Entity: `HostValidation`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | `gt gff3validator`. |
+| `version` | `string \| null` | No | GenomeTools' version. |
+| `ok` | `boolean` | Yes | The validator accepted the file (exit status 0). A file it did not accept makes the host result `unavailable` with the validator's message in `reason`. |
+| `message` | `string \| null` | No | What it printed when it did not accept the file. |
+| `method` | `string \| null` | No | `upstream:genometools@<version>`. |

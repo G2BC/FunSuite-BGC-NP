@@ -13,7 +13,7 @@ here from the pinned specs in ``workflow/envs/``:
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
   driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius',
-  Vipsania's, Helixer's and ANNEVO's (Step 0, T548, T555-T557), the runtime of the
+  Vipsania's, Helixer's and ANNEVO's (Step 0, T548, T555-T557), MetaEuk's (Step 0, T562), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -74,6 +74,8 @@ from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .gene_prediction.annevo import ANNEVO_ENV_FILE, ANNEVO_ENV_NAME, ANNEVO_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
 from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
+from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
+from .gene_prediction.minimap2 import MINIMAP2_ENV_FILE, MINIMAP2_ENV_NAME, MINIMAP2_ENV_VAR
 from .gene_prediction.tiberius import TIBERIUS_ENV_FILE, TIBERIUS_ENV_NAME, TIBERIUS_ENV_VAR
 from .gene_prediction.vipsania import VIPSANIA_ENV_FILE, VIPSANIA_ENV_NAME, VIPSANIA_ENV_VAR
 from .kcb_mibig5 import KCB_ENV_FILE, KCB_ENV_NAME, KCB_ENV_VAR
@@ -324,6 +326,27 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         ANNEVO_ENV_NAME,
         carries_funsuite=False,
         variable=ANNEVO_ENV_VAR,
+    ),
+    # The runtime of Step 0's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
+    # process) and nothing else; no funsuite package and no database. `funsuite setup --tools gene_evidence` runs its `createdb` over the
+    # light set and the OrthoDB partition, and Step 0's MetaEuk search (T563) starts its modules (`predictexons`, `reduceredundancy`, `unitesetstofasta`, `groupstoacc`). Every platform has a bioconda build
+    # (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "metaeuk",
+        METAEUK_ENV_FILE,
+        METAEUK_ENV_NAME,
+        carries_funsuite=False,
+        variable=METAEUK_ENV_VAR,
+    ),
+    # The tools of Step 0's host-model placement and validation (T564, U14): minimap2 2.31 (MIT) places the input sequence on the host assembly
+    # and GenomeTools 1.6.6 checks the lifted models' GFF3 (`gt gff3validator`), both from bioconda, run only as their own processes. No funsuite
+    # package, no database. Every platform has bioconda builds (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
+    CondaEnvSpec(
+        "minimap2",
+        MINIMAP2_ENV_FILE,
+        MINIMAP2_ENV_NAME,
+        carries_funsuite=False,
+        variable=MINIMAP2_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

@@ -28,6 +28,7 @@ from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
 from .maspr import MasprAdapter
 from .merops import MeropsAdapter
+from .metaeuk import MetaeukAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
@@ -74,5 +75,6 @@ __all__ = [
     "VipsaniaAdapter",
     "HelixerAdapter",
     "AnnevoAdapter",
+    "MetaeukAdapter",
 ]
 

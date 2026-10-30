@@ -4,20 +4,31 @@
 > (`docs/remediation/gene_prediction_pack_2026-10-29/gene_prediction_spec_draft.md`). The decisions are the user's answers
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
-> - **§1–§3 describe what exists** (T546, T549): the registry entry, the `funsuite gene-prediction` command and the input guard.
+> - **§1–§3 describe what exists** (T546, T549, T551, T552): the registry entry, the `funsuite gene-prediction` command, the input guard and, since
+>   T552, the hand-off to BGC Mining (§3.1) with the Snakemake rule and its config keys.
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
 > - **§4.2 describes what exists** (T549, T550): the shape of a predictor runner, the runners of geneML and Tiberius,
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
-> - **§7 describes what exists since T547:** the report model, the step status and the data contract.
+> - **§4.6, §4.7 and §4.8 describe what exists** (T555, T556, T557): the runners of Vipsania, Helixer + HelixerPost and ANNEVO, `funsuite vipsania`, `funsuite helixer` and
+>   `funsuite annevo`, and their single-predictor strategies; ANNEVO's licence notice and `funsuite setup --skip annevo` (§4.8).
+> - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
+>   `funsuite setup` and only read by a run.
+> - **§4.5 describes what exists** (T563): MetaEuk's search of that evidence, the OrthoDB proteins miniprot aligns, every hit and the EVM protein-alignment track.
+> - **§5 and §6 describe what exists since T551:** the intact-model gate, the locus tags and the files BGC Mining reads.
+> - **§5a items 1-4 describe what exists since T564** (the "As built (T564)" part): the host-genome models fetched from NCBI at run time, placed, lifted and judged by the gate. The curation, the rescue and the projections of §5a are design.
+> - **§7 describes what exists since T547:** the report model, the step status and the data contract; T551 is its first producer.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
 >
-> What a run does today: `funsuite gene-prediction --strategy geneml` or `--strategy tiberius` (or `funsuite geneml`, `funsuite
-> tiberius`) checks the input with the guard, runs the predictor on the one sequence and writes its own files, its normalised
-> GFF3 and one **candidate** for every transcript it proposed. It keeps no gene yet: the intact-model gate, the locus tags, the GenBank and `gene_prediction.json` are T551's.
+> What a run does today: `funsuite gene-prediction --strategy geneml|tiberius|vipsania|helixer|annevo` checks the input with the guard, runs the
+> predictor on the one sequence, gates the candidates it proposed (§5: one intact representative transcript per gene), gives the kept models their
+> locus tags and writes `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv` and `gene_prediction.json` (§6), beside the
+> predictor's own files and candidates. `funsuite geneml`, `funsuite tiberius`, `funsuite vipsania`, `funsuite helixer` and `funsuite annevo` are the predictor alone: they stop at the candidates. `funsuite metaeuk`
+> searches the one sequence against the protein evidence (§4.5) and writes the OrthoDB proteins miniprot aligns and the EVM track; it keeps no gene.
+> `funsuite host-models` (T564) finds the host assembly of the sequence at NCBI, places the sequence on it, lifts the host models and judges them (§5a); `funsuite gene-prediction --use-host-models` records the result in the report.
 > The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
-> stops, saying so. No command writes the report yet: the models, the status rule and the merge into the dataset are built and
-> tested on reports made by hand.
+> stops, saying so, and the Snakemake config refuses it while Step 0 is enabled (§3.1). BGC Mining reads Step 0's output when asked, and refuses a
+> stale one (§3.1, T552); the web box and stage come with T553.
 
 ## 1. Scope
 
@@ -25,8 +36,8 @@
    typically one Starship exported by Starbase. It never accepts a whole genome or a file holding more than one sequence
    (user, 2026-10-29).
 2. **Opt-in on every path.** CLI, Snakemake and web **[T542 D2]**. A run that does not ask for Step 0 is unchanged: BGC Mining
-   reads the sample's annotated input as before. Built so far: the CLI command (T546). BGC Mining's hand-off and the
-   Snakemake switch come with T552, the web box and stage with T553.
+   reads the sample's annotated input as before. Built so far: the CLI command (T546) and, since T552, the hand-off to BGC Mining and the
+   Snakemake switch (§3.1); the web box and stage come with T553.
 3. **Output.** Step 0 writes an annotated GenBank (with GFF3 and protein FASTA beside it) that becomes BGC Mining's input.
    The identity rule of decision 34 then applies to Step 0's genes, as to any input: locus tag, coordinates, gene model and
    translation.
@@ -63,7 +74,7 @@
 | Length | `1 ≤ length ≤ max_sequence_bp`; default **1,192,580 bp** = ceil(1.5 × 795,053), the largest Starship (SSB002339.1) in Starbase 0.4.0-pre; set by `--max-sequence-bp` / `gene_prediction.max_sequence_bp`; the web runs the default (decision 21) | the length, the limit and the option |
 | Alphabet | IUPAC DNA (ACGT, N and the ambiguity codes), case ignored; uppercased before any predictor | the first offending character and position |
 | Existing gene models | a GenBank with `gene`, `mRNA` or `CDS` features, or a GFF3 beside the FASTA, is refused when Step 0 is asked **[T542 D3]** | the feature count |
-| Host-genome models | fetched from NCBI at run time. The host is found from `--host-assembly`, the sample sheet's `host_assembly` column, `DBLINK Assembly:` or the Starbase structured comment. A `--host-models FILE` override is never found in the sample folder **[T564]** | the host, the route and the failure |
+| Host-genome models | fetched from NCBI at run time. The host is found from `--host-assembly`, the sample sheet's `host_assembly` column (T552), `DBLINK Assembly:`, the Starbase structured comment or, last, the organism name. A `--host-models FILE` override is never found in the sample folder **[T564]** | the host, the route and the failure |
 
 The value of `max_sequence_bp` actually used is recorded in the report. No hard ceiling exists above it **[T542 D4]**.
 
@@ -100,8 +111,8 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   `consolidation.genome_io.extract_taxonomic_metadata` reads them (a FASTA gives none: nothing is taken from a header) and
   the `max_sequence_bp` that was applied. Its `method` is `funsuite-heuristic:gene-prediction-input-guard`.
 - **Where the number lives.** `TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]` = 1,192,580 = ceil(1.5 × 795,053), with
-  its derivation in `defaults.py`. The section is a `FIXED_SECTIONS` entry until T552 adds the config keys
-  (`gene_prediction.max_sequence_bp`, `gene_prediction.strategy`); `--max-sequence-bp` already overrides it.
+  its derivation in `defaults.py`. The section is a `FIXED_SECTIONS` entry (a constant of the code) with one setting, `max_sequence_bp`
+  (`defaults.SETTABLE_KEYS_OF_FIXED_SECTIONS`): `--max-sequence-bp` and the Snakemake key `gene_prediction.max_sequence_bp` override it (§3.1).
 
 ## 3. Names and place in the pipeline **[T542 D1, D2]**
 
@@ -119,31 +130,105 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
-    (`geneml` and `tiberius`) writes its candidates (§4.2) and exits 0, saying that no gene is kept yet (T551). A strategy
-    with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
-    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason.
+    (`geneml`, `tiberius`, `vipsania`, `helixer` and `annevo`) writes its candidates (§4.2), then gates them, gives the kept models their locus tags and writes the files and
+    the report (§5, §6, T551), and ends with `✓ Step 0/5 complete — Gene Prediction: ... 24 intact gene model(s) kept.` (or `⚠ ... degraded`).
+    A strategy with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
+    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason: the report is
+    written (`step_status` `failed`, the reason in the predictor's record) and no gene file, and the files of an earlier run are removed first.
+  - The sample the report belongs to is the name of the sample folder, or the stem of the `--assembly` file (`SSB000004.1.gbk` is
+    `SSB000004.1`); the output files are named after it.
   - Exit 2 is a usage error: neither or both of the sample folder and `--assembly`, no `--output-dir` without `--check-input`,
     or a strategy name that is not one of the strategies.
-- Commands, as built (T549, T550): `funsuite geneml` and `funsuite tiberius (<sample_dir> | --assembly FILE) --output-dir DIR
-  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the single-predictor strategy of that name without the step
-  around it, with the same guard.
+- Commands, as built (T549, T550, T555, T556, T557): `funsuite geneml`, `funsuite tiberius`, `funsuite vipsania`, `funsuite helixer` and `funsuite annevo (<sample_dir> | --assembly FILE) --output-dir DIR
+  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the predictor alone, with the same guard. They stop at the candidates
+  (§4.2) and say which command gates them; they write no gene file and no report (T551).
+- Command, as built (T564): `funsuite host-models (<sample_dir> | --assembly FILE) --output-dir DIR [--host-assembly ACC] [--host-models FILE] [--offline]
+  [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]`: the host-genome model step alone (§5a), on the same guarded input. Exit 0: the models were
+  used, or the lookup found no usable host on its own (`no_host`, `no_annotation`); exit 1: the input was refused, NCBI could not be reached (or `--offline`
+  found the cache without an entry), the sequence did not place on the host, or a host the person named could not be used. `funsuite gene-prediction` takes the
+  same three options and `--use-host-models` (any of the four makes the run look the host up and record it in the report).
+- `funsuite gene-prediction --sample-id NAME` (T552) names the outputs (`<NAME>.gbk`, `.gff3`, `.faa`) and the report's sample after `NAME` instead of the
+  sample folder or the `--assembly` stem: the Snakemake rule passes the sheet's `sample_id`, which need not be the input's name. `NAME` holds letters, digits, `.`,
+  `-` and `_` only; any other value is a usage error (exit 2), never silently changed.
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
-  sha256 differs from the sample's input.
+  sha256 differs from the sample's input (§3.1).
+
+### 3.1 The hand-off to BGC Mining and the Snakemake switch, as built (T552)
+
+**The file is named, never found.** `consolidation.genome_io.resolve_sample_genome_sources` takes the first matching file of a folder and may fall back to an antiSMASH
+directory; neither can stand in for Step 0's output. With the request, BGC Mining reads `<results>/<sample>/gene_prediction/<sample>.gbk` and nothing else, after
+`gene_prediction.hand_off.resolve_hand_off` has checked it. The identity rule of decision 34 then applies to Step 0's genes (locus tag, coordinates, gene model, translation).
+
+| Path | The request | What is read |
+| --- | --- | --- |
+| CLI, BGC Mining | `funsuite bgc-mining <genome_folder> --from-gene-prediction --output-dir <results>` | `<genome_folder>` is the Step 0 input (the folder with its one GenBank or FASTA file); the sample is its name; Step 0 ran with `--output-dir <results>/<sample>/gene_prediction`. The mining tools are given the folder `<results>/<sample>/gene_prediction/` (they take a genome **folder**: antiSMASH refuses a file), the consolidation `<sample>.gbk` itself. |
+| CLI, consolidation alone | `funsuite consolidate <results>/<sample> --from-gene-prediction [--sample-input PATH]` | The assembly is `<sample_dir>/gene_prediction/<sample>.gbk`; not with `--assembly`, `--fasta` or `--gff` (usage error). `--sample-input` names the sample's own input, which is compared with the report's. |
+| Snakemake | `gene_prediction.enabled: true` | Every mining rule's input is `results/<sample>/gene_prediction` (the rule `gene_prediction`'s output directory); `bgc_consolidation` takes it and the sample's input as named inputs and runs `funsuite consolidate ... --from-gene-prediction --sample-input <the sample's input>`. |
+
+**What is checked, and refused.** Before the reporter, the pre-flight or any tool runs, and without making anything, `resolve_hand_off` refuses (exit 1 on the command line,
+`HandOffRefused` with a `code` in the library; every message names the sample, the cause and the command `funsuite gene-prediction <input> --output-dir <results>/<sample>/gene_prediction`):
+
+| Code | Refused when |
+| --- | --- |
+| `no_report` | the sample has no `gene_prediction/gene_prediction.json` |
+| `unreadable_report` | the report is not a valid `GenePredictionReport` |
+| `other_sample` | the report belongs to another sample (`sample_id`) |
+| `step_failed` | the report's `step_status` is `failed` (a failed run writes no gene file) |
+| `no_genbank` | `<sample>.gbk` does not exist |
+| `genbank_changed` | the GenBank's sha256 is not the one the report recorded in `metadata.outputs.genbank` when it wrote it (the file was replaced or edited) |
+| `other_sequence_files` | the folder holds another GenBank or FASTA file beside `<sample>.gbk`: a mining tool takes the folder and picks a file by name |
+| `input_refused` | the sample's input (`--from-gene-prediction` on `bgc-mining`, `--sample-input` on `consolidate`) is not an input Step 0's guard accepts now (for example a second sequence file in its folder) |
+| `input_changed` | the sample's input has another sha256 than the report's `input.file_sha256`: Step 0 read another file than the one BGC Mining is told it came from |
+
+A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, §7): BGC Mining warns that the mining tools have no gene to read, and the tools say the rest
+(antiSMASH, for one, has no CDS to work on).
+
+**What BGC Mining records.** `metadata` of the consolidated report (data dictionary §1) gets `input_from_step` (`"gene_prediction"`), `gene_prediction_report_sha256`
+(the report as read), `original_input_sha256` (the report's `input.file_sha256`) and `original_input_checked` (whether this run compared that hash with the sample's own file:
+`false` for `funsuite consolidate --from-gene-prediction` without `--sample-input`). A run without the request records none of them, and every older report loads unchanged.
+
+**The sample's name.** `base.extract_sample_name` reads the folder `gene_prediction/` like a mining tool's directory: its sample is the directory above it
+(`results/SSB000004.1/gene_prediction` is `SSB000004.1`), so the tools write `results/<sample>/<tool>/` and not `results/<sample>/gene_prediction/<tool>/`.
+
+**Snakemake.** `config/config.yaml` (`gene_prediction:`, with `config/README.md`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Step 0 runs on every sample before BGC Mining. Off: no job, input or target changes; the dry run plans exactly the jobs it planned before |
+| `strategy` | `combined` | The Step 0 strategy. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` can run now (one predictor each); **`combined` is not built (T559): with Step 0 enabled the workflow stops when it is parsed, naming the card, and never runs one predictor in its place** |
+| `max_sequence_bp` | 1192580 | The guard's limit (`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`); unset it is not forwarded, so the command applies the table's |
+| `threads`, `mem_mb`, `time_min` | every core, 16000, 1440 | the rule's resources; `mem_mb` below 16000 stops the parse (T543: the predictors run one after the other and Vipsania peaked at 13.9 GB). `timeouts.gene_prediction` (1440) bounds each predictor run |
+
+`offline`, `host_assembly_column` and `host_models_column` (host models from NCBI) come with T564, which reads them.
+
+- **The rule** `gene_prediction` (`workflow/rules/gene_prediction.smk`, a declarative rule on `funsuite-bgc-np` like `bgc_annotate`) takes the sheet's `path` as input and has the directory
+  `results/{sample}/gene_prediction` as its output. `workflow/scripts/run_gene_prediction.py` (dual-mode, never imports the package) runs the strategy through `StrategyFactory`, which
+  runs `funsuite gene-prediction --strategy <name> --sample-id <sample> [--max-sequence-bp N] --cpus T --timeout-min M --log-dir logs/<sample>`; the command starts each predictor as its own
+  process in its helper environment (`FUNSUITE_<TOOL>_ENV`). A job that exits 0 without `<sample>.gbk` and `gene_prediction.json` is an error. Snakemake empties the directory before the job and
+  removes it when the job fails: the reason is in `logs/<sample>/gene_prediction.log`.
+- **The DAG** with Step 0: `gene_prediction` → every mining rule (`get_mining_input`) → `bgc_consolidation` (which also has Step 0's directory and the sample's input as inputs, and `--only`
+  names the tool directories alone). Without it: the mining rules read the sheet's `path` as before.
+- **The pre-flight**: the `onstart` gate verifies `required_tools_for_step("gene_prediction", strategy=...)` (the predictors, their environments and weights) only when enabled; a missing predictor stops
+  the run before any job, naming `funsuite setup --tools <tool>`. The command runs `ensure_tool_ready` per tool as before. `snakemake -n` runs no gate; the parse-time checks do run.
+- **The sample sheet**: a row with `format: fasta` (a sequence with no gene models, T542 D5) is accepted only while `gene_prediction.enabled` is true; otherwise the parse stops naming the rows. Every sample of the
+  sheet goes through Step 0 when it is enabled, so a sheet that mixes Starships with whole genomes is run with two configs (the guard refuses a whole genome).
+- **Network**: none in the single-predictor strategies.
 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
 > **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1), T549 (the shape of a predictor runner and
-> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3) T555 (Vipsania: environment, model, pre-flight and runner, §4.4), T556 (Helixer + HelixerPost, §4.5) and T557 (ANNEVO: licence notice,
-> opt-out, environment, pinned files, pre-flight and runner, §4.6). **Not built yet:**
-> T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
+> geneML's runner, §4.2), T550 (Tiberius' runner, §4.3), T562 (the protein evidence sets and the MetaEuk environment, §4.4), T563 (MetaEuk's search,
+> the pre-selection for miniprot and the EVM track, §4.5), T555 (Vipsania: environment, model, pre-flight and runner, §4.6), T556 (Helixer + HelixerPost, §4.7) and T557
+> (ANNEVO: licence notice, opt-out, environment, pinned files, pre-flight and runner, §4.8). **Not built yet:** T558 (miniprot) and T559
+> (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
 | geneML | 1.3.2 | predictor | GPL-3.0 |
 | Tiberius | v2.0.9, model `fungi` | predictor | MIT (weights: licence not stated upstream) |
 | ANNEVO | v2.3.2 | predictor; installed by default with the licence notice; `--skip annevo` opts out | ANNEVO Non-Commercial License v1.0 |
-| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.4) | MIT (weights: licence not stated; `docs/third_party_licenses.md` §7.6) |
+| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.6) | MIT (weights: licence not stated; `docs/third_party_licenses.md` §7.6) |
 | Helixer + HelixerPost | v0.3.7 + v0.3.0, model `fungi_v0.3_a_0100` | predictor (low EVM weight; the quickest: ~30 s for 60 kb, 1.6 GB) | GPL-3.0 (model CC-BY-4.0) |
 | MetaEuk | 7-bba0d80 | protein search over all evidence; pre-selection for miniprot; EVM protein track; never a lesion caller or a gene source | GPL-3.0 |
 | miniprot | 0.18-r281 | protein alignment (permissive): intact evidence, and lesion loci | MIT |
@@ -225,10 +310,10 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   at, the model's name and its sha256 (read from the file in the environment at run time and compared with the pin), the argv and the parameters that decide
   the output.
 - **Three paths.** `funsuite <tool>` (the standalone command), the Snakemake adapter `workflow/scripts/adapters/<tool>.py` (`ToolAdapterFactory`;
-  no rule runs it until T552) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
+  no rule runs it: the rule `gene_prediction` runs the strategy, T552, §3.1) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
   `funsuite gene-prediction --strategy <tool>`; for tests and comparison, the default is `combined`).
-- **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml` and `timeouts.tiberius`
-  the standalone `funsuite geneml` and `funsuite tiberius`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here, Tiberius 10 s on 60 kb).
+- **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml`, `timeouts.tiberius`,
+  `timeouts.vipsania`, `timeouts.helixer` and `timeouts.annevo` the standalone `funsuite geneml`, `funsuite tiberius`, `funsuite vipsania`, `funsuite helixer` and `funsuite annevo`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here, Tiberius 10 s on 60 kb).
 
 **geneML 1.3.2** (`gene_prediction/geneml.py`, `run_geneml`):
 
@@ -288,7 +373,177 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
 - **Validated** on the 6 kb synthetic fixture (a gene-free answer), a poly-A input (an answer with no gene), a 800 bp input (a failure), the 60 kb fragment (14 genes in 10 s) and a 50 kb slice, with the network denied by the
   operating system (`sandbox-exec`), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/tiberius_af293_chr1_frag60k.cds_structures.txt`).
 
-### 4.4 Vipsania (T555)
+### 4.4 The protein evidence sets (T562)
+
+`funsuite setup` builds three assets (opt-in governs running, never installing); a run only reads them (`gene_prediction/evidence_sets.py`,
+`gene_prediction/metaeuk.py`). Nothing downloads at run time.
+
+| Setup tool | What it installs | Where | Variable |
+| --- | --- | --- | --- |
+| `metaeuk` | the helper environment `funsuite-metaeuk` (`workflow/envs/metaeuk.yaml`): bioconda's MetaEuk **7.bba0d80** (release `7-bba0d80` of 2024-05-30, the newest on 2026-10-29; GPL-3.0, run only as its own process); no database | conda env | `FUNSUITE_METAEUK_ENV` |
+| `orthodb_pezizomycotina` | the OrthoDB v13.0 Pezizomycotina partition, `v13.0/Pezizomycotina_odb13.fa`, and OrthoDB's four small files | `third_party/orthodb` | `FUNSUITE_ORTHODB_DIR` |
+| `gene_evidence` (requires the three above, `refhits` and `taxdump`) | the light set (`light_set.faa`, `light_set.tsv`) and the MetaEuk target database `metaeuk/targetDB` over the light set and the partition | `third_party/gene_evidence` | `FUNSUITE_GENE_EVIDENCE_DIR` |
+
+**The partition.** Evidence of the user's decision of 2026-10-29 (U10, T561 N4 option A): OrthoDB's latest release, v13.0, restricted to
+the Pezizomycotina organisms.
+
+- **The organism list is pinned**, not selected from the NCBI taxonomy: `resources/gene_prediction/odb13_pezizomycotina_organisms.txt`, 1,425
+  OrthoDB organism ids (sha256 `f0d1faf5...6800f`; its lineage table beside it, for T566). Pezizomycotina (taxid 147538) is not an OrthoDB v13
+  level, so the list was made from the species table and the then-current NCBI lineage on 2026-10-25; FunSuite never selects again, so the
+  partition does not drift. A list that is not the pinned one is a refusal.
+- **The rule** is that of `selectClade.py` (tomasbruna/orthodb-clades, commit `3163c23`): a record is kept when the second
+  whitespace-separated field of its header (`>100_0:000000<TAB>100_0`, the organism id) is in the list; header and sequence lines are copied
+  verbatim.
+- **One pass, nothing stored.** The official `odb13v0_aa_fasta.gz` (39,201,798,719 bytes, md5 `845271a4638ac3ca784c568af19a8e21`) is
+  streamed through the md5 of the compressed bytes, the gunzip and the selection together; the archive is never written. This differs from the
+  card's "download, select, delete" and was chosen so that a setup needs the partition (8.27 GB), the MetaEuk database and a margin, not 39.2 GB
+  more. `funsuite setup --tools orthodb_pezizomycotina --keep-source` stores the archive instead (resumable: a `.part` file continued with a
+  `Range` request) and selects from the file. A stream that breaks cannot resume (the md5 and the inflater cannot restart in the middle), so it
+  starts again, up to `TOOL_DEFAULTS["gene_prediction"]["orthodb_stream_attempts"]` times; a rerun with `--keep-source` resumes.
+- **Verified before anything is installed**: the four small files by size and md5, every id of the list against the release's
+  `odb13v0_species.tab.gz`, then the archive's size and md5 and the partition's 164,066,413 records scanned, 16,547,483 records selected,
+  1,425 organisms, 7,815,867,604 residues, 8,269,117,541 bytes, md5 `b5c7a3ed8ab185401e76dc6c11089494`, and the census of records with an X
+  (40,929), B (238), J (156) and Z (85). Any difference deletes the partition (`.part`) and fails naming it.
+- **`--from-file PATH`** registers an existing partition (size, then md5, must be the pinned ones; hard-linked into place on one disk, else
+  copied) and downloads nothing; any other file is refused and nothing is installed. `--from-file` and `--keep-source` are exclusive and
+  neither combines with `--check-only`.
+- **Disk.** Before a download the free space under `FUNSUITE_ORTHODB_DIR` must hold the partition, the MetaEuk database
+  (`metaeuk_database_bytes_estimate`) and a margin (`orthodb_free_space_margin_bytes`), plus the 39.2 GB archive with `--keep-source`; during the
+  build it must stay above `orthodb_min_free_bytes`, or the build stops and deletes its part.
+- Data are CC-BY-4.0: Tegenfeldt et al., *Nucleic Acids Research* 53(D1):D516-D522 (2025), online 2024, doi:10.1093/nar/gkae987.
+
+**The light set** (the user's rule of 2026-10-25): Swiss-Prot Fungi (UniProtKB 2026_03, 38,451 entries) **whole**, and the MIBiG 5.0rc1
+(pre-release) proteins whose entry's taxon has **Ascomycota (NCBI taxid 4890)** in its lineage. Both are read from the installed `refhits`
+databases through `refhits_db`'s own helpers; the MIBiG build carries each protein's `taxon_id` (the entry's NCBI taxid as MIBiG records it),
+and the lineage comes from the pinned NCBI Taxonomy (`taxdump`): a protein without a taxon, or a taxid the pinned taxonomy cannot resolve, stops
+the build, because the taxonomy of an entry is read, never inferred. The kept and left-out counts (by phylum) are in the manifest.
+`light_set.tsv` gives each protein's source, release, taxon and organism.
+
+**The MetaEuk target database** is `metaeuk createdb light_set.faa Pezizomycotina_odb13.fa targetDB --dbtype 1` (one thread: `createdb` has no
+thread option; MMseqs2's seeded shuffle is kept, and two builds of the same FASTA are byte-identical). The lookup file's third column is the
+number of the input FASTA (0: the light set; 1: the partition), so a hit's source needs no second table. Built on 2026-10-29 over the 42,385 light-set proteins (file 0 of the lookup) and the 16,547,483 partition proteins (file 1): **9,483,113,338 bytes** (`targetDB` 7,871,448,339 of sequences; the headers 437,110,853 and their index 349,628,027; the index 385,188,941; the lookup 439,737,128), **31.5 s** for `createdb` on one thread and 37.8 s for the whole `gene_evidence` step (the export of the light set and the sha256 of every file included), at a peak of about 1.2 GB resident (measured on a 1 GB subset).
+
+**Residues B, J, Z and X** (checked at the pinned versions on 2026-10-29, in the sources and on real records of the partition). No record
+fails or is dropped, so no rule is applied:
+
+- *MetaEuk 7.bba0d80 / MMseqs2*: `createdb` stores the sequence bytes as given (`convert2fasta` returns them unchanged); at search time
+  `SubstitutionMatrix::setupLetterMapping` reads a B as D, a J as L, a Z as E and U, O, X and any other letter as the unknown X. A target with
+  60 of 300 residues among B, J, Z, X, U and O was still found (bit score 541 against 688 for the clean protein), and the 30 real partition
+  records holding B, J, Z or X each found themselves at identity 1.0 and coverage 1.0.
+- *miniprot 0.18-r281*: every letter outside `ARNDCQEGHILKMFPSTWYV*` is the ambiguous X (`ns_tab_aa20`), which also breaks the seed k-mers; the
+  same 30 records, back-translated onto a contig, each aligned (30 of 30, identity 0.9925 or more).
+- The partition's census (records holding each code, the U found in the first gigabyte) is in the manifest and in the report's evidence record.
+
+**A precomputed index (`metaeuk createindex`).** MetaEuk's `predictexons` search uses an index beside the database (it prints `Index version:
+16`) and the output is byte-identical; on a 1 GB subset of the partition (1,997,471 proteins) a 100 kb query took 5.5 s with the index against
+56.4 s without (4 threads, peak RSS 7.3 and 7.2 GB). But the index is 8.35 GB for that 1 GB subset (8.8 times the database), so about 83 GB for
+the whole partition: more than the disk and the memory of the machines this runs on. Setup therefore does **not** build it, and T563 searches
+without it, with `--split-memory-limit` set (the default of the search is all memory). One baseline on the real database (T562, 2026-10-29, macOS arm64,
+`metaeuk easy-predict` of a 100,000 bp fragment of *A. fumigatus* Af293 (NC_007194.1, 1,000,001-1,100,000) against the 9.5 GB database, `--threads 4
+--split-memory-limit 5G`, defaults otherwise): **824 s wall (13.7 min), 1,697 CPU-s, peak 6.5 GB resident, 34 predictions**, all of them OrthoDB
+proteins (Af293's own, organism 330879_0, is in the partition). The time is dominated by building the k-mer index of each of the 20-odd target splits (21 temporary result sets were counted
+while it ran), not by the query; T563 measures a Starship (§4.5).
+
+**The provenance a report records** (`evidence_records()`, `GenePredictionReport.evidence`): the partition (release, the md5 of each official
+file, the organism list's sha256, the counts, the licence and citation), the light set (releases, the filter, what it kept and left out, the
+taxonomy and `refhits` identities) and the MetaEuk database (version, argv, build time, bytes, the sha256 of each file).
+
+**Pre-flight.** A run sizes every file and compares each manifest with what is installed (the partition's organism-list sha256, the refhits
+databases the light set was exported from, the MetaEuk version); `funsuite setup` and `--check-only` also compare the md5 and sha256 of the
+partition and the sha256 of every light-set and database file. Since T563 the strategy `combined` lists `metaeuk` and `gene_evidence` among its required tools
+(`gene_prediction.METAEUK_TOOLS`), and so does `funsuite metaeuk`; miniprot (T558) will add `orthodb_pezizomycotina`, because it reads the partition itself.
+
+### 4.5 MetaEuk's search of the evidence (T563)
+
+`gene_prediction/metaeuk.py` (`run_metaeuk_search`, `funsuite metaeuk`) and `gene_prediction/evidence.py` (the formats). MetaEuk 7.bba0d80 searches the guarded sequence against
+the database of §4.4 (the light set and the OrthoDB partition) as its own process in `funsuite-metaeuk`, at its own defaults (T561 N5 A, decided 2026-10-29). **It is
+protein evidence and nothing more: its models are never written as genes, it calls no lesion, and it leaves nothing in `candidates/`** (the run record has the role
+`protein_evidence` and no `genes_called`; `metaeuk` is in neither `PREDICTOR_RUNNERS` nor `STRATEGY_TOOLS`'s single-predictor strategies; a test checks it). A MetaEuk model
+chains stop-to-stop fragments with a minimal intron, so it cannot chain across a 1-2 nt frameshift or an in-frame stop; lesions are miniprot's to call (T558).
+
+**The six modules.** `metaeuk easy-predict` is a shell script of three modules (`data/easypredict.sh` of the release); the runner starts them one by one so that the calls and
+their groups can be read, with the `-v 2` of every module but `predictexons`, whose options table (printed at verbosity 3) is read back:
+
+| # | Command | Output |
+| --- | --- | --- |
+| 1 | `metaeuk createdb input/<id>.fa contigsDB --dbtype 2` | the guard's one sequence as a database |
+| 2 | `metaeuk predictexons contigsDB targetDB calls tmp --threads N --split-memory-limit 5G` | the **calls**: one optimal exon set per target, contig and strand (TCS) |
+| 3 | `metaeuk reduceredundancy calls preds groups` | the **predictions** (one representative per group of calls that share an exon) and the groups |
+| 4 | `metaeuk unitesetstofasta contigsDB targetDB preds raw/metaeuk/predictions` | `predictions.fas`, `.codon.fas`, `.headersMap.tsv`, `.gff` |
+| 5 | `metaeuk unitesetstofasta contigsDB targetDB calls raw/metaeuk/calls` | `calls.headersMap.tsv` is kept (the header of every call); its sequences and GFF are not |
+| 6 | `metaeuk groupstoacc contigsDB targetDB groups raw/metaeuk/groups.tsv` | each representative and the calls it stands for |
+
+Modules 1-6 give the same predictions as `easy-predict` byte for byte (checked on a 60 kb fragment). MetaEuk's working databases and `tmp/` are removed when the run ends.
+
+**Settings.** MetaEuk's defaults, read back from the options table of the run and recorded (`parameters.effective_options`): `--min-intron 15`, `--max-intron 10000`, `--min-exon-aa 11`,
+`--metaeuk-eval 0.001`, `--metaeuk-tcov 0.5`, `-e 100`, `-s 4`, `--max-seqs 300`, `--max-exon-sets 1`. FunSuite sets two things only:
+
+- `--threads` (the run's `--cpus`) and `--split-memory-limit` (`TOOL_DEFAULTS["gene_prediction"]["metaeuk_split_memory_limit"]` = 5G; the default of the search is all the memory of
+  the host). The split limit decides how many parts the database is cut into (23 for this database), so it is part of the result's identity and is recorded.
+- **`--min-intron` can never be below 15.** The homology pilot of 2026-10-26 found that with `--min-intron 1` a lesion became a fake intron of 14 nt or less in 90% of the RIP-type
+  stops and in 16-36% of the frameshifts. `run_metaeuk_search(min_intron=...)` raises for any value under `metaeuk_min_intron_floor` (15, MetaEuk's own default), the option is not on
+  the command line at all, and the value MetaEuk prints for the run is checked against the floor again. (The gate's own minimum intron, 20 nt, judges the genes Step 0 keeps; MetaEuk's models are never
+  genes, so the floor is the one value below which MetaEuk's models stop being usable evidence.)
+
+**Outputs** (`results/<sample>/gene_prediction/`, with the layout of §4.2):
+
+| File | Content |
+| --- | --- |
+| `raw/metaeuk/` | `console.txt` (every command and its output), `predictions.fas`, `.codon.fas`, `.headersMap.tsv`, `.gff`, `calls.headersMap.tsv`, `groups.tsv`: MetaEuk's own files, unchanged |
+| `evidence/metaeuk_hits.tsv` | one row per call: `contig start end strand target_id source set organism bitscore evalue exons group is_prediction group_written` (`source` `light_set` or `orthodb`, told by the database's own `.lookup` file; `set` the light set's own source or `orthodb`; `organism` the light-set protein's organism or the OrthoDB organism id; `group` the representative the call is grouped under) |
+| `evidence/metaeuk_preselection.tsv` | `target_id organism_id calls best_bitscore best_evalue is_prediction`: **the OrthoDB proteins miniprot aligns** (T558 extracts them by id from the partition). Every OrthoDB target with at least one call, best bit score first; the light set is aligned in full and is not listed. No count limit and no threshold of FunSuite's: MetaEuk's own (`--metaeuk-eval`, `--metaeuk-tcov`) already applied |
+| `evidence/metaeuk_protein_alignments.gff3` | **the EVM track** (below) |
+| `evidence/metaeuk.run.json` | the run record (`GenePredictorRun`, data dictionary §14.D): version, commit, argv, the options MetaEuk ran with, the database's identity, the counts, the memory |
+
+**Why all calls, not only the predictions, choose the proteins.** A prediction is one representative per group; the closest relatives of a locus' protein are the other calls of its
+group, and they are exactly what the pre-selection is for. The pre-selection and the track do not depend on the thread count (below).
+
+**The EVM track** is EVM's spliced-alignment GFF3 for the evidence class `PROTEIN` (the wiki of EVidenceModeler 2.1.0 and `EvmUtils/misc/miniprot_GFF_2_EVM_alignment_GFF3.py`, read at the tag; the
+parser in `evidence_modeler.pl`, `parse_evidence_chains`, reads column 2, the coordinates, the strand and `ID=` / `Target=` / `Parent=`): one `nucleotide_to_protein_match` row for
+each exon of each prediction, at the codons it takes (MetaEuk's `CDS` coordinates, 1-based inclusive), column 2 `metaeuk_protAln` (the name T559's weights file uses for the class
+`PROTEIN`), column 6 MetaEuk's bit score of the exon, `ID` MetaEuk's key of the call (`T|C|S|low_coord`, so a row traces to `raw/metaeuk/`), `Target` the protein's accession. **MetaEuk
+reports no coordinates on the target**, so `Target` carries the accession alone (EVM reads the first word; the GFF3 specification also asks for the target's start and end, which FunSuite
+does not invent). The file is the header `##gff-version 3` alone when MetaEuk found nothing.
+
+**Predictions and groups can differ: suppressed representatives (a finding, T563).** `reduceredundancy` writes a group for every cluster, but, without `--overlap 1`, leaves out of the
+predictions each representative that overlaps one with a better combined E-value on the same strand (`excludeSameStrandOverlaps`; an E-value tie is broken by the lower start). On the
+first Starship searched this removed the best-scoring model: SSB000004.1 has 10 groups and 9 predictions, and the 6-exon representative at 11,146-15,573 (2,580 bits, 633 calls from 552 OrthoDB organisms,
+and all 8 light-set hits) is missing because a 4-exon prediction at 9,836-15,561 (1,890 bits) overlaps it and both E-values underflow to 0. The runner accepts a missing representative only
+when a written prediction on the same strand overlaps it with an E-value no worse than its own (anything else is a failed run), records each one (`parameters.suppressed`) and says so in the
+run's note; its calls stay in the hits table (`group_written` `no`) and in the pre-selection. The track has the nine written predictions. `reduceredundancy --overlap 1` keeps all ten
+(the groups are identical; checked on a database built from the 966 hit proteins): `TOOL_DEFAULTS["gene_prediction"]["metaeuk_allow_same_strand_overlaps"]` is off because the decision is MetaEuk's default settings (T561 N5); whether the track
+should keep them is a decision of the user (card T578).
+
+**Provenance.** `upstream:metaeuk@7.bba0d80`, commit `bba0d801...`, the six command lines, the options MetaEuk printed, the database's build command and the sha256 of `targetDB` and
+`targetDB.lookup`, the light set's sha256 and the partition's release and md5 (all from the installed manifest), the wall time of each module and the peak memory.
+
+**Time limit and memory.** `timeouts.metaeuk` (1440 min, a hang guard) bounds the six modules together. The peak resident size is read from the operating system (`getrusage` of the
+children) and recorded; a peak above `metaeuk_peak_rss_limit_bytes` (16 GB, the step's memory, section 4) fails the run and says so, and the evidence is never lowered to fit.
+
+**Measured** (2026-10-30, macOS arm64, 10 cores, 32 GB, `funsuite metaeuk --cpus 4`, the full database of §4.4 on the local disk, while other jobs ran on the host):
+
+| Input | Wall | CPU (user + sys) | Peak resident | Result |
+| --- | --- | --- | --- | --- |
+| Starship SSB000004.1 (*Penicillium roqueforti*, 19,953 bp), 4 threads | 564.5 s (`predictexons` 559.0 s, the other five modules 1.4 s together) | 1,446 s + 15.7 s | 7.7 GiB (8,285,962,240 B) | 974 calls (966 OrthoDB proteins, 8 light set) in 10 groups, 9 predictions, 1 suppressed, 966 OrthoDB proteins pre-selected; 23 splits |
+| 100 kb fragment of Af293 chromosome 1 (T562's baseline) | 824 s | 1,697 s | 6.5 GB | 34 predictions |
+
+The time is dominated by building the k-mer index of each of the 23 target splits, not by the query: a 5 times shorter sequence took 69% of the time. **Starship SSB002339.1 (795,053 bp), the
+largest, was not run**: a straight line through the two points above gives about 50 minutes (3.2 s per kb over a fixed 8 minutes), which is an estimate from two measurements on two
+different loads, not a measurement; the peak memory is bounded by the split limit and was 7.7 GiB for 20 kb, but its growth with the query is not measured. The T554 fixtures do not exist yet
+(T554), so their runtimes are not recorded.
+
+**The 966 pre-selected proteins of the Starship come from 644 of the partition's 1,425 organisms** (100 Aspergillus, 80 Penicillium, 35 Fusarium ...; the species *P. roqueforti* itself has one);
+the 8 light-set proteins are Swiss-Prot Fungi orthologs from *Aspergillus* and other Ascomycota and all lie in the one large group.
+
+**Thread invariance (decision 17).** The calls, groups, predictions, hits table, pre-selection and track are byte-identical at 1 and 4 threads: on the 60 kb Af293 fragment against the 16 proteins it hits
+(integration test) and on Starship SSB000004.1 against the 966 proteins it hits (a database built for the check: 668 calls, 10 groups, every MetaEuk output cmp-identical). The full database was
+searched once, at 4 threads, so its 1-thread identity is not measured. The tables and the track are also sorted by FunSuite, so they do not depend on the order in which MetaEuk's threads wrote.
+
+**Three paths.** `funsuite metaeuk (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N] [--cpus N] [--timeout-min M] [--log-dir DIR]` (the same guard as the predictors; exit 1 for a
+refused input or a failed search), the Snakemake adapter `workflow/scripts/adapters/metaeuk.py` (`ToolAdapterFactory`; no rule runs it until T552), and the strategy `combined` (T559), which lists `metaeuk` and
+`gene_evidence` among its tools.
+
+### 4.6 Vipsania (T555)
 
 `gene_prediction/vipsania.py`, `run_vipsania`; the shape is §4.2's. Vipsania (Krieg and Stanke, bioRxiv 2026, doi:10.64898/2026.08.26.747235; MIT code) is an unsupervised
 deep-learning gene finder: a recurrent network trained by masked language modelling on raw sequence, decoded by a gene-structure HMM. It is built on bricks2marble, as Tiberius is, so
@@ -333,7 +588,7 @@ its GFF3, protein file and log have Tiberius' formats (`bricks2marble_log.py` re
 - **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input, an 800 bp input (a failure) and the 60 kb fragment (18 genes), against the recorded CDS
   structures (`tests/fixtures/gene_prediction/real/vipsania_af293_chr1_frag60k.cds_structures.txt`).
 
-### 4.5 Helixer + HelixerPost (T556)
+### 4.7 Helixer + HelixerPost (T556)
 
 `gene_prediction/helixer.py`, `run_helixer`; the shape is §4.2's. Helixer (Holst et al., *Nature Methods* 2025, doi:10.1038/s41592-025-02939-1) predicts base-wise class
 probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them into gene models with a hidden Markov model. Both are GPL-3.0 and run only as their own processes.
@@ -376,7 +631,7 @@ probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them
 - **Validated** on the 6 kb synthetic fixture (denied the network by the operating system, `sandbox-exec`), a poly-A input (an answer with no gene), an 800 bp input (an answer with no gene) and the 60 kb fragment
   (27 genes in 27 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/helixer_af293_chr1_frag60k.cds_structures.txt`).
 
-### 4.6 ANNEVO (T557): the licence notice, the opt-out and the runner
+### 4.8 ANNEVO (T557): the licence notice, the opt-out and the runner
 
 `gene_prediction/annevo.py`, `run_annevo`; the shape is §4.2's. ANNEVO (Zhang, Xu, Wang et al., *Nature Methods* 23:740-748, 2026, doi:10.1038/s41592-026-03036-7; tag `v2.3.2` = commit
 `37bdd9aa62ddf24fa55941fb827061f7ed49ce53`) predicts base-wise class probabilities with a deep network and decodes them with a hidden Markov model; the lineage is `Fungi`.
@@ -436,33 +691,158 @@ probabilities with a CNN-BiLSTM network; HelixerPost, a Rust program, turns them
   genes in 16 transcripts), against the recorded CDS structures (`tests/fixtures/gene_prediction/real/annevo_af293_chr1_frag60k.cds_structures.txt`) and the header the real tool wrote
   (`annevo_real_60kb_head.txt`).
 
-## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
+## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544, T551]**
 
-> **Not built yet.** T551.
+> **As built (T551).** The user's scope: only intact protein-coding models are written; pseudogenes and degraded models with an internal stop or a
+> frameshift are for a later module (D10). `apply_gate(candidates, sequence, params, lesions=())` judges every candidate on the one guarded
+> (upper-case) sequence and starts no tool, reads no file and writes none. `check_candidate` judges one.
 
-Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaults are the recommended options:
+Every value is `TOOL_DEFAULTS["gene_prediction"]["gate"]` (a constant of the code: no option sets it) and the Step 0 policy version that records
+them is 1.3.0 (T546 made 1.0.0 with the guard alone, T562 1.1.0 with the evidence sets, T551 1.2.0 with this gate, T564 1.3.0 with the host-model step):
 
-1. Standard genetic code (`transl_table` 1).
-2. No internal stop codon, and no miniprot `Frameshift`/`StopCodon` in an evidence-derived model.
-3. A complete model starts with ATG, ends with a stop codon, and has a CDS length divisible by 3. A model is partial only
-   where its ORF runs off the sequence end: GenBank `<`/`>`, `/codon_start`, GFF3 `partial`, `start_range`/`end_range`.
-4. Every CDS intron is at least **20 nt** (the 0.5% quantile of 3,521 truth introns), with an accepted splice class:
-   GT–AG, GC–AG or AT–AC.
-5. One representative transcript per gene, and no same-strand CDS overlap between genes.
-6. IUPAC codons translate to `X`, flagged `ambiguous_residues`.
-7. Lesion signals:
-   - an intact-looking model under a consensus of lesion-flagged alignments is kept and flagged
-     `possible_truncation_at_lesion`;
-   - lesion loci without an intact model are listed as `deferred_lesion_loci` in the report, never as features.
-8. Every rejected candidate goes to `rejected_models.tsv` with its reason.
+| Value | Decision | Meaning |
+| --- | --- | --- |
+| `transl_table` 1, `start_codons` `["ATG"]` | D5 | the genetic code, and the start codon a complete model begins with; the stop codons are the code's (TAA, TAG, TGA) |
+| `min_intron_nt` 20 | D3 | the 0.5 % quantile of the 3,521 introns of truth set v3 |
+| `splice_classes` `["GT-AG", "GC-AG", "AT-AC"]` | D4 | read from the sequence, donor then acceptor in the transcript's orientation |
+| `keep_boundary_partial` true | D2 | a model cut by the sequence's end is kept as partial |
+| `allow_ambiguity_codes` true | D8 | an IUPAC codon is allowed and flagged |
+| `transcripts_per_gene` 1 | D1 | one representative transcript per gene (isoforms are not built; another value is a `ValueError`) |
+
+**The rules, in the order a candidate is judged.** Every rule that fails is recorded; the first is the `rule` of the rejection in
+`rejected_models.tsv` and the report, the others are named in its `reason` ("Also broken: ..."). `GATE_RULES` lists the ids.
+
+| Rule | Rejects a candidate when |
+| --- | --- |
+| `phase_mismatch` | the GFF3 phase a tool wrote for a CDS part is not the phase the lengths of the parts before it imply (a frameshift at an intron). A part whose phase the tool wrote as `.` is not judged. |
+| `no_start_codon` | the 5' end is complete (phase 0) and the first codon is not ATG, or the CDS begins inside a codon (phase 1 or 2), and in both cases the sequence is not cut there (see *partial*) |
+| `internal_stop` | a stop codon of the code lies before the last codon (the value names the first residue and how many) |
+| `no_stop_codon` | the CDS ends without a stop codon in frame and the sequence is not cut there |
+| `frame_not_multiple_of_3` | the CDS length after `codon_start` is not a multiple of three (the value gives the extra bases) and the sequence is not cut there |
+| `boundary_partial` | only when `keep_boundary_partial` is false: the model is cut by the sequence's end |
+| `intron_too_short` | an intron between two CDS parts is under `min_intron_nt` (the value is the shortest one and where). Parts with nothing between them are one stretch of CDS, not an intron. |
+| `splice_site_class` | an intron is not one of the accepted classes (the value is the first such class and where) |
+| `translation_failed` | the protein cannot be derived the way every later step derives it: `genome_io.derive_cds_translation` on the location the writers use, with `/codon_start` and `/transl_table` (fewer than one codon, a strand unknown, a protein of `X` alone) |
+
+Then, among the intact candidates:
+
+| Rule | Rejects |
+| --- | --- |
+| `non_representative_transcript` | a transcript of a gene whose representative is another: the **first-ranked intact** transcript of the gene, in the predictor's own order (below). The value is its rank (`rank 2 of 3`). |
+| `same_strand_overlap` | the model that shares a coding base on the same strand with a longer CDS (ties: the earlier start, then tool and candidate id). A gene inside an intron of another, or on the other strand, is no overlap. The reason names the model it lost to. |
+
+**A model is partial only where its ORF runs off the end of the sequence (D2).** A model is cut at its 5' end when the sequence has no room for
+the bases the model lacks: with phase 0 and no ATG, fewer than three bases lie before the CDS; with phase `p` (1 or 2), fewer than `3 - p` do. It
+is cut at its 3' end when the sequence has no room for the rest of the last codon (`3 - r` bases for `r` extra bases) or for a stop codon (three).
+Anywhere else the same shape is a rejection (`no_start_codon`, `no_stop_codon`, `frame_not_multiple_of_3`). A partial model has `partial_5` / `partial_3`
+in the report, `codon_start` 1, 2 or 3 and the flag `boundary_partial`, and its files mark it (§6). On the minus strand the 5' end is the high coordinate.
+
+**The representative transcript (D1).** geneML 1.3.2 orders the transcripts of a locus by the length of their CDS (longest first), then by score,
+and numbers them `<gene>_mRNA1`, `_mRNA2` ... in that order: `_mRNA1` is its `PRIMARY` (`geneml/produce_genes.py`, `assign_transcripts_to_genes`: "Ensure
+primary is first by sorting transcripts by CDS length (desc), then by score (desc)"; `geneml/types.py` `Gene.__post_init__`: "First transcript always denotes the
+primary splicing type"; read in the wheel of 1.3.2 on 2026-10-29). So the predictor's own first rank is the longest CDS, not the highest score. The
+gate takes, for each gene (the candidates that share a tool and a `gene_id`, in the order the tool wrote them), the **first transcript that is intact**.
+When that is not the first-ranked one (the primary is defective and another transcript is intact) the gene is kept with the intact one and the report
+counts it (`metadata.gate.representative_not_first_rank`, and the model's `rank` in the gate's result); a gene none of whose transcripts is intact is
+lost, each transcript with its reasons. Tiberius writes one transcript for each gene.
+
+**Ambiguity codes (D8).** A codon with a base other than A, C, G or T is allowed and the model is flagged `ambiguous_residues`. The residue is what
+Biopython's standard table gives, which is what every later step derives: `X`, or the one residue every resolution of the codon gives (`GCN` is alanine), or
+`B`, `Z` or `J` for a two-residue ambiguity. (The decision text says "translate to `X`"; the flag is set by the codon's bases, not by the residue.)
+
+**Lesions (D6, D7).** Protein alignments that flag a lesion (T558's miniprot) are an input of the gate, `LesionAlignment` objects (span, strand, and
+the sites they flagged). The alignments of a strand that overlap one another are one *consensus*. A kept model that a consensus spans, with a flagged site
+that lies outside the model's CDS span but inside the consensus (the model stops short of it), keeps its place and is flagged `possible_truncation_at_lesion`
+(D6, positional rule). A consensus on which no kept model of its strand lies is a *deferred lesion locus*, listed in the report's `deferred_lesion_loci` as
+"uncalled" and never written as a feature (D7). No tool feeds this input until T558; the rules are tested on synthetic alignments.
+
+**Measured on real predictor output** (recorded CDS structures of geneML 1.3.2 and Tiberius v2.0.9, 2026-10-29; `tests/test_gene_prediction_identity_roundtrip.py`):
+
+| Sequence | Predictor | Candidates | Genes | Kept | Rejected |
+| --- | --- | --- | --- | --- | --- |
+| *A. fumigatus* Af293 chromosome 1, 200,001-260,000 (60 kb) | geneML | 36 | 22 | 22 | 14 `non_representative_transcript` |
+| the same | Tiberius | 14 | 14 | 13 | 1 `intron_too_short` (g2_t1, minus strand, an intron of 19 nt at 11328-11346) |
+| Af293 chromosome 6, 2,330,001-2,390,000 (60 kb, the gliotoxin cluster) | geneML | 31 | 24 | 24 | 7 `non_representative_transcript` |
+| Starship SSB000004.1 (19,953 bp, *P. roqueforti*, Hephaestus) | geneML | 8 | 7 | 7 | 1 `non_representative_transcript` |
+| Starship SSB000002.1 (32,787 bp, *P. flavigenum*, Prometheus) | geneML | 7 | 7 | 7 | none |
+
+None of those models was partial, ambiguous or rejected for a stop, a frame, a splice class or an overlap.
 
 ## 5a. Host-model curation and rescue (`gene_prediction/curation.py`, `rescue.py`, pure) **[T561 N2, N3]**
 
-> **Not built yet.** T559 (rescue), T564 (host models from NCBI), T565 (curation), T566 (related-species projection), T567 (Pfam on the DNA),
-> T569 and T570 (starfish families and uncurated domains).
+> **Built so far: items 1-4's retrieval, placement, lift and judging (T564, below).** Not built yet: T559 (rescue), T565 (curation), T566 (related-species projection),
+> T567 (Pfam on the DNA), T569 and T570 (starfish families and uncurated domains).
+
+### As built (T564): the host-genome models from NCBI at run time
+
+**The decided exception.** The user decided on 2026-10-29 (T561 N1, U14) that the host genome's gene models are fetched from NCBI **at run time**: it is the one exception to
+"no download at run time" (every program is still installed by `funsuite setup`; `funsuite setup --tools minimap2` installs minimap2 2.31 and GenomeTools 1.6.6 in
+`funsuite-minimap2`). The exception is bounded (`gene_prediction/ncbi_fetch.py`):
+
+- **cached**: one file per request under `~/.cache/funsuite/ncbi/` (`FUNSUITE_NCBI_CACHE_DIR`; else `$XDG_CACHE_HOME/funsuite/ncbi`), keyed by the accession.version
+  (a search by name: the name), with a `.meta.json` beside it (URL, date, bytes, sha256). A cached file is read again only when its sha256 matches; it never expires;
+- **recorded**: `host_models.fetches` lists every request or cache hit (URL, accession.version, kind, date of the original retrieval, bytes, sha256, `cached`);
+- **loud on failure**: an unreachable network, an HTTP error, an answer that is not the record asked for and (with `--offline`) a cache that lacks the entry are all
+  `host_models: unavailable (<reason>)`; the `host_curation` run record is `failed` (a supporting tool) and the step `degraded`, with the reason in its status;
+  an outage stops the lookup (the next source would meet the same outage);
+- **polite**: the one `NuccoreClient` of T491 (`ncbi_nuccore.py`): at most one request every 0.4 s (2.5 a second; E-utilities allow 3 a second without a key, the Datasets
+  API 5, read from its `x-ratelimit-limit` response header on 2026-10-29), a few attempts with a back-off on a busy server, `tool=FunSuite-BGC-NP`, and `email` /
+  `api_key` only when `FUNSUITE_NCBI_EMAIL` / `FUNSUITE_NCBI_API_KEY` (else `NCBI_API_KEY`) are set; the key is never in a recorded URL;
+- **`--offline`** (`gene_prediction.offline`, T552) makes no request: the cache is read. A run first made online replays offline, byte for byte.
+
+**The services** (verified 2026-10-29): NCBI Datasets v2 (`/genome/accession/{acc}/dataset_report`, `/sequence_reports`, `/download` of the genome package with
+`GENOME_FASTA`, `GENOME_GFF` and `PROT_FASTA`, and `/genome/taxon/{name}/dataset_report` with `filters.assembly_version=current` and `filters.has_annotation=true`) and E-utilities
+`efetch` (`rettype=fasta` or `gbwithparts`, with `seq_start` / `seq_stop`).
+
+**1. The host, in the order tried** (`gene_prediction/host_lookup.py`; every step is a `host_models.lookup` entry with its outcome): `--host-assembly`, the sample sheet's
+`host_assembly` (T552) - *explicit*: if the person names a host and it cannot be used, none other is looked for -, the GenBank `DBLINK Assembly:` line, the Starbase structured
+comment's `Host-Assembly` (a value that is not a `GCA_` / `GCF_` accession, such as the JGI portal name `Penfla1`, is `not_an_accession`) and last the organism (with its strain)
+searched at Datasets: the same strain first, RefSeq before GenBank, the better assembled, the newer, at most `name_candidates_max` (3) assemblies, each accepted only if the
+sequence places on it at the same identity.
+
+**2. The annotation** (T561 N2 item 4): RefSeq outranks GenBank. A GenBank assembly (`GCA_`) with a current paired RefSeq assembly (`GCF_`) that carries an annotation uses
+the RefSeq one; otherwise the GenBank assembly's own annotation; an assembly with none is `no_annotation`. The annotation's name, provider, pipeline, status and release
+date are recorded verbatim (`host_models.annotation`).
+
+**3. The placement** - the cheapest reliable route first, minimap2 2.31 `-x asm5 -c --eqx --cs -N 50 --secondary=yes` (truth set v3), accepted at a **full-length identity**
+of `TOOL_DEFAULTS["gene_prediction"]["host_models"]["min_identity"]` (0.99): the input bases identical to the host at an aligned position, divided by the input's length
+(`gene_prediction/lift.py`). The alignments of one sequence and strand are one chain, taken best first and kept only where they cover input bases no better alignment covered;
+a copy of the element on another sequence that also reaches the identity is counted in `placement.alternate_placements`. The host genome is used for the placement only.
+
+| Route | When | What is fetched |
+| --- | --- | --- |
+| `coordinates` | a Starbase element row names a sequence of the assembly (by its GenBank or RefSeq accession, its name or chromosome name, from the sequence report) and an interval | the window of the sequence around the interval (`region_margin_bp` 10,000 each side) as GenBank with its features: the sequence is the target of minimap2 |
+| `contig` | a sequence is named without coordinates (or they did not place the input) | the sequence whole as FASTA (up to `contig_max_bp`), then the GenBank window around the placed span with its features |
+| `assembly` | nothing else placed the input | the Datasets genome package of the assembly (genome FASTA, GFF3, proteins) |
+
+A placement below the identity gives `host_models: placement_failed` (and the lookup goes on to the next source, if it is not explicit).
+
+**4. The lift** (`lift.py`, pure) moves a host CDS **base by base through the alignment** (a move by offset inside every gap-free stretch; reverse-complemented when the input lies on
+the host's minus strand) and flags what it finds: `clipped_end` (the placed span ends inside the CDS: the CDS is clipped and its phase recomputed, `(phase - lost) mod 3`),
+`lift_indel_affected` (a deletion, a gap in the chain or an insertion inside the CDS) and `lift_seq_mismatch` (a substitution inside the CDS).
+
+**5. Judging** (`host_models.py`, T551's `check_candidate`): every host CDS transcript in the placed span is judged by the gate **on the host sequence and on the input**, and the three kinds
+of failure are kept apart: `host_model_defect` (it fails on the host itself, with the gate's rule: the host annotation is incomplete or wrong; 4.4 % of the representative models
+of truth set v3), `lift_indel` (intact on the host, rejected on the input because an indel or a substitution inside the CDS makes the input differ from the host; never a host
+error), `lift_clipped` (intact on the host, rejected on the input because the input's end cuts the gene), `ncbi_translation_mismatch` (the CDS translated from the host sequence is
+not the protein NCBI states: FunSuite does not read that record as NCBI does) and `lift_translation_mismatch` (an unclipped, unflagged lifted CDS that does not translate to its
+NCBI protein: a lift error). Pseudogenes (`/pseudo`, U5) and a CDS cut by the edge of the fetched window are left out and counted. Representative transcripts and overlaps among the
+host transcripts are T565's. The lifted intact models are written as `host_models/host_models.gff3` and checked by `gt gff3validator`.
+
+**6. `--host-models FILE`** skips 1-4: a GFF3 in the input's coordinates (the format `host_models/host_models.gff3` has) is judged by the gate on the input; its source tier is
+`user_supplied` unless `FILE.provenance.json` says `refseq` or `genbank` (with the assembly and the annotation's name, provider, pipeline and release date). The file is never found
+in the sample folder: a GFF3 beside the sequence is still refused by the guard.
+
+**Measured on the Starbase exports** (2026-10-30, RefSeq before GenBank; the cache of the run is the card's recorded responses):
+
+| Input | Host found by | Annotation | Route | Placement | Lifted / intact |
+| --- | --- | --- | --- | --- | --- |
+| SSB000003.1 (*Penicilliopsis zonata* CBS 506.65, 39,936 bp) | `DBLINK Assembly:` `GCF_001890105.1` | RefSeq (Annotation Propagation Pipeline, JGI annotation, 2017-10-03) | `contig` (NW_019208946.1, named without coordinates) | NW_019208946.1 11,998-51,933, minus strand, identity 1.0000 (its sha256 equals Starbase's `Sequence-SHA256`) | 20 / 17: `no_start_codon` 1 and `splice_site_class` 1 (host annotation errors), `lift_clipped` 1 |
+| SSB000004.1 (*P. roqueforti* CBS 147310, 19,953 bp) | `DBLINK Assembly:` `GCA_023141305.1` (no paired RefSeq) | GenBank (Utrecht University, 2022-04-26) | `assembly` | JAKIKJ010000022.1 3,609-23,568, plus strand, identity 0.9991 (17 substitutions, one 7-bp deletion) | 2 / 1: `lift_indel` 1 (a substitution gives CBS147310_6839 an in-frame TAA on the input) |
+| SSB000002.1 (*P. flavigenum* IBT14082, 32,787 bp; no DBLINK; `Host-Assembly: Penfla1` is a JGI name) | the organism name, the same strain (IBT 14082) | GenBank (Chalmers University of Technology, 2017-03-24) | `assembly` | MLQL01000047.1 23,760-56,546, minus strand, identity 1.0000 (Starbase's own JGI coordinates for scaffold 47) | 6 / 6 |
 
 1. **Host models pass the gate** (§5). A failure is a `host_model_defect`, never adopted. Lift artefacts (`lift_indel`) are
-   kept apart from host annotation errors.
+   kept apart from host annotation errors. *(Built: T564, above.)*
 2. **Retrieval:** an intact host model where the consensus has none is adopted (`host_recovered`).
 3. **Correction:** an intact host model replaces an overlapping, differently structured prediction (`host_corrected`),
    unless more intact miniprot alignments match the prediction's intron chain exactly. The prediction then stays, as
@@ -485,29 +865,80 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 
 ## 6. Outputs (`results/<sample>/gene_prediction/`)
 
-> **Not built yet.** T551 (GenBank, GFF3, proteins, rejections), T564–T570 (host-model, domain and family tables). The report
-> (`gene_prediction.json`) has its model since T547 (§7). Built by T549: `input/`, `raw/geneml/` and `candidates/` (§4.2).
+> **As built (T551):** `<sample>.gbk`, `<sample>.gff3`, `<sample>.faa`, `rejected_models.tsv`, `gene_prediction.json`, the locus tags and the identity
+> round trip. Built by T549, T550, T555, T556 and T557: `input/`, `raw/<tool>/` and `candidates/`; by T563: `raw/metaeuk/` and `evidence/` (§4.5). **Not built yet:** T564-T570 (host-model, domain and family tables).
 
 | File | Content |
 | --- | --- |
-| `<sample>.gbk` | the input record plus one `gene`, one `mRNA` and one `CDS` per kept gene. Qualifiers: `/locus_tag` **[T544 D9]**, `/codon_start`, `/transl_table=1`, `/translation` (derived exactly as `Bio.SeqFeature.translate`, data dictionary §12), `/inference` (dropped by Step 1's identity cut, as designed) |
+| `<sample>.gbk` | the input record plus one `gene`, one `mRNA` and one `CDS` per kept gene (below) |
 | `<sample>.gff3` | the same models. The `CDS` lines of one protein share one `ID` (T409); `Name` is never written on `mRNA` or `CDS` lines (T402) |
-| `<sample>.faa` | the proteins with FunSuite's sequence key (sha256 of the normalised translation, `bgc_annotate.md` §1.5) |
+| `<sample>.faa` | the proteins, `>SSB000001.1_g00010 seq_key=<64 hex digits>`: FunSuite's sequence key (sha256 of the normalised translation, `bgc_annotate.md` §1.5), the translation without its stop |
 | `gene_prediction.json` | the report (§7) |
-| `rejected_models.tsv` | the gate's rejections |
-| `host_model_defects.tsv`, `host_model_conflicts.tsv` | host models that failed the gate, and conflicts kept as predictions (for feedback to Starbase) |
-| `unsupported_candidates.tsv` | candidates not annotated (rescue losers) |
-| `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class |
-| `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered |
+| `rejected_models.tsv` | the gate's rejections: `tool`, `candidate_id`, `start`, `end`, `strand`, `rule`, `value`, `reason`. The header is written even when nothing is rejected. |
+| `host_model_defects.tsv` | every lifted host model that is not intact: `category`, the gate `rule`, ids, host and input coordinates, `flags`, `value`, `reason` (T564; for feedback to Starbase; the header is written even when there is none) |
+| `host_models/` | `host_models.gff3` (the intact lifted models, validated by `gt gff3validator`, the format `--host-models` reads), `lifted.tsv` (every host transcript in the placed span with its verdict), `host_models.json` (standalone `funsuite host-models` only), `input/<id>.fa` and `raw/minimap2.<n>.*.paf` (T564) |
+| `host_model_conflicts.tsv` | conflicts between an intact host model and a prediction, kept as predictions (T565) |
+| `unsupported_candidates.tsv` | candidates not annotated (rescue losers) (T559) |
+| `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class (T567) |
+| `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered (T569, T570) |
 | `raw/<tool>/` | each predictor's own files, unchanged, and `console.txt` (its standard output and error) (T549) |
 | `input/<record id>.fa` | the guard's uppercased sequence that the predictors read (T549) |
 | `candidates/<tool>.gff3`, `.tsv`, `.run.json` | the normalised copy of the tool's GFF3, one row per transcript it proposed, and its run record (T549, §4.2) |
+| `raw/metaeuk/`, `evidence/metaeuk_hits.tsv`, `evidence/metaeuk_preselection.tsv`, `evidence/metaeuk_protein_alignments.gff3`, `evidence/metaeuk.run.json` | MetaEuk's own files, every hit, the OrthoDB proteins miniprot aligns, the EVM protein-alignment track and the run record (T563, §4.5): evidence only, no candidate |
+
+The sample name is the sample folder's, or the stem of the `--assembly` file (§3). A run removes the files of an earlier run (the five above) before it
+starts and writes none of them when no predictor answered, so a stale GenBank is never read as this run's.
+
+**Locus tags (T544 D9; `gene_prediction/locus_tags.py`).** `<record id>_g<NNNNN>`: the record's id (the VERSION id, `SSB000001.1`), `_g`, and an
+ordinal that grows by 10 in order of the gene's start position, with at least five digits: `SSB000001.1_g00010`, `SSB000001.1_g00020` ... They are
+assigned after the whole gate, so they depend on the final set of genes only; the steps of ten leave room for a model a later card finds. The scheme's
+numbers are `TOOL_DEFAULTS["gene_prediction"]["locus_tag"]` and the report records the pattern (`metadata.locus_tags`). A tag holds letters, digits, `.`, `_`
+and `-` (any other character of the record id becomes `_`); the pairs `-T` and `.t` of a record id lose their separator, because
+`create_records_from_fasta_gff` cuts a locus tag at them (it reads a transcript suffix off an NCBI gene id), and both routes must read the same tag. **The `.`
+stays in the tag:** the decision keeps the record id whole and falls back to `<record id with "." replaced by "_">` only if a tool of BGC Mining refuses a dot.
+`tests/test_gene_prediction_locus_tags_tools.py` (integration tier) runs the tools on a Step 0 GenBank of a record named `SSB000001.1`; see *the dot
+question* below for the result. `TOOL_DEFAULTS["gene_prediction"]["locus_tag"]["keep_dots"]` is the switch of the fallback.
+
+**The GenBank (`<sample>.gbk`).** The input record read back with Biopython and written with the genes added: its `LOCUS` name, `VERSION`, `DEFINITION`,
+`DBLINK`, `source` feature, structured `COMMENT` (parsed and written again by Biopython, whose line layout differs but whose parsed content is equal: checked on
+the Starbase exports SSB000004.1 and SSB000002.1) and sequence are the input's. A FASTA input gives a record made from the FASTA alone (its id and the text
+after it; molecule type DNA, linear; no `source` feature: nothing is invented). A record id of more than 16 characters widens the `LOCUS` line, as the 2018 GenBank
+standard allows, so that `LOCUS` and `VERSION` agree (`docs/bgc_mining.md` §4.1.1). Each kept gene is:
+
+| Feature | Location | Qualifiers |
+| --- | --- | --- |
+| `gene` | the CDS span | `/locus_tag` |
+| `mRNA` | the CDS parts (no UTR is predicted) | `/locus_tag` |
+| `CDS` | the CDS parts, `complement(join(...))` on the minus strand | `/locus_tag`, `/codon_start` (1, 2 or 3), `/transl_table=1`, `/inference="ab initio prediction:geneML:1.3.2"`, `/translation` (the gate's protein: the one `derive_cds_translation` derives from the location) |
+
+A model cut by the sequence's end has `<` on its low coordinate or `>` on its high one, on all three locations. Nothing functional is written (decision 34): no
+`/note`, `/product`, `/gene`, `/function`, `/EC_number`, `/db_xref`, `/pseudo`, and no `/protein_id`. `/inference` names the predictor, as INSDC asks for a prediction;
+the identity cut of the input readers drops it, as designed.
+
+**The GFF3 (`<sample>.gff3`).** `##gff-version 3` and `##sequence-region <id> 1 <length>`, source `FunSuite-GenePrediction`. A `gene` (`ID=<tag>`), an `mRNA`
+(`ID=<tag>_mRNA`, `Parent=<tag>`) and one `CDS` line for each part, all with `ID=<tag>_CDS` and `Parent=<tag>_mRNA` (one `ID` for the lines of a protein, T409), `locus_tag=<tag>`
+on every line, the GFF3 `phase` of each part counted from its 5' end in transcript order (the same as `/codon_start` and the parts' lengths imply), and on the `CDS`
+`inference=...`. No `Name`. A model cut by the sequence's end has `partial=true` and NCBI's `start_range=.,<start>` or `end_range=<end>,.` on the genomic side that is cut.
+Values are percent-encoded (`genome_io.gff3_attribute_value`).
+
+**The identity round trip (`tests/test_gene_prediction_identity_roundtrip.py`).** BGC Mining reads the same genes from both routes: the GenBank
+(`load_or_synthesize_genome_records` and `extract_gene_identity`) and the input FASTA with this GFF3 (`read_gff3_gene_models` and `create_records_from_fasta_gff`). "The
+same" is the locus tag, the coordinates, the strand, the CDS parts and the translation, and also the gate's own protein and the report's genes. The test checks it on
+synthetic genes (both strands, one to three exons, a model cut at each end, an ambiguity code, a record id with the pairs the FASTA + GFF3 reader cuts) and on the real
+fragment (35 genes of geneML and Tiberius), and on the two Starbase exports (7 genes each, run by hand: both routes equal). No `translation unavailable` note, no `/pseudo`
+and no transcript with more than one `ID` appears, and no exported CDS holds an internal `*`.
+
+**The dot question (T544 D9; integration test).** A Step 0 GenBank of a record named `SSB000001.1` (a 60 kb slice of Af293 chromosome 6 around the gliotoxin cluster, the
+24 genes geneML 1.3.2 predicts on it) was read by antiSMASH 8.0.4 (profile `full`, CASSIS included), FunBGCeX, `cassis.pl` and BiG-SCAPE through their `funsuite`
+commands. **None refused a dot, so the fallback is not applied:** antiSMASH (1 region, NRPS + NRPS-like) kept all 24 tags in its JSON, region GenBank and CASSIS promoter tables; FunBGCeX kept all 24 in its analysis
+table and found 2 BGCs (one is the gliotoxin cluster); `cassis.pl` ran on the anchor `SSB000001.1_g00110`; BiG-SCAPE 2.0.3 loaded the two BGCs and stored their 18 CDS (428 of the 2,632 MIBiG GenBank files it scans in every run
+have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integration tests (`tests/test_gene_prediction_locus_tags_tools.py`; antiSMASH `full` takes about 13 minutes, `cassis.pl` 4); BiG-SCAPE's test takes over 40.
 
 ## 7. Report, status and provenance
 
-> **As built (T547).** The models, the status rule, the end-of-step line and the merge into the dataset. No command writes the
-> report yet: T551 (outputs) is the first producer, and every later card adds its part (T562 `evidence`, T564 `host_models`,
-> T565 `curation`). The test reports are built by hand (`tests/gene_prediction_testkit.py`).
+> **As built (T547, T551).** The models, the status rule, the end-of-step line and the merge into the dataset (T547); `funsuite gene-prediction` writes the
+> report (T551, `gene_prediction/step.py` `finish_step`, which closes it last with `finalize_report`), and every later card adds its part (T562 `evidence`,
+> T564 `host_models`, T565 `curation`). The test reports of the web are built by hand (`tests/gene_prediction_testkit.py`).
 
 - **Report** (`GenePredictionReport`, `consolidation/models.py` → `web/src/types/bgc.ts` → `docs/data_dictionary.md` §14), written
   to `gene_prediction/gene_prediction.json` (`step_reports.GENE_PREDICTION_REPORT`):
@@ -519,10 +950,19 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
   - `predictors`: for each tool asked, a `GenePredictorRun`: its role, state (`answered`, `failed`, `not_requested`) with the
     recorded reasons, `required`, `method`, version, commit, model name and sha256, argv, the parameters that decide its output
     (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
-  - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments, `codon_start`, `partial_5`,
-    `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags);
+  - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
+    `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
+    `possible_truncation_at_lesion`). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T558;
   - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
+  - `host_models` (T564): `source` (`ncbi` | `file` | `none`), `status` (`used`, `not_requested`, `no_host`, `no_annotation`, `unavailable`, `placement_failed`) with its `reason`, the
+    assembly and `annotation` (NCBI's name, provider, pipeline, status and release date), the `lookup` (every source tried and its outcome), the `placement` (route, full-length
+    identity, sequence, span, strand, alternates, minimap2's version and options), every `fetch` (URL, accession.version, date, bytes, sha256, `cached`), the counts (in span,
+    lifted, intact, clipped, indel-affected, translations checked and mismatched, defects by reason) and the GFF3 `validation`. The run is also a `host_curation` run record and
+    strategy member (`host_models`), `failed` (the step is `degraded`) when the fetch failed or the sequence did not place;
   - `flags` and `step_status`.
+  - `metadata` (T551): `gate` (the method, the parameters used, the counts of candidates, genes, kept and rejected, `rejected_by_rule`,
+    `representative_not_first_rank`, and how many kept models are partial, ambiguous or truncated at a lesion), `locus_tags` (the pattern, prefix,
+    separator, digits, step and `keep_dots`), `outputs` (each file written, with its sha256: the report cannot hold its own), `cpus` and `command`.
 
   Step 0 writes no functional note: every model has `extra="forbid"`. The model checks what it can without a tool: the input is
   within the limit, locus tags are unique, every gene lies within the input and its segments span it, the members and their run

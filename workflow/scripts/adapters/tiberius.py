@@ -8,8 +8,8 @@ local-weights form, never ``--model_cfg``). The output directory receives Tiberi
 (``candidates/tiberius.tsv``, ``candidates/tiberius.gff3``, ``candidates/tiberius.run.json``; ``src/funsuite_bgc_np/gene_prediction/tiberius.py``).
 
 This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the
-single-predictor strategy ``tiberius`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy tiberius``); no rule runs
-either until T552.
+single-predictor strategy ``tiberius`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy tiberius``); the rule
+``gene_prediction`` (T552, ``workflow/rules/gene_prediction.smk``) runs that strategy, not this standalone adapter.
 """
 
 from __future__ import annotations

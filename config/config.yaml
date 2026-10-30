@@ -213,12 +213,13 @@ timeouts:
   merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units, T273); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
   tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
-  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549); no rule runs Step 0 until T552
+  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549, the rule `gene_prediction`, T552)
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
   tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9, T550)
   helixer: 1440 # standalone `funsuite helixer` (Helixer v0.3.7 with HelixerPost v0.3.0, T556; about 30 s on a 60 kb fragment)
   annevo: 1440 # standalone `funsuite annevo` (ANNEVO v2.3.2, non-commercial licence, T557; about 20 s on a 60 kb fragment)
   vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Step 0)
+  metaeuk: 1440 # standalone `funsuite metaeuk` (MetaEuk 7.bba0d80 over the evidence database, T563)
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
@@ -233,6 +234,34 @@ timeouts:
 # `--resources mem_mb=<RAM in MB>` counts, so that rules running side by side never exceed the
 # host's memory: it does not change with the thread count.
 #
+# ------------------------------------------------------------------------------
+# Step 0 — Gene Prediction (T552, board decision 65): opt-in, one small genomic sequence per sample
+# ------------------------------------------------------------------------------
+# Off by default: a run that does not ask for Step 0 plans exactly the jobs it always did. With `enabled: true`
+# the rule `gene_prediction` runs `funsuite gene-prediction` on every sample before BGC Mining, and every BGC
+# Mining tool and the consolidation read its annotated GenBank, results/<sample>/gene_prediction/<sample>.gbk
+# (named, never found; the consolidation records metadata.input_from_step and refuses a stale output). The
+# sample's input is a folder holding exactly ONE GenBank or FASTA file (or that file) with exactly one record,
+# typically one Starship; a whole genome, a file with more than one sequence and an input that already carries
+# gene models are refused by the input guard, and a sheet row with `format: fasta` (a sequence with no gene
+# models) is accepted only while Step 0 is enabled. The tools of the strategy are verified before any job
+# (`funsuite setup --tools geneml,tiberius`); nothing is downloaded by a run.
+#
+# strategy: the decided default of Step 0 is `combined` (the five predictors, the protein evidence and a
+#   consensus; cards T555-T559). It is NOT built yet: with `enabled: true` it stops the workflow when it is
+#   parsed, naming T559, and never runs one predictor in its place. Set `geneml` or `tiberius` (one predictor
+#   each, for tests and comparison) to run Step 0 now.
+# max_sequence_bp: the longest sequence the guard accepts, 1.5 x the largest Starship (SSB002339.1, 795,053 bp)
+#   rounded up; no hard ceiling above the value used, which the report records. It states the default of
+#   src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS["gene_prediction"]), and a test keeps both equal.
+# mem_mb: at least 16000 (the predictors run one after the other; Vipsania peaked at 13.9 GB, T543).
+gene_prediction:
+  enabled: false
+  strategy: "combined"
+  max_sequence_bp: 1192580
+  mem_mb: 16000
+  time_min: 1440
+
 # ------------------------------------------------------------------------------
 # Step 1 — BGC Mining: Tool-specific Parameters & Resource Allocations
 # ------------------------------------------------------------------------------

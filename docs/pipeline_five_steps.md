@@ -31,6 +31,9 @@ T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) runs first, then T250–T
   - `pipeline_steps.STEPS` holds all six; `ANALYSIS_STEPS` is the five every run makes. BGC Mining's `after` stays `()`: the
     edge Step 0 → Step 1 exists only in a run that asks for Step 0.
   - The web job's stages are the five until the web gets Step 0's box and stage (T553).
+  - Under Snakemake and on the command line the edge exists since T552: `gene_prediction.enabled: true` runs the rule `gene_prediction` before every mining
+    rule, and `funsuite bgc-mining --from-gene-prediction` / `funsuite consolidate --from-gene-prediction` read Step 0's GenBank by name and refuse a stale
+    one (`docs/gene_prediction.md` §3.1). Off (the default), the plan is what it was.
 - Results trees, reports and web jobs written before the renumbering need not load. A reader that meets one stops with a
   message saying it predates the five-step layout and must be re-run (§4).
 

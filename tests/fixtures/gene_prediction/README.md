@@ -37,5 +37,18 @@ Real data and the logs of real runs, unlike the synthetic files above. `tests/te
 | `annevo_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of ANNEVO's 16 transcripts (16 genes) for that fragment, recorded 2026-10-30 on macOS arm64 with ANNEVO v2.3.2 (lineage Fungi): the regression golden (`python tests/test_gene_prediction_regression.py --record annevo`); the same bytes came from an osx-64 environment under Rosetta 2 |
 | `geneml_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of geneML's 36 transcripts (22 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2: the regression golden. Record it again with `python tests/test_gene_prediction_regression.py --record geneml`. `tiberius_af293_chr1_frag60k.cds_structures.txt` is the same for Tiberius (14 transcripts in 14 genes, T550) |
 
-`.gitignore` ignores `*.fasta`: the fragment is tracked with `git add -f`.
+| `af293_chr6_gliotoxin60k.fasta` | 60,000 bp of *Aspergillus fumigatus* Af293 chromosome 6 (RefSeq NC_007199.1, 1-based 2,330,001-2,390,000), around the gliotoxin cluster (2,346,986-2,373,250); one record `Af293_chr6_2330001_2390000`. Made by slicing the RefSeq record; the sequence is public (T551). |
+| `geneml_af293_chr6_gliotoxin60k.cds_structures.txt` | the CDS structures of geneML's 31 transcripts (24 genes) for that slice, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` (T551). `tests/test_gene_prediction_locus_tags_tools.py` (integration tier) turns them into a Step 0 GenBank of a record named `SSB000001.1` and runs antiSMASH, FunBGCeX, CASSIS and BiG-SCAPE on it (the `.`-in-a-locus-tag question of T544 D9), so no predictor runs there |
+
+`.gitignore` ignores `*.fasta`: the fragments are tracked with `git add -f`.
+
+## `real/metaeuk_*` (T563)
+
+Real outputs of MetaEuk 7.bba0d80 (2026-10-29/30) for `tests/test_metaeuk_runner.py`; the stand-in `metaeuk` of `tests/metaeuk_testkit.py` copies them, and the integration tests run the real tool. `.gitignore` ignores `*.tsv`, `*.gff*` and `*.faa`: every file is tracked with `git add -f`.
+
+| Directory | Content |
+| --- | --- |
+| `metaeuk_af293_frag60k/` | The 60 kb fragment above searched against the light set (Swiss-Prot Fungi 2026_03 and the MIBiG 5.0rc1 Ascomycota proteins): `calls.headersMap.tsv` (16 calls), `groups.tsv`, `predictions.headersMap.tsv` and `.gff` (2 predictions), `predictexons_options_table.txt` (the options table `predictexons` printed), `targetDB.lookup.subset` and `light_set.subset.tsv` (the rows of the database's lookup and of the light-set table for the 16 hit proteins), `targets.faa` (those 16 proteins: the integration tests build a small database from it), and the three files the runner writes from them (`metaeuk_hits.tsv`, `metaeuk_preselection.tsv`, `metaeuk_protein_alignments.gff3`) |
+| `metaeuk_af293_frag100k_full_database/` | `predictions.headersMap.tsv` and `predictions.gff` of the 100 kb fragment of Af293 chromosome 1 (NC_007194.1, 1,000,001-1,100,000) against the whole database (T562's measurement): 34 predictions on both strands, with exons that give up codons where they overlap |
+| `metaeuk_ssb000004_full_database/` | `funsuite metaeuk` on Starbase Starship SSB000004.1 (*Penicillium roqueforti* CBS 147310, 19,953 bp; the sequence itself is not committed, T554 does that) against the whole database: 974 calls in 10 groups and 9 predictions (one representative suppressed), the lookup rows of the 974 targets (8 from the light set, 966 from OrthoDB), the 23 split lines MetaEuk printed, and the three files the runner wrote |
 

@@ -7,7 +7,7 @@ Vipsania's own files (``raw/vipsania/``) and every transcript it proposed as a c
 ``candidates/vipsania.run.json``; ``src/funsuite_bgc_np/gene_prediction/vipsania.py``).
 
 This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the single-predictor strategy
-``vipsania`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy vipsania``) and as a member of ``combined``; no rule runs either until T552.
+``vipsania`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy vipsania``) and as a member of ``combined``; the rule `gene_prediction` (T552) runs the strategy, not this adapter.
 """
 
 from __future__ import annotations

@@ -2085,10 +2085,12 @@ export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' |
 export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
 export type GenePredictorState = 'answered' | 'failed' | 'not_requested';
 export type GenePredictionInputFormat = 'genbank' | 'fasta';
-export type GenePredictionGeneFlag = 'ambiguous_residues' | 'possible_truncation_at_lesion';
+export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion';
 export type GenePredictionReportFlag = 'no_gene_predicted';
 export type HostModelsSource = 'ncbi' | 'file' | 'none';
-export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'unavailable' | 'placement_failed';
+export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annotation' | 'unavailable' | 'placement_failed';
+export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
+export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
 export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'homology_projected';
 
@@ -2230,16 +2232,20 @@ export interface EvidenceSetRecord {
   details: JsonObject;
 }
 
-// One fetch of host-genome data at run time.
+// One fetch of host-genome data at run time. `cached` = the answer came from the cache (`retrieved_at` is then the original date); `accession`
+// is the accession.version the cache is keyed by and `kind` what the answer is; both null in a record written before T564.
 export interface HostFetch {
   url: string;
   retrieved_at: string | null;
   size_bytes: number | null;
   sha256: string | null;
   cached: boolean;
+  accession: string | null;
+  kind: string | null;
 }
 
-// Where the input sequence lies on the host assembly.
+// Where the input sequence lies on the host assembly. `route` is coordinates, contig or assembly; `identity` is the full-length identity
+// (identical input bases over the input's length); the fields after `strand` are null in a record written before T564.
 export interface HostPlacement {
   route: string;
   identity: number | null;
@@ -2247,6 +2253,45 @@ export interface HostPlacement {
   start: number | null;
   end: number | null;
   strand: 1 | -1 | null;
+  alternate_placements: number | null;
+  method: MethodLabel | null;
+  aligner: string | null;
+  parameters: string[];
+  mismatches: number | null;
+  inserted_bp: number | null;
+  deleted_bp: number | null;
+}
+
+// One step of the host lookup: where a host was looked for, what was found there and what came of it.
+export interface HostLookupAttempt {
+  source: HostLookupSource;
+  value: string | null;
+  outcome: HostLookupOutcome;
+  reason: string | null;
+}
+
+// The annotation the host models come from, as NCBI states it (verbatim; null = NCBI gives none).
+export interface HostAnnotation {
+  source: HostAnnotationSource;
+  assembly_accession: string;
+  assembly_name: string | null;
+  organism: string | null;
+  strain: string | null;
+  name: string | null;
+  provider: string | null;
+  pipeline: string | null;
+  status: string | null;
+  release_date: string | null;
+  paired_accession: string | null;
+}
+
+// The check of the lifted models' GFF3 by `gt gff3validator`.
+export interface HostValidation {
+  tool: string;
+  version: string | null;
+  ok: boolean;
+  message: string | null;
+  method: MethodLabel | null;
 }
 
 // The host-genome models of a run: where they came from, how the step ended and what was fetched.
@@ -2263,6 +2308,17 @@ export interface HostModelsRecord {
   models_lifted: number | null;
   models_intact: number | null;
   defects_by_reason: Record<string, number>;
+  requested: string | null;
+  identified_by: HostLookupSource | null;
+  lookup: HostLookupAttempt[];
+  annotation: HostAnnotation | null;
+  offline: boolean;
+  models_in_span: number | null;
+  models_clipped: number | null;
+  models_indel_affected: number | null;
+  translations_checked: number | null;
+  translation_mismatches: number | null;
+  validation: HostValidation | null;
 }
 
 // What happened to a locus when the consensus was curated.

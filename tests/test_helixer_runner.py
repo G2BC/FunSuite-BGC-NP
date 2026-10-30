@@ -36,7 +36,7 @@ from funsuite_bgc_np.base import STEP_TOOL_ORDER
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.genome_io import read_gff3_gene_models
 from funsuite_bgc_np.consolidation.models import GenePredictorRun
-from funsuite_bgc_np.defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.gene_prediction import STRATEGY_TOOLS, helixer as hx, strategy_tools
 from funsuite_bgc_np.gene_prediction.candidates import candidates_from_models, normalise_gff3
 from funsuite_bgc_np.gene_prediction.input_guard import check_single_sequence_input
@@ -50,6 +50,7 @@ from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, require
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gene_prediction_runner_testkit import (  # noqa: E402
     fake_helixer_environment,
+    policy_at_least,
     helixer_gff3,
     make_sequence,
     translate_segments,
@@ -133,7 +134,7 @@ class TestThePinsAgreeWithTheSpec:
             "subsequence_length": 21384, "batch_size": 32, "window_size": 100, "edge_threshold": 0.1, "peak_threshold": 0.8, "min_coding_length": 60,
         }  # fmt: skip
         assert 21384 % 9 == 0  # a multiple of the model's timestep width, which Helixer.py asserts
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.3.0" and TOOL_TIMEOUTS_MIN["helixer"] == 1440
+        assert policy_at_least(1, 5, 0) and TOOL_TIMEOUTS_MIN["helixer"] == 1440
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -811,9 +812,21 @@ class TestTheCommands:
         fake.scenario()
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
-        code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "helixer")
+        code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "helixer", "--sample-id", "Sample7")
         assert code == 0 and self.checked == ["helixer"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "helixer.tsv").is_file()
+        # T551's gate and outputs (the way geneML and Tiberius plug in): one intact representative per gene, locus tags, the files BGC Mining reads and the report
+        from Bio import SeqIO
+
+        from funsuite_bgc_np.consolidation.models import GenePredictionReport
+
+        assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none)" in stdout and "Step 0/5 complete — Gene Prediction" in stdout
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
+        assert report.strategy == "helixer" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
+        assert [(r.tool, r.state) for r in report.predictors] == [("helixer", "answered")] and report.step_status is not None and report.step_status.level == "complete"
+        record = SeqIO.read(str(out / "Sample7.gbk"), "genbank")
+        assert sorted(f.qualifiers["translation"][0] for f in record.features if f.type == "CDS") == sorted(gene.protein for gene in make_sequence()[1])
 
     def test_a_run_whose_helixerpost_failed_fails_the_step_with_exit_1_and_the_reason(self, capsys, tmp_path, fake):
         fake.scenario(post_fails=True)

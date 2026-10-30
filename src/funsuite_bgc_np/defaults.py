@@ -510,22 +510,61 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
-    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it. A constant of
-    # the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and the Snakemake config key
-    # (`gene_prediction.max_sequence_bp`) comes with T552, which takes the section out of FIXED_SECTIONS. The default strategy's
-    # name is `gene_prediction.DEFAULT_STRATEGY`.
+    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
+    # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
+    #
+    # T562 (policy 1.1.0): the protein evidence sets. `orthodb_stream_attempts` is how often the 39.2 GB OrthoDB archive is streamed again
+    # when the connection breaks (a stream cannot resume; `--keep-source` stores the archive and resumes). `orthodb_min_free_bytes` is the
+    # free space under which a build stops and deletes its part; `orthodb_free_space_margin_bytes` is the margin the check before a
+    # download adds to the partition (8.27 GB) and the MetaEuk database (`metaeuk_database_bytes_estimate`, measured in T562 on the
+    # built database). `metaeuk_createdb_options` are the options of `metaeuk createdb` over the light set and the partition.
+    #
+    # T551 (policy 1.2.0): `gate` is the intact-model gate (`gene_prediction/gate.py`, `docs/gene_prediction.md` §5), the user's approval of T544
+    # (2026-10-29, options D1-D10 all A): the genetic code (table 1) and the start codons a complete model begins with (D5: ATG); the shortest
+    # CDS intron in nt (D3: 20, the 0.5 % quantile of the 3,521 introns of truth set v3) and the splice classes an intron may have (D4: GT-AG,
+    # GC-AG, AT-AC, read from the sequence); `keep_boundary_partial` (D2: a model cut by the end of the sequence is kept as a partial one,
+    # flagged `boundary_partial`); `allow_ambiguity_codes` (D8: an IUPAC codon is allowed and flagged `ambiguous_residues`);
+    # `transcripts_per_gene` (D1: one representative transcript per gene, the predictor's own first rank among the intact ones). Pseudogenes
+    # and models with an internal stop are never kept (D10). `locus_tag` is the scheme of the genes' identity (D9): `<record id>_g<NNNNN>`, an
+    # ordinal that grows by `step` in order of start position, written with at least `digits` digits; `keep_dots` is False only if a tool of
+    # BGC Mining refuses a `.` in a locus tag (the fallback B of D9, which replaces the record id's dots by `_`; tested in
+    # tests/test_gene_prediction_locus_tags_tools.py).
+    #
+    # T563 (policy 1.3.0): MetaEuk's search of the protein evidence. MetaEuk runs at its own defaults (T561 N5 A) except for the two options below:
+    # `metaeuk_split_memory_limit` is `--split-memory-limit` (the search's default is all the memory of the host; measured 2026-10-29 on the full
+    # database at `--threads 4`: 5G gives a peak of about 6.5 GB resident), and `metaeuk_min_intron_floor` is the smallest `--min-intron` the runner accepts
+    # (15 is MetaEuk 7.bba0d80's own default; the homology pilot of 2026-10-26 found that `--min-intron 1` turns a lesion into a fake intron of up to
+    # 14 nt in 90% of the RIP-type stops and 16-36% of the frameshifts, and a MetaEuk model is evidence, never a lesion caller). The intact-model gate's
+    # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Step 0 keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
+    # memory the step may use (spec section 4: 16 GB or more): a run whose peak resident size, as the operating system reports it for MetaEuk's
+    # processes, is above it fails and says so, and never lowers the evidence to fit. `metaeuk_allow_same_strand_overlaps` is `reduceredundancy
+    # --overlap 1` (off: MetaEuk's default). By default MetaEuk leaves out of its predictions every representative that overlaps a better-E-value one on the
+    # same strand, and an E-value tie (two E-values that underflow to 0) goes to the lower start, so on the first Starship searched (SSB000004.1) the 6-exon
+    # prediction of bit score 2580 was dropped for a 4-exon one of 1890; the track then lacks it (decision card T578).
+    # T564 (policy 1.4.0): `host_models` is the retrieval, placement, lift and gate of the host-genome models (`gene_prediction/host_step.py`,
+    # `docs/gene_prediction.md` §5a; T561 N1, N2, the user's decisions of 2026-10-29). `min_identity` is the full-length identity at which the
+    # input sequence is accepted on the host (truth set v3: 0.99; identical bases divided by the input's length, `gene_prediction/lift.py`).
+    # `region_margin_bp` is the margin added each side of the placed span (or of the element's coordinates) when a window of the host contig is
+    # fetched, so a host gene that the element's end cuts is read whole. `contig_max_bp` is the longest contig fetched whole for the placement of a
+    # contig the input names (a longer one goes to the assembly route). `name_candidates_max` is how many assemblies of the organism a search by
+    # name may try (each is a placement attempt, and a genome download when it is the assembly route).
+    #
+    # T555-T557 (policy 1.1.0 to 1.3.0 of the predictor branch; policy 1.5.0 once merged with T564's 1.4.0): the numbers the three predictor runners pass.
     # `vipsania` (T555) holds the two numbers a Vipsania run passes (`gene_prediction/vipsania.py`): `batch_size` (`-B`, mandatory on a CPU, whose automatic
     # batch size needs a GPU) and `context` (`-T`, the maximal chunk length: upstream's own default, 200,000, stated so that a run records it). The batch size is
     # 1, not benchmark v1's 4: Vipsania fills a batch with copies of its last chunk, so a sequence of up to 200 kb (one chunk) at `-B 4` is computed four times
-    # (60 kb fragment of Af293: 474 s and 10.1 GB at -B 4, 94 s and 3.6 GB (3.4 GiB at the process) at -B 1, byte-identical GFF3, protein and coding files). 1.1.0: T555 adds them.
+    # (60 kb fragment of Af293: 474 s and 10.1 GB at -B 4, 94 s and 3.6 GB (3.4 GiB at the process) at -B 1, byte-identical GFF3, protein and coding files).
     # `helixer` (T556) holds the numbers a Helixer run passes (`gene_prediction/helixer.py`): `subsequence_length` (`--subsequence-length`: the fungi lineage's value in
     # `Helixer.py`, a multiple of the model's timestep width 9, which `--model-filepath` requires to be named), `batch_size` (`--batch-size`) and the four HelixerPost
-    # parameters (`window_size`, `edge_threshold`, `peak_threshold`, `min_coding_length`), all Helixer's own defaults, stated so that a run records them. 1.2.0: T556 adds them.
+    # parameters (`window_size`, `edge_threshold`, `peak_threshold`, `min_coding_length`), all Helixer's own defaults, stated so that a run records them.
     # `annevo` (T557) holds the numbers an ANNEVO run passes (`gene_prediction/annevo.py`): the `lineage` whose model is installed (`-l Fungi`), ANNEVO's own `batch_size`,
     # `min_intron_length`, `min_prot_length` and `genome_size_threshold` (`-s`) defaults, stated, and `max_workers`, the most data-loading workers a run starts
-    # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch). 1.3.0: T557 adds them.
+    # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
+    # The policy version is 1.5.0 (T557 on top of T564's 1.4.0; T578 also heads for 1.5.0 and the orchestrator renumbers whichever merges second).
     "gene_prediction": {
-        "policy_version": "1.3.0",
+        "policy_version": "1.5.0",
         "max_sequence_bp": 1192580,
         "vipsania": {"batch_size": 1, "context": 200000},
         "helixer": {
@@ -543,6 +582,30 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "min_intron_length": 20,
             "min_prot_length": 100,
             "genome_size_threshold": 100,
+        },
+        "orthodb_stream_attempts": 3,
+        "orthodb_min_free_bytes": 2 * 1024**3,
+        "orthodb_free_space_margin_bytes": 5 * 1024**3,
+        "metaeuk_database_bytes_estimate": 10_000_000_000,  # measured 9,483,113,338 bytes (T562, 2026-10-29)
+        "gate": {
+            "transl_table": 1,
+            "start_codons": ["ATG"],
+            "min_intron_nt": 20,
+            "splice_classes": ["GT-AG", "GC-AG", "AT-AC"],
+            "keep_boundary_partial": True,
+            "allow_ambiguity_codes": True,
+            "transcripts_per_gene": 1,
+        },
+        "locus_tag": {"separator": "_g", "digits": 5, "step": 10, "keep_dots": True},
+        "metaeuk_split_memory_limit": "5G",
+        "metaeuk_min_intron_floor": 15,
+        "metaeuk_peak_rss_limit_bytes": 16 * 1024**3,
+        "metaeuk_allow_same_strand_overlaps": False,
+        "host_models": {
+            "min_identity": 0.99,
+            "region_margin_bp": 10_000,
+            "contig_max_bp": 30_000_000,
+            "name_candidates_max": 3,
         },
     },
 }
@@ -570,6 +633,16 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "gene_prediction",
     }
 )
+
+#: The keys of a ``FIXED_SECTIONS`` section that a config key of the same name ALSO sets (T552): the section's other keys are constants of
+#: the code, but these are the settings the Snakemake config states and the ``funsuite`` command reads from the table when the config leaves
+#: them out. ``gene_prediction.max_sequence_bp`` is the one: the longest sequence Step 0 accepts (``--max-sequence-bp``, the rule's
+#: ``gene_prediction.max_sequence_bp`` param, forwarded only when set, so the command's own default applies). The tests that keep the
+#: config keys, the shipped configs and the table equal read this dictionary; a key listed here is in ``CONFIG_SECTION_KEYS`` of
+#: ``workflow/rules/common.smk`` and in ``config/config.yaml``.
+SETTABLE_KEYS_OF_FIXED_SECTIONS: dict[str, tuple[str, ...]] = {
+    "gene_prediction": ("max_sequence_bp",),
+}
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
@@ -655,6 +728,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "helixer": 1440,
     # `annevo` (T557): ANNEVO v2.3.2 on a CPU, about 20 s for a 60 kb fragment.
     "annevo": 1440,
+    # `funsuite metaeuk` (T563): MetaEuk 7.bba0d80 on one sequence against the full evidence database (about 14 minutes for 100 kb at 4 threads, 5G
+    # split memory, T562); the limit is a hang guard.
+    "metaeuk": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

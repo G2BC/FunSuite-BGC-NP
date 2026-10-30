@@ -20,6 +20,14 @@ from pathlib import Path
 
 from Bio.Seq import Seq
 
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+
+def policy_at_least(*version: int) -> bool:
+    """The Step 0 policy version is moved by every card that changes a number or a rule: a test reads it as 'at least' (T551's pattern), never as an exact pin."""
+    return tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= version
+
+
 #: The fake command: it reads ``$FAKE_PREDICTOR_SCENARIO`` (a JSON file the test wrote) and writes what it says to the paths of its arguments.
 FAKE_COMMAND = '''#!{python}
 import json, os, sys, time

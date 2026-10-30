@@ -49,6 +49,7 @@ from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, require
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gene_prediction_runner_testkit import (  # noqa: E402
     fake_vipsania_environment,
+    policy_at_least,
     make_sequence,
     tiberius_gff3,
     tiberius_proteins,
@@ -119,7 +120,7 @@ class TestThePinsAgreeWithTheSpec:
 
     def test_the_numbers_a_run_passes_are_in_the_defaults(self):
         assert vp.vipsania_parameters() == {"batch_size": 1, "context": CONTEXT}
-        assert TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.3.0"
+        assert policy_at_least(1, 5, 0)
         assert TOOL_TIMEOUTS_MIN["vipsania"] == 1440
 
 
@@ -791,9 +792,21 @@ class TestTheCommands:
         fake.scenario()
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
-        code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "vipsania")
+        code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "vipsania", "--sample-id", "Sample7")
         assert code == 0 and self.checked == ["vipsania"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "vipsania.tsv").is_file()
+        # T551's gate and outputs (the way geneML and Tiberius plug in): one intact representative per gene, locus tags, the files BGC Mining reads and the report
+        from Bio import SeqIO
+
+        from funsuite_bgc_np.consolidation.models import GenePredictionReport
+
+        assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none)" in stdout and "Step 0/5 complete — Gene Prediction" in stdout
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
+        assert report.strategy == "vipsania" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
+        assert [(r.tool, r.state) for r in report.predictors] == [("vipsania", "answered")] and report.step_status is not None and report.step_status.level == "complete"
+        record = SeqIO.read(str(out / "Sample7.gbk"), "genbank")
+        assert sorted(f.qualifiers["translation"][0] for f in record.features if f.type == "CDS") == sorted(gene.protein for gene in make_sequence()[1])
 
     def test_a_context_other_than_the_one_asked_for_fails_the_step_with_exit_1_and_the_reason(self, capsys, tmp_path, fake):
         sequence = make_sequence()[0]

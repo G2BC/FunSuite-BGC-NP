@@ -38,6 +38,7 @@ try:
         InterProScanAdapter,
         MasprAdapter,
         MeropsAdapter,
+        MetaeukAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -96,6 +97,7 @@ except (ImportError, ValueError):
         InterProScanAdapter,
         MasprAdapter,
         MeropsAdapter,
+        MetaeukAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -241,17 +243,21 @@ class ToolAdapterFactory:
         # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
         "tiberius": TiberiusAdapter,
         # Vipsania (T555, Step 0 · Gene Prediction): `funsuite vipsania`, `python -m vipsania annotate` as its own process in the funsuite-vipsania helper env with the
-        # local model (--model_dir, so Vipsania never downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
+        # local model (--model_dir, so Vipsania never downloads), on the one sequence the Step 0 guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
         # `funsuite gene-prediction --strategy vipsania` (the "vipsania" gene-prediction strategy below) runs the same predictor.
         "vipsania": VipsaniaAdapter,
         # Helixer + HelixerPost (T556, Step 0 · Gene Prediction): `funsuite helixer`, `Helixer.py` and `helixer_post_bin` as their own processes in the funsuite-helixer helper env with the
-        # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Step 0 guard accepts. Standalone: no rule runs it until T552;
+        # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Step 0 guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
         # `funsuite gene-prediction --strategy helixer` (the "helixer" gene-prediction strategy below) runs the same predictor.
         "helixer": HelixerAdapter,
         # ANNEVO (T557, Step 0 · Gene Prediction): `funsuite annevo`, ANNEVO's `annotation.py` as its own process in the funsuite-annevo helper env with the files fetched at setup from the
         # pinned commit, on the one sequence the Step 0 guard accepts. Installed by default after a licence notice (non-commercial); `funsuite setup --skip annevo` opts out and this command
-        # then refuses to run. Standalone: no rule runs it until T552; `funsuite gene-prediction --strategy annevo` (the "annevo" gene-prediction strategy below) runs the same predictor.
+        # then refuses to run. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter; `funsuite gene-prediction --strategy annevo` (the "annevo" gene-prediction strategy below) runs the same predictor.
         "annevo": AnnevoAdapter,
+        # MetaEuk (T563, Step 0 · Gene Prediction): `funsuite metaeuk`, upstream's `metaeuk` as its own process in the funsuite-metaeuk helper env against the evidence database `funsuite setup
+        # --tools gene_evidence` built, on the one sequence the Step 0 guard accepts, at MetaEuk's own defaults. It is protein evidence (the OrthoDB proteins miniprot aligns, an EVM protein-alignment
+        # track), never a predictor: no candidate and no gene. Standalone: no rule runs it until T552.
+        "metaeuk": MetaeukAdapter,
     }
 
     @classmethod

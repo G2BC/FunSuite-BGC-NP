@@ -1,0 +1,2 @@
+sample_id	path	format	organism	strain
+test_starship	tests/fixtures/gene_prediction/synthetic_single.fasta	fasta	Aspergillus niger TEST	TEST-01

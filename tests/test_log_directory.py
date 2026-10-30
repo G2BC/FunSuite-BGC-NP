@@ -50,11 +50,13 @@ def _under(*parts: str) -> Callable[[Path], Path]:
 #: current directory). A command missing here fails ``test_every_command_has_a_row``.
 ROWS: dict[str, Row] = {
     "gene-prediction": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
+    "host-models": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "geneml": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "tiberius": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "vipsania": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "helixer": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "annevo": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
+    "metaeuk": (["{tmp}/data/S1", "--output-dir", "{tmp}/out"], _under("out")),
     "bgc-mining": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "antismash": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "fbgm": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
@@ -108,6 +110,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-vipsania": ([], lambda tmp: None),
     "bootstrap-helixer": ([], lambda tmp: None),
     "bootstrap-annevo": ([], lambda tmp: None),
+    "bootstrap-orthodb-pezizomycotina": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
     "bootstrap-bgc-mac-map": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),

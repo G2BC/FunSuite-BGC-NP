@@ -14,6 +14,7 @@ if not config:
 
 # Include modular rules
 include: "rules/common.smk"
+include: "rules/gene_prediction.smk"
 include: "rules/bgc_mining.smk"
 include: "rules/bgc_annotate.smk"
 include: "rules/chemical_structure.smk"
@@ -54,6 +55,11 @@ BIOACTIVITY_PROPERTIES_TOOLS = ENABLED_TOOLS.get(
 # Build pipeline target list across detected samples
 TARGETS = []
 if GENOMES:
+    # Step 0, Gene Prediction (T552, opt-in): its directory, so a run with `tools.bgc_mining: []` still runs it. BGC Mining's jobs
+    # read it whenever they run (`get_mining_input`). Nothing is added unless gene_prediction.enabled is true.
+    if GENE_PREDICTION_ENABLED:
+        TARGETS.extend(expand("results/{sample}/gene_prediction", sample=GENOMES))
+
     # BGC Mining
     if "antismash" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/antismash", sample=GENOMES))
@@ -211,6 +217,24 @@ onstart:
     bgc_annotate_gate = required_tools_for_step(
         "bgc_annotate", annotators=list(BGC_ANNOTATE_TOOLS)
     )
+    # The Step 0 gate (T552, opt-in): the predictors of `gene_prediction.strategy`, read by the same function the command asks
+    # (`required_tools_for_step("gene_prediction", strategy=...)`), only when `gene_prediction.enabled` is true. Each predictor
+    # runs as its own process in its helper environment (`FUNSUITE_GENEML_ENV`, `FUNSUITE_TIBERIUS_ENV`) and is verified here, with
+    # the weights it reads, before any job: a missing one stops the run naming `funsuite setup --tools <tool>`. A strategy that
+    # is not built (`combined`, T559) was refused when the workflow was parsed.
+    gene_prediction_gate = []
+    if GENE_PREDICTION_ENABLED:
+        from funsuite_bgc_np.gene_prediction import DEFAULT_STRATEGY
+
+        gene_prediction_gate = required_tools_for_step(
+            "gene_prediction",
+            strategy=str(
+                (config.get("gene_prediction") or {}).get("strategy")
+                or DEFAULT_STRATEGY
+            )
+            .lower()
+            .strip(),
+        )
     # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
     # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).
     # `chemical_structure.maspr_env` names the helper env for the gate and, through the strategy's
@@ -325,6 +349,11 @@ onstart:
     # do not need it.
     preflight_check_tools(
         tools={
+            **(
+                {"gene_prediction": gene_prediction_gate}
+                if gene_prediction_gate
+                else {}
+            ),
             "bgc_mining": bgc_mining_gate,
             "bgc_annotate": bgc_annotate_gate,
             "chemical_classification": chemical_classification_gate,

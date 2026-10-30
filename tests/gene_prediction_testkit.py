@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.consolidation.models import (
     CurationRecord,
     EvidenceFile,
@@ -27,9 +28,12 @@ from funsuite_bgc_np.consolidation.models import (
     GenePredictionReport,
     GenePredictionSegment,
     GenePredictorRun,
+    HostAnnotation,
     HostFetch,
+    HostLookupAttempt,
     HostModelsRecord,
     HostPlacement,
+    HostValidation,
     LesionLocus,
     PredictedGene,
     PredictedGeneSource,
@@ -39,6 +43,10 @@ from funsuite_bgc_np.consolidation.models import (
     UnsupportedCandidate,
 )
 from funsuite_bgc_np.gene_prediction.report import finalize_report
+
+#: The Step 0 policy version of the day (T562 moves it with the evidence sets): the test reports follow the defaults, never a literal.
+POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
+
 
 GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
 
@@ -104,7 +112,7 @@ def complete_report() -> GenePredictionReport:
     genes = [
         gene(
             "SYN000001.1_g00010", 1, 420, 1, "MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVTCDQRF", (1, 420, 1),
-            codon_start=2, partial_5=True, sources=sources[:1],
+            codon_start=2, partial_5=True, flags=["boundary_partial"], sources=sources[:1],
             support=PredictedGeneSupport(predictors_agreeing=1, protein_alignments_intact=0, protein_alignments_lesion=0),
         ),
         gene(
@@ -117,7 +125,7 @@ def complete_report() -> GenePredictionReport:
             support=PredictedGeneSupport(predictors_agreeing=2, protein_alignments_intact=1, protein_alignments_lesion=1),
         ),
         gene(
-            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, sources=sources[1:],
+            "SYN000001.1_g00040", 79_400, 80_000, 1, "MTKPQILEHARLQ", partial_3=True, flags=["boundary_partial"], sources=sources[1:],
             support=PredictedGeneSupport(predictors_agreeing=1),
         ),
     ]
@@ -127,7 +135,7 @@ def complete_report() -> GenePredictionReport:
         input=input_block(),
         max_sequence_bp_used=1_192_580,
         strategy="combined",
-        policy_version="1.3.0",
+        policy_version=POLICY_VERSION,
         strategy_members=[
             member("geneml", "geneML"),
             member("tiberius", "Tiberius"),
@@ -173,10 +181,36 @@ def complete_report() -> GenePredictionReport:
             EvidenceSetRecord(name="MetaEuk database", details={"bytes": 8_270_000_000, "build_seconds": 3600}),
         ],
         host_models=HostModelsRecord(
-            source="ncbi", status="used", annotation_source="refseq", assembly_accession="GCF_000000000.1", annotation_release="RS_2026_01",
-            accessions=["NC_000000.1"], placement=HostPlacement(route="minimap2", identity=0.998, accession="NC_000000.1", start=1_200_000, end=1_280_000, strand=1),
-            fetches=[HostFetch(url="https://example.org/ncbi/genomic.gbff", retrieved_at=CREATED_AT, size_bytes=1_000_000, sha256=sha("fetch"))],
+            source="ncbi", status="used", annotation_source="refseq", assembly_accession="GCF_000000000.1", annotation_release="2017-10-03",
+            accessions=["NW_000000000.1"],
+            placement=HostPlacement(
+                route="contig", identity=0.998, accession="NW_000000000.1", start=1_200_000, end=1_280_000, strand=-1, alternate_placements=0,
+                method="upstream:minimap2@2.31", aligner="2.31-r1302", parameters=["-x", "asm5", "-c", "--eqx", "--cs", "-N", "50", "--secondary=yes"],
+                mismatches=12, inserted_bp=0, deleted_bp=7,
+            ),
+            fetches=[
+                HostFetch(
+                    url="https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_000000000.1/dataset_report", retrieved_at=CREATED_AT,
+                    size_bytes=3_525, sha256=sha("fetch"), cached=False, accession="GCF_000000000.1", kind="dataset_report",
+                ),
+                HostFetch(
+                    url="https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NW_000000000.1&rettype=fasta&retmode=text&tool=FunSuite-BGC-NP",
+                    retrieved_at=CREATED_AT, size_bytes=60_224, sha256=sha("contig"), cached=True, accession="NW_000000000.1", kind="contig_fasta",
+                ),
+            ],
             models_lifted=5, models_intact=4, defects_by_reason={"internal_stop": 1},
+            requested="GCF_000000000.1", identified_by="dblink",
+            lookup=[
+                HostLookupAttempt(source="option", outcome="not_given", reason="nothing named"),
+                HostLookupAttempt(source="dblink", value="GCF_000000000.1", outcome="used", reason="placed by the contig route at identity 0.9980"),
+            ],
+            annotation=HostAnnotation(
+                source="refseq", assembly_accession="GCF_000000000.1", assembly_name="Syn1", organism="Synthetica fungus", strain="SYN 1",
+                name="Annotation submitted by Example Institute", provider="Example Institute", pipeline="NCBI Eukaryotic Annotation Propagation Pipeline",
+                status="Full annotation", release_date="2017-10-03", paired_accession="GCA_000000000.1",
+            ),
+            offline=False, models_in_span=5, models_clipped=1, models_indel_affected=0, translations_checked=4, translation_mismatches=0,
+            validation=HostValidation(tool="gt gff3validator", version="1.6.6", ok=True, method="upstream:genometools@1.6.6"),
         ),
         curation=[
             CurationRecord(kind="host_recovered", start=1200, end=2100, strand=-1, locus_tag="SYN000001.1_g00020", host_source="refseq", intact_alignments=3),
@@ -195,7 +229,7 @@ def degraded_report() -> GenePredictionReport:
             input=input_block("SYN000002.1", 25_000),
             max_sequence_bp_used=1_192_580,
             strategy="combined",
-            policy_version="1.3.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("geneml", "geneML"), member("tiberius", "Tiberius")],
             predictors=[
                 run("geneml", "geneML", method="upstream:geneml@1.3.2", version="1.3.2", genes_called=1),
@@ -215,7 +249,7 @@ def zero_genes_report() -> GenePredictionReport:
             input=input_block("SYN000003.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="geneml",
-            policy_version="1.3.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("geneml", "geneML")],
             predictors=[run("geneml", "geneML", required=True, method="upstream:geneml@1.3.2", version="1.3.2", genes_called=0)],
         )
@@ -231,7 +265,7 @@ def failed_report() -> GenePredictionReport:
             input=input_block("SYN000004.1", 5_000),
             max_sequence_bp_used=1_192_580,
             strategy="tiberius",
-            policy_version="1.3.0",
+            policy_version=POLICY_VERSION,
             strategy_members=[member("tiberius", "Tiberius")],
             predictors=[run("tiberius", "Tiberius", state="failed", required=True, version="2.0.9", reasons=failure("the model clamped the chunk length (a gzip input was expected)"))],
         )

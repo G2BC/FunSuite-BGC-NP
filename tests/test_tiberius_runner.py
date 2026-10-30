@@ -512,7 +512,7 @@ class TestTheCommands:
         assert self.checked == ["tiberius"]
         assert "Step 0/5 — Gene Prediction" in stdout and "Tiberius 2.0.9 proposed 2 transcript(s) in 2 gene(s)" in stdout
         assert "chunk length 100080, batch size 16, not clamped" in stdout and "upstream:tiberius@2.0.9" in stdout
-        assert "come with T551" in stderr
+        assert "alone stops at its candidates" in stderr  # the standalone command gates nothing: it says so and names the command that does
         assert (out / "candidates" / "tiberius.tsv").is_file() and (out / "raw" / "tiberius" / "tiberius.gff3").is_file()
 
     def test_gene_prediction_with_the_strategy_tiberius_runs_the_same_predictor(self, capsys, tmp_path, fake):
@@ -522,6 +522,11 @@ class TestTheCommands:
         code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "tiberius")
         assert code == 0 and self.checked == ["tiberius"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "tiberius.tsv").is_file()
+        # the strategy goes on to the gate (T551): both stand-in genes are intact, so they are kept, tagged and written with the report
+        report = json.loads((out / "gene_prediction.json").read_text())
+        assert report["strategy"] == "tiberius" and [g["locus_tag"] for g in report["genes"]] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
+        assert report["predictors"][0]["label"] == "Tiberius" and report["step_status"]["level"] == "complete"
+        assert (out / "input.gbk").is_file() and (out / "input.gff3").is_file() and (out / "input.faa").is_file()
 
     def test_a_clamped_run_fails_the_step_with_exit_1_and_the_reason(self, capsys, tmp_path, fake):
         sequence = make_sequence()[0]
