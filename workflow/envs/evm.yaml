@@ -1,0 +1,6 @@
+name: funsuite-evm
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - evidencemodeler=2.1.0

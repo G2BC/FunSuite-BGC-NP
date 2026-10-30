@@ -2455,7 +2455,7 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `protein_key` | `string` | Yes | FunSuite's sequence key of the translation (the sha256 of the normalised protein, `docs/bgc_annotate.md` §1.5): the key BGC Annotate searches by. The protein itself is in the `.faa` and the GenBank. |
 | `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
 | `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
-| `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`) and `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments, the lesion outside the model's CDS: T544 D6, set by T558's evidence). Each listed once. |
+| `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`) `possible_truncation_at_lesion` (an intact-looking model under a consensus of lesion-flagged alignments, the lesion outside the model's CDS: T544 D6, set by T558's evidence) and `single_source` (T559, the strategies `combined` and `combined_evm`: exactly one predictor has a model there, no other predictor's model overlaps it on the same strand; the user's relaxed rule of 2026-10-29; protein support, if any, is in `support.protein_alignments_intact`). Each listed once. |
 
 ### F. Sub-Entity: `GenePredictionSegment`
 
@@ -2605,7 +2605,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `kind` | `string` | Yes | `host_recovered`, `host_corrected`, `host_model_conflict`, `host_model_defect`, `single_source` or `homology_projected` (spec §5a). |
+| `kind` | `string` | Yes | `host_recovered`, `host_corrected`, `host_model_conflict`, `host_model_defect`, `single_source` (T559: a model the rescue adopted in a locus the consensus left empty, from one predictor that no other predictor's model overlaps), `supported_rescue` (T559: adopted in such a locus, with two predictors agreeing on it or an intact protein alignment supporting it) or `homology_projected` (spec §5a). |
 | `start` | `integer` | Yes | First base (1-based inclusive). |
 | `end` | `integer` | Yes | Last base. |
 | `strand` | `integer` | Yes | `1` or `-1`. |

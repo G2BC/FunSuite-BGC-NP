@@ -1,0 +1,6 @@
+name: funsuite-tsebra
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - tsebra=1.1.2.5

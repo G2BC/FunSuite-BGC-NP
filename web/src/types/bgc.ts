@@ -2085,14 +2085,14 @@ export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' |
 export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
 export type GenePredictorState = 'answered' | 'failed' | 'not_requested';
 export type GenePredictionInputFormat = 'genbank' | 'fasta';
-export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion';
+export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion' | 'single_source';
 export type GenePredictionReportFlag = 'no_gene_predicted';
 export type HostModelsSource = 'ncbi' | 'file' | 'none';
 export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annotation' | 'unavailable' | 'placement_failed';
 export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
 export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
-export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'homology_projected';
+export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected';
 
 // The input the guard accepted. `path` is provenance (absolute by design); the sha256 of the file's bytes is what BGC Mining compares.
 export interface GenePredictionInput {

@@ -37,7 +37,7 @@ from Bio.SeqFeature import SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from ..consolidation.genome_io import gff3_attribute_value, segments_location
-from ..consolidation.models import RejectedModel
+from ..consolidation.models import RejectedModel, UnsupportedCandidate
 from .gate import GateModel, implied_phases
 from .input_guard import GuardResult
 
@@ -49,17 +49,24 @@ INFERENCE_AB_INITIO = "ab initio prediction"
 PROTEIN_LINE_WIDTH = 60
 #: The columns of ``rejected_models.tsv``, in order (spec §6).
 REJECTED_COLUMNS = ("tool", "candidate_id", "start", "end", "strand", "rule", "value", "reason")
+#: The columns of ``unsupported_candidates.tsv``, in order (spec §6, T559): a model that passed the intact-model gate and was not kept, the kept model it lost to, and why.
+UNSUPPORTED_COLUMNS = ("tool", "candidate_id", "start", "end", "strand", "overlaps_locus_tag", "reason")
 
 TaggedModel = tuple[str, GateModel]
 
 
+#: The file of the candidates the rescue did not keep (T559); written by the combining strategies only.
+UNSUPPORTED_FILE = "unsupported_candidates.tsv"
+
+
 def output_files(output_dir: Path, sample_id: str) -> dict[str, Path]:
-    """The files of the step by role, in ``output_dir``: ``genbank``, ``gff3``, ``proteins``, ``rejected`` and ``report``."""
+    """The files of the step by role, in ``output_dir``: ``genbank``, ``gff3``, ``proteins``, ``rejected``, ``unsupported`` (T559) and ``report``."""
     return {
         "genbank": output_dir / f"{sample_id}.gbk",
         "gff3": output_dir / f"{sample_id}.gff3",
         "proteins": output_dir / f"{sample_id}.faa",
         "rejected": output_dir / "rejected_models.tsv",
+        "unsupported": output_dir / UNSUPPORTED_FILE,
         "report": output_dir / "gene_prediction.json",
     }
 
@@ -257,4 +264,15 @@ def write_rejected(rejected: Sequence[RejectedModel], path: Path) -> Path:
             writer.writerow(
                 [item.tool, item.candidate_id or "", item.start, item.end, "+" if item.strand == 1 else "-", item.rule, item.value or "", item.reason]
             )
+    return path
+
+
+def write_unsupported(items: Sequence[UnsupportedCandidate], path: Path) -> Path:
+    """Write ``unsupported_candidates.tsv`` (:data:`UNSUPPORTED_COLUMNS`): one row for each candidate that passed the gate and was not kept. The header is written even when there is none."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(UNSUPPORTED_COLUMNS)
+        for item in items:
+            writer.writerow([item.tool, item.candidate_id or "", item.start, item.end, "+" if item.strand == 1 else "-", item.overlaps_locus_tag or "", item.reason])
     return path

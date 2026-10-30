@@ -53,6 +53,8 @@ try:
     )
     from .strategies import (
         AnnevoGenePredictionStrategy,
+        CombinedEvmGenePredictionStrategy,
+        CombinedGenePredictionStrategy,
         BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
@@ -113,6 +115,8 @@ except (ImportError, ValueError):
     )
     from strategies import (
         AnnevoGenePredictionStrategy,
+        CombinedEvmGenePredictionStrategy,
+        CombinedGenePredictionStrategy,
         BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
@@ -321,10 +325,12 @@ class StrategyFactory:
         "ensemble": EnsembleAnnotationStrategy,
     }
 
-    # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The single-predictor strategies exist
-    # for tests and comparison (geneml here, tiberius with T550, vipsania with T555, helixer with T556, annevo with T557); the default `combined` (T559) is registered with it, and `gene_prediction.strategy`
-    # in the config with T552.
+    # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The default `combined` (T559) runs the five predictors, the
+    # protein evidence, TSEBRA and the rescue; `combined_evm` has EVidenceModeler in TSEBRA's place; the single-predictor strategies exist for tests and comparison (geneml,
+    # tiberius, vipsania, helixer, annevo). `gene_prediction.strategy` in the config selects one (T552).
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {
+        "combined": CombinedGenePredictionStrategy,
+        "combined_evm": CombinedEvmGenePredictionStrategy,
         "geneml": GenemlGenePredictionStrategy,
         "tiberius": TiberiusGenePredictionStrategy,
         "vipsania": VipsaniaGenePredictionStrategy,

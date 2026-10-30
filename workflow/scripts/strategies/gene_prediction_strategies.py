@@ -1,7 +1,8 @@
-"""Step 0, Gene Prediction strategies (T549): the single-predictor strategies ``geneml`` (T549), ``tiberius`` (T550) and ``vipsania`` (T555), ``helixer`` (T556) and ``annevo`` (T557).
+"""Step 0, Gene Prediction strategies (T549, T559): the default ``combined`` (T559: the five predictors, MetaEuk and miniprot, TSEBRA, the rescue), ``combined_evm``
+(EVidenceModeler in TSEBRA's place) and the single-predictor strategies ``geneml`` (T549), ``tiberius`` (T550), ``vipsania`` (T555), ``helixer`` (T556) and ``annevo`` (T557).
 
-Each runs ``funsuite gene-prediction --strategy <name>`` (the guard, the predictor, its candidates), the workflow's single way into
-the package: the strategy imports none of it. The default ``combined`` (T559) is registered when it exists.
+Each runs ``funsuite gene-prediction --strategy <name>`` (the guard, the tools of the strategy, the intact-model gate and the files), the workflow's single way into
+the package: the strategy imports none of it.
 """
 
 from __future__ import annotations
@@ -82,3 +83,28 @@ class AnnevoGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
     """ANNEVO alone (``funsuite gene-prediction --strategy annevo``): fails when ANNEVO is not installed or the user opted out of it at setup (``funsuite setup --skip annevo``)."""
 
     name: str = "annevo"
+
+
+class CombinedGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
+    """The decided default of Step 0 (``funsuite gene-prediction --strategy combined``, T559): the five ab initio predictors one after the other, MetaEuk and miniprot over the protein
+    evidence, TSEBRA with the hints of miniprot's intact alignments, the relaxed rescue in the loci TSEBRA left empty, the intact-model gate and the locus tags. One tool at a time; Step 0
+    needs 16 GB of RAM or more. ``predict`` returns the table of what the combination judged (``candidates/combination.tsv``)."""
+
+    name: str = "combined"
+
+    def predict(
+        self,
+        input_path: Path,
+        output_dir: Path,
+        config: dict[str, Any] | None = None,
+        log_file: Path | None = None,
+        threads: int | None = None,
+    ) -> Path:
+        super().predict(input_path, output_dir, config, log_file, threads)
+        return output_dir / "candidates" / "combination.tsv"
+
+
+class CombinedEvmGenePredictionStrategy(CombinedGenePredictionStrategy):
+    """``combined`` with EVidenceModeler 2.1.0 as the consensus (``funsuite gene-prediction --strategy combined_evm``, T559): the weights of the benchmark-v1 precisions (T561 N6)."""
+
+    name: str = "combined_evm"

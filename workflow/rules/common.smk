@@ -446,8 +446,7 @@ TIMEOUT_CONFIG_KEYS = (
 #: override `rule_cpus` reads (T100), and `mem_mb` / `time_min`, the rule's `resources:`.
 RULE_CONFIG_KEYS = ("threads", "mem_mb", "time_min")
 #: Keys of the `gene_prediction:` section (Step 0, opt-in; T552): exactly what the gene_prediction rule, the parse-time checks and the
-#: onstart gate read. `enabled` puts Step 0 before BGC Mining (default false), `strategy` is the Step 0 strategy (default `combined`, which
-#: T559 builds: until then it is refused when Step 0 is enabled, and `geneml` or `tiberius` run) and `max_sequence_bp` the longest sequence
+#: onstart gate read. `enabled` puts Step 0 before BGC Mining (default false), `strategy` is the Step 0 strategy (default `combined`, T559) and `max_sequence_bp` the longest sequence
 #: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`). T564 adds `offline`, `host_assembly_column`
 #: and `host_models_column` with the code that reads them; a key nothing reads is not listed here.
 GENE_PREDICTION_CONFIG_KEYS = (
@@ -1161,15 +1160,11 @@ _check_bgc_annotate()
 # annotated GenBank, `results/<sample>/gene_prediction/<sample>.gbk` (the directory is the mining tools' input, the file the consolidation's), as the input of every mining tool and as the assembly of the
 # consolidation (`get_mining_input`, `get_gene_prediction_dir`, `get_gene_prediction_sample_input`). The file is named, never found. With the key absent or false nothing
 # below changes a job, an input or a target: the default run plans exactly what it planned before Step 0 existed.
-#: The Step 0 strategies that can run now: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py, sorted), which
-#: tests/test_workflow_config.py keeps equal to this tuple. The single-predictor strategies exist for tests and comparison.
-GENE_PREDICTION_STRATEGIES = ("annevo", "geneml", "helixer", "tiberius", "vipsania")
-#: The strategies the decisions name that no card has built yet, with the card that builds them. `combined`, the decided default of
-#: Step 0 (the user's answer U9 of 2026-10-29), needs the predictors, the protein evidence and the consensus of T555-T559: a config that
-#: asks for it while Step 0 is enabled is refused when the workflow is parsed, naming the card, never run with one predictor in its
-#: place. tests/test_workflow_config.py keeps the names equal to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS` (so the entry goes
-#: when T559 registers the strategy, and this tuple gains it).
-GENE_PREDICTION_PENDING_STRATEGIES = {"combined": "T559"}
+#: The Step 0 strategies that can run: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py, sorted), which
+#: tests/test_workflow_config.py keeps equal to this tuple and to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS`. `combined` is the decided default of Step 0
+#: (the user's answer U9 of 2026-10-29: the five predictors, the protein evidence, TSEBRA and the rescue; built by T559) and `combined_evm` its twin with
+#: EVidenceModeler as the consensus; the single-predictor strategies exist for tests and comparison.
+GENE_PREDICTION_STRATEGIES = ("annevo", "combined", "combined_evm", "geneml", "helixer", "tiberius", "vipsania")
 #: The least memory (MB) Step 0 is given (T543): its predictors run one after the other, and Vipsania peaked at 13.9 GB in benchmark v1.
 GENE_PREDICTION_MIN_MEM_MB = 16000
 #: The value of `sample sheet` `format` that only Step 0 takes (T542 D5): a sequence with no gene models. BGC Mining without Step 0 keeps
@@ -1189,28 +1184,18 @@ GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 
 
 def _check_gene_prediction():
-    """Step 0 (T552): `gene_prediction.strategy` is a known strategy, and a built one when Step 0 is enabled; `max_sequence_bp` a positive
-    whole number of bp; `mem_mb` at least GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key,
-    instead of a job that fails after BGC Mining's inputs were made. The strategy `combined` is named by the decisions and not built
-    (GENE_PREDICTION_PENDING_STRATEGIES): with Step 0 enabled it is refused here naming the card, never run as a single predictor.
-    The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`)."""
+    """Step 0 (T552): `gene_prediction.strategy` is a known strategy; `max_sequence_bp` a positive whole number of bp; `mem_mb` at least
+    GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key, instead of a job that fails after BGC
+    Mining's inputs were made. The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`)."""
     section = config.get("gene_prediction") or {}
     if not isinstance(section, dict):
         return  # refused by `_check_config_keys`
     strategy = section.get("strategy", "combined")
-    known = (*GENE_PREDICTION_STRATEGIES, *GENE_PREDICTION_PENDING_STRATEGIES)
     name = strategy.lower().strip() if isinstance(strategy, str) else None
-    if name not in known:
+    if name not in GENE_PREDICTION_STRATEGIES:
         raise WorkflowError(
             f"Unknown Step 0 strategy {strategy!r} (config key 'gene_prediction.strategy'). Valid choices: "
-            f"[{', '.join(known)}] (config/README.md)."
-        )
-    if GENE_PREDICTION_ENABLED and name in GENE_PREDICTION_PENDING_STRATEGIES:
-        raise WorkflowError(
-            f"'gene_prediction.strategy' is {strategy!r}, the decided default of Step 0, which is not built yet: card "
-            f"{GENE_PREDICTION_PENDING_STRATEGIES[name]} builds it. Step 0 does not run with one predictor in its place unasked. Set "
-            f"gene_prediction.strategy to one of the strategies that can run now ({', '.join(GENE_PREDICTION_STRATEGIES)}, one predictor "
-            "each, for tests and comparison) or set gene_prediction.enabled: false (config/README.md)."
+            f"[{', '.join(GENE_PREDICTION_STRATEGIES)}] (config/README.md)."
         )
     size = section.get("max_sequence_bp")
     if size is not None and (

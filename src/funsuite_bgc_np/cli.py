@@ -98,7 +98,7 @@ from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.step import StepOutcome, finish_step
-from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
+from .gene_prediction.strategies import PREDICTOR_LABELS, is_combining, run_combined_strategy, run_single_predictor_strategy, runnable_strategies, stage_count
 from .gene_prediction.hand_off import HandOffRefused, resolve_for_genome, resolve_hand_off
 from .gene_prediction.helixer import bootstrap_helixer
 from .gene_prediction.host_step import HostModelsResult, HostOptions, run_host_models
@@ -911,12 +911,15 @@ def build_parser() -> argparse.ArgumentParser:
         "gene-prediction",
         help=f"{step_title(GENE_PREDICTION)}: predict the protein-coding genes of ONE small genomic sequence (a GenBank or FASTA file "
         "with exactly one record, typically one Starship) before BGC Mining. Opt-in; never a whole genome or a multi-sequence file. "
-        "Built so far: the input guard (--check-input runs it alone) and the single-predictor strategies "
-        f"({', '.join(runnable_strategies())}): the predictor's candidates go through the intact-model gate (one representative transcript "
-        "per gene; start and stop codon, no internal stop or frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice "
-        "class; a model cut by the sequence's end is kept as partial), the kept genes get locus tags (<record id>_g<NNNNN>) and the step writes "
-        "<sample>.gbk, <sample>.gff3, <sample>.faa, rejected_models.tsv and gene_prediction.json. The default strategy arrives with cards "
-        f"{STRATEGY_CARDS}.",
+        "The default strategy `combined` runs the five ab initio predictors (geneML, Tiberius, Vipsania, Helixer, ANNEVO) one after the other, "
+        "searches the protein evidence with MetaEuk and miniprot, lets TSEBRA choose among the predictors' intact models by the miniprot hints, then rescues in "
+        "the loci left empty (a model from one predictor that no other overlaps is kept, flagged single_source; where models overlap, two agreeing "
+        "predictors or intact protein support win); `combined_evm` uses EVidenceModeler in TSEBRA's place; the single-predictor strategies "
+        f"({', '.join(name for name in runnable_strategies() if not is_combining(name))}) are for tests and comparison. The kept models are the intact ones (one "
+        "representative transcript per gene; start and stop codon, no internal stop or frameshift, introns of at least 20 nt with a GT-AG, GC-AG or AT-AC splice "
+        "class; a model cut by the sequence's end is kept as partial), they get locus tags (<record id>_g<NNNNN>) and the step writes "
+        "<sample>.gbk, <sample>.gff3, <sample>.faa, rejected_models.tsv, unsupported_candidates.tsv (combining strategies) and gene_prediction.json. "
+        "--check-input runs the input guard alone.",
     )
     _add_gene_prediction_input_options(gene_prediction_parser)
     gene_prediction_parser.add_argument(
@@ -931,11 +934,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--strategy",
         default=DEFAULT_STRATEGY,
         metavar="NAME",
-        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0, which is not built yet). "
-        f"Strategies that can run now: {', '.join(runnable_strategies())}, each one predictor (for tests and comparison).",
+        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0: the five predictors, the protein evidence, TSEBRA and the rescue). "
+        f"Strategies that can run: {', '.join(runnable_strategies())} (`combined_evm`: EVidenceModeler in place of TSEBRA; the others are one predictor each, for tests and comparison).",
     )
-    _add_cpus_option(gene_prediction_parser, "the predictors may use (one sequence at a time)")
-    _add_timeout_option(gene_prediction_parser, "gene_prediction", "each predictor run of the strategy")
+    _add_cpus_option(gene_prediction_parser, "the predictors and tools may use (one sequence at a time, one tool at a time)")
+    _add_timeout_option(gene_prediction_parser, "gene_prediction", "each predictor and tool run of the strategy")
     gene_prediction_parser.add_argument(
         "--check-input",
         action="store_true",
@@ -3671,6 +3674,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     except ValueError as exc:
         parser.error(str(exc))
     runnable = strategy in runnable_strategies()
+    combining = not standalone and is_combining(strategy)
     reporter = _reporter(args)
     # Pre-flight (verify only, no downloads): the predictors of a strategy that can run (setup_tools.required_tools_for_step).
     for tool in tools if runnable else []:
@@ -3678,6 +3682,8 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     reporter.complete_initialization()
     guard_name = "Input guard (one small sequence per file)"
     tool_count = 1 if check_input or not runnable else (2 if standalone else 3 + int(host_requested))
+    if combining and not check_input:
+        tool_count = 2 + stage_count(strategy, host_requested=host_requested)  # the input guard, the stages of the strategy and the final gate
     log = reporter.start_tool(GENE_PREDICTION, 1, tool_count, guard_name)
     guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
     if not guard.accepted:
@@ -3702,6 +3708,8 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
         reporter.close()
         return 0
     reporter.complete_tool(GENE_PREDICTION, 1, tool_count, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+    if combining and runnable:
+        return _combined_command(args, reporter, guard, strategy, host_requested=host_requested, tool_count=tool_count)
     if not runnable:
         # The strategy has no runner (the default `combined` is T559's): the input passed the guard, and the run stops here with nothing
         # predicted and nothing written.
@@ -3788,6 +3796,102 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     reporter.progress(
         f"Kept {len(gate.kept)} intact gene model(s) of {gate.candidates} candidate transcript(s) in {gate.genes} gene(s); rejected "
         f"{len(gate.rejected)} ({reasons}); locus tags {outcome.report.metadata['locus_tags']['scheme']}.",
+        log_file=glog,
+    )
+    for role, path in outcome.files.items():
+        reporter.progress(f"{role}: {path}", log_file=glog)
+    reporter.complete_tool(GENE_PREDICTION, tool_count, tool_count, gate_name, details=f"{len(gate.kept)} gene(s) kept, {len(gate.rejected)} rejected")
+    reporter.complete_step(GENE_PREDICTION, outcome.report.step_status)
+    reporter.close(ok=not outcome.failed)
+    return 1 if outcome.failed else 0
+
+
+class _StageReporter:
+    """The terminal and log lines of the stages of a combining strategy: ``begin`` announces tool ``n`` of ``tool_count``, ``end`` completes it (a stage that did not answer prints a
+    warning, its reason, and is recorded in the report), ``reserve`` takes an index for a stage another function reports (the host-model step)."""
+
+    def __init__(self, reporter: PipelineReporter, tool_count: int, *, first: int) -> None:
+        self.reporter = reporter
+        self.tool_count = tool_count
+        self.index = first - 1
+        self.name = ""
+        self.log: Path | None = None
+
+    def reserve(self) -> int:
+        self.index += 1
+        return self.index
+
+    def begin(self, name: str) -> None:
+        self.name = name
+        self.log = self.reporter.start_tool(GENE_PREDICTION, self.reserve(), self.tool_count, name)
+
+    def note(self, message: str) -> None:
+        self.reporter.progress(message, log_file=self.log)
+
+    def end(self, details: str) -> None:
+        if details.startswith("FAILED"):
+            self.reporter.warn(details, log_file=self.log)
+            details = "did not answer (recorded in the report; the step is degraded)"
+        self.reporter.complete_tool(GENE_PREDICTION, self.index, self.tool_count, self.name, details=details)
+
+
+def _combined_command(
+    args: argparse.Namespace, reporter: PipelineReporter, guard: GuardResult, strategy: str, *, host_requested: bool, tool_count: int
+) -> int:
+    """``funsuite gene-prediction --strategy combined|combined_evm`` after the input guard (T559): the stages of
+    :func:`~funsuite_bgc_np.gene_prediction.strategies.run_combined_strategy` (the predictors, the protein evidence, the consensus, the host-model step when asked for, the rescue),
+    then the intact-model gate, the locus tags and the files (:func:`~funsuite_bgc_np.gene_prediction.step.finish_step`). Exit 1 when the step failed (no predictor answered or the
+    consensus failed: the report is written and says so); a degraded step (a predictor or evidence tool failed, the rest ran) exits 0."""
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    sample_id = _gene_prediction_sample_id(args)
+    progress = _StageReporter(reporter, tool_count, first=2)
+
+    def limit_for(tool: str) -> TimeLimit:
+        return TimeLimit.start("gene_prediction", args.timeout_min, tool=f"{tool} (funsuite gene-prediction --strategy {strategy})")
+
+    def host_stage() -> HostModelsResult:
+        return _run_host_models_step(reporter, args, guard, output_dir, index=progress.reserve(), tool_count=tool_count, limit=limit_for("host-genome models"))
+
+    reporter.progress(
+        f"Strategy {strategy}: the predictors one after the other, then MetaEuk and miniprot, the consensus, the rescue, the gate; {args.cpus} CPU(s); one tool at a time.",
+        log_file=None,
+    )
+    run = run_combined_strategy(
+        strategy,
+        guard,
+        output_dir,
+        cpus=args.cpus,
+        limit_for=limit_for,
+        progress=progress,
+        host_stage=host_stage if host_requested else None,
+    )
+    gate_name = "Intact-model gate, locus tags and outputs"
+    glog = reporter.start_tool(GENE_PREDICTION, tool_count, tool_count, gate_name)
+    reporter.progress(
+        f"Gating the {len(run.candidates)} model(s) the combination chose (intact: start and stop codon, no internal stop or frameshift, introns of at least 20 nt with a "
+        "GT-AG, GC-AG or AT-AC splice class; a model cut by the sequence's end is kept as partial) with miniprot's lesion calls.",
+        log_file=glog,
+    )
+    outcome = finish_step(
+        guard,
+        output_dir,
+        sample_id=sample_id,
+        strategy=strategy,
+        members=run.members,
+        runs=run.runs,
+        candidates=run.candidates,
+        labels=PREDICTOR_LABELS,
+        lesions=run.lesions,
+        metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
+        host=run.host,
+        combination=run.combination,
+    )
+    gate = outcome.gate
+    reasons = ", ".join(f"{count} {rule}" for rule, count in gate.rejected_by_rule().items()) or "none"
+    reporter.progress(
+        f"Kept {len(gate.kept)} intact gene model(s); {len(gate.rejected)} candidate(s) rejected by the gate in all ({reasons}); "
+        f"{len(outcome.report.unsupported_candidates)} intact model(s) not kept (unsupported_candidates.tsv); locus tags {outcome.report.metadata['locus_tags']['scheme']}.",
         log_file=glog,
     )
     for role, path in outcome.files.items():

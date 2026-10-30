@@ -114,6 +114,8 @@ from .gene_prediction.evidence_sets import (
     evidence_deep_problems,
     orthodb_deep_problems,
 )
+from .gene_prediction.combine_evm import check_evm_health
+from .gene_prediction.combine_tsebra import check_tsebra_health
 from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
 from .gene_prediction.miniprot import check_miniprot_health
@@ -474,6 +476,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # no database. `funsuite miniprot` aligns the light set and the OrthoDB proteins MetaEuk selected, which it extracts from the partition (`orthodb_pezizomycotina`); a run verifies
     # `miniprot`, `orthodb_pezizomycotina` and `gene_evidence` (gene_prediction.MINIPROT_TOOLS). Opt-in governs running, never installing.
     SetupStep("miniprot", helpers=("miniprot",)),
+    # Step 0's consensus tools (T559): TSEBRA 1.1.2.5 (the strategy `combined`) and EVidenceModeler 2.1.0 (`combined_evm`), each from bioconda in its helper environment
+    # (funsuite-tsebra, funsuite-evm; FUNSUITE_TSEBRA_ENV, FUNSUITE_EVM_ENV), run only as their own processes. Nothing to download. Opt-in governs running, never installing.
+    SetupStep("tsebra", helpers=("tsebra",)),
+    SetupStep("evm", helpers=("evm",)),
     SetupStep("orthodb_pezizomycotina"),
     SetupStep("gene_evidence", requires=("orthodb_pezizomycotina", "refhits", "taxdump", "metaeuk")),
 )
@@ -544,6 +550,8 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "metaeuk",
         "minimap2",
         "miniprot",
+        "tsebra",
+        "evm",
         "orthodb_pezizomycotina",
         "gene_evidence",
         "refhits",
@@ -1486,6 +1494,14 @@ def check_tool_health(
         # miniprot of Step 0's protein alignment (T558): its helper environment, `miniprot` in its bin/ and the pinned version; nothing runs but `miniprot --version`.
         return check_miniprot_health()
 
+    elif name == "tsebra":
+        # TSEBRA of Step 0's strategy `combined` (T559): its helper environment, `tsebra.py` in its bin/, the pinned version of the conda package and an answer to `--help`.
+        return check_tsebra_health()
+
+    elif name == "evm":
+        # EVidenceModeler of Step 0's strategy `combined_evm` (T559): its helper environment, the driver, EvmUtils/ and perl, the pinned version of the package and `--version`.
+        return check_evm_health()
+
     elif name == "orthodb_pezizomycotina":
         # The OrthoDB v13.0 Pezizomycotina partition of Step 0 (T562): its manifest, the organism list it was selected with and the file's size
         # (setup and --check-only compare the md5 and sha256 too, verify_tool); nothing is read but those and nothing is downloaded.
@@ -1983,6 +1999,9 @@ def bootstrap_tool(
         return True
     elif name == "miniprot":
         # miniprot (T558): nothing to download, the helper environment holds the program and no database.
+        return True
+    elif name in ("tsebra", "evm"):
+        # TSEBRA and EVidenceModeler (T559): nothing to download, the helper environment holds the program and no database.
         return True
     elif name == "orthodb_pezizomycotina":
         bootstrap_orthodb_pezizomycotina(reporter=reporter, from_file=orthodb_from_file, keep_source=keep_source)

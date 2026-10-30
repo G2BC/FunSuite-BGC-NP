@@ -3922,9 +3922,10 @@ GenePredictionInputFormat = Literal["genbank", "fasta"]
 
 #: The flags a kept gene model can carry (spec §5, the intact-model gate): ``boundary_partial`` (the ORF runs off the end of the sequence at one end
 #: or both: T544 D2, T551; the model's ``partial_5`` / ``partial_3`` say which), ``ambiguous_residues`` (a codon holds an IUPAC ambiguity code),
-#: ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments).
-GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion")
-GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion"]
+#: ``possible_truncation_at_lesion`` (an intact-looking model under a consensus of lesion-flagged alignments), ``single_source`` (T559, the strategy ``combined``: exactly one
+#: predictor has a model there, no other predictor's model overlaps it; the user's relaxed rule of 2026-10-29, spec §5a).
+GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source")
+GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source"]
 
 #: The flag of a report with zero kept genes that is a result, not a failure (spec §7).
 GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"
@@ -3949,9 +3950,10 @@ HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
 #: What a curation record says happened to a locus (spec §5a): an intact host model adopted where the consensus had none
 #: (``host_recovered``) or in place of a differently structured prediction (``host_corrected``); a host model the prediction
 #: outweighed (``host_model_conflict``, the prediction stays); a host model that failed the gate (``host_model_defect``); a model
-#: kept from one predictor in an empty locus (``single_source``); an intact projection from a related species (``homology_projected``).
+#: kept from one predictor in an empty locus (``single_source``); a model the rescue adopted where the consensus left none and two predictors agree on it or a protein alignment
+#: supports it (``supported_rescue``, T559); an intact projection from a related species (``homology_projected``).
 CurationKind = Literal[
-    "host_recovered", "host_corrected", "host_model_conflict", "host_model_defect", "single_source", "homology_projected"
+    "host_recovered", "host_corrected", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected"
 ]
 
 GENE_PREDICTION_INPUT_METHOD = heuristic_method("gene-prediction-input-guard")
