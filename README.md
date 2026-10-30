@@ -772,7 +772,7 @@ funsuite metaeuk  --assembly path/to/starship.gbk --output-dir results/starship 
 funsuite miniprot --assembly path/to/starship.gbk --output-dir results/starship --cpus 4   # seconds: miniprot over the light set and the pre-selected OrthoDB proteins (0.2 GB resident)
 ```
 
-`funsuite miniprot` writes `evidence/miniprot_alignments.tsv` (each alignment with its class), `evidence/miniprot_lesions.tsv` (each flagged frameshift or in-frame stop, the lesion call it belongs to and how many alignments flag and cover it), `evidence/miniprot_protein_alignments.gff3` (the intact alignments as EVM's `miniprot_protAln` track), `candidates/miniprot.tsv`, `evidence/miniprot.run.json` and miniprot's own GFF3 under `raw/miniprot/`; the details are in `docs/gene_prediction.md` §4.9.
+`funsuite miniprot` writes `evidence/miniprot_alignments.tsv` (each alignment with its class), `evidence/miniprot_lesions.tsv` (each flagged frameshift or in-frame stop, the lesion call it belongs to, how many alignments flag and cover it and their fraction: a call needs two organisms and at least half of the covering alignments, T580), `evidence/miniprot_protein_alignments.gff3` (the intact alignments as EVM's `miniprot_protAln` track), `candidates/miniprot.tsv`, `evidence/miniprot.run.json` and miniprot's own GFF3 under `raw/miniprot/`; the details are in `docs/gene_prediction.md` §4.9.
 
 ```bash
 # Check an input alone: exit 0 (accepted) or 1 (refused; each reason names the file, the value measured, the limit and the option)

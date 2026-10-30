@@ -175,8 +175,13 @@ class TestTheRun:
         assert p["alignments_by_class"] == {"intact": 0, "partial": 3, "lesion_called": 6, "lesion_unconfirmed": 2}
         assert p["alignments_by_set"] == {"light_set": 11}
         lesions = p["lesions"]
-        assert (lesions["min_organisms"], lesions["window_nt"], lesions["flagged_alignments"], lesions["sites"], lesions["sites_in_calls"], lesions["sites_unconfirmed"]) == (2, 10, 8, 9, 6, 3)
-        assert lesions["calls"] == [{"id": "LC001", "start": 1906, "end": 1908, "strand": 1, "signals": ["internal_stop"], "organisms": 4, "sites": 6, "alignments_flagging": 6, "alignments_covering": 11}]
+        assert (lesions["min_organisms"], lesions["window_nt"], lesions["min_fraction"], lesions["flagged_alignments"], lesions["sites"], lesions["sites_in_calls"], lesions["sites_unconfirmed"]) == (
+            2, 10, 0.5, 8, 9, 6, 3,
+        )
+        assert (lesions["candidate_calls"], lesions["sites_low_fraction"], lesions["calls_under_fraction"]) == (1, 0, [])
+        assert lesions["calls"] == [
+            {"id": "LC001", "start": 1906, "end": 1908, "strand": 1, "signals": ["internal_stop"], "organisms": 4, "sites": 6, "alignments_flagging": 6, "alignments_covering": 11, "fraction": 0.5455}
+        ]
         assert lesions["lesion_alignments"] == 6 == len(result.lesion_alignments) and len(result.lesion_calls) == 1
         rows = [line.split("\t") for line in (stage.out / "evidence" / "miniprot_alignments.tsv").read_text().splitlines()]
         assert tuple(rows[0]) == mp.ALIGNMENT_COLUMNS and len(rows) == 12 and all(len(row) == len(mp.ALIGNMENT_COLUMNS) for row in rows)
@@ -188,9 +193,51 @@ class TestTheRun:
         assert tuple(sites[0]) == mp.LESION_COLUMNS and len(sites) == 10
         assert sum(1 for row in sites[1:] if row[0] == "LC001") == 6 and sum(1 for row in sites[1:] if not row[0]) == 3
         assert sites[1][sites[0].index("call_flagging")] in ("", "6") and {row[sites[0].index("call_covering")] for row in sites[1:] if row[0]} == {"11"}
+        status = sites[0].index("status")
+        assert [row[status] for row in sites[1:]].count("called") == 6 and [row[status] for row in sites[1:]].count("unconfirmed_few_organisms") == 3
+        assert {row[sites[0].index("call_fraction")] for row in sites[1:] if row[0]} == {"0.5455"} and {row[sites[0].index("candidate")] for row in sites[1:] if row[0]} == {"LC001"}
         track = (stage.out / "evidence" / "miniprot_protein_alignments.gff3").read_text().splitlines()
         assert track == ["##gff-version 3"]  # no intact alignment, so no row
         assert (stage.out / "candidates" / "miniprot.tsv").read_text().splitlines() == ["\t".join(CANDIDATE_TSV_COLUMNS)]  # no alignment of these windows reaches a stop codon
+
+    def test_a_candidate_under_the_support_fraction_is_unconfirmed_with_its_fraction_recorded(self, stage, tmp_path):
+        """T580 on the real deleted-base window: the first call is flagged by 8 of the 11 alignments that span it, the second by 3 of 11."""
+        folder = tmp_path / "frameshift_window"
+        folder.mkdir()
+        shutil.copy(WINDOWS / "lesion_frameshift.fa", folder / "lesion_frameshift.fa")
+        guard = check_single_sequence_input(folder / "lesion_frameshift.fa", 1_192_580)
+        stage.scenario("lesion_frameshift")
+        stage.prepare(contig="lesion_frameshift", length=2999)
+        result = mp.run_miniprot(guard, stage.out, cpus=1, limit=limit())
+        assert result.answered, result.reason
+        lesions = result.run.parameters["lesions"]
+        assert [(c["id"], c["alignments_flagging"], c["alignments_covering"], c["fraction"]) for c in lesions["calls"]] == [("LC001", 8, 11, 0.7273)]
+        assert [(c["id"], c["start"], c["end"], c["organisms"], c["alignments_flagging"], c["alignments_covering"], c["fraction"]) for c in lesions["calls_under_fraction"]] == [
+            ("LC002", 1306, 1307, 3, 3, 11, 0.2727)
+        ]
+        assert (lesions["candidate_calls"], lesions["sites_in_calls"], lesions["sites_low_fraction"], lesions["sites_unconfirmed"], lesions["lesion_alignments"]) == (2, 8, 3, 5, 8)
+        assert result.run.parameters["alignments_by_class"]["lesion_called"] == 8 and result.run.parameters["alignments_by_class"]["lesion_unconfirmed"] == 3
+        assert [call.call_id for call in result.lesion_calls] == ["LC001"] and len(result.lesion_alignments) == 8  # the gate is given the confirmed call alone
+        assert "1 candidate call(s) under the support fraction 0.5" in (result.run.note or "")
+        table = [line.split("\t") for line in (stage.out / "evidence" / "miniprot_lesions.tsv").read_text().splitlines()]
+        header = table[0]
+        under = [row for row in table[1:] if row[header.index("status")] == "unconfirmed_low_fraction"]
+        assert len(under) == 3 and {(r[header.index("call")], r[header.index("candidate")], r[header.index("call_fraction")]) for r in under} == {("", "LC002", "0.2727")}
+        alignments = [line.split("\t") for line in (stage.out / "evidence" / "miniprot_alignments.tsv").read_text().splitlines()]
+        assert {row[alignments[0].index("lesion_calls")] for row in alignments[1:]} == {"", "LC001"}  # no alignment names the candidate that was not confirmed
+
+    def test_a_fraction_of_zero_is_the_rule_of_the_card_t558_alone(self, stage, tmp_path, monkeypatch):
+        folder = tmp_path / "frameshift_window"
+        folder.mkdir()
+        shutil.copy(WINDOWS / "lesion_frameshift.fa", folder / "lesion_frameshift.fa")
+        guard = check_single_sequence_input(folder / "lesion_frameshift.fa", 1_192_580)
+        stage.scenario("lesion_frameshift")
+        stage.prepare(contig="lesion_frameshift", length=2999)
+        monkeypatch.setitem(TOOL_DEFAULTS["gene_prediction"]["miniprot"], "lesion_min_fraction", 0.0)
+        result = mp.run_miniprot(guard, stage.out, cpus=1, limit=limit())
+        lesions = result.run.parameters["lesions"]
+        assert [c["id"] for c in lesions["calls"]] == ["LC001", "LC002"] and lesions["calls_under_fraction"] == [] and lesions["min_fraction"] == 0.0
+        assert len(result.lesion_alignments) == 11 and result.run.parameters["alignments_by_class"]["lesion_unconfirmed"] == 0
 
     def test_the_coverage_that_makes_an_alignment_intact_is_a_setting(self, stage, tmp_path, monkeypatch):
         folder = tmp_path / "intact_window"
@@ -432,9 +479,9 @@ class TestTheNumbersAndTheStrategies:
         settings = TOOL_DEFAULTS["gene_prediction"]["miniprot"]
         assert settings == {
             "outs": 0.3, "secondary_ratio": 0.3, "max_secondary": 100, "outn": 100, "max_intron_nt": 10_000,
-            "intact_min_query_coverage": 0.8, "lesion_min_organisms": 2, "lesion_window_nt": 10,
+            "intact_min_query_coverage": 0.8, "lesion_min_organisms": 2, "lesion_window_nt": 10, "lesion_min_fraction": 0.5,
         }
-        assert policy_at_least(1, 7, 0)  # T558 moved the policy version to 1.7.0 (1.5.0 is T555-T557's, 1.6.0 T578's); a later card moves it again, so this reads it as "at least"
+        assert policy_at_least(1, 9, 0)  # T580 moved the policy version to 1.9.0 (1.7.0 was T558's, 1.8.0 is T569's); a later card moves it again, so this reads it as "at least"
 
     def test_the_default_strategy_needs_miniprot_and_its_evidence_once_each(self):
         assert MINIPROT_TOOLS == ("miniprot", "orthodb_pezizomycotina", "gene_evidence")

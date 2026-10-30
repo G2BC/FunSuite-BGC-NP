@@ -1,14 +1,15 @@
 """The lesion calls of miniprot's alignments and what the intact-model gate does with them (T558; T544 D6 and D7; ``docs/gene_prediction.md`` sections 4.9 and 5).
 
 A single lesion-flagged alignment is not a lesion call: on intact RefSeq genes 8.7% to 25.3% of single alignments carry a false frameshift or stop, and the real intact window of these
-tests has one (P79051). **A call needs flagged sites of at least two different organisms within 10 nt of one another on one strand.** The rule is tested on its own, with sites made by
+tests has one (P79051). **A call needs flagged sites of at least two different organisms within 10 nt of one another on one strand** (the candidate) **and, since T580, that the alignments
+that flag it are at least ``lesion_min_fraction`` (0.5) of the alignments of that strand whose span holds it.** The rules are tested on their own, with sites and spans made by
 hand, and on the real alignments of ``tests/fixtures/gene_prediction/real/miniprot_af293_locus3k/`` (the intact window, one deleted base, one new stop codon, each on both strands),
 whose sites are positioned by the CIGAR walk of :func:`~funsuite_bgc_np.gene_prediction.miniprot.alignment_sites`. The gate receives the alignments the calls confirm.
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -87,11 +88,96 @@ class TestTheRule:
         ]
         calls, _ = call(sites)
         assert mp.call_support(calls, sequence_free) == {"LC001": (6, 11)}  # six of the eleven alignments that span the codon flag it
-        assert mp.call_support(calls, [replace(a, strand=-1) for a in sequence_free]) == {"LC001": (6, 0)}
+        # eleven copies of them on the other strand add nothing to the ones that could have flagged it
+        other_strand = [replace(a, strand=-1, alignment_id=f"{a.alignment_id}:minus") for a in sequence_free]
+        assert mp.call_support(calls, [*sequence_free, *other_strand]) == {"LC001": (6, 11)}
+        # a flagging alignment is always one of the ones that could have flagged it, so the fraction never passes 1
+        assert mp.call_support(calls, [replace(a, strand=-1) for a in sequence_free]) == {"LC001": (6, 6)}
 
 
-def real_window(name: str):
-    """``(sequence, alignments, sites, calls, unconfirmed, classes)`` of a real window."""
+@dataclass(frozen=True)
+class Span:
+    """The four things :func:`~funsuite_bgc_np.gene_prediction.miniprot.call_support` reads of an alignment."""
+
+    alignment_id: str
+    strand: int
+    start: int
+    end: int
+
+
+def spans(count: int, *, strand: int = 1, start: int = 1, end: int = 2000, prefix: str = "C") -> list[Span]:
+    return [Span(f"{prefix}{index}", strand, start, end) for index in range(count)]
+
+
+def support_of(flagging: int, covering: int, *, window: int = 10):
+    """A candidate of two organisms flagged by ``flagging`` alignments, among ``covering`` alignments that span it: ``(candidates, support)``."""
+    sites = [site(f"F{index}:1", str(10 * (index + 1)), 500 + index % 3) for index in range(flagging)]
+    flagged = [Span(f"F{index}:1", 1, 1, 2000) for index in range(flagging)]
+    candidates, _ = call(sites, window=window)
+    return candidates, mp.call_support(candidates, [*flagged, *spans(covering - flagging)])
+
+
+class TestTheSupportFraction:
+    """T580, the user's decision of 2026-10-30 (option B): the alignments that flag a candidate are at least ``lesion_min_fraction`` of the alignments of its strand that span it."""
+
+    def test_the_setting_is_one_half_and_zero_gives_the_rule_of_the_card_t558_alone(self):
+        assert mp.settings()["lesion_min_fraction"] == 0.5
+        candidates, support = support_of(2, 400)
+        assert mp.confirm_calls(candidates, support, min_fraction=0.5) == ([], candidates)
+        assert mp.confirm_calls(candidates, support, min_fraction=0.0) == (candidates, [])
+
+    @pytest.mark.parametrize(
+        ("flagging", "covering", "confirmed"),
+        [(2, 4, True), (3, 5, True), (2, 5, False), (45, 45, True), (56, 56, True), (5, 6, True), (17, 398, False), (2, 506, False)],
+    )
+    def test_half_of_the_covering_alignments_is_enough_and_less_is_not(self, flagging, covering, confirmed):
+        candidates, support = support_of(flagging, covering)
+        assert support == {"LC001": (flagging, covering)}
+        kept, low = mp.confirm_calls(candidates, support, min_fraction=0.5)
+        assert (len(kept), len(low)) == ((1, 0) if confirmed else (0, 1))
+
+    def test_the_comparison_is_the_quotient_so_a_fraction_equal_to_the_setting_is_kept(self):
+        candidates, support = support_of(3, 10)
+        assert mp.support_fraction(3, 10) == 0.3 and len(mp.confirm_calls(candidates, support, min_fraction=0.3)[0]) == 1
+        assert mp.confirm_calls(candidates, support, min_fraction=0.31)[0] == [] and mp.support_fraction(1, 0) == 0.0
+
+    def test_a_candidate_under_the_fraction_keeps_its_number_and_a_confirmed_one_does_not_move(self):
+        sites = [site("A:1", "10", 100), site("B:1", "20", 103), site("C:1", "10", 900), site("D:1", "20", 905)]
+        candidates, _ = call(sites)
+        alignments = [Span("A:1", 1, 50, 300), Span("B:1", 1, 50, 300), *spans(8, start=50, end=300, prefix="X"), Span("C:1", 1, 800, 1000), Span("D:1", 1, 800, 1000)]
+        support = mp.call_support(candidates, alignments)
+        assert support == {"LC001": (2, 10), "LC002": (2, 2)}
+        kept, low = mp.confirm_calls(candidates, support, min_fraction=0.5)
+        assert [c.call_id for c in kept] == ["LC002"] and [c.call_id for c in low] == ["LC001"]
+
+    def test_a_flagging_alignment_that_ends_inside_a_long_call_still_counts(self):
+        # the chain 500-516 is flagged by three alignments; the first ends at 505, so its span does not hold the call, and it is a flagging alignment all the same
+        sites = [site("A:1", "10", 500), site("B:1", "20", 508), site("C:1", "30", 516)]
+        candidates, _ = call(sites)
+        alignments = [Span("A:1", 1, 1, 505), Span("B:1", 1, 1, 2000), Span("C:1", 1, 1, 2000)]
+        assert mp.call_support(candidates, alignments) == {"LC001": (3, 3)}
+
+    def test_only_the_alignments_of_the_strand_of_the_call_could_have_flagged_it(self):
+        minus, _ = call([site("F0:1", "10", 500, strand=-1), site("F1:1", "20", 503, strand=-1)])
+        flagged = [Span("F0:1", -1, 1, 2000), Span("F1:1", -1, 1, 2000)]
+        assert mp.call_support(minus, [*flagged, *spans(40, strand=1)]) == {"LC001": (2, 2)}  # forty alignments of the plus strand do not count
+        assert mp.call_support(minus, [*flagged, *spans(40, strand=-1)]) == {"LC001": (2, 42)}
+
+    def test_the_default_fraction_is_what_the_run_passes(self):
+        # the Starship of T558: LC001 (45 of 45), LC004 (2 of 4), LC017 (56 of 56), LC018 (5 of 5), LC019 (5 of 6) are kept; the 14 others (0.4% to 15.6%) are not
+        for flagging, covering in [(45, 45), (2, 4), (56, 56), (5, 5), (5, 6)]:
+            assert mp.support_fraction(flagging, covering) >= mp.settings()["lesion_min_fraction"]
+        for flagging, covering in [(7, 45), (4, 45), (3, 393), (17, 398), (2, 439), (2, 506)]:
+            assert mp.support_fraction(flagging, covering) < mp.settings()["lesion_min_fraction"]
+
+
+#: The production setting; ``real_window(name)`` alone applies the two-organism rule of the card T558 (a fraction of 0), the first thing these tests pin.
+FRACTION = mp.settings()["lesion_min_fraction"]
+
+
+def real_window(name: str, min_fraction: float = 0.0):
+    """``(sequence, alignments, sites, calls, unconfirmed sites, classes)`` of a real window: the calls are the candidates that at least ``min_fraction`` of the covering
+    alignments flag and the unconfirmed sites are those of the groups with too few organisms and of the candidates under the fraction."""
     sequence = "".join(line.strip() for line in (WINDOWS / f"{name}.fa").read_text().splitlines() if not line.startswith(">")).upper()
     alignments = mp.parse_alignments((WINDOWS / f"{name}.gff").read_text())
     sites = [
@@ -100,7 +186,9 @@ def real_window(name: str):
         if a.lesion_flagged
         for s in mp.alignment_sites(a, sequence)
     ]
-    calls, unconfirmed = call(sites)
+    candidates, unconfirmed = call(sites)
+    calls, low = mp.confirm_calls(candidates, mp.call_support(candidates, alignments), min_fraction=min_fraction)
+    unconfirmed = [*unconfirmed, *(s for candidate in low for s in candidate.sites)]
     called = {s.alignment_id for c in calls for s in c.sites}
     classes = {a.alignment_id: mp.classify(a, a.alignment_id in called, min_coverage=0.5) for a in alignments}
     return sequence, alignments, sites, calls, unconfirmed, classes
@@ -133,10 +221,53 @@ class TestTheRealWindows:
         assert classes["P79051:1"] == mp.CLASS_LESION_CALLED  # one alignment: an unconfirmed frameshift and a called stop; the call decides the class
         assert mp.call_support(calls, alignments) == {"LC001": (6, 11)}
 
+    def test_the_support_fraction_keeps_the_stop_and_the_main_frameshift_and_leaves_the_second_one_unconfirmed(self):
+        # T580: with eleven references the shares are 55% (the new stop codon), 73% (the deleted base) and 27% (the second call, 3 organisms at 1306-1307)
+        _, alignments, _, candidates, _, _ = real_window("lesion_frameshift")
+        support = mp.call_support(candidates, alignments)
+        assert support == {"LC001": (8, 11), "LC002": (3, 11)}
+        kept, low = mp.confirm_calls(candidates, support, min_fraction=FRACTION)
+        assert [c.call_id for c in kept] == ["LC001"] and [c.call_id for c in low] == ["LC002"]  # the confirmed call keeps its number
+        assert round(mp.support_fraction(*support["LC002"]), 4) == 0.2727
+        _, _, _, calls, unconfirmed, classes = real_window("lesion_frameshift", FRACTION)
+        assert [c.call_id for c in calls] == ["LC001"]
+        # the three alignments that flag only the second call are lesion_unconfirmed now; the eight that flag the first are called
+        assert list(classes.values()).count(mp.CLASS_LESION_CALLED) == 8 and list(classes.values()).count(mp.CLASS_LESION_UNCONFIRMED) == 3
+        assert {(s.alignment_id, s.start) for s in low[0].sites} <= {(s.alignment_id, s.start) for s in unconfirmed}  # its sites are unconfirmed sites
+        _, alignments, _, stop_candidates, _, _ = real_window("lesion_stop")
+        assert mp.confirm_calls(stop_candidates, mp.call_support(stop_candidates, alignments), min_fraction=FRACTION)[1] == []  # 6 of 11: kept
+
+    def test_the_gate_gets_only_the_alignments_of_the_confirmed_calls(self):
+        _, alignments, _, calls, _, _ = real_window("lesion_frameshift", FRACTION)
+        given = mp.lesion_alignments(alignments, calls)
+        assert len(given) == 8 and all(item.lesions == tuple(item.lesions) and 1276 <= item.lesions[0].start <= 1295 for item in given)
+        _, alignments, _, all_calls, _, _ = real_window("lesion_frameshift")
+        assert len(mp.lesion_alignments(alignments, all_calls)) == 11
+
+    def test_the_table_says_which_group_each_site_is_in_and_the_fraction_of_a_candidate_that_was_not_confirmed(self):
+        _, alignments, sites, _, _, _ = real_window("lesion_frameshift")
+        candidates, few = call(sites)
+        support = mp.call_support(candidates, alignments)
+        kept, low = mp.confirm_calls(candidates, support, min_fraction=FRACTION)
+        by_id = {a.alignment_id: a for a in alignments}
+        rows = mp.lesion_rows(by_id, kept, low, few, ORIGINS, support)
+        assert len(rows) == len(sites) == 13 and set(rows[0]) == set(mp.LESION_COLUMNS)
+        by_status = {status: [r for r in rows if r["status"] == status] for status in (mp.STATUS_CALLED, mp.STATUS_LOW_FRACTION, mp.STATUS_FEW_ORGANISMS)}
+        assert [len(v) for v in by_status.values()] == [8, 3, 2]
+        assert {(r["call"], r["candidate"], r["call_flagging"], r["call_covering"], r["call_fraction"]) for r in by_status[mp.STATUS_CALLED]} == {("LC001", "LC001", "8", "11", "0.7273")}
+        # a candidate under the fraction is no call, and its row says which candidate it is, its span and its fraction
+        assert {(r["call"], r["candidate"], r["call_start"], r["call_end"], r["call_organisms"], r["call_flagging"], r["call_covering"], r["call_fraction"]) for r in by_status[mp.STATUS_LOW_FRACTION]} == {
+            ("", "LC002", "1306", "1307", "3", "3", "11", "0.2727")
+        }
+        # a site of a group with one organism has no call, no candidate and no numbers
+        assert {(r["call"], r["candidate"], r["call_start"], r["call_flagging"], r["call_fraction"]) for r in by_status[mp.STATUS_FEW_ORGANISMS]} == {("", "", "", "", "")}
+        assert [int(r["start"]) for r in rows] == sorted(int(r["start"]) for r in rows)
+
+    @pytest.mark.parametrize("min_fraction", [0.0, FRACTION])
     @pytest.mark.parametrize("name", ["lesion_frameshift", "lesion_stop"])
-    def test_the_minus_strand_copy_gives_the_mirrored_calls(self, name):
-        plus = real_window(name)
-        minus = real_window(f"{name}_minus")
+    def test_the_minus_strand_copy_gives_the_mirrored_calls(self, name, min_fraction):
+        plus = real_window(name, min_fraction)
+        minus = real_window(f"{name}_minus", min_fraction)
         assert all(c.strand == -1 for c in minus[3]) and len(plus[3]) == len(minus[3])
         # the frameshift window is 2,999 bp (one base deleted), the stop window 3,000: the mirror of a position is (length - position + 1)
         length = len(minus[0])
@@ -181,7 +312,7 @@ class TestTheGate:
 
     @pytest.mark.parametrize("name", ["lesion_frameshift", "lesion_stop", "lesion_frameshift_minus", "lesion_stop_minus"])
     def test_no_kept_model_holds_a_lesion_and_every_called_lesion_is_in_a_deferred_locus(self, name):
-        sequence, alignments, _, calls, _, _ = real_window(name)
+        sequence, alignments, _, calls, _, _ = real_window(name, FRACTION)  # the calls the run hands the gate
         strand = -1 if name.endswith("minus") else 1
         result = apply_gate([model(GENEML_MODEL, strand, len(sequence), "g")], sequence, lesions=mp.lesion_alignments(alignments, calls))
         assert result.kept == () and [item.rule for item in result.rejected] == ["internal_stop"]
@@ -197,7 +328,7 @@ class TestTheGate:
     def test_a_model_that_ends_at_the_new_stop_codon_is_kept_and_not_flagged_by_d6_as_written(self, name):
         """What a predictor would call on the stop copy is the gene cut at the new stop. D6 (T544: the lesion lies *outside* the model's CDS) does not see it: the lesion
         is the model's own last codon, so the model is kept, unflagged, and no deferred locus is listed. The gap is the decision card T581; this test records today's behaviour."""
-        sequence, alignments, _, calls, _, _ = real_window(name)
+        sequence, alignments, _, calls, _, _ = real_window(name, FRACTION)
         strand = -1 if name.endswith("minus") else 1
         result = apply_gate([model(TRUNCATED_MODEL, strand, len(sequence), "g")], sequence, lesions=mp.lesion_alignments(alignments, calls))
         assert len(result.kept) == 1 and result.kept[0].flags == () and FLAG_LESION not in result.kept[0].flags and result.deferred_lesion_loci == ()
