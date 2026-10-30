@@ -1,6 +1,6 @@
 # T594 · eggNOG-mapper: a lower DIAMOND sensitivity or a Fungi-only database for another 2 to 6 times (decision card)
 
-**Status:** todo (decision for the user; measured by T593, nothing adopted)
+**Status:** decided 2026-10-30 (option E with B + D: an opt-in fast preview); build pending
 
 **Feature:** Step 2 · BGC Annotate · annotator `eggnog_mapper` · speed · touches T593
 
@@ -30,6 +30,14 @@ After T593 (1 DIAMOND index chunk, 5,000-protein chunks: 2.6 times less CPU, row
 ## Recommendation
 
 A for the reported rows; D (or B) as an opt-in fast mode only after T441's held-out genomes show how many proteins lose a non-fungal seed. The user decides.
+
+## Decided
+
+The user's answer of 2026-10-30: **option E, with `--dmnd_sensmode default` and the Fungi-only database together** ("Option E --dmnd_sensmode default + Fungi DB").
+
+- The default, and every reported row, stays option A (T593's setting: `sensitive` with `--iterate`, the whole eggNOG 7 database).
+- A fast preview is opt-in: eggNOG-mapper searches the Fungi-only database (derived at setup from the installed `eggnog_proteins.dmnd`, kept to the proteins `eggnog.db` places under Fungi, taxid 4751, pinned by sha256) at `--dmnd_sensmode default` (about a minute a search instead of about 18).
+- The preview has its own cache key, and its rows and run record say that they come from the preview (Fungi-only database, lower sensitivity), so a preview is never taken for, or served as, the reported rows; it loses function transferred from non-fungal orthologs (1 of 22 proteins of SSB000029.1 lost 9 KEGG orthologs and 24 GO terms).
 
 ## Task (after the answer)
 
