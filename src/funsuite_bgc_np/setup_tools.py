@@ -576,6 +576,7 @@ def required_tools_for_step(
     annotators: Sequence[str] | None = None,
     strategy: str | None = None,
     host_models: bool = False,
+    starfish: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -587,7 +588,8 @@ def required_tools_for_step(
     ``ensure_tool_ready``.
 
     ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania``, ``helixer``, ``annevo`` or ``combined``; ``None``: none; ``combined`` leaves ANNEVO out for a user who opted out of it) and, with
-    ``host_models`` (T564: the run asks for the host-genome models), ``minimap2`` (minimap2 and GenomeTools in their helper environment).
+    ``host_models`` (T564: the run asks for the host-genome models), ``minimap2`` (minimap2 and GenomeTools in their helper environment) and, with
+    ``starfish`` (T569: the run asks for starfish's six gene families), ``starfish`` (the toolkit and the YR pair; the other families' files are checked by Step 0's own pre-flight, ``starfish.verify_starfish_dependencies(families=True)``).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -605,7 +607,7 @@ def required_tools_for_step(
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
-        return [*strategy_tools(strategy), *(["minimap2"] if host_models else [])]
+        return [*strategy_tools(strategy), *(["minimap2"] if host_models else []), *(["starfish"] if starfish else [])]
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
@@ -1276,6 +1278,8 @@ def check_tool_health(
         # biopython reads the gene models through consolidation/genome_io.py.
         _check_packages(status, {"Bio": "biopython"})
 
+        # Step 1 reads the YR pair. Step 0's six gene families (T569) read every pinned file of db/: `bootstrap_starfish` pins and checks them all at
+        # setup, and Step 0's `--starfish` pre-flight (`verify_starfish_dependencies(families=True)`) names a missing one.
         assets_ready = check_starfish_assets()
         status["assets"]["models_and_databases"] = assets_ready
         if not assets_ready:

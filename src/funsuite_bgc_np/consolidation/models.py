@@ -4419,6 +4419,96 @@ class CurationRecord(BaseModel):
         return self
 
 
+#: starfish's six gene families as Step 0 runs them (T569, T568 S5): ``tyr`` is the tyrosine-recombinase (YR) family of the Starship captains,
+#: the others are DUF3723, the ferric reductases (FRE), the Myb DNA-binding domain (MYB), the NLRs (NACHT/HET) and the patatin-like
+#: phospholipases (PLP). The word is the ``annotate -i`` tag.
+StarfishFamilyKey = Literal["tyr", "duf3723", "fre", "myb", "nlr", "plp"]
+STARFISH_FAMILY_KEYS: tuple[str, ...] = ("tyr", "duf3723", "fre", "myb", "nlr", "plp")
+#: How a family locus found by starfish relates to the models Step 0 kept (``StarfishFamilyLocus.link``): ``kept_model`` (a kept model overlaps it on
+#: its strand: the model is the locus' gene) or ``no_kept_model`` (none does: an empty locus, only a starfish model of a family; never a gene).
+StarfishLocusLink = Literal["kept_model", "no_kept_model"]
+#: The ``method`` of a family locus' link to a kept model: a FunSuite rule (the locus is starfish's, the overlap with Step 0's models is not).
+STARFISH_LOCUS_LINK_METHOD = heuristic_method("starfish-locus-overlap")
+
+
+class StarfishFamilyLocus(BaseModel):
+    """One locus ``starfish annotate`` found for a family on the guarded sequence (``GenePredictionReport.starfish.loci``, T569, spec §5a, data
+    dictionary §14.W): a MetaEuk model of the family's reference proteins that the family's profile HMM confirmed.
+
+    **It is evidence for a locus, never a gene:** starfish's MetaEuk models are not written (3.2% of them pass the intact-model gate, T568) and ``starfish
+    consolidate`` is never run. ``profile`` is the family profile with the lowest full-sequence E-value in ``annotate``'s own ``hmmsearch --tblout`` and
+    ``evalue`` / ``bitscore`` its values (``None``: no row of that table names the model); ``metaeuk_bitscore`` is MetaEuk's score of the model (the GFF
+    column 6). ``models`` are the locus tags of the kept Step 0 models that overlap the locus on its strand (``link`` ``kept_model``), else ``[]``
+    (``no_kept_model``); the link is a FunSuite rule (``link_method``), the locus is upstream's (``method``). Coordinates are 1-based inclusive.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    family: StarfishFamilyKey
+    starfish_gene: str
+    contig: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    metaeuk_bitscore: float | None = None
+    profile: str | None = None
+    evalue: float | None = Field(default=None, ge=0)
+    bitscore: float | None = None
+    models: list[str] = Field(default_factory=list)
+    link: StarfishLocusLink = "no_kept_model"
+    link_method: MethodLabel = STARFISH_LOCUS_LINK_METHOD
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_locus(self) -> StarfishFamilyLocus:
+        if self.start > self.end:
+            raise ValueError(f"{self.starfish_gene}: start {self.start} > end {self.end}")
+        if (self.link == "kept_model") != bool(self.models):
+            raise ValueError(f"{self.starfish_gene}: link {self.link!r} and models {self.models!r} disagree")
+        return self
+
+
+class StarfishStepRecord(BaseModel):
+    """What starfish did in Step 0 (``GenePredictionReport.starfish``, T569, spec §5a, data dictionary §14.W): the single-genome run directory
+    (``<run_dir>/funsuite_starfish_run.json`` and the files Step 1's own ``StarfishParser`` reads), the family loci, the captain calls and the
+    toolkit that made them.
+
+    BGC Mining reads this record to skip starfish: Step 1 ran on the same input when ``input_file_sha256`` / ``input_sequence_sha256`` equal the sample's
+    and ``manifest_sha256`` is the manifest it reads. ``families`` counts the loci of all six families (a family with none has ``0``); ``loci`` lists them.
+    ``captains`` is how many candidate captains the calls produced (also ``GenePredictionReport.starfish_captains``). ``tool_version`` is what the chain's
+    programs reported. ``scope`` is ``single-genome``: no Starship element is delimited (``boundaries`` stays ``None``). ``models_written`` is ``0``: no
+    starfish model is ever written as a gene. ``captain_linking`` is the FunSuite rule that names the kept Step 0 model a YR locus' captain is.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    scope: Literal["single-genome"] = "single-genome"
+    genome_id: str
+    run_dir: str
+    manifest_sha256: Sha256Hex
+    input_file_sha256: Sha256Hex
+    input_sequence_sha256: Sha256Hex
+    families: dict[str, int]
+    loci: list[StarfishFamilyLocus] = Field(default_factory=list)
+    captains: int = Field(ge=0)
+    sketch_merge_bp: int = Field(ge=0)
+    family_hmmsearch_options: list[str] = Field(default_factory=list)
+    tool_version: dict[str, str | None] = Field(default_factory=dict)
+    models_written: Literal[0] = 0
+    captain_linking: MethodLabel = STARFISH_LOCUS_LINK_METHOD
+    method: MethodLabel
+    notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_record(self) -> StarfishStepRecord:
+        if set(self.families) != set(STARFISH_FAMILY_KEYS):
+            raise ValueError(f"families counts exactly the six families {', '.join(STARFISH_FAMILY_KEYS)}")
+        for key in STARFISH_FAMILY_KEYS:
+            if self.families[key] != sum(1 for locus in self.loci if locus.family == key):
+                raise ValueError(f"families[{key!r}] = {self.families[key]} does not count the {key} loci listed")
+        return self
+
+
 class GenePredictionReport(BaseModel):
     """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
 
@@ -4450,6 +4540,10 @@ class GenePredictionReport(BaseModel):
     evidence: list[EvidenceSetRecord] = Field(default_factory=list)
     host_models: HostModelsRecord | None = None
     curation: list[CurationRecord] = Field(default_factory=list)
+    # starfish's gene families (T569, §14.W): ``None`` = the run did not ask for starfish (or the report was written before it). ``starfish_captains``
+    # are the candidate captains on Step 0's genes, in the shape BGC Mining's starfish run writes (``StarfishCaptain``), and ``[]`` otherwise.
+    starfish: StarfishStepRecord | None = None
+    starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     # Step 0's status level; ``None`` = not recorded (never inferred).
@@ -4485,6 +4579,16 @@ class GenePredictionReport(BaseModel):
         for member in self.strategy_members:
             if member.run and member.tool not in runs:
                 raise ValueError(f"{member.tool}: a member that ran has a run record")
+        if self.starfish is None and self.starfish_captains:
+            raise ValueError("starfish_captains need the starfish record that made them")
+        if self.starfish is not None:
+            run = next((run for run in self.predictors if run.tool == "starfish"), None)
+            if run is None or run.state != "answered":
+                raise ValueError("a starfish record needs a starfish run record that answered")
+            if self.starfish.captains != len(self.starfish_captains):
+                raise ValueError(
+                    f"starfish.captains = {self.starfish.captains} but {len(self.starfish_captains)} candidate captain(s) are listed"
+                )
         tags = [gene.locus_tag for gene in self.genes]
         if len(tags) != len(set(tags)):
             raise ValueError("one gene per locus tag")

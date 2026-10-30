@@ -268,11 +268,13 @@ __all__ = [
     "build_starfish_inputs",
     "chain_environment",
     "check_starfish_assets",
+    "clear_previous_run",
     "find_starfish_binaries",
     "get_starfish_db_dir",
     "is_starfish_run_complete",
     "load_starfish_manifest",
     "prepare_starfish",
+    "require_shell_safe",
     "run_chain_step",
     "run_starfish",
     "select_starfish_genome",
@@ -287,6 +289,7 @@ __all__ = [
     "starfish_toolkit_bin",
     "validate_sketch_merge_bp",
     "verify_starfish_dependencies",
+    "write_table",
 ]
 
 
@@ -1091,6 +1094,11 @@ def _clear_previous_run(out_dir: Path) -> None:
         shutil.rmtree(out_dir / name, ignore_errors=True)
     for stale in out_dir.glob("*.consolidated.gff"):
         stale.unlink()
+
+
+clear_previous_run = _clear_previous_run
+require_shell_safe = _require_shell_safe
+write_table = _write_table
 
 
 def run_starfish(
