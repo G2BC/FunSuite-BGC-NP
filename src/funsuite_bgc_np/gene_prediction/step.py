@@ -22,10 +22,12 @@ from ..consolidation.models import (
     CurationRecord,
     GenePredictionMember,
     GenePredictionReport,
+    FamilyDomainRecord,
     GenePredictionSegment,
     GenePredictorRun,
     HostAnnotationSource,
     PredictedGene,
+    PredictedGeneFamily,
     PredictedGeneSource,
     PredictedGeneSupport,
     ProjectedFrom,
@@ -51,6 +53,7 @@ from .outputs import (
     write_rejected,
     write_unsupported,
 )
+from .outputs import FAMILY_LOCI_FILE
 from .report import finalize_report, input_block
 
 if TYPE_CHECKING:
@@ -73,6 +76,7 @@ class GeneExtra:
     curation: CurationKind | None = None
     host_source: HostAnnotationSource | None = None
     projected_from: ProjectedFrom | None = None
+    family: PredictedGeneFamily | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,7 @@ class CombinationRecord:
     metadata: Mapping[str, Any] = field(default_factory=dict)
     extra_files: Mapping[str, Path] = field(default_factory=dict)
     related_species: RelatedSpeciesRecord | None = None
+    family_choice: Any | None = None  # the :class:`~funsuite_bgc_np.gene_prediction.family_loci.FamilyChoiceResult` of T570 (``None``: neither starfish nor the Pfam scan answered)
 
 
 @dataclass(frozen=True)
@@ -162,6 +167,7 @@ def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -
         curation=extra.curation if extra else None,
         host_source=extra.host_source if extra else None,
         projected_from=extra.projected_from if extra else None,
+        family=extra.family if extra else None,
     )
 
 
@@ -213,7 +219,9 @@ def finish_step(
     if not guard.accepted or guard.sequence is None or guard.record_id is None:
         raise ValueError("only an input the guard accepted is gated")
     output_dir.mkdir(parents=True, exist_ok=True)
-    remove_previous_outputs(output_dir, sample_id, keep_host_files=host is not None, keep_starfish_files=starfish is not None, keep_pfam_files=pfam is not None)
+    remove_previous_outputs(
+        output_dir, sample_id, keep_host_files=host is not None, keep_starfish_files=starfish is not None, keep_pfam_files=pfam is not None, keep_family_files=True
+    )
     params = GateParameters.from_defaults()
     scheme = LocusTagScheme.from_defaults()
     gate = apply_gate(candidates, guard.sequence, params, lesions=lesions)
@@ -267,6 +275,17 @@ def finish_step(
             gene_notes.setdefault(tag, {}).update(
                 {name: value for name, value in (("projected_protein", origin.protein), ("projected_organism", origin.organism), ("projected_rank", origin.rank)) if value}
             )
+    for tag, model in tagged:
+        extra = extras.get((model.candidate.tool, model.candidate.candidate_id))
+        if extra is not None and extra.family is not None:
+            family = extra.family
+            gene_notes.setdefault(tag, {}).update(
+                {
+                    "family": ",".join(family.families),
+                    **({"family_domain_coverage": f"{family.domain_coverage:g}"} if family.domain_coverage is not None else {}),
+                    "choice": family.choice,
+                }
+            )
     # no gene file when no predictor answered, or when a tool the strategy cannot do without failed (the consensus of a combining strategy): a stale or empty GenBank is never BGC Mining's input
     if any(run.state == "answered" and run.role == "predictor" for run in runs) and not any(run.required and run.state == "failed" for run in runs):
         written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table)
@@ -284,6 +303,7 @@ def finish_step(
         written.update({role: path for role, path in combination.extra_files.items() if path.is_file()})
     starfish_run = starfish.run if starfish is not None else None
     starfish_record = None
+    calls = None
     starfish_captains: list[StarfishCaptain] = []
     if starfish is not None:
         if starfish.answered and "genbank" in written:
@@ -304,16 +324,31 @@ def finish_step(
             written.update({role: path for role, path in starfish.files.items() if path.is_file()})
     pfam_run = pfam.run if pfam is not None else None
     pfam_record = None
+    pfam_loci = None
     if pfam is not None:
         if pfam.answered and "genbank" in written:
             from .pfam_scan import finish as finish_pfam
             from .starfish_families import KeptModel as PfamKeptModel
 
-            loci = finish_pfam(pfam, output_dir, [PfamKeptModel.of(tag, model) for tag, model in tagged])
-            pfam_record = loci.record
-            written.update({role: path for role, path in loci.files.items() if path.is_file()})
+            pfam_loci = finish_pfam(pfam, output_dir, [PfamKeptModel.of(tag, model) for tag, model in tagged])
+            pfam_record = pfam_loci.record
+            written.update({role: path for role, path in pfam_loci.files.items() if path.is_file()})
         elif pfam.answered:
             written.update({role: path for role, path in pfam.files.items() if path.is_file()})
+    family_record = None
+    family_result = combination.family_choice if combination is not None else None
+    if "genbank" in written and ((starfish is not None and starfish.answered) or (pfam is not None and pfam.answered) or family_result is not None):
+        family_record = _family_record(
+            family_result, tagged, starfish, starfish_record, starfish_captains, pfam, pfam_loci, calls if starfish is not None and starfish.answered else None, output_dir
+        )
+        if family_record is not None:
+            if family_record.uncurated:
+                # the uncurated domains join the final feature files (module docstring of family_loci): the genes were written first because starfish's captain calls read them
+                written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table, domains=family_record.uncurated)
+                written["gff3"] = write_gff3(guard, tagged, files["gff3"], labels=labels, notes=gene_notes, domains=family_record.uncurated)
+            from .family_loci import write_family_loci_tsv
+
+            written["family_loci"] = write_family_loci_tsv(output_dir / FAMILY_LOCI_FILE, family_record)
     prefix = locus_tag_prefix(guard.record_id, scheme)
     report = GenePredictionReport(
         sample_id=sample_id,
@@ -328,6 +363,7 @@ def finish_step(
         starfish=starfish_record,
         starfish_captains=starfish_captains,
         pfam_scan=pfam_record,
+        family_domain=family_record,
         genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
@@ -354,3 +390,50 @@ def finish_step(
     files["report"].write_text(json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     written["report"] = files["report"]
     return StepOutcome(report=report, files=written, gate=gate, tagged=tagged)
+
+
+def _family_record(
+    result: Any,
+    tagged: Sequence[tuple[str, GateModel]],
+    starfish: StarfishFamiliesResult | None,
+    starfish_record: Any,
+    captains: Sequence[StarfishCaptain],
+    pfam: PfamScanResult | None,
+    pfam_loci: Any,
+    calls: Any,
+    output_dir: Path,
+) -> FamilyDomainRecord | None:
+    """The report's family-domain record (T570): the family loci against the final models, the choices with their locus tags and the uncurated domains registered now that the genes are final."""
+    from .family_loci import KeptSpan, loci_records, parameters_record, register_uncurated
+
+    kept = [KeptSpan(tag, model.start, model.end, model.strand) for tag, model in tagged]
+    tag_of = {(model.candidate.tool, model.candidate.candidate_id): tag for tag, model in tagged}
+    pfam_answered = pfam is not None and pfam.answered and pfam_loci is not None
+    features = register_uncurated(
+        pfam.hits if pfam_answered else (),
+        [link.locus for link in pfam_loci.links] if pfam_answered else (),
+        calls.links if calls is not None and calls.ok else (),
+        captains,
+        kept,
+        scan_method=pfam.scan_method if pfam_answered else None,
+        starfish_method=starfish_record.method if starfish_record is not None else None,
+        starfish_ran=starfish_record is not None,
+    )
+    if result is None and not features:
+        return None
+    sites = [
+        site.choice.model_copy(update={"locus_tag": tag_of.get((site.chosen.tool, site.chosen.candidate_id)) if site.chosen is not None else None}) for site in (result.sites if result else ())
+    ]
+    return FamilyDomainRecord(
+        state="failed" if result is not None and result.state == "failed" else "applied",
+        reason=result.reason if result is not None else None,
+        parameters=parameters_record(),
+        hmm=dict(result.hmm) if result is not None else {},
+        loci=loci_records(result.loci, kept) if result is not None else [],
+        choices=sites,
+        uncurated=features,
+        repair=dict(result.repair) if result is not None else {},
+        replaced=sum(1 for site in sites if site.outcome == "replaced"),
+        adopted=sum(1 for site in sites if site.outcome == "adopted"),
+        host_conflicts=sum(1 for site in sites if site.host_conflict),
+    )

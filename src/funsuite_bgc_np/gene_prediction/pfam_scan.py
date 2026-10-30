@@ -279,18 +279,20 @@ class DomainLocusRaw:
     frames: tuple[int, ...]
     best_bitscore: float
     best_i_evalue: float
+    #: The hits the locus merges (T570 registers each of them as a feature when the locus is empty and a starfish family's).
+    members: tuple[DomainHit, ...] = ()
 
     @property
     def family(self) -> str:
         return accession_family(self.accession)
 
 
-def _locus_of(strand: int, members: Sequence[DomainHit]) -> tuple[str, str, str | None, int, int, int, int, tuple[int, ...], float, float]:
+def _locus_of(strand: int, members: Sequence[DomainHit]) -> tuple[str, str, str | None, int, int, int, int, tuple[int, ...], float, float, tuple[DomainHit, ...]]:
     """The merged span and the best numbers of the hits of one locus (the best domain's accession, name and description: the one with the highest bit score, then the lowest start)."""
     best = max(members, key=lambda h: (h.bitscore, -h.start))
     return (
         best.accession, best.name, best.description, strand, min(h.start for h in members), max(h.end for h in members), len(members),
-        tuple(sorted({h.frame for h in members})), best.bitscore, min(h.i_evalue for h in members),
+        tuple(sorted({h.frame for h in members})), best.bitscore, min(h.i_evalue for h in members), tuple(sorted(members, key=lambda h: (h.start, h.end, h.segment, h.env_from))),
     )  # fmt: skip
 
 
@@ -301,7 +303,7 @@ def merge_domain_loci(hits: Iterable[DomainHit], *, gap_bp: int | None = None) -
     groups: dict[tuple[str, int], list[DomainHit]] = {}
     for hit in hits:
         groups.setdefault((hit.family, hit.strand), []).append(hit)
-    raw: list[tuple[str, str, str | None, int, int, int, int, tuple[int, ...], float, float]] = []
+    raw: list[tuple[str, str, str | None, int, int, int, int, tuple[int, ...], float, float, tuple[DomainHit, ...]]] = []
     for (_family, strand), members in groups.items():
         members.sort(key=lambda h: (h.start, h.end, h.segment, h.env_from))
         current: list[DomainHit] = []
@@ -318,8 +320,8 @@ def merge_domain_loci(hits: Iterable[DomainHit], *, gap_bp: int | None = None) -
             raw.append(_locus_of(strand, current))
     raw.sort(key=lambda r: (r[4], r[5], -r[3], accession_family(r[0])))
     return [
-        DomainLocusRaw(f"DL{index:03d}", accession, name, description, strand, start, stop, count, frames, score, evalue)
-        for index, (accession, name, description, strand, start, stop, count, frames, score, evalue) in enumerate(raw, 1)
+        DomainLocusRaw(f"DL{index:03d}", accession, name, description, strand, start, stop, count, frames, score, evalue, members)
+        for index, (accession, name, description, strand, start, stop, count, frames, score, evalue, members) in enumerate(raw, 1)
     ]
 
 

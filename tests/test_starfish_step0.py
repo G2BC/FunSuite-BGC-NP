@@ -318,7 +318,9 @@ class TestCaptains:
         assert all(gene.end < captain.start or gene.start > captain.end for gene in report.genes)  # no Step 0 gene lies there
         # nothing of starfish's was written as a gene: the GenBank holds the two kept genes and no more
         genbank = step.genbank.read_text(encoding="utf-8")
-        assert genbank.count("/locus_tag") == 3 * len(report.genes) and "tyr1" not in genbank and "MetaEuk" not in genbank
+        assert genbank.count("/locus_tag") == 3 * len(report.genes) and "MetaEuk" not in genbank
+        assert genbank.count(" CDS ") == len(report.genes)  # the YR call is registered as an uncurated domain feature (T570), never as a gene
+        assert genbank.count(" misc_feature ") == 1 and "starfish YR call" in genbank and "uncurated" in genbank
         # the captain's protein is starfish's: it was searched
         assert "MQQQQRRRRSSSS" in (step.directory / "starfish" / "geneFinder" / f"{report.starfish.genome_id}_tyr.filt_intersect.fas").read_text(encoding="utf-8")
         assert captain.captain_family == "prometheusFam"  # the family search ran on starfish's protein

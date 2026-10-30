@@ -33,11 +33,20 @@ from __future__ import annotations
 import csv
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from ..consolidation.models import GENE_PREDICTION_PROJECTION_METHOD as METHOD, GenePredictionMember, GenePredictorRun, PredictedGeneSource, PredictedGeneSupport, StepStatusReason
+from ..consolidation.models import (
+    FAMILY_DOMAIN_CHOICE_METHOD,
+    GENE_PREDICTION_PROJECTION_METHOD as METHOD,
+    GenePredictionMember,
+    GenePredictorRun,
+    PredictedGeneFamily,
+    PredictedGeneSource,
+    PredictedGeneSupport,
+    StepStatusReason,
+)
 from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
 from .annevo import annevo_opted_out, run_annevo
@@ -95,6 +104,7 @@ from .rescue import (
     overlaps,
 )
 from .runner import PredictorResult, safe_file_name, candidates_directory
+from .family_loci import FamilyChoiceResult, SiteResult, run_family_choice
 from .pfam_scan import PfamScanResult
 from .starfish_families import StarfishFamiliesResult
 from .step import CombinationRecord, CurationSeed, GeneExtra, UnsupportedEntry
@@ -268,6 +278,7 @@ def write_combination_table(
     outcome: CombinationOutcome,
     consensus_keys: set[tuple[str, str]],
     tsebra_scores: Mapping[tuple[str, str], Mapping[str, float]],
+    family: FamilyChoiceResult | None = None,
 ) -> Path:
     """``candidates/combination.tsv``: one row for each model the combination judged (every predictor's gate-kept model and every EVidenceModeler model), with what backs it and
     what became of it: ``kept_consensus``, ``kept_rescue_single_source``, ``kept_rescue_supported``, ``same_as_kept`` (another predictor's copy of a kept gene), ``lost_consensus`` or
@@ -276,6 +287,8 @@ def write_combination_table(
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = {item.assessment.key: item for item in outcome.kept}
     lost = {item.lost.assessment.key: item for item in outcome.lost}
+    family_lost = {key: winner.key for key, winner in family.replaced.items()} if family is not None else {}
+    family_won = {winner.key for winner in family.replaced.values()} if family is not None else set()
     columns = (
         "tool", "candidate_id", "start", "end", "strand", "cds_nt", "selected_by_consensus", "agreeing_predictors", "overlapping_predictors",
         "identical_predictors", "protein_alignments", "lesion_alignments", "supported", "support", "tsebra_intron_support", "tsebra_stasto_support",
@@ -284,7 +297,11 @@ def write_combination_table(
     rows = []
     for key, assessment in outcome.assessments.items():
         c = assessment.contender
-        if key in kept:
+        if key in family_lost:
+            decision, winner, reason = "lost_family_domain_choice", " ".join(family_lost[key]), "replaced at a family locus by the model whose family domain is the most complete (funsuite-heuristic:family-domain-choice)"
+        elif key in family_won:
+            decision, winner, reason = "kept_family_domain_choice", "", ""
+        elif key in kept:
             decision = {
                 "consensus": "kept_consensus",
                 "single_source": "kept_rescue_single_source",
@@ -329,12 +346,15 @@ def run_combined_strategy(
     starfish_stage: Callable[[], StarfishFamiliesResult] | None = None,
     pfam_stage: Callable[[], PfamScanResult] | None = None,
     related_species: RelatedSpeciesOptions | None = None,
+    family_scorer: Any | None = None,
+    family_aligner: Any | None = None,
 ) -> CombinedRun:
     """Run the stages of a combining strategy (module docstring) on an accepted input and return what the final gate needs.
 
     ``limit_for(tool)`` makes the time limit of one stage (each stage gets its own budget: a limit starts counting when it is made); ``progress`` is told of each stage; ``host_stage``
     (T564) runs the host-model step at its place in the order and returns its result (``None``: the run did not ask for host models, and the report says so). ``related_species`` (T566)
-    holds what the projection needs (``--offline``, the cache directory); ``None``: the caller did not ask for the projection, and the report says so.
+    holds what the projection needs (``--offline``, the cache directory); ``None``: the caller did not ask for the projection, and the report says so. ``family_scorer`` and ``family_aligner`` stand in for
+    the family-domain choice's HMM search and miniprot in a test (T570).
     A tool that fails is recorded, never raised: a failed predictor or evidence tool degrades the step, a failed consensus fails it. The files are those of §6.
     """
     if strategy not in COMBINED_STRATEGIES:
@@ -532,6 +552,35 @@ def run_combined_strategy(
     runs.append(projection.run)
     rejected_before.extend(projection.rejected)
 
+    # 6b. the family-domain choice at the loci of starfish's families (T570): among the gate-passing candidates the most complete family domain; never a gene from a domain
+    family: FamilyChoiceResult | None = None
+    host_by_key = {item.key: item for item in selection.models} if curation_state == "applied" else {}
+    star_ok, pfam_ok = bool(getattr(starfish, "answered", False)), bool(getattr(pfam, "answered", False))
+    if not consensus_failed and (star_ok or pfam_ok):
+        outweighed = {action.host.key for action in curated.actions if action.kind == KIND_CONFLICT}
+        kept_now = [item.assessment.contender for item in outcome.kept] + projection.contenders
+        family = run_family_choice(
+            guard,
+            output_dir,
+            cpus=cpus,
+            limit_for=limit_for,
+            starfish_loci=starfish.loci if star_ok else (),
+            pfam_hits=pfam.hits if pfam_ok else (),
+            kept=kept_now,
+            pool=pool,
+            host_models=[item.contender for item in selection.models if item.key not in outweighed],
+            projections=_projection_contenders(projection, guard.sequence, gate_params),
+            alignments=alignments,
+            classes=classes,
+            starfish_answered=star_ok,
+            scorer=family_scorer,
+            aligner=family_aligner,
+            progress=progress.note,
+        )
+        if family.state == "failed":
+            progress.note(f"family-domain choice FAILED, the combination's models stay: {family.reason}")
+    replaced_keys = set(family.replaced) if family is not None else set()
+
     # what the final gate and the report need
     index = _structure_index(pool)
     extras: dict[tuple[str, str], GeneExtra] = {}
@@ -545,6 +594,8 @@ def run_combined_strategy(
                 action_of.setdefault(prediction.key, action)
     for item in outcome.kept:
         a = item.assessment
+        if a.key in replaced_keys:
+            continue  # a model chosen by the family-domain choice takes its place (below)
         action = action_of.get(a.key)
         sources = _sources_of(item, index)
         if action is not None and action.kind == KIND_CONFIRMED:
@@ -564,6 +615,8 @@ def run_combined_strategy(
         gated = decision.gated
         assert gated is not None
         key = (gated.candidate.tool, gated.candidate.candidate_id)
+        if key in replaced_keys:
+            continue
         origin = decision.model.provenance()
         extras[key] = GeneExtra(
             sources=(PredictedGeneSource(tool=PROJECTED_TOOL, method=gated.candidate.method, candidate_id=gated.candidate.candidate_id),),
@@ -581,6 +634,58 @@ def run_combined_strategy(
             )
         )
     kept_contenders = [item.assessment.contender for item in outcome.kept]
+    unsupported_family: list[UnsupportedEntry] = []
+    if family is not None:
+        projected_origin = {f"{PROJECTED_TOOL}|{d.model.candidate.candidate_id}": d.model.provenance() for d in projection.decisions}
+        for site in family.sites:
+            if site.chosen is None:
+                continue
+            chosen = site.chosen
+            info = PredictedGeneFamily(
+                families=list(site.choice.families),
+                domain_coverage=site.choice.chosen_coverage,
+                profile=site.coverage.profile if site.coverage else None,
+                choice=site.choice.outcome,  # type: ignore[arg-type]
+                site=site.choice.site,
+            )
+            if chosen.key in extras and site.choice.outcome == "kept":
+                extras[chosen.key] = replace(extras[chosen.key], family=info)
+                continue
+            if chosen.key in extras:
+                continue
+            extras[chosen.key] = _family_extra(chosen, index, host_by_key, projected_origin, info)
+            curation.append(
+                CurationSeed(
+                    key=chosen.key,
+                    kind="family_domain_choice",
+                    reason=f"{site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}",
+                    host_source=host_by_key[chosen.key].source if chosen.key in host_by_key else None,  # type: ignore[arg-type]
+                    details={"method": FAMILY_DOMAIN_CHOICE_METHOD},
+                )
+            )
+            if site.kept is not None:
+                unsupported_family.append(
+                    UnsupportedEntry(
+                        tool=site.kept.tool, candidate_id=site.kept.candidate_id, start=site.kept.start, end=site.kept.end, strand=site.kept.strand,
+                        reason=f"replaced at a family locus by {chosen.tool} {chosen.candidate_id}: {site.choice.reason}", winner=chosen.key,
+                    )
+                )
+        for site in family.sites:
+            if site.choice.host_conflict and site.chosen is not None:
+                host = _host_of_site(site, host_by_key)
+                if host is not None:
+                    curation.append(
+                        CurationSeed(
+                            key=site.chosen.key,
+                            kind=KIND_CONFLICT,  # type: ignore[arg-type]
+                            reason=(
+                                f"The host model {host.candidate.candidate_id} lies at a family locus ({', '.join(site.choice.families)}) and its domain coverage is more than the tolerance below the best "
+                                f"candidate's (domain_incomplete): {site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}"
+                            ),
+                            start=host.contender.start, end=host.contender.end, strand=host.contender.strand, host_source=host.source,  # type: ignore[arg-type]
+                            details={**_host_details(host), "method": FAMILY_DOMAIN_CHOICE_METHOD},
+                        )
+                    )
     for action in curated.actions:
         support = outcome.assessments[action.kept.key].protein_alignments if action.kept.key in outcome.assessments else None
         curation.append(_seed_of_action(action, support))
@@ -599,8 +704,14 @@ def run_combined_strategy(
         for lost in outcome.lost
         if not lost.lost.identical
     ]
+    if family is not None:
+        # a model the family-domain choice chose is kept, not unsupported; a model that lost to a replaced model lost to the one that replaced it
+        chosen_keys = {winner.key for winner in family.replaced.values()} | {item.key for item in family.adopted}
+        successor = {key: winner.key for key, winner in family.replaced.items()}
+        unsupported = [replace(entry, winner=successor.get(entry.winner, entry.winner)) for entry in unsupported if (entry.tool, entry.candidate_id) not in chosen_keys]
+        unsupported += unsupported_family
     consensus_keys = {item.key for item in consensus_contenders}
-    table = write_combination_table(candidates_directory(output_dir) / COMBINATION_TABLE, outcome, consensus_keys, tsebra_scores)
+    table = write_combination_table(candidates_directory(output_dir) / COMBINATION_TABLE, outcome, consensus_keys, tsebra_scores, family)
 
     complete_unused = sum(
         1
@@ -631,7 +742,12 @@ def run_combined_strategy(
         },
         "table": f"candidates/{COMBINATION_TABLE}",
         "curation": _curation_metadata(curation_state, curation_reason, curation_params, selection, curated, host, curation),
-        "slots": {"host_curation": curation_state, PROJECTION_TOOL: projection.record.state},
+        "slots": {"host_curation": curation_state, PROJECTION_TOOL: projection.record.state, "family_domain_choice": "not_requested" if family is None else family.state},
+        **(
+            {"family_domain_choice": {"state": family.state, "loci": len(family.loci), "sites": len(family.sites), "replaced": len(family.replaced), "adopted": len(family.adopted), "method": FAMILY_DOMAIN_CHOICE_METHOD}}
+            if family is not None
+            else {}
+        ),
         "projection": {"state": projection.record.state, "adopted": projection.record.adopted, "candidates": projection.record.candidates, "table": f"candidates/{PROJECTION_TABLE}"},
     }
     record = CombinationRecord(
@@ -642,12 +758,13 @@ def run_combined_strategy(
         metadata=metadata,
         extra_files={"combination": table, **projection.files},
         related_species=projection.record if related_species is not None else None,
+        family_choice=family,
     )
     return CombinedRun(
         strategy=strategy,
         members=tuple(members),
         runs=tuple(runs),
-        candidates=(*(item.assessment.contender.model.candidate for item in outcome.kept), *(item.gated.candidate for item in projection.adopted if item.gated is not None)),
+        candidates=tuple(item.model.candidate for item in _final_kept(outcome, projection, family)),
         lesions=tuple(miniprot.lesion_alignments) if miniprot_ok else (),
         combination=record,
         host=host,
@@ -655,6 +772,50 @@ def run_combined_strategy(
         starfish=starfish,
         pfam=pfam,
         results=results,
+    )
+
+
+def _final_kept(outcome: CombinationOutcome, projection: Any, family: FamilyChoiceResult | None) -> list[Contender]:
+    """The models the run keeps before the final gate: the combination's and the projection's, with the family-domain choice's replacements and adoptions (T570)."""
+    kept = [item.assessment.contender for item in outcome.kept] + projection.contenders
+    return family.final_kept(kept) if family is not None else kept
+
+
+def _projection_contenders(projection: Any, sequence: str, params: GateParameters) -> list[Contender]:
+    """Every gate-passing related-species projection (adopted or not): a candidate of the family-domain choice. The adopted ones are gated already; the others are gated here, one at a time."""
+    found: list[Contender] = []
+    for decision in projection.decisions:
+        gated = decision.gated
+        if gated is None:
+            result = apply_gate([decision.model.candidate], sequence, params)
+            gated = result.kept[0] if result.kept else None
+        if gated is not None:
+            found.append(contender_of(gated, 200))
+    return found
+
+
+def _host_of_site(site: SiteResult, host_by_key: Mapping[tuple[str, str], Any]) -> Any:
+    """The host model a site flagged ``domain_incomplete`` (the one with the highest coverage among the site's host candidates)."""
+    for item in site.choice.candidates:
+        if item.source == "host":
+            return host_by_key.get((item.tool, item.candidate_id))
+    return None
+
+
+def _family_extra(chosen: Contender, index: Mapping[Any, Sequence[Contender]], host_by_key: Mapping[tuple[str, str], Any], origins: Mapping[str, Any], info: PredictedGeneFamily) -> GeneExtra:
+    """What the report records of a model the family-domain choice put in place of the combination's (or in an empty locus)."""
+    candidate = chosen.model.candidate
+    same = [other for other in index.get((chosen.strand, chosen.footprint.segments), ()) if other.key != chosen.key]
+    sources = [PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)]
+    sources += [PredictedGeneSource(tool=o.tool, method=o.model.candidate.method, candidate_id=o.candidate_id) for o in same]
+    predictors = len({chosen.tool, *(o.tool for o in same)}) if chosen.tool in PREDICTOR_LABELS else len({o.tool for o in same})
+    return GeneExtra(
+        sources=tuple(sources),
+        support=PredictedGeneSupport(predictors_agreeing=predictors),
+        curation="family_domain_choice",
+        host_source=host_by_key[chosen.key].source if chosen.key in host_by_key else None,  # type: ignore[arg-type]
+        projected_from=origins.get(f"{chosen.tool}|{chosen.candidate_id}") if chosen.tool == PROJECTED_TOOL else None,
+        family=info,
     )
 
 

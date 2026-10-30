@@ -2401,6 +2401,7 @@ Conventions as everywhere: coordinates are **1-based inclusive** and strand is `
 | `related_species` | `RelatedSpeciesRecord \| null` | No | What the related-species projection did (T566; §14.AB): the closeness ranks used, the NCBI fallbacks, the counts adopted and rejected. `null`: not recorded (a report written before T566, or a strategy without the projection). |
 | `starfish` | `StarfishStepRecord \| null` | No | What starfish did in Step 0 (T569, `funsuite gene-prediction --starfish`; §14.AA): the single-genome run directory BGC Mining reads when it skips starfish, the family loci, the toolkit. `null`: the run did not ask for starfish, or the report was written before T569. |
 | `pfam_scan` | `PfamScanRecord \| null` | No | What the Pfam domain scan of the DNA did (T567; §14.AC): the release, the counts and the domain loci, among them the uncurated starfish-family domains. No gene is made from a domain. `null`: not recorded, or the scan failed (the run record says so). |
+| `family_domain` | `FamilyDomainRecord \| null` | No | T570 (§14.AD): the family-domain choice at the loci of starfish's families, the repaired projections and the uncurated starfish-family domains registered where no kept gene lies. No gene is made from a domain. `null`: not recorded (a report written before T570, or a run with neither starfish nor the Pfam scan). |
 | `starfish_captains` | `list[StarfishCaptain]` | No | The candidate captains on Step 0's own genes, in the shape BGC Mining's starfish run writes (§1, `StarfishCaptain`; read by `consolidation.parsers.starfish.StarfishParser`, the parser of Step 1's own run). `[]` without the `starfish` record. |
 | `flags` | `list[string]` | No | `no_gene_predicted`: zero kept genes that are a result (only then, and never when the step `failed`). |
 | `metadata` | `object` | No | Free-form facts of the run; nothing reads it for a decision. Since T559 (the strategies `combined` and `combined_evm`): `combination` (`strategy`, `method` `funsuite-heuristic:supported-rescue`, `stages`, `consensus` (`tool`, `label`, `state`), `rescue` (the numbers of `TOOL_DEFAULTS["gene_prediction"]["combined"]["rescue"]`), `pool_models` (gate-kept models per predictor), `pregate` (per predictor: candidates, genes, kept, rejected, `rejected_by_rule`; the gate is run on each predictor's candidates before the consensus), `selected_by_consensus`, `kept_by_stage` (`consensus`, `rescue`, and `curation` only when the host-model curation adopted a model), `kept_by_kind` (`consensus`, `single_source`, `supported_rescue`, and `host_recovered` / `host_corrected` when present), `single_source_genes`, `not_kept`, `same_as_kept`, `protein_evidence` (`intact_alignments`, `lesion_called_alignments`, `complete_miniprot_models_in_no_kept_gene`), `table` (`candidates/combination.tsv`), `curation` (T565: `state` `applied` / `skipped` (with `reason`) / `not_requested`, `method` `funsuite-heuristic:host-curation`, `parameters` (`TOOL_DEFAULTS["gene_prediction"]["curation"]`), and when applied `host_models_intact`, `host_models_used`, `host_models_not_used` (by reason: `source_outranked` or a gate rule), `by_kind`, `predictions_replaced`, `protected`) and `slots`). Since T551: `gate` (`method` `funsuite-heuristic:gene-prediction-intact-gate`, `parameters` (the `TOOL_DEFAULTS["gene_prediction"]["gate"]` values used), `candidates`, `genes_proposed`, `kept`, `rejected`, `rejected_by_rule`, `representative_not_first_rank`, `boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `deferred_lesion_loci`), `locus_tags` (`scheme` such as `SSB000001.1_g<NNNNN>`, `prefix`, `separator`, `digits`, `step`, `keep_dots`, `ordered_by`), `outputs` (each file written, `file` and `sha256`: the GenBank, the GFF3, the proteins and the rejections; the report cannot hold its own), `cpus` and `command`. |
@@ -2491,9 +2492,10 @@ One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's id
 | `sources` | `list[PredictedGeneSource]` | No | The tools that proposed this model (§14.G). |
 | `support` | `PredictedGeneSupport \| null` | No | What backs it (§14.H). |
 | `flags` | `list[string]` | No | `boundary_partial` (the ORF runs off the sequence end at one end or both; set exactly when `partial_5` or `partial_3` is: T544 D2, T551), `ambiguous_residues` (a codon holds an IUPAC ambiguity code: the residue is what Biopython's standard table gives, `X` or the one residue every resolution gives, `B`, `Z` or `J`), `possible_truncation_at_lesion` (an intact-looking model that a *called* lesion of T558's evidence puts in doubt; no model is dropped and no feature is added: T544 D6 and T581 set it when (a) the lesion lies outside the model's CDS but inside a consensus of lesion-flagged alignments that spans the model, (b) the model's terminal stop codon is exactly the site of a called in-frame stop, or (c) the model holds a called frameshift inside a coding segment; a locus a kept model lies on is not a deferred lesion locus). and `single_source` (T559, the strategies `combined` and `combined_evm`: exactly one predictor has a model there, no other predictor's model overlaps it on the same strand; the user's relaxed rule of 2026-10-29; protein support, if any, is in `support.protein_alignments_intact`). Each listed once. |
-| `curation` | `string \| null` | No | T565 (and T559): what a curation or the rescue decided about this gene, one of the `CurationKind` words (§14.Q): `host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict` (the prediction stayed against a host model the protein evidence outweighed: a possible host annotation error), `single_source`, `supported_rescue`, `homology_projected` (T566: a model projected from a related species' protein, adopted in a locus no other model holds). `null`: the consensus model stood with no host model or rescue involved (also every report written before T565). Written as the GFF3 attribute `curation` on the gene's lines. |
+| `curation` | `string \| null` | No | T565 (and T559): what a curation or the rescue decided about this gene, one of the `CurationKind` words (§14.Q): `host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict` (the prediction stayed against a host model the protein evidence outweighed: a possible host annotation error), `single_source`, `supported_rescue`, `homology_projected` (T566: a model projected from a related species' protein, adopted in a locus no other model holds), `family_domain_choice` (T570: a model chosen at a family locus because its family domain is the most complete among the gate-passing candidates, or adopted where the locus had none; §14.AF). `null`: the consensus model stood with no host model or rescue involved (also every report written before T565). Written as the GFF3 attribute `curation` on the gene's lines. |
 | `host_source` | `string \| null` | No | T565: the annotation source of the host model that decided it or agrees with it (`refseq`, `genbank` or `user_supplied`); `null` where no host model is involved. Written as the GFF3 attribute `host_source`. |
 | `projected_from` | `ProjectedFrom \| null` | No | T566: for a `homology_projected` gene, the protein of a related species and its organism (§14.AB); `null` for every other gene (and in a report written before T566). Written as the GFF3 attributes `projected_protein`, `projected_organism` and `projected_rank`. |
+| `family` | `PredictedGeneFamily \| null` | No | T570: for a gene at a locus of one of starfish's families, the families, the domain coverage of the chosen protein and what the family-domain choice did (§14.AI); `null` for every other gene (and in a report written before T570). Written as the GFF3 attributes `family`, `family_domain_coverage` and `choice`. |
 
 ### F. Sub-Entity: `GenePredictionSegment`
 
@@ -2643,7 +2645,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `kind` | `string` | Yes | `host_recovered` (an intact host model adopted where the consensus had no model), `host_corrected` (an intact host model replaced the differently structured prediction(s) it overlaps: the protein evidence did not favour any of them), `host_confirmed` (T565: an intact host model has the very CDS structure of a prediction, which stays), `host_model_conflict` (the protein evidence favoured the prediction, which stays: a possible host annotation error), `host_model_defect` (T565: a host model fails the intact-model gate on the host sequence itself, so the host annotation is incomplete or wrong; never adopted), `single_source` (T559: a model the rescue adopted in a locus the consensus left empty, from one predictor that no other predictor's model overlaps), `supported_rescue` (T559: adopted in such a locus, with two predictors agreeing on it or an intact protein alignment supporting it) or `homology_projected` (T566: an intact model projected from the protein of a related species and adopted in a locus no model of the run holds; `projected_from` names the protein and the organism). |
+| `kind` | `string` | Yes | `host_recovered` (an intact host model adopted where the consensus had no model), `host_corrected` (an intact host model replaced the differently structured prediction(s) it overlaps: the protein evidence did not favour any of them), `host_confirmed` (T565: an intact host model has the very CDS structure of a prediction, which stays), `host_model_conflict` (the protein evidence favoured the prediction, which stays: a possible host annotation error), `host_model_defect` (T565: a host model fails the intact-model gate on the host sequence itself, so the host annotation is incomplete or wrong; never adopted), `single_source` (T559: a model the rescue adopted in a locus the consensus left empty, from one predictor that no other predictor's model overlaps), `supported_rescue` (T559: adopted in such a locus, with two predictors agreeing on it or an intact protein alignment supporting it) `homology_projected` (T566: an intact model projected from the protein of a related species and adopted in a locus no model of the run holds; `projected_from` names the protein and the organism) or `family_domain_choice` (T570: the model the family-domain choice put in place of the combination's, or adopted in an empty family locus; `method` `funsuite-heuristic:family-domain-choice`; §14.AF). |
 | `start` | `integer` | Yes | First base (1-based inclusive). |
 | `end` | `integer` | Yes | Last base. |
 | `strand` | `integer` | Yes | `1` or `-1`. |
@@ -2686,7 +2688,7 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `deferred_lesion_loci` | `integer` | No | How many loci with a lesion and no intact model the report lists. |
 | `unsupported_candidates` | `integer` | No | How many gate-passing candidates were not kept (the rescue's losers, T559). |
 | `host_models` | `GenePredictionHostSummary \| null` | No | The host-genome models of the run (§14.X); `null`: the report holds no host-model record. |
-| `curation_by_kind` | `dict[string, integer]` | No | The curation records by kind (`host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict`, `host_model_defect`, `single_source`, `supported_rescue`, `homology_projected`); empty when the report holds none (T565 writes them). |
+| `curation_by_kind` | `dict[string, integer]` | No | The curation records by kind (`host_recovered`, `host_corrected`, `host_confirmed`, `host_model_conflict`, `host_model_defect`, `single_source`, `supported_rescue`, `homology_projected`, `family_domain_choice`); empty when the report holds none (T565 writes them). |
 | `read_by_bgc_mining` | `boolean \| null` | No | The merge's own comparison with the BGC Mining report of the dataset: `true` when it records `input_from_step` `gene_prediction` and the sha256 of this very Step 0 report (`gene_prediction_report_sha256`), `false` when it records another input or another report (an unticked job on a sample that holds an older Step 0 run; Step 0 run again after BGC Mining read it), `null` when nothing compared. |
 
 ### S. Sub-Entity: `GenePredictorSummary`
@@ -2960,3 +2962,110 @@ The Pfam domain scan of the DNA (`docs/gene_prediction.md` §5a; board decisions
 | `status` | `string` | Yes | `covered` (a kept model overlaps it), `uncurated` (empty, a starfish family) or `domain_only` (empty, another family). `covered` if and only if `models` is not empty. |
 | `method` | `string` | Yes | `upstream:pyhmmer@<version>`. |
 | `merge_method`, `link_method`, `class_method` | `string` | No | `funsuite-heuristic:domain-locus-merge`, `funsuite-heuristic:domain-locus-link`, `funsuite-heuristic:pfam-list-class`. |
+
+### AD. `FamilyDomainRecord` (T570)
+
+What Step 0 did with starfish's families beyond the gene models (`GenePredictionReport.family_domain`; `docs/gene_prediction.md` §5a; board decisions 65 and 67, T568 S3 and S7). **No gene is made from a domain**: a gene adopted at an empty locus is a gate-passing model of a predictor, a host, a related species or a repaired alignment, and a domain of a starfish family found where no gene lies is registered at its location as an uncurated feature (§14.AH), never a gene, a CDS or a pseudogene. `null`: not recorded (a report written before T570, or a run with neither starfish nor the Pfam scan).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `state` | `string` | Yes | `applied`, or `failed` when the domain coverage could not be measured (the combination's models stand; `reason` says why). |
+| `reason` | `string \| null` | No | The reason of a failure, or the note that the repaired projections could not be made (the choice still ran without them). |
+| `parameters` | `object` | No | The numbers (`TOOL_DEFAULTS["gene_prediction"]["family_choice"]`): `coverage_tolerance` (0.05), `min_adopt_coverage` (0.5, provisional), `hmm_evalue` (0.001), `z` (the fixed Z and domZ), `repair_max_extension_nt`, `max_listed_candidates` and the `merge_gap_bp` of the loci. |
+| `hmm` | `object` | No | The HMMs the coverage was measured with: for each family the Pfam accessions loaded and the Pfam release and, only in a run that asked for starfish, starfish's `db/` directory with the family's profile file and profiles (`starfish_db` is `null` otherwise), and the pyhmmer version. |
+| `loci` | `list[FamilyLocusRecord]` | No | The family loci (§14.AE). |
+| `choices` | `list[FamilyChoice]` | No | The family-domain choices at the sites (§14.AF). |
+| `uncurated` | `list[UncuratedDomain]` | No | The uncurated domains registered in the final feature files (§14.AH). |
+| `repair` | `object` | No | The repaired projections (`funsuite-heuristic:orf-extension`): `references_aligned`, `alignments`, `intact_alignments`, `extended`, `unrepairable`, `duplicates_of_a_candidate`, `rejected_by_gate`, `kept_by_gate`, `wall_time_s`, and `error` when miniprot failed. |
+| `replaced`, `adopted` | `integer` | No | The choices with each outcome; each equal to the choices of that outcome. |
+| `host_conflicts` | `integer` | No | The choices that flagged a host model `domain_incomplete`; equal to the choices with `host_conflict` true. |
+| `genes_from_domains` | `integer` | No | Always `0`. |
+| `method` | `string` | No | `funsuite-heuristic:family-domain-choice`. |
+
+### AE. `FamilyLocusRecord` (T570)
+
+A family locus (`FamilyDomainRecord.loci`): starfish's family loci (T569) and the Pfam 38.2 hits of starfish's families (T567) merged per strand when they overlap or lie within `pfam.merge_gap_bp` (1,000 bp) of each other, 1-based inclusive. Written to `evidence/family_loci.tsv` with the choices.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_id` | `string` | Yes | `FL001` ... in the order of the loci. |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `start`, `end` | `integer` | Yes | The merged span. |
+| `families` | `list[string]` | Yes | The starfish families the locus carries (`tyr`, `duf3723`, `fre`, `myb`, `nlr`, `plp`). |
+| `starfish_genes` | `list[string]` | No | The starfish loci in it. |
+| `pfam_accessions` | `list[string]` | No | The versioned Pfam accessions of the hits in it. |
+| `pfam_hits` | `integer` | No | How many Pfam hits it merges. |
+| `state` | `string` | Yes | `covered` (a kept gene overlaps it on its strand) or `empty`; `covered` if and only if `models` is not empty. |
+| `models` | `list[string]` | No | The locus tags of the kept genes that overlap it. |
+| `method` | `string` | No | `funsuite-heuristic:family-locus-merge`. |
+
+### AF. `FamilyChoice` (T570)
+
+What the family-domain choice decided at one site (`FamilyDomainRecord.choices`; `funsuite-heuristic:family-domain-choice`). A site is a kept gene that overlaps a family locus, or a group of candidates in an empty one. The candidates are the **gate-passing** models that compete there (`predictor`, including the models the consensus dropped; `host`; `related_species`; `repaired_projection`). Rule: keep the candidates within `coverage_tolerance` of the best domain coverage; a host model wins among them, and is flagged `host_model_conflict` (`domain_incomplete`) when its coverage is more than the tolerance below the best; else the structure most predictors share, then predictors before projections. With no domain on any candidate the combination's model stays. In an empty locus a candidate becomes a gene only at `min_adopt_coverage`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `site` | `string` | Yes | `FC001` ... ; the value of `PredictedGeneFamily.site`. |
+| `locus_id` | `string` | Yes | The family locus (§14.AE). |
+| `families` | `list[string]` | Yes | The families of the locus. |
+| `start`, `end`, `strand` | `integer` | Yes | The span of the candidates and their strand. |
+| `outcome` | `string` | Yes | `kept` (the combination's model is the chosen one), `replaced` (another candidate replaced it), `adopted` (a gene where the locus had none) or `left_empty` (no candidate reaches the adoption coverage: the locus stays empty and its domains are registered uncurated). |
+| `kept_tool`, `kept_candidate_id` | `string \| null` | No | The model the combination had here. |
+| `chosen_tool`, `chosen_candidate_id` | `string \| null` | No | The chosen model; `null` for `left_empty`. |
+| `chosen_source` | `string \| null` | No | `predictor`, `host`, `related_species` or `repaired_projection`. |
+| `locus_tag` | `string \| null` | No | The kept gene; `null` if and only if `left_empty`. |
+| `best_coverage`, `chosen_coverage` | `number \| null` | No | The best share of the family HMM any candidate covers, and the chosen one's (0 to 1; `null`: no candidate carries a domain). |
+| `host_conflict` | `boolean` | No | A host model was outweighed by domain coverage (also a `host_model_conflict` curation record and a row of `host_model_conflicts.tsv`). |
+| `reason` | `string` | Yes | The decision in words. |
+| `candidates_total` | `integer` | No | How many candidates competed (a locus can have dozens of repaired projections); at least the length of `candidates`. |
+| `candidates` | `list[FamilyCandidateScore]` | No | The candidates (§14.AG): the chosen and the kept model, then the best of the others by the rule, at most `max_listed_candidates` (12). |
+| `method` | `string` | No | `funsuite-heuristic:family-domain-choice`. |
+
+### AG. `FamilyCandidateScore` (T570)
+
+One candidate of a family-domain choice (`FamilyChoice.candidates`). The domain coverage is the share of the family's HMM (starfish's profile file and the Pfam entries of the family; the best HMM) that the candidate's protein covers: the union of the included domains' HMM ranges over the HMM's length, by pyhmmer's `hmmsearch` with `--max` semantics (F1 = F2 = F3 = 1, no bias filter) and a fixed Z and domZ, a domain being included at an independent E-value of at most `hmm_evalue`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool`, `candidate_id` | `string` | Yes | The candidate's tool (a predictor id, `host_models`, `homology_projected`, `repaired_projection`) and its id. |
+| `source` | `string` | Yes | `predictor`, `host`, `related_species` or `repaired_projection`. |
+| `start`, `end`, `strand` | `integer` | Yes | Its span and strand. |
+| `coverage` | `number \| null` | No | The domain coverage (0 to 1); `null`: no HMM matched. |
+| `profile` | `string \| null` | No | The HMM that covered most. |
+| `predictors_sharing` | `integer` | No | How many predictors proposed this very CDS structure. |
+| `chosen` | `boolean` | No | The candidate the rule chose. |
+
+### AH. `UncuratedDomain` (T570)
+
+A domain of one of starfish's families registered at its location in a locus that no kept gene overlaps on its strand (`FamilyDomainRecord.uncurated`; board decision 67: per locus, never per hit). **It is never a gene: no CDS, no translation, no locus tag, no `/pseudo`.** In `<sample>.gbk` it is a `misc_feature` ("region of biological interest which cannot be described by any other feature key"; the INSDC DNA Feature Table has no `region` key) with `/standard_name`, `/db_xref="PFAM:<accession>"` (`PFAM` is the INSDC spelling; none for a YR call), `/inference="protein motif:Pfam:<versioned accession>"` (`protein motif:starfish:<profile>` for a YR call) and a `/note` that says it is uncurated; in `<sample>.gff3` a `protein_hmm_match` (SO:0000349) with `status=uncurated`. BGC Mining takes genes from `gene`, `mRNA` and `CDS` features and antiSMASH keeps any other feature as a generic one, so the feature changes no BGC Mining result. A hit beside a kept gene, in a locus that gene overlaps, is not registered.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `feature_id` | `string` | Yes | `UD001` ... by position. |
+| `kind` | `string` | Yes | `pfam_domain` (a Pfam 38.2 hit of a starfish family) or `starfish_yr_call` (a starfish YR call with no DUF3435 hit over it, written over its span with the family profile as its domain). |
+| `family` | `string` | Yes | The starfish family. |
+| `accession`, `name` | `string \| null`, `string` | No, Yes | The Pfam accession (versioned) and name; for a YR call `accession` is `null` and `name` the family profile. |
+| `start`, `end`, `strand` | `integer` | Yes | The envelope (or the YR call's span), 1-based inclusive. |
+| `frame` | `integer \| null` | No | The frame of a Pfam hit. |
+| `bitscore`, `i_evalue` | `number \| null` | No | HMMER's numbers of the hit (a YR call: starfish's profile hit). |
+| `pfam_locus_id` | `string \| null` | No | The domain locus of the Pfam scan (§14.AC). |
+| `starfish_gene` | `string \| null` | No | The starfish YR locus at this place. |
+| `captain_family`, `family_evalue`, `family_bitscore` | `string \| null`, `number \| null` | No | The family Step 1's own search (`hmmsearch` against `YRsuperfams.p1-512.hmm` and `select_family_hits`) gave starfish's YR protein here; `null` with `captain_family_state` `no_family_hit` (as Step 1 labels a captain with no family). |
+| `captain_family_state` | `string` | Yes | `starfish_family`, `no_family_hit`, `starfish_not_run` or `not_applicable` (a family other than YR). `starfish_family` if and only if `captain_family` is set. |
+| `status` | `string` | No | Always `uncurated`. |
+| `genbank_key`, `gff3_type` | `string` | No | `misc_feature` and `protein_hmm_match`. |
+| `method` | `string` | Yes | `upstream:pyhmmer@<version>` or `upstream:starfish@<version>`. |
+| `registration_method` | `string` | No | `funsuite-heuristic:uncurated-domain-registration`. |
+
+### AI. `PredictedGeneFamily` (T570)
+
+What a kept gene at a family locus records of the choice (`PredictedGene.family`).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `families` | `list[string]` | Yes | The starfish families of the locus. |
+| `domain_coverage` | `number \| null` | No | The share of the family HMM the gene's protein covers (0 to 1). |
+| `profile` | `string \| null` | No | The HMM that covered most. |
+| `choice` | `string` | Yes | `kept` (the combination's model is the chosen one), `replaced` or `adopted`. |
+| `site` | `string` | Yes | The id of the `FamilyChoice`. |
+| `method` | `string` | No | `funsuite-heuristic:family-domain-choice`. |

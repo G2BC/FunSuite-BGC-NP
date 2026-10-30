@@ -32,6 +32,7 @@ import shutil
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from Bio import BiopythonWarning, SeqIO
 from Bio.SeqFeature import SeqFeature
@@ -54,6 +55,8 @@ INFERENCE_NO_DETAILS = "non-experimental evidence, no additional details recorde
 INFERENCE_SIMILAR_AA = "similar to AA sequence"
 #: The tool id a projected model carries (``related_species.PROJECTED_TOOL``; named here so that writing the files does not import the projection).
 PROJECTED_TOOL = "homology_projected"
+#: The tool id of a repaired projection (T570): a miniprot alignment of a family reference or evidence protein, extended in frame to a start and a stop codon.
+REPAIRED_TOOL = "repaired_projection"
 #: The width of a FASTA line in ``<sample>.faa``.
 PROTEIN_LINE_WIDTH = 60
 #: The columns of ``rejected_models.tsv``, in order (spec §6).
@@ -100,10 +103,12 @@ STARFISH_LOCI_FILE = "evidence/starfish_family_loci.tsv"
 PFAM_HITS_FILE = "evidence/pfam_domain_hits.tsv"
 PFAM_LOCI_TSV_FILE = "evidence/domain_loci.tsv"
 PFAM_LOCI_GFF3_FILE = "evidence/domain_loci.gff3"
+#: The family-domain choice's table (T570): one row for each site where candidates competed, with the candidates and the coverage.
+FAMILY_LOCI_FILE = "evidence/family_loci.tsv"
 
 
 def remove_previous_outputs(
-    output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False, keep_pfam_files: bool = False
+    output_dir: Path, sample_id: str, *, keep_host_files: bool = False, keep_starfish_files: bool = False, keep_pfam_files: bool = False, keep_family_files: bool = False
 ) -> None:
     """Remove the files an earlier run left (:func:`output_files`), so a run that fails leaves none that could be read as its own.
 
@@ -121,6 +126,10 @@ def remove_previous_outputs(
     if not keep_pfam_files:
         for name in (PFAM_HITS_FILE, PFAM_LOCI_TSV_FILE, PFAM_LOCI_GFF3_FILE):
             (output_dir / name).unlink(missing_ok=True)
+    if not keep_family_files:
+        (output_dir / FAMILY_LOCI_FILE).unlink(missing_ok=True)
+        shutil.rmtree(output_dir / "evidence" / "family_repair", ignore_errors=True)
+        shutil.rmtree(output_dir / "raw" / "family_repair", ignore_errors=True)
 
 
 def file_sha256(path: Path) -> str:
@@ -149,13 +158,17 @@ def inference_value(model: GateModel, labels: Mapping[str, str]) -> str:
         accession = str(candidate.attributes.get("host_accession") or "")
         database = "RefSeq" if re.match(r"^[A-Z]{2}_", accession) else "INSD"  # a RefSeq accession (NW_019208946.1) is named so, a GenBank one is an INSDC accession
         return f"{INFERENCE_SIMILAR_DNA}:{database}:{accession}" if accession else INFERENCE_NO_DETAILS
-    if candidate.tool == PROJECTED_TOOL:
+    if candidate.tool in (PROJECTED_TOOL, REPAIRED_TOOL):
         protein = str(candidate.attributes.get("protein") or "")
         if not protein:
             return INFERENCE_NO_DETAILS
-        # NCBI's own protein accessions are INSDC (a RefSeq one, XP_ / NP_ / WP_ / YP_, is RefSeq's); an OrthoDB id is OrthoDB's own (not an INSDC database, said in the specification)
-        if candidate.attributes.get("source") == "orthodb":
+        # NCBI's own protein accessions are INSDC (a RefSeq one, XP_ / NP_ / WP_ / YP_, is RefSeq's); an OrthoDB id is OrthoDB's own (not an INSDC database, said in the specification);
+        # a repaired projection's protein is a starfish family reference ("starfish") or an evidence protein of the OrthoDB light set ("OrthoDB")
+        source = candidate.attributes.get("source")
+        if source in ("orthodb", "evidence"):
             database = "OrthoDB"
+        elif source == "starfish":
+            database = "starfish"
         else:
             database = "RefSeq" if re.match(r"^[A-Z]{2}_", protein) else "INSD"
         return f"{INFERENCE_SIMILAR_AA}:{database}:{protein}"
@@ -205,12 +218,17 @@ def input_record(guard: GuardResult) -> SeqRecord:
 
 
 def write_genbank(
-    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str], transl_table: int
+    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str], transl_table: int, domains: Sequence[Any] = ()
 ) -> Path:
-    """Write ``<sample>.gbk``: the input record with the genes of ``tagged`` (module docstring). Returns ``path``."""
+    """Write ``<sample>.gbk``: the input record with the genes of ``tagged`` (module docstring). ``domains`` are the uncurated domains of starfish's families (T570), each a ``misc_feature``
+    (:func:`~funsuite_bgc_np.gene_prediction.family_loci.genbank_feature`): never a gene. Returns ``path``."""
     record = input_record(guard)
     for tag, model in tagged:
         record.features.extend(gene_features(tag, model, labels=labels, transl_table=transl_table))
+    if domains:
+        from .family_loci import genbank_feature
+
+        record.features.extend(genbank_feature(item) for item in domains)
     path.parent.mkdir(parents=True, exist_ok=True)
     with warnings.catch_warnings():
         # A record id longer than 16 characters widens the LOCUS line (the 2018 GenBank standard allows an identifier of any length): the name stays
@@ -280,9 +298,16 @@ def gff3_lines(tag: str, model: GateModel, record_id: str, *, labels: Mapping[st
 
 
 def write_gff3(
-    guard: GuardResult, tagged: Sequence[TaggedModel], path: Path, *, labels: Mapping[str, str], notes: Mapping[str, Mapping[str, str]] | None = None
+    guard: GuardResult,
+    tagged: Sequence[TaggedModel],
+    path: Path,
+    *,
+    labels: Mapping[str, str],
+    notes: Mapping[str, Mapping[str, str]] | None = None,
+    domains: Sequence[Any] = (),
 ) -> Path:
-    """Write ``<sample>.gff3`` (module docstring). ``notes`` are the ``curation`` and ``host_source`` attributes of a curated model, by locus tag. Returns ``path``."""
+    """Write ``<sample>.gff3`` (module docstring). ``notes`` are the ``curation``, ``host_source`` and family-choice attributes (T570: ``family``, ``family_domain_coverage``, ``choice``) of a model, by
+    locus tag; ``domains`` the uncurated domains (T570), each a ``protein_hmm_match`` line with ``status=uncurated``. Returns ``path``."""
     record_id = guard.record_id or ""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:
@@ -290,6 +315,11 @@ def write_gff3(
         handle.write(f"##sequence-region {gff3_attribute_value(record_id)} 1 {guard.length}\n")
         for tag, model in tagged:
             for line in gff3_lines(tag, model, record_id, labels=labels, notes=(notes or {}).get(tag)):
+                handle.write(line + "\n")
+        if domains:
+            from .family_loci import gff3_feature_lines
+
+            for line in gff3_feature_lines(domains, record_id):
                 handle.write(line + "\n")
     return path
 

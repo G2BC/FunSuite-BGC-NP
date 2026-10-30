@@ -4035,8 +4035,9 @@ HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
 #: kept from one predictor in an empty locus (``single_source``); a model the rescue adopted where the consensus left none and two predictors agree on it or a protein alignment
 #: supports it (``supported_rescue``, T559); an intact projection from a related species (``homology_projected``). T565 adds ``host_confirmed``: an intact host model whose CDS structure is exactly
 #: that of a prediction (the prediction stays, tagged with the host annotation that agrees with it).
+#: T570 adds ``family_domain_choice``: a model chosen at a family locus because its family domain is the most complete among the gate-passing candidates (spec §5a).
 CurationKind = Literal[
-    "host_recovered", "host_corrected", "host_confirmed", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected"
+    "host_recovered", "host_corrected", "host_confirmed", "host_model_conflict", "host_model_defect", "single_source", "supported_rescue", "homology_projected", "family_domain_choice"
 ]
 GENE_PREDICTION_CURATION_METHOD = heuristic_method("host-curation")
 GENE_PREDICTION_PROJECTION_METHOD = heuristic_method("related-species-projection")
@@ -4231,6 +4232,31 @@ class ProjectedFrom(BaseModel):
     method: MethodLabel = GENE_PREDICTION_PROJECTION_METHOD
 
 
+#: What a kept gene at a family locus records of the family-domain choice (T570, ``PredictedGene.family``): the families of the locus, the coverage of the family HMM by the chosen
+#: protein and what the choice did (``kept``: the model the combination had is the chosen one; ``replaced``: it replaced the combination's model; ``adopted``: a gene where the locus was empty).
+FamilyChoiceKind = Literal["kept", "replaced", "adopted"]
+FAMILY_DOMAIN_CHOICE_METHOD = heuristic_method("family-domain-choice")
+UNCURATED_DOMAIN_METHOD = heuristic_method("uncurated-domain-registration")
+FAMILY_LOCUS_MERGE_METHOD = heuristic_method("family-locus-merge")
+
+
+class PredictedGeneFamily(BaseModel):
+    """The family-domain choice behind a kept gene that lies at a family locus (``PredictedGene.family``, T570, spec §5a, data dictionary §14.AD).
+
+    ``families`` are starfish's gene families the locus carries, ``domain_coverage`` is the share of the family HMM (starfish's or Pfam's: ``profile``) that the gene's protein covers
+    (0 to 1; ``hmmsearch --max`` semantics, fixed Z), ``choice`` what the choice did, ``site`` the choice record's id (``GenePredictionReport.family_domain.choices``). ``method`` is
+    ``funsuite-heuristic:family-domain-choice``; the HMM search itself is ``upstream:pyhmmer@<version>``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    families: list[StarfishFamilyKey] = Field(min_length=1)
+    domain_coverage: float | None = Field(default=None, ge=0, le=1)
+    profile: str | None = None
+    choice: FamilyChoiceKind
+    site: str
+    method: MethodLabel = FAMILY_DOMAIN_CHOICE_METHOD
+
+
 class PredictedGene(BaseModel):
     """One intact protein-coding gene model Step 0 kept (``GenePredictionReport.genes``).
 
@@ -4260,6 +4286,7 @@ class PredictedGene(BaseModel):
     curation: CurationKind | None = None
     host_source: HostAnnotationSource | None = None
     projected_from: ProjectedFrom | None = None
+    family: PredictedGeneFamily | None = None
 
     @field_validator("protein_key")
     @classmethod
@@ -4838,6 +4865,188 @@ class PfamScanRecord(BaseModel):
         return self
 
 
+#: Where a candidate of the family-domain choice comes from (T570): ``predictor`` (any of the five, including a model the consensus dropped), ``host`` (an intact host-genome model),
+#: ``related_species`` (an intact projection of a related species' protein, T566) or ``repaired_projection`` (a miniprot alignment of a family reference or of an evidence protein,
+#: extended in frame to a start and a stop codon: ``funsuite-heuristic:orf-extension``).
+FamilyCandidateSource = Literal["predictor", "host", "related_species", "repaired_projection"]
+#: What the choice at one site did: ``kept`` (the combination's model is the chosen one), ``replaced`` (another candidate replaced it), ``adopted`` (a gene where the locus had none) or
+#: ``left_empty`` (no candidate reaches ``min_adopt_coverage``: the locus stays empty and its domains are registered ``uncurated``).
+FamilyChoiceOutcome = Literal["kept", "replaced", "adopted", "left_empty"]
+#: How an uncurated domain feature was found (T570): a Pfam 38.2 hit of a starfish family (``pfam_domain``) or a starfish YR call with no DUF3435 hit over it (``starfish_yr_call``).
+UncuratedDomainKind = Literal["pfam_domain", "starfish_yr_call"]
+#: The state of a registered feature's captain family (T570): ``starfish_family`` (starfish's YR protein at the locus has a family at E <= 0.001), ``no_family_hit`` (there is no starfish YR
+#: call, or no profile hit at E <= 0.001: ``captain_family`` is null, as Step 1 labels a captain with no family), ``starfish_not_run`` (the run did not ask for starfish) or ``not_applicable`` (a family
+#: other than the YR / captain one).
+CaptainFamilyState = Literal["starfish_family", "no_family_hit", "starfish_not_run", "not_applicable"]
+
+
+class FamilyLocusRecord(BaseModel):
+    """One family locus (``GenePredictionReport.family_domain.loci``, T570): the union of starfish's family loci (T569) and the hits of starfish's Pfam families (T567) on one strand, merged
+    when they overlap or lie within ``merge_gap_bp`` of each other (``funsuite-heuristic:family-locus-merge``). ``families`` are the starfish families it carries, ``starfish_genes`` the
+    starfish loci in it, ``pfam_accessions`` the versioned Pfam accessions of the hits in it. ``state`` is ``covered`` when a kept gene overlaps it on its strand, else ``empty``;
+    ``models`` are the locus tags of the kept genes that overlap it. 1-based inclusive."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_id: str
+    strand: Literal[1, -1]
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    families: list[StarfishFamilyKey] = Field(min_length=1)
+    starfish_genes: list[str] = Field(default_factory=list)
+    pfam_accessions: list[str] = Field(default_factory=list)
+    pfam_hits: int = Field(default=0, ge=0)
+    state: Literal["covered", "empty"]
+    models: list[str] = Field(default_factory=list)
+    method: MethodLabel = FAMILY_LOCUS_MERGE_METHOD
+
+    @model_validator(mode="after")
+    def _check_locus(self) -> FamilyLocusRecord:
+        if self.start > self.end:
+            raise ValueError(f"{self.locus_id}: start {self.start} > end {self.end}")
+        if (self.state == "covered") != bool(self.models):
+            raise ValueError(f"{self.locus_id}: state {self.state!r} and models {self.models!r} disagree")
+        return self
+
+
+class FamilyCandidateScore(BaseModel):
+    """One candidate of a family-domain choice (``FamilyChoice.candidates``): where it comes from, its span, the share of the family HMM its protein covers (``None``: no HMM matched at
+    the fixed E-value), the HMM that covered most (``profile``) and how many predictors proposed this very CDS structure (``predictors_sharing``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    candidate_id: str
+    source: FamilyCandidateSource
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    coverage: float | None = Field(default=None, ge=0, le=1)
+    profile: str | None = None
+    predictors_sharing: int = Field(default=0, ge=0)
+    chosen: bool = False
+
+
+class FamilyChoice(BaseModel):
+    """What the family-domain choice decided at one site (``GenePredictionReport.family_domain.choices``, T570, spec §5a, ``funsuite-heuristic:family-domain-choice``).
+
+    A site is a kept gene that overlaps a family locus, or a group of candidates in an empty one. ``candidates`` are the gate-passing models that compete there (at most ``max_listed_candidates``: the chosen and the kept model, then the best by the rule; ``candidates_total`` is how many competed), ``best_coverage``
+    the best share of the family HMM any of them covers and ``chosen`` the one the rule picks: the candidates within ``coverage_tolerance`` of the best, a host model first (it wins
+    unless its coverage is more than the tolerance below the best: ``host_conflict`` true, ``host_model_conflict`` in ``curation``), then the structure most predictors share, then
+    predictors before projections. ``locus_tag`` is the kept gene (``None``: ``left_empty``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site: str
+    locus_id: str
+    families: list[StarfishFamilyKey] = Field(min_length=1)
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    outcome: FamilyChoiceOutcome
+    kept_tool: str | None = None
+    kept_candidate_id: str | None = None
+    chosen_tool: str | None = None
+    chosen_candidate_id: str | None = None
+    chosen_source: FamilyCandidateSource | None = None
+    locus_tag: str | None = None
+    best_coverage: float | None = Field(default=None, ge=0, le=1)
+    chosen_coverage: float | None = Field(default=None, ge=0, le=1)
+    host_conflict: bool = False
+    reason: str
+    candidates_total: int = Field(default=0, ge=0)
+    candidates: list[FamilyCandidateScore] = Field(default_factory=list)
+    method: MethodLabel = FAMILY_DOMAIN_CHOICE_METHOD
+
+    @model_validator(mode="after")
+    def _check_choice(self) -> FamilyChoice:
+        if self.candidates_total < len(self.candidates):
+            raise ValueError(f"{self.site}: candidates_total {self.candidates_total} is less than the {len(self.candidates)} candidates listed")
+        return self
+
+
+class UncuratedDomain(BaseModel):
+    """A domain of a starfish family registered at its location in a locus with no kept gene (``GenePredictionReport.family_domain.uncurated``, T570, board decision 67; the feature in
+    ``<sample>.gbk`` and ``<sample>.gff3``). **It is never a gene: no CDS, no translation, no locus tag.**
+
+    ``kind`` ``pfam_domain``: one Pfam 38.2 hit (``accession``, ``name``, envelope ``start``-``end``, ``frame``, ``bitscore``, ``i_evalue``) of a starfish family, in a family locus no kept gene
+    overlaps on its strand; ``starfish_yr_call``: a starfish YR call (starfish's own profiles) with no DUF3435 hit over it, written over its span with the family profile as its domain.
+    ``captain_family`` / ``family_evalue`` / ``family_bitscore`` are Step 1's own family search on starfish's YR protein at the locus (T569), null with ``captain_family_state``
+    ``no_family_hit`` (as Step 1 labels a captain with no family). ``genbank_key`` / ``gff3_type`` are the feature key and the Sequence Ontology term it is written with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    feature_id: str
+    kind: UncuratedDomainKind
+    family: StarfishFamilyKey
+    accession: str | None = None
+    name: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    frame: int | None = None
+    bitscore: float | None = None
+    i_evalue: float | None = Field(default=None, ge=0)
+    pfam_locus_id: str | None = None
+    starfish_gene: str | None = None
+    captain_family: str | None = None
+    family_evalue: float | None = None
+    family_bitscore: float | None = None
+    captain_family_state: CaptainFamilyState
+    status: Literal["uncurated"] = "uncurated"
+    genbank_key: Literal["misc_feature"] = "misc_feature"
+    gff3_type: Literal["protein_hmm_match"] = "protein_hmm_match"
+    method: MethodLabel
+    registration_method: MethodLabel = UNCURATED_DOMAIN_METHOD
+
+    @model_validator(mode="after")
+    def _check_feature(self) -> UncuratedDomain:
+        if self.start > self.end:
+            raise ValueError(f"{self.feature_id}: start {self.start} > end {self.end}")
+        if (self.captain_family is not None) != (self.captain_family_state == "starfish_family"):
+            raise ValueError(f"{self.feature_id}: captain_family {self.captain_family!r} and captain_family_state {self.captain_family_state!r} disagree")
+        if self.family != "tyr" and self.captain_family_state != "not_applicable":
+            raise ValueError(f"{self.feature_id}: only the YR family has a captain family")
+        return self
+
+
+class FamilyDomainRecord(BaseModel):
+    """What Step 0 did with starfish's families beyond the gene models (``GenePredictionReport.family_domain``, T570, spec §5a, data dictionary §14.AD).
+
+    ``loci`` are the family loci (``method`` ``funsuite-heuristic:family-locus-merge``), ``choices`` the family-domain choices at them, ``uncurated`` the domains registered where no kept gene
+    lies. ``repair`` counts the repaired projections (``funsuite-heuristic:orf-extension``): the references aligned, the alignments extended, the models the gate kept. ``hmm`` names the profile
+    sets the coverage was measured with (``starfish`` db directory files, ``pfam`` release) and the fixed search settings. **No gene is ever made from a domain** (``genes_from_domains`` 0): a gene
+    adopted at an empty locus is a gate-passing model of a predictor, a host, a related species or a repaired alignment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["applied", "failed"]
+    reason: str | None = None
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    hmm: dict[str, Any] = Field(default_factory=dict)
+    loci: list[FamilyLocusRecord] = Field(default_factory=list)
+    choices: list[FamilyChoice] = Field(default_factory=list)
+    uncurated: list[UncuratedDomain] = Field(default_factory=list)
+    repair: dict[str, Any] = Field(default_factory=dict)
+    replaced: int = Field(default=0, ge=0)
+    adopted: int = Field(default=0, ge=0)
+    host_conflicts: int = Field(default=0, ge=0)
+    genes_from_domains: Literal[0] = 0
+    method: MethodLabel = FAMILY_DOMAIN_CHOICE_METHOD
+
+    @model_validator(mode="after")
+    def _check_record(self) -> FamilyDomainRecord:
+        for name in ("replaced", "adopted"):
+            if getattr(self, name) != sum(1 for choice in self.choices if choice.outcome == name):
+                raise ValueError(f"{name} = {getattr(self, name)} does not count the {name} choices listed")
+        if self.host_conflicts != sum(1 for choice in self.choices if choice.host_conflict):
+            raise ValueError("host_conflicts does not count the choices that flag one")
+        ids = [feature.feature_id for feature in self.uncurated]
+        if len(ids) != len(set(ids)):
+            raise ValueError("one feature id per uncurated domain")
+        return self
+
+
 class GenePredictionReport(BaseModel):
     """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
 
@@ -4877,6 +5086,8 @@ class GenePredictionReport(BaseModel):
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # the Pfam domain scan of the DNA (T567, §14.AC): ``None`` = not recorded (a report written before it, a strategy without it, or a scan that failed: the run record says so)
     pfam_scan: PfamScanRecord | None = None
+    # the family-domain choice and the uncurated starfish-family domains (T570, §14.AD): ``None`` = not recorded (a report written before it, or a run with neither starfish nor the Pfam scan)
+    family_domain: FamilyDomainRecord | None = None
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     # Step 0's status level; ``None`` = not recorded (never inferred).

@@ -3263,6 +3263,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'StarfishFamilyLocus', 'StarfishStepRecord',
     // T567: the Pfam domain scan of the DNA (the loci, among them the uncurated starfish-family domains)
     'PfamScanRecord', 'PfamDomainLocus',
+    // T570: the family-domain choice at starfish's family loci and the uncurated starfish-family domains
+    'PredictedGeneFamily', 'FamilyLocusRecord', 'FamilyCandidateScore', 'FamilyChoice', 'UncuratedDomain', 'FamilyDomainRecord',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
     'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
   ];
@@ -3279,7 +3281,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 31 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 37 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3292,10 +3294,10 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
     assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
       'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
-      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'pfam_scan', 'flags', 'metadata', 'step_status',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'pfam_scan', 'family_domain', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
-      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from',
+      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from', 'family',
     ]);
     // a Step 0 gene carries identity and provenance only: nothing functional (decision 34)
     for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Step 0 field`);
@@ -3310,6 +3312,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       ['RelatedSpeciesRank', 'RelatedSpeciesRank'], ['RelatedSpeciesSource', 'RelatedSpeciesSource'], ['RelatedSpeciesState', 'RelatedSpeciesState'],
       ['RelatedSpeciesFallbackState', 'RelatedSpeciesFallbackState'],
       ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'], ['PfamLocusStatus', 'PfamLocusStatus'],
+      ['FamilyChoiceKind', 'FamilyChoiceKind'], ['FamilyCandidateSource', 'FamilyCandidateSource'], ['FamilyChoiceOutcome', 'FamilyChoiceOutcome'],
+      ['UncuratedDomainKind', 'UncuratedDomainKind'], ['CaptainFamilyState', 'CaptainFamilyState'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -3408,6 +3412,35 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         for (const locus of report.pfam_scan.loci_list) {
           assert.strictEqual(locus.status === 'covered', locus.models.length > 0, `${name}.${locus.locus_id}: a covered locus names its models`);
           assert.ok(locus.status !== 'uncurated' || tsWords('StarfishFamilyKey').includes(locus.starfish_family), `${name}.${locus.locus_id}: only a starfish family's empty locus is uncurated`);
+        }
+      }
+      // T570: the family-domain choice: the counts add up, a chosen gene is in the report, an uncurated domain is never a gene and its captain family is Step 1's or null
+      if (report.family_domain !== null) {
+        exact(report.family_domain, 'FamilyDomainRecord', `${name}.family_domain`);
+        each(report.family_domain.loci, 'FamilyLocusRecord', `${name}.family_domain.loci`);
+        each(report.family_domain.choices, 'FamilyChoice', `${name}.family_domain.choices`);
+        each(report.family_domain.uncurated, 'UncuratedDomain', `${name}.family_domain.uncurated`);
+        for (const outcome of ['replaced', 'adopted']) {
+          assert.strictEqual(report.family_domain[outcome], report.family_domain.choices.filter((c) => c.outcome === outcome).length, `${name}.family_domain.${outcome} counts its choices`);
+        }
+        assert.strictEqual(report.family_domain.host_conflicts, report.family_domain.choices.filter((c) => c.host_conflict).length, `${name}.family_domain.host_conflicts counts its choices`);
+        assert.strictEqual(report.family_domain.genes_from_domains, 0, `${name}.family_domain: no gene is made from a domain`);
+        const tags = new Set(report.genes.map((g) => g.locus_tag));
+        for (const choice of report.family_domain.choices) {
+          each(choice.candidates, 'FamilyCandidateScore', `${name}.${choice.site}.candidates`);
+          assert.strictEqual(choice.outcome === 'left_empty', choice.locus_tag === null, `${name}.${choice.site}: a gene exists exactly when the locus is not left empty`);
+          assert.ok(choice.locus_tag === null || tags.has(choice.locus_tag), `${name}.${choice.site}: its locus tag is a kept gene`);
+        }
+        for (const feature of report.family_domain.uncurated) {
+          assert.strictEqual(feature.status, 'uncurated', `${name}.${feature.feature_id}: status`);
+          assert.ok(!tags.has(feature.feature_id) && feature.captain_family === null || feature.captain_family_state === 'starfish_family', `${name}.${feature.feature_id}: a captain family is Step 1's`);
+          assert.ok(feature.family === 'tyr' || feature.captain_family_state === 'not_applicable', `${name}.${feature.feature_id}: only the YR family has a captain family`);
+        }
+      }
+      for (const gene of report.genes) {
+        if (gene.family !== null) {
+          exact(gene.family, 'PredictedGeneFamily', `${name}.${gene.locus_tag}.family`);
+          assert.ok(report.family_domain !== null && report.family_domain.choices.some((c) => c.site === gene.family.site && c.locus_tag === gene.locus_tag), `${name}.${gene.locus_tag}: its family choice is recorded`);
         }
       }
       // T569: starfish's record and its candidate captains (the model of BGC Mining's report, 'StarfishCaptain')
