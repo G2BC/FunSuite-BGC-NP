@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
+import { GenePredictionPage } from './pages/GenePredictionPage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { ProgressPage } from './pages/ProgressPage';
@@ -14,7 +15,7 @@ import { AboutPipelinePage } from './pages/AboutPipelinePage';
 import { HelpPage } from './pages/HelpPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
-import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepOfRoute } from './utils/steps';
+import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION, stepOfRoute } from './utils/steps';
 import { parseBgcRoute } from './utils/bgcRoute';
 
 const AppContent: React.FC = () => {
@@ -95,6 +96,10 @@ const AppContent: React.FC = () => {
     // Chemical Classification and Bioactivity & Properties views of the discovery page. The old numbered routes are gone and fall
     // to the Home fallback below.
     const stepPage = stepOfRoute(currentRoute);
+    // Opt-in Gene Prediction (T553): its page needs no BGC (a Starship may have none) and says why when the dataset holds no Gene Prediction record.
+    if (stepPage === GENE_PREDICTION) {
+      return <GenePredictionPage navigate={navigate} />;
+    }
     if (stepPage === BGC_MINING) {
       return <DashboardPage navigate={navigate} />;
     }

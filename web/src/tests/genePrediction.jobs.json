@@ -1,0 +1,2167 @@
+{
+ "_what": "REAL job records and the real catalogue of GET /api/pipeline/tools of two web jobs made by T553 through the launcher on the Starship SSB000004.1 (2026-10-30): one ticked the Gene Prediction box (geneML, host models offline), one did not. Paths are scrubbed.",
+ "ticked": {
+  "id": "job-2d19532b47",
+  "sample_name": "SSB000004.1",
+  "input_path": "<scrubbed: a path of the machine that ran the job>",
+  "output_dir": "<scrubbed: a path of the machine that ran the job>",
+  "status": "completed",
+  "pipeline_layout": 5,
+  "running_stages": [],
+  "progress_percent": 100,
+  "created_at": "2026-10-30T07:09:13.500865+00:00",
+  "duration": "1m 08s",
+  "error_message": null,
+  "results_path": "<scrubbed: a path of the machine that ran the job>",
+  "warnings": [],
+  "stage_durations": {
+   "gene-prediction": "36s",
+   "bgc-mining": "23s",
+   "bgc-annotate": "8s",
+   "chemical-structure": "2s",
+   "chemical-classification": "1s",
+   "bioactivity-properties": "1s"
+  },
+  "stage_status": {
+   "gene-prediction": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "tool_run",
+    "summary": "Every asked tool answered every eligible item (geneML). 7 intact gene model(s) kept.",
+    "tools": [
+     {
+      "tool": "geneml",
+      "label": "geneML",
+      "state": "answered",
+      "required": true,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "7 gene model(s) proposed in 8 transcript(s); score threshold fixed 0.5 (<100 kb) (0.5)",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "host_models",
+      "label": "Host-genome models (NCBI)",
+      "state": "answered",
+      "required": false,
+      "supporting": true,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "GCA_023141305.1 (genbank), assembly route: 2 model(s) lifted, 1 intact",
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "bgc-mining": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "tool_run",
+    "summary": "Every asked tool answered every eligible item (antiSMASH, FunBGCeX). Not requested: MIBiG search, BiG-SCAPE.",
+    "tools": [
+     {
+      "tool": "antismash",
+      "label": "antiSMASH",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 prediction(s)",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "funbgcex",
+      "label": "FunBGCeX",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 prediction(s)",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "mibig_blast",
+      "label": "MIBiG search",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "no candidate BGCs to search",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bigscape",
+      "label": "BiG-SCAPE",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "no candidate BGCs to cluster",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "bgc-annotate": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "tool_run",
+    "summary": "Every asked tool answered every eligible item (antismash_harvest, interproscan_ingest/InterProScan, interproscan_ingest/SMIPS, interproscan_ingest/funsuite, context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization/funsuite, localization/DeepLoc, transcription_factors/funsuite, transcription_factors/DIAMOND, catalytic_integrity, p450/InterProScan, p450/MMseqs2, p450/funsuite, ec_predictor_hitec, contp). Not requested: cupp, localization/SignalP, localization/DeepTMHMM2, localization/Phobius.",
+    "tools": [
+     {
+      "tool": "antismash_harvest",
+      "label": "antismash_harvest",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/InterProScan",
+      "label": "interproscan_ingest/InterProScan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/SMIPS",
+      "label": "interproscan_ingest/SMIPS",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/funsuite",
+      "label": "interproscan_ingest/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "context_ingest",
+      "label": "context_ingest",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "reference_homology",
+      "label": "reference_homology",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "eggnog_mapper",
+      "label": "eggnog_mapper",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "kofamscan",
+      "label": "kofamscan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "dbcan",
+      "label": "dbcan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "cupp",
+      "label": "cupp",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "opt-in, not asked for: funsuite bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "merops",
+      "label": "merops",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "tcdb",
+      "label": "tcdb",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/SignalP",
+      "label": "localization/SignalP",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "SignalP-Euk was not part of the InterProScan run: the InterProScan run's record names no SignalP-Euk among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/DeepTMHMM2",
+      "label": "localization/DeepTMHMM2",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "DeepTMHMM2 was not part of the InterProScan run: the InterProScan run's record names no DeepTMHMM2 among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/Phobius",
+      "label": "localization/Phobius",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "Phobius was not part of the InterProScan run: the InterProScan run's record names no Phobius among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/funsuite",
+      "label": "localization/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/DeepLoc",
+      "label": "localization/DeepLoc",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "transcription_factors/funsuite",
+      "label": "transcription_factors/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "transcription_factors/DIAMOND",
+      "label": "transcription_factors/DIAMOND",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "catalytic_integrity",
+      "label": "catalytic_integrity",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/InterProScan",
+      "label": "p450/InterProScan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/MMseqs2",
+      "label": "p450/MMseqs2",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/funsuite",
+      "label": "p450/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "ec_predictor_hitec",
+      "label": "ec_predictor_hitec",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "contp",
+      "label": "contp",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "annotation_reconcile",
+      "label": "Reconciliation",
+      "state": "answered",
+      "required": true,
+      "supporting": true,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "exports",
+      "label": "Exports (TSV, GFF3, GenBank)",
+      "state": "answered",
+      "required": false,
+      "supporting": true,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "chemical-structure": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "structure_routing",
+      "label": "Structure routing",
+      "state": "no_items",
+      "required": true,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "raichu",
+      "label": "RAIChU",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bgc_map",
+      "label": "BGC-MAP",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "ripp_hunter",
+      "label": "RiPP precursor hunter",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "paras",
+      "label": "PARAS",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "chemical-classification": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "npclassifier",
+      "label": "NP-Classifier",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "classyfire",
+      "label": "ClassyFire",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bgc_mac",
+      "label": "BGC-MAC",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "chamois",
+      "label": "CHAMOIS",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "bioactivity-properties": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "pikachu",
+      "label": "PIKAChU",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "admet_ai",
+      "label": "ADMET-AI",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "deeppk",
+      "label": "Deep-PK",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   }
+  },
+  "gene_prediction": {
+   "requested": true,
+   "strategy": "geneml",
+   "host_models": "offline",
+   "offline": true,
+   "host_models_file": null,
+   "max_sequence_bp": 1192580,
+   "policy_version": "1.4.0"
+  },
+  "requested_stages": [
+   "gene-prediction"
+  ],
+  "tools": [
+   {
+    "id": "gene_prediction",
+    "name": "Gene prediction (input guard, predictors, intact-model gate, locus tags; FunSuite)",
+    "stage": "gene-prediction",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "7 intact gene model(s) kept by the geneml strategy; 1 candidate(s) rejected by the intact-model gate",
+    "optIn": true
+   },
+   {
+    "id": "host_models",
+    "name": "Host-genome models (NCBI at run time; optional)",
+    "stage": "gene-prediction",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "GCA_023141305.1 (genbank): 2 model(s) lifted, 1 intact (offline: read from the server's NCBI cache)",
+    "optIn": true
+   },
+   {
+    "id": "antismash",
+    "name": "antiSMASH 8.0",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "22s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "antismash mining execution finished",
+    "optIn": false
+   },
+   {
+    "id": "fbgm",
+    "name": "f-BGM (Deep Learning)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "fbgm not selected",
+    "optIn": false
+   },
+   {
+    "id": "funbgcex",
+    "name": "funbgcex (Domain-Less)",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "1s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "funbgcex mining execution finished",
+    "optIn": false
+   },
+   {
+    "id": "cassis",
+    "name": "CASSIS (cluster borders around anchor genes)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "cassis not selected",
+    "optIn": false
+   },
+   {
+    "id": "starfish",
+    "name": "starfish (candidate captains, one genome)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "starfish not selected",
+    "optIn": false
+   },
+   {
+    "id": "icsbgc",
+    "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "icsbgc not selected",
+    "optIn": false
+   },
+   {
+    "id": "consensus",
+    "name": "FunSuite Consensus Merger (FunSuite heuristic)",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "1s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "Merged candidate clusters into consensus dataset",
+    "optIn": false
+   },
+   {
+    "id": "mibig_blast",
+    "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "MIBiG search skipped: no candidate BGC to search",
+    "optIn": false
+   },
+   {
+    "id": "bigscape",
+    "name": "BiG-SCAPE 2.0 (GCF Networks)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "BiG-SCAPE skipped: no candidate BGCs to cluster",
+    "optIn": false
+   },
+   {
+    "id": "corefinder",
+    "name": "CoreFinder (ESM-2/RoBERTa)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "CoreFinder skipped (optional tool)",
+    "optIn": false
+   },
+   {
+    "id": "bgc_annotate",
+    "name": "Annotation runner (FunSuite: scope, per-protein cache, evidence tables)",
+    "stage": "bgc-annotate",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "15 annotator(s) ran (antismash_harvest: 0 of 0 protein(s) with a row; interproscan_ingest: InterProScan 0 of 0, SMIPS 0 of 0, funsuite 0 of 0 protein(s) with a row; context_ingest: 0 of 0 protein(s) with a row; reference_homology: 0 of 0 protein(s) with a row; eggnog_mapper: 0 of 0 protein(s) with a row; kofamscan: 0 of 0 protein(s) with a row; dbcan: 0 of 0 protein(s) with a row; merops: 0 of 0 protein(s) with a row; tcdb: 0 of 0 protein(s) with a row; localization: SignalP not run (SignalP-Euk was not part of the InterProScan run: the InterProScan run's record names no SignalP-Euk among its members), DeepTMHMM2 not run (DeepTMHMM2 was not part of the InterProScan run: the InterProScan run's record names no DeepTMHMM2 among its members), Phobius not run (Phobius was not part of the InterProScan run: the InterProScan run's record names no Phobius among its members), funsuite 0 of 0, DeepLoc 0 of 0 protein(s) with a row; transcription_factors: funsuite 0 of 0, DIAMOND 0 of 0 protein(s) with a row; catalytic_integrity: 0 of 0 protein(s) with a row; p450: InterProScan 0 of 0, MMseqs2 0 of 0, funsuite 0 of 0 protein(s) with a row; ec_predictor_hitec: 0 of 0 protein(s) with a row; contp: 0 of 0 protein(s) with a row). Scope: 0 BGC(s), 0 gene(s), 0 distinct protein(s). Reconciliation: no summary (reconciliation did not run)",
+    "optIn": false
+   },
+   {
+    "id": "tractability",
+    "name": "Structure routing (FunSuite rule)",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 BGC(s) routed: ; 0 of 0 carry a structure",
+    "optIn": false
+   },
+   {
+    "id": "stachelhaus_nn",
+    "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No A domain kept in the report",
+    "optIn": false
+   },
+   {
+    "id": "ripp",
+    "name": "Fungal RiPP Hunter (FunSuite heuristic)",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No RiPP BGC with a region GenBank file reached the hunter",
+    "optIn": false
+   },
+   {
+    "id": "raichu",
+    "name": "RAIChU Enzymatic Synthesis",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 SMILES and 0 product SVG(s) for 0 Assembled BGC(s)",
+    "optIn": false
+   },
+   {
+    "id": "bgcmap",
+    "name": "BGC-MAP Cross-Modal Match",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No RAIChU SMILES to score",
+    "optIn": false
+   },
+   {
+    "id": "paras",
+    "name": "PARAS (A-domain substrates, local)",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "PARAS (paras, vote_fraction): 0 A-domain record(s) carry its call; 0 protein(s) asked in 0 driver run(s), 0 A domain(s) found",
+    "optIn": false
+   },
+   {
+    "id": "npclassifier",
+    "name": "NPClassifier (upstream, local)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to classify",
+    "optIn": false
+   },
+   {
+    "id": "classyfire",
+    "name": "ClassyFire (ChemOnt REST service)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to classify",
+    "optIn": false
+   },
+   {
+    "id": "chamois",
+    "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)",
+    "optIn": true
+   },
+   {
+    "id": "pikachu",
+    "name": "PIKAChU (molecular weight from SMILES)",
+    "stage": "bioactivity-properties",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 molecular weight(s) from predicted SMILES",
+    "optIn": false
+   },
+   {
+    "id": "admet_ai",
+    "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)",
+    "stage": "bioactivity-properties",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to profile",
+    "optIn": false
+   },
+   {
+    "id": "deeppk",
+    "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)",
+    "stage": "bioactivity-properties",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: no SMILES was sent to the Deep-PK server",
+    "optIn": true
+   }
+  ],
+  "total_logs": 235
+ },
+ "unticked": {
+  "id": "job-b287c57c3e",
+  "sample_name": "SSB000004U",
+  "input_path": "<scrubbed: a path of the machine that ran the job>",
+  "output_dir": "<scrubbed: a path of the machine that ran the job>",
+  "status": "completed",
+  "pipeline_layout": 5,
+  "running_stages": [],
+  "progress_percent": 100,
+  "created_at": "2026-10-30T07:11:08.511916+00:00",
+  "duration": "0m 33s",
+  "error_message": null,
+  "results_path": "<scrubbed: a path of the machine that ran the job>",
+  "warnings": [],
+  "stage_durations": {
+   "bgc-mining": "24s",
+   "bgc-annotate": "9s",
+   "chemical-structure": "2s",
+   "chemical-classification": "1s",
+   "bioactivity-properties": "1s"
+  },
+  "stage_status": {
+   "bgc-mining": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "tool_run",
+    "summary": "Every asked tool answered every eligible item (antiSMASH, FunBGCeX). Not requested: MIBiG search, BiG-SCAPE.",
+    "tools": [
+     {
+      "tool": "antismash",
+      "label": "antiSMASH",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 prediction(s)",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "funbgcex",
+      "label": "FunBGCeX",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 prediction(s)",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "mibig_blast",
+      "label": "MIBiG search",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "no candidate BGCs to search",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bigscape",
+      "label": "BiG-SCAPE",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "no candidate BGCs to cluster",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "bgc-annotate": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "tool_run",
+    "summary": "Every asked tool answered every eligible item (antismash_harvest, interproscan_ingest/InterProScan, interproscan_ingest/SMIPS, interproscan_ingest/funsuite, context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization/funsuite, localization/DeepLoc, transcription_factors/funsuite, transcription_factors/DIAMOND, catalytic_integrity, p450/InterProScan, p450/MMseqs2, p450/funsuite, ec_predictor_hitec, contp). Not requested: cupp, localization/SignalP, localization/DeepTMHMM2, localization/Phobius.",
+    "tools": [
+     {
+      "tool": "antismash_harvest",
+      "label": "antismash_harvest",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/InterProScan",
+      "label": "interproscan_ingest/InterProScan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/SMIPS",
+      "label": "interproscan_ingest/SMIPS",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "interproscan_ingest/funsuite",
+      "label": "interproscan_ingest/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "context_ingest",
+      "label": "context_ingest",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "reference_homology",
+      "label": "reference_homology",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "eggnog_mapper",
+      "label": "eggnog_mapper",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "kofamscan",
+      "label": "kofamscan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "dbcan",
+      "label": "dbcan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "cupp",
+      "label": "cupp",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "opt-in, not asked for: funsuite bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "merops",
+      "label": "merops",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "tcdb",
+      "label": "tcdb",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/SignalP",
+      "label": "localization/SignalP",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "SignalP-Euk was not part of the InterProScan run: the InterProScan run's record names no SignalP-Euk among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/DeepTMHMM2",
+      "label": "localization/DeepTMHMM2",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "DeepTMHMM2 was not part of the InterProScan run: the InterProScan run's record names no DeepTMHMM2 among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/Phobius",
+      "label": "localization/Phobius",
+      "state": "not_requested",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [
+       {
+        "reason": "Phobius was not part of the InterProScan run: the InterProScan run's record names no Phobius among its members",
+        "http_status": null,
+        "count": 1
+       }
+      ],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/funsuite",
+      "label": "localization/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "localization/DeepLoc",
+      "label": "localization/DeepLoc",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "transcription_factors/funsuite",
+      "label": "transcription_factors/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "transcription_factors/DIAMOND",
+      "label": "transcription_factors/DIAMOND",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "catalytic_integrity",
+      "label": "catalytic_integrity",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/InterProScan",
+      "label": "p450/InterProScan",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/MMseqs2",
+      "label": "p450/MMseqs2",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "p450/funsuite",
+      "label": "p450/funsuite",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "ec_predictor_hitec",
+      "label": "ec_predictor_hitec",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "contp",
+      "label": "contp",
+      "state": "answered",
+      "required": false,
+      "supporting": false,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": "0 of 0 protein(s) with a row",
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "annotation_reconcile",
+      "label": "Reconciliation",
+      "state": "answered",
+      "required": true,
+      "supporting": true,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "exports",
+      "label": "Exports (TSV, GFF3, GenBank)",
+      "state": "answered",
+      "required": false,
+      "supporting": true,
+      "eligible": null,
+      "answered": null,
+      "missing": null,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "chemical-structure": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "structure_routing",
+      "label": "Structure routing",
+      "state": "no_items",
+      "required": true,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "raichu",
+      "label": "RAIChU",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bgc_map",
+      "label": "BGC-MAP",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "ripp_hunter",
+      "label": "RiPP precursor hunter",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "paras",
+      "label": "PARAS",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "chemical-classification": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "npclassifier",
+      "label": "NP-Classifier",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "classyfire",
+      "label": "ClassyFire",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "bgc_mac",
+      "label": "BGC-MAC",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "chamois",
+      "label": "CHAMOIS",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   },
+   "bioactivity-properties": {
+    "level": "complete",
+    "method": "funsuite-heuristic:step-status",
+    "unit": "bgc",
+    "summary": "Nothing was eligible for the tools this run asked for.",
+    "tools": [
+     {
+      "tool": "pikachu",
+      "label": "PIKAChU",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "admet_ai",
+      "label": "ADMET-AI",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     },
+     {
+      "tool": "deeppk",
+      "label": "Deep-PK",
+      "state": "no_items",
+      "required": false,
+      "supporting": false,
+      "eligible": 0,
+      "answered": 0,
+      "missing": 0,
+      "reasons": [],
+      "note": null,
+      "caveat": null,
+      "rest": null
+     }
+    ]
+   }
+  },
+  "gene_prediction": null,
+  "requested_stages": [],
+  "tools": [
+   {
+    "id": "gene_prediction",
+    "name": "Gene prediction (input guard, predictors, intact-model gate, locus tags; FunSuite)",
+    "stage": "gene-prediction",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: Gene Prediction did not run (opt-in); BGC Mining read the genome's own gene models",
+    "optIn": true
+   },
+   {
+    "id": "host_models",
+    "name": "Host-genome models (NCBI at run time; optional)",
+    "stage": "gene-prediction",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: Gene Prediction did not run (opt-in), so no host-genome models were looked up and nothing was sent to NCBI",
+    "optIn": true
+   },
+   {
+    "id": "antismash",
+    "name": "antiSMASH 8.0",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "11s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "antismash mining execution finished",
+    "optIn": false
+   },
+   {
+    "id": "fbgm",
+    "name": "f-BGM (Deep Learning)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "fbgm not selected",
+    "optIn": false
+   },
+   {
+    "id": "funbgcex",
+    "name": "funbgcex (Domain-Less)",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "4s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "funbgcex mining execution finished",
+    "optIn": false
+   },
+   {
+    "id": "cassis",
+    "name": "CASSIS (cluster borders around anchor genes)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "cassis not selected",
+    "optIn": false
+   },
+   {
+    "id": "starfish",
+    "name": "starfish (candidate captains, one genome)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "starfish not selected",
+    "optIn": false
+   },
+   {
+    "id": "icsbgc",
+    "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "icsbgc not selected",
+    "optIn": false
+   },
+   {
+    "id": "consensus",
+    "name": "FunSuite Consensus Merger (FunSuite heuristic)",
+    "stage": "bgc-mining",
+    "status": "completed",
+    "duration": "1s",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "Merged candidate clusters into consensus dataset",
+    "optIn": false
+   },
+   {
+    "id": "mibig_blast",
+    "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "MIBiG search skipped: no candidate BGC to search",
+    "optIn": false
+   },
+   {
+    "id": "bigscape",
+    "name": "BiG-SCAPE 2.0 (GCF Networks)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "BiG-SCAPE skipped: no candidate BGCs to cluster",
+    "optIn": false
+   },
+   {
+    "id": "corefinder",
+    "name": "CoreFinder (ESM-2/RoBERTa)",
+    "stage": "bgc-mining",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "CoreFinder skipped (optional tool)",
+    "optIn": false
+   },
+   {
+    "id": "bgc_annotate",
+    "name": "Annotation runner (FunSuite: scope, per-protein cache, evidence tables)",
+    "stage": "bgc-annotate",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "15 annotator(s) ran (antismash_harvest: 0 of 0 protein(s) with a row; interproscan_ingest: InterProScan 0 of 0, SMIPS 0 of 0, funsuite 0 of 0 protein(s) with a row; context_ingest: 0 of 0 protein(s) with a row; reference_homology: 0 of 0 protein(s) with a row; eggnog_mapper: 0 of 0 protein(s) with a row; kofamscan: 0 of 0 protein(s) with a row; dbcan: 0 of 0 protein(s) with a row; merops: 0 of 0 protein(s) with a row; tcdb: 0 of 0 protein(s) with a row; localization: SignalP not run (SignalP-Euk was not part of the InterProScan run: the InterProScan run's record names no SignalP-Euk among its members), DeepTMHMM2 not run (DeepTMHMM2 was not part of the InterProScan run: the InterProScan run's record names no DeepTMHMM2 among its members), Phobius not run (Phobius was not part of the InterProScan run: the InterProScan run's record names no Phobius among its members), funsuite 0 of 0, DeepLoc 0 of 0 protein(s) with a row; transcription_factors: funsuite 0 of 0, DIAMOND 0 of 0 protein(s) with a row; catalytic_integrity: 0 of 0 protein(s) with a row; p450: InterProScan 0 of 0, MMseqs2 0 of 0, funsuite 0 of 0 protein(s) with a row; ec_predictor_hitec: 0 of 0 protein(s) with a row; contp: 0 of 0 protein(s) with a row). Scope: 0 BGC(s), 0 gene(s), 0 distinct protein(s). Reconciliation: no summary (reconciliation did not run)",
+    "optIn": false
+   },
+   {
+    "id": "tractability",
+    "name": "Structure routing (FunSuite rule)",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 BGC(s) routed: ; 0 of 0 carry a structure",
+    "optIn": false
+   },
+   {
+    "id": "stachelhaus_nn",
+    "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No A domain kept in the report",
+    "optIn": false
+   },
+   {
+    "id": "ripp",
+    "name": "Fungal RiPP Hunter (FunSuite heuristic)",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No RiPP BGC with a region GenBank file reached the hunter",
+    "optIn": false
+   },
+   {
+    "id": "raichu",
+    "name": "RAIChU Enzymatic Synthesis",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 SMILES and 0 product SVG(s) for 0 Assembled BGC(s)",
+    "optIn": false
+   },
+   {
+    "id": "bgcmap",
+    "name": "BGC-MAP Cross-Modal Match",
+    "stage": "chemical-structure",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No RAIChU SMILES to score",
+    "optIn": false
+   },
+   {
+    "id": "paras",
+    "name": "PARAS (A-domain substrates, local)",
+    "stage": "chemical-structure",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "PARAS (paras, vote_fraction): 0 A-domain record(s) carry its call; 0 protein(s) asked in 0 driver run(s), 0 A domain(s) found",
+    "optIn": false
+   },
+   {
+    "id": "npclassifier",
+    "name": "NPClassifier (upstream, local)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to classify",
+    "optIn": false
+   },
+   {
+    "id": "classyfire",
+    "name": "ClassyFire (ChemOnt REST service)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to classify",
+    "optIn": false
+   },
+   {
+    "id": "chamois",
+    "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)",
+    "stage": "chemical-classification",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)",
+    "optIn": true
+   },
+   {
+    "id": "pikachu",
+    "name": "PIKAChU (molecular weight from SMILES)",
+    "stage": "bioactivity-properties",
+    "status": "completed",
+    "duration": "",
+    "outputArtifact": "<scrubbed>",
+    "logSnippet": "0 molecular weight(s) from predicted SMILES",
+    "optIn": false
+   },
+   {
+    "id": "admet_ai",
+    "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)",
+    "stage": "bioactivity-properties",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "No predicted SMILES to profile",
+    "optIn": false
+   },
+   {
+    "id": "deeppk",
+    "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)",
+    "stage": "bioactivity-properties",
+    "status": "bypassed",
+    "duration": "",
+    "outputArtifact": "",
+    "logSnippet": "Not requested: no SMILES was sent to the Deep-PK server",
+    "optIn": true
+   }
+  ],
+  "total_logs": 188
+ },
+ "catalogue": {
+  "pipeline_layout": 5,
+  "tools": [
+   {
+    "id": "gene_prediction",
+    "name": "Gene prediction (input guard, predictors, intact-model gate, locus tags; FunSuite)",
+    "stage": "gene-prediction",
+    "optIn": true
+   },
+   {
+    "id": "host_models",
+    "name": "Host-genome models (NCBI at run time; optional)",
+    "stage": "gene-prediction",
+    "optIn": true
+   },
+   {
+    "id": "antismash",
+    "name": "antiSMASH 8.0",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "fbgm",
+    "name": "f-BGM (Deep Learning)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "funbgcex",
+    "name": "funbgcex (Domain-Less)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "cassis",
+    "name": "CASSIS (cluster borders around anchor genes)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "starfish",
+    "name": "starfish (candidate captains, one genome)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "icsbgc",
+    "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "consensus",
+    "name": "FunSuite Consensus Merger (FunSuite heuristic)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "mibig_blast",
+    "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "bigscape",
+    "name": "BiG-SCAPE 2.0 (GCF Networks)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "corefinder",
+    "name": "CoreFinder (ESM-2/RoBERTa)",
+    "stage": "bgc-mining"
+   },
+   {
+    "id": "bgc_annotate",
+    "name": "Annotation runner (FunSuite: scope, per-protein cache, evidence tables)",
+    "stage": "bgc-annotate"
+   },
+   {
+    "id": "tractability",
+    "name": "Structure routing (FunSuite rule)",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "stachelhaus_nn",
+    "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "ripp",
+    "name": "Fungal RiPP Hunter (FunSuite heuristic)",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "raichu",
+    "name": "RAIChU Enzymatic Synthesis",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "bgcmap",
+    "name": "BGC-MAP Cross-Modal Match",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "paras",
+    "name": "PARAS (A-domain substrates, local)",
+    "stage": "chemical-structure"
+   },
+   {
+    "id": "npclassifier",
+    "name": "NPClassifier (upstream, local)",
+    "stage": "chemical-classification"
+   },
+   {
+    "id": "classyfire",
+    "name": "ClassyFire (ChemOnt REST service)",
+    "stage": "chemical-classification"
+   },
+   {
+    "id": "chamois",
+    "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)",
+    "stage": "chemical-classification",
+    "optIn": true
+   },
+   {
+    "id": "pikachu",
+    "name": "PIKAChU (molecular weight from SMILES)",
+    "stage": "bioactivity-properties"
+   },
+   {
+    "id": "admet_ai",
+    "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)",
+    "stage": "bioactivity-properties"
+   },
+   {
+    "id": "deeppk",
+    "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)",
+    "stage": "bioactivity-properties",
+    "optIn": true
+   }
+  ],
+  "stages": [
+   {
+    "id": "gene-prediction",
+    "order": 0,
+    "badge": "Step 0",
+    "title": "Gene Prediction",
+    "after": [],
+    "alsoRuns": [],
+    "optIn": true
+   },
+   {
+    "id": "bgc-mining",
+    "order": 1,
+    "badge": "Step 1",
+    "title": "BGC Mining",
+    "after": [
+     "gene-prediction"
+    ],
+    "alsoRuns": [],
+    "optIn": false
+   },
+   {
+    "id": "bgc-annotate",
+    "order": 2,
+    "badge": "Step 2",
+    "title": "BGC Annotate",
+    "after": [
+     "bgc-mining"
+    ],
+    "alsoRuns": [],
+    "optIn": false
+   },
+   {
+    "id": "chemical-structure",
+    "order": 3,
+    "badge": "Step 3",
+    "title": "Chemical Structure",
+    "after": [
+     "bgc-mining"
+    ],
+    "alsoRuns": [],
+    "optIn": false
+   },
+   {
+    "id": "chemical-classification",
+    "order": 4,
+    "badge": "Step 4",
+    "title": "Chemical Classification",
+    "after": [
+     "chemical-structure"
+    ],
+    "alsoRuns": [
+     "MIBiG-hit class",
+     "FunSuite rule class"
+    ],
+    "optIn": false
+   },
+   {
+    "id": "bioactivity-properties",
+    "order": 5,
+    "badge": "Step 5",
+    "title": "Bioactivity & Properties",
+    "after": [
+     "chemical-classification"
+    ],
+    "alsoRuns": [],
+    "optIn": false
+   }
+  ]
+ }
+}

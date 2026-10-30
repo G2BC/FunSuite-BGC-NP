@@ -1,0 +1,36 @@
+{
+  "sample": "SSB000004.1",
+  "dir": "gene_prediction",
+  "files": [
+    {
+      "role": "genbank",
+      "name": "SSB000004.1.gbk",
+      "kind": "Annotated GenBank",
+      "size_bytes": 36416
+    },
+    {
+      "role": "gff3",
+      "name": "SSB000004.1.gff3",
+      "kind": "GFF3",
+      "size_bytes": 5722
+    },
+    {
+      "role": "proteins",
+      "name": "SSB000004.1.faa",
+      "kind": "Protein FASTA",
+      "size_bytes": 3218
+    },
+    {
+      "role": "rejected",
+      "name": "rejected_models.tsv",
+      "kind": "Rejected models",
+      "size_bytes": 296
+    },
+    {
+      "role": "report",
+      "name": "gene_prediction.json",
+      "kind": "Report (JSON)",
+      "size_bytes": 19624
+    }
+  ]
+}

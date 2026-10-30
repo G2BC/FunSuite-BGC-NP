@@ -129,6 +129,8 @@ from ..paras import (
     model_tool,
 )
 from ..paras_driver import MODELS as PARAS_MODELS
+from ..gene_prediction import check_single_sequence_input
+from ..gene_prediction.hand_off import INPUT_FROM_STEP, file_sha256 as hand_off_file_sha256
 from ..gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY, gene_prediction_summary
 from ..step_status import status_line
 from ..pipeline_steps import (
@@ -171,6 +173,7 @@ from ..step_reports import (
     CHEMICAL_CLASSIFICATION_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    GENE_PREDICTION_DIR,
     GENE_PREDICTION_REPORT,
     MERGED_DATASET_REPORT,
     pre_five_step_problem,
@@ -180,6 +183,14 @@ from ..chemical_classification import ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
 from ..structure_routing import ROUTES_TSV_NAME, route_count_words
 from ..tool_envs import env_bin_dir, tool_subprocess_env
+from .gene_prediction_job import (
+    GENE_PREDICTION_CARD,
+    HOST_MODELS_CARD,
+    GenePredictionRequest,
+    gene_prediction_command,
+    gene_prediction_python,
+    not_requested_record,
+)
 from .job_manager import CANCELLED_REASON, CANCELLED_SNIPPET, JobManager, global_job_manager, stage_of
 
 logger = logging.getLogger(__name__)
@@ -224,6 +235,10 @@ PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (turned off with the lau
 #: (about 7.3 GB of memory) and PARASECT are `funsuite chemical-structure --paras-model` / `chemical_structure.paras.model` choices (T243).
 CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
+#: What the cards of opt-in Step 0 (Gene Prediction, T553) say when the launcher's box was not ticked, and the host-model card when the box asked for none.
+GENE_PREDICTION_NOT_REQUESTED = "Not requested: Gene Prediction did not run (opt-in); BGC Mining read the genome's own gene models"
+HOST_MODELS_NOT_REQUESTED = "Not requested: no host-genome models were looked up, and nothing was sent to NCBI"
+HOST_MODELS_NOT_RUN_WITHOUT_STEP = "Not requested: Gene Prediction did not run (opt-in), so no host-genome models were looked up and nothing was sent to NCBI"
 CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT
 CHEMICAL_CLASSIFICATION_TSV = CHEMICAL_CLASSIFICATION_DIR / "chemical_classification.tsv"
 BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT
@@ -266,6 +281,7 @@ def _invalid_sample_name_message(sample_name: Any) -> str:
 #: The job's progress (percent) once each step it runs has finished.
 #: progress only rises, so BGC Annotate, which runs beside Chemical Structure, moves it only when it ends first.
 STEP_DONE_PROGRESS = {
+    GENE_PREDICTION: 9,
     BGC_MINING: 35,
     BGC_ANNOTATE: 50,
     CHEMICAL_STRUCTURE: 65,
@@ -289,9 +305,11 @@ class JobPipelineReporter(PipelineReporter):
         # A tool's label is what precedes its "(sample)" or "(command)" suffix: a sample called
         # "antismash_test" must not credit every Step 1 tool to the antiSMASH card (T122).
         n = name.split(" (", 1)[0].lower()
-        # BGC Annotate's runner (T266), first: its label is the step's title.
+        # BGC Annotate's runner (T266), first: its label is the step's title. Gene Prediction's (T553) the same.
         if n == step_title(BGC_ANNOTATE).lower():
             return BGC_ANNOTATE_CARD
+        if n == step_title(GENE_PREDICTION).lower():
+            return GENE_PREDICTION_CARD
         if "antismash" in n:
             return "antismash"
         if "fbgm" in n or "f-bgm" in n:
@@ -756,7 +774,10 @@ def merge_step_reports(
             metadata = data.get("metadata")
             if not isinstance(metadata, dict):
                 metadata = data["metadata"] = {}
-            metadata[GENE_PREDICTION_SUMMARY_KEY] = gene_prediction_summary(gene_prediction_report).model_dump(mode="json")
+            metadata[GENE_PREDICTION_SUMMARY_KEY] = gene_prediction_summary(
+                gene_prediction_report,
+                read_by_bgc_mining=_bgc_mining_read_step_0(metadata, Path(gene_prediction_json_path)),
+            ).model_dump(mode="json")
             if gene_prediction_report.step_status is not None:
                 statuses[GENE_PREDICTION] = gene_prediction_report.step_status.model_dump(mode="json")
 
@@ -833,6 +854,18 @@ _STEP_OF_BGC_FIELD = {
     "chemical_classification": CHEMICAL_CLASSIFICATION,
     "bioactivity_properties": BIOACTIVITY_PROPERTIES,
 }
+
+
+def _bgc_mining_read_step_0(metadata: Mapping[str, Any], report: Path) -> bool:
+    """Did the dataset's BGC Mining read this Step 0 output (T553)? ``True`` when its report records ``input_from_step`` ``gene_prediction`` and
+    the sha256 of this very report (``HandOff.metadata``); ``False`` when it records another input (the sample's own file) or another report
+    (Step 0 was run again after BGC Mining read it), so a view never calls a Step 0 record the input of a BGC Mining run that did not read it."""
+    if metadata.get("input_from_step") != INPUT_FROM_STEP:
+        return False
+    try:
+        return metadata.get("gene_prediction_report_sha256") == hand_off_file_sha256(report)
+    except OSError:
+        return False
 
 
 def _read_report_status(report: Path) -> Any:
@@ -1457,6 +1490,7 @@ def job_parameters(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    gene_prediction: GenePredictionRequest | None = None,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1675,6 +1709,9 @@ def job_parameters(
         "source": JOB_PARAMETERS_SOURCE,
         "basis": JOB_PARAMETERS_BASIS,
         "cpus": resolve_cpus(cpus),
+        # Opt-in Step 0 (T553): asked or not and, asked, the request (strategy, how the host models are had, the size limit) and the Step 0 policy
+        # version, all read from the table, never retyped. The rules of the gate and the locus tags are the report's own (`metadata.gate`).
+        GENE_PREDICTION: gene_prediction.as_record() if gene_prediction is not None else not_requested_record(),
         BGC_MINING: bgc_mining,
         BGC_ANNOTATE: bgc_annotate,
         CHEMICAL_STRUCTURE: {
@@ -2163,6 +2200,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     cupp = check_tool_health("cupp")
     hitec = check_tool_health("hitec")
     contp = check_tool_health("contp")
+    gene_prediction_tools = {tool: check_tool_health(tool) for tool in ("geneml", "tiberius", "minimap2")}
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
@@ -2182,6 +2220,11 @@ def launcher_tool_availability() -> dict[str, Any]:
         "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
         "hitec": {"ready": bool(hitec["ready"]), "errors": list(hitec["errors"])},
         "contp": {"ready": bool(contp["ready"]), "errors": list(contp["errors"])},
+        # Opt-in Step 0 (T553): the pre-flight of the predictors that can run now (each strategy that can run is one of them) and of minimap2, which the
+        # host-genome models need (a mode other than "none" asks for it). Nothing is installed or fetched: the launcher says what a job that asks would meet.
+        "gene_prediction": {
+            tool: {"ready": bool(health["ready"]), "errors": list(health["errors"])} for tool, health in gene_prediction_tools.items()
+        },
     }
 
 
@@ -2288,6 +2331,7 @@ def _mark_cards_that_will_not_run(
     chamois: bool,
     deeppk: bool,
     paras: bool = True,
+    gene_prediction: GenePredictionRequest | None = None,
 ) -> None:
     """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
 
@@ -2296,6 +2340,11 @@ def _mark_cards_that_will_not_run(
     for. Left ``pending`` until their stage ended, those cards read as tools waiting their turn for
     hours.
     """
+    if gene_prediction is None:
+        job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, "bypassed", GENE_PREDICTION_NOT_REQUESTED)
+        job_manager.update_tool_status(job_id, HOST_MODELS_CARD, "bypassed", HOST_MODELS_NOT_RUN_WITHOUT_STEP)
+    elif not gene_prediction.uses_host_models:
+        job_manager.update_tool_status(job_id, HOST_MODELS_CARD, "bypassed", HOST_MODELS_NOT_REQUESTED)
     for tool in MINING_CARDS:
         if tool not in mining_tools:
             job_manager.update_tool_status(job_id, tool, "bypassed", f"{tool} not selected")
@@ -2368,6 +2417,127 @@ def _branch_ends_after(job_manager: JobManager, job_id: str, stop: ProcessStop, 
         job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(step)}.")
         return True
     return False
+
+
+def _gene_prediction_env(cpus: int | None = None) -> dict[str, str]:
+    """Environment of the Step 0 subprocess: this one (the root environment, ``PYTHONPATH`` included), unbuffered so each line reaches the job log
+    when it is printed, with the OpenMP/BLAS pools following the job's ``cpus``. Each predictor reaches its tool through its own ``FUNSUITE_<TOOL>_ENV``."""
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    return thread_environment(cpus, base=env)
+
+
+def gene_prediction_card_words(report: GenePredictionReport) -> tuple[str, str]:
+    """``(status, snippet)`` of the Step 0 runner's card from the report the step wrote: the words of the report, never a guess. ``failed`` for a step
+    whose recorded level is ``failed``, else ``completed`` with the gene count, the strategy and the gate's rejections."""
+    rejected = len(report.rejected)
+    kept = len(report.genes)
+    if report.step_status is not None and report.step_status.level == "failed":
+        return "failed", f"Gene Prediction failed: {report.step_status.summary}"
+    text = f"{kept} intact gene model(s) kept by the {report.strategy} strategy; {rejected} candidate(s) rejected by the intact-model gate"
+    if not report.genes:
+        text += " (no gene predicted)"
+    if report.step_status is not None and report.step_status.level == "degraded":
+        text += f". Degraded: {report.step_status.summary}"
+    return "completed", text
+
+
+def host_models_card_words(report: GenePredictionReport) -> tuple[str, str]:
+    """``(status, snippet)`` of the host-genome models card from the report's ``host_models`` record: ``completed`` when the models were used,
+    ``bypassed`` when the run asked for none, else ``failed`` with the reason the record states (an unreachable network, an annotation-less
+    assembly, a sequence that did not place) - the step is degraded then, and the card says why."""
+    record = report.host_models
+    if record is None or record.status == "not_requested":
+        return "bypassed", HOST_MODELS_NOT_REQUESTED
+    if record.status == "used":
+        where = f"{record.assembly_accession} ({record.annotation_source})" if record.assembly_accession else "the host genome"
+        return "completed", f"{where}: {record.models_lifted} model(s) lifted, {record.models_intact} intact" + (" (offline: read from the server's NCBI cache)" if record.offline else "")
+    reason = record.reason or "the record gives no reason"
+    return "failed", f"No host-genome models ({record.status}): {reason}"
+
+
+def _run_gene_prediction(
+    job_manager: JobManager,
+    job_id: str,
+    reporter: JobPipelineReporter,
+    *,
+    input_dir: Path,
+    sample_out_dir: Path,
+    sample_name: str,
+    request: GenePredictionRequest,
+    cpus: int | None,
+    stop: ProcessStop,
+) -> GenePredictionReport | None:
+    """Step 0 of a web job (T553): ``funsuite gene-prediction`` as a subprocess of this server's interpreter under the job's stop switch, on the
+    staged genome, writing ``<results>/<sample>/gene_prediction/``. The input guard runs first, in this process, because it is the command's own
+    first act and a refusal is the person's to read: the job fails with the guard's messages (the file, the value measured, the limit and the
+    option) before anything is started. A command that exits non-zero, a time limit and a report that cannot be read fail the job; a
+    cancel (the job's switch, T305) stops the command and everything it started, turns the cards ``stopped`` and returns ``None`` (the job stays
+    cancelled). Returns the report the step wrote, validated whole."""
+    title = step_title(GENE_PREDICTION)
+    guard = check_single_sequence_input(input_dir, request.max_sequence_bp)
+    if not guard.accepted:
+        messages = guard.messages()
+        for message in messages:
+            job_manager.append_log(job_id, f"[{title}] REFUSED: {message}")
+        job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, "failed", f"The input is refused: {messages[0]}")
+        raise RuntimeError(
+            f"{title} refused the input ({len(messages)} reason(s)): " + " | ".join(messages) + f" (max_sequence_bp={guard.max_sequence_bp:,}). "
+            "The web sets no threshold (decision 21): its limit is the default; `funsuite gene-prediction --max-sequence-bp` on the command line sets another."
+        )
+    python = gene_prediction_python()
+    output_dir = sample_out_dir / GENE_PREDICTION_DIR
+    report_path = sample_out_dir / GENE_PREDICTION_JSON
+    stale = _file_signature(report_path)
+    label = f"{title} (funsuite gene-prediction)"
+    log = reporter.start_tool(GENE_PREDICTION, 1, 1, label)
+    job_manager.append_log(
+        job_id,
+        f"{title} runs with {python} on {guard.sequence_file.name} ({guard.record_id}, {guard.length:,} bp; limit {guard.max_sequence_bp:,} bp): "
+        f"strategy {request.strategy}, host-genome models {request.host_models} (log: {log})",
+    )
+    try:
+        reporter.stream_command(
+            gene_prediction_command(python, input_dir, output_dir, sample_name, request, log.parent, cpus),
+            log_file=log,
+            limit=TimeLimit.start(GENE_PREDICTION, tool=f"{label} with {python}"),
+            env=_gene_prediction_env(cpus),
+            prefix=f"[{title}] ",
+            stop=stop,
+        )
+    except CommandStopped as exc:
+        if exc.reason != CANCELLED_REASON:
+            raise
+        for card in (GENE_PREDICTION_CARD, *((HOST_MODELS_CARD,) if request.uses_host_models else ())):
+            job_manager.update_tool_status(job_id, card, "stopped", CANCELLED_SNIPPET)
+        job_manager.append_log(job_id, f"{title} was stopped: {exc.reason}.")
+        return None
+    except ToolTimeoutError as exc:
+        job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, "failed", f"funsuite gene-prediction ran past its time limit; see the {title} log")
+        raise RuntimeError(f"{exc} (log: {log})") from exc
+    except subprocess.CalledProcessError as exc:
+        reason = (exc.output or "").strip()
+        job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, "failed", f"funsuite gene-prediction exited with {exc.returncode}; see the {title} log")
+        raise RuntimeError(f"{label} with {python} exited with {exc.returncode} (log: {log}):\n{reason}") from exc
+    if _file_signature(report_path) in (None, stale):
+        raise RuntimeError(f"{label} with {python} did not write {report_path} for this job.")
+    try:
+        report = GenePredictionReport.model_validate_json(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
+        raise RuntimeError(f"{label} wrote a report that cannot be read as a Gene Prediction report: {report_path}: {exc}") from exc
+    status, snippet = gene_prediction_card_words(report)
+    job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, status, snippet, str(report_path))
+    if status == "failed":
+        # The command exits 1 for a failed step, so this is a report that says failed beside an exit 0: never read as a result.
+        raise RuntimeError(snippet)
+    if request.uses_host_models:
+        host_status, host_snippet = host_models_card_words(report)
+        job_manager.update_tool_status(job_id, HOST_MODELS_CARD, host_status, host_snippet, str(output_dir / "host_models") if host_status == "completed" else "")
+    job_manager.append_log(
+        job_id, f"Completed Tool: {label} ({step_position(GENE_PREDICTION)}) -> {report_path.name} ({len(report.genes)} gene(s) kept, strategy {report.strategy})"
+    )
+    reporter.complete_step(GENE_PREDICTION, report.step_status)
+    return report
 
 
 def _run_chemical_steps(
@@ -2595,6 +2765,14 @@ def _run_chemical_steps(
     return True
 
 
+def _begin_bgc_mining(job_manager: JobManager, job_id: str) -> None:
+    """Mark BGC Mining's stage running and print its heading (the first thing a job without Step 0 does; after Step 0 a job that asked for it)."""
+    job_manager.set_stage_running(job_id, stage_of(BGC_MINING), 10)
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+    job_manager.append_log(job_id, f"▶ {step_heading(BGC_MINING).upper()} & MOBILOME CONSENSUS")
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+
 def run_pipeline_worker(
     job_id: str,
     sample_name: str,
@@ -2614,9 +2792,10 @@ def run_pipeline_worker(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
 ) -> None:
-    """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
+    """The runner of a web job, in a background thread: opt-in Step 0 when the launcher's box was ticked, BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
     then the one merge of their reports into the dataset once both branches have ended. A failure in either branch fails the
     job and stops the other's subprocess (the job's ``ProcessStop``, ``Job.stop``); a cancel throws the same switch (T305,
@@ -2641,7 +2820,11 @@ def run_pipeline_worker(
     it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
     default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so. ``contp``
     (the job's ConTP switch, ON unless false; T540, the user's answers of 2026-10-29) does the same for the default-on contp annotator
-    (ConTP 1.0.0, a non-commercial licence, local).
+    (ConTP 1.0.0, a non-commercial licence, local). ``gene_prediction`` (the launcher's Step 0 box, off by default: T553, board decision 65, T542 D2)
+    runs opt-in Step 0 first: ``funsuite gene-prediction`` as a subprocess under the job's stop switch on the staged genome (one small sequence; the
+    input guard fails the job with its messages), with the strategy and the host-genome model option the request names; its tools are verified before
+    anything runs, with the other steps', and BGC Mining then reads Step 0's annotated GenBank by name (``discover_bgcs(from_gene_prediction=True)``,
+    T552), exactly as ``funsuite bgc-mining --from-gene-prediction`` does. Without it Step 0 does not run, its cards are ``bypassed`` and nothing else changes.
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
     in force are logged once the pre-flight has passed and written into the dataset Step 1
@@ -2680,10 +2863,15 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         # BGC MINING & MOBILOME
         # -------------------------------------------------------------
-        job_manager.set_stage_running(job_id, stage_of(BGC_MINING), 10)
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, f"▶ {step_heading(BGC_MINING).upper()} & MOBILOME CONSENSUS")
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        # Opt-in Step 0 (T553) is the first stage of a job that asked for it and holds the pre-flight of every step (so a tool that is missing
+        # fails the job before Step 0 spends its time); a job that did not is exactly what it was.
+        if gene_prediction is not None:
+            job_manager.set_stage_running(job_id, stage_of(GENE_PREDICTION), 6)
+            job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+            job_manager.append_log(job_id, f"▶ {step_heading(GENE_PREDICTION).upper()} (OPT-IN)")
+            job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        else:
+            _begin_bgc_mining(job_manager, job_id)
 
         mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
@@ -2713,6 +2901,7 @@ def run_pipeline_worker(
             cupp=cupp,
             hitec=hitec,
             contp=contp,
+            gene_prediction=gene_prediction,
         )
         bgc_mining_required = [
             *(
@@ -2729,6 +2918,25 @@ def run_pipeline_worker(
                 run_corefinder=not skip_corefinder,
             ),
         ]
+        if gene_prediction is not None:
+            job_manager.append_log(
+                job_id,
+                f"Gene Prediction was requested: {step_title(GENE_PREDICTION)} will run {gene_prediction.strategy} on the staged sequence"
+                + (
+                    f", with the host-genome models {gene_prediction.host_models}"
+                    + (" (NCBI is asked at run time)" if gene_prediction.host_models == "ncbi" else "")
+                    if gene_prediction.uses_host_models
+                    else ", with no host-genome models"
+                )
+                + "; verifying its tools now (no network).",
+            )
+            _preflight(
+                job_manager,
+                job_id,
+                reporter,
+                GENE_PREDICTION,
+                required_tools_for_step(GENE_PREDICTION, strategy=gene_prediction.strategy, host_models=gene_prediction.uses_host_models),
+            )
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
         # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
         # too, before BGC Mining runs for hours; the command checks them again when it starts. Since T316 they include
@@ -2800,7 +3008,35 @@ def run_pipeline_worker(
             chamois=chamois,
             deeppk=deeppk,
             paras=paras,
+            gene_prediction=gene_prediction,
         )
+
+        # Opt-in Step 0 (T553): the genes BGC Mining reads. Its stage ends here and BGC Mining's starts; a job that fails or is cancelled in it keeps it
+        # running in the record (the page shows where the job stopped), and the guard's refusal is the job's error.
+        if gene_prediction is not None:
+            job = job_manager.get_job(job_id)
+            gene_prediction_report = _run_gene_prediction(
+                job_manager,
+                job_id,
+                reporter,
+                input_dir=input_p,
+                sample_out_dir=sample_out_dir,
+                sample_name=sample_name,
+                request=gene_prediction,
+                cpus=cpus,
+                stop=job.stop if job is not None else ProcessStop(),
+            )
+            job = job_manager.get_job(job_id)
+            if gene_prediction_report is None or (job and job.cancel_requested):
+                job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(GENE_PREDICTION)}.")
+                return
+            if not gene_prediction_report.genes:
+                job_manager.add_warning(
+                    job_id,
+                    f"{step_title(GENE_PREDICTION)} kept no gene model (its report is flagged no_gene_predicted): the mining tools have no gene to read in "
+                    "its GenBank, so BGC Mining and the steps after it have nothing to find.",
+                )
+            _begin_bgc_mining(job_manager, job_id)
 
         # Only the dataset this job's consolidation writes is accepted: snapshot any older
         # one so an unchanged file left by a previous run is refused after Step 1.
@@ -2822,6 +3058,7 @@ def run_pipeline_worker(
             starfish_sketch_merge_bp=starfish_sketch_merge_bp,
             cassis_anchors=list(cassis_anchors) if cassis_anchors else None,
             icsbgc_skip_cassis=icsbgc_scan_only,
+            from_gene_prediction=gene_prediction is not None,
         )
 
         job = job_manager.get_job(job_id)
@@ -3108,9 +3345,11 @@ def launch_pipeline_async(
     cupp: bool = False,
     hitec: bool = True,
     contp: bool = True,
+    gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
 ) -> str:
-    """Creates a new Job and spawns background worker thread.
+    """Creates a new Job and spawns background worker thread. ``gene_prediction`` is the Step 0 request of the launcher's box (T553): the job
+    record keeps it, and the worker runs Step 0 first.
 
     Raises ``ValueError`` for a ``sample_name`` that is not a plain name (``plain_name``), before
     any job exists.
@@ -3125,6 +3364,7 @@ def launch_pipeline_async(
         sample_name=sample_name,
         input_path=str(input_folder),
         output_dir=str(output_root),
+        gene_prediction=gene_prediction.as_record() if gene_prediction is not None else None,
     )
 
     worker_thread = threading.Thread(
@@ -3148,6 +3388,7 @@ def launch_pipeline_async(
             "cupp": cupp,
             "hitec": hitec,
             "contp": contp,
+            "gene_prediction": gene_prediction,
             "job_manager": job_manager,
         },
         daemon=True,

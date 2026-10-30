@@ -16,6 +16,7 @@ from typing import Any, get_args
 import pytest
 from gene_prediction_testkit import (
     GOLDEN,
+    SUMMARY_GOLDEN,
     LENGTH_BP,
     complete_report,
     degraded_report,
@@ -27,6 +28,7 @@ from gene_prediction_testkit import (
     opted_out,
     run,
     scenarios,
+    summary_golden_text,
     zero_genes_report,
 )
 from pydantic import ValidationError
@@ -298,6 +300,16 @@ class TestVocabularies:
         )
         assert set(json.loads(GOLDEN.read_text(encoding="utf-8"))) == {"complete", "degraded", "zero_genes", "failed"}
 
+    def test_the_summary_golden_of_the_web_is_what_the_server_would_put_in_the_dataset(self) -> None:
+        assert SUMMARY_GOLDEN.read_text(encoding="utf-8") == summary_golden_text(), (
+            "web/src/tests/genePrediction.summary.json is out of date: rewrite it with "
+            "`PYTHONPATH=src:tests python tests/gene_prediction_testkit.py` and review the diff"
+        )
+        for summary in json.loads(SUMMARY_GOLDEN.read_text(encoding="utf-8")).values():
+            GenePredictionSummary.model_validate(summary)
+        text = SUMMARY_GOLDEN.read_text(encoding="utf-8")
+        assert str(REPO) not in text and "/Users/" not in text and "/private/" not in text
+
     def test_the_golden_holds_no_path_of_this_machine(self) -> None:
         text = GOLDEN.read_text(encoding="utf-8")
         assert str(REPO) not in text and "/Users/" not in text and "/private/" not in text
@@ -394,7 +406,8 @@ class TestTheMerge:
         summary = merged["metadata"].pop(GENE_PREDICTION_SUMMARY_KEY)
         status = merged["metadata"].pop(pipeline_runner.STEP_STATUS_KEY)
         assert merged == without  # the difference is those two keys
-        assert GenePredictionSummary.model_validate(summary) == gene_prediction_summary(degraded_report())
+        # a dataset that records no Step 0 hand-off was not mined from this report's output: the merge says so (T553)
+        assert GenePredictionSummary.model_validate(summary) == gene_prediction_summary(degraded_report(), read_by_bgc_mining=False)
         assert list(status) == [GENE_PREDICTION]
         assert StepStatus.model_validate(status[GENE_PREDICTION]) == degraded_report().step_status
         assert status[GENE_PREDICTION]["level"] == "degraded"

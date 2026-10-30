@@ -1,0 +1,423 @@
+/**
+ * Gene Prediction (opt-in), in the words a page uses: the ONE reader of `metadata.gene_prediction`, `metadata.parameters.gene_prediction` and
+ * `metadata.input_from_step` (T553, board decision 65, `docs/gene_prediction.md` §9, data dictionary §14).
+ *
+ * Gene Prediction predicts the protein-coding genes of ONE small genomic sequence before BGC Mining, when the launcher's box is ticked (or `funsuite
+ * gene-prediction` / `gene_prediction.enabled` ask for it). The server's merge puts a summary of its report into the dataset (`GenePredictionSummary`);
+ * this file turns it into what the Gene Prediction page prints and nothing else (T125): a value the summary does not hold is "not recorded", never a default, a
+ * zero or a guess, and an empty list is told apart from a field a summary written before T553 does not have. A step the dataset records no run of says
+ * so, with the reason the dataset itself gives (the job's own request, `metadata.parameters.gene_prediction`).
+ *
+ * The decided exception to "no download at run time" (U14) is worded here once (`NETWORK_NOTE`, equal to `gene_prediction_job.NETWORK_NOTE`; a
+ * test compares the two), and what a run did with the network is read from the counts the report records (`requests_made`, `answered_from_cache`,
+ * `offline`), never assumed.
+ *
+ * Pure: no rendering and no fetch; the step catalogue and the shape readers are the only imports, so `genePrediction.test.mjs` runs it without a browser.
+ */
+import type {
+  ConsolidatedSampleReport,
+  GenePredictionHostSummary,
+  GenePredictionSummary,
+  GenePredictorSummary,
+  GeneRejectionSummary,
+  HostAnnotationSource,
+  HostLookupSource,
+  HostModelsStatus,
+  StepStatusLevel,
+} from '../types/bgc';
+import { GENE_PREDICTION, stepTitle } from './steps.ts';
+
+const TITLE = stepTitle(GENE_PREDICTION);
+
+/** The note on NCBI at run time: the one place FunSuite downloads while it runs. Equal to `gene_prediction_job.NETWORK_NOTE` (`genePrediction.test.mjs`). */
+export const NETWORK_NOTE =
+  "Gene Prediction asks NCBI for the host genome's gene models while it runs (the NCBI Datasets and E-utilities services, over HTTPS, from this server). " +
+  'This is the one place FunSuite downloads at run time. Each answer is cached on the server, recorded in the report with its URL, size and ' +
+  'checksum, and a failure is reported, never hidden: the step is then degraded. Choose offline to make no request.';
+
+/** What the launcher and the progress page say Gene Prediction is, in one sentence each. */
+export const OPT_IN_SENTENCE = `${TITLE} is opt-in: it runs only when its box is ticked.`;
+export const ONE_SEQUENCE_SENTENCE =
+  'It predicts the intact protein-coding genes of one genomic sequence per file (one GenBank or FASTA record, up to the size limit), typically one Starship; a whole genome or a file with more than one sequence is refused.';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The names of the strategies a person reads; a strategy the page has no name for is printed as recorded. */
+export const STRATEGY_NAMES: Readonly<Record<string, string>> = {
+  combined: 'Combined (the decided default)',
+  geneml: 'geneML alone',
+  tiberius: 'Tiberius alone',
+};
+
+export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? strategy;
+
+/** The role words of the tools of a strategy (`GenePredictionRole`). */
+export const ROLE_WORDS: Readonly<Record<string, string>> = {
+  predictor: 'Gene predictor',
+  protein_evidence: 'Protein evidence',
+  consensus: 'Consensus',
+  host_curation: 'Host-genome models',
+  projection: 'Related-species projection',
+  domain_scan: 'Domain scan',
+  family_finder: 'Family finder',
+};
+
+/** The state words of a tool of the strategy (`GenePredictorState`). */
+export const PREDICTOR_STATE_WORDS: Readonly<Record<string, string>> = { answered: 'Answered', failed: 'Failed', not_requested: 'Not requested' };
+
+/** The level words (`StepStatusLevel`). */
+export const LEVEL_WORDS: Readonly<Record<StepStatusLevel, string>> = { complete: 'Complete', degraded: 'Degraded', failed: 'Failed' };
+
+/** The words of the host-genome models' status (`HostModelsStatus`). */
+export const HOST_STATUS_WORDS: Readonly<Record<HostModelsStatus, string>> = {
+  used: 'Used',
+  not_requested: 'Not requested',
+  no_host: 'No host found',
+  no_annotation: 'Host found, no annotation',
+  unavailable: 'Unavailable',
+  placement_failed: 'The sequence did not place on the host',
+};
+
+/** What a status means, for the line under it (the producer's statuses, `HostModelsStatus` of `models.py`). */
+export const HOST_STATUS_MEANINGS: Readonly<Record<HostModelsStatus, string>> = {
+  used: 'The host genome was found, the sequence was placed on it and its gene models were lifted and judged by the intact-model gate.',
+  not_requested: 'The run asked for no host-genome models.',
+  no_host: 'No host genome could be identified for the sequence.',
+  no_annotation: 'A host assembly was found and it carries no annotation.',
+  unavailable: 'The fetch failed, or the run was offline and the server\'s cache lacks the entry: no host model was used, and the step is degraded.',
+  placement_failed: 'The sequence did not place on the host assembly at the accepted identity, so no host model was used.',
+};
+
+/** Where the host was named (`HostLookupSource`). */
+export const HOST_NAMED_BY: Readonly<Record<HostLookupSource, string>> = {
+  option: 'the host assembly given to the command',
+  sample_sheet: "the sample sheet's host_assembly column",
+  dblink: "the GenBank record's DBLINK Assembly line",
+  starbase_comment: "the Starbase structured comment's Host-Assembly",
+  organism_name: 'the organism name searched at NCBI',
+  file: 'a host-model file',
+};
+
+/** The annotation a host model comes from (`HostAnnotationSource`), RefSeq before GenBank before a file. */
+export const ANNOTATION_SOURCE_WORDS: Readonly<Record<HostAnnotationSource, string>> = {
+  refseq: 'RefSeq',
+  genbank: 'GenBank',
+  user_supplied: 'a file the user supplied',
+};
+
+/** The routes that placed the sequence on the host (`HostPlacement.route`). */
+export const PLACEMENT_ROUTE_WORDS: Readonly<Record<string, string>> = {
+  coordinates: 'the element coordinates (only that region was fetched)',
+  contig: 'the named contig',
+  assembly: "the assembly's genome package",
+};
+
+/** The curation events (`CurationKind`), in the report's words. */
+export const CURATION_WORDS: Readonly<Record<string, string>> = {
+  host_recovered: 'Host model adopted where the consensus had none',
+  host_corrected: 'Host model replaced a differently structured prediction',
+  host_model_conflict: 'Host model outweighed by the prediction (the prediction stays)',
+  host_model_defect: 'Host model failed the gate',
+  single_source: 'Single-predictor model kept in an empty locus',
+  homology_projected: 'Intact projection from a related species',
+};
+
+/** The flags a kept gene carries (`GenePredictionGeneFlag`). */
+export const GENE_FLAG_WORDS: Readonly<Record<string, string>> = {
+  boundary_partial: 'cut by the end of the sequence (partial)',
+  ambiguous_residues: 'holds a codon with an ambiguity code',
+  possible_truncation_at_lesion: 'possibly truncated at a lesion',
+};
+
+const BP = (n: number): string => `${n.toLocaleString('en-US')} bp`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Reading the summary
+// ---------------------------------------------------------------------------------------------------------------------
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null);
+
+/**
+ * The summary the dataset holds, or `null` when it holds none (or one that does not follow the contract: it is not repaired). Only the shape
+ * that every summary has is required (the strategy, the policy version, the limit, the input record and length, the gene count, the tools); a
+ * field added later may be absent and reads as "not recorded".
+ */
+export function genePredictionSummary(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): GenePredictionSummary | null {
+  const raw: unknown = report?.metadata?.gene_prediction;
+  if (!isObject(raw)) return null;
+  if (
+    text(raw.strategy) === null ||
+    text(raw.policy_version) === null ||
+    count(raw.max_sequence_bp_used) === null ||
+    text(raw.input_record_id) === null ||
+    count(raw.input_length_bp) === null ||
+    count(raw.gene_count) === null ||
+    !Array.isArray(raw.predictors)
+  ) {
+    return null;
+  }
+  return raw as unknown as GenePredictionSummary;
+}
+
+/** Does the dataset hold a Gene Prediction record? The navigation shows the Gene Prediction tab only then. */
+export const hasGenePrediction = (report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): boolean => genePredictionSummary(report) !== null;
+
+/** What the job that made the dataset recorded of Gene Prediction (`metadata.parameters.gene_prediction`): asked, not asked, or nothing recorded. */
+export type JobRequest =
+  | { state: 'not_recorded' }
+  | { state: 'not_requested' }
+  | { state: 'requested'; strategy: string | null; hostModels: string | null; offline: boolean; hostModelsFile: string | null; maxSequenceBp: number | null };
+
+export function jobRequest(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): JobRequest {
+  const raw: unknown = report?.metadata?.parameters?.gene_prediction;
+  if (!isObject(raw) || typeof raw.requested !== 'boolean') return { state: 'not_recorded' };
+  if (!raw.requested) return { state: 'not_requested' };
+  return {
+    state: 'requested',
+    strategy: text(raw.strategy),
+    hostModels: text(raw.host_models),
+    offline: raw.offline === true,
+    hostModelsFile: text(raw.host_models_file),
+    maxSequenceBp: count(raw.max_sequence_bp),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Gene Prediction page
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** One line of facts: a label and its words. */
+export interface FactLine {
+  label: string;
+  value: string;
+}
+
+export interface PredictorRow {
+  tool: string;
+  label: string;
+  role: string;
+  state: string;
+  stateKey: GenePredictorSummary['state'];
+  version: string;
+  genesCalled: string;
+  method: string;
+  note: string | null;
+}
+
+export interface RejectionRow {
+  rule: string;
+  count: number;
+  reason: string | null;
+}
+
+export type RejectionsView =
+  | { state: 'not_recorded'; note: string }
+  | { state: 'none'; note: string }
+  | { state: 'rows'; total: number; rows: RejectionRow[]; note: string };
+
+export interface CurationLine {
+  kind: string;
+  words: string;
+  count: number;
+}
+
+export type CurationView = { state: 'not_recorded'; note: string } | { state: 'none'; note: string } | { state: 'lines'; lines: CurationLine[] };
+
+export type HostView =
+  | { state: 'not_recorded'; note: string }
+  /** The report holds no host-model record: the run did not look for the host genome's models. */
+  | { state: 'not_asked'; note: string }
+  | {
+      state: 'recorded';
+      status: HostModelsStatus;
+      statusWord: string;
+      meaning: string;
+      /** The reason the report records, verbatim, when the status is not `used`. */
+      reason: string | null;
+      /** The host found, as lines (assembly, annotation, how named, placement, counts). Empty when no host was used. */
+      lines: FactLine[];
+      defects: { reason: string; count: number }[];
+      /** What the run did with the network, from the counts the report records. */
+      network: string;
+    };
+
+export interface StepZeroRecorded {
+  state: 'recorded';
+  /** The level the report records, as `metadata.step_status.gene_prediction` does; the page draws it through the status panel. */
+  statusLevel: StepStatusLevel | null;
+  /** `true`: BGC Mining read this output; `false`: it did not; `null`: not compared. */
+  readByBgcMining: boolean | null;
+  readNote: string;
+  facts: FactLine[];
+  geneWords: string;
+  noGene: boolean;
+  geneFlags: string[];
+  predictors: PredictorRow[];
+  rejections: RejectionsView;
+  host: HostView;
+  curation: CurationView;
+  /** The deferred lesion loci and the unsupported candidates, as one line each (empty when the summary does not record them). */
+  setAside: string[];
+}
+
+export interface StepZeroAbsent {
+  state: 'absent';
+  /** Why the dataset holds no Gene Prediction record, in the dataset's own words (the job's request) or the plain fact that it records none. */
+  note: string;
+  request: JobRequest;
+}
+
+export type StepZeroView = StepZeroRecorded | StepZeroAbsent;
+
+export const ABSENT_NOT_REQUESTED = `${TITLE} did not run for this dataset: the job did not tick its box (the step is opt-in), so BGC Mining read the genome's own gene models.`;
+export const ABSENT_REQUESTED_WITHOUT_RECORD = `The job asked for ${TITLE}, but the dataset holds no Gene Prediction record. The step's report is in the sample's gene_prediction/ folder only if it ran.`;
+export const ABSENT_NOT_RECORDED = `This dataset records no ${TITLE} run. The step is opt-in (the launcher's box, funsuite gene-prediction, or gene_prediction.enabled in Snakemake); a dataset made without it has nothing to show here.`;
+
+export const READ_BY_YES = 'BGC Mining read this output: the genes below are the ones it mined.';
+export const READ_BY_NO =
+  "BGC Mining did not read this output: the dataset's BGC Mining report records no hand-off from this Gene Prediction report (it read the sample's own input, or an earlier or later run of Gene Prediction). The record below describes the Gene Prediction run in the sample's gene_prediction/ folder, not the genes BGC Mining mined.";
+export const READ_NOT_COMPARED = "The dataset was not compared with BGC Mining's report, so whether BGC Mining read this output is not recorded.";
+
+export const REJECTIONS_NOT_RECORDED = 'This summary does not record the gate\'s rejections (it was written before FunSuite recorded them).';
+export const REJECTIONS_NONE = 'The intact-model gate rejected no candidate model.';
+export const HOST_NOT_RECORDED = 'This summary does not record the host-genome models (it was written before FunSuite recorded them).';
+export const HOST_NOT_ASKED = "The report holds no host-genome model record: this run did not look for the host genome's gene models, and made no request to NCBI.";
+export const CURATION_NOT_RECORDED = 'This summary does not record the curation of the predictions (it was written before FunSuite recorded it).';
+export const CURATION_NONE = 'The report holds no curation record: no host model or related-species projection changed a prediction.';
+
+const plural = (n: number, one: string, many: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+function networkWords(host: GenePredictionHostSummary): string {
+  if (host.source === 'file') return 'Read from a file the user supplied: no request was made to NCBI.';
+  if (host.source === 'none') return 'No host models were requested: no request was made to NCBI.';
+  const made = host.requests_made;
+  const cached = host.answered_from_cache;
+  if (host.offline) {
+    return `Offline: no request was made to NCBI; ${plural(cached, 'answer was', 'answers were')} read from the server's cache.`;
+  }
+  if (made === 0 && cached === 0) return 'Online: the report records no fetch from NCBI.';
+  return `Online: ${plural(made, 'request was', 'requests were')} made to NCBI and ${plural(cached, 'answer was', 'answers were')} read from the server's cache.`;
+}
+
+function hostView(summary: GenePredictionSummary): HostView {
+  if (summary.host_models === undefined) return { state: 'not_recorded', note: HOST_NOT_RECORDED };
+  if (summary.host_models === null) return { state: 'not_asked', note: HOST_NOT_ASKED };
+  const host = summary.host_models;
+  const lines: FactLine[] = [];
+  if (host.status === 'used') {
+    if (host.assembly_accession) {
+      lines.push({ label: 'Host assembly', value: [host.assembly_accession, host.assembly_name, host.organism, host.strain].filter((part) => part).join(' · ') });
+    }
+    if (host.annotation_source) {
+      const detail = [host.annotation_name, host.annotation_provider ? `provider ${host.annotation_provider}` : null, host.annotation_pipeline ? `pipeline ${host.annotation_pipeline}` : null, host.annotation_release ? `released ${host.annotation_release}` : null].filter((part) => part);
+      lines.push({ label: 'Annotation', value: `${ANNOTATION_SOURCE_WORDS[host.annotation_source]}${detail.length > 0 ? `: ${detail.join('; ')}` : ''}` });
+    }
+    if (host.identified_by) lines.push({ label: 'Host named by', value: `${HOST_NAMED_BY[host.identified_by]}${host.requested ? ` (${host.requested})` : ''}` });
+    if (host.placement_route) {
+      const where =
+        host.placement_accession && host.placement_start !== null && host.placement_end !== null
+          ? `${host.placement_accession}:${host.placement_start.toLocaleString('en-US')}-${host.placement_end.toLocaleString('en-US')} (${host.placement_strand === -1 ? 'minus' : host.placement_strand === 1 ? 'plus' : 'strand not recorded'} strand)`
+          : null;
+      const identity = host.placement_identity !== null ? `full-length identity ${host.placement_identity.toFixed(4)}` : null;
+      lines.push({ label: 'Placement', value: [PLACEMENT_ROUTE_WORDS[host.placement_route] ?? host.placement_route, where, identity].filter((part) => part).join('; ') });
+    }
+    const counts = [
+      host.models_in_span !== null ? `${plural(host.models_in_span, 'host transcript', 'host transcripts')} in the placed span` : null,
+      host.models_lifted !== null ? `${host.models_lifted.toLocaleString('en-US')} lifted onto the sequence` : null,
+      host.models_intact !== null ? `${host.models_intact.toLocaleString('en-US')} intact` : null,
+    ].filter((part) => part);
+    if (counts.length > 0) lines.push({ label: 'Host models', value: counts.join(', ') });
+  }
+  return {
+    state: 'recorded',
+    status: host.status,
+    statusWord: HOST_STATUS_WORDS[host.status] ?? host.status,
+    meaning: HOST_STATUS_MEANINGS[host.status] ?? '',
+    reason: host.reason,
+    lines,
+    defects: Object.entries(host.defects_by_reason ?? {}).map(([reason, n]) => ({ reason, count: n })),
+    network: networkWords(host),
+  };
+}
+
+function rejectionsView(summary: GenePredictionSummary): RejectionsView {
+  if (summary.rejected_count === undefined || summary.rejected_by_rule === undefined) return { state: 'not_recorded', note: REJECTIONS_NOT_RECORDED };
+  if (summary.rejected_count === 0) return { state: 'none', note: REJECTIONS_NONE };
+  const rows: RejectionRow[] = summary.rejected_by_rule.map((entry: GeneRejectionSummary) => ({ rule: entry.rule, count: entry.count, reason: entry.reason }));
+  return {
+    state: 'rows',
+    total: summary.rejected_count,
+    rows,
+    note: `${plural(summary.rejected_count, 'candidate model was', 'candidate models were')} rejected by the intact-model gate. The full list, with the value measured for each, is rejected_models.tsv.`,
+  };
+}
+
+function curationView(summary: GenePredictionSummary): CurationView {
+  if (summary.curation_by_kind === undefined) return { state: 'not_recorded', note: CURATION_NOT_RECORDED };
+  const lines = Object.entries(summary.curation_by_kind).map(([kind, n]) => ({ kind, words: CURATION_WORDS[kind] ?? kind, count: n }));
+  return lines.length === 0 ? { state: 'none', note: CURATION_NONE } : { state: 'lines', lines };
+}
+
+function predictorRows(summary: GenePredictionSummary): PredictorRow[] {
+  return summary.predictors.map((run) => ({
+    tool: run.tool,
+    label: run.label,
+    role: ROLE_WORDS[run.role] ?? run.role,
+    state: PREDICTOR_STATE_WORDS[run.state] ?? run.state,
+    stateKey: run.state,
+    version: run.version ?? 'not recorded',
+    // a count of proposed models is a predictor's; the host-model step reports the models it lifted in its own block
+    genesCalled: run.role === 'predictor' ? (typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : 'not recorded') : 'not applicable',
+    method: run.method ?? 'not recorded',
+    note: run.note ?? null,
+  }));
+}
+
+/** The Gene Prediction page's view of a dataset: the record, or why there is none. */
+export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): StepZeroView {
+  const summary = genePredictionSummary(report);
+  if (summary === null) {
+    const request = jobRequest(report);
+    const note = request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED;
+    return { state: 'absent', note, request };
+  }
+  const facts: FactLine[] = [
+    { label: 'Strategy', value: strategyName(summary.strategy) },
+    { label: 'Policy version', value: summary.policy_version },
+    { label: 'Size limit applied', value: BP(summary.max_sequence_bp_used) },
+    { label: 'Input record', value: `${summary.input_record_id}, ${BP(summary.input_length_bp)}` },
+  ];
+  if (summary.input_format) facts.push({ label: 'Input format', value: summary.input_format === 'genbank' ? 'GenBank' : 'FASTA' });
+  if (summary.input_organism) facts.push({ label: 'Organism', value: [summary.input_organism, summary.input_strain].filter((part) => part).join(' · ') });
+  if (typeof summary.non_acgt_bp === 'number') facts.push({ label: 'N and ambiguity-code bases', value: BP(summary.non_acgt_bp) });
+  if (summary.locus_tag_scheme) facts.push({ label: 'Locus tags', value: summary.locus_tag_scheme });
+  const noGene = summary.flags.includes('no_gene_predicted');
+  const flags = Object.entries(summary.gene_flags ?? {}).map(([flag, n]) => `${plural(n, 'gene', 'genes')} ${GENE_FLAG_WORDS[flag] ?? flag}`);
+  const setAside: string[] = [];
+  if (typeof summary.deferred_lesion_loci === 'number' && summary.deferred_lesion_loci > 0) {
+    setAside.push(`${plural(summary.deferred_lesion_loci, 'locus', 'loci')} with a lesion (a frameshift or an internal stop in a protein alignment) and no intact model, listed in the report and written as no feature.`);
+  }
+  if (typeof summary.unsupported_candidates === 'number' && summary.unsupported_candidates > 0) {
+    setAside.push(`${plural(summary.unsupported_candidates, 'candidate passed', 'candidates passed')} the gate and ${summary.unsupported_candidates === 1 ? 'was' : 'were'} not kept.`);
+  }
+  const readNote = summary.read_by_bgc_mining === true ? READ_BY_YES : summary.read_by_bgc_mining === false ? READ_BY_NO : READ_NOT_COMPARED;
+  return {
+    state: 'recorded',
+    statusLevel: summary.status_level,
+    readByBgcMining: summary.read_by_bgc_mining ?? null,
+    readNote,
+    facts,
+    geneWords: noGene ? 'No gene was predicted (the report is flagged no_gene_predicted).' : `${plural(summary.gene_count, 'intact gene model', 'intact gene models')} kept.`,
+    noGene,
+    geneFlags: flags,
+    predictors: predictorRows(summary),
+    rejections: rejectionsView(summary),
+    host: hostView(summary),
+    curation: curationView(summary),
+    setAside,
+  };
+}
