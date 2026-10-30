@@ -868,8 +868,8 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
   always sent, written to `results/<sample>/interproscan/proteins.fasta`; its sha256 (of `>id\nsequence\n` per protein) is recorded.
 - **Command.** `build_interproscan_command` with every member the install holds (`interproscan.expected_applications`: the 19 free
   members FunSuite runs, TMbed not among them since T329, plus SignalP-Euk when your licensed copy is installed, through `licensed.conf`), `--goterms --pathways`,
-  `--formats json,tsv`, `--outprefix interproscan`, `--cpus N --max-workers N` (N the CPU count: each multithreaded task gets them
-  all, one at a time), `--no-matches-api`, `NXF_OFFLINE=true`, and a Nextflow config FunSuite writes beside the outputs
+  `--formats json,tsv`, `--outprefix interproscan`, `--max-workers N` (N the CPU count: the tasks that run at once) and `--cpus 1` (the threads of one
+  task; DeepTMHMM2 and MobiDB-lite get more in `funsuite_run.config`: `docs/bgc_annotate.md` §12 item 11, T591), `--no-matches-api`, `NXF_OFFLINE=true`, and a Nextflow config FunSuite writes beside the outputs
   (`funsuite_run.config`): a raw trace of every task, `docker.runOptions` / `podman.runOptions` = `--network none` (a task that
   tried to download would fail; nothing does), and `executor.memory` = the engine's memory (`docker info`'s `MemTotal`), never less
   than the 8 GB that DeepTMHMM2's tasks ask (`mem_high`; TMbed's asked the same before T329), so the VM of Docker Desktop (8.3 GB
@@ -1569,7 +1569,7 @@ funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchor AFUA_6G09
 # proteins). InterProScan over a genome's proteome (T256, §2.1.2): every protein, every member the install holds, GO terms
 # and pathways, JSON + TSV in results/<sample>/interproscan/ (Nextflow 26.04.3 and Java 17 of funsuite-smips through
 # FUNSUITE_SMIPS_ENV; the container engine `funsuite setup` pulled the images with, which must answer).
-# --cpus is both --cpus and --max-workers; --skip-deep-learning leaves out DeepTMHMM2 and SignalP 6 (TMbed is not run: T329).
+# --cpus is --max-workers (the tasks at once; one thread a task, T591); --skip-deep-learning leaves out DeepTMHMM2 and SignalP 6 (TMbed is not run: T329).
 funsuite interproscan data/genomes/NC_007199.1 --output-dir results --cpus 4
 # SMIPS on that run (the rows of its five members; no InterProScan starts)
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-run

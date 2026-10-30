@@ -118,6 +118,7 @@ from ..interproscan import (
     prepare_interproscan,
     run_interproscan_on_proteins,
     run_parameters,
+    scheduling_settings,
     sequence_md5,
     treegrafter_patch,
     treegrafter_script_commit,
@@ -1565,14 +1566,17 @@ class InterProScanIngest(Annotator):
             AnnotationDatabase(name="InterPro", version=INTERPRO_DATA_VERSION, version_source="live"),
             *(AnnotationDatabase(name=name, version=release, version_source="live") for name, release in member_data.items()),
         )
+        # How the run is scheduled (card T591): speed only, so it is in the recorded command and in no cache key.
+        schedule = scheduling_settings(context.cpus)
         command = tuple(
             build_interproscan_command(
                 install,
                 Path("<chunk>") / RUN_PROTEOME,
                 Path("<chunk>"),
                 engine=str(installed.get("container_engine") or "<engine>"),
-                cpus=context.cpus,
-                max_workers=context.cpus,
+                cpus=schedule["task_cpus"],
+                max_workers=schedule["workers"],
+                sub_batch_size=schedule["sub_batch_size"],
                 applications=applications,
                 work_dir=Path("<chunk>") / "interproscan_work",
                 nextflow="nextflow",
@@ -1619,6 +1623,11 @@ class InterProScanIngest(Annotator):
                 # FunSuite runs the two tools (the command, the run's configuration, SMIPS's input): another release is
                 # another tool run, never a reading of this one.
                 "funsuite_version": FUNSUITE_VERSION,
+                # Card T591: the schedule is speed only (`--max-workers`, `--cpus`, the threads of DeepTMHMM2 and MobiDB-lite) and in
+                # no key, and `--subBatchSize` gave identical results on 27 proteins (it is None by default, the pipeline's 500). A
+                # sub-batch that is set changes which proteins a PANTHER, CATH, SUPERFAMILY, MobiDB-lite, PRINTS or DeepTMHMM2 task
+                # searches together, so it is in the key when set (the default adds nothing: no cached tree is run again for T591).
+                **({"sub_batch_size": schedule["sub_batch_size"]} if schedule["sub_batch_size"] is not None else {}),
             },
             # What decides only how the chunks' kept raw files are read (the reading key, card T333): a change re-reads
             # every chunk's raw files (reread), InterProScan and SMIPS not run, so rows of another reading are never
