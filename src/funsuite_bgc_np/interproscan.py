@@ -1144,6 +1144,7 @@ def build_interproscan_command(
     goterms: bool = False,
     pathways: bool = False,
     max_workers: int | None = None,
+    sub_batch_size: int | None = None,
     config_files: Sequence[str | Path] = (),
 ) -> list[str]:
     """InterProScan 6 command line (the options of ``docs/options.md`` at 6.0.3.0).
@@ -1157,7 +1158,9 @@ def build_interproscan_command(
     the FASTA name, as ``smips.pl`` names its TSV) writes ``<output_dir>/<prefix>.<format>``;
     ``--goterms`` / ``--pathways`` add the InterPro GO terms and pathways; ``--cpus`` is the threads per
     task and ``--max-workers`` the parallel tasks (the docs' mapping of InterProScan 5 ``-cpu``; default
-    ``cpus``); ``--no-matches-api`` keeps every analysis local unless ``precalc_lookup`` is set.
+    ``cpus``); ``sub_batch_size`` is ``--subBatchSize``, the sequences per task of the members that split their input
+    (``params.subBatchSize``; None: the pipeline's 500); ``--no-matches-api`` keeps every analysis local unless
+    ``precalc_lookup`` is set.
     """
     apps = normalise_applications(applications)
     threads = resolve_cpus(cpus)
@@ -1194,6 +1197,8 @@ def build_interproscan_command(
         cmd += ["--cpus", str(threads), "--max-workers", str(max_workers)]
     else:
         cmd += ["--max-workers", str(threads)]
+    if sub_batch_size is not None:
+        cmd += ["--subBatchSize", str(int(sub_batch_size))]
     if not precalc_lookup:
         cmd.append("--no-matches-api")
     return cmd
@@ -1815,10 +1820,39 @@ def emulation_record(
     }
 
 
-def run_config_text(engine: str, trace_file: str | Path, executor_memory: int | None) -> str:
+def scheduling_settings(workers: int, overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """How a run is scheduled (T591): ``workers`` parallel tasks (``--max-workers``, the run's CPUs), ``task_cpus`` threads
+    for a task (``--cpus``), ``threaded_processes`` the threads of the processes that use them (a share of ``workers`` when below 1; at least one, at most ``workers``) and
+    ``sub_batch_size`` (``--subBatchSize``). From ``TOOL_DEFAULTS["interproscan_schedule"]``; ``overrides`` is
+    for a measurement. Speed only: none of it changes a match, so none is in a cache key."""
+    defaults = TOOL_DEFAULTS["interproscan_schedule"]
+    values: dict[str, Any] = {
+        "task_cpus": defaults["task_cpus"],
+        "threaded_processes": dict(defaults["threaded_processes"]),
+        "sub_batch_size": defaults["sub_batch_size"],
+        **(overrides or {}),
+    }
+    workers = max(1, int(workers))
+    return {
+        "workers": workers,
+        "task_cpus": max(1, min(int(values["task_cpus"]), workers)),
+        "threaded_processes": {
+            name: max(1, min(int(n * workers) if n < 1 else int(n), workers)) for name, n in sorted(values["threaded_processes"].items())
+        },
+        "sub_batch_size": None if values["sub_batch_size"] is None else int(values["sub_batch_size"]),
+    }
+
+
+def run_config_text(
+    engine: str,
+    trace_file: str | Path,
+    executor_memory: int | None,
+    process_cpus: Mapping[str, int] | None = None,
+) -> str:
     """The Nextflow config FunSuite adds to a run (``-c``): the trace of every task, the
     containers started without a network for Docker and Podman (nothing downloads at run time: a task that
-    tried would fail), and the executor's memory (:func:`executor_memory_mb`)."""
+    tried would fail), the executor's memory (:func:`executor_memory_mb`) and ``process_cpus`` (process name: threads,
+    :func:`scheduling_settings`), which a ``withName`` selector gives above the ``dynamic`` label's ``params.cpus``."""
     lines = [
         "// Written by FunSuite-BGC-NP for one InterProScan run (cards T256, T316); passed with -c.",
         "trace {",
@@ -1833,6 +1867,10 @@ def run_config_text(engine: str, trace_file: str | Path, executor_memory: int | 
         lines.append(f"{engine}.runOptions = '--network none'")
     if executor_memory is not None:
         lines += ["executor {", f"    memory = '{executor_memory} MB'", "}"]
+    if process_cpus:
+        lines.append("process {")
+        lines += [f"    withName: {_groovy_string(name)} {{ cpus = {int(count)} }}" for name, count in sorted(process_cpus.items())]
+        lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -2490,6 +2528,7 @@ def run_interproscan_on_proteins(
     notes: Sequence[str] = (),
     scope: Mapping[str, Any] | None = None,
     progress: Callable[[str], None] | None = None,
+    schedule: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One InterProScan 6 run over ``proteins`` (objects with ``gene_id`` and ``sequence``) in ``out_dir``: the
     genome-wide run of ``funsuite interproscan`` (:func:`run_interproscan`) and each chunk of BGC Annotate's run on the
@@ -2504,7 +2543,8 @@ def run_interproscan_on_proteins(
     command, its exit status and times, and what the outputs hold, the PANTHER subfamilies TreeGrafter assigned among them
     (``results.panther``, :class:`PantherSubfamilies`, card T326: a run that assigned none says so in its progress too).
     The command is :func:`build_interproscan_command`
-    with ``--goterms --pathways --formats json,tsv``, ``--cpus`` and ``--max-workers`` both ``parameters["cpus"]``, the
+    with ``--goterms --pathways --formats json,tsv``, ``--max-workers`` ``parameters["cpus"]`` and ``--cpus`` the threads of
+    one task (:func:`scheduling_settings`, T591; ``schedule`` overrides them for a measurement), the
     licensed members' ``licensed.conf`` and :func:`run_config_text`. Nextflow's task directories are removed after a
     successful run and kept after a failed one, which raises ``RuntimeError`` with the log's tail. ``limit`` bounds the
     run (past it Nextflow is stopped with its process group). Returns the record.
@@ -2520,6 +2560,7 @@ def run_interproscan_on_proteins(
 
     apps = list(parameters["applications"])
     threads = int(parameters["cpus"])
+    scheduling_plan = scheduling_settings(threads, schedule)
     proteome = write_smips_proteins(proteins, out_dir / RUN_PROTEOME)
     install = find_interproscan()
     assert install is not None  # guaranteed by the caller's prepare_interproscan
@@ -2533,7 +2574,7 @@ def run_interproscan_on_proteins(
     emulation = emulation_record(engine, images)
     trace = out_dir / RUN_TRACE
     run_config = out_dir / RUN_CONFIG
-    run_config.write_text(run_config_text(engine, trace, executor_memory), encoding="utf-8")
+    run_config.write_text(run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"]), encoding="utf-8")
     for stale in (out_dir / RUN_TSV, out_dir / RUN_JSON, trace):
         stale.unlink(missing_ok=True)
 
@@ -2584,6 +2625,11 @@ def run_interproscan_on_proteins(
             "engine_memory_required_mb": deeptmhmm2_min_engine_memory_mb() if includes_deeptmhmm2(apps) else None,
             "container_network": "none" if engine in _NETWORKED_ENGINES else None,
             "config": run_config.name,
+            # T591: the parallel tasks, the threads of a task and of the processes that use them, the sub-batch: speed only.
+            "workers": scheduling_plan["workers"],
+            "task_cpus": scheduling_plan["task_cpus"],
+            "threaded_processes": scheduling_plan["threaded_processes"],
+            "sub_batch_size": scheduling_plan["sub_batch_size"],
             # T482: read from the engine and the images, not from the host (a remote engine is not the host).
             **emulation,
         },
@@ -2599,8 +2645,9 @@ def run_interproscan_on_proteins(
         proteome,
         out_dir,
         engine=engine,
-        cpus=threads,
+        cpus=scheduling_plan["task_cpus"],
         max_workers=threads,
+        sub_batch_size=scheduling_plan["sub_batch_size"],
         applications=apps,
         work_dir=work_dir,
         log_file=out_dir / RUN_NEXTFLOW_LOG,

@@ -1393,6 +1393,38 @@ def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) 
     assert "runOptions" not in apptainer and "executor" not in apptainer
 
 
+def test_scheduling_gives_every_task_one_thread_and_the_run_its_cpus() -> None:
+    # T591: InterProScan 6's --cpus is the threads of ONE task and --max-workers the parallel tasks; --cpus = --max-workers made every
+    # HMMER member take the whole executor (one hmmsearch thread used), so the members ran one after the other
+    plan = interproscan.scheduling_settings(10)
+    assert plan["workers"] == 10 and plan["task_cpus"] == 1
+    assert plan["threaded_processes"] == {"RUN_DEEPTMHMM2_CPU": 5, "RUN_MOBIDBLITE": 2}  # half the CPUs, and two
+    # never more threads than the run has CPUs, never fewer than one
+    small = interproscan.scheduling_settings(1)
+    assert small["task_cpus"] == 1 and set(small["threaded_processes"].values()) == {1}
+    assert interproscan.scheduling_settings(0)["workers"] == 1
+    # a measurement overrides the defaults
+    assert interproscan.scheduling_settings(8, {"task_cpus": 2, "sub_batch_size": 20, "threaded_processes": {"X": 99, "Y": 0.25}}) == {
+        "workers": 8, "task_cpus": 2, "threaded_processes": {"X": 8, "Y": 2}, "sub_batch_size": 20}
+    cmd = build_interproscan_command(
+        "/opt/ips", "p.faa", ".", engine="docker", cpus=plan["task_cpus"], max_workers=plan["workers"], sub_batch_size=40
+    )
+    assert cmd[cmd.index("--cpus") + 1] == "1" and cmd[cmd.index("--max-workers") + 1] == "10"
+    assert cmd[cmd.index("--subBatchSize") + 1] == "40"
+    assert "--subBatchSize" not in build_interproscan_command("/opt/ips", "p.faa", ".", engine="docker", cpus=1)
+    text = interproscan.run_config_text("docker", "t", 8192, plan["threaded_processes"])
+    for name, count in plan["threaded_processes"].items():
+        assert f"withName: '{name}' {{ cpus = {count} }}" in text
+    assert "process {" not in interproscan.run_config_text("docker", "t", 8192)
+
+
+def test_scheduling_is_no_part_of_a_runs_identity() -> None:
+    # speed only: a run made with other task threads or another sub-batch is reused, and no cache key holds any of it
+    assert interproscan._same_run_parameters(
+        interproscan.run_parameters(["Pfam"], cpus=4), {**interproscan.run_parameters(["Pfam"], cpus=10)}
+    )
+
+
 def test_trace_and_tsv_summaries(tmp_path: Path) -> None:
     trace = tmp_path / "trace.txt"
     trace.write_text(
@@ -1429,7 +1461,7 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)
     assert argv[argv.index("--formats") + 1] == "json,tsv" and argv[argv.index("--outprefix") + 1] == "interproscan"
     assert "--goterms" in argv and "--pathways" in argv and "--no-matches-api" in argv
-    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("3", "3")
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("1", "3")  # T591: one thread a task, three tasks at once
     assert argv[argv.index("-c") + 1] == str(out / "funsuite_run.config")  # no licensed copy: no licensed.conf
     config = (out / "funsuite_run.config").read_text(encoding="utf-8")
     assert "docker.runOptions = '--network none'" in config and "memory = '8192 MB'" in config
@@ -1460,6 +1492,8 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
         "engine_memory_required_mb": 7680,
         "container_network": "none",
         "config": "funsuite_run.config",
+        # T591: the parallel tasks, the threads of a task and of the processes that use them, the sub-batch
+        **interproscan.scheduling_settings(3),
         "engine_architecture": None,
         "image_platforms": {image: None for image in interproscan.interproscan_images(list(DEFAULT_APPLICATIONS))},
         "emulated": None,
@@ -1565,7 +1599,7 @@ def test_interproscan_is_no_bgc_mining_tool_and_runs_on_a_list_of_proteins(run_h
     calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
     argv = calls[-1].split()[1:]
     assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)  # every member, deep learning included
-    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("2", "2")
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("1", "2")  # T591: one thread a task, two tasks at once
     assert record == interproscan.load_interproscan_run(out)
     assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs"}
     assert record["proteome"]["proteins"] == 3 and record["proteome"]["contigs"] is None
