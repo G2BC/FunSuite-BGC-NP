@@ -636,7 +636,7 @@ export type AnalogHitsView =
   | { state: 'none' }
   | { state: 'hits'; hits: AnalogHitView[] };
 
-/** D4: a name, an accession and a similarity; setup downloads no MIBiG structure and FunBGCs holds none. */
+/** D4: a name, an accession and a similarity; no pipeline step reads a MIBiG structure (T597's compound table holds them; nothing reads it yet) and FunBGCs holds none. */
 export const ANALOG_NO_STRUCTURE = 'No structure is recorded for it: an analog hit is a name, an accession and a similarity.';
 
 export function analogHits(prediction?: TierAStructurePrediction | null): AnalogHitsView | null {

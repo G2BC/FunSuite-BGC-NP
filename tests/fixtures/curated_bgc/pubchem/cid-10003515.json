@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 10003515,\n        \"MolecularFormula\": \"C24H21N5O4\",\n        \"SMILES\": \"C[C@H]1C(=O)N2[C@H](N1)[C@]3(C[C@@H]4C(=O)N[C@](O3)(C5=NC6=CC=CC=C6C(=O)N45)C)C7=CC=CC=C72\",\n        \"InChIKey\": \"POEYRUBMWIOMTB-QPPKQEJQSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "cid",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "10003515",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/10003515/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

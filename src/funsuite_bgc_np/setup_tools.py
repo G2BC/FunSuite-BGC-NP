@@ -446,7 +446,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # their genes and positions (from `ydmatsd/funbgcex-data` at the pinned commit, 800 GenBank files and the spreadsheet, each pinned by size and sha256,
     # MIT) and the crosswalk between the two, in third_party/curated_bgc (FUNSUITE_CURATED_BGC_DIR), built from the files setup downloads once (kept in
     # its cache/) and from what the refhits and taxdump steps installed: it requires both, and DIAMOND from funsuite-mibig-blast (its helper) searches
-    # the FunBGCs proteins against the MIBiG ones. No environment of its own. No pipeline step reads the tables yet.
+    # the FunBGCs proteins against the MIBiG ones. Since T597 it also builds the compound structure table (MIBiG's and PubChem's structures of every
+    # compound name, RDKit's formula, mass and InChIKey) and, the one network use of this step with no pinned checksum, asks PubChem's PUG-REST for
+    # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). No pipeline step reads the tables yet.
     SetupStep("curated_bgc", requires=("refhits", "taxdump"), helpers=("mibig_blast",)),
     # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
     # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
@@ -1614,7 +1616,7 @@ def check_tool_health(
         return check_enzyme_health()
 
     elif name == "curated_bgc":
-        # The curated BGC reference tables (T596): the manifest written by this package's builder for these pins, the three tables at their recorded
+        # The curated BGC reference tables (T596, T597): the manifest written by this package's builder for these pins, the five tables at their recorded
         # size and sha256, the pinned NCBI Taxonomy and the refhits databases they were built from; nothing runs and nothing is downloaded. No pipeline
         # step lists it yet (T598 and the cards after it read the tables).
         from .curated_bgc import check_curated_bgc_health

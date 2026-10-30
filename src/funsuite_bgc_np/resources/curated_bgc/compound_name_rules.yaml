@@ -1,0 +1,124 @@
+# Names that are not ONE compound (T597, board decision 68, D-C4: "families and polymers get no structure").
+#
+# `funsuite setup --tools curated_bgc` asks PubChem for the structure of a compound NAME only if the name is one compound. A name that
+# one of the rules below matches is not asked: its compound has `structure_source: none` and the rule's id as the `reason`. The first rule
+# that matches decides, in the order of this file. A rule is a Python regular expression searched, case-insensitively, in the name as
+# the table shows it (whitespace and dashes normalised), or `names`: a list of exact names. MIBiG's own structure of a compound is never
+# suppressed by a rule: the rules only stop a name from being SEARCHED. The PI's synonym table (`synonyms.tsv`) is applied before them.
+#
+# Every rule lists `examples` (names it must match) and `counter_examples` (names it must not match): `tests/test_curated_bgc_compounds.py`
+# runs them. A rule exists because a PubChem search by that kind of name finds nothing, or something that is not the compound: of the
+# 1,481 distinct names of MIBiG's fungal entries and FunBGCs, PubChem resolved `melanin`, `compound 3`, `compound 5`, `compound 7`,
+# `compound 8`, `compound 9`, `compound 11`, `aflatoxins`, `sesquiterpenes`, `verticillins`, `emerimicins` and `enniatin` (one congener of the
+# family, C33H57N3O9) each to a compound, and none of these is one.
+#
+# `curation_status: proposed`: written by the code's author from that list; the PI reviews it. A change to the rules or to this status makes
+# the pre-flight of `curated_bgc` ask for `funsuite setup --tools curated_bgc` again (the file's sha256 is in the manifest) and moves no
+# structure unless a name starts or stops being searched (the cache of PubChem answers is kept).
+version: "1"
+curation_status: proposed
+rules:
+  - id: sequence_record_title
+    description: >-
+      The text is the title of a sequence record (a GenBank definition line that reached the metabolite column), not a compound.
+    pattern: '(complete sequence|whole genome shotgun|genomic sequence|genome assembly|\bscaffold\b|gene cluster)'
+    examples:
+      - "Peroneutypa sp. strain M16 genomic sequence"
+      - "Fusarium reticulatum strain cgmcc 3.0721 Frt gene cluster, complete sequence"
+    counter_examples:
+      - "gliotoxin"
+      - "scaffoldin A"
+
+  - id: placeholder_name
+    description: >-
+      A label of a paper ("compound 7", "Unknown amide 8", "unnamed indole diterpenoids"), not a name: PubChem answers "compound 3" with an
+      unrelated record.
+    pattern: '^(compounds?|cpd|metabolite|product|unknown|unnamed|unidentified)\b|\b(compound|metabolite) \d+[a-z]?$'
+    examples:
+      - "compound 3"
+      - "compound 7a"
+      - "Unknown amide 8"
+      - "piperazine compound 1"
+    counter_examples:
+      - "productin A"
+      - "gliotoxin"
+
+  - id: slash_separated
+    description: >-
+      Two or more compounds joined in one cell with a slash ("fumagillin/pseurotin", "triacetylfusarinine C/hydroxyferricrocin"). The parts are
+      not resolved either: a locus that makes two compounds has no one structure.
+    pattern: '(?:[^\W\d_]|[)\]])\s*/\s*(?:[^\W\d_]|[(\[])'
+    examples:
+      - "fumagillin/pseurotin"
+      - "triacetylfusarinine C/hydroxyferricrocin"
+      - "(-)-antrocin/(+)-isoantrocin/(R)-trans-gamma-monocyclofarnesol"
+    counter_examples:
+      - "gliotoxin"
+      - "2,4-dihydroxy-3,5,6-trimethylbenzaldehyde"
+
+  - id: several_compounds
+    description: >-
+      A list of compounds ("trichothosporon A, trichothecrotocin J", "byssochlamic acid and agnestadrides") or an alternative ("X or its
+      analogue"). A comma between locants (2,4-dihydroxy) is not a list.
+    pattern: '(, [^\W\d_]| and | or )'
+    examples:
+      - "trichothosporon A, trichothecrotocin J"
+      - "byssochlamic acid and agnestadrides"
+      - "(-)-vinigrol or its analogue"
+    counter_examples:
+      - "2,4-dihydroxy-3-methyl-6-(2-oxoundecyl)benzaldehyde"
+      - "21-β-H-hopane-3beta, 22-diol"
+
+  - id: polymer
+    description: >-
+      A polymer or a pigment that is a polymer ("DHN-melanin", "epsilon-poly-L-lysine"): no single structure. PubChem answers "melanin" with one
+      record.
+    pattern: '(\bpoly-|polymer|melanin)'
+    examples:
+      - "DHN-melanin"
+      - "melanin"
+      - "epsilon-poly-L-lysine"
+    counter_examples:
+      - "Polyporic Acid"
+      - "Deoxypolyporic Acid"
+
+  - id: class_description
+    description: >-
+      A description of a class or of an unnamed derivative ("pyrrolopyrazine derivative", "cyclopiane-type diterpene", "Monascus pigment",
+      "HEx-pks1 polyketide"), not a name.
+    pattern: '(\bderivat(e|ive)s?\b|\bcontaining\b|\bmoiety\b|-type\b|\btype [A-Z]\b|pigments?\b|\bpolyketide$|\bterpene$)'
+    examples:
+      - "pyrrolopyrazine derivative"
+      - "cyclopiane-type diterpene"
+      - "Monascus pigments"
+      - "HEx-pks1 polyketide"
+    counter_examples:
+      - "bisdethiobis(methylthio)gliotoxin"
+      - "gliotoxin"
+
+  - id: family_plural
+    description: >-
+      The plural name of a family ("sphingofungins", "ophiobolins", "secalonic acids"): the compounds are several. A word that ends in -ss,
+      -us or -is is not a plural.
+    pattern: '\b[^\W\d_]{3,}(?<![sui])s$'
+    examples:
+      - "sphingofungins"
+      - "secalonic acids"
+      - "mannosylerythritol lipids"
+      - "aflatoxins"
+    counter_examples:
+      - "Aspergillus"
+      - "gliotoxin"
+      - "fumiquinazoline D"
+
+  - id: family_name
+    description: >-
+      The singular name of a family that PubChem resolves to one congener. Exact names, added by the PI as they are found.
+    names:
+      - "enniatin"
+    examples:
+      - "enniatin"
+      - "Enniatin"
+    counter_examples:
+      - "enniatin B"
+      - "enniatins"

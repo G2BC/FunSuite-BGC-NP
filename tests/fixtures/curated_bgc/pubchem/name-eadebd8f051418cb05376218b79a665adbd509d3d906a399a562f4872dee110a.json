@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 6223,\n        \"MolecularFormula\": \"C13H14N2O4S2\",\n        \"SMILES\": \"CN1C(=O)[C@]23CC4=CC=C[C@@H]([C@H]4N2C(=O)[C@]1(SS3)CO)O\",\n        \"InChIKey\": \"FIVPIPIDMRVLAY-RBJBARPLSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "Gliotoxin",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/Gliotoxin/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

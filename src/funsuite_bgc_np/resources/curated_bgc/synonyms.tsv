@@ -1,0 +1,10 @@
+# The PI-maintained synonym table of the compound structure table (T597, board decision 68, D-C4). Columns, tab separated:
+#   name             the compound's name as MIBiG or FunBGCs writes it (matched without regard to case, spaces and dash look-alikes)
+#   pubchem_name     the name PubChem knows it by (asked instead of `name`), or empty
+#   pubchem_cid      the PubChem CID to take (instead of a search), or empty; one of the two is required
+#   note             why: what PubChem has under that name and what the PI decided
+#   curation_status  proposed (written by the code's author, to be reviewed) | approved (the PI's)
+# A row is applied BEFORE the name rules (compound_name_rules.yaml). The structure it gives has `structure_source: pubchem_name`. A new row whose
+# PubChem name has no recorded answer needs the network: run `funsuite setup --tools curated_bgc` with it.
+name	pubchem_name	pubchem_cid	note	curation_status
+triacetylfusarinine C	TAFC		PubChem has no compound named "triacetylfusarinine C". Its name "TAFC" is a single record, CID 139031507, the iron(III) complex of triacetylfusarinine C (C39H57FeN6O15), not the metal-free siderophore the sid cluster makes. None of the other names tried (triacetylfusarinine, fusarinine C, N',N'',N'''-triacetylfusarinine C, triacetylfusigen) gave a metal-free record either: each is an iron complex or unknown. The structure is therefore the complex: treat it as such.	proposed

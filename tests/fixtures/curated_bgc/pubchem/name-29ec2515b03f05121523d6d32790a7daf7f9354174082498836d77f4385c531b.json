@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 6444304,\n        \"MolecularFormula\": \"C23H28O6\",\n        \"SMILES\": \"CC1=CC2C(CC1)(C3(C(CC(C34CO4)O2)OC(=O)/C=C/C=C/C=C/C(=O)O)C)C\",\n        \"InChIKey\": \"FVRDNLIUSWSBCT-WUJFNTSISA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "harzianum B",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/harzianum%20B/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

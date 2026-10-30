@@ -17,6 +17,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,8 @@ import pytest
 from funsuite_bgc_np import curated_bgc as cb
 from funsuite_bgc_np import refhits_db as refdb
 from funsuite_bgc_np import taxonomy as tx
-from funsuite_bgc_np.curated_bgc import build, crosswalk, funbgcs, mibig_entries, records
+from funsuite_bgc_np.curated_bgc import build, crosswalk, funbgcs, mibig_entries, pubchem as pc, records
+from funsuite_bgc_np.curated_bgc import compounds as compounds_module
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 from funsuite_bgc_np.refhits_db import PinMismatch, PinnedFile
 from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, bootstrap_tool, check_tool_health, setup_plan
@@ -550,7 +552,7 @@ class TestThePins:
         assert "curated_bgc" in FIXED_SECTIONS and build.expected_parameters() == PARAMETERS
         assert PARAMETERS == {
             "crosswalk_min_identity": 95.0, "crosswalk_min_query_coverage": 90.0, "crosswalk_min_subject_coverage": 90.0, "crosswalk_min_shared_genes": 1,
-            "crosswalk_same_locus_min_fraction": 0.80, "crosswalk_overlapping_min_fraction": 0.50,
+            "crosswalk_same_locus_min_fraction": 0.80, "crosswalk_overlapping_min_fraction": 0.50, "compound_morgan_radius": 2, "compound_morgan_bits": 2048,
         }
 
 
@@ -648,6 +650,7 @@ def world(tmp_path, monkeypatch, repository, taxonomy_index):
     original = build.build_installation  # a test may replace the module's name (the setup step test does)
 
     def make(fetch=None, **kwargs):
+        kwargs.setdefault("pubchem_client", kit.recorded_client())  # the real client over RECORDED PubChem answers: nothing opens the network
         return original(
             root, fetch=fetch or kit.copy_fetch(urls), threads=1, taxonomy_factory=lambda: tx.Taxonomy(taxonomy_index), search=kit.exact_match_search,
             diamond_version=lambda: "2.2.8", **kwargs,
@@ -657,10 +660,13 @@ def world(tmp_path, monkeypatch, repository, taxonomy_index):
 
 
 class TestTheBuild:
-    def test_a_build_writes_the_three_tables_and_the_manifest_last(self, world):
+    def test_a_build_writes_the_five_tables_and_the_manifest_last(self, world):
         manifest = world["make"]()
         root = world["root"]
-        assert sorted(p.name for p in root.iterdir()) == ["cache", "crosswalk.tsv", "funbgcs_clusters.jsonl", "manifest.json", "mibig_entries.jsonl"]
+        assert sorted(p.name for p in root.iterdir()) == [
+            "cache", "compound_conflicts.tsv", "compounds.tsv", "crosswalk.tsv", "funbgcs_clusters.jsonl", "manifest.json", "mibig_entries.jsonl",
+        ]
+        assert build.TABLES == ("mibig_entries.jsonl", "funbgcs_clusters.jsonl", "crosswalk.tsv", "compounds.tsv", "compound_conflicts.tsv")
         assert manifest["tool"] == "curated_bgc" and manifest["builder_version"] == build.BUILDER_VERSION and manifest["schema_version"] == records.SCHEMA_VERSION
         for name in build.TABLES:
             record = manifest["outputs"][name]
@@ -683,6 +689,56 @@ class TestTheBuild:
         assert counts["funbgcs"]["fbgc_entries"] == 4 and counts["funbgcs"]["position_basis_genbank"] == 3
         assert counts["crosswalk"]["pairs"] == 3 and counts["crosswalk"]["funbgcs_entries_without_a_partner"] == 2
         assert counts["crosswalk"]["query_proteins"] == 8  # the nine proteins of four entries, less the one with an internal stop (refhits left it out)
+
+    def test_the_compound_table_joins_mibig_and_funbgcs_names_and_asks_pubchem_only_for_the_names_that_are_one_compound(self, world):
+        manifest = world["make"]()
+        compounds = cb.load_compounds(world["root"])
+        # MIBiG's fungal active and retired compounds (the pending entry and the Streptomyces one are left out) and the FunBGCs metabolites (the FPROT entry is not a cluster)
+        assert sorted(compounds) == [
+            "fumiquinazoline a", "fumiquinazoline c", "fumiquinazoline d", "gliotoxin", "gliotoxin a", "harzianum b", "omphalotin", "someotoxin", "someotoxin b", "stopomycin", "xmycin",
+        ]
+        gliotoxin = compounds[cb.name_key("Gliotoxin")]
+        assert (gliotoxin.structure_source, gliotoxin.pubchem_cid, gliotoxin.stereo_discrepancy, gliotoxin.structure_conflict) == ("mibig", 6223, True, False)
+        assert gliotoxin.sources == ("funbgcs:FBGC00001", "mibig:BGC0003307")
+        assert compounds["harzianum b"].structure_source == "pubchem_name" and compounds["harzianum b"].sources == ("mibig_retired:BGC0001613",)
+        assert compounds["xmycin"].structure_source == "none" and compounds["xmycin"].reason == "not_found" and compounds["xmycin"].smiles is None  # invented: PubChem answers 404
+        counts = manifest["counts"]["compounds"]
+        assert counts["compounds"] == 11 and counts["names"]["ruled_out"] == 0 and counts["by_structure_source"]["none"] == counts["none_by_reason"]["not_found"] == 5
+        conflicts = cb.load_compound_conflicts(world["root"])
+        assert {(c.compound_key, c.other_source) for c in conflicts if c.compound_key == "gliotoxin"} == {("gliotoxin", "pubchem_cid"), ("gliotoxin", "pubchem_name")}
+
+    def test_the_manifest_records_what_was_asked_of_pubchem_and_every_answer_is_kept_raw_in_the_cache(self, world):
+        manifest = world["make"]()
+        record = manifest["pubchem"]
+        cache = world["root"] / "cache" / "pubchem"
+        files = sorted(p.name for p in cache.iterdir())
+        assert record["requests"] == len(files) == manifest["counts"]["compounds"]["names"]["asked_by_name"] + 4  # four CIDs of MIBiG's fumiquinazolines and gliotoxin
+        assert record["by_kind"] == {"name": record["requests"] - 4, "cid": 4} and set(record["by_http_status"]) == {"200", "404"}
+        assert record["retrieved_first"] == record["retrieved_last"] == "2026-10-30" and len(record["responses_sha256"]) == 64 and record["cache"] == "cache/pubchem"
+        raw = json.loads((cache / "cid-6223.json").read_text(encoding="utf-8"))
+        assert raw["properties"] == ["InChIKey", "SMILES", "MolecularFormula"] and raw["http_status"] == 200 and raw["retrieved"] == "2026-10-30"
+        assert "FIVPIPIDMRVLAY-RBJBARPLSA-N" in raw["body"]  # the body as PubChem sent it
+        assert manifest["structure_toolkit"] == compounds_module.rdkit_versions() and manifest["sources"]["pubchem"]["service"].startswith("https://pubchem.ncbi.nlm.nih.gov/rest/pug")
+        assert manifest["sources"]["pubchem"]["name_rules"]["version"] == "1" and manifest["sources"]["pubchem"]["synonyms"]["rows"] == 1
+
+    def test_a_rebuild_with_an_incomplete_pubchem_cache_may_not_use_the_network_and_says_what_to_run(self, world):
+        world["make"]()
+        for path in (world["root"] / "cache" / "pubchem").glob("name-*.json"):
+            path.unlink()
+        with pytest.raises(pc.PubchemError, match="may not use the network.*funsuite setup --tools curated_bgc"):
+            world["make"](offline=True)
+        assert world["make"]()["pubchem"]["requests"] > 0  # online, the missing answers are asked for again
+
+    def test_a_pubchem_that_is_down_stops_the_build_and_leaves_the_answers_it_had(self, world):
+        busy = urllib.error.HTTPError("u", 503, "busy", None, None)
+
+        def opener(http_request, timeout=None):
+            raise busy
+
+        client = pc.PubchemClient(opener=opener, sleep=lambda s: None, attempts=2)
+        with pytest.raises(pc.PubchemError, match="did not answer"):
+            world["make"](pubchem_client=client)
+        assert not (world["root"] / "manifest.json").exists() and not [p for p in world["root"].iterdir() if p.name.startswith(".build-")]
 
     def test_the_crosswalk_finds_the_same_locus_and_the_overlaps(self, world):
         world["make"]()
@@ -715,7 +771,7 @@ class TestTheBuild:
         def offline(url, target):
             raise RuntimeError(f"OFFLINE: would download {url}")
 
-        world["make"](fetch=offline)
+        world["make"](fetch=offline, offline=True)  # offline: no download, no PubChem request; the cache holds every answer
         assert {n: (world["root"] / n).read_bytes() for n in names} == before
 
     def test_a_refhits_whose_funbgcs_sequence_is_not_the_clusters_stops_the_build(self, world):
@@ -756,7 +812,10 @@ class TestThePreflight:
         world["make"]()
         status = build.check_curated_bgc_health()
         assert status["ready"] is True and status["errors"] == [] and status["mibig_entries"] == 6 and status["funbgcs_entries"] == 4 and status["crosswalk_pairs"] == 3
-        assert status["assets"] == {"manifest": True, "mibig_entries.jsonl": True, "funbgcs_clusters.jsonl": True, "crosswalk.tsv": True}
+        assert status["assets"] == {
+            "manifest": True, "mibig_entries.jsonl": True, "funbgcs_clusters.jsonl": True, "crosswalk.tsv": True, "compounds.tsv": True, "compound_conflicts.tsv": True,
+        }
+        assert status["compounds"] == 11
 
     @pytest.mark.parametrize("table", build.TABLES)
     def test_a_changed_table_fails_even_at_the_same_size(self, world, table):
@@ -784,10 +843,31 @@ class TestThePreflight:
     def test_other_pins_or_parameters_than_the_packages_fail(self, world, monkeypatch):
         world["make"]()
         monkeypatch.setitem(TOOL_DEFAULTS["curated_bgc"], "crosswalk_min_identity", 90.0)
-        assert "other crosswalk parameters" in build.check_curated_bgc_health()["errors"][0]
+        assert "built with other parameters" in build.check_curated_bgc_health()["errors"][0]
         monkeypatch.setitem(TOOL_DEFAULTS["curated_bgc"], "crosswalk_min_identity", 95.0)
         monkeypatch.setattr(build, "DATA_REPO_COMMIT", "0" * 40)
         assert "FunBGCs releases" in build.check_curated_bgc_health()["errors"][0]
+
+    def test_other_name_rules_or_another_synonym_table_ask_for_this_step_again(self, world, monkeypatch, tmp_path):
+        world["make"]()
+        assert build.check_curated_bgc_health()["ready"] is True
+        rules = tmp_path / "rules.yaml"
+        rules.write_text(compounds_module.resource_path(compounds_module.RULES_FILE).read_text(encoding="utf-8") + "\n# the PI reviewed it\n", encoding="utf-8")
+        original = compounds_module.resource_path
+        monkeypatch.setattr(compounds_module, "resource_path", lambda name: rules if name == compounds_module.RULES_FILE else original(name))
+        status = build.check_curated_bgc_health()
+        assert status["ready"] is False and "other name rules or another synonym table" in status["errors"][0] and "funsuite setup --tools curated_bgc" in status["errors"][0]
+        monkeypatch.setattr(compounds_module, "resource_path", original)
+        synonyms = tmp_path / "synonyms.tsv"
+        synonyms.write_text(original(compounds_module.SYNONYMS_FILE).read_text(encoding="utf-8") + "x\tTAFC\t\tn\tapproved\n", encoding="utf-8")
+        monkeypatch.setattr(compounds_module, "resource_path", lambda name: synonyms if name == compounds_module.SYNONYMS_FILE else original(name))
+        assert "other name rules or another synonym table" in build.check_curated_bgc_health()["errors"][0]
+
+    def test_the_pubchem_cache_is_not_part_of_the_installation_the_preflight_checks(self, world):
+        world["make"]()
+        for path in (world["root"] / "cache" / "pubchem").iterdir():
+            path.unlink()
+        assert build.check_curated_bgc_health()["ready"] is True  # the tables are what a run reads; the cache only lets setup rebuild them offline
 
     def test_a_refhits_rebuilt_with_other_proteins_asks_for_this_step_again(self, world):
         world["make"]()
@@ -824,7 +904,8 @@ class TestTheReaders:
 
     def test_the_public_names_are_the_ones_the_next_cards_import(self):
         for name in ("load_mibig_entries", "load_funbgcs_clusters", "load_crosswalk", "MibigEntry", "FunbgcsCluster", "FunbgcsGene", "CrosswalkRow", "Compound", "Locus",
-                     "a_domain_substrates", "crosswalk_partners", "curated_bgc_root", "check_curated_bgc_health", "bootstrap_curated_bgc"):
+                     "a_domain_substrates", "crosswalk_partners", "curated_bgc_root", "check_curated_bgc_health", "bootstrap_curated_bgc",
+                     "load_compounds", "load_compound_conflicts", "CuratedCompound", "CompoundConflict", "name_key", "compound_key", "compounds_of_entry", "STRUCTURE_SOURCES"):
             assert name in cb.__all__ and hasattr(cb, name)
 
 
@@ -876,8 +957,8 @@ def test_no_pipeline_step_requires_the_tables_yet():
 
 @pytest.mark.integration
 def test_the_real_installation_has_the_numbers_of_the_card():
-    """Against the installation ``funsuite setup --tools curated_bgc`` made (FUNSUITE_CURATED_BGC_DIR or third_party/curated_bgc): the card's
-    acceptance numbers and the manifest's agreement with the package's pins."""
+    """Against the installation ``funsuite setup --tools curated_bgc`` made (FUNSUITE_CURATED_BGC_DIR or third_party/curated_bgc): the cards'
+    acceptance numbers (T596, T597) and the manifest's agreement with the package's pins."""
     status = build.check_curated_bgc_health()
     if not status["ready"]:
         pytest.skip(f"the curated BGC tables are not installed or not ready: {status['errors']}")
@@ -899,3 +980,22 @@ def test_the_real_installation_has_the_numbers_of_the_card():
     best = counts["crosswalk"]["best_partner_by_relation"]
     assert best == {"same_locus": 196, "overlapping_locus": 172, "partial_overlap": 14}
     assert os.path.getsize(cb.curated_bgc_root() / "mibig_entries.jsonl") == manifest["outputs"]["mibig_entries.jsonl"]["size"]
+    # T597: the compound table. What MIBiG gives is fixed by the pinned archive; what PubChem answered is the cache's (another retrieval day may move a few
+    # rows), so those numbers are told by their sums and the named compounds by their facts.
+    compounds_counts = counts["compounds"]
+    assert compounds_counts["mibig_compounds"] == {
+        "mibig_compounds_active": 905, "mibig_compounds_active_with_smiles": 811, "mibig_compounds_retired": 264, "mibig_compounds_retired_with_smiles": 237,
+    }
+    validation = compounds_counts["name_validation"]
+    assert validation["pairs"] == 134 and validation["identical"] + validation["same_skeleton"] + validation["different"] + validation["not_resolved"] == 134
+    assert manifest["pubchem"]["requests"] == sum(manifest["pubchem"]["by_kind"].values()) == sum(manifest["pubchem"]["by_http_status"].values())
+    assert compounds_counts["pubchem_inchikey_differs_from_rdkit"] == 0
+    table, conflicts = cb.load_compounds(), cb.load_compound_conflicts()
+    assert len(table) == compounds_counts["compounds"] and all(c.reason for c in table.values() if c.structure_source == "none")
+    gliotoxin = table["gliotoxin"]  # MIBiG's SMILES of BGC0003307 and PubChem CID 6223 share the skeleton and differ at one stereocentre
+    assert (gliotoxin.structure_source, gliotoxin.skeleton, gliotoxin.pubchem_cid, gliotoxin.structure_conflict) == ("mibig", "FIVPIPIDMRVLAY", 6223, False)
+    assert "mibig:BGC0003307" in gliotoxin.sources and "funbgcs:FBGC00058" in gliotoxin.sources
+    phomopsin = [c for c in conflicts if c.compound_key == "phomopsin a"]
+    assert [(c.chosen_formula, c.other_formula, c.agreement) for c in phomopsin] == [("C18H24O5", "C36H45ClN6O12", "different_structure")]
+    assert (table["sphingofungins"].structure_source, table["sphingofungins"].reason) == ("none", "family_plural")
+    assert (table["dhn-melanin"].structure_source, table["dhn-melanin"].reason) == ("none", "polymer")

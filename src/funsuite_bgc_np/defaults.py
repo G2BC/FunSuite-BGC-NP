@@ -565,6 +565,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "crosswalk_min_shared_genes": 1,
         "crosswalk_same_locus_min_fraction": 0.80,
         "crosswalk_overlapping_min_fraction": 0.50,
+        # The compound structure table (T597): two structures are compared by the Tanimoto similarity of their Morgan fingerprints of this radius
+        # and length (RDKit), the figure `compound_conflicts.tsv` records. The skeleton of a structure is the first block of its InChIKey.
+        "compound_morgan_radius": 2,
+        "compound_morgan_bits": 2048,
     },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
