@@ -424,8 +424,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
     # (its `emapper.py` argument parser), written out so the record names it, except DIAMOND's block size and index
-    # chunks: upstream picks those from the host's memory (4 and 2 from 32 GB, 8 and 1 from 96 GB), so they are DIAMOND's
-    # own defaults here (2 and 4, upstream's choice below 32 GB) and a run does not depend on the host.
+    # chunks: upstream picks those from the host's memory (block size 4 and 2 index chunks from 32 GB, 6 and 2 from 48 GB,
+    # 8 and 1 from 96 GB, DIAMOND's own 2 and 4 below 32 GB), so they are fixed here and a run does not depend on the host.
+    # T593 measured them on this host (Apple M5, 10 CPUs, 32 GB, DIAMOND 2.1.24, the 21.6 G-letter eggNOG 7 database,
+    # `--sensitive --iterate`, query-indexed): the 4 index chunks of DIAMOND's default rebuild the whole reference seed
+    # array 4 times per block and per seed shape for nothing, so one chunk costs 2.6 times less CPU (7,110 against
+    # 18,365 CPU-s for 27 proteins; 7,025 for the 1,065 BGC proteins of Af293, 9,136 for 5,000) at the same 5.5-8 GB of
+    # peak resident memory, and a larger block size only adds memory (5.4, 7.1 and 8.2 GB at 4, 6 and 8 for a first pass) at the
+    # same CPU, so DIAMOND's 2.0 stays. They are in the cache key: one chunk finds one more weak seed ortholog (30.9 %
+    # identity, E-value 2e-9) in 27 proteins than four did and the same 1,061 in Af293 (docs/bgc_annotate.md §18 item 9).
     "eggnog_mapper": {
         "mode": "diamond",
         "itype": "proteins",
@@ -438,7 +445,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "dmnd_iterate": "yes",
         "dmnd_algo": "auto",
         "dmnd_block_size": 2.0,
-        "dmnd_index_chunks": 4,
+        "dmnd_index_chunks": 1,
     },
     # BGC Annotate's KofamScan annotator (T492, spec docs/bgc_annotate.md §27): the options of every `exec_annotation` run, a
     # constant of the code (see FIXED_SECTIONS). KofamScan 1.3.0's own defaults, written out so the record names them: the

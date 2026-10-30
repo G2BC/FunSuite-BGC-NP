@@ -240,12 +240,12 @@ class TestThePins:
             "dmnd_iterate": "yes",
             "dmnd_algo": "auto",
             "dmnd_block_size": 2.0,
-            "dmnd_index_chunks": 4,
+            "dmnd_index_chunks": 1,  # T593: one index chunk, the 4 of DIAMOND's default rebuild the reference seed array 4 times
         }
         assert eg.option_arguments() == [
             "-m", "diamond", "--itype", "proteins", "--tax_scope", "auto", "--target_orthologs", "all",
             "--donor_pool", "closest", "--evalue", "0.001", "--annot_evalue", "0.001", "--dmnd_sensmode", "sensitive",
-            "--dmnd_iterate", "yes", "--dmnd_algo", "auto", "--dmnd_block_size", "2", "--dmnd_index_chunks", "4",
+            "--dmnd_iterate", "yes", "--dmnd_algo", "auto", "--dmnd_block_size", "2", "--dmnd_index_chunks", "1",
             "--report_dropped",
         ]
         command = eg.emapper_command("py", "emapper.py", "q.faa", "out", "tmp", "data", 0)
@@ -461,7 +461,7 @@ class TestSetup:
         assert ANNOTATORS[ANNOTATOR] is EggnogMapper and ANNOTATOR in default_annotator_names()
         assert EggnogMapper.reads_bgc_mining_tools == () and EggnogMapper.reads_runs == () and EggnogMapper.provides_run is None
         assert ANNOTATOR in annotators_for_bgc_mining(["funbgcex"]) and "eggnog" in annotator_tools(None)
-        assert EggnogMapper.chunk_size == 2000 and EggnogMapper.cpus_per_chunk is None
+        assert EggnogMapper.chunk_size == 5000 and EggnogMapper.cpus_per_chunk is None
         for config in ("config/config.yaml", ".tests/integration/config/config.yaml"):
             assert '    - "eggnog_mapper"' in (REPO_ROOT / config).read_text(encoding="utf-8")
 
@@ -819,6 +819,15 @@ class TestTheRows:
     def test_another_option_runs_every_protein_again(self, annotated, fixture_run, monkeypatch):
         sample, _ = annotated
         monkeypatch.setitem(TOOL_DEFAULTS, "eggnog_mapper", {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_block_size": 4.0})
+        report = _run(sample)
+        assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+    def test_the_index_chunks_are_in_the_cache_key(self, annotated, fixture_run, monkeypatch):
+        """T593: the number of DIAMOND index chunks is a speed setting that still decides a rare weak hit (measured: one more
+        seed in 27 proteins, none in 1,061), so it is in the cache key: a tree searched with the 4 chunks of DIAMOND's
+        default is searched again, once, with the 1 of the table."""
+        sample, _ = annotated
+        monkeypatch.setitem(TOOL_DEFAULTS, "eggnog_mapper", {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_index_chunks": 4})
         report = _run(sample)
         assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
 

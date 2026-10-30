@@ -20,8 +20,9 @@ Apptainer image) installs the tag's source archive, hash-checked, in ``eggnog.po
   eggNOG-mapper :data:`EMAPPER_VERSION` and DIAMOND :data:`DIAMOND_VERSION` there, and an installation whose manifest
   records these pins with every file at its pinned size. Nothing is downloaded, nothing runs but two version probes.
 * **Run** (:func:`run_emapper`): ``emapper.py -m diamond --itype proteins`` on a protein FASTA with the options of
-  ``TOOL_DEFAULTS["eggnog_mapper"]`` (upstream's defaults, written out, and DIAMOND's own block size and index
-  chunks, so a run does not depend on the host's memory, which upstream would read to choose them), offline: the only
+  ``TOOL_DEFAULTS["eggnog_mapper"]`` (upstream's defaults, written out, and a fixed DIAMOND block size (2) and
+  number of index chunks (1, T593), so a run does not depend on the host's memory, which upstream would read to choose them),
+  offline: the only
   network code of eggNOG-mapper is ``--selftest``, never called. :func:`read_annotations` and
   :func:`read_seed_orthologs` read its two tables.
 """
