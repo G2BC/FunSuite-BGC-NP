@@ -4,7 +4,13 @@ decision 33; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §18, "
 The annotator ``eggnog_mapper`` runs eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data (:mod:`funsuite_bgc_np.eggnog`:
 the helper env ``funsuite-eggnog``, the data ``funsuite setup --tools eggnog`` installs) on every protein of the
 consolidated BGCs (spec §1; decision 41: the BGC proteins of every BGC Mining tool), DIAMOND mode, with the options of
-``TOOL_DEFAULTS["eggnog_mapper"]``. Its rows, one per value of a protein's ``.emapper.annotations`` row, all
+``TOOL_DEFAULTS["eggnog_mapper"]``: **the search is of the Fungi-only DIAMOND database** that setup derives from the installed
+eggNOG 7 database (:mod:`funsuite_bgc_np.eggnog_fungi`, T594, the user's decision of 2026-10-30) at DIAMOND's ``default``
+sensitivity, and the opt-in ``sensitive`` (``AnnotatorContext.options["sensitive"]``: ``funsuite bgc-annotate --eggnog-sensitive``) is T593's
+``sensitive`` search with ``--iterate``, still on that database. No path searches the whole database. What that costs (function
+transferred from a non-fungal ortholog is not found; an E-value is that of the smaller database) is stated by every row's
+qualifiers (``search_database``, ``dmnd_sensmode``), the run record, the annotator's summary and the log
+(:data:`eggnog_fungi.SCOPE_NOTE`). Its rows, one per value of a protein's ``.emapper.annotations`` row, all
 ``upstream:eggnog-mapper@<version>``, evidence class ``orthology_transfer`` and level hint ``E3`` (spec §5: a family
 from orthology):
 
@@ -65,6 +71,7 @@ from ..consolidation.models import AnnotationDatabase, upstream_method
 from ..defaults import TOOL_DEFAULTS
 from .. import ec_nomenclature as ecn
 from .. import eggnog as eg
+from .. import eggnog_fungi as fungi
 from .. import go_ontology as gon
 from .annotator import (
     Annotator,
@@ -84,8 +91,10 @@ FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go
 #: The version of the row rules below: in the reading key (:func:`reading_parameters`, T478), not the cache key, so a
 #: change makes the runner read every cached chunk's kept files again and run eggNOG-mapper on nothing (2: the ``CAZy``
 #: column became rows, T395; 3: eggNOG 7's ``S`` is "no COG assigned", T478; before 3 it was in the cache key, whence a
-#: cache written with rows version 2 is re-read, never searched again; 4: AA4 is an ``sm_overlap`` family, T488).
-ROWS_VERSION = "4"
+#: cache written with rows version 2 is re-read, never searched again; 4: AA4 is an ``sm_overlap`` family, T488; 5: every row carries the
+#: database and sensitivity of the search that made it, ``search_database`` ... ``dmnd_iterate``, T594: the cache key changed with the
+#: same card, so no chunk of version 4 is served).
+ROWS_VERSION = "5"
 LEVEL_HINT = "E3"
 DB_NAME = "eggNOG"
 #: Which group is the narrowest: the one whose taxonomic level lies deepest in eggNOG's NCBI taxonomy. eggNOG-mapper's
@@ -200,9 +209,13 @@ def protein_rows(
     labels: Mapping[str, Any],
     version: str,
     db_version: str,
+    settings: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """The rows of one protein's ``.emapper.annotations`` row (module docstring), in :data:`FEATURE_TYPES` order."""
+    """The rows of one protein's ``.emapper.annotations`` row (module docstring), in :data:`FEATURE_TYPES` order. Each carries the
+    search that made it (``settings``: :func:`eggnog.options`; none: the default search): the database (``fungi``, a FunSuite
+    derivation of the eggNOG 7 database, ``funsuite-heuristic:eggnog-fungi-subset``) and DIAMOND's sensitivity and ``--iterate``."""
     method = upstream_method(eg.METHOD_TOOL, version)
+    settings = eg.options() if settings is None else settings
     seed_display = annotation.values.get("seed_ortholog") or None
     evidence: dict[str, Any] = {
         "score": float(seed["bitscore"]) if seed else float(annotation.values["score"]),
@@ -221,6 +234,10 @@ def protein_rows(
         "seed_ortholog": seed_display,
         "tax_ceiling": annotation.values.get("tax_ceiling") if annotation.values.get("tax_ceiling") not in (None, "-") else None,
         "basis": SEED_EVIDENCE,
+        "search_database": settings["database_scope"],
+        "search_database_method": fungi.METHOD,
+        "dmnd_sensmode": settings["dmnd_sensmode"],
+        "dmnd_iterate": settings["dmnd_iterate"],
     }
     if seed:
         context["seed_s_start"], context["seed_s_end"] = int(seed["sstart"]), int(seed["send"])
@@ -325,12 +342,45 @@ def labels_for(annotations: Mapping[str, eg.Annotation], root: Path) -> dict[str
 
 
 def rows_from_run(
-    run: eg.EmapperRun, version: str, db_version: str, root: Path, wanted: Collection[str] | None = None
+    run: eg.EmapperRun,
+    version: str,
+    db_version: str,
+    root: Path,
+    wanted: Collection[str] | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """The rows of every annotated query of one run (of the queries ``wanted`` only, when given), by query id."""
     annotations = {query: annotation for query, annotation in run.annotations.items() if wanted is None or query in wanted}
     labels = labels_for(annotations, root)
-    return {query: protein_rows(annotation, run.seeds.get(query), labels, version, db_version) for query, annotation in annotations.items()}
+    return {
+        query: protein_rows(annotation, run.seeds.get(query), labels, version, db_version, settings) for query, annotation in annotations.items()
+    }
+
+
+def search_record(settings: Mapping[str, Any], database: Mapping[str, Any]) -> dict[str, Any]:
+    """What the summary and the standalone record say of the search (T594): its mode (``default``, or ``sensitive`` for the opt-in),
+    DIAMOND's sensitivity and ``--iterate``, the database it ran on (the Fungi-only subset of the installed eggNOG 7 database,
+    ``funsuite-heuristic:eggnog-fungi-subset``, with its counts and the sha256 of its FASTA), that the whole database was not
+    searched, and what that costs in words (:data:`eggnog_fungi.SCOPE_NOTE`)."""
+    return {
+        "mode": eg.search_mode(settings),
+        "dmnd_sensmode": settings["dmnd_sensmode"],
+        "dmnd_iterate": settings["dmnd_iterate"],
+        "database_scope": settings["database_scope"],
+        "database_taxid": settings["database_taxid"],
+        "database": {
+            "file": database.get("file"),
+            "method": database.get("method"),
+            "proteins": database.get("proteins"),
+            "whole_database_proteins": database.get("whole_database_proteins"),
+            "letters": database.get("letters"),
+            "fasta_sha256": database.get("fasta_sha256"),
+            "derived_from": sorted((database.get("source") or {})),
+            "diamond_version": database.get("diamond_version"),
+        },
+        "whole_database_searched": False,
+        "cost": fungi.SCOPE_NOTE,
+    }
 
 
 def reading_parameters() -> dict[str, Any]:
@@ -356,9 +406,11 @@ class EggnogMapper(Annotator):
     # transfers its terms from orthologs, so a protein with a bulk of them has them tagged
     go_terms = ("go_term",)
     go_bulk_transfer = True
-    # T593: 5,000 proteins. DIAMOND's search of the 21.6 G-letter database costs about 7,000 CPU-s for 27 proteins, 7,025 for 1,065 and
-    # 9,136 for 5,000 (the same hits for a protein in a chunk of 5,000 as alone), so a larger chunk saves whole searches; emapper picks
-    # DIAMOND's query-indexed algorithm for a query file under 5 MB (5,000 proteins of 500 residues: 2.6 MB), its double-indexed one above.
+    # T593: 5,000 proteins. DIAMOND's search costs the same up to a few thousand proteins (measured against the whole 21.6 G-letter
+    # database at `sensitive`: about 7,000 CPU-s for 27 proteins, 7,025 for 1,065 and 9,136 for 5,000; the same hits for a protein in a
+    # chunk of 5,000 as alone), so a larger chunk saves whole searches; emapper picks DIAMOND's query-indexed algorithm for a query file
+    # under 5 MB (5,000 proteins of 500 residues: 2.6 MB), its double-indexed one above. Since T594 the search is of the 3.15 G-letter
+    # Fungi-only database (about 1,200 CPU-s at `sensitive` for 27 or 1,065 proteins, T594's measurement), and the same reasoning holds.
     chunk_size = 5000
     cpus_per_chunk = None
 
@@ -366,6 +418,7 @@ class EggnogMapper(Annotator):
         self._lock = threading.Lock()
         self._version = ""
         self._db_version = ""
+        self._settings: dict[str, Any] = eg.options()
         self._seconds = 0.0
         self._searched = 0
 
@@ -387,28 +440,35 @@ class EggnogMapper(Annotator):
             raise eg.EggnogError(problems[0])
         db_version = eg.database_version(root)
         dmnd = eg.diamond_version(bin_dir, context.limit)
+        # The search (T594): DIAMOND's `default` sensitivity on the Fungi-only database, or, asked for, T593's `sensitive` one on the
+        # same database. Both are in the cache key (the options, and the database's record below), so no run serves the other's chunks.
+        settings = eg.options(sensitive=bool(context.options.get("sensitive")))
+        mode = eg.search_mode(settings)
+        database = eg.fungi_database_record(root)
         with self._lock:
-            self._version, self._db_version = version, db_version
+            self._version, self._db_version, self._settings = version, db_version, settings
             self._seconds, self._searched = 0.0, 0
         records = (
             AnnotationDatabase(name=DB_NAME, version=db_version, sha256=eg.DATA_FILES[eg.ANNOTATION_DB][1], version_source="live"),
             AnnotationDatabase(
-                name=f"{DB_NAME} proteins (DIAMOND, {eg.DIAMOND_DB})",
+                name=f"{DB_NAME} proteins (DIAMOND, Fungi only, {eg.SEARCH_DB})",
                 version=eg.EGGNOG_DB_VERSION,
-                sha256=eg.DATA_FILES[eg.DIAMOND_DB][1],
+                sha256=str(database["fasta_sha256"]),
                 version_source="pinned",
             ),
         )
         context.log(
             f"{ANNOTATOR}: eggNOG-mapper {version} (DIAMOND {dmnd}) with the eggNOG {db_version} data of release "
-            f"emapper-{eg.DATA_RELEASE} in {root}"
+            f"emapper-{eg.DATA_RELEASE} in {root}; search: DIAMOND {settings['dmnd_sensmode']} sensitivity"
+            f"{' (--sensitive, the opt-in)' if mode == 'sensitive' else ''}, iterated, on the Fungi-only database "
+            f"({database['proteins']:,} of {database['whole_database_proteins']:,} proteins). {fungi.SCOPE_NOTE}"
         )
         return AnnotatorDescription(
             tool_version=version,
             version_source="live",
             databases=records,
             parameters={
-                "options": eg.options(),
+                "options": settings,
                 "diamond_version": dmnd,
                 "data_release": eg.DATA_RELEASE,
                 "data_files": {name: digest for name, (_size, digest) in eg.DATA_FILES.items()},
@@ -416,18 +476,18 @@ class EggnogMapper(Annotator):
             },
             # What decides only how eggNOG-mapper's files are read into rows (T478): a change re-reads the chunks' kept files.
             reading_parameters=reading_parameters(),
-            command=tuple(eg.display_command(context.cpus)),
+            command=tuple(eg.display_command(context.cpus, settings)),
         )
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
-            version, db_version = self._version, self._db_version
+            version, db_version, settings = self._version, self._db_version, self._settings
         assert version, "annotate() before describe()"
         if not proteins:
             return {}
         started = time.monotonic()
-        run = eg.run_emapper([(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit)
-        rows = rows_from_run(run, version, db_version, eg.eggnog_root())
+        run = eg.run_emapper([(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit, settings=settings)
+        rows = rows_from_run(run, version, db_version, eg.eggnog_root(), settings=settings)
         with self._lock:
             self._seconds += time.monotonic() - started
             self._searched += len(proteins)
@@ -439,10 +499,10 @@ class EggnogMapper(Annotator):
         reading as :meth:`annotate` (T478): the runner calls it when only :func:`reading_parameters` changed, so
         eggNOG-mapper does not run. A file that is not there is :class:`eg.EggnogError`, and the chunk stays as it was."""
         with self._lock:
-            version, db_version = self._version, self._db_version
+            version, db_version, settings = self._version, self._db_version, self._settings
         assert version, "reread() before describe()"
-        run = eg.read_run(raw_dir, context.cpus)
-        rows = rows_from_run(run, version, db_version, eg.eggnog_root(), {p.seq_key for p in proteins})
+        run = eg.read_run(raw_dir, context.cpus, settings)
+        rows = rows_from_run(run, version, db_version, eg.eggnog_root(), {p.seq_key for p in proteins}, settings)
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
     def finish(
@@ -460,7 +520,9 @@ class EggnogMapper(Annotator):
             "diamond_version": description.parameters.get("diamond_version"),
             # T487 (row A16): why DIAMOND is not the newest release, the one exception to decisions 33 and 37
             "diamond_pin": dict(eg.DIAMOND_PIN_EXCEPTION),
-            "options": eg.options(),
+            "options": dict(description.parameters["options"]),
+            # T594: the search that made every row (the opt-in `sensitive` or the default), the database it ran on and what that costs
+            "search": search_record(description.parameters["options"], eg.fungi_database_record()),
             "proteins_searched_now": searched,
             "proteins_from_cache": len(context.proteins) - searched,
             "wall_time_s": round(seconds, 3),
@@ -723,11 +785,13 @@ def run_eggnog(
     threads: int,
     limit: Any,
     identities: Mapping[str, tuple[Sequence[str], Sequence[str]]] | None = None,
+    sensitive: bool = False,
 ) -> dict[str, Any]:
     """``funsuite eggnog``: run eggNOG-mapper on ``proteins`` and write :data:`STANDALONE_TABLE`,
     :data:`STANDALONE_RECORD` and eggNOG-mapper's own files (``raw/``) in ``out_dir``. The values are the annotator's
-    rows. ``identities`` maps a query (a sequence key) to its locus tags and BGC ids, for a sample's BGC proteins.
-    Returns the record."""
+    rows. ``identities`` maps a query (a sequence key) to its locus tags and BGC ids, for a sample's BGC proteins. The search is
+    the annotator's (T594): the Fungi-only database at DIAMOND's ``default`` sensitivity, or, with ``sensitive``, at ``sensitive``;
+    the record names it. Returns the record."""
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = out_dir / "raw"
     if raw.exists():
@@ -741,10 +805,11 @@ def run_eggnog(
     root = eg.eggnog_root()
     db_version = eg.database_version(root)
     dmnd = eg.diamond_version(bin_dir, limit)
+    settings = eg.options(sensitive=sensitive)
     started = time.monotonic()
-    run = eg.run_emapper(list(proteins), raw, threads, limit, root)
+    run = eg.run_emapper(list(proteins), raw, threads, limit, root, settings)
     seconds = round(time.monotonic() - started, 3)
-    rows = rows_from_run(run, version, db_version, root)
+    rows = rows_from_run(run, version, db_version, root, settings=settings)
     lines = ["\t".join(STANDALONE_COLUMNS)]
     counts = {ft: 0 for ft in FEATURE_TYPES}
     for query, _sequence in proteins:
@@ -792,7 +857,8 @@ def run_eggnog(
         "database_release": db_version,
         "data_release": eg.DATA_RELEASE,
         "data_files": {name: digest for name, (_size, digest) in eg.DATA_FILES.items()},
-        "options": eg.options(),
+        "options": settings,
+        "search": search_record(settings, eg.fungi_database_record(root)),
         "command": run.command,
         "queries": len(proteins),
         "queries_with_seed_ortholog": sum(1 for query, _ in proteins if query in run.seeds),

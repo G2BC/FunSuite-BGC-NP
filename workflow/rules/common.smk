@@ -474,12 +474,14 @@ CONSOLIDATION_CONFIG_KEYS = (
 )
 #: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads, the opt-in switch
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
-#: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540).
+#: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540), and the opt-in
+#: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
     "hitec",
     "contp",
+    "eggnog_mapper",
     "threads",
     "mem_mb",
     "time_min",
@@ -490,6 +492,9 @@ BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
 BGC_ANNOTATE_HITEC_KEYS = ("enabled",)
 #: Keys of the `bgc_annotate.contp:` section: the switch of the default-on transporter annotator (T540).
 BGC_ANNOTATE_CONTP_KEYS = ("enabled",)
+#: Keys of the `bgc_annotate.eggnog_mapper:` section: the opt-in sensitive search (T594: DIAMOND's sensitive sensitivity with --iterate
+#: on the Fungi-only database, in place of its default sensitivity; `funsuite bgc-annotate --eggnog-sensitive`).
+BGC_ANNOTATE_EGGNOG_MAPPER_KEYS = ("sensitive",)
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -547,6 +552,7 @@ CONFIG_SECTION_KEYS = {
     "bgc_annotate.cupp": BGC_ANNOTATE_CUPP_KEYS,
     "bgc_annotate.hitec": BGC_ANNOTATE_HITEC_KEYS,
     "bgc_annotate.contp": BGC_ANNOTATE_CONTP_KEYS,
+    "bgc_annotate.eggnog_mapper": BGC_ANNOTATE_EGGNOG_MAPPER_KEYS,
     "chemical_structure": (
         "engine",
         "maspr_env",
@@ -1012,6 +1018,17 @@ def _contp_switched_off():
     return isinstance(contp, dict) and _switched_off(contp.get("enabled"))
 
 
+def _eggnog_sensitive():
+    """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
+
+    An opt-in switch read as `_opt_in_enabled` reads one; a section that is not a mapping was
+    refused by `_check_config_keys`.
+    """
+    section = config.get("bgc_annotate") or {}
+    eggnog = section.get("eggnog_mapper") if isinstance(section, dict) else None
+    return isinstance(eggnog, dict) and _opt_in_enabled(eggnog.get("sensitive"))
+
+
 def _opt_in_enabled(value):
     """An opt-in switch as setup_tools._setting_is_true reads it (a test keeps the two equal): `true`, or
     the string `"1"`, `"true"`, `"yes"` or `"on"` (case and surrounding space ignored), which
@@ -1120,6 +1137,11 @@ def _check_bgc_annotate():
         raise WorkflowError(
             "'tools.bgc_annotate' names contp while 'bgc_annotate.contp.enabled' is false: drop one of "
             "the two (config/README.md)."
+        )
+    if _eggnog_sensitive() and "eggnog_mapper" not in annotators:
+        raise WorkflowError(
+            "'bgc_annotate.eggnog_mapper.sensitive' is true but 'tools.bgc_annotate' does not list eggnog_mapper: "
+            "list it or drop the setting (config/README.md)."
         )
     for name in annotators:
         for run in BGC_ANNOTATE_READS_RUNS.get(name, ()):

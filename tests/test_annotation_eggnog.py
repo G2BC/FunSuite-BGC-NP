@@ -36,6 +36,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import eggnog as eg
+from funsuite_bgc_np import eggnog_fungi as fungi
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
@@ -122,8 +123,11 @@ class FixtureRun:
 
     calls: list[int] = []
 
-    def __call__(self, proteins, workdir: Path, cpus: int, limit, root: Path | None = None) -> eg.EmapperRun:
+    settings: list[Any] = []
+
+    def __call__(self, proteins, workdir: Path, cpus: int, limit, root: Path | None = None, settings=None) -> eg.EmapperRun:
         keys = {name for name, _ in proteins}
+        type(self).settings.append(settings)
         workdir.mkdir(parents=True, exist_ok=True)
         for suffix in (eg.ANNOTATIONS_SUFFIX, eg.SEED_ORTHOLOGS_SUFFIX, eg.DROPPED_SUFFIX):
             (workdir / f"{eg.OUTPUT_PREFIX}{suffix}").write_text(_fixture_lines(suffix, keys), encoding="utf-8")
@@ -132,8 +136,25 @@ class FixtureRun:
             annotations=eg.read_annotations(workdir / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}"),
             seeds=eg.read_seed_orthologs(workdir / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}"),
             dropped=eg.read_dropped(workdir / f"{eg.OUTPUT_PREFIX}{eg.DROPPED_SUFFIX}"),
-            command=eg.display_command(cpus),
+            command=eg.display_command(cpus, settings),
         )
+
+
+def fungi_block() -> dict[str, Any]:
+    """The manifest's record of the Fungi-only database as setup writes it (stand-in file size and sha256), for the pins in force."""
+    return {
+        **fungi.pins(),
+        "diamond_version": eg.DIAMOND_VERSION,
+        "source": {name: {"size": eg.DATA_FILES[name][0], "sha256": eg.DATA_FILES[name][1]} for name in fungi.SOURCE_FILES},
+    }
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_database_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stand-in database file of these tests is 10 bytes: the pins of its size and sha256 are the stand-in's (the real pins are
+    those of the 3.3 GB file, checked in ``test_eggnog_fungi.py``)."""
+    monkeypatch.setattr(fungi, "DMND_SIZE", 10)
+    monkeypatch.setattr(fungi, "DMND_SHA256", "d" * 64)
 
 
 @pytest.fixture
@@ -141,6 +162,7 @@ def fixture_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> type[Fixture
     """The annotator and ``funsuite eggnog`` with the stand-in run, the fixture's GO terms as the data directory's and
     the versions the real env and data state."""
     FixtureRun.calls = []
+    FixtureRun.settings = []
     bin_dir = tmp_path / "env" / "bin"
     bin_dir.mkdir(parents=True)
     monkeypatch.setattr(eg, "run_emapper", FixtureRun())
@@ -148,15 +170,22 @@ def fixture_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> type[Fixture
     monkeypatch.setattr(eg, "eggnog_env_bin", lambda: bin_dir)
     monkeypatch.setattr(eg, "eggnog_root", lambda: FIXTURE)
     monkeypatch.setattr(eg, "asset_problems", lambda root=None: [])
+    monkeypatch.setattr(eg, "fungi_database_record", lambda root=None: fungi_block())
     monkeypatch.setattr(eg, "emapper_version", lambda python, bin_dir, limit: (eg.EMAPPER_VERSION, eg.EGGNOG_DB_VERSION))
     monkeypatch.setattr(eg, "database_version", lambda root: "7.0.0")
     monkeypatch.setattr(eg, "diamond_version", lambda bin_dir, limit: eg.DIAMOND_VERSION)
     return FixtureRun
 
 
-def _run(sample: Path, cpus: int = 2) -> BgcAnnotateReport:
+def _run(sample: Path, cpus: int = 2, sensitive: bool = False) -> BgcAnnotateReport:
     scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
-    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [EggnogMapper()], cpus=cpus)
+    return run_bgc_annotate(
+        scope,
+        sample / step_reports.BGC_ANNOTATE_REPORT,
+        [EggnogMapper()],
+        cpus=cpus,
+        annotator_options={ANNOTATOR: {"sensitive": True}} if sensitive else None,
+    )
 
 
 def _table(sample: Path) -> list[dict[str, Any]]:
@@ -226,8 +255,10 @@ class TestThePins:
             assert size > 0 and re.fullmatch(r"[0-9a-f]{64}", digest), name
         assert sum(size for size, _ in eg.DATA_FILES.values()) > 45e9  # "about 46 GB"
 
-    def test_the_options_are_upstreams_defaults_and_diamonds_own_resources(self):
-        assert "eggnog_mapper" in FIXED_SECTIONS
+    def test_the_options_are_upstreams_defaults_but_the_fungi_database_at_diamonds_default_sensitivity(self):
+        """T594 (the user's decision of 2026-10-30, "Fungi DB + default sens"): the table's search is DIAMOND's default sensitivity on the
+        Fungi-only database; the opt-in is T593's sensitive search on the same database; nothing names the whole database."""
+        assert "eggnog_mapper" in FIXED_SECTIONS and "eggnog_mapper_sensitive" in FIXED_SECTIONS
         assert TOOL_DEFAULTS["eggnog_mapper"] == {
             "mode": "diamond",
             "itype": "proteins",
@@ -236,25 +267,39 @@ class TestThePins:
             "donor_pool": "closest",
             "evalue": 0.001,
             "annot_evalue": 0.001,
-            "dmnd_sensmode": "sensitive",
+            "dmnd_sensmode": "default",  # T594: DIAMOND's default sensitivity, not eggNOG-mapper's `sensitive`
             "dmnd_iterate": "yes",
             "dmnd_algo": "auto",
             "dmnd_block_size": 2.0,
             "dmnd_index_chunks": 1,  # T593: one index chunk, the 4 of DIAMOND's default rebuild the reference seed array 4 times
+            "database_scope": "fungi",  # T594: the Fungi-only database derived at setup, the only one searched
+            "database_taxid": 4751,
         }
+        assert TOOL_DEFAULTS["eggnog_mapper_sensitive"] == {"dmnd_sensmode": "sensitive"}
+        assert (fungi.SCOPE, fungi.FUNGI_TAXID) == ("fungi", 4751)
+        assert eg.options() == TOOL_DEFAULTS["eggnog_mapper"] and eg.options() is not TOOL_DEFAULTS["eggnog_mapper"]
+        assert eg.options(sensitive=True) == {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_sensmode": "sensitive"}
+        assert (eg.search_mode(eg.options()), eg.search_mode(eg.options(sensitive=True))) == ("default", "sensitive")
         assert eg.option_arguments() == [
             "-m", "diamond", "--itype", "proteins", "--tax_scope", "auto", "--target_orthologs", "all",
-            "--donor_pool", "closest", "--evalue", "0.001", "--annot_evalue", "0.001", "--dmnd_sensmode", "sensitive",
+            "--donor_pool", "closest", "--evalue", "0.001", "--annot_evalue", "0.001", "--dmnd_sensmode", "default",
             "--dmnd_iterate", "yes", "--dmnd_algo", "auto", "--dmnd_block_size", "2", "--dmnd_index_chunks", "1",
             "--report_dropped",
         ]
+        assert eg.option_arguments(eg.options(sensitive=True))[eg.option_arguments().index("--dmnd_sensmode") + 1] == "sensitive"
         command = eg.emapper_command("py", "emapper.py", "q.faa", "out", "tmp", "data", 0)
         assert command[:4] == ["py", "emapper.py", "-i", "q.faa"]
         assert command[command.index("--data_dir") + 1] == "data" and command[command.index("--output_dir") + 1] == "out"
+        # the Fungi-only database is always named, so emapper never falls back to the whole eggnog_proteins.dmnd
+        assert command[command.index("--dmnd_db") + 1] == str(Path("data") / "eggnog_proteins.fungi.dmnd")
+        assert "eggnog_proteins.dmnd" not in " ".join(command)
         assert command[command.index("--temp_dir") + 1] == "tmp"
         assert command[command.index("--cpu") + 1] == "1" and command[-1] == "--override"
         assert command[command.index("-o") + 1] == eg.OUTPUT_PREFIX
         assert eg.display_command(4)[eg.display_command(4).index("--data_dir") + 1] == "<eggnog>"
+        assert eg.display_command(4)[eg.display_command(4).index("--dmnd_db") + 1] == str(Path("<eggnog>") / "eggnog_proteins.fungi.dmnd")
+        sensitive = eg.display_command(4, eg.options(sensitive=True))
+        assert sensitive[sensitive.index("--dmnd_sensmode") + 1] == "sensitive" and "--dmnd_db" in sensitive
         assert TOOL_TIMEOUTS_MIN["eggnog"] == 1440
 
     def test_a_run_never_inherits_upstreams_own_data_variables(self, tmp_path):
@@ -334,6 +379,36 @@ def _sqlite_with_version(path: Path, version: str) -> None:
     connection.close()
 
 
+@pytest.fixture
+def fake_fungi(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, Path]]:
+    """``eggnog_fungi.build_database`` as a stand-in that writes a small database file and returns the manifest block the real one
+    would (the 23 GB database cannot be read in a unit test; :class:`TestTheFungiDatabase` runs the real one on a tiny database)."""
+    built: list[tuple[Path, Path]] = []
+
+    def build(root, diamond, diamond_version, source, *, threads, say, expected=None):
+        built.append((root, diamond))
+        (root / fungi.DATABASE_FILE).write_bytes(b"fungi dmnd")
+        return {
+            **fungi.pins(),
+            "diamond_version": diamond_version,
+            "source": {name: dict(source[name]) for name in fungi.SOURCE_FILES},
+        }
+
+    monkeypatch.setattr(fungi, "build_database", build)
+    return built
+
+
+def _manifest_with_fungi(root: Path, pins: dict[str, tuple[int, str]]) -> dict[str, Any]:
+    """The manifest of a complete installation: the pins, the release and the record of the Fungi-only database (its file written)."""
+    (root / fungi.DATABASE_FILE).write_bytes(b"fungi dmnd")
+    block = {
+        **fungi.pins(),
+        "diamond_version": eg.DIAMOND_VERSION,
+        "source": {name: {"size": pins[name][0], "sha256": pins[name][1]} for name in fungi.SOURCE_FILES},
+    }
+    return {**eg.pinned_manifest(), "database_release": "7.0.0", fungi.MANIFEST_KEY: block}
+
+
 class TestSetup:
     def test_without_the_env_or_the_data_the_preflight_names_setup(self, tmp_path, monkeypatch):
         monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(tmp_path / "eggnog"))
@@ -344,7 +419,7 @@ class TestSetup:
         assert "FUNSUITE_EGGNOG_DIR names this directory" in text  # a wrong override is named, never worked around
         assert "eggNOG-mapper helper environment not configured" in text and "FUNSUITE_EGGNOG_ENV" in text
 
-    def test_setup_runs_upstreams_downloader_checks_every_file_and_writes_the_manifest(self, tmp_path, monkeypatch, fake_env, fake_cog):
+    def test_setup_runs_upstreams_downloader_checks_every_file_and_writes_the_manifest(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
         root = tmp_path / "eggnog"
         monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
         staged = tmp_path / "server"
@@ -373,11 +448,15 @@ class TestSetup:
         assert manifest["ncbi_cog"] == {name: dict(zip(("url", "size", "sha256", "md5"), pin, strict=True)) for name, pin in eg.COG_FILES.items()}
         assert all((root / eg.NCBI_COG_DIR / name).read_bytes() == _cog_bytes(name) for name in eg.COG_FILES)
         assert (manifest["eggnog_mapper"], manifest["data_release"], manifest["database_release"]) == ("3.0.0-beta6", "3.0", "7.0.0")
+        # T594: the Fungi-only database is derived from the checked files by the helper env's DIAMOND, then recorded in the manifest
+        assert fake_fungi == [(root, fake_env / "diamond")]
+        assert manifest[fungi.MANIFEST_KEY]["file"] == "eggnog_proteins.fungi.dmnd" and (root / fungi.DATABASE_FILE).is_file()
+        assert manifest[fungi.MANIFEST_KEY]["source"] == {name: {"size": pins[name][0], "sha256": pins[name][1]} for name in fungi.SOURCE_FILES}
         health = eg.check_eggnog_health()
         assert health["ready"] is True, health["errors"]
         assert health["versions"] == {"eggNOG-mapper": "3.0.0-beta6", "DIAMOND": eg.DIAMOND_VERSION}
-        # complete: a second setup downloads nothing
-        assert eg.bootstrap_eggnog() == root and len(calls) == 1 and len(fake_cog) == 2
+        # complete: a second setup downloads and derives nothing
+        assert eg.bootstrap_eggnog() == root and len(calls) == 1 and len(fake_cog) == 2 and len(fake_fungi) == 1
 
     def test_a_file_that_is_not_the_pinned_one_is_deleted_and_setup_fails(self, tmp_path, monkeypatch, fake_env, fake_cog):
         root = tmp_path / "eggnog"
@@ -420,7 +499,7 @@ class TestSetup:
         pins = _fake_data(root)
         _install_cog(root)
         monkeypatch.setattr(eg, "DATA_FILES", pins)
-        manifest = {**eg.pinned_manifest(), "database_release": "7.0.0"}
+        manifest = _manifest_with_fungi(root, pins)
         (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
         assert eg.asset_problems(root) == []
         (root / eg.MANIFEST_FILE).write_text(json.dumps({**manifest, "data_release": "3.1"}), encoding="utf-8")
@@ -443,6 +522,80 @@ class TestSetup:
         assert "DIAMOND 2.2.8" in text and "2.1.24" in text
         (fake_env / "emapper.py").unlink()
         assert "'emapper.py' not found" in " ".join(eg.check_eggnog_health()["errors"])
+
+    def test_the_preflight_requires_the_fungi_only_database_and_names_the_setup_command(self, tmp_path, monkeypatch, fake_env, fake_cog):
+        """T594: the Fungi-only database is the only one the annotator searches, so a missing or wrong one fails the pre-flight of
+        ``eggnog`` (the annotator's, ``funsuite eggnog``'s, the web job's and the Snakemake gate's) naming the setup command."""
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = _manifest_with_fungi(root, pins)
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+        assert eg.asset_problems(root) == [] and eg.fungi_database_record(root)["proteins"] == fungi.FUNGI_PROTEINS
+        (root / fungi.DATABASE_FILE).unlink()  # the database file is gone
+        (problem,) = eg.asset_problems(root)
+        assert "Fungi-only DIAMOND database" in problem and "eggnog_proteins.fungi.dmnd is missing" in problem
+        assert "funsuite setup --tools eggnog" in problem and "downloads nothing" in problem and "keeps the 46 GB already there" in problem
+        (root / fungi.DATABASE_FILE).write_bytes(b"short")  # not the size setup recorded
+        assert "has 5 bytes, not the 10 recorded at setup" in eg.asset_problems(root)[0]
+        # an installation made before T594: no record at all
+        older = {key: value for key, value in manifest.items() if key != fungi.MANIFEST_KEY}
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(older), encoding="utf-8")
+        (problem,) = eg.asset_problems(root)
+        assert "eggnog_proteins.fungi.dmnd is not built" in problem and "funsuite setup --tools eggnog" in problem
+        with pytest.raises(eg.EggnogError, match="holds no record of the Fungi-only database"):
+            eg.fungi_database_record(root)
+        health = eg.check_eggnog_health()
+        assert health["ready"] is False and health["assets"] == {"eggnog_data": False}
+        # a derivation of other pins (another taxid, other counts), or from other files, is not this package's database
+        for key, wrong in (("taxid", 5), ("proteins", 1), ("fasta_sha256", "0" * 64), ("builder_version", "0")):
+            (root / eg.MANIFEST_FILE).write_text(json.dumps({**manifest, fungi.MANIFEST_KEY: {**manifest[fungi.MANIFEST_KEY], key: wrong}}), encoding="utf-8")
+            (root / fungi.DATABASE_FILE).write_bytes(b"fungi dmnd")
+            assert key.replace("_", " ") in eg.asset_problems(root)[0], key
+        block = {**manifest[fungi.MANIFEST_KEY], "source": {**manifest[fungi.MANIFEST_KEY]["source"], "eggnog.db": {"size": 1, "sha256": "0" * 64}}}
+        (root / eg.MANIFEST_FILE).write_text(json.dumps({**manifest, fungi.MANIFEST_KEY: block}), encoding="utf-8")
+        assert "derived from other eggNOG 7 files" in eg.asset_problems(root)[0]
+
+    def test_an_installation_made_before_t594_gets_the_fungi_database_and_nothing_else(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        complete = _manifest_with_fungi(root, pins)
+        (root / fungi.DATABASE_FILE).unlink()
+        older = {key: value for key, value in complete.items() if key != fungi.MANIFEST_KEY}
+        (root / eg.MANIFEST_FILE).write_text(json.dumps({**older, "files": {n: {"size": s, "sha256": d} for n, (s, d) in pins.items()}}), encoding="utf-8")
+        calls: list[object] = []
+        monkeypatch.setattr(eg, "run_installation", lambda *a, **k: calls.append(a))  # no download, and the 46 GB are not checked again
+        monkeypatch.setattr(eg, "verify_files", lambda *a, **k: calls.append("verify"))
+        assert eg.bootstrap_eggnog() == root
+        assert calls == [] and fake_cog == [] and len(fake_fungi) == 1
+        manifest = json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))
+        assert manifest["files"] == older["files"] and manifest["database_release"] == "7.0.0" and fungi.MANIFEST_KEY in manifest
+        assert eg.asset_problems(root) == []
+
+    def test_a_derivation_that_fails_leaves_no_database_and_says_how_to_rerun(self, tmp_path, monkeypatch, fake_env, fake_cog):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = _manifest_with_fungi(root, pins)
+        (root / fungi.DATABASE_FILE).unlink()
+        (root / eg.MANIFEST_FILE).write_text(json.dumps({k: v for k, v in manifest.items() if k != fungi.MANIFEST_KEY}), encoding="utf-8")
+
+        def broken(root, diamond, diamond_version, source, *, threads, say, expected=None):
+            (root / fungi.DATABASE_FILE).write_bytes(b"half")
+            raise fungi.FungiDatabaseError("the proteins of Fungi that diamond getseq yields are not the pinned ones")
+
+        monkeypatch.setattr(fungi, "build_database", broken)
+        with pytest.raises(eg.EggnogError, match="could not be derived.*not the pinned ones.*funsuite setup --tools eggnog"):
+            eg.bootstrap_eggnog()
+        assert not (root / fungi.DATABASE_FILE).exists()
+        assert fungi.MANIFEST_KEY not in json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))  # still not ready
 
     def test_the_release_is_read_from_the_annotation_databases_own_version_table(self, tmp_path):
         _sqlite_with_version(tmp_path / "eggnog.db", "7.0.0")
@@ -618,8 +771,9 @@ class TestTheRows:
         assert (run.status, run.tool, run.tool_version, run.version_source) == ("done", "eggNOG-mapper", "3.0.0-beta6", "live")
         assert [(db.name, db.version, db.version_source) for db in run.databases] == [
             ("eggNOG", "7.0.0", "live"),
-            ("eggNOG proteins (DIAMOND, eggnog_proteins.dmnd)", "7.0.0", "pinned"),
+            ("eggNOG proteins (DIAMOND, Fungi only, eggnog_proteins.fungi.dmnd)", "7.0.0", "pinned"),  # T594: the only protein database searched
         ]
+        assert run.databases[1].sha256 == fungi.FUNGI_FASTA_SHA256 and "--dmnd_db" in " ".join(run.command)
         assert {r["method"] for r in table} == {"upstream:eggnog-mapper@3.0.0-beta6"}
         assert {r["evidence_class"] for r in table} == {"orthology_transfer"} and {r["level_hint"] for r in table} == {"E3"}
         assert {(r["db_name"], r["db_version"]) for r in table} == {("eggNOG", "7.0.0")}
@@ -799,7 +953,7 @@ class TestTheRows:
         sample, _ = annotated
         table = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
         before = table.read_bytes()
-        assert annotator.ROWS_VERSION == "4" and fixture_run.calls == [13]
+        assert annotator.ROWS_VERSION == "5" and fixture_run.calls == [13]
         report = _run(sample, cpus=1)
         assert fixture_run.calls == [13] and table.read_bytes() == before
         assert report.metadata["cache"][ANNOTATOR]["chunks_reused"] == 1
@@ -832,6 +986,189 @@ class TestTheRows:
         assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
 
 
+class TestTheFungiDatabaseSearch:
+    """T594 (the user's decision of 2026-10-30): every search is of the Fungi-only database; the default is DIAMOND's default
+    sensitivity and the opt-in is the sensitive one; both are in the cache key, on every row and in the run record, and the cost is
+    said wherever the rows are."""
+
+    def test_every_row_says_the_database_and_the_sensitivity_of_the_search(self, annotated):
+        sample, _ = annotated
+        table = _table(sample)
+        assert table
+        for r in table:
+            q = r["qualifiers"]
+            assert (q["search_database"], q["search_database_method"], q["dmnd_sensmode"], q["dmnd_iterate"]) == (
+                "fungi",
+                "funsuite-heuristic:eggnog-fungi-subset",
+                "default",
+                "yes",
+            )
+            assert r["method"] == "upstream:eggnog-mapper@3.0.0-beta6"  # the rows are eggNOG-mapper's, the subset is the database's own method
+
+    def test_the_summary_and_the_run_record_say_the_search_and_what_it_costs(self, annotated):
+        sample, report = annotated
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]["eggnog_mapper"]
+        assert summary["options"] == eg.options()
+        search = summary["search"]
+        assert (search["mode"], search["dmnd_sensmode"], search["dmnd_iterate"]) == ("default", "default", "yes")
+        assert (search["database_scope"], search["database_taxid"], search["whole_database_searched"]) == ("fungi", 4751, False)
+        assert search["database"]["proteins"] == fungi.FUNGI_PROTEINS and search["database"]["fasta_sha256"] == fungi.FUNGI_FASTA_SHA256
+        assert search["database"]["method"] == fungi.METHOD and search["database"]["derived_from"] == sorted(fungi.SOURCE_FILES)
+        assert search["cost"] == fungi.SCOPE_NOTE
+        for words in ("non-fungal ortholog is not found", "1 of 22 proteins of SSB000029.1", "9 KEGG orthologs and 24 GO terms", "lost none", "E-value is that of the smaller database"):
+            assert words in fungi.SCOPE_NOTE
+        run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
+        assert "--dmnd_sensmode" in run.command and run.command[run.command.index("--dmnd_sensmode") + 1] == "default"
+        assert run.command[run.command.index("--dmnd_db") + 1].endswith("eggnog_proteins.fungi.dmnd")
+
+    def test_the_opt_in_is_the_sensitive_search_on_the_same_database_and_runs_every_protein_again(self, annotated, fixture_run):
+        sample, first = annotated
+        report = _run(sample, sensitive=True)
+        assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1  # another search: another cache key
+        assert report.metadata["cache"][ANNOTATOR]["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert fixture_run.settings[-1] == eg.options(sensitive=True) and fixture_run.settings[0] == eg.options()
+        for r in _table(sample):
+            assert (r["qualifiers"]["search_database"], r["qualifiers"]["dmnd_sensmode"], r["qualifiers"]["dmnd_iterate"]) == ("fungi", "sensitive", "yes")
+        search = report.metadata["annotator_summaries"][ANNOTATOR]["eggnog_mapper"]["search"]
+        assert (search["mode"], search["dmnd_sensmode"], search["database_scope"], search["whole_database_searched"]) == ("sensitive", "sensitive", "fungi", False)
+        run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
+        assert run.command[run.command.index("--dmnd_sensmode") + 1] == "sensitive" and run.command[run.command.index("--dmnd_db") + 1].endswith("eggnog_proteins.fungi.dmnd")
+        # and back: the default's key is the default's, so the default is searched again (one cache key is kept at a time)
+        again = _run(sample)
+        assert again.metadata["cache"][ANNOTATOR]["cache_key"] == first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert fixture_run.calls == [13, 13, 13]
+
+    def test_the_database_is_in_the_cache_key(self, annotated, fixture_run, monkeypatch):
+        """A new derivation of the subset (another FASTA) is another database: its record is in the cache key."""
+        sample, _ = annotated
+        monkeypatch.setattr(eg, "fungi_database_record", lambda root=None: {**fungi_block(), "fasta_sha256": "e" * 64})
+        report = _run(sample)
+        assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+    def test_the_default_options_are_the_tables_and_add_nothing_to_the_default_key(self, fixture_run, tmp_path):
+        """What the cache key of the default search is made of has one source, ``TOOL_DEFAULTS["eggnog_mapper"]``: a run that asks
+        for nothing and one that asks for ``sensitive: False`` key alike."""
+        plain = EggnogMapper().describe(_context(tmp_path))
+        asked = EggnogMapper().describe(replace(_context(tmp_path), options={"sensitive": False}))
+        assert plain.parameters == asked.parameters and plain.parameters["options"] == TOOL_DEFAULTS["eggnog_mapper"]
+        sensitive = EggnogMapper().describe(replace(_context(tmp_path), options={"sensitive": True}))
+        assert sensitive.parameters["options"]["dmnd_sensmode"] == "sensitive" and sensitive.parameters != plain.parameters
+
+
+class TestTheOptInSensitiveSearchIsWiredInEveryPath:
+    """T594: ``--eggnog-sensitive`` (CLI), ``bgc_annotate.eggnog_mapper.sensitive`` (Snakemake) and the web job's ``eggnog_sensitive``
+    JSON boolean ask for DIAMOND's sensitive sensitivity on the Fungi-only database; each is off by default."""
+
+    def _main(self, monkeypatch, tmp_path, *argv: str) -> dict[str, Any]:
+        """Run ``funsuite bgc-annotate`` with the runner stubbed; return what it was given."""
+        from types import SimpleNamespace
+
+        from funsuite_bgc_np import cli
+
+        sample = _tree(tmp_path)
+        seen: dict[str, Any] = {}
+
+        def fake_run(scope, out, annotators, **kwargs):
+            seen["annotators"], seen["kwargs"] = [a.name for a in annotators], kwargs
+            return SimpleNamespace(status="annotated", tool_runs=[], metadata={}, step_status=None)
+
+        monkeypatch.setattr(cli, "run_bgc_annotate", fake_run)
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+        cli.main(["bgc-annotate", str(sample), "--log-dir", str(tmp_path / "logs"), *argv])
+        return seen
+
+    def test_the_cli_flag_reaches_the_runner_as_an_option_of_the_annotator(self, monkeypatch, tmp_path):
+        from funsuite_bgc_np.cli import build_parser
+
+        assert build_parser().parse_args(["bgc-annotate", "x"]).eggnog_sensitive is False
+        assert build_parser().parse_args(["bgc-annotate", "x", "--eggnog-sensitive"]).eggnog_sensitive is True
+        assert build_parser().parse_args(["eggnog", "x"]).sensitive is False and build_parser().parse_args(["eggnog", "x", "--sensitive"]).sensitive is True
+        assert self._main(monkeypatch, tmp_path / "a")["kwargs"]["annotator_options"] == {}
+        asked = self._main(monkeypatch, tmp_path / "b", "--eggnog-sensitive")
+        assert asked["kwargs"]["annotator_options"] == {"eggnog_mapper": {"sensitive": True}} and "eggnog_mapper" in asked["annotators"]
+
+    def test_asking_for_it_without_the_annotator_is_a_usage_error(self, monkeypatch, tmp_path):
+        with pytest.raises(SystemExit) as error:
+            self._main(monkeypatch, tmp_path, "--annotators", "context_ingest", "--eggnog-sensitive")
+        assert error.value.code == 2
+
+    def test_the_help_states_the_cost_and_that_the_database_is_the_fungi_one(self):
+        from funsuite_bgc_np.cli import build_parser
+
+        parser = build_parser()
+        subparsers = next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction")
+        for command in ("bgc-annotate", "eggnog"):
+            text = " ".join(subparsers.choices[command].format_help().split())
+            assert "Fungi-only" in text and "non-fungal ortholog is not found" in text and "E-value is that of the smaller database" in text, command
+
+    def test_the_standalone_command_passes_it_to_the_search_and_records_it(self, tmp_path, fixture_run):
+        query = tmp_path / "q.faa"
+        query.write_text("".join(f">{sequence_key(seq)} {tag}\n{seq}\n" for tag, seq in _proteins().items()), encoding="utf-8")
+        from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta
+
+        proteins, _skipped = read_query_fasta(query)
+        default = run_eggnog(proteins, tmp_path / "default", 2, LIMIT)
+        sensitive = run_eggnog(proteins, tmp_path / "sensitive", 2, LIMIT, sensitive=True)
+        assert fixture_run.settings == [eg.options(), eg.options(sensitive=True)]
+        assert (default["search"]["mode"], sensitive["search"]["mode"]) == ("default", "sensitive")
+        assert sensitive["options"]["dmnd_sensmode"] == "sensitive" and default["options"]["dmnd_sensmode"] == "default"
+        assert default["search"]["whole_database_searched"] is False and default["search"]["database_scope"] == "fungi"
+        assert "--dmnd_db" in default["command"] and "<eggnog>" in default["command"][default["command"].index("--dmnd_db") + 1]
+        assert default["search"]["cost"] == fungi.SCOPE_NOTE
+
+    def test_the_web_job_records_the_search_and_passes_the_flag_only_when_ticked(self, tmp_path):
+        from funsuite_bgc_np.server import pipeline_runner
+
+        kwargs = dict(
+            mining_tools=["antismash"], cpus=2, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
+            starfish_sketch_merge_bp=100, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
+        )
+        default = pipeline_runner.job_parameters(**kwargs)["bgc_annotate"]["eggnog_mapper"]
+        sensitive = pipeline_runner.job_parameters(**kwargs, eggnog_sensitive=True)["bgc_annotate"]["eggnog_mapper"]
+        assert default["sensitive"] is False and default["options"] == TOOL_DEFAULTS["eggnog_mapper"]
+        assert sensitive["sensitive"] is True and sensitive["options"] == {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_sensmode": "sensitive"}
+        assert default["database"]["scope"] == sensitive["database"]["scope"] == "fungi" and default["database"]["file"] == "eggnog_proteins.fungi.dmnd"
+        plain = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, ["eggnog_mapper"])
+        asked = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, ["eggnog_mapper"], True)
+        assert "--eggnog-sensitive" not in plain and asked[-1] == "--eggnog-sensitive" and asked[:-1] == plain
+
+    def test_snakemake_reads_the_switch_and_refuses_it_without_the_annotator(self):
+        from test_annotation_runner import _parse_common, _WorkflowError
+
+        assert _parse_common({})["_eggnog_sensitive"]() is False
+        assert _parse_common({"bgc_annotate": {"eggnog_mapper": {"sensitive": False}}})["_eggnog_sensitive"]() is False
+        for on in (True, "true", "Yes", "on", "1"):
+            namespace = _parse_common({"bgc_annotate": {"eggnog_mapper": {"sensitive": on}}})
+            assert namespace["_eggnog_sensitive"]() is True, on
+            namespace["_check_bgc_annotate"]()  # eggnog_mapper is a default annotator
+        with pytest.raises(_WorkflowError, match="eggnog_mapper.sensitive.*does not list eggnog_mapper"):
+            _parse_common({"tools": {"bgc_annotate": ["context_ingest"]}, "bgc_annotate": {"eggnog_mapper": {"sensitive": True}}})["_check_bgc_annotate"]()
+
+    def test_the_strategy_and_the_rule_script_pass_the_flag_only_when_set(self, tmp_path, monkeypatch):
+        sys.path.insert(0, str(REPO_ROOT / "workflow" / "scripts"))
+        try:
+            from strategies.annotation_strategies import EnsembleAnnotationStrategy
+        finally:
+            sys.path.pop(0)
+        seen: list[list[str]] = []
+        monkeypatch.setattr("strategies.annotation_strategies.run_step_command", lambda cmd, **kwargs: seen.append(list(cmd)))
+        out = tmp_path / "s" / "bgc_annotate.json"
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["eggnog_mapper"], config={"timeout_min": 5})
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["eggnog_mapper"], config={"timeout_min": 5, "eggnog_sensitive": True})
+        assert "--eggnog-sensitive" not in seen[0] and seen[1][-1] == "--eggnog-sensitive" and seen[1][:-1] == seen[0]
+        rule = (REPO_ROOT / "workflow" / "rules" / "bgc_annotate.smk").read_text(encoding="utf-8")
+        assert "eggnog_sensitive=lambda wildcards: _eggnog_sensitive()," in rule
+        script = (REPO_ROOT / "workflow" / "scripts" / "run_bgc_annotate.py").read_text(encoding="utf-8")
+        assert 'eggnog_sensitive=bool(_param(params, "eggnog_sensitive", False))' in script and '"--eggnog-sensitive"' in script
+
+    def test_the_shipped_config_names_the_switch_off(self):
+        import yaml as _yaml
+
+        for path in ("config/config.yaml",):
+            config = _yaml.safe_load((REPO_ROOT / path).read_text(encoding="utf-8"))
+            assert config["bgc_annotate"]["eggnog_mapper"] == {"sensitive": False}
+
+
 def _raw_of(sample: Path) -> dict[str, bytes]:
     raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
     return {path.relative_to(raw).as_posix(): path.read_bytes() for path in sorted(raw.rglob("*")) if path.is_file()}
@@ -853,7 +1190,7 @@ class TestTheReadingKey:
     def test_the_reading_is_in_the_reading_key_and_not_in_the_cache_key(self, fixture_run, tmp_path):
         description = EggnogMapper().describe(_context(tmp_path))
         assert description.reading_parameters == annotator.reading_parameters() == {"rows_version": annotator.ROWS_VERSION, "vocabulary_version": vocabulary().version}
-        assert annotator.ROWS_VERSION == "4"
+        assert annotator.ROWS_VERSION == "5"
         assert not set(description.reading_parameters) & set(description.parameters)  # a value is in one of the two
         assert "rows_version" not in description.parameters
 

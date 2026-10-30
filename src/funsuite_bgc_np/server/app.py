@@ -1138,6 +1138,15 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"contp must be true or false, not {contp!r}", status=400)
             return
 
+        # eggNOG-mapper's opt-in sensitive search (T594, the user's decision of 2026-10-30): an explicit JSON boolean, off unless sent. True
+        # searches DIAMOND's sensitive sensitivity with --iterate instead of its default one, still on the Fungi-only database (the only
+        # one eggNOG-mapper searches: nothing here can ask for the whole eggNOG database); anything but true or false is refused, never
+        # coerced. The web job always runs BGC Annotate, so it always applies.
+        eggnog_sensitive = data.get("eggnog_sensitive", False)
+        if not isinstance(eggnog_sensitive, bool):
+            self.send_error_json(f"eggnog_sensitive must be true or false, not {eggnog_sensitive!r}", status=400)
+            return
+
         # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
         # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
         # strategy must be one that can run (none sent is the decided default `combined`, T559; one that cannot run is refused with the reason, never replaced by a
@@ -1165,6 +1174,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             cupp=cupp,
             hitec=hitec,
             contp=contp,
+            eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
             job_manager=self.job_manager,
         )

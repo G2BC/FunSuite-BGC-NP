@@ -53,6 +53,10 @@ export interface PipelineStartOptions {
   // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
   // only, never a binary, library or path.
   cupp?: boolean;
+  // eggNOG-mapper's opt-in sensitive search (T594, the user's decision of 2026-10-30): true searches DIAMOND's sensitive sensitivity with --iterate instead of
+  // its default one. BGC Annotate always searches the Fungi-only database, so there is no option for the whole one. Off unless the user ticks the box; a
+  // JSON boolean only, never a database, binary or path.
+  eggnog_sensitive?: boolean;
   // HIT-EC (T497, board decision 58): BGC Annotate's `ec_predictor_hitec` annotator (HIT-EC 2.0.0, run locally: nothing is sent
   // anywhere). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a model, environment
   // or path.

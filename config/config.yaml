@@ -491,6 +491,13 @@ bgc_annotate:
   # `tools.bgc_annotate` with `false` stops the workflow when it is parsed. With it on, the onstart gate verifies what `funsuite setup --tools contp` installs.
   contp:
     enabled: true
+  # eggNOG-mapper's search (T594, the user's decision of 2026-10-30): always of the Fungi-only DIAMOND database that `funsuite setup --tools
+  # eggnog` derives from the installed eggNOG 7 database (no path searches the whole one), by default at DIAMOND's default sensitivity.
+  # `sensitive: true` asks for the sensitive sensitivity with --iterate (`funsuite bgc-annotate --eggnog-sensitive`), slower and finding the
+  # weakest seed orthologs, still on that database; it needs `eggnog_mapper` in `tools.bgc_annotate` (a default annotator). Function transferred
+  # from non-fungal orthologs is not found in either mode. Both are in the cache key.
+  eggnog_mapper:
+    sensitive: false
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 

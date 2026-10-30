@@ -245,6 +245,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CUPP (T394, decision 42): BGC Annotate's opt-in CAZyme annotator, local (nothing is sent anywhere): the box starts unticked for
   // every job and the Defaults button and a replaced genome untick it. It loads a 1.8 GB library whole (about 11 GB of memory).
   const [cupp, setCupp] = useState<boolean>(false);
+  // eggNOG-mapper's opt-in sensitive search (T594, the user's decision of 2026-10-30): BGC Annotate always searches the Fungi-only DIAMOND database,
+  // by default at DIAMOND's default sensitivity; ticked, the job is sent `eggnog_sensitive: true` (the sensitive sensitivity with --iterate, slower).
+  // The box starts unticked for every job and the Defaults button and a replaced genome untick it. There is no box for the whole eggNOG database.
+  const [eggnogSensitive, setEggnogSensitive] = useState<boolean>(false);
   // HIT-EC (T497, board decision 58): BGC Annotate's EC-number predictor, local (nothing is sent anywhere). ON BY DEFAULT (an EC consensus
   // needs a third independent method family): the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `hitec: false` (the server's default is on), as PARAS's box is.
@@ -489,6 +493,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (chamois) options.chamois = true;
       options.paras = paras;
       if (cupp) options.cupp = true;
+      // eggNOG-mapper's sensitive search is opt-in too (T594): sent only when ticked.
+      if (eggnogSensitive) options.eggnog_sensitive = true;
       // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
       if (!hitec) options.hitec = false;
       // Opt-in Gene Prediction (T553): sent only when ticked, with the strategy the person chose (or the default the server said can run) and how the host
@@ -729,6 +735,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setParas(true);
                     setCupp(false);
                     setHitec(true);
+                    setEggnogSensitive(false);
                     resetGenePrediction();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -945,6 +952,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setParas(true);
                         setCupp(false);
                         setHitec(true);
+                        setEggnogSensitive(false);
                         resetGenePrediction();
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
@@ -1245,6 +1253,45 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         Not ready on this server: {availability.cupp.errors[0] ?? 'CUPP pre-flight failed.'}
                       </p>
                     )}
+                  </div>
+                </section>
+
+                {/* BGC Annotate option (T594): eggNOG-mapper's search is always of the Fungi-only database; the box asks for its slower, more sensitive setting */}
+                <section
+                  aria-labelledby="eggnog-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="eggnog-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; eggNOG-mapper search
+                  </h4>
+                  <label htmlFor="eggnog-sensitive-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="eggnog-sensitive-opt-in"
+                      type="checkbox"
+                      checked={eggnogSensitive}
+                      onChange={(e) => setEggnogSensitive(e.target.checked)}
+                      aria-describedby="eggnog-sensitive-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Search eggNOG at DIAMOND&apos;s sensitive setting (slower; finds the weakest seed orthologs; still the Fungi-only database)</span>
+                  </label>
+                  <div id="eggnog-sensitive-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {eggnogSensitive ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        {stepTitle(BGC_ANNOTATE)} will search the Fungi-only database with eggNOG-mapper&apos;s sensitive setting (DIAMOND{' '}
+                        <span className="font-mono">--sensitive --iterate</span>): several times the CPU of the default setting, and the job&apos;s
+                        parameters record it.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Default: {stepTitle(BGC_ANNOTATE)} searches the Fungi-only database (the proteins eggNOG 7 places under Fungi, derived at setup) at
+                        DIAMOND&apos;s default setting: a fraction of the CPU that the whole database at the sensitive setting needed.
+                      </p>
+                    )}
+                    <p className="text-slate-700 dark:text-slate-300">
+                      Either way the whole eggNOG database is not searched: function that eggNOG would transfer from a non-fungal ortholog is not
+                      found, and an E-value is that of the smaller database.
+                    </p>
                   </div>
                 </section>
 

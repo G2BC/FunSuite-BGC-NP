@@ -46,5 +46,8 @@ rule bgc_annotate:
         # The `tools.bgc_annotate` list (the Snakefile's BGC_ANNOTATE_TOOLS), passed as
         # `funsuite bgc-annotate --annotators` even when empty: the job runs exactly these annotators.
         annotators=lambda wildcards: list(BGC_ANNOTATE_TOOLS),
+        # `bgc_annotate.eggnog_mapper.sensitive` (T594): passed as `funsuite bgc-annotate --eggnog-sensitive`, eggNOG-mapper's opt-in sensitive
+        # search; it is always of the Fungi-only database.
+        eggnog_sensitive=lambda wildcards: _eggnog_sensitive(),
     script:
         "../scripts/run_bgc_annotate.py"

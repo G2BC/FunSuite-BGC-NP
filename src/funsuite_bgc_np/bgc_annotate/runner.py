@@ -1177,8 +1177,12 @@ def run_bgc_annotate(
     cpus: int,
     timeout_min: float | None = None,
     log: Callable[[str], None] | None = None,
+    annotator_options: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> BgcAnnotateReport:
     """Run ``annotators`` on ``scope`` and write the step's outputs beside ``output_json`` (``bgc_annotate.json``).
+
+    ``annotator_options`` are the options asked of an annotator by name (T594: ``{"eggnog_mapper": {"sensitive": True}}``), handed to
+    it as ``AnnotatorContext.options``; an annotator that reads one puts what changes its rows in its cache key.
 
     Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
     tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
@@ -1236,7 +1240,8 @@ def run_bgc_annotate(
         if product is not None:
             _remove(product)  # a run left by an earlier step run is never read
         handed = {name: finished_rows[name] for name in annotator.reads_rows if name in finished_rows}
-        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed)).run(cpus)
+        asked = dict((annotator_options or {}).get(annotator.name) or {})
+        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, options=asked)).run(cpus)
         if outcome.failure is None and product is not None:
             if product.is_dir():
                 made[str(annotator.provides_run)] = product

@@ -425,14 +425,24 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
     # (its `emapper.py` argument parser), written out so the record names it, except DIAMOND's block size and index
     # chunks: upstream picks those from the host's memory (block size 4 and 2 index chunks from 32 GB, 6 and 2 from 48 GB,
-    # 8 and 1 from 96 GB, DIAMOND's own 2 and 4 below 32 GB), so they are fixed here and a run does not depend on the host.
-    # T593 measured them on this host (Apple M5, 10 CPUs, 32 GB, DIAMOND 2.1.24, the 21.6 G-letter eggNOG 7 database,
-    # `--sensitive --iterate`, query-indexed): the 4 index chunks of DIAMOND's default rebuild the whole reference seed
-    # array 4 times per block and per seed shape for nothing, so one chunk costs 2.6 times less CPU (7,110 against
-    # 18,365 CPU-s for 27 proteins; 7,025 for the 1,065 BGC proteins of Af293, 9,136 for 5,000) at the same 5.5-8 GB of
-    # peak resident memory, and a larger block size only adds memory (5.4, 7.1 and 8.2 GB at 4, 6 and 8 for a first pass) at the
-    # same CPU, so DIAMOND's 2.0 stays. They are in the cache key: one chunk finds one more weak seed ortholog (30.9 %
-    # identity, E-value 2e-9) in 27 proteins than four did and the same 1,061 in Af293 (docs/bgc_annotate.md §18 item 9).
+    # 8 and 1 from 96 GB, DIAMOND's own 2 and 4 below 32 GB), so they are fixed here and a run does not depend on the host,
+    # and the three that T594 changed. T593 measured the block size and chunks on this host (Apple M5, 10 CPUs, 32 GB,
+    # DIAMOND 2.1.24, the 21.6 G-letter eggNOG 7 database, `--sensitive --iterate`, query-indexed): the 4 index chunks of
+    # DIAMOND's default rebuild the whole reference seed array 4 times per block and per seed shape for nothing, so one
+    # chunk costs 2.6 times less CPU (7,110 against 18,365 CPU-s for 27 proteins; 7,025 for the 1,065 BGC proteins of Af293,
+    # 9,136 for 5,000) at the same 5.5-8 GB of peak resident memory, and a larger block size only adds memory (5.4, 7.1 and
+    # 8.2 GB at 4, 6 and 8 for a first pass) at the same CPU, so DIAMOND's 2.0 stays.
+    # T594 (the user's decision of 2026-10-30: "Fungi DB + default sens"; "opt-in sensitive mode. DB must be only Fungi"):
+    # the DIAMOND database is the Fungi-only one `funsuite setup --tools eggnog` derives from the installed eggNOG 7 database
+    # (`database_scope` `fungi`: the proteins eggnog.db places under `database_taxid` 4751, Fungi, in eggnog.taxa.db), and
+    # `--dmnd_sensmode` is DIAMOND's `default` (the ladder faster, fast, linclust-40, default), not eggNOG-mapper's `sensitive`:
+    # 5.8 to 6.3 times and 2.2 to 2.7 times less CPU, about 18 minutes down to about a minute for a search (docs
+    # §18 item 10). The cost, stated wherever the rows are: function transferred from a non-fungal ortholog is not found (1 of
+    # 22 proteins of SSB000029.1 lost 9 KEGG orthologs and 24 GO terms, its best seed in the whole database being a
+    # bacterium; Af293 lost none), and an E-value is that of the smaller database, so it is lower. `eggnog_mapper_sensitive`
+    # is the opt-in (`funsuite bgc-annotate --eggnog-sensitive`, `bgc_annotate.eggnog_mapper.sensitive`, the launcher's box):
+    # the search settings of T593 (`sensitive` with `--iterate`), still on the Fungi database. No path searches the whole
+    # eggNOG 7 database. All of it is in the cache key; the one chunk of T593 is unchanged.
     "eggnog_mapper": {
         "mode": "diamond",
         "itype": "proteins",
@@ -441,11 +451,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "donor_pool": "closest",
         "evalue": 0.001,
         "annot_evalue": 0.001,
-        "dmnd_sensmode": "sensitive",
+        "dmnd_sensmode": "default",
         "dmnd_iterate": "yes",
         "dmnd_algo": "auto",
         "dmnd_block_size": 2.0,
         "dmnd_index_chunks": 1,
+        "database_scope": "fungi",
+        "database_taxid": 4751,
+    },
+    "eggnog_mapper_sensitive": {
+        "dmnd_sensmode": "sensitive",
     },
     # BGC Annotate's KofamScan annotator (T492, spec docs/bgc_annotate.md §27): the options of every `exec_annotation` run, a
     # constant of the code (see FIXED_SECTIONS). KofamScan 1.3.0's own defaults, written out so the record names them: the
@@ -769,6 +784,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "bgc_annotate",
         "interproscan_schedule",
         "eggnog_mapper",
+        "eggnog_mapper_sensitive",
         "kofamscan",
         "dbcan",
         "cupp",

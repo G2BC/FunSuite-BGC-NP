@@ -15,16 +15,24 @@ Apptainer image) installs the tag's source archive, hash-checked, in ``eggnog.po
   publishes no checksum (``manifest.json`` answers 404, so upstream's downloader verifies nothing and says so), so the
   pins are those of the files downloaded on 2026-10-20, the sizes the server's own. A file that does not match is
   deleted and setup fails; a file left short by an interrupted download is deleted before the downloader runs (it
-  skips any file that exists). ``funsuite_eggnog_manifest.json`` is written last.
+  skips any file that exists). ``funsuite_eggnog_manifest.json`` is written once those files are checked. **Then it derives
+  the Fungi-only DIAMOND database** (:mod:`funsuite_bgc_np.eggnog_fungi`, T594) from the installed ``eggnog_proteins.dmnd``,
+  ``eggnog.db`` and ``eggnog.taxa.db``, in about 3 minutes and without a download, and adds it to the manifest (its
+  ``fungi_database`` block): an installation made before T594 is completed with that one step, its 46 GB are not fetched or
+  checked again. It is part of this tool, not a tool of its own, because it is the only protein database the annotator
+  searches: one name for every caller (the pre-flight, the web job's availability, the Snakemake gate) and no state in which
+  the data are ready and the annotator cannot run.
 * **Pre-flight** (:func:`check_eggnog_health`): the env's interpreter, ``emapper.py`` and ``diamond`` in its ``bin/``,
   eggNOG-mapper :data:`EMAPPER_VERSION` and DIAMOND :data:`DIAMOND_VERSION` there, and an installation whose manifest
-  records these pins with every file at its pinned size. Nothing is downloaded, nothing runs but two version probes.
+  records these pins with every file at its pinned size, the Fungi-only database among them (a missing one fails naming
+  ``funsuite setup --tools eggnog``). Nothing is downloaded, nothing runs but two version probes.
 * **Run** (:func:`run_emapper`): ``emapper.py -m diamond --itype proteins`` on a protein FASTA with the options of
-  ``TOOL_DEFAULTS["eggnog_mapper"]`` (upstream's defaults, written out, and a fixed DIAMOND block size (2) and
-  number of index chunks (1, T593), so a run does not depend on the host's memory, which upstream would read to choose them),
-  offline: the only
-  network code of eggNOG-mapper is ``--selftest``, never called. :func:`read_annotations` and
-  :func:`read_seed_orthologs` read its two tables.
+  ``TOOL_DEFAULTS["eggnog_mapper"]`` (upstream's defaults, written out, but ``--dmnd_sensmode default`` and the Fungi-only
+  database named by ``--dmnd_db``, T594; ``sensitive=True``, the opt-in, adds ``TOOL_DEFAULTS["eggnog_mapper_sensitive"]``: DIAMOND's
+  ``sensitive`` with ``--iterate``, still on that database; and a fixed DIAMOND block size (2) and number of index chunks (1, T593),
+  so a run does not depend on the host's memory, which upstream would read to choose them), offline: the only
+  network code of eggNOG-mapper is ``--selftest``, never called. No path searches the whole ``eggnog_proteins.dmnd``.
+  :func:`read_annotations` and :func:`read_seed_orthologs` read its two tables.
 """
 
 from __future__ import annotations
@@ -42,7 +50,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .defaults import TOOL_DEFAULTS
+from . import eggnog_fungi as fungi
+from .defaults import TOOL_DEFAULTS, available_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import distribution_version, env_bin_dir, module_status, tool_subprocess_env, unset_variable_note
@@ -124,7 +133,10 @@ DATA_FILES: dict[str, tuple[int, str]] = {
 #: The database files a run reads (the annotation database, its version table, and the DIAMOND database), recorded with
 #: their pinned sha256 in every tool run.
 ANNOTATION_DB = "eggnog.db"
+#: The whole eggNOG 7 protein database: the file the Fungi-only one is derived from (T594). No run searches it.
 DIAMOND_DB = "eggnog_proteins.dmnd"
+#: The DIAMOND database every run searches (T594): the Fungi-only one derived at setup (:mod:`funsuite_bgc_np.eggnog_fungi`).
+SEARCH_DB = fungi.DATABASE_FILE
 GO_OBO = "go-basic.obo"
 #: eggNOG's copy of NCBI's taxonomy (ete's ``species`` table: ``taxid``, ``spname``, ``rank``, ``track`` = the lineage),
 #: which names the level of an orthologous group and tells the narrowest one.
@@ -160,6 +172,11 @@ COG_FILES: dict[str, tuple[str, int, str, str]] = {
 }
 
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded at run time)."
+#: What a missing Fungi-only database asks for (T594): the same command, which here downloads nothing.
+FUNGI_SETUP_HINT = (
+    f"Run 'funsuite setup --tools {TOOL}': it derives the database from the installed data in about 3 minutes, downloads nothing "
+    "and keeps the 46 GB already there (nothing is built at run time)."
+)
 HELPER_ENV_HINT = (
     f"'funsuite setup --tools {TOOL}' creates {EGGNOG_ENV_FILE} (conda env '{EGGNOG_ENV_NAME}', with "
     f"eggnog.post-deploy.sh) and stores {EGGNOG_ENV_VAR} in the funsuite environments; otherwise point "
@@ -307,7 +324,8 @@ def pinned_manifest() -> dict[str, Any]:
 
 def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
     """What makes the installation in ``root`` not the one these pins make (empty: it is): the manifest's pins, and
-    every file at its pinned size. The sha256 are computed at setup only (46 GB)."""
+    every file at its pinned size, then the Fungi-only database (T594: its block of the manifest, the pinned files it was
+    derived from and its file at the size recorded). The sha256 are computed at setup only (46 GB)."""
     errors: list[str] = []
     expected = pinned_manifest()
     for key in ("installer_version", "eggnog_mapper", "eggnog_db_version", "data_release", "data_url", "files", "ncbi_cog"):
@@ -321,7 +339,14 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
             errors.append(f"{path} is missing")
         elif path.stat().st_size != size:
             errors.append(f"{path} has {path.stat().st_size} bytes, not the pinned {size}")
-    return errors
+    return errors + fungi_problems(manifest, root)
+
+
+def fungi_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
+    """Why the Fungi-only database of ``root`` is not the pinned one (empty: it is). Its sha256 is checked by setup only."""
+    return fungi.block_problems(
+        manifest.get(fungi.MANIFEST_KEY), root, {name: {"size": DATA_FILES[name][0], "sha256": DATA_FILES[name][1]} for name in fungi.SOURCE_FILES}
+    )
 
 
 def asset_problems(root: Path | None = None) -> list[str]:
@@ -335,7 +360,27 @@ def asset_problems(root: Path | None = None) -> list[str]:
     except (OSError, ValueError) as exc:
         return [f"{manifest_file} cannot be read ({exc}). {SETUP_HINT}{asset_root_hint(TOOL)}"]
     errors = manifest_problems(manifest, root)
-    return ["; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}"] if errors else []
+    if not errors:
+        return []
+    if errors == fungi_problems(manifest, root):
+        # The data are the pinned ones and only the Fungi-only database is missing or is not: the one step that builds it, no download.
+        return ["The Fungi-only DIAMOND database eggNOG-mapper searches (T594) is not installed: " + "; ".join(errors) + f". {FUNGI_SETUP_HINT}{asset_root_hint(TOOL)}"]
+    return ["; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}"]
+
+
+def fungi_database_record(root: Path | None = None) -> dict[str, Any]:
+    """The ``fungi_database`` block of the installation's manifest (what the Fungi-only database is and was derived from): its scope,
+    taxid, counts, the sha256 of its FASTA and of the file, the DIAMOND that built it and the files it was derived from. Call it
+    after :func:`asset_problems` found nothing; a manifest that cannot be read or has no block is :class:`EggnogError`."""
+    root = root or eggnog_root()
+    try:
+        manifest = json.loads((root / MANIFEST_FILE).read_text(encoding="utf-8"))
+        block = manifest[fungi.MANIFEST_KEY]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise EggnogError(f"{root / MANIFEST_FILE} holds no record of the Fungi-only database ({exc}). {FUNGI_SETUP_HINT}") from exc
+    if not isinstance(block, dict):
+        raise EggnogError(f"{root / MANIFEST_FILE} holds no record of the Fungi-only database. {FUNGI_SETUP_HINT}")
+    return block
 
 
 def check_eggnog_health() -> dict[str, Any]:
@@ -474,44 +519,96 @@ def fetch_cog_files(root: Path, reporter: PipelineReporter | None = None) -> dic
     return checked
 
 
-def bootstrap_eggnog(reporter: PipelineReporter | None = None) -> Path:
-    """``funsuite setup --tools eggnog``: download the eggNOG 7 data with upstream's ``download_eggnog_data.py`` (run in
-    the helper env), check every file against its pin and write the manifest. An installation that is already complete
-    for these pins is kept; a partial one is completed (the files present at their pinned size are not downloaded
-    again)."""
-    root = eggnog_root()
-    if not asset_problems(root):
-        _say(f"{TOOL}: eggNOG {EGGNOG_DB_VERSION} data ({DATA_RELEASE}) present in {root}", reporter)
-        return root
-    python, bin_dir = _env_or_raise()
-    root.mkdir(parents=True, exist_ok=True)
-    (root / MANIFEST_FILE).unlink(missing_ok=True)
-    _remove_unpinned(root, reporter)
-    total = sum(size for size, _ in DATA_FILES.values())
-    missing = sum(size for name, (size, _) in DATA_FILES.items() if not (root / name).is_file())
-    _say(
-        f"{TOOL}: downloading the eggNOG {EGGNOG_DB_VERSION} data of eggNOG-mapper {EMAPPER_VERSION} ({DATA_URL}) into {root} "
-        f"with upstream's download_eggnog_data.py: {missing / 1e9:.1f} of {total / 1e9:.1f} GB to fetch",
-        reporter,
-    )
-    command = [str(python), str(bin_dir / "download_eggnog_data.py"), "-y", "--data_dir", str(root)]
-    result = run_installation(command, what="the eggNOG 7 data download", env=run_environment(bin_dir), check=False)
-    if result.returncode != 0:
-        raise EggnogError(f"upstream's download_eggnog_data.py failed (exit {result.returncode}); rerun 'funsuite setup --tools {TOOL}'")
-    _remove_unpinned(root, reporter)
-    files = verify_files(root, reporter)
-    cog = fetch_cog_files(root, reporter)
-    manifest = {
-        **pinned_manifest(),
-        "files": files,
-        "ncbi_cog": cog,
-        "database_release": database_version(root),
-        "command": [Path(command[1]).name, *command[2:4], "<root>"],
-    }
+def _write_manifest(root: Path, manifest: Mapping[str, Any]) -> None:
     part = root / f".{MANIFEST_FILE}.part"
     part.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(part, root / MANIFEST_FILE)
-    _say(f"{TOOL}: eggNOG {manifest['database_release']} data installed in {root} ({total / 1e9:.1f} GB)", reporter)
+
+
+def _source_pins() -> dict[str, dict[str, Any]]:
+    """The installed files the Fungi-only database is derived from, as the manifest pins them."""
+    return {name: {"size": DATA_FILES[name][0], "sha256": DATA_FILES[name][1]} for name in fungi.SOURCE_FILES}
+
+
+def derive_fungi_database(root: Path, manifest: Mapping[str, Any], reporter: PipelineReporter | None = None) -> dict[str, Any]:
+    """Derive the Fungi-only DIAMOND database in ``root`` from the installed, pinned eggNOG 7 data (T594) and return ``manifest``
+    with its ``fungi_database`` block; a database already there that is the pinned one is kept. The DIAMOND is the helper
+    env's, the one eggNOG-mapper searches with. Raises :class:`EggnogError` (nothing is left half-built)."""
+    if not fungi_problems(manifest, root):
+        _say(f"{TOOL}: the Fungi-only database {SEARCH_DB} is present in {root}", reporter)
+        return dict(manifest)
+    _python, bin_dir = _env_or_raise()
+    (root / SEARCH_DB).unlink(missing_ok=True)
+    try:
+        version = diamond_version(bin_dir, TimeLimit.probe(f"'diamond version' of {bin_dir}"))
+        block = fungi.build_database(
+            root,
+            bin_dir / "diamond",
+            version,
+            _source_pins(),
+            threads=available_cpus(),
+            say=lambda message: _say(message, reporter),
+        )
+    except (fungi.FungiDatabaseError, ToolTimeoutError, OSError) as exc:
+        (root / SEARCH_DB).unlink(missing_ok=True)
+        raise EggnogError(f"the Fungi-only database could not be derived: {exc}. Rerun 'funsuite setup --tools {TOOL}'.") from exc
+    return {**manifest, fungi.MANIFEST_KEY: block}
+
+
+def bootstrap_eggnog(reporter: PipelineReporter | None = None) -> Path:
+    """``funsuite setup --tools eggnog``: download the eggNOG 7 data with upstream's ``download_eggnog_data.py`` (run in
+    the helper env), check every file against its pin, write the manifest and derive the Fungi-only DIAMOND database the
+    search uses (T594, :func:`derive_fungi_database`). An installation that is already complete for these pins is kept; a
+    partial one is completed (the files present at their pinned size are not downloaded again); one made before T594 gets
+    the Fungi-only database and nothing else."""
+    root = eggnog_root()
+    if not asset_problems(root):
+        _say(f"{TOOL}: eggNOG {EGGNOG_DB_VERSION} data ({DATA_RELEASE}) and the Fungi-only database present in {root}", reporter)
+        return root
+    manifest_file = root / MANIFEST_FILE
+    manifest: dict[str, Any] | None = None
+    if manifest_file.is_file():
+        try:
+            recorded = json.loads(manifest_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            recorded = None
+        if isinstance(recorded, dict) and not [e for e in manifest_problems(recorded, root) if e not in fungi_problems(recorded, root)]:
+            manifest = recorded  # the data are the pinned ones: only the Fungi-only database is to be made
+    if manifest is None:
+        python, bin_dir = _env_or_raise()
+        root.mkdir(parents=True, exist_ok=True)
+        manifest_file.unlink(missing_ok=True)
+        _remove_unpinned(root, reporter)
+        total = sum(size for size, _ in DATA_FILES.values())
+        missing = sum(size for name, (size, _) in DATA_FILES.items() if not (root / name).is_file())
+        _say(
+            f"{TOOL}: downloading the eggNOG {EGGNOG_DB_VERSION} data of eggNOG-mapper {EMAPPER_VERSION} ({DATA_URL}) into {root} "
+            f"with upstream's download_eggnog_data.py: {missing / 1e9:.1f} of {total / 1e9:.1f} GB to fetch",
+            reporter,
+        )
+        command = [str(python), str(bin_dir / "download_eggnog_data.py"), "-y", "--data_dir", str(root)]
+        result = run_installation(command, what="the eggNOG 7 data download", env=run_environment(bin_dir), check=False)
+        if result.returncode != 0:
+            raise EggnogError(f"upstream's download_eggnog_data.py failed (exit {result.returncode}); rerun 'funsuite setup --tools {TOOL}'")
+        _remove_unpinned(root, reporter)
+        files = verify_files(root, reporter)
+        cog = fetch_cog_files(root, reporter)
+        manifest = {
+            **pinned_manifest(),
+            "files": files,
+            "ncbi_cog": cog,
+            "database_release": database_version(root),
+            "command": [Path(command[1]).name, *command[2:4], "<root>"],
+        }
+        _write_manifest(root, manifest)  # the 46 GB are verified: a failure of the next step does not ask for them again
+        _say(f"{TOOL}: eggNOG {manifest['database_release']} data installed in {root} ({total / 1e9:.1f} GB)", reporter)
+    manifest = derive_fungi_database(root, manifest, reporter)
+    _write_manifest(root, manifest)
+    block = manifest[fungi.MANIFEST_KEY]
+    _say(
+        f"{TOOL}: the Fungi-only database {SEARCH_DB} is ready in {root} ({block['proteins']:,} proteins, {block['size'] / 1e9:.1f} GB)",
+        reporter,
+    )
     return root
 
 
@@ -557,13 +654,25 @@ CONFIDENCE_CODES: dict[str, str | None] = {"h": "high", "m": "medium", "l": "low
 SEED_COLUMNS: tuple[str, ...] = ("qseqid", "sseqid", "evalue", "bitscore", "qstart", "qend", "sstart", "send", "pident", "qcov", "scov")
 
 
-def options() -> dict[str, Any]:
-    """The eggNOG-mapper options of every run: ``TOOL_DEFAULTS["eggnog_mapper"]`` (a constant of the code)."""
-    return dict(TOOL_DEFAULTS["eggnog_mapper"])
+def options(sensitive: bool = False) -> dict[str, Any]:
+    """The eggNOG-mapper options of a run: ``TOOL_DEFAULTS["eggnog_mapper"]`` (a constant of the code: DIAMOND's ``default``
+    sensitivity on the Fungi-only database, T594), or, with ``sensitive`` (the opt-in), those with
+    ``TOOL_DEFAULTS["eggnog_mapper_sensitive"]`` laid over them (T593's ``sensitive`` search, still on the Fungi-only database).
+    The default's dictionary is exactly the table's, so the cache key of a run that asks for nothing has no other source."""
+    settings = dict(TOOL_DEFAULTS["eggnog_mapper"])
+    if sensitive:
+        settings.update(TOOL_DEFAULTS["eggnog_mapper_sensitive"])
+    return settings
+
+
+def search_mode(settings: Mapping[str, Any]) -> str:
+    """The name of the search a run's options make: ``sensitive`` (the opt-in, DIAMOND's ``sensitive`` sensitivity) or ``default``."""
+    return "sensitive" if settings.get("dmnd_sensmode") == TOOL_DEFAULTS["eggnog_mapper_sensitive"]["dmnd_sensmode"] else "default"
 
 
 def option_arguments(settings: Mapping[str, Any] | None = None) -> list[str]:
-    """The options as ``emapper.py`` arguments (each flag of the pinned ``emapper.py`` argument parser)."""
+    """The options as ``emapper.py`` arguments (each flag of the pinned ``emapper.py`` argument parser); ``--dmnd_db`` is named
+    by :func:`emapper_command`, which knows the data directory."""
     s = dict(options() if settings is None else settings)
     return [
         "-m", str(s["mode"]),
@@ -583,15 +692,24 @@ def option_arguments(settings: Mapping[str, Any] | None = None) -> list[str]:
 
 
 def emapper_command(
-    python: str | Path, emapper: str | Path, fasta: str | Path, out_dir: str | Path, tmp_dir: str | Path, data_dir: str | Path, cpus: int
+    python: str | Path,
+    emapper: str | Path,
+    fasta: str | Path,
+    out_dir: str | Path,
+    tmp_dir: str | Path,
+    data_dir: str | Path,
+    cpus: int,
+    settings: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """``emapper.py`` on a protein FASTA, writing ``<out_dir>/emapper.emapper.*``."""
+    """``emapper.py`` on a protein FASTA, writing ``<out_dir>/emapper.emapper.*``. It always names the Fungi-only database
+    (``--dmnd_db <data_dir>/eggnog_proteins.fungi.dmnd``, T594): without it emapper would search the whole one."""
     return [
         str(python),
         str(emapper),
         "-i", str(fasta),
-        *option_arguments(),
+        *option_arguments(settings),
         "--data_dir", str(data_dir),
+        "--dmnd_db", str(Path(data_dir) / SEARCH_DB),
         "--output_dir", str(out_dir),
         "--temp_dir", str(tmp_dir),
         "-o", OUTPUT_PREFIX,
@@ -600,9 +718,9 @@ def emapper_command(
     ]
 
 
-def display_command(cpus: int) -> list[str]:
+def display_command(cpus: int, settings: Mapping[str, Any] | None = None) -> list[str]:
     """A run's command line as a record shows it: the data directory and the run's files under placeholders."""
-    return emapper_command("python", "emapper.py", "<query>.faa", "<chunk>", "<tmpdir>", "<eggnog>", cpus)
+    return emapper_command("python", "emapper.py", "<query>.faa", "<chunk>", "<tmpdir>", "<eggnog>", cpus, settings)
 
 
 @dataclass(frozen=True)
@@ -709,9 +827,17 @@ class EmapperRun:
     command: list[str]
 
 
-def run_emapper(proteins: Sequence[tuple[str, str]], workdir: Path, cpus: int, limit: TimeLimit, root: Path | None = None) -> EmapperRun:
-    """Run eggNOG-mapper on ``proteins`` (``(query id, sequence)``): its own files are written to ``workdir``, the query
-    FASTA and DIAMOND's temporary files to a directory beside it that is removed afterwards. Raises on any failure."""
+def run_emapper(
+    proteins: Sequence[tuple[str, str]],
+    workdir: Path,
+    cpus: int,
+    limit: TimeLimit,
+    root: Path | None = None,
+    settings: Mapping[str, Any] | None = None,
+) -> EmapperRun:
+    """Run eggNOG-mapper on ``proteins`` (``(query id, sequence)``) with ``settings`` (:func:`options`; none: the default search)
+    on the Fungi-only database: its own files are written to ``workdir``, the query FASTA and DIAMOND's temporary files to a
+    directory beside it that is removed afterwards. Raises on any failure."""
     python, bin_dir = _env_or_raise()
     root = root or eggnog_root()
     problems = asset_problems(root)
@@ -723,19 +849,19 @@ def run_emapper(proteins: Sequence[tuple[str, str]], workdir: Path, cpus: int, l
         query.write_text("".join(f">{name}\n{sequence}\n" for name, sequence in proteins), encoding="utf-8")
         scratch = Path(tmp) / "tmp"
         scratch.mkdir()
-        command = emapper_command(python, bin_dir / "emapper.py", query, workdir, scratch, root, cpus)
+        command = emapper_command(python, bin_dir / "emapper.py", query, workdir, scratch, root, cpus, settings)
         result = run_process(command, limit=limit, capture_output=True, text=True, cwd=tmp, env=run_environment(bin_dir))
     if result.returncode != 0:
         tail = "\n".join(((result.stdout or "") + "\n" + (result.stderr or "")).strip().splitlines()[-12:])
         raise EggnogError(f"eggNOG-mapper failed (exit {result.returncode}): {tail}")
-    run = read_run(workdir, cpus)
+    run = read_run(workdir, cpus, settings)
     stray = sorted((set(run.annotations) | set(run.seeds)) - {name for name, _ in proteins})
     if stray:
         raise EggnogError(f"eggNOG-mapper named the query {stray[0]!r}, which this run did not ask about")
     return run
 
 
-def read_run(workdir: Path, cpus: int) -> EmapperRun:
+def read_run(workdir: Path, cpus: int, settings: Mapping[str, Any] | None = None) -> EmapperRun:
     """What a finished run left in ``workdir``: its three files read back (``.emapper.annotations``,
     ``.emapper.seed_orthologs``, ``.emapper.dropped``). A run's rows are made from these alone, so the annotator makes
     them again from a cached chunk's kept files without running eggNOG-mapper (T478, the reading key of T333)."""
@@ -746,7 +872,7 @@ def read_run(workdir: Path, cpus: int) -> EmapperRun:
         annotations=read_annotations(annotations_file),
         seeds=read_seed_orthologs(workdir / f"{OUTPUT_PREFIX}{SEED_ORTHOLOGS_SUFFIX}"),
         dropped=read_dropped(workdir / f"{OUTPUT_PREFIX}{DROPPED_SUFFIX}"),
-        command=display_command(cpus),
+        command=display_command(cpus, settings),
     )
 
 
