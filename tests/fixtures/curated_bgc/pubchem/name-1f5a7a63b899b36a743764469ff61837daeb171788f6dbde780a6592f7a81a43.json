@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 139031507,\n        \"MolecularFormula\": \"C39H57FeN6O15\",\n        \"SMILES\": \"C/C/1=C/C(=O)N(CCC[C@@H](C(=O)OCC/C(=C\\\\C(=O)N(CCC[C@@H](C(=O)OCC/C(=C\\\\C(=O)N(CCC[C@@H](C(=O)OCC1)NC(=O)C)[O-])/C)NC(=O)C)[O-])/C)NC(=O)C)[O-].[Fe+3]\",\n        \"InChIKey\": \"UIVTVLVVAXJPKM-IJGXQDLJSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "TAFC",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/TAFC/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

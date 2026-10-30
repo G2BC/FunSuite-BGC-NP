@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 146672233,\n        \"MolecularFormula\": \"C15H12O6\",\n        \"SMILES\": \"C[C@]12CC3=C([C@H]([C@H]1O)C(=O)O2)C(=O)C4=C(C=CC=C4O3)O\",\n        \"InChIKey\": \"OYXUFBCXEHRKBW-KYOSRNDESA-N\"\n      },\n      {\n        \"CID\": 168304580,\n        \"MolecularFormula\": \"C15H14O7\",\n        \"SMILES\": \"C[C@]12CC3=C([C@H]([C@H]1O)C(=O)O2)C(=O)C4=C(C=CC=C4O3)O.O\",\n        \"InChIKey\": \"IEBUQBAPVJIOEA-JWDHPCCTSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "agnestin B",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/agnestin%20B/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

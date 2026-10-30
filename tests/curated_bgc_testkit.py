@@ -17,11 +17,17 @@ The synthetic world (proteins are invented sequences)::
 from __future__ import annotations
 
 import csv
+import email.message
+import email.utils
 import hashlib
+import io
 import json
 import shutil
 import tarfile
+import urllib.error
+import urllib.parse
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +37,8 @@ from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.annotation_contract import NoUsableTranslation, sequence_key
-from funsuite_bgc_np.curated_bgc import funbgcs
+from funsuite_bgc_np.curated_bgc import funbgcs, pubchem
+from funsuite_bgc_np.curated_bgc.records import FunbgcsCluster, MibigEntry
 from funsuite_bgc_np.refhits_db import PinnedFile
 
 PA = "MKLVAAGTPQRSTNDEFGHIKLMNPQRSTVWYAC" * 2
@@ -272,3 +279,85 @@ def copy_fetch(urls: dict[str, Path]):
 
     return fetch
 
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# PubChem (T597): recorded answers replayed through the REAL client
+
+#: Real PUG-REST answers, recorded by ``tests/fixtures/curated_bgc/record_pubchem.py`` (see its docstring for what each is for).
+PUBCHEM_FIXTURES = Path(__file__).parent / "fixtures" / "curated_bgc" / "pubchem"
+#: The answer PUG-REST gives to a name it does not know (the recorded 404 of ``prelucilactaene A``), served for every other name nobody recorded.
+UNKNOWN_NAME = pubchem.PubchemRequest(pubchem.KIND_NAME, "prelucilactaene A")
+
+
+class _Answer:
+    """What ``urllib.request.urlopen`` returns: a context manager with ``status``, ``headers`` and ``read()``."""
+
+    def __init__(self, status: int, body: str, day: str) -> None:
+        self.status = status
+        self.headers = email.message.Message()
+        self.headers["Date"] = email.utils.format_datetime(datetime.fromisoformat(day).replace(hour=12, tzinfo=timezone.utc), usegmt=True)
+        self._body = body.encode("utf-8")
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self) -> _Answer:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+
+class RecordedPubchem:
+    """A stand-in for the NETWORK only: ``urlopen`` of the PubChem client, answering from the recorded files. A name nobody recorded is
+    answered like an unknown name (HTTP 404, the recorded fault); a CID nobody recorded is a failure of the test."""
+
+    def __init__(self, directory: Path = PUBCHEM_FIXTURES, unknown_names_are_404: bool = True) -> None:
+        self.cache = pubchem.PubchemCache(directory)
+        self.unknown_names_are_404 = unknown_names_are_404
+        self.requests: list[pubchem.PubchemRequest] = []
+
+    @staticmethod
+    def parse(url: str) -> pubchem.PubchemRequest:
+        parts = url.split("/compound/", 1)[1].split("/")
+        return pubchem.PubchemRequest(parts[0], urllib.parse.unquote(parts[1]))
+
+    def __call__(self, http_request: Any, timeout: float | None = None) -> _Answer:
+        request = self.parse(http_request.full_url)
+        self.requests.append(request)
+        recorded = self.cache.get(request)
+        if recorded is None:
+            if request.kind == pubchem.KIND_CID or not self.unknown_names_are_404:
+                raise AssertionError(f"no recorded PubChem answer for {request.kind} {request.query!r}")
+            recorded = self.cache.get(UNKNOWN_NAME)
+            assert recorded is not None
+        if recorded.http_status == 200:
+            return _Answer(200, recorded.body, recorded.retrieved)
+        raise urllib.error.HTTPError(http_request.full_url, recorded.http_status, "recorded", _Answer(recorded.http_status, recorded.body, recorded.retrieved).headers, io.BytesIO(recorded.body.encode("utf-8")))
+
+
+def recorded_client(opener: RecordedPubchem | None = None) -> pubchem.PubchemClient:
+    """The real :class:`~funsuite_bgc_np.curated_bgc.pubchem.PubchemClient` over :class:`RecordedPubchem`, with no waiting."""
+    clock = iter(range(10**9))
+    return pubchem.PubchemClient(opener=opener or RecordedPubchem(), sleep=lambda seconds: None, monotonic=lambda: float(next(clock)))
+
+
+def mibig_entry(accession: str, compounds: list[dict[str, Any]], status: str = "active", fungal: bool = True) -> MibigEntry:
+    """A synthetic MIBiG entry (only the fields the compound table reads)."""
+    return MibigEntry.from_dict(
+        {
+            "accession": accession,
+            "version": "1",
+            "status": status,
+            "taxon": {"name": "Aspergillus fumigatus Af293" if fungal else "Streptomyces sp.", "taxid": 330879, "taxid_current": 330879, "fungal": fungal},
+            "compounds": compounds,
+        }
+    )
+
+
+def funbgcs_cluster(fbgc_id: str, metabolite: str | None, representative: str | None = None) -> FunbgcsCluster:
+    """A synthetic FunBGCs entry (only the names the compound table reads)."""
+    return FunbgcsCluster.from_dict(
+        {"fbgc_id": fbgc_id, "metabolite": metabolite, "representative_metabolite": representative, "position_basis": "proteins_csv_order"}
+    )

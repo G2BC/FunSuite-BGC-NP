@@ -40,14 +40,14 @@ rules:
       - "Unknown amide 8"
       - "piperazine compound 1"
     counter_examples:
-      - "compound K"
+      - "productin A"
       - "gliotoxin"
 
   - id: slash_separated
     description: >-
       Two or more compounds joined in one cell with a slash ("fumagillin/pseurotin", "triacetylfusarinine C/hydroxyferricrocin"). The parts are
       not resolved either: a locus that makes two compounds has no one structure.
-    pattern: '[^\W\d_)\]]\s*/\s*[^\W\d_(\[]'
+    pattern: '(?:[^\W\d_]|[)\]])\s*/\s*(?:[^\W\d_]|[(\[])'
     examples:
       - "fumagillin/pseurotin"
       - "triacetylfusarinine C/hydroxyferricrocin"

@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 64715,\n        \"MolecularFormula\": \"C23H34O5\",\n        \"SMILES\": \"CC[C@H](C)C(=O)O[C@H]1CCC=C2[C@H]1[C@H]([C@H](C=C2)C)CC[C@@H]3C[C@H](CC(=O)O3)O\",\n        \"InChIKey\": \"AJLFOPYRIVGYMJ-INTXDZFKSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "cid",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "64715",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/64715/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

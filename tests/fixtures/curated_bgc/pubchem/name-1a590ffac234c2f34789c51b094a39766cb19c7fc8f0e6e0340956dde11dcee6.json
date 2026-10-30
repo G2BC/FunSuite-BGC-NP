@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 447573,\n        \"MolecularFormula\": \"C36H56O12\",\n        \"SMILES\": \"C[C@@H]1[C@@H]\\\\2CC[C@@H](/C2=C/[C@]3([C@H](CC(=C3[C@H]([C@@H]1O)O[C@@H]4[C@@H]([C@H]([C@@H]([C@H](O4)COC(C)(C)C=C)O)OC(=O)C)O)[C@H](C)COC(=O)C)O)C)COC\",\n        \"InChIKey\": \"KXTYBXCEQOANSX-WYKQKOHHSA-N\"\n      },\n      {\n        \"CID\": 270757,\n        \"MolecularFormula\": \"C36H56O12\",\n        \"SMILES\": \"CC1C2CCC(C2=CC3(C(CC(=C3C(C1O)OC4C(C(C(C(O4)COC(C)(C)C=C)O)OC(=O)C)O)C(C)COC(=O)C)O)C)COC\",\n        \"InChIKey\": \"KXTYBXCEQOANSX-UHFFFAOYSA-N\"\n      },\n      {\n        \"CID\": 5381214,\n        \"MolecularFormula\": \"C36H56O12\",\n        \"SMILES\": \"CC1C\\\\2CCC(/C2=C/C3(C(CC(=C3C(C1O)OC4C(C(C(C(O4)COC(C)(C)C=C)O)OC(=O)C)O)C(C)COC(=O)C)O)C)COC\",\n        \"InChIKey\": \"KXTYBXCEQOANSX-QFEZKATASA-N\"\n      },\n      {\n        \"CID\": 6437071,\n        \"MolecularFormula\": \"C36H56O12\",\n        \"SMILES\": \"C[C@@H]1[C@@H]\\\\2CC[C@@H](/C2=C/[C@]3([C@H](CC(=C3C([C@@H]1O)O[C@@H]4[C@@H]([C@H]([C@@H](C(O4)COC(C)(C)C=C)O)OC(=O)C)O)C(C)COC(=O)C)O)C)COC\",\n        \"InChIKey\": \"KXTYBXCEQOANSX-ZCVKLIFWSA-N\"\n      },\n      {\n        \"CID\": 12309993,\n        \"MolecularFormula\": \"C36H56O12\",\n        \"SMILES\": \"C[C@@H]1[C@@H]\\\\2CC[C@@H](/C2=C/[C@]3([C@H](CC(=C3[C@H]([C@@H]1O)O[C@@H]4[C@@H]([C@@H]([C@@H]([C@H](O4)COC(C)(C)C=C)O)OC(=O)C)O)[C@H](C)COC(=O)C)O)C)COC\",\n        \"InChIKey\": \"KXTYBXCEQOANSX-PUESDPPPSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "fusicoccin A",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/fusicoccin%20A/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

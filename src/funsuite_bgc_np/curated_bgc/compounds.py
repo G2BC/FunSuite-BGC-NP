@@ -294,22 +294,40 @@ class NameInfo:
         return sorted(self.variants.items(), key=lambda item: (-item[1], item[0]))[0][0]
 
 
-def collect_names(entries: Iterable[MibigEntry], clusters: Iterable[FunbgcsCluster]) -> dict[str, NameInfo]:
+def compound_key(name: str, accession: str | None = None, rules: NameRules | None = None, synonyms: SynonymTable | None = None) -> str:
+    """The ``compound_key`` of a name: :func:`name_key`; **but a name that a name rule stops is no identity**, so a MIBiG compound of such a
+    name (``compound 3``, ``sartorypyrones``, ``enniatin``: each entry's own, a different compound each time) is keyed per entry,
+    ``<name key> [<accession>]``, and never merged with another entry's (given ``accession`` and the rules). A name the PI's synonym table
+    covers is an identity (the PI said what it is). FunBGCs names are keyed by the name alone (a rule-stopped name has no structure there)."""
+    key = name_key(name)
+    if accession is not None and rules is not None and (synonyms is None or synonyms.get(name) is None) and rules.match(name) is not None:
+        return f"{key} [{accession}]"
+    return key
+
+
+def collect_names(
+    entries: Iterable[MibigEntry],
+    clusters: Iterable[FunbgcsCluster],
+    rules: NameRules | None = None,
+    synonyms: SynonymTable | None = None,
+) -> dict[str, NameInfo]:
     """The compound names of the fungal ACTIVE and RETIRED MIBiG entries (a pending entry awaits review: its compounds are not used) and
-    of the FunBGCs entries (``metabolite`` of ``proteins.csv`` and ``representative_metabolite`` of the curated table), by ``compound_key``."""
+    of the FunBGCs entries (``metabolite`` of ``proteins.csv`` and ``representative_metabolite`` of the curated table), by ``compound_key``
+    (:func:`compound_key`: a MIBiG compound with a name a rule stops is keyed per entry when ``rules`` are given)."""
     book: dict[str, NameInfo] = {}
 
-    def info(name: str) -> NameInfo | None:
+    def info(name: str, accession: str | None = None) -> NameInfo | None:
         shown = display_name(name)
         if not shown:
             return None
-        return book.setdefault(shown.casefold(), NameInfo(shown.casefold()))
+        key = compound_key(shown, accession, rules, synonyms)
+        return book.setdefault(key, NameInfo(key))
 
     for entry in entries:
         if not entry.fungal or entry.status not in (STATUS_ACTIVE, STATUS_RETIRED):
             continue
         for compound in entry.compounds:
-            item = info(compound.name)
+            item = info(compound.name, entry.accession)
             if item is not None:
                 item.variants[display_name(compound.name)] += 1
                 item.mibig.append((entry.status, entry.accession, compound))
@@ -506,7 +524,7 @@ def build_compounds(
 ) -> CompoundTables:
     """The compound table. ``lookup`` gives the recorded PubChem answer of a request (every request of :func:`plan_requests` must have one:
     the build never opens the network)."""
-    book = collect_names(entries, clusters)
+    book = collect_names(entries, clusters, rules, synonyms)
     plans, _ = plan_requests(book, rules, synonyms)
     compounds: list[CuratedCompound] = []
     conflicts: list[CompoundConflict] = []
@@ -559,7 +577,8 @@ def build_compounds(
                 counts["pubchem_inchikey_differs_from_rdkit"] += int(claim.pubchem_inchikey != claim.structure.inchikey)
         merged = _merge_claims(claims)
         database_ids = sorted({item for _, _, compound in info.mibig for item in compound.database_ids})
-        synonym_names = sorted({v for v in info.variants if v.casefold() != key} | {display_name(s) for _, _, c in info.mibig for s in c.synonyms if display_name(s).casefold() != key})
+        own_name = name_key(info.name)
+        synonym_names = sorted({v for v in info.variants if v.casefold() != own_name} | {display_name(s) for _, _, c in info.mibig for s in c.synonyms if display_name(s).casefold() != own_name})
         sources = sorted({f"{'mibig' if status == STATUS_ACTIVE else 'mibig_retired'}:{accession}" for status, accession, _ in info.mibig} | {f"funbgcs:{fbgc}" for fbgc in info.funbgcs})
         recorded_cids = [cid for _, _, c in info.mibig for cid in mibig_cids(c)]
         if not merged:

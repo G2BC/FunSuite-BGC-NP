@@ -522,7 +522,7 @@ def analog_hits(
     ``FPROT#####``), and a report written before T134 holds a FunBGCs entry in ``mibig_top_hit`` (``is_funbgcs_accession``),
     which is returned as the FunBGCs entry it is. A report holds at most one of each (an old one only the FunBGCs entry in
     ``mibig_top_hit``); a FunBGCs id is listed once (the dedicated field wins over an old ``mibig_top_hit`` that repeats
-    it). No structure is ever recorded: setup downloads no MIBiG structure and FunBGCs holds none. Every value is the
+    it). No structure is ever recorded: no pipeline step reads a MIBiG structure (the compound table of ``funsuite setup --tools curated_bgc``, T597, holds them and nothing reads it yet) and FunBGCs holds none. Every value is the
     stored one; nothing is derived or looked up.
 
     **A MIBiG hit that may not name the BGC is never an analog hit (T479, decisions 56 and 58).** The consolidation judges the

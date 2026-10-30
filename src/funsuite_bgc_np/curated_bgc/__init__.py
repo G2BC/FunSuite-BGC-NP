@@ -42,7 +42,7 @@ from .build import (
     check_curated_bgc_health,
     curated_bgc_root,
 )
-from .compounds import display_name, name_key, read_compounds, read_conflicts
+from .compounds import compound_key, display_name, name_key, read_compounds, read_conflicts
 from .crosswalk import read_crosswalk
 from .records import (
     BASIS_PROTEIN_SEARCH,
@@ -141,9 +141,18 @@ def crosswalk_partners(rows: list[CrosswalkRow]) -> dict[str, list[CrosswalkRow]
 
 
 def load_compounds(root: Path | None = None) -> dict[str, CuratedCompound]:
-    """Every distinct curated compound by ``compound_key`` (:func:`name_key` of its name): the fungal compounds of MIBiG's active and retired
+    """Every distinct curated compound by ``compound_key`` (:func:`compound_key`: :func:`name_key` of its name, per entry for a MIBiG compound whose name is no identity): the fungal compounds of MIBiG's active and retired
     entries and the metabolites of FunBGCs, each with its structure and where it comes from (``structure_source``) or the reason it has none."""
     return {compound.compound_key: compound for compound in read_compounds(_table(COMPOUNDS_FILE, root))}
+
+
+def compounds_of_entry(compounds: dict[str, CuratedCompound], accession: str) -> list[CuratedCompound]:
+    """The compounds a MIBiG entry (active or retired) names, found through each row's ``sources`` (``mibig:<accession>`` or
+    ``mibig_retired:<accession>``), by ``compound_key``. A compound whose name is no identity (a placeholder such as ``compound 3``, a family)
+    has a row of its own for the entry; a name more entries share is one row (its structure is the one the order of ``structure_source`` keeps,
+    and a conflict row says when the entries disagree)."""
+    wanted = {f"mibig:{accession}", f"mibig_retired:{accession}"}
+    return [compound for key, compound in sorted(compounds.items()) if wanted.intersection(compound.sources)]
 
 
 def load_compound_conflicts(root: Path | None = None) -> list[CompoundConflict]:
@@ -201,6 +210,8 @@ __all__ = [
     "a_domain_substrates",
     "bootstrap_curated_bgc",
     "check_curated_bgc_health",
+    "compound_key",
+    "compounds_of_entry",
     "crosswalk_partners",
     "curated_bgc_root",
     "display_name",

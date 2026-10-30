@@ -154,7 +154,14 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   them in its cache and builds from them, with the FunBGCs protein table above and MIBiG 5.0rc1
   (CC BY 4.0, a pre-release; cited as above), the tables funbgcs_clusters.jsonl,
   mibig_entries.jsonl and crosswalk.tsv in third_party/curated_bgc/. Nothing of it is shipped in the
-  package.
+  package. Since T597 the same step also asks PubChem (https://pubchem.ncbi.nlm.nih.gov/rest/pug,
+  PUG-REST; Kim et al. 2025, PubChem 2025 update, Nucleic Acids Res., doi:10.1093/nar/gkae1059) at
+  setup, at no more than five requests a second, for the structure behind about 1,700 compound
+  names and CIDs (the properties InChIKey, SMILES and MolecularFormula), keeps every raw answer with
+  its date in third_party/curated_bgc/cache/pubchem/ and builds compounds.tsv and
+  compound_conflicts.tsv from them with RDKit. NCBI places no restrictions on the use or
+  distribution of the data contained in its databases (NCBI Website and Data Usage Policies); the
+  submitters of a record may claim rights in it. The answers are never shipped in the package.
 
 - The PI's transcription-factor domain list (src/funsuite_bgc_np/resources/tf/, T276): 80 InterPro
   entries of Shelest E., "Transcription Factors in Fungi: TFome Dynamics, Three Major Families,

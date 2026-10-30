@@ -459,7 +459,7 @@ def build_tables(
     _say(f"{TOOL}: crosswalk of {n_queries} FunBGCs proteins: {len(crosswalk_rows)} pairs of entries", reporter)
     rules = rules or compounds_mod.NameRules.load()
     synonyms = synonyms or compounds_mod.SynonymTable.load()
-    book = compounds_mod.collect_names(entries, clusters)
+    book = compounds_mod.collect_names(entries, clusters, rules, synonyms)
     _, requests = compounds_mod.plan_requests(book, rules, synonyms)
     _say(f"{TOOL}: {len(book)} compound names, {len(requests)} PubChem answers needed", reporter)
     lookup = pubchem(requests)
@@ -483,7 +483,7 @@ def build_tables(
 
 
 def write_tables(tables: Tables, directory: Path) -> dict[str, dict[str, Any]]:
-    """The three tables in ``directory``; for each its size, sha256 and number of records."""
+    """The five tables in ``directory``; for each its size, sha256 and number of records."""
     directory.mkdir(parents=True, exist_ok=True)
     (directory / MIBIG_ENTRIES_FILE).write_text("".join(dump_json_line(e.to_dict()) + "\n" for e in tables.entries), encoding="utf-8")
     (directory / FUNBGCS_CLUSTERS_FILE).write_text("".join(dump_json_line(c.to_dict()) + "\n" for c in tables.clusters), encoding="utf-8")

@@ -1,0 +1,13 @@
+{
+ "body": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 10820275,\n        \"MolecularFormula\": \"C69H115N13O12\",\n        \"SMILES\": \"CC[C@H](C)[C@H]1C(=O)N([C@H](C(=O)N([C@H](C(=O)N(CC(=O)N([C@H](C(=O)N([C@H](C(=O)N(CC(=O)N[C@H](C(=O)N([C@H](C(=O)N(CC(=O)N[C@H](C(=O)N([C@H](C(=O)N1)C(C)C)C)CC2=CNC3=CC=CC=C32)C)[C@@H](C)CC)C)C(C)C)C)[C@@H](C)CC)C)C(C)C)C)C)C(C)C)C)C(C)C)C\",\n        \"InChIKey\": \"RPRXGEAIZUOLRT-SNXGSGAFSA-N\"\n      },\n      {\n        \"CID\": 169492219,\n        \"MolecularFormula\": \"C69H115N13O12\",\n        \"SMILES\": \"CC[C@H](C)[C@H]1C(=O)N([C@@H](C(=O)N([C@H](C(=O)N(CC(=O)N([C@H](C(=O)N([C@H](C(=O)N(CC(=O)N[C@@H](C(=O)N([C@H](C(=O)N(CC(=O)N[C@H](C(=O)N([C@H](C(=O)N1)C(C)C)C)CC2=CNC3=CC=CC=C32)C)[C@@H](C)CC)C)C(C)C)C)[C@@H](C)CC)C)C(C)C)C)C)C(C)C)C)C(C)C)C\",\n        \"InChIKey\": \"RPRXGEAIZUOLRT-PBLSCUQCSA-N\"\n      }\n    ]\n  }\n}\n",
+ "http_status": 200,
+ "kind": "name",
+ "properties": [
+  "InChIKey",
+  "SMILES",
+  "MolecularFormula"
+ ],
+ "query": "Omphalotin",
+ "retrieved": "2026-10-30",
+ "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/Omphalotin/property/InChIKey,SMILES,MolecularFormula/JSON"
+}

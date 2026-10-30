@@ -1321,8 +1321,8 @@ export interface CoreEvidence {
 }
 
 // The closest characterised cluster of a BGC, by name only (`TierAStructurePrediction.analog_hit`, T229, decision D4): a
-// reference accession, its compound name and the tool's similarity, never a structure (`structure` is always null: setup
-// downloads no MIBiG structures and FunBGCs holds none). `source` is told by the accession, not by the field the entry
+// reference accession, its compound name and the tool's similarity, never a structure (`structure` is always null: no pipeline
+// step reads a MIBiG structure (the compound table of `funsuite setup --tools curated_bgc`, T597, holds them and nothing reads it yet) and FunBGCs holds none). `source` is told by the accession, not by the field the entry
 // was stored in (a report written before T134 keeps a FunBGCs entry in `mibig_top_hit`). `similarity_basis` says which
 // number `similarity` is: the two sources' numbers are not comparable; null when there is no number. `scope` is `cluster`
 // (neither source is per core enzyme). Recorded for every route that has a hit; the Chemical Structure tab shows it by name, with no structure
