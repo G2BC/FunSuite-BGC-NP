@@ -7,7 +7,7 @@ genes_equal_step0_antismash_consolidated	true
 genes_sha256	a971f7c15fa0eddbe5cb7d2be6675205c9b3a9f289533e7df7066b8c006ab1d7
 tools	antismash@8.0.4,funbgcex@1.0.1
 tools_detected	FunBGCeX,antiSMASH_8
-total_consolidated_bgcs	0
+total_consolidated_bgcs	1
 total_raw_predictions	0
 input_from_step	gene_prediction
 step_status	complete
