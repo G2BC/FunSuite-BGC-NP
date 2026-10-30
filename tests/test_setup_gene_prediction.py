@@ -167,7 +167,7 @@ class TestTheRegistries:
         # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database);
         # T558: and aligns it with miniprot, which also reads the OrthoDB partition (each tool once)
         # T559: and the consensus, TSEBRA (`combined`) or EVidenceModeler (`combined_evm`)
-        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "tsebra"]
+        combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "taxdump", "tsebra"]
         assert required_tools_for_step("gene_prediction", strategy="combined") == combined
         assert required_tools_for_step("gene_prediction", strategy="combined_evm") == [*combined[:-1], "evm"]
         assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == combined

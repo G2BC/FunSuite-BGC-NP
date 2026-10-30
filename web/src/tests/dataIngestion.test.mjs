@@ -3257,6 +3257,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
     // T564: the host lookup, the annotation NCBI states and the validation of the lifted GFF3
     'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
+    // T566: the related-species projection (the protein a projected gene comes from, the NCBI fallbacks, the record of the stage)
+    'ProjectedFrom', 'RelatedSpeciesFallback', 'RelatedSpeciesRecord',
     // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
     'StarfishFamilyLocus', 'StarfishStepRecord',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
@@ -3275,7 +3277,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 28 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 31 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3288,10 +3290,10 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
     assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
       'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
-      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'starfish', 'starfish_captains', 'flags', 'metadata', 'step_status',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
-      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source',
+      'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from',
     ]);
     // a Step 0 gene carries identity and provenance only: nothing functional (decision 34)
     for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Step 0 field`);
@@ -3303,6 +3305,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       ['GenePredictionGeneFlag', 'GenePredictionGeneFlag'], ['GenePredictionReportFlag', 'GenePredictionReportFlag'], ['HostModelsSource', 'HostModelsSource'],
       ['HostModelsStatus', 'HostModelsStatus'], ['HostAnnotationSource', 'HostAnnotationSource'], ['CurationKind', 'CurationKind'],
       ['HostLookupSource', 'HostLookupSource'], ['HostLookupOutcome', 'HostLookupOutcome'],
+      ['RelatedSpeciesRank', 'RelatedSpeciesRank'], ['RelatedSpeciesSource', 'RelatedSpeciesSource'], ['RelatedSpeciesState', 'RelatedSpeciesState'],
+      ['RelatedSpeciesFallbackState', 'RelatedSpeciesFallbackState'],
       ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'],
     ];
     for (const [py, ts] of vocabularies) {
@@ -3347,6 +3351,12 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       each(report.genes, 'PredictedGene', `${name}.genes`);
       for (const g of report.genes) {
         each(g.segments, 'GenePredictionSegment', `${name}.${g.locus_tag}.segments`);
+        // T566: a projected gene names its protein and organism, and only a projected gene has them
+        assert.strictEqual(g.projected_from !== null, g.curation === 'homology_projected', `${name}.${g.locus_tag}: projected_from is set exactly for a homology_projected gene`);
+        if (g.projected_from !== null) {
+          exact(g.projected_from, 'ProjectedFrom', `${name}.${g.locus_tag}.projected_from`);
+          assert.ok(tsWords('RelatedSpeciesRank').includes(g.projected_from.rank) && tsWords('RelatedSpeciesSource').includes(g.projected_from.source), `${name}.${g.locus_tag}.projected_from`);
+        }
         each(g.sources, 'PredictedGeneSource', `${name}.${g.locus_tag}.sources`);
         if (g.support !== null) exact(g.support, 'PredictedGeneSupport', `${name}.${g.locus_tag}.support`);
         // T551 (T544 D2): every flag is a word of the vocabulary, and boundary_partial is set exactly when an end of the ORF is cut by the sequence's end
@@ -3373,6 +3383,17 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         if (report.host_models.identified_by !== null) assert.ok(tsWords('HostLookupSource').includes(report.host_models.identified_by));
       }
       each(report.curation, 'CurationRecord', `${name}.curation`);
+      for (const record of report.curation) if (record.projected_from !== null) exact(record.projected_from, 'ProjectedFrom', `${name}.curation.projected_from`);
+      // T566: the record of the related-species projection, its fallbacks and fetches
+      if (report.related_species !== null) {
+        const related = report.related_species;
+        exact(related, 'RelatedSpeciesRecord', `${name}.related_species`);
+        each(related.fallbacks, 'RelatedSpeciesFallback', `${name}.related_species.fallbacks`);
+        each(related.fetches, 'HostFetch', `${name}.related_species.fetches`);
+        assert.ok(tsWords('RelatedSpeciesState').includes(related.state) && tsWords('RelatedSpeciesFallbackState').includes(related.ncbi_fallback), `${name}.related_species`);
+        assert.strictEqual(related.adopted, Object.values(related.adopted_by_rank).reduce((a, b) => a + b, 0), `${name}.related_species.adopted counts adopted_by_rank`);
+        assert.strictEqual(related.adopted, report.genes.filter((g) => g.curation === 'homology_projected').length, `${name}.related_species.adopted counts the projected genes`);
+      }
       // T569: starfish's record and its candidate captains (the model of BGC Mining's report, 'StarfishCaptain')
       if (report.starfish !== null) {
         exact(report.starfish, 'StarfishStepRecord', `${name}.starfish`);
@@ -3399,7 +3420,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
 
   it('holds the four cases the status rule distinguishes, with the sentence the producer wrote', () => {
     assert.deepStrictEqual(Object.fromEntries(Object.entries(golden).map(([name, r]) => [name, [r.step_status.level, r.flags.length, r.genes.length]])), {
-      complete: ['complete', 0, 4],
+      complete: ['complete', 0, 5],
       degraded: ['degraded', 0, 1],
       zero_genes: ['complete', 1, 0],
       failed: ['failed', 0, 0],

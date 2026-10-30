@@ -28,7 +28,9 @@ from ..consolidation.models import (
     PredictedGene,
     PredictedGeneSource,
     PredictedGeneSupport,
+    ProjectedFrom,
     RejectedModel,
+    RelatedSpeciesRecord,
     UnsupportedCandidate,
     StarfishCaptain,
 )
@@ -69,6 +71,7 @@ class GeneExtra:
     flags: tuple[str, ...] = ()
     curation: CurationKind | None = None
     host_source: HostAnnotationSource | None = None
+    projected_from: ProjectedFrom | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +111,7 @@ class UnsupportedEntry:
 class CombinationRecord:
     """What a combining strategy (``combined``, ``combined_evm``) hands :func:`finish_step` beside the candidates it chose (T559): the per-model extras, the curation events, the
     models that lost, the rejections the gate made before the consensus (per predictor, so that every rejection is reported), the facts of the combination (``metadata``) and
-    the files it wrote (``extra_files``, by role, recorded in ``metadata.outputs`` with their sha256)."""
+    the files it wrote (``extra_files``, by role, recorded in ``metadata.outputs`` with their sha256). ``related_species`` (T566) is the report's record of the related-species projection."""
 
     extras: Mapping[CandidateKey, GeneExtra] = field(default_factory=dict)
     curation: Sequence[CurationSeed] = ()
@@ -116,6 +119,7 @@ class CombinationRecord:
     rejected_before: Sequence[RejectedModel] = ()
     metadata: Mapping[str, Any] = field(default_factory=dict)
     extra_files: Mapping[str, Path] = field(default_factory=dict)
+    related_species: RelatedSpeciesRecord | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +160,7 @@ def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -
         flags=list(dict.fromkeys([*model.flags, *(extra.flags if extra else ())])),  # type: ignore[arg-type]
         curation=extra.curation if extra else None,
         host_source=extra.host_source if extra else None,
+        projected_from=extra.projected_from if extra else None,
     )
 
 
@@ -250,6 +255,11 @@ def finish_step(
         extra = extras.get((model.candidate.tool, model.candidate.candidate_id))
         if extra is not None and (extra.curation or extra.host_source):
             gene_notes[tag] = {name: value for name, value in (("curation", extra.curation), ("host_source", extra.host_source)) if value}
+        if extra is not None and extra.projected_from is not None:
+            origin = extra.projected_from
+            gene_notes.setdefault(tag, {}).update(
+                {name: value for name, value in (("projected_protein", origin.protein), ("projected_organism", origin.organism), ("projected_rank", origin.rank)) if value}
+            )
     # no gene file when no predictor answered, or when a tool the strategy cannot do without failed (the consensus of a combining strategy): a stale or empty GenBank is never BGC Mining's input
     if any(run.state == "answered" and run.role == "predictor" for run in runs) and not any(run.required and run.state == "failed" for run in runs):
         written["genbank"] = write_genbank(guard, tagged, files["genbank"], labels=labels, transl_table=params.transl_table)
@@ -303,6 +313,7 @@ def finish_step(
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
         unsupported_candidates=unsupported,
         curation=curation,
+        related_species=combination.related_species if combination is not None else None,
         metadata={
             **dict(metadata or {}),
             **({"combination": dict(combination.metadata)} if combination is not None else {}),

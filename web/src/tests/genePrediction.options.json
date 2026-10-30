@@ -20,6 +20,7 @@
         "gene_evidence",
         "miniprot",
         "orthodb_pezizomycotina",
+        "taxdump",
         "tsebra"
       ],
       "reason": null
@@ -51,6 +52,7 @@
         "gene_evidence",
         "miniprot",
         "orthodb_pezizomycotina",
+        "taxdump",
         "evm"
       ],
       "reason": null

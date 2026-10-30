@@ -5,24 +5,24 @@ SSB000004.1	FunSuite-GenePrediction	mRNA	2453	3158	.	-	.	ID=SSB000004.1_g00010_m
 SSB000004.1	FunSuite-GenePrediction	CDS	2453	2768	.	-	1	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:geneML:1.3.2
 SSB000004.1	FunSuite-GenePrediction	CDS	2817	3032	.	-	1	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:geneML:1.3.2
 SSB000004.1	FunSuite-GenePrediction	CDS	3088	3158	.	-	0	ID=SSB000004.1_g00010_CDS;Parent=SSB000004.1_g00010_mRNA;locus_tag=SSB000004.1_g00010;inference=ab initio prediction:geneML:1.3.2
-SSB000004.1	FunSuite-GenePrediction	gene	3972	4205	.	-	.	ID=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020
-SSB000004.1	FunSuite-GenePrediction	mRNA	3972	4205	.	-	.	ID=SSB000004.1_g00020_mRNA;Parent=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020
-SSB000004.1	FunSuite-GenePrediction	CDS	3972	4050	.	-	1	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	CDS	4109	4112	.	-	2	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	CDS	4199	4205	.	-	0	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	gene	5223	5792	.	-	.	ID=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030
-SSB000004.1	FunSuite-GenePrediction	mRNA	5223	5792	.	-	.	ID=SSB000004.1_g00030_mRNA;Parent=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030
-SSB000004.1	FunSuite-GenePrediction	CDS	5223	5472	.	-	1	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2
-SSB000004.1	FunSuite-GenePrediction	CDS	5525	5621	.	-	2	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2
-SSB000004.1	FunSuite-GenePrediction	CDS	5678	5792	.	-	0	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2
+SSB000004.1	FunSuite-GenePrediction	gene	3972	4205	.	-	.	ID=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	mRNA	3972	4205	.	-	.	ID=SSB000004.1_g00020_mRNA;Parent=SSB000004.1_g00020;locus_tag=SSB000004.1_g00020;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	3972	4050	.	-	1	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	4109	4112	.	-	2	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	4199	4205	.	-	0	ID=SSB000004.1_g00020_CDS;Parent=SSB000004.1_g00020_mRNA;locus_tag=SSB000004.1_g00020;inference=ab initio prediction:Helixer:0.3.7;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	gene	5223	5792	.	-	.	ID=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	mRNA	5223	5792	.	-	.	ID=SSB000004.1_g00030_mRNA;Parent=SSB000004.1_g00030;locus_tag=SSB000004.1_g00030;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	5223	5472	.	-	1	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	5525	5621	.	-	2	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2;curation=single_source
+SSB000004.1	FunSuite-GenePrediction	CDS	5678	5792	.	-	0	ID=SSB000004.1_g00030_CDS;Parent=SSB000004.1_g00030_mRNA;locus_tag=SSB000004.1_g00030;inference=ab initio prediction:geneML:1.3.2;curation=single_source
 SSB000004.1	FunSuite-GenePrediction	gene	6942	7016	.	-	.	ID=SSB000004.1_g00040;locus_tag=SSB000004.1_g00040
 SSB000004.1	FunSuite-GenePrediction	mRNA	6942	7016	.	-	.	ID=SSB000004.1_g00040_mRNA;Parent=SSB000004.1_g00040;locus_tag=SSB000004.1_g00040
 SSB000004.1	FunSuite-GenePrediction	CDS	6942	7016	.	-	0	ID=SSB000004.1_g00040_CDS;Parent=SSB000004.1_g00040_mRNA;locus_tag=SSB000004.1_g00040;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	gene	7169	8815	.	-	.	ID=SSB000004.1_g00050;locus_tag=SSB000004.1_g00050
-SSB000004.1	FunSuite-GenePrediction	mRNA	7169	8815	.	-	.	ID=SSB000004.1_g00050_mRNA;Parent=SSB000004.1_g00050;locus_tag=SSB000004.1_g00050
-SSB000004.1	FunSuite-GenePrediction	CDS	7169	7801	.	-	0	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9
-SSB000004.1	FunSuite-GenePrediction	CDS	7838	8214	.	-	2	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9
-SSB000004.1	FunSuite-GenePrediction	CDS	8290	8815	.	-	0	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9
+SSB000004.1	FunSuite-GenePrediction	gene	7169	8815	.	-	.	ID=SSB000004.1_g00050;locus_tag=SSB000004.1_g00050;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	mRNA	7169	8815	.	-	.	ID=SSB000004.1_g00050_mRNA;Parent=SSB000004.1_g00050;locus_tag=SSB000004.1_g00050;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	7169	7801	.	-	0	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	7838	8214	.	-	2	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	8290	8815	.	-	0	ID=SSB000004.1_g00050_CDS;Parent=SSB000004.1_g00050_mRNA;locus_tag=SSB000004.1_g00050;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
 SSB000004.1	FunSuite-GenePrediction	gene	9604	10384	.	+	.	ID=SSB000004.1_g00060;locus_tag=SSB000004.1_g00060
 SSB000004.1	FunSuite-GenePrediction	mRNA	9604	10384	.	+	.	ID=SSB000004.1_g00060_mRNA;Parent=SSB000004.1_g00060;locus_tag=SSB000004.1_g00060
 SSB000004.1	FunSuite-GenePrediction	CDS	9604	9646	.	+	0	ID=SSB000004.1_g00060_CDS;Parent=SSB000004.1_g00060_mRNA;locus_tag=SSB000004.1_g00060;inference=ab initio prediction:geneML:1.3.2
@@ -37,12 +37,12 @@ SSB000004.1	FunSuite-GenePrediction	CDS	11503	11755	.	+	0	ID=SSB000004.1_g00070_
 SSB000004.1	FunSuite-GenePrediction	CDS	11813	11954	.	+	2	ID=SSB000004.1_g00070_CDS;Parent=SSB000004.1_g00070_mRNA;locus_tag=SSB000004.1_g00070;inference=ab initio prediction:geneML:1.3.2
 SSB000004.1	FunSuite-GenePrediction	CDS	12018	13013	.	+	1	ID=SSB000004.1_g00070_CDS;Parent=SSB000004.1_g00070_mRNA;locus_tag=SSB000004.1_g00070;inference=ab initio prediction:geneML:1.3.2
 SSB000004.1	FunSuite-GenePrediction	CDS	13077	15576	.	+	1	ID=SSB000004.1_g00070_CDS;Parent=SSB000004.1_g00070_mRNA;locus_tag=SSB000004.1_g00070;inference=ab initio prediction:geneML:1.3.2
-SSB000004.1	FunSuite-GenePrediction	gene	18078	18475	.	+	.	ID=SSB000004.1_g00080;locus_tag=SSB000004.1_g00080
-SSB000004.1	FunSuite-GenePrediction	mRNA	18078	18475	.	+	.	ID=SSB000004.1_g00080_mRNA;Parent=SSB000004.1_g00080;locus_tag=SSB000004.1_g00080
-SSB000004.1	FunSuite-GenePrediction	CDS	18078	18182	.	+	0	ID=SSB000004.1_g00080_CDS;Parent=SSB000004.1_g00080_mRNA;locus_tag=SSB000004.1_g00080;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	CDS	18236	18475	.	+	0	ID=SSB000004.1_g00080_CDS;Parent=SSB000004.1_g00080_mRNA;locus_tag=SSB000004.1_g00080;inference=ab initio prediction:Helixer:0.3.7
-SSB000004.1	FunSuite-GenePrediction	gene	18563	19131	.	-	.	ID=SSB000004.1_g00090;locus_tag=SSB000004.1_g00090
-SSB000004.1	FunSuite-GenePrediction	mRNA	18563	19131	.	-	.	ID=SSB000004.1_g00090_mRNA;Parent=SSB000004.1_g00090;locus_tag=SSB000004.1_g00090
-SSB000004.1	FunSuite-GenePrediction	CDS	18563	18857	.	-	1	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9
-SSB000004.1	FunSuite-GenePrediction	CDS	18913	18974	.	-	0	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9
-SSB000004.1	FunSuite-GenePrediction	CDS	19051	19131	.	-	0	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9
+SSB000004.1	FunSuite-GenePrediction	gene	18078	18475	.	+	.	ID=SSB000004.1_g00080;locus_tag=SSB000004.1_g00080;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	mRNA	18078	18475	.	+	.	ID=SSB000004.1_g00080_mRNA;Parent=SSB000004.1_g00080;locus_tag=SSB000004.1_g00080;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	18078	18182	.	+	0	ID=SSB000004.1_g00080_CDS;Parent=SSB000004.1_g00080_mRNA;locus_tag=SSB000004.1_g00080;inference=ab initio prediction:Helixer:0.3.7;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	18236	18475	.	+	0	ID=SSB000004.1_g00080_CDS;Parent=SSB000004.1_g00080_mRNA;locus_tag=SSB000004.1_g00080;inference=ab initio prediction:Helixer:0.3.7;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	gene	18563	19131	.	-	.	ID=SSB000004.1_g00090;locus_tag=SSB000004.1_g00090;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	mRNA	18563	19131	.	-	.	ID=SSB000004.1_g00090_mRNA;Parent=SSB000004.1_g00090;locus_tag=SSB000004.1_g00090;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	18563	18857	.	-	1	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	18913	18974	.	-	0	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
+SSB000004.1	FunSuite-GenePrediction	CDS	19051	19131	.	-	0	ID=SSB000004.1_g00090_CDS;Parent=SSB000004.1_g00090_mRNA;locus_tag=SSB000004.1_g00090;inference=ab initio prediction:Tiberius:2.0.9;curation=supported_rescue
