@@ -904,7 +904,8 @@ class TestTheReaders:
 
     def test_the_public_names_are_the_ones_the_next_cards_import(self):
         for name in ("load_mibig_entries", "load_funbgcs_clusters", "load_crosswalk", "MibigEntry", "FunbgcsCluster", "FunbgcsGene", "CrosswalkRow", "Compound", "Locus",
-                     "a_domain_substrates", "crosswalk_partners", "curated_bgc_root", "check_curated_bgc_health", "bootstrap_curated_bgc"):
+                     "a_domain_substrates", "crosswalk_partners", "curated_bgc_root", "check_curated_bgc_health", "bootstrap_curated_bgc",
+                     "load_compounds", "load_compound_conflicts", "CuratedCompound", "CompoundConflict", "name_key", "compound_key", "compounds_of_entry", "STRUCTURE_SOURCES"):
             assert name in cb.__all__ and hasattr(cb, name)
 
 
@@ -956,8 +957,8 @@ def test_no_pipeline_step_requires_the_tables_yet():
 
 @pytest.mark.integration
 def test_the_real_installation_has_the_numbers_of_the_card():
-    """Against the installation ``funsuite setup --tools curated_bgc`` made (FUNSUITE_CURATED_BGC_DIR or third_party/curated_bgc): the card's
-    acceptance numbers and the manifest's agreement with the package's pins."""
+    """Against the installation ``funsuite setup --tools curated_bgc`` made (FUNSUITE_CURATED_BGC_DIR or third_party/curated_bgc): the cards'
+    acceptance numbers (T596, T597) and the manifest's agreement with the package's pins."""
     status = build.check_curated_bgc_health()
     if not status["ready"]:
         pytest.skip(f"the curated BGC tables are not installed or not ready: {status['errors']}")
@@ -979,3 +980,22 @@ def test_the_real_installation_has_the_numbers_of_the_card():
     best = counts["crosswalk"]["best_partner_by_relation"]
     assert best == {"same_locus": 196, "overlapping_locus": 172, "partial_overlap": 14}
     assert os.path.getsize(cb.curated_bgc_root() / "mibig_entries.jsonl") == manifest["outputs"]["mibig_entries.jsonl"]["size"]
+    # T597: the compound table. What MIBiG gives is fixed by the pinned archive; what PubChem answered is the cache's (another retrieval day may move a few
+    # rows), so those numbers are told by their sums and the named compounds by their facts.
+    compounds_counts = counts["compounds"]
+    assert compounds_counts["mibig_compounds"] == {
+        "mibig_compounds_active": 905, "mibig_compounds_active_with_smiles": 811, "mibig_compounds_retired": 264, "mibig_compounds_retired_with_smiles": 237,
+    }
+    validation = compounds_counts["name_validation"]
+    assert validation["pairs"] == 134 and validation["identical"] + validation["same_skeleton"] + validation["different"] + validation["not_resolved"] == 134
+    assert manifest["pubchem"]["requests"] == sum(manifest["pubchem"]["by_kind"].values()) == sum(manifest["pubchem"]["by_http_status"].values())
+    assert compounds_counts["pubchem_inchikey_differs_from_rdkit"] == 0
+    table, conflicts = cb.load_compounds(), cb.load_compound_conflicts()
+    assert len(table) == compounds_counts["compounds"] and all(c.reason for c in table.values() if c.structure_source == "none")
+    gliotoxin = table["gliotoxin"]  # MIBiG's SMILES of BGC0003307 and PubChem CID 6223 share the skeleton and differ at one stereocentre
+    assert (gliotoxin.structure_source, gliotoxin.skeleton, gliotoxin.pubchem_cid, gliotoxin.structure_conflict) == ("mibig", "FIVPIPIDMRVLAY", 6223, False)
+    assert "mibig:BGC0003307" in gliotoxin.sources and "funbgcs:FBGC00058" in gliotoxin.sources
+    phomopsin = [c for c in conflicts if c.compound_key == "phomopsin a"]
+    assert [(c.chosen_formula, c.other_formula, c.agreement) for c in phomopsin] == [("C18H24O5", "C36H45ClN6O12", "different_structure")]
+    assert (table["sphingofungins"].structure_source, table["sphingofungins"].reason) == ("none", "family_plural")
+    assert (table["dhn-melanin"].structure_source, table["dhn-melanin"].reason) == ("none", "polymer")

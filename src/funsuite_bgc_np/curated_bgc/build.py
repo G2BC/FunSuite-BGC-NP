@@ -18,7 +18,7 @@ same bytes:
   each pinned by size and sha256 in ``resources/curated_bgc/funbgcex_data_8f01b431.tsv`` (the commit's source archive is the
   transport, 18 MB, and is not itself pinned: the files of a commit never change, the bytes of a generated archive are not promised);
 * **PubChem's answers** (T597, :mod:`~funsuite_bgc_np.curated_bgc.pubchem`): the structure behind each compound NAME and each CID MIBiG
-  records, asked of PUG-REST at setup (at most five requests a second; about 1,900 requests, a quarter of an hour) and kept, every raw
+  records, asked of PUG-REST at setup (at most five requests a second; about 1,700 requests, about six minutes) and kept, every raw
   response in its own file, in ``<root>/cache/pubchem/``. PubChem has no release number: those files are the record of what the
   tables rest on, so a rebuild (offline, or after a change of this builder) reads them, asks nothing and writes the same bytes. The
   PubChem requests are the one network use of this step that has no pinned checksum; a change in PubChem's answers cannot change a
@@ -768,7 +768,7 @@ def bootstrap_curated_bgc(reporter: PipelineReporter | None = None) -> Path:
         ) from exc
     _say(
         f"{TOOL}: building the curated BGC reference tables in {root} (about 6 MB of MIBiG and proteins.csv and 18 MB of the FunBGCs data repository "
-        f"to download once, and about 1,900 PubChem answers at no more than {1 / pubchem_mod.MIN_INTERVAL_S:.0f} requests a second, all kept in {root / CACHE_DIR})",
+        f"to download once, and about 1,700 PubChem answers at no more than {1 / pubchem_mod.MIN_INTERVAL_S:.0f} requests a second, all kept in {root / CACHE_DIR})",
         reporter,
     )
     manifest = build_installation(root, reporter)
