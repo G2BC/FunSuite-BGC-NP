@@ -1762,9 +1762,37 @@ class CuratedMatchSourceRecord(BaseModel):
         return self
 
 
+class CuratedEvidenceItem(BaseModel):
+    """One piece of curated evidence as the source records it (T601): ``method`` the source's own words (MIBiG: ``Knock-out``, ``Activity assay``, ``NMR`` ...), ``details`` its free text,
+    ``references`` its references (``doi:...``, ``pubmed:...``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: str | None = None
+    details: str | None = None
+    references: list[str] = Field(default_factory=list)
+
+
+class CuratedBioactivity(BaseModel):
+    """A bioactivity MIBiG curated for a compound (T601): ``name`` as MIBiG's list words it, ``observed`` false for a tested and absent activity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    observed: bool | None = None
+    references: list[str] = Field(default_factory=list)
+
+
 class CuratedMatchCompound(BaseModel):
     """One compound of a record's merged compound set (T597's table, merged by InChIKey): ``key`` its ``compound_key``, ``inchikey`` its structure's key (``null``: no structure, the
-    ``structure_source`` says why), ``sources`` the entries that name it (``mibig:BGC0003307``, ``mibig_retired:BGC0000361``, ``funbgcs:FBGC00058``). No structure is stored here (T601)."""
+    ``structure_source`` says why), ``sources`` the entries that name it (``mibig:BGC0003307``, ``mibig_retired:BGC0000361``, ``funbgcs:FBGC00058``).
+
+    T601 (board decision 68 D-C5: every compound is a record, none is a headline): of an S1 or S2 record the entry also keeps the compound's curated facts, every field optional and
+    ``null`` where the sources record none: ``synonyms``, ``smiles`` (RDKit's canonical isomeric SMILES of the structure T597 chose, ``structure_source`` says whose), ``formula`` and
+    ``mass`` (RDKit's), ``structure_conflict`` and ``stereo_discrepancy`` (T597: another source's structure differs; the structure kept is shown with the disagreement, never
+    resolved silently), ``reason`` (why there is no structure), ``database_ids`` (``npatlas:...``, ``pubchem:...``), ``classes``, ``bioactivities`` and ``evidence`` (the methods that
+    establish the structure: NMR, mass spectrometry, X-ray ...) of the MIBiG entries that list it. An S3 record keeps names and classes only (``classes``), an S4 record stores no compound.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1773,6 +1801,146 @@ class CuratedMatchCompound(BaseModel):
     inchikey: str | None = None
     structure_source: str
     sources: list[str] = Field(default_factory=list)
+    synonyms: list[str] = Field(default_factory=list)
+    smiles: str | None = None
+    formula: str | None = None
+    mass: float | None = None
+    structure_conflict: bool | None = None
+    stereo_discrepancy: bool | None = None
+    reason: str | None = None
+    database_ids: list[str] = Field(default_factory=list)
+    classes: list[str] = Field(default_factory=list)
+    bioactivities: list[CuratedBioactivity] = Field(default_factory=list)
+    evidence: list[CuratedEvidenceItem] = Field(default_factory=list)
+
+
+class CuratedMappedGene(BaseModel):
+    """A gene of the reference entry mapped to the BGC through the match's one-to-one pairs (T601): ``gene`` the entry's own id (MIBiG: the protein accession a module or a gene
+    annotation names; FunBGCs: the ``PROT`` id), ``query_locus`` the BGC's gene paired with it (``null`` and ``mapped`` ``false``: ``unpaired``, no pair reaches it)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gene: str
+    query_locus: str | None = None
+    mapped: bool
+    identity: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class CuratedModuleDomain(BaseModel):
+    """A domain MIBiG curated in a biosynthesis module (T601): ``kind`` the module's own key (``a_domain``, ``c_domain``, ``at_domain``, ``ks_domain``, ``modification_domain``,
+    ``carrier``), ``type`` and ``subtype`` as MIBiG words them (``adenylation``, ``condensation`` ``LCL``, ``epimerase`` ...), ``gene`` the mapped gene, ``active`` ``false`` for an
+    inactive domain, ``substrates`` the curated substrates of an A or AT domain (name, SMILES, proteinogenic), ``evidence`` the domain's evidence and ``references`` its own."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    type: str | None = None
+    subtype: str | None = None
+    gene: CuratedMappedGene | None = None
+    active: bool | None = None
+    substrates: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[CuratedEvidenceItem] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
+
+
+class CuratedModule(BaseModel):
+    """A biosynthesis module of a MIBiG entry (T601): ``name``, ``type`` (``nrps-type1``, ``pks-modular`` ...), ``active``, the genes it spans (each mapped to the BGC) and its domains in
+    the order MIBiG writes them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    type: str | None = None
+    active: bool | None = None
+    genes: list[CuratedMappedGene] = Field(default_factory=list)
+    domains: list[CuratedModuleDomain] = Field(default_factory=list)
+
+
+class CuratedBiosynthesis(BaseModel):
+    """The biosynthesis section of the MIBiG entry of a record (T601, S1 and S2; S3 keeps ``classes`` only): ``classes`` as MIBiG writes them, ``modules``, ``paths``
+    (``steps``, ``products``, ``references`` as written) and ``entry`` the MIBiG accession it is read from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entry: str
+    classes: list[dict[str, Any]] = Field(default_factory=list)
+    modules: list[CuratedModule] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CuratedGeneFunction(BaseModel):
+    """What a source records of one gene of the reference entry that the match pairs with a gene of the BGC (T601): MIBiG's function category and its evidence, or the FunBGCs curated
+    protein name. ``scope`` is always ``reference_gene``: it is a fact about the reference's gene, never a function of the BGC's gene (the gene-level use is T605, which decides it)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["mibig", "funbgcs"]
+    accession: str
+    gene: CuratedMappedGene
+    name: str | None = None
+    product: str | None = None
+    functions: list[str] = Field(default_factory=list)
+    evidence: list[CuratedEvidenceItem] = Field(default_factory=list)
+    scope: Literal["reference_gene"] = "reference_gene"
+
+
+class CuratedLocusEvidence(BaseModel):
+    """The evidence that one locus of a MIBiG entry makes the compound (T601): the nucleotide record (``accession``), the span in it (1-based inclusive, ``null``: the whole record) and the
+    methods. Most fungal loci record none: a curation gap, never a veto (D-C7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accession: str
+    start: int | None = None
+    end: int | None = None
+    evidence: list[CuratedEvidenceItem] = Field(default_factory=list)
+
+
+class CuratedSourceFacts(BaseModel):
+    """What a curated source says of the entry behind a record, for citation (T601): ``source``, ``accession``, ``version``, ``status`` and ``retirement_reasons``, the ``organism`` and
+    ``taxid``, the ``locus_evidence`` (MIBiG), ``references`` (MIBiG: every ``doi:`` and ``pubmed:`` the entry cites, de-duplicated; FunBGCs: the primary reference) and the ``url``
+    of the entry. ``quality`` and ``completeness`` are MIBiG's own words, recorded and never used (D-C7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["mibig", "funbgcs"]
+    accession: str
+    version: str | None = None
+    status: str
+    retirement_reasons: list[str] = Field(default_factory=list)
+    organism: str | None = None
+    taxid: int | None = None
+    quality: str | None = None
+    completeness: str | None = None
+    locus_evidence: list[CuratedLocusEvidence] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
+    pmid: str | None = None
+    doi: str | None = None
+    url: str | None = None
+
+
+class CuratedMatchFacts(BaseModel):
+    """Every curated fact a record's entries hold beyond the compounds (T601, board decision 68 D-C5; pack 2026-10-30): retrieved from the installed curated tables and stored, never
+    searched for and never invented. ``level`` is ``full`` (S1, S2) or ``names_classes`` (S3: the compounds' names and classes and MIBiG's classes, nothing else); an S4 record has no
+    ``facts``. ``method`` is ``funsuite-heuristic:curated-facts`` (a retrieval by accession, not an upstream tool's answer)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    level: Literal["full", "names_classes"]
+    biosynthesis: CuratedBiosynthesis | None = None
+    gene_functions: list[CuratedGeneFunction] = Field(default_factory=list)
+    source_facts: list[CuratedSourceFacts] = Field(default_factory=list)
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_facts(self) -> CuratedMatchFacts:
+        if self.level != "full" and self.gene_functions:
+            raise ValueError("only a full record stores gene functions")
+        if self.level != "full" and self.biosynthesis is not None and (self.biosynthesis.modules or self.biosynthesis.paths):
+            raise ValueError("only a full record stores modules and paths")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("curated facts are a FunSuite retrieval: its method is funsuite-heuristic")
+        return self
 
 
 class CuratedMatchRecord(BaseModel):
@@ -1802,6 +1970,8 @@ class CuratedMatchRecord(BaseModel):
     propagates: list[str] = Field(default_factory=list)
     source_records: list[CuratedMatchSourceRecord]
     compounds: list[CuratedMatchCompound] = Field(default_factory=list)
+    facts: CuratedMatchFacts | None = None
+    detail: Literal["full", "summary"] = "full"
     name_agreement: Literal["agree", "substring", "differ", "one_source", "no_name"] = "no_name"
     flags: list[str] = Field(default_factory=list)
     non_independent: bool | None = None
@@ -1817,6 +1987,8 @@ class CuratedMatchRecord(BaseModel):
             raise ValueError(f"source_labels has one entry for each source: {', '.join(CURATED_MATCH_SOURCES)}")
         if not self.source_records:
             raise ValueError("a record has at least one source record")
+        if self.label == "S4" and (self.compounds or self.facts is not None):
+            raise ValueError("an S4 record stores no compound and no curated fact (T601)")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a curated match is a FunSuite rule: its method is funsuite-heuristic")
         return self
@@ -1868,6 +2040,7 @@ class CuratedMatch(BaseModel):
     label_name: Literal["same_cluster", "orthologous_cluster", "related_partial", "weak"] | None = None
     known_cluster: Literal["curated_match", "weak_similarity", "no_reference_match"] | None = None
     best: CuratedMatchRecord | None = None
+    best_evidence_id: str | None = None
     others: list[CuratedMatchBrief] = Field(default_factory=list)
     records_by_label: dict[str, int] = Field(default_factory=dict)
     weak_not_listed: int = Field(default=0, ge=0)
@@ -2164,7 +2337,17 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_curated_match",
     "annotation_curated_match_label",
     "annotation_curated_match_known_cluster",
+    "annotation_curated_compounds",
     "annotation_method",
+)
+
+
+#: The attributes of a BGC's ``gene_cluster`` line in the annotated GFF3 (T601): the best curated record, its label and the names of its compounds (every compound, none a headline);
+#: the facts behind them are in ``exports/fungi_bgc_curated_compounds.tsv`` and the BGC-level row ``curated_match:<record id>``.
+BGC_CURATED_GFF3_FIELDS = (
+    ("curated_match", "annotation_curated_match"),
+    ("curated_match_label", "annotation_curated_match_label"),
+    ("curated_compounds", "annotation_curated_compounds"),
 )
 
 
@@ -2293,6 +2476,9 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
             facts["annotation_curated_match_label"] = curated.best.label
         if curated.known_cluster is not None:
             facts["annotation_curated_match_known_cluster"] = curated.known_cluster
+        # T601: the names of every compound of the best record (S1 to S3 store compounds; no compound is a headline), the table of them is exports/fungi_bgc_curated_compounds.tsv
+        if curated.best is not None and curated.best.compounds:
+            facts["annotation_curated_compounds"] = ";".join(c.name for c in curated.best.compounds)
     facts["annotation_method"] = summary.method
     return facts
 

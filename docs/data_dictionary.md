@@ -1690,7 +1690,8 @@ A BGC's curated match (T600, `funsuite-heuristic:curated-match`, board decisions
 | `label` | `string \| null` | No | The best record's label: `S1` `same_cluster`, `S2` `orthologous_cluster`, `S3` `related_partial`, `S4` `weak`; `null`: the BGC was searched and no entry paired two of its genes with a gene of the entry. |
 | `label_name` | `string \| null` | No | The name of the label, `null` exactly when `label` is. |
 | `known_cluster` | `string \| null` | No | T503's status, following the label: S1 and S2 `curated_match`, S3 and S4 `weak_similarity` (a hit that may not name the BGC; so is a BGC with no record whose hits were judged and left below a floor), a BGC searched with no record and no hit `no_reference_match`. Never a novelty claim. |
-| `best` | `CuratedMatchRecord \| null` | No | The best record whole (§8.E5); present exactly when `label` is. |
+| `best` | `CuratedMatchRecord \| null` | No | The best record (§8.E5); present exactly when `label` is. In a summary it is the `summary` copy (`detail` `summary`, T601: no curated facts, compounds by identity only); the whole record is the BGC-level row. |
+| `best_evidence_id` | `string \| null` | No | T601: the BGC-level row (`curated_match:<record_id>`) that holds the best record whole, with its compounds' structures and evidence, the modules, the gene functions and the references. `null` in a summary written before the card. |
 | `others` | `list[CuratedMatchBrief]` | Yes | The BGC's other listed records in brief, best first (§8.E11). |
 | `records_by_label` | `dict[string, integer]` | Yes | Every record of the BGC counted by label (`S1` to `S4`, every key). |
 | `weak_not_listed` | `integer` | Yes | The S4 records left out of the BGC-level rows (the rows list every S1 to S3 record and the best `s4_listed_max` S4 ones); counted, never silently dropped. |
@@ -1715,7 +1716,9 @@ ONE consolidated record of a locus: a MIBiG entry and the FunBGCs entry the cros
 | `claim` | `string` | Yes | What the label may claim: S1 `curated_compound_set` (the chemistry of record, D-C1), S2 `curated_analogue` (the reference compound, not claimed identical; D-C2) or, after the reversion D-C2 names, `analog_of`; S3 `analog_of`; S4 `none`. |
 | `propagates` | `list[string]` | Yes | What a later step may take from the match: S1 `compound_set`, `name`, `class`; S2 `curated_analogue` (or `analog_of`), `name`, `class`; S3 `name`, `class`, `analog_of`; S4 nothing. |
 | `source_records` | `list[CuratedMatchSourceRecord]` | Yes | Each database's account (§8.E6): MIBiG first, then FunBGCs. |
-| `compounds` | `list[CuratedMatchCompound]` | Yes | The compound set of the entries merged by InChIKey (T597; §8.E10): no structure is stored here (T601). |
+| `compounds` | `list[CuratedMatchCompound]` | Yes | The compound set of the entries merged by InChIKey (T597; §8.E10). **T601 (board decision 68 D-C5: every compound is a record, none is a headline):** an S1 or S2 record stores each compound with every curated field; an S3 record names and classes only; an S4 record stores none. |
+| `facts` | `CuratedMatchFacts \| null` | No | T601: the curated facts beyond the compounds (§8.E21): MIBiG's biosynthesis with its modules, the function of each paired gene, the sources with their references. `null` for an S4 record and in a record written before the card. |
+| `detail` | `string` | Yes | `full` (the BGC-level row's record) or `summary` (the copy a BGC's summary carries: the compounds' identity only and no `facts`; the whole record is the row `curated_match:<record_id>`, `CuratedMatch.best_evidence_id`). `full` in a record written before the card.|
 | `name_agreement` | `string` | Yes | How the two sources' compound names compare: `agree`, `substring`, `differ`, `one_source` or `no_name`. |
 | `flags` | `list[string]` | Yes | Notes that change no label: `compound_name_disagreement` (the names differ: 31 of 197 same-locus pairs of the 2026-10-30 measurement), `supercluster_reference`, `non_independent` (the deciding entry is of the genome's strain or species: T437), `collinearity_low`, `collinearity_not_assessed`, `taxon_not_assessed`, `non_deciding_entry_listed`, `retired_entry_corroborates`, `no_deciding_source`. |
 | `non_independent` | `boolean \| null` | No | The deciding source's taxon relation is R0 to R2 (T437); `null` when no source decides or the taxon is not assessed. |
@@ -1797,15 +1800,150 @@ The entry's organism and its relation to the genome (T437; NCBI taxids only: a n
 
 ### E10. Sub-Entity: `CuratedMatchCompound` (`CuratedMatchRecord.compounds`)
 
-A compound of a record's merged compound set (T597's table, merged by InChIKey; a compound with no structure by its `compound_key`).
+A compound of a record's merged compound set (T597's table, merged by InChIKey; a compound with no structure by its `compound_key`). T601 (board decision 68 D-C5; curated pack 2026-10-30): every compound of the entries is a record and none is a headline (MIBiG records no product role, and a cluster may list several: the fumiquinazoline A, C and D of BGC0000355). The curated fields are read from the installed curated tables (`funsuite setup --tools curated_bgc`, T596 and T597) and never searched for or invented; a field the sources do not record is `null` or empty. An S1 or S2 record stores all of them, an S3 record `key`, `name`, `sources` and `classes` (`structure_source` `not_stored`), an S4 record no compound; the copy in a BGC summary (`CuratedMatchRecord.detail` `summary`) keeps the identity and `classes` only.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `key` | `string` | Yes | The `compound_key` (§15.J). |
 | `name` | `string` | Yes | The name as the compound table shows it. |
 | `inchikey` | `string \| null` | No | The structure's InChIKey; `null`: no structure (`structure_source` says why). |
-| `structure_source` | `string` | Yes | `mibig`, `mibig_retired`, `pubchem_cid`, `pubchem_name` or `none` (D-C3, D-C4). No structure is stored in the match (T601). |
+| `structure_source` | `string` | Yes | `mibig`, `mibig_retired`, `pubchem_cid`, `pubchem_name`, `none` (D-C3, D-C4) or `not_stored` (an S3 record). |
 | `sources` | `list[string]` | Yes | The entries that name it: `mibig:BGC0003307`, `funbgcs:FBGC00058` and, as corroboration, `mibig_retired:BGC0000361`. |
+| `synonyms` | `list[string]` | Yes | The other names it goes by (T597). |
+| `smiles` | `string \| null` | No | RDKit's canonical isomeric SMILES of the structure T597 chose (`structure_source` says whose); never typed. `null`: none, `reason` says why. |
+| `formula` | `string \| null` | No | RDKit's molecular formula of that structure. |
+| `mass` | `float \| null` | No | RDKit's monoisotopic mass of that structure. |
+| `structure_conflict` | `boolean \| null` | No | `true` when another source's structure has a different skeleton (T597's `compound_conflicts.tsv` says which); the structure kept is shown with the disagreement, never resolved silently. `null`: not recorded as a conflict. |
+| `stereo_discrepancy` | `boolean \| null` | No | `true` when another source's structure has the same skeleton and another stereochemistry. |
+| `reason` | `string \| null` | No | Why there is no structure (a name rule, PubChem found no compound or more than one skeleton ...). |
+| `database_ids` | `list[string]` | Yes | MIBiG's identifiers for the compound (`npatlas:NPA017485`, `pubchem:6223`). |
+| `classes` | `list[string]` | Yes | The classes MIBiG curated for it. |
+| `bioactivities` | `list[CuratedBioactivity]` | Yes | The bioactivities MIBiG curated (§8.E13). |
+| `evidence` | `list[CuratedEvidenceItem]` | Yes | The evidence that establishes the structure, as MIBiG records it (NMR, mass spectrometry, X-ray ...; §8.E12). |
+
+### E12. Sub-Entity: `CuratedEvidenceItem` (`CuratedMatchCompound.evidence`, `CuratedModuleDomain.evidence`, `CuratedGeneFunction.evidence`, `CuratedLocusEvidence.evidence`)
+
+One piece of curated evidence as the source records it (T601).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string \| null` | No | The source's own words (MIBiG: `Knock-out`, `Activity assay`, `Structure-based inference`, `Gene expression correlated with compound production` ...). |
+| `details` | `string \| null` | No | The free text that goes with it. |
+| `references` | `list[string]` | Yes | Its references as written (`doi:10.1016/j.femsle.2005.05.046`, `pubmed:20225828`). |
+
+### E13. Sub-Entity: `CuratedBioactivity` (`CuratedMatchCompound.bioactivities`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | The bioactivity as MIBiG's list words it (`cytotoxic`). |
+| `observed` | `boolean \| null` | No | `false` for a tested and absent activity. |
+| `references` | `list[string]` | Yes | Its references. |
+
+### E14. Sub-Entity: `CuratedMappedGene` (`CuratedModule.genes`, `CuratedModuleDomain.gene`, `CuratedGeneFunction.gene`)
+
+A gene of the reference entry mapped to the BGC through the match's one-to-one pairs (T599's pairs).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `gene` | `string` | Yes | The entry's own id (MIBiG: the protein accession a module or a gene annotation names; FunBGCs: the `PROT` id). |
+| `query_locus` | `string \| null` | No | The BGC's gene paired with it; `null` with `mapped` `false` is "unpaired": no pair reaches it. |
+| `mapped` | `boolean` | Yes | Whether a pair reaches the gene. |
+| `identity` | `float \| null` | No | The pair's identity (0 to 1). |
+
+### E15. Sub-Entity: `CuratedModuleDomain` (`CuratedModule.domains`)
+
+A domain MIBiG curated in a biosynthesis module (T601).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `kind` | `string` | Yes | The module's own key: `ks_domain`, `at_domain`, `a_domain`, `c_domain`, `modification_domain` or `carrier`. |
+| `type` | `string \| null` | No | MIBiG's type (`adenylation`, `condensation`, `epimerase` ...). |
+| `subtype` | `string \| null` | No | MIBiG's subtype (`LCL`, `Heterocyclization` ...). |
+| `gene` | `CuratedMappedGene \| null` | No | The domain's gene, mapped to the BGC. |
+| `active` | `boolean \| null` | No | `false` for an inactive domain. |
+| `substrates` | `list[dict]` | Yes | The curated substrates of an A or AT domain: `name`, `smiles` (MIBiG's), `proteinogenic`; a key MIBiG records no value for is absent. |
+| `evidence` | `list[CuratedEvidenceItem]` | Yes | The domain's evidence (`Structure-based inference`, `ATP-PPi exchange assay` ...). |
+| `references` | `list[string]` | Yes | The domain's own references. |
+
+### E16. Sub-Entity: `CuratedModule` (`CuratedBiosynthesis.modules`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string \| null` | No | MIBiG's module name. |
+| `type` | `string \| null` | No | `nrps-type1`, `pks-modular` ... |
+| `active` | `boolean \| null` | No | Whether MIBiG marks the module active. |
+| `genes` | `list[CuratedMappedGene]` | Yes | The genes the module spans, each mapped to the BGC. |
+| `domains` | `list[CuratedModuleDomain]` | Yes | The domains in the order MIBiG writes them. |
+
+### E17. Sub-Entity: `CuratedBiosynthesis` (`CuratedMatchFacts.biosynthesis`)
+
+The biosynthesis section of the MIBiG entry of a record (T601); FunBGCs records none. An S3 record keeps `classes` only.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `entry` | `string` | Yes | The MIBiG accession it is read from. |
+| `classes` | `list[dict]` | Yes | MIBiG's classes as written (`class`, `subclass`, `cyclases` ...). |
+| `modules` | `list[CuratedModule]` | Yes | The modules (§8.E16). |
+| `paths` | `list[dict]` | Yes | MIBiG's paths as written (`steps`, `products`, `references`). |
+
+### E18. Sub-Entity: `CuratedGeneFunction` (`CuratedMatchFacts.gene_functions`)
+
+What a source records of one gene of the reference entry that a pair maps to a gene of the BGC (T601). **`scope` is always `reference_gene`: it is a fact about the reference's gene, never a function of the BGC's gene; the gene-level use is decided in T605.**
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `mibig` or `funbgcs`. |
+| `accession` | `string` | Yes | The entry. |
+| `gene` | `CuratedMappedGene` | Yes | The reference gene and the BGC gene it is paired with. |
+| `name` | `string \| null` | No | MIBiG's gene name or FunBGCs' symbol (`fmqA`). |
+| `product` | `string \| null` | No | The curated protein name. |
+| `functions` | `list[string]` | Yes | MIBiG's function categories (`Scaffold biosynthesis`, `Tailoring`, `Transport` ...). |
+| `evidence` | `list[CuratedEvidenceItem]` | Yes | The functions' evidence (`Knock-out`, `Activity assay` ...). |
+| `scope` | `string` | Yes | `reference_gene`. |
+
+### E19. Sub-Entity: `CuratedLocusEvidence` (`CuratedSourceFacts.locus_evidence`)
+
+The evidence that one locus of a MIBiG entry makes the compound (T601). Most fungal loci record none: a curation gap, never a veto (D-C7).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | The nucleotide record. |
+| `start` | `integer \| null` | No | 1-based inclusive; `null`: the whole record. |
+| `end` | `integer \| null` | No | 1-based inclusive. |
+| `evidence` | `list[CuratedEvidenceItem]` | Yes | The methods. |
+
+### E20. Sub-Entity: `CuratedSourceFacts` (`CuratedMatchFacts.source_facts`)
+
+What a curated source says of an entry behind a record, for citation (T601). Retired and pending MIBiG entries are listed with their status and `retirement_reasons`; they never decide (D-C3).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `mibig` or `funbgcs`. |
+| `accession` | `string` | Yes | The entry. |
+| `version` | `string \| null` | No | MIBiG's entry version. |
+| `status` | `string` | Yes | `active`, `retired` or `pending` (FunBGCs: `active`). |
+| `retirement_reasons` | `list[string]` | Yes | MIBiG's reasons. |
+| `organism` | `string \| null` | No | The entry's organism. |
+| `taxid` | `integer \| null` | No | Its NCBI taxid. |
+| `quality` | `string \| null` | No | MIBiG's own word; recorded and never used (D-C7). |
+| `completeness` | `string \| null` | No | MIBiG's own word; recorded and never used. |
+| `locus_evidence` | `list[CuratedLocusEvidence]` | Yes | The loci with their evidence (MIBiG). |
+| `references` | `list[string]` | Yes | MIBiG: every `doi:` and `pubmed:` the entry cites (loci, compounds, gene annotations, modules, paths and the entry's legacy references), de-duplicated and sorted. FunBGCs: the primary reference (`pubmed:`, `doi:`). |
+| `pmid` | `string \| null` | No | FunBGCs' primary reference. |
+| `doi` | `string \| null` | No | FunBGCs' primary reference. |
+| `url` | `string \| null` | No | The MIBiG repository page of the entry; FunBGCs has no page per entry, so none is recorded. |
+
+### E21. Sub-Entity: `CuratedMatchFacts` (`CuratedMatchRecord.facts`)
+
+Every curated fact the entries of a record hold beyond the compounds (T601; `funsuite-heuristic:curated-facts`: a retrieval by accession from the installed curated tables, not an upstream tool's answer). `level` `full` (S1, S2) or `names_classes` (S3: MIBiG's classes only, no modules, paths, gene functions); an S4 record has no `facts`. A record with facts is a few KB to a few tens of KB, kept in the BGC-level row; the BGC summary carries a copy without them.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `level` | `string` | Yes | `full` or `names_classes`. |
+| `biosynthesis` | `CuratedBiosynthesis \| null` | No | The MIBiG entry's biosynthesis (§8.E17); `null` when the record has no MIBiG entry. |
+| `gene_functions` | `list[CuratedGeneFunction]` | Yes | One per pair whose reference gene the source curates (§8.E18). |
+| `source_facts` | `list[CuratedSourceFacts]` | Yes | One per entry of the record, MIBiG first (§8.E20). |
+| `method` | `string` | Yes | `funsuite-heuristic:curated-facts`. |
 
 ### E11. Sub-Entity: `CuratedMatchBrief` (`CuratedMatch.others`)
 
@@ -2156,7 +2294,7 @@ A gene's summary in the GFF3 and the GenBank, under the same names (`GENE_ANNOTA
 
 A summary written before T475 records no product (`null`): the GFF3 carries no `product=`, the GenBank keeps the `/product` the input wrote, and the cells of the gene table are empty.
 
-The BGC table's columns after the consolidation's (`BGC_ANNOTATION_EXPORT_FIELDS`), empty for a BGC with no summary: `annotation_role_<role>` for each of the 13 roles and `annotation_level_<level>` for `E1` to `E5` (the report's counts, `0` for none), `annotation_integrity_fraction` and `annotation_unknown_fraction` (empty when the report has `null`, never `0`), `annotation_tailoring_profile` (`<class>=<count>` pairs, `;`-joined, sorted), `annotation_tf_families` and `annotation_tc_families` (ids, `;`-joined), the MIBiG analogue (T480; empty for a BGC with none chosen and for a summary written before it): `annotation_mibig_analogue` (its accession), `annotation_mibig_analogue_source` (`knownclusterblast` or `reference_homology`), `annotation_mibig_analogue_release` (`4.0`, `5.0rc1 (pre-release)`) and `annotation_mibig_analogue_similarity` (the whole percent), and `annotation_mibig_known_cluster` (`curated_match` or `weak_similarity`, never a novelty claim), the curated match (T600; empty for a BGC that was not searched, one with no record and a summary written before it): `annotation_curated_match` (the best record's id, `BGC0003307+FBGC00058`), `annotation_curated_match_label` (`S1` to `S4`) and `annotation_curated_match_known_cluster` (`curated_match` for S1 and S2, `weak_similarity` for S3 and S4, `no_reference_match` for a BGC searched with no record and no hit: never a novelty claim), then `annotation_method`. A number is Python's shortest repr.
+The BGC table's columns after the consolidation's (`BGC_ANNOTATION_EXPORT_FIELDS`), empty for a BGC with no summary: `annotation_role_<role>` for each of the 13 roles and `annotation_level_<level>` for `E1` to `E5` (the report's counts, `0` for none), `annotation_integrity_fraction` and `annotation_unknown_fraction` (empty when the report has `null`, never `0`), `annotation_tailoring_profile` (`<class>=<count>` pairs, `;`-joined, sorted), `annotation_tf_families` and `annotation_tc_families` (ids, `;`-joined), the MIBiG analogue (T480; empty for a BGC with none chosen and for a summary written before it): `annotation_mibig_analogue` (its accession), `annotation_mibig_analogue_source` (`knownclusterblast` or `reference_homology`), `annotation_mibig_analogue_release` (`4.0`, `5.0rc1 (pre-release)`) and `annotation_mibig_analogue_similarity` (the whole percent), and `annotation_mibig_known_cluster` (`curated_match` or `weak_similarity`, never a novelty claim), the curated match (T600; empty for a BGC that was not searched, one with no record and a summary written before it): `annotation_curated_match` (the best record's id, `BGC0003307+FBGC00058`), `annotation_curated_match_label` (`S1` to `S4`) and `annotation_curated_match_known_cluster` (`curated_match` for S1 and S2, `weak_similarity` for S3 and S4, `no_reference_match` for a BGC searched with no record and no hit: never a novelty claim) and, T601, `annotation_curated_compounds` (the names of every compound of the best record, `;`-joined, none a headline; empty for an S4 best record), then `annotation_method`. The annotated GFF3 gives each `gene_cluster` line of a BGC with a curated match the attributes `curated_match` (the record id), `curated_match_label` and `curated_compounds` (comma-separated, each name escaped alone). **`exports/fungi_bgc_curated_compounds.tsv` (T601)** is one row per BGC, `curated_match` record and compound (`CURATED_COMPOUND_COLUMNS`: `sample_id`, `bgc_id`, `record_id`, `label`, `claim`, `mibig`, `funbgcs`, `compound`, `synonyms`, `inchikey`, `smiles`, `formula`, `mass`, `structure_source`, `structure_conflict`, `stereo_discrepancy`, `database_ids`, `classes`, `bioactivities` (`name=observed`), `structure_evidence` (the methods), `named_in` (the entries), `references` (every reference of the entries); a list `;`-joined, a value the sources do not record empty; an S3 record has names and classes only; the header alone for a report with no curated compound). A number is Python's shortest repr.
 
 **What is not exported.** The BGC summaries' evidence rows (`context_rows`, about 1.24 of the 2.2 MB of the NC_007199.1 report before T370: antiSMASH's MIBiG-similarity, ClusterBlast and TFBS rows; since T370 the 209 TFBS rows are not written and the report is 1.9 MB) are `evidence/<annotator>.bgc.tsv` (and, one BGC at a time, `GET /api/results/annotation-context`, §8.L); the gene table names each gene's rows by `evidence_ids`. No whole-genome GenBank is exported: it would be a third copy of the genome beside `fungi_bgc_consolidated.gbk` and its `<stem>_consolidated.gbk` copy (9.4 MB for NC_007199.1; 67, 69 and 105 MB for the three whole genomes of the author's host), and the GFF3 carries the summaries at genome coordinates. Measured on NC_007199.1 (9 BGCs, 177 genes): the BGC table 4.7 KB (the consolidation's 2.4 KB), the GFF3 113 KB (34 KB), the gene table 131 KB, the nine GenBank files 1.87 MB; written in 0.2 s.
 

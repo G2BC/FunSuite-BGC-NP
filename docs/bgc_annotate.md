@@ -1479,7 +1479,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    reactome pathways plus MetaCyc", card T325). InterPro cross-references an entry to MetaCyc pathways and to the
    **Reactome events of every species Reactome projects them to** (one entry lists the same event for human, mouse, rat,
    fly, *S. cerevisiae*, *S. pombe* ...), so without a rule a fungal protein gets the human, mouse and rat copies of each
-   event (96 % of the rows on Af293 chromosome 6, item 8). The rule writes a `pathway` row for **every MetaCyc pathway and
+   event (96 % of the rows on Af293 chromosome 6, item 7). The rule writes a `pathway` row for **every MetaCyc pathway and
    every Reactome event of a fungal species**, and counts every other cross-reference in the summary (item 5), never
    silently dropping one:
    - *How an event's species is read.* Neither InterProScan's JSON (`pathwayXRefs`: `name`, `databaseName`, `id`) nor
@@ -1510,7 +1510,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      each of which is also a note of the run (`bgc_annotate_warnings`), since a later Reactome or InterPro release may need
      the table. An event InterPro lists with no fungal copy gives no row: on Af293 chromosome 6, 11,941 of the 14,435
      (gene, event number) pairs have no fungal copy, and 8 of the 117 genes with a cross-reference keep no `pathway` row
-     (item 8).
+     (item 7).
 4. **Provenance.** `tool` `InterProScan`, `tool_version` the JSON's own `interproscan-version`, `method`
    `upstream:InterProScan@<version>`. Three tool runs (§3.4): `InterProScan` (the install's release, `version_source`
    `live`; InterPro and every member's data release from the install record as `databases`; `command` the run's command
@@ -1557,7 +1557,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    depend on the number of proteins in the chunk** (and CATH-Gene3D's resolution near its threshold on the proteins
    searched with it), so a protein keeps those of the chunk it was first run in: two chunks of one run (a scope of more
    than 1,000 proteins), and the run of a scope and the proteins a later run adds, are searches of different sizes, and
-   neither is a genome-wide run of the same release nor the EBI's precalculated matches (measured in item 8). Decision
+   neither is a genome-wide run of the same release nor the EBI's precalculated matches (measured in item 7). Decision
    42 (card T332, option A) keeps the rows as InterProScan writes them and records the size: every PIRSF and PIRSR row
    carries its chunk's `search_proteins` (item 1), so a reader can rescale or discount its E-values; no reconciliation
    rule reads an E-value (§6), and T282 (thresholds and calibration) is where a rule that read them would have to account
@@ -1565,7 +1565,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    sub-batches of at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search.
    Until card T333 the key was one key for the run and its reading: T325 changed the reading (version 3) and a tree
    annotated before it ran InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins,
-   item 8). **T332 changed it again (version 4):** a chunk made before it, whose PIRSF and PIRSR rows have no
+   item 7). **T332 changed it again (version 4):** a chunk made before it, whose PIRSF and PIRSR rows have no
    `search_proteins`, is never served, so no row is read without its size; since T333 such a chunk is re-read, not run
    again, and the size is read from its kept files (the chunk's `proteins.fasta`). A cache written before T333 (one key)
    is re-read too when its manifest shows that its tool run is this one (§2.1), its chunk moving to the chunk id of the
@@ -1697,7 +1697,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    2026-10-28, board decision 58, comparison rows C03, C21 and C02; `interproscan.py`).
    - *Memory pre-flight.* DeepTMHMM2's task is the `mem_high` label of the pinned pipeline (`modules/deeptmhmm2/main.nf`,
      `conf/profiles/base.config`: `8.GB * task.attempt`, `cpus` = `params.cpus`, `LARGEST_TASK_MEMORY_MB` = 8192), and it
-     peaked at 7.4 GB (6.9 GiB; 6.99 GB on the 177 BGC proteins, item 8) in a VM of 7.75 GiB. Before T482 an engine with less
+     peaked at 7.4 GB (6.9 GiB; 6.99 GB on the 177 BGC proteins, item 7) in a VM of 7.75 GiB. Before T482 an engine with less
      was not refused: the local executor's memory (`engine_memory_bytes`, `docker info`'s `MemTotal`, `podman info`'s
      `host.memTotal`) was raised to 8192 MiB without a word and Nextflow scheduled tasks the engine could not hold (the
      *R. edulis* run, on a hand-written configuration, lost 4 batches and aborted 2). The pre-flight of any run that includes
@@ -1721,7 +1721,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      remote engine is described by itself: `engine_architecture`, `image_platforms`, `emulated` and `emulated_images`
      (data dictionary §0d). On Apple silicon the member images (linux/amd64 only, `INTERPROSCAN_IMAGE_PLATFORM`) run in an
      arm64 VM and the record says `emulated: true` (13 of 13 images on the author's host; DeepTMHMM2 took 5.4 to 6.3 s per
-     protein that way, item 8). The summary of `localization` repeats it (`interproscan.container`, and per member
+     protein that way, item 7). The summary of `localization` repeats it (`interproscan.container`, and per member
      `image_platform` and `emulated`); a record written before T482 has none of it and the summary says `recorded: false`.
    - *Full-length check (C21).* DeepTMHMM2 writes a record to InterProScan's result only for a protein it calls a membrane
      protein (`PARSE_DEEPTMHMM2` drops the inside and outside segments of the others and a protein with no segment left
@@ -2051,7 +2051,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    43 `signal_peptide` (24) and 3 `peroxisomal_signal`; by tool SignalP 21 rows on 21 proteins, DeepTMHMM2 560 on 66,
    DeepLoc 416 on 177, the rules 3 (PTS1 SKL of AFUA_6G03540, PTS2 of AFUA_6G03480 and AFUA_6G11980, all three the
    classical consensus); Phobius `not_requested` (not installed, card T306); TMbed's 243 locations on 56 proteins counted
-   and given no row (TMbed still ran then: card T329, item 8). DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42,
+   and given no row (TMbed still ran then: card T329, item 7). DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42,
    Extracellular 27, Endoplasmic reticulum 18, Cell membrane 14, Lysosome/Vacuole 10, Mitochondrion 9, Golgi apparatus 4, Peroxisome 3 genes; membrane types Soluble
    129, Transmembrane 41, Peripheral 19, Lipid anchor 3; no Plastid call (AFUA_6G12670, whose Plastid call T293 saw, is
    no BGC gene); 16 proteins longer than 1,022 residues. The step took 332 s, 325 s of them DeepLoc's one driver process
@@ -4488,7 +4488,7 @@ optional, so an annotator that is not in the list is said not read, never read f
     share a family and are in three different subfamilies; no two P450s share one (`genes_by_subfamily` one gene each).
     None of the six matches carries a PANTHER GO term (`goXRefs` empty): no P450 gets a `go_term` row of `db_name`
     `PANTHER`, while 223 such rows (157 distinct terms) are on 73 other genes.
-    *Through the runner.* A full `funsuite bgc-annotate` with every member is about an hour of InterProScan (item 8) and was
+    *Through the runner.* A full `funsuite bgc-annotate` with every member is about an hour of InterProScan (item 7) and was
     not repeated; instead the product's own command ran twice on two clones of the tree (CLI, the twelve default
     annotators, `--cpus 4`, no network, nothing cached for the tool run's key), with a verification-only wrapper that
     serves the one InterProScan chunk from the tree's kept chunk: the **control** with the chunk as it is (the release's
@@ -4671,7 +4671,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     in InterPro (PF00005 at 213 before PF01061 at 532) are `NBD-TMD` as `3.A.1.205` (`tests/test_annotation_reconcile.py`).
     *T340's MEROPS floor* (decision 42, 2026-10-21; this chromosome's tree with every annotator served from its cache,
     `origin/main` `b1bac33a` against T340, about 9 s and 0.42 GB a side): of the five MEROPS rows of the 177 BGC proteins
-    one is under the floor, S09 on AFUA_6G09520 (22.9 % of the unit, §20 item 8); the other four cover 89.3 % to 100 % of
+    one is under the floor, S09 on AFUA_6G09520 (22.9 % of the unit, §20 item 7); the other four cover 89.3 % to 100 % of
     theirs. That row now counts E4, but the gene's level, role, class and flags do not change (E3 `tailoring`, class
     alpha/beta hydrolase from its PF07859 domain and the rest of its evidence; `peptidase` stays among the other classes of
     its evidence): only its summary gains the sentence of item 9. No other gene record, no BGC summary and no evidence table
@@ -4679,10 +4679,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     sha256) do, and the exports only by that gene's summary (the GFF3, the gene table and BGC_007's GenBank). Where
     MEROPS's row is the protein's only evidence (the fixture of `tests/test_annotation_merops.py`), the same protein goes
     from E3 `other_enzymatic` (class peptidase) to E4 `unknown_conserved`. On the whole Af293 proteome 33 of MEROPS's 302
-    rows cover less than half of their unit (§20 item 8): those are the rows the floor caps.
+    rows cover less than half of their unit (§20 item 7): those are the rows the floor caps.
     *T342's P7 at the family level* (decision 42, 2026-10-21; this chromosome's tree with every annotator served from its
     cache, T340's branch `b084cd11` against T342, about 15 s and 0.44 GB a side): of the 25 `transporter_tc` rows on 19
-    genes, the 6 genes with no DeepTMHMM2 helix are T274's six (§21 item 8). Five gain a P7 conflict ("TC family 1.A.115
+    genes, the 6 genes with no DeepTMHMM2 helix are T274's six (§21 item 7). Five gain a P7 conflict ("TC family 1.A.115
     (class 1) is a membrane transport system; the protein has no transmembrane segment") and the summary sentence of §6.2
     P7: the GRASP AFUA_6G08620 (`9.A.48`, PF04495) goes from E3 `transport` (class `tcdb_transport_system`, subclass
     `9.A.48`, integrity `not_applicable`) to E3 `unknown_conserved` (no class, integrity `not_assessed`), and its BGC,
@@ -5933,7 +5933,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    not from any genome. On the Af293 cached tree (the probe in `docs/remediation/references/T540_contp_probe/`) 85.4 % of the 89 genes with
    a TCDB call and a segment lie within it and 6.2 % of the 372 enzymes and factors (9.1 % of those with a segment: the membrane enzymes of the
    BGCs, UbiA prenyltransferases, acyltransferases and terpene cyclases, enter above it); the false calls never become a role by themselves
-   (item 8). The substrate head is **not** a detector (AUROC 0.65 for the same question; it gives every protein a label by construction) and
+   (item 7). The substrate head is **not** a detector (AUROC 0.65 for the same question; it gives every protein a label by construction) and
    votes nothing: its labels are kept on a call as evidence for a reader.
 4. **The rows.** A `transporter_contp` row (`ml_prediction`, `upstream:contp@1.0.0`, `score_kind` `distance`) for a protein called (hint **E4**:
    the nearest TC prototype's TCID as `feature_id`, the family and description as the label; qualifiers `status` `called`, `tc_class`, `tc_family`,
@@ -5960,7 +5960,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
 6. **The device** is the Apple GPU (MPS) or CUDA when the host has one, else the CPU (`device: auto`; the run record's `contp.device`,
    `device_requested`, `torch` and `fair_esm` say what was used; the device is not in the cache key). The **vote is the same on the CPU and
    the GPU**: on the 56 Af293 proteins nearest the cut-off (49 of them with a distance between 0.50 and 0.60, plus the 8 transporter genes of
-   item 8) the same real driver gave, against the GPU run of the whole sample, a maximum distance difference of **4.0e-6**, the same nearest
+   item 7) the same real driver gave, against the GPU run of the whole sample, a maximum distance difference of **4.0e-6**, the same nearest
    prototype for **56 of 56** and **0 flips** of the call at 0.55 (38 proteins first: 1.5e-6, 0 flips). CUDA was not available and is not
    tested; torch's MPS and CPU kernels agree to the sixth digit on this model, so a flip would need a distance within 1e-5 of 0.55.
 7. **Cache and wiring.** The runner caches by sequence key and chunk (250 proteins a chunk). The cache key is the tool version, the pinned
@@ -6049,7 +6049,7 @@ never a novelty claim.
 5. **One consolidated record per locus** (`CuratedMatchRecord`, data dictionary §8.E5 to §8.E10). A MIBiG entry and the FunBGCs entry the crosswalk puts at its locus (`same_locus`
    or `overlapping_locus`; the FunBGCs entry attaches to the MIBiG entry among the BGC's own that shares most genes with it, so no entry is in two records) are ONE record with
    both `source_records`: they are not two independent votes (the databases share literature, and f-BGM was trained on FunBGCs). The record's label is the better of the DECIDING
-   sources' labels and both are kept (`source_labels`, `label_source`); the compound sets are merged by InChIKey (T597; no structure is stored, T601's), and a difference between the
+   sources' labels and both are kept (`source_labels`, `label_source`); the compound sets are merged by InChIKey (T597; the curated facts of each compound are T601's, item 7), and a difference between the
    sources' compound names is the flag `compound_name_disagreement` (31 of 197 same-locus pairs on 2026-10-30, mostly FunBGCs family names; `name_agreement` `agree`,
    `substring`, `differ`). The KnownClusterBlast hit of the same MIBiG entry (`context_ingest`'s `mibig_hit` row) corroborates it and gives its pairs' order (T599's `collinearity`, or
    made from the hit's pairs); a MIBiG entry with no such hit has no gene order to judge, said in the record (`collinearity_basis` `not_available`; the MIBiG entry rows' positions are
@@ -6061,7 +6061,8 @@ never a novelty claim.
    unchanged beside it. The annotated BGC table gains `annotation_curated_match`, `annotation_curated_match_label` and `annotation_curated_match_known_cluster`. A gene no BGC lists
    (T614) has no curated match: a match is a BGC's. The web words it through `utils/annotationRecord.ts` `curatedMatch()` and `utils/knownCluster.ts` (the status follows the label);
    the curated-chemistry panel is T606's.
-7. **Measured and unverified.** Every number is provisional until T607. On the real NC_007199.1 tree (re-derived from its cache, no tool run) BGC_007a is S1 from one record of
+7. **The curated facts behind a match (T601, board decision 68 D-C5: every compound is a record, no headline; `bgc_annotate/curated_match_facts.py`, `funsuite-heuristic:curated-facts`).** A reliable match retrieves and stores what the entries curate, read from the installed curated tables by accession through the match's own one-to-one pairs (T599): nothing is searched, computed or invented, and a field a source does not record is `null` or absent. **S1 and S2** store the full facts, **S3** the compounds' names and classes and MIBiG's biosynthesis classes (no structure, module, gene function), **S4** nothing (no compound, no `facts`; the contract refuses an S4 record that has either). (a) `CuratedMatchRecord.compounds`: EVERY compound of the entries (MIBiG lists several for a cluster and records no product role), each with its synonyms, RDKit's SMILES, formula and mass (T597's structure and its `structure_source`), `structure_conflict` and `stereo_discrepancy` (T597: the structure kept is shown with the disagreement, never resolved silently), `reason` when there is none, MIBiG's database ids, classes, curated bioactivities (name, observed, references) and the evidence that establishes the structure (NMR, MS, X-ray ...). (b) `facts.biosynthesis`: MIBiG's classes, the modules (type, active, the genes each spans, the domains in MIBiG's order: the A domain's substrates with SMILES and proteinogenic flag and their evidence, C-domain subtypes, modification domains, carriers) and the paths, each module gene mapped to the BGC's gene through the pairs (`query_locus`, or `mapped: false` = unpaired). (c) `facts.gene_functions`: for each pair, MIBiG's function categories and their evidence (Knock-out, Activity assay ...) or FunBGCs' curated protein name, with `scope: reference_gene` (a fact about the reference's gene, never a function of the BGC's gene: T605 decides the gene-level use). (d) `facts.source_facts`: for each entry its database, accession, version, status and retirement reasons, organism and taxid, the locus evidence (MIBiG: accession, span and methods, e.g. gliotoxin's "Gene expression correlated with compound production", doi:10.1016/j.femsle.2005.05.046), every reference it cites (MIBiG: the DOIs and PubMed ids of loci, compounds, genes, modules, paths and the legacy list; FunBGCs: the primary PMID and DOI), MIBiG's quality and completeness (recorded, never used: D-C7) and the repository URL (none for FunBGCs: it has no page per entry). **Size:** the whole record lives in the BGC-level row `curated_match:<record id>` (11 to 15 KB for an S1 record on NC_007199.1, 8 KB for the S3 one that names five compounds); a BGC's summary carries a thin copy (`detail: summary`: each compound's identity and classes, no facts; `CuratedMatch.best_evidence_id` names the row), so the dataset the web loads grows by about 2 KB for the whole chromosome, the report `bgc_annotate.json` by 56 KB of 2.62 MB (2 %) and `evidence/curated_match.bgc.tsv` by 49 KB. **Exports:** `exports/fungi_bgc_curated_compounds.tsv` (one row per BGC, record and compound: `CURATED_COMPOUND_COLUMNS`, data dictionary §8.K), the BGC table's `annotation_curated_compounds` and the annotated GFF3's `curated_match`, `curated_match_label` and `curated_compounds` attributes on a BGC's `gene_cluster` line. A report written before T601 has no `facts` and loads unchanged; the web draws none of it yet (T606's panel). **Measured** (NC_007199.1 copy, re-derived from cache, no tool run): BGC_008 stores fumiquinazoline A, C and D with their three MIBiG structures, the FmqA module A domains (anthranilic acid and its five alternative substrates, tryptophan, alanine; Structure-based inference, ATP-PPi exchange assay), the five MIBiG gene annotations with Knock-out and Activity-assay evidence mapped to AFUA_6G12040 to 12080, and FBGC00343 with doi:10.1021/bi1012029 and PMID 20804163; BGC_007a stores gliotoxin with BGC0003307's evidence and FunBGCs' PMID 15979823; BGC_007b (S3) names terpestacin and the preterpestacins with their class only.
+8. **Measured and unverified.** Every number is provisional until T607. On the real NC_007199.1 tree (re-derived from its cache, no tool run) BGC_007a is S1 from one record of
    both databases, BGC_003 S1 from FunBGCs alone and BGC_007b S3, not gliotoxin. The 21 characterised Af293 clusters were labelled with the pure functions over the kept DIAMOND tables of
    an older unsplit whole-genome tree (`tests/benchmark/curated_match_af293_labels.py`, the literature gene sets as the loci): S1 15, S2 1 (neosartoricin: the same genus, by taxid), S3 2
    (sphingofungin; TAFC, a supercluster by its name), no record 3; the task card T600 has the table. A run on a current tree with the T443c split is not verified.

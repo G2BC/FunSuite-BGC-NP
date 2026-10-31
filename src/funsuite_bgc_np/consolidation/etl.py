@@ -58,6 +58,7 @@ from .corefinder_evidence import (
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
+    BGC_CURATED_GFF3_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
@@ -533,6 +534,14 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path,
                 f"{name}={gff3_attribute_value(value)}"
                 for name, value in captain_export_facts(b.mobilome.nearest_captain).items()
             )
+            if b.annotation is not None:  # T601: BGC Annotate's export only; a report with no summary writes the same bytes as before
+                curated = bgc_annotation_export_facts(b.annotation)
+                # a list is comma-separated in GFF3 (each value escaped alone, so a comma in a compound name is %2C and the list is not ambiguous)
+                attrs.extend(
+                    f"{name}={','.join(gff3_attribute_value(item) for item in curated[column].split(';'))}"
+                    for name, column in BGC_CURATED_GFF3_FIELDS
+                    if curated.get(column)
+                )
             fh.write(
                 f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
             )

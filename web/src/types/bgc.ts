@@ -390,13 +390,125 @@ export interface CuratedMatchSourceRecord {
   evidence_ids: string[];
 }
 
-/** A compound of a record's merged compound set (`CuratedMatchCompound`, §8.E10). */
+/** One piece of curated evidence as the source records it (`CuratedEvidenceItem`, §8.E12, T601). */
+export interface CuratedEvidenceItem {
+  method: string | null;
+  details: string | null;
+  references: string[];
+}
+
+/** A bioactivity MIBiG curated for a compound (`CuratedBioactivity`, §8.E13, T601). */
+export interface CuratedBioactivity {
+  name: string;
+  observed: boolean | null;
+  references: string[];
+}
+
+/**
+ * A compound of a record's merged compound set (`CuratedMatchCompound`, §8.E10). T601: every compound is a record and none is a headline; an S1 or S2 record stores the curated fields
+ * (`null` or empty where the sources record none), an S3 record names and classes, an S4 record none; a BGC summary's copy keeps the identity and `classes` only.
+ */
 export interface CuratedMatchCompound {
   key: string;
   name: string;
   inchikey: string | null;
   structure_source: string;
   sources: string[];
+  synonyms: string[];
+  smiles: string | null;
+  formula: string | null;
+  mass: number | null;
+  structure_conflict: boolean | null;
+  stereo_discrepancy: boolean | null;
+  reason: string | null;
+  database_ids: string[];
+  classes: string[];
+  bioactivities: CuratedBioactivity[];
+  evidence: CuratedEvidenceItem[];
+}
+
+/** A gene of the reference entry mapped to the BGC through the match's pairs (`CuratedMappedGene`, §8.E14, T601): `mapped` false is "unpaired". */
+export interface CuratedMappedGene {
+  gene: string;
+  query_locus: string | null;
+  mapped: boolean;
+  identity: number | null;
+}
+
+/** A domain MIBiG curated in a biosynthesis module (`CuratedModuleDomain`, §8.E15, T601). */
+export interface CuratedModuleDomain {
+  kind: string;
+  type: string | null;
+  subtype: string | null;
+  gene: CuratedMappedGene | null;
+  active: boolean | null;
+  substrates: Record<string, unknown>[];
+  evidence: CuratedEvidenceItem[];
+  references: string[];
+}
+
+/** A biosynthesis module of a MIBiG entry (`CuratedModule`, §8.E16, T601). */
+export interface CuratedModule {
+  name: string | null;
+  type: string | null;
+  active: boolean | null;
+  genes: CuratedMappedGene[];
+  domains: CuratedModuleDomain[];
+}
+
+/** The biosynthesis section of the MIBiG entry of a record (`CuratedBiosynthesis`, §8.E17, T601). */
+export interface CuratedBiosynthesis {
+  entry: string;
+  classes: Record<string, unknown>[];
+  modules: CuratedModule[];
+  paths: Record<string, unknown>[];
+}
+
+/** What a source records of one reference gene a pair maps to a gene of the BGC (`CuratedGeneFunction`, §8.E18, T601): a fact about the REFERENCE gene (`scope`), never a function of the BGC's gene. */
+export interface CuratedGeneFunction {
+  source: CuratedMatchSource;
+  accession: string;
+  gene: CuratedMappedGene;
+  name: string | null;
+  product: string | null;
+  functions: string[];
+  evidence: CuratedEvidenceItem[];
+  scope: 'reference_gene';
+}
+
+/** The evidence that one locus of a MIBiG entry makes the compound (`CuratedLocusEvidence`, §8.E19, T601). */
+export interface CuratedLocusEvidence {
+  accession: string;
+  start: number | null;
+  end: number | null;
+  evidence: CuratedEvidenceItem[];
+}
+
+/** What a curated source says of an entry behind a record, for citation (`CuratedSourceFacts`, §8.E20, T601). */
+export interface CuratedSourceFacts {
+  source: CuratedMatchSource;
+  accession: string;
+  version: string | null;
+  status: string;
+  retirement_reasons: string[];
+  organism: string | null;
+  taxid: number | null;
+  quality: string | null;
+  completeness: string | null;
+  locus_evidence: CuratedLocusEvidence[];
+  references: string[];
+  pmid: string | null;
+  doi: string | null;
+  url: string | null;
+}
+
+/** Every curated fact a record's entries hold beyond the compounds (`CuratedMatchFacts`, §8.E21, T601): `full` (S1, S2) or `names_classes` (S3); an S4 record has none. */
+export interface CuratedMatchFacts {
+  level: 'full' | 'names_classes';
+  biosynthesis: CuratedBiosynthesis | null;
+  gene_functions: CuratedGeneFunction[];
+  source_facts: CuratedSourceFacts[];
+  method: MethodLabel;
 }
 
 /** ONE consolidated record of a locus (`CuratedMatchRecord`, §8.E5): a MIBiG entry and the FunBGCs entry the crosswalk puts at the same locus, never two votes. */
@@ -414,6 +526,8 @@ export interface CuratedMatchRecord {
   propagates: string[];
   source_records: CuratedMatchSourceRecord[];
   compounds: CuratedMatchCompound[];
+  facts: CuratedMatchFacts | null;
+  detail: 'full' | 'summary';
   name_agreement: 'agree' | 'substring' | 'differ' | 'one_source' | 'no_name';
   flags: string[];
   non_independent: boolean | null;
@@ -451,6 +565,7 @@ export interface CuratedMatch {
   label_name: CuratedMatchLabelName | null;
   known_cluster: 'curated_match' | 'weak_similarity' | 'no_reference_match' | null;
   best: CuratedMatchRecord | null;
+  best_evidence_id: string | null;
   others: CuratedMatchBrief[];
   records_by_label: Record<CuratedMatchLabel, number>;
   weak_not_listed: number;
