@@ -37,6 +37,8 @@ export interface CompoundProfileView {
   missing: Array<{ tool: string; why: string | null }>;
   deeppkEndpoints: number | null;
   observations: ObservationView[];
+  /** How many curated observations the compound has (T627: the Bioactivity & Properties tab counts them and says where they are listed, never lists them twice). */
+  observationCount: number;
   /** The producer's comparison, in words (`null` flag: not compared). */
   comparison: { contradicts: boolean | null; words: string };
 }
@@ -83,6 +85,7 @@ function compoundView(compound: CuratedCompoundProfile): CompoundProfileView {
   if (num(compound.molecular_weight, 2) === null) missing.push({ tool: 'PIKAChU', why: reasonOf(meta, 'molecular_weight_error', 'molecular_weight') });
   if ([compound.logp, compound.tpsa, compound.qed].every((v) => num(v, 2) === null)) missing.push({ tool: 'ADMET-AI', why: reasonOf(meta, 'admet_ai_error', 'admet_ai') });
   if (!compound.deeppk) missing.push({ tool: 'Deep-PK', why: reasonOf(meta, 'deeppk_error', 'deeppk') });
+  const observations = (compound.curated_bioactivities ?? []).map((o) => ({ name: o.name, state: observationState(o.observed), references: [...(o.references ?? [])] }));
   const contradicts = compound.contradicts_curated ?? null;
   const found = compound.contradictions ?? [];
   const cmp = compound.activity_comparison;
@@ -99,7 +102,8 @@ function compoundView(compound: CuratedCompoundProfile): CompoundProfileView {
     predicted,
     missing,
     deeppkEndpoints: compound.deeppk ? compound.deeppk.endpoints.length : null,
-    observations: (compound.curated_bioactivities ?? []).map((o) => ({ name: o.name, state: observationState(o.observed), references: [...(o.references ?? [])] })),
+    observations,
+    observationCount: observations.length,
     comparison: { contradicts, words },
   };
 }

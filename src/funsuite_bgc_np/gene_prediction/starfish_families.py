@@ -101,7 +101,7 @@ from ..starfish import (
 )
 from .gate import GateModel
 from .input_guard import GuardResult
-from ..results_layout import stash_step0_starfish_copies
+from ..results_layout import remove_dangling_latest_links, stash_step0_starfish_copies
 from .runner import write_guarded_sequence
 
 #: The strategy member / run record id and the name the report gives starfish.
@@ -517,6 +517,8 @@ def run_starfish_families(
     # Each run directory's ``metaeukData/`` is MetaEuk's input, which ``annotate`` also copies to ``<ome>_<family>.fas`` / ``.gff``: working data, moved to ``z_work/`` in a
     # layout-2 tree and recorded below (T627); nothing in phase 2 reads it, and the next run clears the directories first.
     working_data = stash_step0_starfish_copies(starfish_dir)
+    # MetaEuk's tmp folder of each run directory left a relative ``latest`` link to the folder it deleted (T627): removed, only when it points to nothing
+    removed_links = remove_dangling_latest_links(starfish_dir)
     elapsed = time.monotonic() - started
     result.run = GenePredictorRun(
         tool=TOOL,
@@ -542,6 +544,7 @@ def run_starfish_families(
             "db_dir": str(db_dir),
             "threads": cpus,
             "working_data": working_data,
+            "removed_dangling_links": removed_links,
         },
         wall_time_s=round(elapsed, 3),
         raw_dir=RUN_DIR,

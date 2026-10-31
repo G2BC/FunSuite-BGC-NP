@@ -60,7 +60,8 @@ describe('the curated chemistry is read from real records (T606)', () => {
     assert.strictEqual(card.structure.stereoDiscrepancy, true);
     assert.strictEqual(card.sourceWarning, false);
     assert.match(card.sourceWords, /active MIBiG entry/);
-    assert.ok(card.classes && card.profile, 'the classification and property steps answered for it, joined by key');
+    assert.deepStrictEqual([view.classesOnTab, view.propertiesOnTab, view.bgcId], [true, true, GLIOTOXIN], 'the classification and property steps answered: the panel links to their tabs and repeats none of their values (T627)');
+    assert.ok(!('classes' in card) && !('profile' in card) && !('classSet' in view), 'the cards carry no class or predicted property (they are the tabs\' own)');
     assert.ok(card.observations.length >= 3);
     assert.ok(card.observations.every((o) => ['observed', 'tested, not observed', 'not stated'].includes(o.state)));
     assert.deepStrictEqual(view.namedOnly, []);
@@ -79,7 +80,7 @@ describe('the curated chemistry is read from real records (T606)', () => {
   it('a compound set of several compounds has one card each, none a headline, in the record order', () => {
     const view = curatedChemistryView(bgc(FUMIQUINAZOLINES));
     assert.deepStrictEqual(view.compounds.map((c) => c.structure.name), ['fumiquinazoline A', 'fumiquinazoline C', 'fumiquinazoline D']);
-    assert.ok(view.compounds.every((c) => c.classes !== null && c.profile !== null));
+    assert.ok(view.compounds.every((c) => c.observations.length > 0 || c.structure.name !== ''));
   });
 
   it('S3 and a lookup with no record say what they are, and S3 gives no curated pane', () => {
@@ -192,6 +193,16 @@ describe('mutants of the module are caught (T606)', () => {
     b.structure_prediction.curated_structures[0].structure_source = 'mibig_retired';
     return b;
   };
+  const noClassification = () => {
+    const b = bgc(GLIOTOXIN);
+    delete b.chemical_classification.curated_compounds;
+    return b;
+  };
+  const noProfile = () => {
+    const b = bgc(GLIOTOXIN);
+    delete b.bioactivity_properties.curated_compounds;
+    return b;
+  };
   const oldReport = () => {
     const old = bgc(GLIOTOXIN);
     delete old.annotation.curated_match_lookup;
@@ -206,7 +217,8 @@ describe('mutants of the module are caught (T606)', () => {
     ['an unrecorded report is faceted as a no-match', "if (!match || match.state === 'not_recorded') return {", 'if (!match) return {', (m) => assert.strictEqual(m.curatedFacets(oldReport()).label, 'not_recorded')],
     ['a facet nothing records is offered', "return present.length === 1 && present[0] === 'not_recorded' ? [] : present;", 'return present;', (m) => assert.deepStrictEqual(m.curatedFacetOptions([{ consolidated_id: 'B' }]).labels, [])],
     ['an unsafe link is built', 'const doi = /^doi:(10\\.\\d{4,9}\\/\\S+)$/i.exec(reference);', 'const doi = /^doi:(.+)$/i.exec(reference);', (m) => assert.strictEqual(m.referenceLink('doi:10.1/x"onmouseover=').href, null)],
-    ['the classes are not joined by key', 'classes: classification?.compounds.find((c) => c.key === structure.key) ?? null', 'classes: null', (m) => assert.notStrictEqual(m.curatedChemistryView(bgc(GLIOTOXIN)).compounds[0].classes, null)],
+    ['the panel claims the classification tab holds a block it does not draw', 'classesOnTab: classification !== null,', 'classesOnTab: true,', (m) => assert.strictEqual(m.curatedChemistryView(noClassification()).classesOnTab, false)],
+    ['the panel claims the bioactivity tab holds a block it does not draw', 'propertiesOnTab: profile !== null,', 'propertiesOnTab: true,', (m) => assert.strictEqual(m.curatedChemistryView(noProfile()).propertiesOnTab, false)],
   ];
   MUTANTS.forEach(([name, from, to, check], index) => {
     it(name, async () => {

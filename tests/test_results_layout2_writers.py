@@ -424,3 +424,39 @@ def test_step0_starfishs_per_family_metaeuk_data_is_working_data_in_layout_2_onl
     assert (legacy / work / "families" / "myb" / "metaeukData" / "S.fas").is_file() and (legacy / work / "geneFinder" / "metaeukData" / "S.fas").is_file()
     assert not (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "metaeukData").exists()
     assert (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "S_nlr.fas").is_file() and find_duplicates(legacy) == []
+
+
+def test_metaeuks_dangling_latest_link_is_removed_by_a_run_and_by_a_migration_and_nothing_else_is(tmp_path: Path) -> None:
+    """T627: MetaEuk leaves a relative ``latest`` link to the random-named folder it deleted in its tmp directory (starfish's ``geneFinder/``): a run removes it, a
+    migration removes it from an older tree and lists it; a ``latest`` that resolves, a dangling link of another name and a regular file are left alone."""
+    from funsuite_bgc_np.results_layout import remove_dangling_latest_links
+
+    def build(root: Path) -> Path:
+        finder = root / "starfish" / "geneFinder"
+        (finder / "kept").mkdir(parents=True)
+        (finder / "latest").symlink_to("15526067076206778326")  # the folder MetaEuk removed
+        (finder / "families").mkdir()
+        (finder / "families" / "latest").symlink_to("../kept")  # resolves: not touched
+        (finder / "other").symlink_to("gone")  # dangling, another name: not touched
+        (finder / "x").mkdir()
+        (finder / "x" / "latest").write_text("a file", encoding="utf-8")
+        return root
+
+    run = build(tmp_path / "run")
+    assert remove_dangling_latest_links(run) == ["starfish/geneFinder/latest"]
+    assert not (run / "starfish" / "geneFinder" / "latest").is_symlink()
+    assert (run / "starfish" / "geneFinder" / "families" / "latest").is_symlink() and (run / "starfish" / "geneFinder" / "other").is_symlink()
+    assert (run / "starfish" / "geneFinder" / "x" / "latest").is_file() and remove_dangling_latest_links(run) == []
+
+    legacy = build(tmp_path / "L")
+    (legacy / "consolidated").mkdir()
+    manifest = migrate_tree(legacy)
+    assert manifest["removed_dangling_links"] == ["starfish/geneFinder/latest"]
+    assert not any(p.is_symlink() and not p.exists() and p.name == "latest" for p in legacy.rglob("latest"))
+
+
+def test_the_zip_notice_says_a_relative_link_to_a_missing_sibling_is_usually_a_tools_removed_scratch_folder() -> None:
+    from funsuite_bgc_np.server.app import missing_entries_notice
+
+    text = missing_entries_notice("S", ["c_step1_bgc_mining/tools/starfish/geneFinder/latest -> 1552 (a link to nothing)"])
+    assert "absolute path" in text and "relative link to a sibling that is gone" in text and "scratch folder" in text and "Nothing of the results is lost" in text

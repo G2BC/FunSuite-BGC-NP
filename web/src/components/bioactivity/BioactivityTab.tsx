@@ -31,7 +31,7 @@ export const BioactivityTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     <div className="space-y-6" data-testid="bioactivity-tab">
       {partial && <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} />}
       {/* the curated compounds of a cluster whose structure of record is curated (T604): one row each, the curated observations beside the predictions, the benchmark */}
-      <CuratedCompoundProfiles view={curatedProfileView(bp)} />
+      <CuratedCompoundProfiles view={curatedProfileView(bp)} bgcId={bgc.consolidated_id} />
       {(showRadar || showProperties || showTargets) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {showRadar && (

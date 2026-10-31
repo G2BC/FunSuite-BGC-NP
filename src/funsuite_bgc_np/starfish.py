@@ -1343,6 +1343,10 @@ def run_starfish(
     from .results_layout import stash_tool_copies
 
     manifest["working_data"] = stash_tool_copies(out_dir, "starfish")
+    # MetaEuk's tmp folder was ``geneFinder/``: it deleted ``<random number>/`` and left the relative ``latest`` link to it (T627); only a link to nothing is removed
+    from .results_layout import remove_dangling_latest_links
+
+    manifest["removed_dangling_links"] = remove_dangling_latest_links(out_dir)
     (out_dir / STARFISH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     _progress(f"{captains} candidate captain(s); manifest {out_dir / STARFISH_MANIFEST}")
 

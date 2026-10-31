@@ -319,6 +319,24 @@ def stash_tool_copies(tool_dir: Path | str, tool: str) -> dict[str, str]:
     return moved
 
 
+def remove_dangling_latest_links(root: Path | str) -> list[str]:
+    """Remove every symbolic link named ``latest`` below ``root`` whose target does not exist; the removed paths, relative to ``root`` (T627).
+
+    MetaEuk (MMseqs2) makes ``<random number>/`` and a relative ``latest`` link to it inside the temporary directory it is given (starfish gives it ``geneFinder/``) and
+    deletes the folder with its temporary files at the end, leaving the link to nothing. It is MetaEuk's scratch: nothing is lost, and the link would be listed as a
+    broken entry by every ZIP of the tree. Only that case is touched: a ``latest`` that resolves, a link of another name and a file are left alone.
+    """
+    root = Path(root)
+    removed: list[str] = []
+    for current, directories, names in os.walk(root):
+        for name in [*directories, *names]:
+            path = Path(current, name)
+            if name == "latest" and path.is_symlink() and not path.exists():
+                path.unlink()
+                removed.append(path.relative_to(root).as_posix())
+    return sorted(removed)
+
+
 #: Where Step 0's starfish copies go under ``z_work/<step 0>/`` (T627).
 STEP0_STARFISH_WORK_TOOL = "starfish"
 
@@ -523,6 +541,8 @@ def migrate_tree(root: Path | str) -> dict:
     A target that already exists stops the migration before any move (nothing is overwritten).
     """
     root = Path(root)
+    # MetaEuk's dangling ``latest`` links (T627) hold no data, so they are removed, not moved: a link to nothing in ``trash_to_review/`` would be a broken entry of the ZIP again
+    dangling = remove_dangling_latest_links(root)
     moves = plan_migration(root)
     for move in moves:
         if (root / move.target).exists():
@@ -542,6 +562,8 @@ def migrate_tree(root: Path | str) -> dict:
             encoding="utf-8",
         )
     manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")})
+    if dangling:
+        manifest["removed_dangling_links"] = dangling  # relative to the tree as it was before the migration
     write_manifest(root, manifest)
     return manifest
 

@@ -17116,13 +17116,16 @@ describe('T604 the profile of the curated compounds', () => {
     }
     const note = strip(sources[NOTE] ?? '');
     const tab = strip(sources[TAB] ?? '');
-    if (!tab.includes('<CuratedCompoundProfiles view={curatedProfileView(bp)} />')) found.push('the tab draws the curated compounds of the record on screen');
+    if (!tab.includes('<CuratedCompoundProfiles view={curatedProfileView(bp)} bgcId={bgc.consolidated_id} />')) found.push('the tab draws the curated compounds of the record on screen');
     if (!/if \(!view\) return null;/.test(note)) found.push('the note draws nothing without a view');
     if (!/role="note"/.test(note) || !/data-testid="curated-compound-profiles"/.test(note)) found.push('the note is a role="note" with its test id');
     if (!/text-cyan-950 dark:text-cyan-100/.test(note) || !/border-cyan-700 dark:border-cyan-500/.test(note)) found.push('the note has its dark: pairs');
     if (/\bonClick\b|<button|dangerouslySetInnerHTML/.test(note)) found.push('the note is text');
     if (!/\{view\.benchmark && \(/.test(note) || !/PROFILE_BENCHMARK_HEADING/.test(note)) found.push('the superseded prediction is said as a benchmark, only when the record has one');
     if (!/OBSERVED_LABEL/.test(note)) found.push('the observations carry their label');
+    // T627: the observations are listed once, on the Chemical Structure tab's panel; this note counts them and links there
+    if (/compound\.observations\b|\.observations\.map/.test(note) || !/compound\.observationCount/.test(note)) found.push('the note counts the curated observations and does not list them (the panel lists them, T627)');
+    if (!/bgcRoute\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
     return found;
   }
 
@@ -17144,12 +17147,14 @@ describe('T604 the profile of the curated compounds', () => {
   });
 
   it('fails when the tab stops saying it, or the note stops being a guarded note', () => {
-    catches(mutated(TAB, '<CuratedCompoundProfiles view={curatedProfileView(bp)} />', '<span />'), 'draws the curated compounds');
+    catches(mutated(TAB, '<CuratedCompoundProfiles view={curatedProfileView(bp)} bgcId={bgc.consolidated_id} />', '<span />'), 'draws the curated compounds');
     catches(mutated(NOTE, '  if (!view) return null;\n', ''), 'draws nothing without a view');
     catches(mutated(NOTE, 'role="note"', 'role="alert"'), 'role="note"');
     catches(mutated(NOTE, 'text-cyan-950 dark:text-cyan-100', 'text-cyan-950'), 'dark: pairs');
     catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
     catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
+    catches(mutated(NOTE, 'compound.observationCount > 0', 'compound.observations.length > 0'), 'does not list them');
+    catches(mutated(NOTE, "bgcRoute(bgcId, 'structure')", "'#/'"), 'links to the Chemical Structure tab');
   });
 });
 
@@ -17187,6 +17192,10 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     if (/svg_content|svg_error|\.svg\b/.test(panel.replace(/\.svg_content/g, '')) && /\bsvg_(?:content|error|method)\b/.test(panel + drawing)) found.push('the panel and the drawing read no svg field: the helper is the one reader');
     if (!panel.includes('<code className="font-mono break-all">{structure.smiles}</code>')) found.push('the SMILES is text that breaks anywhere');
     if (!panel.includes('<CuratedMatchBlock view={view.match} />')) found.push('the match block is the annotation card\'s, not a copy');
+    // T627: each curated value is drawn once: the classes are the Chemical Classification tab's, the predicted properties the Bioactivity & Properties tab's; the panel links to them
+    for (const repeated of ['curatedClasses', 'classSet', 'disagreement', 'card.classes', 'card.profile', 'profile.predicted', 'profile.comparison', 'Classified:', 'Predicted properties:', 'MIBiG class:']) if (panel.includes(repeated)) found.push(`the panel repeats a class or property of the compounds (${repeated}): the tabs of the steps hold them (T627)`);
+    if (!panel.includes("bgcRoute(view.bgcId, 'classification')") || !panel.includes("bgcRoute(view.bgcId, 'bioactivity')") || !panel.includes('view.classesOnTab') || !panel.includes('view.propertiesOnTab')) found.push('the panel links to the tab that holds the classes and to the one that holds the properties, only where the tab draws them (T627)');
+    if (!panel.includes('data-testid="curated-elsewhere"') || !panel.includes('<CurationElsewhere view={view} />')) found.push('the panel says where the classes and properties are (T627)');
     for (const raw of ['structure_of_record', 'curated_structures', 'curated_match', 'curated_compounds', 'structure_source', 'label_eligible']) if (panel.includes(raw)) found.push(`the panel reads ${raw} itself: the helper is the one reader`);
     if (!panel.includes('rel="noopener noreferrer"') || !panel.includes('target="_blank"')) found.push('a reference link opens safely');
     if (!panel.includes('data-testid="curated-source-warning"')) found.push('a retired or name-resolved structure is flagged');
@@ -17239,6 +17248,9 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     caught(mutate(PANEL, '{structure.origin}: {card.sourceWords}', '{structure.structure_source}'), 'reads structure_source itself');
     caught(mutate(PANEL, 'rel="noopener noreferrer"', ''), 'opens safely');
     caught(mutate(PANEL, 'data-testid="curated-source-warning"', ''), 'flagged');
+    caught(mutate(PANEL, '<CurationElsewhere view={view} />', ''), 'says where the classes and properties are');
+    caught(mutate(PANEL, "bgcRoute(view.bgcId, 'classification')", "'#/'"), 'links to the tab that holds the classes');
+    caught(mutate(PANEL, "{card.observations.length > 0 && (", "{card.classes && <p>Classified: x</p>}{card.observations.length > 0 && ("), 'repeats a class or property');
     caught(mutate(PANEL, 'Curated chemistry\n', 'A novel cluster\n'), 'no novelty claim');
     caught(mutate(TAB, 'predicted={', 'other={'), 'predicted chemistry as its predicted pane');
     caught(mutate(CONTEXT, 'passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)', 'true'), 'filters on the three curated facets');
