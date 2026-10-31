@@ -82,7 +82,7 @@ export const FunbgcsSyntenyHeader: React.FC<HeaderProps> = ({ match, matches, on
   const tone = KNOWN_CLUSTER_TONES[match.mayName === true ? 'curated_match' : match.mayName === false ? 'weak_similarity' : 'not_recorded'];
   return (
     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 w-full sm:w-auto sm:flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <div className="flex min-w-0 items-center gap-2">
             <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
@@ -124,7 +124,7 @@ export const FunbgcsSyntenyHeader: React.FC<HeaderProps> = ({ match, matches, on
               id="synteny-funbgcs-entry"
               value={match.accession}
               onChange={(event) => onSelect(event.target.value)}
-              className="min-h-6 max-w-full rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400"
+              className="min-h-6 min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400"
             >
               {matches.map((candidate) => (
                 <option key={candidate.accession} value={candidate.accession}>

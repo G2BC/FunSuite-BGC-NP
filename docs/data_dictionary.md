@@ -796,7 +796,7 @@ A match against the MIBiG reference database. Since T134 the accession is always
 | `label_failed` | `list[string]` | The checks failed, in the order made: `reference_below_min_genes`, `core_gene_not_hit`, `query_coverage_below_min`, `one_to_one_similarity_below_floor`. |
 | `label_flags` | `list[string]` | `ripp_core_rule_exempt`: the reference is a RiPP, no core gene was matched and the check was waived. |
 | `known_cluster` | `string \| null` | `curated_match` (the hit may name the BGC) or `weak_similarity` (it may not); `null` when not recorded. A BGC with **no** hit is `no_reference_match` in BGC Annotate's summary, only when the report records that the MIBiG search ran. There is no novelty claim: "Absence of a match is not evidence of novelty". |
-| `derived_by` | `object` | The three methods above, by `coverage`, `one_to_one` and `eligibility`. |
+| `derived_by` | `object` | The three methods above, by `coverage`, `one_to_one` and `eligibility`, and, since T599, the method of `collinearity` (a hit judged with the BGC's genes in order; absent from a report written before). |
 
 `ConsolidatedBGC.mibig_top_hit` is the hit **that may name the BGC with the highest KnownClusterBlast score** (`score`, then `blast_score`) among the rank-1 hits of its tool predictions; when none may, the best of them by the same key, as evidence, with `label_eligible` `false`. Each prediction's rank-1 hit, judged, is `ToolEvidence.metadata["mibig_hits"][0]` (an antiSMASH prediction held none before T479). Chemical Structure's `analog_hit` (§7.S) never lists a hit that may not name the BGC.
 
