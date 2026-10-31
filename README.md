@@ -48,6 +48,7 @@ FunSuite-BGC-NP/
 │   │   ├── bioactivity_properties.smk # Bioactivity & Properties
 │   │   ├── curated_join.smk    # the join of Chemical Structure and BGC Annotate (T602): the structure of record, after both (`funsuite curated-join`); Chemical Classification waits for it
 │   │   └── merged_dataset.smk  # the merged dataset (T368): BGC Mining's report with every step's results merged in, last rule of a sample (`funsuite merge-reports`)
+│   │   └── final_output.smk    # the final output (T620): h_final_output/ built from the merged dataset (`funsuite export`)
 │   ├── envs/                   # Isolated tool Conda environment definitions (one per rule)
 │   │   ├── antismash.yaml      # Isolated antiSMASH environment
 │   │   ├── fbgm.yaml           # Isolated f-BGM environment
@@ -1272,6 +1273,7 @@ funsuite bgc-annotate results/NC_007199.1 --no-contp           # leave the defau
 
 # After the steps of a CLI tree (T368): BGC Mining's report with every step's results merged in, written to results/NC_007199.1/merged/fungi_bgc_merged.json
 funsuite merge-reports results/NC_007199.1                    # no tool runs; consolidated/ is not touched; a web job and the Snakemake rule merged_dataset write the same file
+funsuite export results/NC_007199.1                           # T620: h_final_output/ (final JSON, GenBank, GFF3, bgc_summary / compounds / genes / genome_summary TSVs, README, manifest); no tool runs; docs/results_layout.md
 
 # The characterized-reference search alone (T270; needs `funsuite setup --tools refhits` once): the BGC proteins of a sample,
 # or any protein FASTA; writes refhits.tsv (one line per hit with the reference's metadata and the level hint), refhits.json

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FunSuite-BGC-NP final report (T620, T612 part c)",
+  "description": "<sample>.json of h_final_output/: the merged report of every step that ran (the dataset the web serves) plus final_report (schema version, layout, the files of the final output). The step blocks are described by docs/data_dictionary.md; this schema pins the envelope.",
+  "type": "object",
+  "required": ["sample_id", "bgcs", "metadata", "final_report"],
+  "properties": {
+    "sample_id": {"type": "string"},
+    "bgcs": {"type": "array", "items": {"type": "object", "required": ["consolidated_id", "scaffold", "consensus_class"]}},
+    "metadata": {"type": "object"},
+    "starfish_captains": {"type": "array"},
+    "final_report": {
+      "type": "object",
+      "required": ["schema_version", "layout_version", "created", "method", "sample", "files", "step_status"],
+      "properties": {
+        "schema_version": {"const": "1"},
+        "layout_version": {"type": "integer", "minimum": 1},
+        "created": {"type": "string"},
+        "method": {"type": "string", "pattern": "^funsuite-heuristic:"},
+        "sample": {"type": "string"},
+        "step_status": {"type": "object"},
+        "files": {
+          "type": "array",
+          "items": {"type": "object", "required": ["name", "role", "bytes", "sha256"], "properties": {"name": {"type": "string"}, "role": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"type": "string"}}}
+        }
+      }
+    }
+  }
+}

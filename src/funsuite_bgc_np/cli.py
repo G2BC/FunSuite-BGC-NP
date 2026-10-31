@@ -21,6 +21,7 @@ except ImportError:
 
 from .results_layout import FOLDERS
 from .results_layout import locate as locate_in_tree
+from .results_layout import write_path
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
@@ -3010,6 +3011,16 @@ def build_parser() -> argparse.ArgumentParser:
     results_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1).")
     results_parser.add_argument("--dry-run", action="store_true", help="migrate: print the moves and change nothing.")
 
+    # The deliverables of a sample (T620, T612 part c)
+    export_parser = subparsers.add_parser(
+        "export",
+        help=(
+            "Write <sample dir>/h_final_output/ from the merged report: <sample>.json (the report plus final_report), bgc_summary.tsv (one row per BGC across the steps, with the curated-match "
+            "label and compounds), compounds.tsv, genes.tsv, genome_summary.tsv (one wide row), README.txt and manifest.tsv. Reads the tree through the layout resolver; no tool runs."
+        ),
+    )
+    export_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1) that holds the merged report (`funsuite merge-reports`).")
+
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1, the user's decision of 2026-10-31, "join after both")
     join_parser = subparsers.add_parser(
         "curated-join",
@@ -3703,11 +3714,11 @@ def _resolve_consolidated_input(
     if in_p.is_dir():
         for candidate in (locate_in_tree(in_p, BGC_MINING_REPORT), in_p / BGC_MINING_REPORT.name):
             if candidate.is_file():
-                return candidate, in_p / step_dir
+                return candidate, write_path(in_p, step_dir)
         parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
     if in_p.is_file():
         sample_dir = in_p.parent.parent if in_p.parent.name in (BGC_MINING_DIR.name, FOLDERS["bgc_mining"]) else in_p.parent
-        return in_p, sample_dir / step_dir
+        return in_p, write_path(sample_dir, step_dir)
     parser.error(f"Input path does not exist: {in_p}")
     raise AssertionError("unreachable")  # parser.error exits
 
@@ -5647,7 +5658,7 @@ def _main(argv: list[str] | None = None) -> int:
         if problem:
             parser.error(problem)
         for report_file, command in ((CHEMICAL_STRUCTURE_REPORT, "chemical-structure"), (BGC_ANNOTATE_REPORT, "bgc-annotate")):
-            if not (sample_dir / report_file).is_file():
+            if not locate_in_tree(sample_dir, report_file).is_file():
                 parser.error(f"No report in {sample_dir}: {report_file.as_posix()} is missing; run `funsuite {command} {sample_dir}` first (the join waits for both steps).")
         reporter = _reporter(args)
         reporter.complete_initialization("Nothing to verify: the join runs no tool and downloads nothing")
@@ -5663,8 +5674,8 @@ def _main(argv: list[str] | None = None) -> int:
             "Structure of record by BGC: " + ", ".join(f"{basis} {count}" for basis, count in join_report.counts.items()) + ".", log_file=log
         )
         reporter.progress(f"Benchmark of the prediction against the curated structures: {join_report.benchmark['rows']} row(s) in {CURATED_VS_PREDICTED_TABLE.as_posix()}.", log_file=log)
-        reporter.progress(f"Joined report: {sample_dir / STRUCTURE_OF_RECORD_REPORT}", log_file=log)
-        reporter.complete_tool(None, 1, 1, label, details=str(sample_dir / STRUCTURE_OF_RECORD_REPORT))
+        reporter.progress(f"Joined report: {locate_in_tree(sample_dir, STRUCTURE_OF_RECORD_REPORT)}", log_file=log)
+        reporter.complete_tool(None, 1, 1, label, details=str(locate_in_tree(sample_dir, STRUCTURE_OF_RECORD_REPORT)))
         reporter.close()
 
     elif args.command == "results":
@@ -5684,6 +5695,19 @@ def _main(argv: list[str] | None = None) -> int:
         else:
             manifest = migrate_tree(tree)
             print(f"{tree.name}: moved into layout 2; {len(manifest['files'])} file(s) in {MANIFEST_NAME}; nothing deleted (second copies are in trash_to_review/).")
+
+    elif args.command == "export":
+        from .final_output import FinalOutputError, export_final_output
+
+        tree = Path(args.sample_dir).expanduser().resolve()
+        if not tree.is_dir():
+            parser.error(f"Not a directory: {tree}")
+        try:
+            final = export_final_output(tree)
+        except FinalOutputError as exc:
+            print(f"✗ {exc}", file=sys.stderr)
+            return 2
+        print(f"{tree.name}: wrote {len(final['files'])} file(s) and {tree.name}.json to {tree / 'h_final_output'}")
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (
@@ -5956,7 +5980,7 @@ def _main(argv: list[str] | None = None) -> int:
             out_p: Path | None = Path(args.output).expanduser().resolve()
         elif proteins.kind == "sample":
             out_p = _report_sample_dir(args.input_path)
-            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / CHEMICAL_STRUCTURE_DIR / "paras_predictions.json"
+            out_p = write_path(out_p.parent if out_p.name == "antismash" else out_p, CHEMICAL_STRUCTURE_DIR) / "paras_predictions.json"
         else:
             out_p = None
         reporter = _reporter(args)

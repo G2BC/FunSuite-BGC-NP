@@ -251,6 +251,7 @@ from .pipeline_steps import CHEMICAL_STRUCTURE, step_title
 from .antismash_region_comment import AntismashRegionCommentError, read_region_bounds
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
+from .results_layout import FOLDERS, ResultsLayout, write_path
 from .step_reports import CHEMICAL_STRUCTURE_DIR, sample_dir_of_report
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
 from .substrate_selection import (
@@ -2458,10 +2459,10 @@ def _default_sample_subdir(consolidated_json: Path, name: str) -> Path | None:
     """``<sample>/<name>`` next to a Step 1 report, when it exists."""
     sample_dir = (
         consolidated_json.parent.parent
-        if consolidated_json.parent.name == "consolidated"
+        if consolidated_json.parent.name in ("consolidated", FOLDERS["bgc_mining"])
         else consolidated_json.parent
     )
-    candidate = sample_dir / name
+    candidate = ResultsLayout(sample_dir).locate(name)  # a BGC Mining tool's folder: tools/<name> in layout 2 (T620)
     return candidate if candidate.is_dir() else None
 
 
@@ -5268,9 +5269,9 @@ class ChemicalStructurePredictor:
         """Draw antiSMASH's core structure of every hint with PIKAChU, beside the report (T245); ``(drawn, failed)`` entries.
 
         Each distinct SMILES is drawn once for the run (:func:`~funsuite_bgc_np.structure_drawing.draw_smiles_svg`, which wraps
-        PIKAChU's ``svg_from_smiles``: upstream's drawing, never FunSuite's) and written once per BGC that has it, as
+        PIKAChU's ``svg_from_smiles``: upstream's drawing, never FunSuite's) and written once for the run, as
         ``<report dir>/hints/<bgc>_hint_<n>.svg`` (``<n>``: the place of the SMILES among the BGC's distinct hint SMILES, from
-        1; the entries of one region that carry one structure share the file). ``HintSmiles.svg`` records that file relative
+        1; the entries of one region that carry one structure share the file, and so do the BGCs: one file per distinct SMILES, T620). ``HintSmiles.svg`` records that file relative
         to the sample's results tree (the parent of the report's directory, T138) and ``svg_method`` who drew it. A SMILES
         PIKAChU cannot draw keeps ``svg`` ``None`` with a ``routing-evidence`` entry in the record's and the report's
         ``chemical_structure_warnings``; a PIKAChU that cannot be imported is one entry for the sample, copied to each record that has a
@@ -5279,6 +5280,7 @@ class ChemicalStructurePredictor:
         hints_dir = report_path.parent / HINT_SVG_DIR_NAME
         tree_root = report_path.parent.parent
         svgs: dict[str, str] = {}  # SMILES -> the SVG text PIKAChU wrote: each distinct SMILES is drawn once for the run
+        first_file: dict[str, Path] = {}  # SMILES -> the one file its drawing is in
         failures: dict[str, str] = {}  # SMILES -> why PIKAChU could not draw it
         unavailable: dict[str, Any] | None = None  # the sample's entry when PIKAChU cannot be imported
         method: str | None = None
@@ -5288,15 +5290,12 @@ class ChemicalStructurePredictor:
             """``None`` once ``target`` holds PIKAChU's drawing of ``smiles``, else why it does not."""
             if smiles in failures:
                 return f"PIKAChU could not draw it: {failures[smiles]}"
-            if smiles in svgs:  # drawn for another BGC already: the same bytes, written again
-                try:
-                    target.write_text(svgs[smiles], encoding="utf-8")
-                except OSError as exc:
-                    return f"its drawing could not be written to {target.name} ({error_text(exc)})"
+            if smiles in svgs:  # drawn for another BGC already: that file is the one copy (T620, T612 b), the record points at it
                 return None
             hints_dir.mkdir(parents=True, exist_ok=True)  # our own output directory: an OSError is loud
             try:
                 svgs[smiles] = draw_smiles_svg(smiles, target)
+                first_file[smiles] = target
             except StructureDrawingError as exc:
                 failures[smiles] = str(exc)
                 return f"PIKAChU could not draw it: {exc}"
@@ -5321,7 +5320,7 @@ class ChemicalStructurePredictor:
                             self.chemical_structure_warnings.append(unavailable)
                     if unavailable is None:
                         if reason is None:
-                            files[hint.smiles] = target.relative_to(tree_root).as_posix()
+                            files[hint.smiles] = first_file[hint.smiles].relative_to(tree_root).as_posix()
                             method = method or drawing_method()
                         else:
                             entries.append(
@@ -5794,7 +5793,7 @@ class ChemicalStructurePredictor:
             elif output_path:
                 svg_target = Path(output_path).expanduser().resolve().parent / "raichu"
             else:
-                svg_target = sample_dir_of_report(in_p) / CHEMICAL_STRUCTURE_DIR / "raichu"
+                svg_target = write_path(sample_dir_of_report(in_p), CHEMICAL_STRUCTURE_DIR) / "raichu"
 
         logger.info("Ingesting Step 1 database: %s", in_p)
         with open(in_p, "r", encoding="utf-8") as f:

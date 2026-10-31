@@ -55,6 +55,7 @@ from ..consolidation.parsers.antismash import (
 )
 from ..consolidation.parsers.base import read_json_report
 from ..step_reports import ReportInputError, read_report
+from ..results_layout import ResultsLayout
 from . import antismash_asf as asf
 from .annotator import (
     Annotator,
@@ -1353,7 +1354,7 @@ class AntismashHarvest(Annotator):
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         ran, links = antismash_region_links(context.consolidated_report)
-        antismash_dir = context.sample_dir / ANTISMASH_DIR
+        antismash_dir = ResultsLayout(context.sample_dir).locate(ANTISMASH_DIR)
         if not ran and not antismash_dir.is_dir():
             raise AntismashOutputMissing(
                 "antiSMASH was not part of this sample's BGC Mining run (the consolidated report records no "

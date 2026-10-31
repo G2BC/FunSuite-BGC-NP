@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
-from .results_layout import locate
+from .results_layout import locate, write_path
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -527,7 +527,7 @@ def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, outpu
         raise ReportInputError(f"No BGC Annotate report in {sample_dir}: {BGC_ANNOTATE_REPORT.as_posix()} is missing; run `funsuite bgc-annotate {sample_dir}` first.")
     report, structure = build_join(structure_path, annotate_path, sample_id=sample_dir.name)
     rows = benchmark_rows(report, structure)
-    table_path = output_table or sample_dir / CURATED_VS_PREDICTED_TABLE
+    table_path = output_table or write_path(sample_dir, CURATED_VS_PREDICTED_TABLE)
     write_benchmark(rows, table_path)
     radius = TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]
     bits = TOOL_DEFAULTS["curated_bgc"]["compound_morgan_bits"]
@@ -537,7 +537,7 @@ def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, outpu
         "fingerprint": f"Morgan radius {radius}, {bits} bits (RDKit)",
         "skeleton": "RDKit generic Murcko scaffold",
     }
-    out = output_json or sample_dir / STRUCTURE_OF_RECORD_REPORT
+    out = output_json or write_path(sample_dir, STRUCTURE_OF_RECORD_REPORT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report

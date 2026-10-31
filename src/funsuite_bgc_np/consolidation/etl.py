@@ -1111,10 +1111,7 @@ class ConsolidationEngine:
         if assembly_recs:
             gbk_out = target_out / "fungi_bgc_consolidated.gbk"
             export_consolidated_genbank(assembly_recs, report, gbk_out)
-            if sources.original_stem and sources.original_stem != "fungi_bgc_consolidated":
-                alt_gbk = target_out / f"{sources.original_stem}_consolidated.gbk"
-                import shutil
-                shutil.copyfile(gbk_out, alt_gbk)
+            # One copy of each file (T620, T612 b): the byte-identical `<input stem>_consolidated.gbk` this once copied beside it is gone; nothing read it.
             if reporter:
                 reporter.progress(
                     f"Exported augmented GenBank assembly with Step 1 annotations to {gbk_out.name}",

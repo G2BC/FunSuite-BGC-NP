@@ -1,0 +1,397 @@
+"""``h_final_output/``: the deliverables of a sample, built once from the merged report (T620, T612 part c; board decision 70).
+
+``funsuite export <sample dir>`` (and the end of a run) reads the dataset the web serves (``merge_step_reports``'s result, on disk as
+``merged/fungi_bgc_merged.json`` in layout 1) through :class:`~funsuite_bgc_np.results_layout.ResultsLayout` and writes, in
+``<sample dir>/h_final_output/``:
+
+* ``<sample>.json``: that report plus ``final_report`` (schema version, layout, the step statuses and the other files with their sha256;
+  ``resources/schema/final_report.schema.json``);
+* ``<sample>.gbk``: the whole input sequence(s) of BGC Mining's GenBank with each BGC's ``region`` (class, tier, tools, MIBiG hit and the curated
+  label, structure basis and SMILES, classes, headline properties) and, on every BGC CDS, BGC Annotate's ``/fs_*`` qualifiers, ``/product`` with its
+  source and the other genes' identity; a ``##FunSuite-Data##`` structured comment records the versions and the step statuses (antiSMASH feature
+  keys, D-O3: an analysis GenBank, not an INSDC submission file);
+* ``<sample>.gff3``: the BGCs (the consolidation's ``gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
+  (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
+* ``<sample>.bgc_summary.tsv``: one row per BGC across Steps 1-5 (the curated-match label and the structure of record included);
+* ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
+* ``<sample>.genes.tsv``: one row per gene of a BGC (the report holds the BGC genes; Step 0's other genes are in its own files);
+* ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
+* ``README.txt`` (what each file and column is) and ``manifest.tsv`` (every file with size and sha256).
+
+Every number in a TSV is read from the report and never computed again (``tests/test_final_output.py`` checks the round trip). The
+whole-sequence GenBank and GFF3 and the Starship elements are T621.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from datetime import datetime, timezone
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .final_gff3 import gene_lines
+from .results_layout import FOLDERS, ResultsLayout
+from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
+from .starship import genbank_features as starship_genbank_features
+from .starship import gff3_lines as starship_gff3_lines
+from .starship import starbase_comment_of, starship_block, summary_row
+from .step_reports import BGC_MINING_GENBANK, MERGED_DATASET_REPORT, STRUCTURE_OF_RECORD_REPORT
+
+SCHEMA_VERSION = "1"
+METHOD = "funsuite-heuristic:final-output"
+FINAL_DIR = FOLDERS["final"]
+
+BGC_SUMMARY_COLUMNS = (
+    "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
+    "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
+    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "annotation_role_counts", "annotation_level_counts",
+    "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
+    "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
+    "antibacterial_score", "antifungal_score", "cytotoxic_anticancer_score",
+)
+COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
+GENE_COLUMNS = (
+    "sample", "bgc_id", "locus_tag", "gene_name", "product", "product_source", "start", "end", "strand", "role", "level", "protein_class",
+    "ec", "localization", "secretion_class", "integrity", "flags", "origins",
+)
+GENOME_COLUMNS = (
+    "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_high", "tier_medium", "tier_low", "classes", "genes_in_bgcs",
+    "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
+)
+
+ROLES = {
+    "json": "the merged report of every step that ran, with final_report",
+    "bgc_summary": "one row per BGC across Steps 1-5",
+    "compounds": "one row per BGC and structure (curated or predicted)",
+    "genes": "one row per gene of a BGC",
+    "genome_summary": "one wide row for the sample",
+    "gbk": "the whole sequence with the BGCs and every step's qualifiers",
+    "gff3": "the BGCs and every gene with its mRNA, exon and CDS lines",
+    "starship_summary": "one row per Starship element (curated Starbase record, captain candidates with their evidence)",
+    "readme": "this folder's description",
+    "manifest": "every file here with its size and sha256",
+}
+
+
+def clean_gff3(text: str, lengths: dict[str, int] | None = None) -> str:
+    """The GFF3 text GFF3 1.26 accepts: no attribute without a value (``tools=``) and a ``##sequence-region`` line for each sequence (``lengths``)."""
+    lines = []
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if not line.startswith("#") and len(fields) == 9:
+            fields[8] = ";".join(a for a in fields[8].split(";") if not a.endswith("=") and a)
+            line = "\t".join(fields)
+        lines.append(line)
+        if line.startswith("##gff-version"):
+            lines.extend(f"##sequence-region {name} 1 {length}" for name, length in sorted((lengths or {}).items()))
+    return "\n".join(lines) + "\n"
+
+
+def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]:
+    """The qualifiers Steps 2-5 add to a BGC's ``region`` feature (empty values left out)."""
+    annotation = bgc.get("annotation") or {}
+    match = annotation.get("curated_match") or {}
+    record = entry.get("structure_of_record") or {}
+    structure = bgc.get("structure_prediction") or {}
+    classification = bgc.get("chemical_classification") or {}
+    bioactivity = bgc.get("bioactivity_properties") or {}
+    extras = {
+        "curated_match_label": match.get("label"), "curated_match_record": _get(match, "best", "record_id"),
+        "curated_compounds": _join(record.get("compound_names")), "structure_of_record": record.get("basis"),
+        "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
+        "structure_smiles": structure.get("predicted_structure_smiles"), "classyfire_class": classification.get("classyfire_class"),
+        "npclassifier_pathway": classification.get("npclassifier_pathway"), "molecular_weight": bioactivity.get("molecular_weight"),
+        "qed": bioactivity.get("qed"),
+    }
+    return {name: str(value) for name, value in extras.items() if value not in (None, "")}
+
+
+def write_final_genbank_and_gff3(
+    sample_dir: Path, data: dict[str, Any], curated: dict[str, dict[str, Any]], out: Path, sample: str, versions: dict[str, Any], block: dict[str, Any] | None = None
+) -> list[Path]:
+    """``<sample>.gbk`` and ``<sample>.gff3`` from BGC Mining's GenBank and the merged report; ``[]`` when the tree has no BGC Mining GenBank (no BGC has a gene)."""
+    from Bio import SeqIO
+
+    from .consolidation.etl import write_consolidated_gff3
+    from .consolidation.genome_io import export_consolidated_genbank
+    from .consolidation.models import ConsolidatedSampleReport
+
+    source = ResultsLayout(sample_dir).locate(BGC_MINING_GENBANK)
+    if not source.is_file():
+        return []
+    report = ConsolidatedSampleReport.model_validate(data)
+    records = {}
+    for record in SeqIO.parse(str(source), "genbank"):  # BGC Mining's own region and cand_cluster features are made again from the report
+        record.features = [
+            f for f in record.features
+            if not (f.type == "region" and "region_id" in f.qualifiers) and not (f.type == "cand_cluster" and "parent_cluster" in f.qualifiers)
+        ]
+        records[record.id] = record
+    gbk = out / f"{sample}.gbk"
+    export_consolidated_genbank(records, report, gbk)
+    written = list(SeqIO.parse(str(gbk), "genbank"))
+    extras = {bgc.get("consolidated_id"): _region_extras(bgc, curated.get(bgc.get("consolidated_id")) or {}) for bgc in data.get("bgcs", [])}
+    for record in written:
+        for feature in record.features:
+            if feature.type == "region":
+                for name, value in extras.get((feature.qualifiers.get("region_id") or [None])[0], {}).items():
+                    feature.qualifiers[name] = [value]
+        if block is not None:
+            record.features.extend(starship_genbank_features(block, record.id, len(record.seq)))
+            record.features.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
+        comment = dict(record.annotations.get("structured_comment") or {})
+        comment["FunSuite-Data"] = {key: str(value) for key, value in versions.items()}  # short values: Biopython wraps a long one into its neighbour
+        record.annotations["structured_comment"] = comment
+    SeqIO.write(written, str(gbk), "genbank")
+    gff3 = out / f"{sample}.gff3"
+    write_consolidated_gff3(report, gff3, include_outside_genes=True)
+    # the BGC lines are the consolidation writer's; every gene comes from the final GenBank's own gene models (final_gff3)
+    membership: dict[str, list[str]] = {}
+    for bgc in data.get("bgcs", []):
+        for gene in bgc.get("genes") or []:
+            membership.setdefault(gene.get("locus_tag"), []).append(bgc.get("consolidated_id"))
+    bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if line.split("\t")[2:3] == ["gene_cluster"]]
+    text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
+    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership))
+    if block is not None:
+        for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
+            text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq)))
+    gff3.write_text(text, encoding="utf-8")
+    return [gbk, gff3]
+
+
+class FinalOutputError(RuntimeError):
+    """The final output cannot be made (no merged report); the message names the command that writes it."""
+
+
+def _join(values: Any) -> str:
+    if values is None:
+        return ""
+    if isinstance(values, (list, tuple)):
+        return ";".join(str(v) for v in values)
+    if isinstance(values, dict):
+        return ";".join(f"{k}={v}" for k, v in values.items())
+    return str(values)
+
+
+def _cell(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "" if value is None else str(value)
+
+
+def _get(obj: Any, *path: str) -> Any:
+    for key in path:
+        if not isinstance(obj, dict):
+            return None
+        obj = obj.get(key)
+    return obj
+
+
+def _write_tsv(path: Path, columns: tuple[str, ...], rows: list[dict[str, Any]]) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(columns)
+        for row in rows:
+            writer.writerow([_cell(row.get(column)) for column in columns])
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _curated_entries(sample_dir: Path) -> dict[str, dict[str, Any]]:
+    """The join's entries by BGC id (an empty dict when the tree has none: a tree made before T602, or a run whose join was not made)."""
+    path = ResultsLayout(sample_dir).locate(STRUCTURE_OF_RECORD_REPORT)
+    if not path.is_file():
+        return {}
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {entry.get("bgc_id"): entry for entry in report.get("entries", []) if isinstance(entry, dict)}
+
+
+def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    sample = data.get("sample_id", "")
+    rows = []
+    for bgc in data.get("bgcs", []):
+        bid = bgc.get("consolidated_id")
+        annotation = bgc.get("annotation") or {}
+        match = annotation.get("curated_match") or {}
+        analogue = annotation.get("mibig_analogue") or {}
+        entry = curated.get(bid) or {}
+        record = entry.get("structure_of_record") or {}
+        structure = bgc.get("structure_prediction") or {}
+        classification = bgc.get("chemical_classification") or {}
+        bioactivity = bgc.get("bioactivity_properties") or {}
+        hit = bgc.get("mibig_top_hit") or {}
+        core = bgc.get("core") or {}
+        row = {
+            "sample": sample, "bgc_id": bid, "scaffold": bgc.get("scaffold"), "start": bgc.get("max_start"), "end": bgc.get("max_end"),
+            "genes": len(bgc.get("genes") or []), "consensus_class": bgc.get("consensus_class"), "tier": bgc.get("consensus_tier"),
+            "core_start": core.get("start"), "core_end": core.get("end"), "core_status": core.get("status"),
+            "tools": _join(sorted({p.get("tool") for p in bgc.get("tool_predictions") or [] if p.get("tool")})),
+            "split_from": bgc.get("split_from"), "whole_sequence": bool(bgc.get("whole_sequence")),
+            "mibig_accession": hit.get("accession") or hit.get("mibig_accession"), "mibig_similarity": hit.get("similarity"),
+            "mibig_analogue_status": analogue.get("status"), "known_cluster": match.get("known_cluster") or analogue.get("known_cluster"),
+            "curated_label": match.get("label"), "curated_label_name": match.get("label_name"),
+            "curated_record": _get(match, "best", "record_id"), "curated_compounds": _join(record.get("compound_names")),
+            "nearest_captain": _get(bgc, "mobilome", "nearest_captain", "gene_id") or _get(bgc, "mobilome", "nearest_captain", "locus_tag"),
+            "annotation_role_counts": _join({k: v for k, v in (annotation.get("role_counts") or {}).items() if v}),
+            "annotation_level_counts": _join({k: v for k, v in (annotation.get("level_counts") or {}).items() if v}),
+            "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
+            "structure_of_record": record.get("basis"), "structure_of_record_reason": record.get("reason"),
+            "smiles": structure.get("predicted_structure_smiles"), "structure_completeness": _get(structure, "structure_completeness", "status"),
+            "classyfire_class": classification.get("classyfire_class"), "npclassifier_pathway": classification.get("npclassifier_pathway"),
+            "mibig_chemical_class": _get(classification, "mibig_chemical_class", "class") if isinstance(classification.get("mibig_chemical_class"), dict) else classification.get("mibig_chemical_class"),
+            "funsuite_rule_based_class": classification.get("funsuite_rule_based_class"),
+            "molecular_weight": bioactivity.get("molecular_weight"), "logp": bioactivity.get("logp"), "qed": bioactivity.get("qed"),
+            "antibacterial_score": bioactivity.get("antibacterial_score"), "antifungal_score": bioactivity.get("antifungal_score"),
+            "cytotoxic_anticancer_score": bioactivity.get("cytotoxic_anticancer_score"),
+        }
+        rows.append(row)
+    return rows
+
+
+def compound_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    sample = data.get("sample_id", "")
+    rows = []
+    for bgc in data.get("bgcs", []):
+        bid = bgc.get("consolidated_id")
+        entry = curated.get(bid) or {}
+        for compound in entry.get("curated_structures") or []:
+            rows.append({
+                "sample": sample, "bgc_id": bid, "basis": _get(entry, "structure_of_record", "basis"), "name": compound.get("name"),
+                "key": compound.get("key"), "smiles": compound.get("smiles"), "inchikey": compound.get("inchikey"),
+                "formula": compound.get("formula"), "mass": compound.get("mass"), "origin": compound.get("structure_origin"),
+                "curated_label": compound.get("label"), "record_id": compound.get("record_id"),
+            })
+        smiles = _get(bgc, "structure_prediction", "predicted_structure_smiles")
+        if smiles:
+            rows.append({"sample": sample, "bgc_id": bid, "basis": "predicted", "smiles": smiles, "origin": f"funsuite:{_get(bgc, 'structure_prediction', 'method') or 'chemical_structure'}"})
+    return rows
+
+
+def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
+    sample = data.get("sample_id", "")
+    rows = []
+    for bgc in data.get("bgcs", []):
+        for gene in bgc.get("genes") or []:
+            ann = gene.get("annotation") or {}
+            rows.append({
+                "sample": sample, "bgc_id": bgc.get("consolidated_id"), "locus_tag": gene.get("locus_tag"),
+                "gene_name": ann.get("gene_name") or gene.get("gene_name"), "product": ann.get("product") or gene.get("product"),
+                "product_source": ann.get("product_source"), "start": gene.get("start"), "end": gene.get("end"), "strand": gene.get("strand"),
+                "role": ann.get("role"), "level": ann.get("level"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
+                "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"), "integrity": ann.get("integrity"),
+                "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
+                "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),
+            })
+    return rows
+
+
+def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_version: int) -> dict[str, Any]:
+    tiers = data.get("tier_summary") or {}
+    known: dict[str, int] = {}
+    for bgc in data.get("bgcs", []):
+        label = _get(bgc, "annotation", "curated_match", "known_cluster") or _get(bgc, "annotation", "mibig_analogue", "known_cluster") or "not_recorded"
+        known[label] = known.get(label, 0) + 1
+    basis: dict[str, int] = {}
+    for entry in curated.values():
+        b = _get(entry, "structure_of_record", "basis")
+        basis[b] = basis.get(b, 0) + 1
+    by_step = (data.get("metadata") or {}).get("step_status") or {}
+    status = {step: value.get("level") if isinstance(value, dict) else value for step, value in by_step.items()}
+    return {
+        "sample": data.get("sample_id"), "organism": data.get("organism"), "strain": data.get("strain"), "tax_id": data.get("tax_id"),
+        "assembly_id": data.get("assembly_id"), "bgcs": len(data.get("bgcs") or []), "tier_high": tiers.get("High"),
+        "tier_medium": tiers.get("Medium"), "tier_low": tiers.get("Low"), "classes": _join(data.get("class_summary")),
+        "genes_in_bgcs": sum(len(b.get("genes") or []) for b in data.get("bgcs", [])), "known_cluster_counts": _join(known),
+        "structure_of_record_counts": _join(basis), "starfish_captains": len(data.get("starfish_captains") or []),
+        "step_status": _join(status), "funsuite_version": __version__, "layout_version": layout_version,
+    }
+
+
+def _readme(sample: str, present: set[str]) -> str:
+    lines = [f"FunSuite-BGC-NP final output of {sample} (funsuite {__version__}, method {METHOD}, schema {SCHEMA_VERSION}).", ""]
+    files = {
+        f"{sample}.json": ROLES["json"], f"{sample}.gbk": ROLES["gbk"], f"{sample}.gff3": ROLES["gff3"], f"{sample}.bgc_summary.tsv": ROLES["bgc_summary"], f"{sample}.compounds.tsv": ROLES["compounds"],
+        f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], f"{sample}.starship_summary.tsv": ROLES["starship_summary"], "manifest.tsv": ROLES["manifest"],
+    }
+    lines += [f"{name}: {role}" for name, role in files.items() if name in present or name == "manifest.tsv" or name.endswith(".json")]
+    lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
+    for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS)):
+        lines.append(f"{title} columns: " + ", ".join(columns))
+    lines += ["", "Not here yet: the Starship elements and the mRNA, exon and domain lines of the GFF3 (card T621). Lists inside a cell are separated by ';'."]
+    return "\n".join(lines) + "\n"
+
+
+def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
+    """Write ``h_final_output/`` for the sample and return ``final_report``. Raises :class:`FinalOutputError` without a merged report."""
+    sample_dir = Path(sample_dir)
+    layout = ResultsLayout(sample_dir)
+    merged = layout.locate(MERGED_DATASET_REPORT)
+    if not merged.is_file():
+        raise FinalOutputError(f"{sample_dir}: no merged report ({merged}); run `funsuite merge-reports {sample_dir}` first.")
+    try:
+        data = json.loads(merged.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FinalOutputError(f"{merged} cannot be read: {exc}") from exc
+    sample = str(data.get("sample_id") or sample_dir.name)
+    curated = _curated_entries(sample_dir)
+    out = sample_dir / FINAL_DIR
+    out.mkdir(parents=True, exist_ok=True)
+
+    tables = {
+        "bgc_summary": (f"{sample}.bgc_summary.tsv", BGC_SUMMARY_COLUMNS, bgc_summary_rows(data, curated)),
+        "compounds": (f"{sample}.compounds.tsv", COMPOUND_COLUMNS, compound_rows(data, curated)),
+        "genes": (f"{sample}.genes.tsv", GENE_COLUMNS, gene_rows(data)),
+        "genome_summary": (f"{sample}.genome_summary.tsv", GENOME_COLUMNS, [genome_row(data, curated, layout.version)]),
+    }
+    written = []
+    for role, (name, columns, rows) in tables.items():
+        _write_tsv(out / name, columns, rows)
+        written.append({"name": name, "role": role, "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
+    versions = {"Funsuite-Version": __version__, "Layout-Version": layout.version, "Schema-Version": SCHEMA_VERSION, "Method": METHOD}
+    for step, value in ((data.get("metadata") or {}).get("step_status") or {}).items():
+        versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
+    block = starship_block(sample_dir, data, starbase_comment_of(sample_dir))
+    for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
+        written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
+    if block is not None:
+        name = f"{sample}.starship_summary.tsv"
+        _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [summary_row(sample, block, versions.get("Status-bgc-mining", ""))])
+        written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
+    (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}), encoding="utf-8")
+    written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
+
+    final_report = {
+        "schema_version": SCHEMA_VERSION, "layout_version": layout.version,
+        "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "method": METHOD, "sample": sample,
+        "step_status": (data.get("metadata") or {}).get("step_status") or data.get("step_status") or {}, "files": written,
+    }
+    report = dict(data)
+    if block is not None:
+        report["starship"] = block
+    report["final_report"] = final_report
+    (out / f"{sample}.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+
+    with open(out / "manifest.tsv", "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(("file", "role", "bytes", "sha256"))
+        for entry in [*written, {"name": f"{sample}.json", "role": "json", "bytes": (out / f"{sample}.json").stat().st_size, "sha256": _sha256(out / f"{sample}.json")}]:
+            writer.writerow((entry["name"], entry["role"], entry["bytes"], entry["sha256"]))
+    return final_report
+
+
+def final_report_schema() -> dict[str, Any]:
+    return json.loads(resources.files("funsuite_bgc_np").joinpath("resources/schema/final_report.schema.json").read_text(encoding="utf-8"))

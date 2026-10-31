@@ -1717,7 +1717,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // the producer: PIKAChU's documented call, nothing drawn by FunSuite, the file beside the report, recorded relative to the tree
     assert.ok(drawing.includes('from pikachu.general import read_smiles, svg_from_smiles') && (drawing.match(/svg_from_smiles\(text, str\(target\)\)/g) ?? []).length === 1, 'the wrapper calls svg_from_smiles once');
     assert.doesNotMatch(drawing.replace(/"{3}[\s\S]*?"{3}/g, ''), /Drawer\(|write_svg\(|matplotlib|f"<|'<(?:svg|line|text)\b/, 'the wrapper draws nothing of its own');
-    assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && producer.includes('target.relative_to(tree_root).as_posix()') && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
+    assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && /\.relative_to\(tree_root\)\.as_posix\(\)/.test(producer) && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
     assert.ok(producer.includes('svgs[smiles] = draw_smiles_svg(smiles, target)'), 'each distinct SMILES is drawn once and kept for the run');
     // the server: a relative .svg inside the tree only, added as svg_content and nothing else
     assert.ok(server.includes('def _embed_hint_svgs(') && server.includes('_embed_hint_svgs(record, tree, warnings)') && server.includes('tree = Path(report).parent.parent'));
