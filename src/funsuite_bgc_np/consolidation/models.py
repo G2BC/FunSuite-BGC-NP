@@ -1473,7 +1473,8 @@ CURATED_SYNTENY_PAIR_SCHEMA = "funsuite-curated-synteny-pair/1"
 #: Where a reference gene's place comes from (``CuratedSyntenyPair.position_basis``): the entry's own GenBank record (``genbank``), KnownClusterBlast's database, whose frame rebases each
 #: reference cluster so that its first gene starts at 1 (``kcb_data``), or no place at all, only the gene's order in the entry (``proteins_csv_order``: FunBGCs entries FBGC00801 onward;
 #: ``mibig_protein_order`` (T615): a MIBiG 5.0rc1 entry's proteins in the order the pinned ``refhits`` MIBiG database and the curated MIBiG table list them, which is the order of
-#: MIBiG's own FASTA or of the NCBI record's CDS: the curated MIBiG table holds no gene position).
+#: MIBiG's own FASTA or of the NCBI record's CDS: used for an entry whose curated-table row has no ``protein_positions``; since T625 an entry that has them gives ``kcb_data`` pairs, the
+#: KnownClusterBlast 5.0rc1 positions the table pins at setup).
 CURATED_POSITION_BASES = ("genbank", "proteins_csv_order", "kcb_data", "mibig_protein_order")
 #: The bases that carry no position, only ``target_order``.
 CURATED_ORDER_ONLY_BASES = ("proteins_csv_order", "mibig_protein_order")
