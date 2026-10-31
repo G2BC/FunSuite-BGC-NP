@@ -676,8 +676,10 @@ class CrosswalkRow:
     each entry holds in the ``refhits`` databases, ``fraction_of_*`` the shared share of each, ``mean_identity`` the mean
     percent identity of the matched pairs. ``relation`` is ``same_locus`` (at least 0.80 of both entries), ``overlapping_locus``
     (at least 0.50 of either) or ``partial_overlap``. A fusion or supercluster appears as several rows of one FunBGCs entry
-    (FBGC00287: BGC0001067 and BGC0001037). Only active MIBiG entries have proteins in the pinned sets, so ``mibig_status`` is
-    ``active`` for every row; a retired entry is never matched (it has no proteins), which is not the same as no counterpart."""
+    (FBGC00287: BGC0001067 and BGC0001037). ``mibig_status`` is ``active`` (the proteins are ``refhits``' ``mibig`` database) or, since
+    T609, ``retired`` (the proteins translated from NCBI into the ``mibig_retired`` database: a dictionary and corroboration partner
+    only, ``donor: false``, ranked beside the active ones); a retired entry with no protein has no row, which is not the same as no
+    counterpart."""
 
     funbgcs_entry: str
     mibig_entry: str
