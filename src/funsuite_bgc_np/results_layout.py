@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import shutil
+import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -318,6 +319,65 @@ def stash_tool_copies(tool_dir: Path | str, tool: str) -> dict[str, str]:
     return moved
 
 
+def remove_dangling_latest_links(root: Path | str) -> list[str]:
+    """Remove every symbolic link named ``latest`` below ``root`` whose target does not exist; the removed paths, relative to ``root`` (T627).
+
+    MetaEuk (MMseqs2) makes ``<random number>/`` and a relative ``latest`` link to it inside the temporary directory it is given (starfish gives it ``geneFinder/``) and
+    deletes the folder with its temporary files at the end, leaving the link to nothing. It is MetaEuk's scratch: nothing is lost, and the link would be listed as a
+    broken entry by every ZIP of the tree. Only that case is touched: a ``latest`` that resolves, a link of another name and a file are left alone.
+    """
+    root = Path(root)
+    removed: list[str] = []
+    for current, directories, names in os.walk(root):
+        for name in [*directories, *names]:
+            path = Path(current, name)
+            if name == "latest" and path.is_symlink() and not path.exists():
+                path.unlink()
+                removed.append(path.relative_to(root).as_posix())
+    return sorted(removed)
+
+
+#: Where Step 0's starfish copies go under ``z_work/<step 0>/`` (T627).
+STEP0_STARFISH_WORK_TOOL = "starfish"
+
+
+def step0_starfish_copy_paths(starfish_dir: Path | str) -> list[PurePosixPath]:
+    """The ``metaeukData/`` folders of Step 0's starfish run (``<step 0>/starfish/``) that hold a second copy (T627), relative to ``starfish_dir``.
+
+    Phase 1 runs one ``starfish annotate`` for each family in its own directory (``geneFinder/`` for YR, ``families/<family>/`` for the others), and each leaves
+    ``metaeukData/<ome>.fas`` / ``.gff`` (MetaEuk's input, "MetaEuk already ran") next to the identical ``<ome>_<family>.fas`` / ``.gff`` it copies them to
+    (as Step 1's ``geneFinder/`` does, :func:`tool_copy_paths`). A folder is listed when at least one of its files has an identical sibling in its run
+    directory; a folder none of whose files does is not (a reader may need it).
+    """
+    starfish_dir = Path(starfish_dir)
+    found: list[PurePosixPath] = []
+    for run in [starfish_dir / "geneFinder", *sorted((starfish_dir / "families").glob("*"))]:
+        staged = run / "metaeukData"
+        if not staged.is_dir():
+            continue
+        siblings = {_sha256(p) for p in run.iterdir() if p.is_file()}
+        if any(_sha256(p) in siblings for p in _walk_files(staged)):
+            found.append(PurePosixPath(staged.relative_to(starfish_dir).as_posix()))
+    return found
+
+
+def stash_step0_starfish_copies(starfish_dir: Path | str) -> dict[str, str]:
+    """Move what :func:`step0_starfish_copy_paths` lists to ``z_work/b_step0_gene_prediction/starfish/<run>/`` in a layout-2 tree; ``{path in the starfish folder: where}``
+    (relative to the sample; a layout-1 tree and a folder that is not a step's own keep them, ``{}``)."""
+    starfish_dir = Path(starfish_dir)
+    step_dir = starfish_dir.parent
+    root = step_dir.parent
+    if step_dir.name != FOLDERS["gene_prediction"] or ResultsLayout(root).version < 2:
+        return {}
+    moved: dict[str, str] = {}
+    for relative in step0_starfish_copy_paths(starfish_dir):
+        run = "/".join(relative.parts[:-1])  # geneFinder, families/<family>
+        kept = stash_in_work(root, FOLDERS["gene_prediction"], f"{STEP0_STARFISH_WORK_TOOL}/{run}", starfish_dir / Path(*relative.parts))
+        if kept is not None:
+            moved[relative.as_posix()] = kept.relative_to(root).as_posix()
+    return moved
+
+
 def clean_work(sample_root: Path | str) -> int:
     """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
     base = Path(sample_root) / FOLDERS["work"]
@@ -368,6 +428,26 @@ def _bigscape_work_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
     return [Move(path.relative_to(root).as_posix(), PurePosixPath(FOLDERS["work"], BGC_MINING_WORK_STEP, "bigscape", path.name).as_posix(), "work") for path in found]
 
 
+def antismash_zip_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
+    """The moves of antiSMASH's own ``<input stem>.zip`` out of a layout-1 ``antismash/`` folder to ``trash_to_review/antismash/`` (T627).
+
+    antiSMASH 8.0.4 repackaged the folder it had just written as ``<stem>.zip`` (``--zip-output``, the default; new runs pass ``--no-zip-output``, T620). The
+    file is a second copy and is listed, never deleted, but only when it is one: a zip file whose every file member is a file of the folder with the same size.
+    A zip of anything else (the user's own file) stays where it is.
+    """
+    base = root / legacy_dir
+    moves: list[Move] = []
+    for candidate in sorted(base.glob("*.zip")):
+        try:
+            with zipfile.ZipFile(candidate) as archive:
+                members = [info for info in archive.infolist() if not info.is_dir()]
+        except (OSError, zipfile.BadZipFile):
+            continue
+        if members and all((base / info.filename).is_file() and (base / info.filename).stat().st_size == info.file_size for info in members):
+            moves.append(Move(candidate.relative_to(root).as_posix(), PurePosixPath(TRASH_DIR, "antismash", candidate.name).as_posix(), "duplicate"))
+    return moves
+
+
 def plan_migration(root: Path | str) -> list[Move]:
     """The moves that take a layout-1 tree to layout 2 (nothing is touched).
 
@@ -415,8 +495,15 @@ def plan_migration(root: Path | str) -> list[Move]:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
             moves.extend(_copy_work_moves(root, entry))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
+            if entry == LEGACY_FOLDERS["gene_prediction"]:
+                # Step 0's starfish copies are planned from the layout-1 folder and move AFTER the folder (their source is where it lands)
+                moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
+                moves.extend(_step0_starfish_work_moves(root, entry))
+                continue
             if entry == "bigscape":
                 moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
+            if entry == "antismash":
+                moves.extend(antismash_zip_moves(root, PurePosixPath(entry)))
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
             moves.extend(_copy_work_moves(root, entry))
     return moves
@@ -435,12 +522,27 @@ def _copy_work_moves(root: Path, entry: str) -> list[Move]:
     ]
 
 
+def _step0_starfish_work_moves(root: Path, entry: str) -> list[Move]:
+    """The moves of :func:`step0_starfish_copy_paths` for a legacy ``gene_prediction/`` folder, applied AFTER the folder's own move (T627)."""
+    moved_to = _legacy_to_v2(PurePosixPath(entry))
+    return [
+        Move(
+            PurePosixPath(moved_to, "starfish", relative).as_posix(),
+            PurePosixPath(FOLDERS["work"], FOLDERS["gene_prediction"], STEP0_STARFISH_WORK_TOOL, *relative.parts[:-1], relative.name).as_posix(),
+            "work",
+        )
+        for relative in step0_starfish_copy_paths(root / entry / "starfish")
+    ]
+
+
 def migrate_tree(root: Path | str) -> dict:
     """Apply :func:`plan_migration` and write ``results_manifest.json``; returns the manifest. Nothing is deleted.
 
     A target that already exists stops the migration before any move (nothing is overwritten).
     """
     root = Path(root)
+    # MetaEuk's dangling ``latest`` links (T627) hold no data, so they are removed, not moved: a link to nothing in ``trash_to_review/`` would be a broken entry of the ZIP again
+    dangling = remove_dangling_latest_links(root)
     moves = plan_migration(root)
     for move in moves:
         if (root / move.target).exists():
@@ -455,11 +557,13 @@ def migrate_tree(root: Path | str) -> dict:
     trashed = [m for m in moves if m.reason == "duplicate"]
     if trashed:
         (root / TRASH_DIR / "README.txt").write_text(
-            "Second copies a migration to layout 2 (funsuite results migrate) did not keep; each equals a file of the tree. Remove them when you wish.\n"
+            "Second copies a migration to layout 2 (funsuite results migrate) did not keep: a file equal to another of the tree, or antiSMASH's own zip of its folder. Remove them when you wish.\n"
             + "".join(f"{m.source} -> {m.target}\n" for m in trashed),
             encoding="utf-8",
         )
     manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")})
+    if dangling:
+        manifest["removed_dangling_links"] = dangling  # relative to the tree as it was before the migration
     write_manifest(root, manifest)
     return manifest
 

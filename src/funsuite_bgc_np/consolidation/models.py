@@ -2272,7 +2272,7 @@ class AnnotationExportFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    kind: Literal["bgc_table", "gff3", "gene_table"]
+    kind: Literal["bgc_table", "gff3", "gene_table", "compound_table"]
     size_bytes: int = Field(ge=0)
 
 

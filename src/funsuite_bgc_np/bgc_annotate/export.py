@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..consolidation.etl import write_consolidated_gff3, write_consolidated_tsv
-from ..consolidation.genome_io import ANNOTATED_CLUSTERS_DIR, AnnotatedSliceResult, export_annotated_bgc_genbanks
+from ..consolidation.genome_io import ANNOTATED_CLUSTERS_DIR, AnnotatedSliceResult, export_annotated_bgc_genbanks, gene_models_from_records
 from ..consolidation.models import (
     ANNOTATION_ROLES,
     EVIDENCE_LEVELS,
@@ -550,6 +550,15 @@ def _cell_text(value: str) -> str:
     return value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
 
 
+def _gene_models(genbank: Path | None):
+    """The exon structure of the genes of ``genbank`` (BGC Mining's GenBank), for the GFF3's ``exon`` and phased ``CDS`` lines (T627); none when there is no GenBank."""
+    if genbank is None or not Path(genbank).is_file():
+        return None
+    from Bio import SeqIO
+
+    return gene_models_from_records(SeqIO.parse(str(genbank), "genbank"))
+
+
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
@@ -582,7 +591,7 @@ def write_annotation_exports(
     staging.mkdir(parents=True)
     try:
         write_consolidated_tsv(annotated, staging / ANNOTATED_TSV)
-        write_consolidated_gff3(annotated, staging / ANNOTATED_GFF3, include_outside_genes=True)
+        write_consolidated_gff3(annotated, staging / ANNOTATED_GFF3, include_outside_genes=True, gene_models=_gene_models(genbank))
         write_gene_table(features.genes, staging / ANNOTATED_GENES_TSV)
         curated_compounds = write_curated_compound_table(report, staging / CURATED_COMPOUNDS_TSV)
         if genbank is not None and annotated.bgcs:

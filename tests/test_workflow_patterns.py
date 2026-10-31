@@ -1134,6 +1134,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         "skip_corefinder": True,
         "timeout_min": 90,
         "only": ["antismash", "funbgcex"],
+        "asked_tools": ["antismash", "fbgm"],
     }
     METADATA = {
         "organism": "Aspergillus fumigatus",
@@ -1145,7 +1146,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         "--output-dir", "--cpus", "--assembly", "--gff", "--min-overlap-bp", "--min-overlap-fraction",
         "--captain-max-distance-bp", "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
         "--skip-mibig-blast", "--skip-corefinder", "--organism", "--strain", "--taxonomy", "--tax-id",
-        "--timeout-min", "--only",
+        "--timeout-min", "--only", "--asked-tools",
     }
 
     @staticmethod
@@ -1459,6 +1460,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
             "mibig_evalue": 1e-10,
             "mibig_db_dir": "/db/antismash",
             "sample_metadata": TestConsolidationStrategyWiring.METADATA,
+            "asked_tools": ["antismash", "fbgm"],
         }
         cmd, captured = self._run_rule(params, threads=3, config={"timeouts": {"consolidation": 45}})
         flags = TestConsolidationStrategyWiring._flags(cmd)

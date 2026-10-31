@@ -6,6 +6,12 @@
  *  - `structureOfRecord.ts` (the join of Chemical Structure and BGC Annotate, T602: the structure of record and the curated structures),
  *  - `curatedClassification.ts` (T603: each compound's classes) and `curatedProfile.ts` (T604: each compound's predicted properties and MIBiG's observations).
  *
+ * **Each curated value is drawn in ONE place (T627, the choice of T606's follow-up).** The panel keeps the compound card's summary (structure, source, flags,
+ * evidence, MIBiG's curated bioactivities as observations) and does NOT repeat what the two steps' own tabs hold in full: the compounds' classes (the Chemical Classification tab's
+ * block, T603) and their predicted properties (the Bioactivity & Properties tab's block, T604). It says where they are and links to the tab (`classesOnTab`,
+ * `propertiesOnTab`: only where that tab draws the block). The curated observations are the panel's alone: the Bioactivity & Properties tab's block counts them, compares them
+ * with its predictions and links back (T604's `observationCount`). Each tab stays complete on its own: its block says everything about its step's answer.
+ *
  * Nothing is computed or inferred (T125): every label, compound, structure, class, value, reference and reason is a producer's string, joined by the compound's `key`;
  * the sentences here only name the label. A label is similarity to a curated reference and a claim about what it may propagate, never an identification, and never a
  * novelty claim: a cluster with no qualifying match says so with decision 56's words ("absence is not evidence of novelty"). A report written before the cards gives
@@ -15,8 +21,8 @@
  */
 import type { ConsolidatedBGC, CuratedMatchLabel } from '../types/bgc';
 import { curatedMatch, type CuratedMatchView } from './annotationRecord.ts';
-import { curatedClassificationView, type CuratedCompoundView } from './curatedClassification.ts';
-import { curatedProfileView, type CompoundProfileView } from './curatedProfile.ts';
+import { curatedClassificationView } from './curatedClassification.ts';
+import { curatedProfileView } from './curatedProfile.ts';
 import { STRUCTURE_SOURCE_WORDS, structureOfRecordView, type CuratedStructureView, type StructureOfRecordView } from './structureOfRecord.ts';
 
 /** The headline of each label (decision 56 and the card): S1 a known compound, S2 an expected analogue. */
@@ -60,11 +66,7 @@ export interface CuratedCompoundCard {
   /** The words of the structure's source, and whether the source is one a reader must be warned about (retired entry, a name resolved through PubChem). */
   sourceWords: string;
   sourceWarning: boolean;
-  /** The classification step's answer for the compound (`null`: the step recorded none for it). */
-  classes: CuratedCompoundView | null;
-  /** The bioactivity step's record for the compound (`null`: it recorded none). */
-  profile: CompoundProfileView | null;
-  /** The observations to list: the bioactivity step's where it has the compound, else the join's own. */
+  /** The observations to list (MIBiG's curated bioactivities, the panel's alone): the bioactivity step's where it has the compound, else the join's own. */
   observations: Array<{ name: string; state: string; references: string[] }>;
 }
 
@@ -76,9 +78,11 @@ export interface CuratedChemistryView {
   compounds: CuratedCompoundCard[];
   /** The compounds the record names with no structure. */
   namedOnly: string[];
-  /** The cluster's class set and the compounds' disagreement, from the classification step. */
-  classSet: Array<{ vocabulary: string; labels: string[] }>;
-  disagreement: string[];
+  /** The cluster's id, for the links to the other tabs. */
+  bgcId: string;
+  /** The classification step's per-compound block is drawn on the Chemical Classification tab, and the bioactivity step's on the Bioactivity & Properties tab (T627: they are not repeated here). */
+  classesOnTab: boolean;
+  propertiesOnTab: boolean;
   /** The page shows a switch between the curated and the predicted chemistry exactly when there is curated chemistry to show. */
   hasCurated: boolean;
 }
@@ -102,8 +106,6 @@ export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): C
       structure,
       sourceWords: STRUCTURE_SOURCE_WORDS[structure.structureSource] ?? structure.structureSource,
       sourceWarning: structure.structureSource === 'mibig_retired' || structure.structureSource === 'pubchem_name',
-      classes: classification?.compounds.find((c) => c.key === structure.key) ?? null,
-      profile: profileOf,
       observations: profileOf ? profileOf.observations : structure.bioactivities.map((b) => ({ name: b.name, state: observationState(b.observed), references: b.references })),
     };
   });
@@ -114,8 +116,9 @@ export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): C
     structureOfRecord: sor,
     compounds,
     namedOnly: curated && sor ? sor.compoundNames.filter((name) => !shown.has(name)) : [],
-    classSet: classification?.classSet ?? [],
-    disagreement: classification?.disagreement ? classification.disagreementIn : [],
+    bgcId: bgc.consolidated_id,
+    classesOnTab: classification !== null,
+    propertiesOnTab: profile !== null,
     hasCurated: compounds.length > 0,
   };
 }

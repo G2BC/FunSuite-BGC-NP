@@ -318,9 +318,12 @@ def missing_entries_notice(sample: str, unarchived: list[str]) -> str:
     return (
         f"{count} of results/{sample} could not be archived, so they are not in this ZIP:\n\n"
         + "\n".join(f"  {line}" for line in unarchived)
-        + "\n\nA link to nothing is usually a link written with an absolute path (f-BGM's "
+        + "\n\nA link to nothing is either a link written with an absolute path (f-BGM's "
         "putative_BGC.csv and putative_BGC_detail before T138) in a tree that was copied or moved "
-        "afterwards; the README's 'Moving or copying a results tree' gives the repair.\n"
+        "afterwards (the README's 'Moving or copying a results tree' gives the repair), or a relative link "
+        "to a sibling that is gone: usually a tool's own scratch folder it removed at the end of its run "
+        "(MetaEuk's 'latest' link in starfish's geneFinder/ before T627; `funsuite results migrate` removes it). "
+        "Nothing of the results is lost in either case.\n"
     )
 
 

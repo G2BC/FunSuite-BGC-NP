@@ -63,6 +63,7 @@ class ConsensusMiningStrategy(MiningStrategy):
     becomes ``--only``: the ``bgc_consolidation`` rule passes the directories it declares (its
     ``input:``), so a tool directory an earlier run left under the sample is not read as a current
     result (T146); without it the command reads every tool directory present, as it does by hand.
+    ``config["asked_tools"]`` (``tools.bgc_mining``'s mining tools, T627) becomes ``--asked-tools``.
     ``threads`` becomes ``--cpus`` (the cores of the BiG-SCAPE run, the
     DIAMOND threads of the MIBiG search and CoreFinder made inside consolidation; ``None`` adds no
     flag, so the command uses every available CPU) and ``config["timeout_min"]``
@@ -105,6 +106,9 @@ class ConsensusMiningStrategy(MiningStrategy):
             cmd += ["--gff", str(gff)]
         cmd += config_options(cfg, _VALUE_OPTIONS)
         cmd += only_options(cfg)
+        # the BGC Mining tools the run asked for, as tokens (T627): `whole_sequence.detectors_asked` then reads as the CLI's and the web job's
+        if cfg.get("asked_tools"):
+            cmd += ["--asked-tools", ",".join(str(name) for name in cfg["asked_tools"])]
         # Step 0 (T552, opt-in): its annotated GenBank is the assembly, named by the command and checked there; `sample_input` is the file
         # Step 0 read, whose sha256 the command compares with its report's. Neither is passed unless the rule asks (gene_prediction.enabled).
         if cfg.get("from_gene_prediction"):

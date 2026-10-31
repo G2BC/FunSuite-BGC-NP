@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
 import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
+import { bgcRoute } from '../../utils/bgcRoute';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
+import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, stepLabel } from '../../utils/steps';
 import { NO_EVIDENCE_WORDS } from '../../utils/structureOfRecord';
 import { CuratedMatchBlock } from '../annotation/BgcAnnotationCard';
 import { CuratedDrawing } from './CuratedDrawing';
 
 /**
  * The curated chemistry of a cluster (T606, board decision 68, decision 56's wording): the curated match (its label and why, both databases' accounts, the metrics and the
- * missing genes), the compound set (one card per compound: structure as text with its source, formula, conflicts, MIBiG's classes, the classification and property steps' answers,
- * MIBiG's curated bioactivities as observations) and, when the structure of record is curated, the switch between the curated compounds (shown first) and the predicted
- * chemistry, which stays visible for review under "Predicted (superseded)". Every fact is read by `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES
- * text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element, never injected markup) and the evidence methods that establish it. Drawn only for a cluster whose dataset records a curated match or a structure of record.
+ * missing genes), the compound set (one card per compound: structure as text with its source, formula, conflicts, the evidence for the structure and MIBiG's curated bioactivities
+ * as observations) and, when the structure of record is curated, the switch between the curated compounds (shown first) and the predicted chemistry, which stays visible for
+ * review under "Predicted (superseded)". **Each curated value is drawn in one place (T627):** the compounds' classes are the Chemical Classification tab's and their predicted
+ * properties the Bioactivity & Properties tab's, so the cards do not repeat them; `CurationElsewhere` says where they are and links to the tab. Every fact is read by
+ * `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element, never
+ * injected markup) and the evidence methods that establish it. Drawn only for a cluster whose dataset records a curated match or a structure of record.
  */
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="space-y-1.5">
@@ -46,7 +50,7 @@ const References: React.FC<{ references: string[] }> = ({ references }) => (
 );
 
 const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
-  const { structure, classes, profile } = card;
+  const { structure } = card;
   return (
     <li
       data-testid="curated-compound-card"
@@ -97,22 +101,6 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
         )}
       </div>
       {structure.sources.length > 0 && <p>Named by: {structure.sources.join(', ')}.</p>}
-      {structure.curatedClasses.length > 0 && (
-        <p>
-          <span className="font-semibold">MIBiG class:</span> {structure.curatedClasses.join('; ')}
-        </p>
-      )}
-      {classes && (classes.npclassifier.label || classes.classyfire.label) && (
-        <p>
-          <span className="font-semibold">Classified:</span>{' '}
-          {[classes.npclassifier.label ? `NP-Classifier ${classes.npclassifier.label}` : null, classes.classyfire.label ? `ClassyFire ${classes.classyfire.label}` : null].filter(Boolean).join('; ')}
-        </p>
-      )}
-      {profile && profile.predicted.length > 0 && (
-        <p>
-          <span className="font-semibold">Predicted properties:</span> {profile.predicted.map((p) => `${p.label} ${p.value}`).join(', ')}.
-        </p>
-      )}
       {card.observations.length > 0 && (
         <div>
           <p className="font-semibold">Curated bioactivities ({OBSERVED_LABEL}):</p>
@@ -133,8 +121,42 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
           </ul>
         </div>
       )}
-      {profile && profile.comparison.contradicts !== null && <p>{profile.comparison.words}</p>}
     </li>
+  );
+};
+
+const tabLinkClass =
+  'underline text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-sm';
+
+/**
+ * Where the values the cards do not repeat are (T627): the compounds' classes on the Chemical Classification tab and their predicted properties on the Bioactivity & Properties
+ * tab, each a link to that tab of this cluster, drawn only where the tab draws its block (nothing is claimed of a step that recorded no curated compound).
+ */
+const CurationElsewhere: React.FC<{ view: CuratedChemistryView }> = ({ view }) => {
+  if (!view.classesOnTab && !view.propertiesOnTab) return null;
+  return (
+    <p data-testid="curated-elsewhere" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+      {view.classesOnTab && (
+        <>
+          The classes of these compounds are on the{' '}
+          <a href={bgcRoute(view.bgcId, 'classification')} className={tabLinkClass}>
+            {stepLabel(CHEMICAL_CLASSIFICATION)}
+          </a>{' '}
+          tab
+        </>
+      )}
+      {view.classesOnTab && view.propertiesOnTab ? ' and their predicted properties on the ' : null}
+      {!view.classesOnTab && view.propertiesOnTab ? 'The predicted properties of these compounds are on the ' : null}
+      {view.propertiesOnTab && (
+        <>
+          <a href={bgcRoute(view.bgcId, 'bioactivity')} className={tabLinkClass}>
+            {stepLabel(BIOACTIVITY_PROPERTIES)}
+          </a>{' '}
+          tab
+        </>
+      )}
+      .
+    </p>
   );
 };
 
@@ -197,17 +219,12 @@ export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null
         )}
         {showCurated && (
           <Section title={`Compound set of the cluster (${view.compounds.length})`}>
-            {view.classSet.length > 0 && (
-              <p className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                Class set: {view.classSet.map((c) => `${c.vocabulary.replace(/_/g, ' ')} ${c.labels.join('; ')}`).join(' | ')}
-                {view.disagreement.length > 0 ? `. The compounds do not agree in ${view.disagreement.join(', ').replace(/_/g, ' ')}.` : ''}
-              </p>
-            )}
             <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 list-none" aria-label="Curated compounds">
               {view.compounds.map((card) => (
                 <CompoundCard key={card.structure.key} card={card} />
               ))}
             </ul>
+            <CurationElsewhere view={view} />
             {view.namedOnly.length > 0 && (
               <p data-testid="curated-named-only" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                 {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}.

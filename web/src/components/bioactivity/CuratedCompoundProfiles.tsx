@@ -1,14 +1,16 @@
 import React from 'react';
 import { Info } from 'lucide-react';
+import { bgcRoute } from '../../utils/bgcRoute';
 import { OBSERVED_LABEL, PROFILE_BENCHMARK_HEADING, type CuratedProfileView } from '../../utils/curatedProfile';
+import { CHEMICAL_STRUCTURE, stepLabel } from '../../utils/steps';
 
 /**
- * The properties of the curated compounds of a cluster (T604, board decision 68 D-C1 and D-C6 A): one row per compound with its PREDICTED properties, MIBiG's curated
- * bioactivities beside them as observations (`observed (curated)`, with their references), what the comparison found, and the superseded prediction's local properties
- * apart as a benchmark. Every value and reason is the producer's, read by `utils/curatedProfile.ts` alone; drawn by `BioactivityTab` only for a record that carries
- * curated compounds, else nothing. The panel of the Chemistry tab is T606.
+ * The properties of the curated compounds of a cluster (T604, board decision 68 D-C1 and D-C6 A): one row per compound with its PREDICTED properties, how many of MIBiG's
+ * curated bioactivities (`observed (curated)`) it compares them with, what the comparison found, and the superseded prediction's local properties apart as a benchmark.
+ * **The observations themselves are listed once, on the Chemical Structure tab's curated panel (T606, T627)**: here they are counted and linked, never repeated. Every value
+ * and reason is the producer's, read by `utils/curatedProfile.ts` alone; drawn by `BioactivityTab` only for a record that carries curated compounds, else nothing.
  */
-export const CuratedCompoundProfiles: React.FC<{ view: CuratedProfileView | null }> = ({ view }) => {
+export const CuratedCompoundProfiles: React.FC<{ view: CuratedProfileView | null; bgcId: string }> = ({ view, bgcId }) => {
   if (!view) return null;
   return (
     <section
@@ -37,10 +39,16 @@ export const CuratedCompoundProfiles: React.FC<{ view: CuratedProfileView | null
                 {m.tool}: no value. {m.why ?? 'The record gives no reason.'}
               </p>
             ))}
-            {compound.observations.length > 0 ? (
+            {compound.observationCount > 0 ? (
               <p>
-                Curated bioactivities ({OBSERVED_LABEL}):{' '}
-                {compound.observations.map((o) => `${o.name}, ${o.state}${o.references.length ? ` [${o.references.join(', ')}]` : ''}`).join('; ')}.
+                Compared with {compound.observationCount} curated bioactivit{compound.observationCount === 1 ? 'y' : 'ies'} ({OBSERVED_LABEL}), listed on the{' '}
+                <a
+                  href={bgcRoute(bgcId, 'structure')}
+                  className="underline text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-sm"
+                >
+                  {stepLabel(CHEMICAL_STRUCTURE)}
+                </a>{' '}
+                tab.
               </p>
             ) : (
               <p>MIBiG records no bioactivity for this compound.</p>

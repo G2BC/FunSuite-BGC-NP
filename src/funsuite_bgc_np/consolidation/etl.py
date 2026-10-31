@@ -37,11 +37,14 @@ from ..step_status import mining_status
 from .genome_io import (
     CLUSTERS_DIR,
     SEQUENCES_DIR,
+    GeneModel,
+    cds_phases,
     assembly_record_ids,
     export_cluster_genbanks,
     export_consolidated_genbank,
     export_sequence_genbanks,
     extract_taxonomic_metadata,
+    gene_models_from_records,
     gff3_attribute_value,
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
@@ -493,16 +496,76 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
             )
 
 
-def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path, *, include_outside_genes: bool = False) -> None:
+def _gff3_columns(seqid: str, source: str, feature: str, start: int, end: int, strand: str, phase: str, attributes: list[str]) -> str:
+    """One GFF3 line. An attribute with no value (``tools=``) is left out: GFF3 1.26 has none, and ``gt gff3validator`` refuses it (T627)."""
+    kept = [attribute for attribute in attributes if not attribute.endswith("=")]
+    return f"{seqid}\t{source}\t{feature}\t{start}\t{end}\t.\t{strand}\t{phase}\t{';'.join(kept)}\n"
+
+
+def _gene_gff3_lines(
+    gene: Any, *, base_id: str, parent: str | None, scaffold: str, source: str, models: Mapping[str, GeneModel] | None
+) -> list[str]:
+    """The lines of one gene: ``gene``, ``mRNA``, one ``exon`` and one phased ``CDS`` per segment of its model (T627).
+
+    The identity (``locus_tag``, ``function``, ``is_core``) is on the ``gene`` line and BGC Annotate's summary (``protein_id``, ``product``, the ``fs_*`` facts and
+    ``Note``) on the first ``CDS`` segment, as the final GFF3 writes it. A gene with no model in ``models`` (or one whose strand or span the report does not
+    share) has no ``CDS`` line, since its span alone does not say where its exons and phases are: the summary is then on the ``gene`` line, which
+    stays valid GFF3 (an ``mRNA`` of the span follows it, with no children). A strand the report does not record is ``.``, never ``+`` (T176).
+    """
+    strand = {1: "+", -1: "-"}.get(gene.strand, ".")
+    model = (models or {}).get(gene.locus_tag)
+    if model is not None and (
+        model.strand != gene.strand or min(a for a, _ in model.cds) != gene.start or max(b for _, b in model.cds) != gene.end
+    ):
+        model = None
+    summary: list[str] = []
+    if gene.annotation is not None:
+        # Identity and the consolidation's own role only: no functional annotation of the input file is exported (decision 34, T261);
+        # BGC Annotate's summary when the report carries it (T280)
+        if gene.annotation.protein_id:
+            summary.append(f"protein_id={gff3_attribute_value(gene.annotation.protein_id)}")
+        # the product (T475): the input's verbatim when it annotated the gene, else FunSuite's name or none
+        summary.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_product_export_facts(gene.annotation).items())
+        summary.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_annotation_export_facts(gene.annotation).items())
+        summary.append(f"Note={gff3_attribute_value(gene_annotation_note(gene.annotation))}")
+    identity = ([f"Parent={parent}"] if parent else []) + [
+        f"locus_tag={gene.locus_tag}", f"function={gene.function}", f"is_core={gene.is_core}"
+    ]
+    gene_attrs = [f"ID={base_id}", *identity] + ([] if model is not None else summary)
+    lines = [_gff3_columns(scaffold, source, "gene", gene.start, gene.end, strand, ".", gene_attrs)]
+    mrna_id = f"{base_id}.mRNA"
+    if model is None:
+        lines.append(_gff3_columns(scaffold, source, "mRNA", gene.start, gene.end, strand, ".", [f"ID={mrna_id}", f"Parent={base_id}", f"locus_tag={gene.locus_tag}"]))
+        return lines
+    lows = [a for a, _ in (*model.exons, *model.cds)]
+    highs = [b for _, b in (*model.exons, *model.cds)]
+    lines.append(_gff3_columns(scaffold, source, "mRNA", min(lows), max(highs), strand, ".", [f"ID={mrna_id}", f"Parent={base_id}", f"locus_tag={gene.locus_tag}"]))
+    for number, (start, end) in enumerate(model.exons, 1):
+        lines.append(_gff3_columns(scaffold, source, "exon", start, end, strand, ".", [f"ID={base_id}.exon{number}", f"Parent={mrna_id}"]))
+    for number, ((start, end), phase) in enumerate(zip(model.cds, cds_phases(model.cds, model.codon_start), strict=True)):
+        attrs = [f"ID={base_id}.cds", f"Parent={mrna_id}"] + (summary if number == 0 else [])
+        lines.append(_gff3_columns(scaffold, source, "CDS", start, end, strand, str(phase), attrs))
+    return lines
+
+
+def write_consolidated_gff3(
+    report: ConsolidatedSampleReport,
+    output_file: Path,
+    *,
+    include_outside_genes: bool = False,
+    gene_models: Mapping[str, GeneModel] | None = None,
+) -> None:
     """Write GFF3 feature track for genome browsers.
 
-    ``include_outside_genes`` (T614, BGC Annotate's export only: ``consolidated/`` keeps its bytes) adds, after the BGCs, one ``CDS`` line for each gene of
+    ``include_outside_genes`` (T614, BGC Annotate's export only: ``consolidated/`` keeps its bytes) adds, after the BGCs, the genes of
     ``report.genes_outside_bgcs`` (a gene of a Step 0 sequence no BGC lists), with no ``Parent``, written as a gene of a BGC is: its ``ID`` is its locus tag, and
     BGC Annotate's summary is on it when the report carries one.
 
-    A gene that carries BGC Annotate's summary (T280: the merged report BGC Annotate exports) has, on its ``CDS``
-    line, its input ``protein_id``, its ``product`` and ``product_source`` (T475), the ``GENE_ANNOTATION_EXPORT_FIELDS`` it holds
-    and its template summary as ``Note``, each value percent-escaped (:func:`gff3_attribute_value`); a gene without one writes the same bytes as before.
+    A BGC is one ``biosynthetic_gene_cluster`` line and each of its genes the lines of :func:`_gene_gff3_lines` (T627): ``gene``, ``mRNA``, and, for a gene whose
+    exon structure ``gene_models`` gives (:func:`~.genome_io.gene_models_from_records`, from the GenBank the caller read), ``exon`` and phased ``CDS`` lines. A
+    gene that carries BGC Annotate's summary (T280: the merged report BGC Annotate exports) has its input ``protein_id``, its ``product`` and ``product_source``
+    (T475), the ``GENE_ANNOTATION_EXPORT_FIELDS`` it holds and its template summary as ``Note`` on its first ``CDS`` line (on its ``gene`` line when it has
+    no model), each value percent-escaped (:func:`gff3_attribute_value`).
     """
     with open(output_file, "w", encoding="utf-8") as fh:
         fh.write("##gff-version 3\n")
@@ -549,48 +612,19 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path,
                     for name, column in BGC_CURATED_GFF3_FIELDS
                     if curated.get(column)
                 )
-            fh.write(
-                f"{b.scaffold}\tFungiBGC-Consolidate\t{BGC_GFF3_TYPE}\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
-            )
+            fh.write(_gff3_columns(b.scaffold, "FungiBGC-Consolidate", BGC_GFF3_TYPE, b.max_start, b.max_end, "+", ".", attrs))
             for g in b.genes:
-                # GFF3's "." (not stranded) for a strand the report does not record (0), never "+" (T176)
-                g_strand = {1: "+", -1: "-"}.get(g.strand, ".")
-                g_attrs = [
-                    f"ID={b.consolidated_id}_{g.locus_tag}",
-                    f"Parent={b.consolidated_id}",
-                    f"locus_tag={g.locus_tag}",
-                    f"function={g.function}",
-                    f"is_core={g.is_core}",
-                ]
-                # Identity and the consolidation's own role only: no functional annotation of the input file
-                # is exported (decision 34, T261); BGC Annotate's summary when the report carries it (T280)
-                if g.annotation is not None:
-                    if g.annotation.protein_id:
-                        g_attrs.append(f"protein_id={gff3_attribute_value(g.annotation.protein_id)}")
-                    # the product (T475): the input's verbatim when it annotated the gene, else FunSuite's name or none
-                    g_attrs.extend(
-                        f"{name}={gff3_attribute_value(value)}"
-                        for name, value in gene_product_export_facts(g.annotation).items()
+                fh.writelines(
+                    _gene_gff3_lines(
+                        g, base_id=f"{b.consolidated_id}_{g.locus_tag}", parent=b.consolidated_id, scaffold=b.scaffold,
+                        source="FungiBGC-Consolidate", models=gene_models,
                     )
-                    g_attrs.extend(
-                        f"{name}={gff3_attribute_value(value)}"
-                        for name, value in gene_annotation_export_facts(g.annotation).items()
-                    )
-                    g_attrs.append(f"Note={gff3_attribute_value(gene_annotation_note(g.annotation))}")
-                fh.write(
-                    f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
                 )
         if include_outside_genes:
             for g in report.genes_outside_bgcs or []:
-                g_strand = {1: "+", -1: "-"}.get(g.strand, ".")
-                g_attrs = [f"ID={g.locus_tag}", f"locus_tag={g.locus_tag}", f"function={g.function}", f"is_core={g.is_core}"]
-                if g.annotation is not None:
-                    if g.annotation.protein_id:
-                        g_attrs.append(f"protein_id={gff3_attribute_value(g.annotation.protein_id)}")
-                    g_attrs.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_product_export_facts(g.annotation).items())
-                    g_attrs.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_annotation_export_facts(g.annotation).items())
-                    g_attrs.append(f"Note={gff3_attribute_value(gene_annotation_note(g.annotation))}")
-                fh.write(f"{g.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n")
+                fh.writelines(
+                    _gene_gff3_lines(g, base_id=g.locus_tag, parent=None, scaffold=g.scaffold, source="FungiBGC-Consolidate", models=gene_models)
+                )
 
 
 #: Why a run of one genome writes no ``gcf_id`` (T451, decision 56): in ``metadata["bigscape"]["gcf_reason"]`` and in the web.
@@ -1122,7 +1156,7 @@ class ConsolidationEngine:
 
         self._export_json(report, mining_file("json"))
         self._export_tsv(report, mining_file("tsv"))
-        self._export_gff3(report, mining_file("gff3"))
+        self._export_gff3(report, mining_file("gff3"), gene_models_from_records((assembly_recs or {}).values()))
 
         if assembly_recs:
             gbk_out = mining_file("gbk")
@@ -1475,9 +1509,9 @@ class ConsolidationEngine:
         """Write tabular summary of consolidated BGCs (:func:`write_consolidated_tsv`)."""
         write_consolidated_tsv(report, output_file)
 
-    def _export_gff3(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
+    def _export_gff3(self, report: ConsolidatedSampleReport, output_file: Path, gene_models: Mapping[str, GeneModel] | None = None) -> None:
         """Write GFF3 feature track for genome browsers (:func:`write_consolidated_gff3`)."""
-        write_consolidated_gff3(report, output_file)
+        write_consolidated_gff3(report, output_file, gene_models=gene_models)
 
     def run_and_integrate_bigscape(
         self,

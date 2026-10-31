@@ -1001,7 +1001,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(exportsServer.includes(`ANNOTATION_EXPORTS_ENDPOINT = "${exportsEndpoint}"`), 'the server names the exports endpoint');
     assert.ok(client.includes('`${BASE_URL}' + exportsEndpoint + '?'), 'the client asks the same path');
     assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`GET ${exportsEndpoint}`), 'the dictionary names the same exports path');
-    assert.ok(types.includes("kind: 'bgc_table' | 'gff3' | 'gene_table';") && /kind: Literal\["bgc_table", "gff3", "gene_table"\]/.test(models), 'the export kinds are the same three words in models.py and bgc.ts');
+    assert.ok(types.includes("kind: 'bgc_table' | 'gff3' | 'gene_table' | 'compound_table';") && /kind: Literal\["bgc_table", "gff3", "gene_table", "compound_table"\]/.test(models), 'the export kinds are the same four words in models.py and bgc.ts');
 
     // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.

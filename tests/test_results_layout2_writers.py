@@ -82,6 +82,52 @@ def test_the_consolidation_reads_and_writes_a_layout_2_tree(tmp_path: Path) -> N
     assert not (tree / "consolidated").exists(), "no layout-1 folder beside layout 2"
 
 
+def test_funsuite_consolidate_ends_bgc_mining_with_the_manifest_in_layout_2_only(tmp_path: Path) -> None:
+    """T627: the Snakemake rule runs ``funsuite consolidate``; the CLI and the web job write the manifest at the end of BGC Mining, so does it."""
+    from funsuite_bgc_np.cli import main
+
+    helper = test_consolidation.TestStarfishCaptainReport()
+    legacy = helper._sample_dir(tmp_path / "legacy")
+    tree = tmp_path / "tree" / legacy.name
+    shutil.copytree(legacy, tree, ignore=shutil.ignore_patterns("consolidated"))
+    migrate_tree(tree)
+    (tree / MANIFEST_NAME).unlink()
+    assert main(["consolidate", str(tree), "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")]) in (0, None)
+    manifest = json.loads((tree / MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["layout_version"] == 2 and any(f["path"] == f"{FOLDERS['bgc_mining']}/bgc_mining.json" for f in manifest["files"])
+    assert verify_manifest(tree)["missing"] == []
+    # a layout-1 tree is not turned into layout 2 by it
+    other = helper._sample_dir(tmp_path / "other")
+    assert main(["consolidate", str(other), "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs2")]) in (0, None)
+    assert not (other / MANIFEST_NAME).exists()
+
+
+def test_a_migration_lists_antismashs_own_zip_in_trash_to_review_and_keeps_any_other_zip(tmp_path: Path) -> None:
+    """T627: antiSMASH 8.0.4 repackaged its folder as ``<stem>.zip`` (new runs pass ``--no-zip-output``); an older tree's copy is listed, never deleted."""
+    import zipfile
+
+    tree = tmp_path / "S1"
+    folder = tree / "antismash"
+    (folder / "js").mkdir(parents=True)
+    (folder / "S1.json").write_text('{"records": []}', encoding="utf-8")
+    (folder / "js" / "regions.js").write_text("var a = 1;", encoding="utf-8")
+    with zipfile.ZipFile(folder / "S1.zip", "w") as archive:
+        archive.writestr("js/", "")
+        archive.write(folder / "S1.json", "S1.json")
+        archive.write(folder / "js" / "regions.js", "js/regions.js")
+    with zipfile.ZipFile(folder / "mine.zip", "w") as archive:  # the user's own archive: a member the folder does not hold
+        archive.writestr("notes.txt", "keep me")
+    (folder / "broken.zip").write_bytes(b"not a zip")
+
+    manifest = migrate_tree(tree)
+
+    tools = tree / FOLDERS["bgc_mining"] / "tools" / "antismash"
+    assert (tree / "trash_to_review" / "antismash" / "S1.zip").is_file() and not (tools / "S1.zip").exists()
+    assert (tools / "mine.zip").is_file() and (tools / "broken.zip").is_file() and (tools / "S1.json").is_file()
+    assert "antismash/S1.zip -> trash_to_review/antismash/S1.zip" in (tree / "trash_to_review" / "README.txt").read_text(encoding="utf-8")
+    assert verify_manifest(tree)["missing"] == [] and manifest["layout_version"] == 2
+
+
 def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_path: Path) -> None:
     genome = tmp_path / "g.gbk"
     genome.write_text("LOCUS x\n", encoding="utf-8")
@@ -335,3 +381,82 @@ def test_a_symbolic_link_is_not_a_second_stored_copy(tmp_path: Path) -> None:
     (tool / "prediction_result" / "1" / "putative_BGC.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (tool / "putative_BGC.csv").symlink_to("prediction_result/1/putative_BGC.csv")
     assert find_duplicates(tmp_path / "S") == []
+
+
+def test_step0_starfishs_per_family_metaeuk_data_is_working_data_in_layout_2_only(tmp_path: Path) -> None:
+    """T627: each ``starfish annotate`` of Step 0 (``geneFinder/`` for YR, ``families/<family>/``) leaves ``metaeukData/<ome>.fas`` beside the identical
+    ``<ome>_<family>.fas``: working data, moved to ``z_work/b_step0_gene_prediction/starfish/<run>/`` by a run (layout 2) and by a migration; a run whose
+    folder has no twin keeps it, and a layout-1 tree keeps everything."""
+    from funsuite_bgc_np.results_layout import find_duplicates, stash_step0_starfish_copies, step0_starfish_copy_paths
+
+    def build(step_dir: Path, *, nlr_twin: bool = True) -> Path:
+        starfish = step_dir / "starfish"
+        for run, tag in (("geneFinder", "tyr"), ("families/nlr", "nlr"), ("families/myb", "myb")):
+            folder = starfish / run
+            (folder / "metaeukData" / "codon").mkdir(parents=True)
+            (folder / f"S_{tag}.fas").write_text(f">{tag}\nMK\n", encoding="utf-8")
+            twin = tag != "nlr" or nlr_twin
+            (folder / "metaeukData" / "S.fas").write_text(f">{tag}\nMK\n" if twin else f">{tag}\nMR\n", encoding="utf-8")
+            (folder / "metaeukData" / "codon" / "S.codon.fas").write_text(">c\nATG\n", encoding="utf-8")
+        return starfish
+
+    layout2 = tmp_path / "S"
+    starfish = build(layout2 / FOLDERS["gene_prediction"])
+    (layout2 / FOLDERS["bgc_mining"]).mkdir()
+    work = f"{FOLDERS['work']}/{FOLDERS['gene_prediction']}/starfish"
+    assert [p.as_posix() for p in step0_starfish_copy_paths(starfish)] == ["geneFinder/metaeukData", "families/myb/metaeukData", "families/nlr/metaeukData"]
+    assert stash_step0_starfish_copies(starfish) == {
+        "geneFinder/metaeukData": f"{work}/geneFinder/metaeukData",
+        "families/myb/metaeukData": f"{work}/families/myb/metaeukData",
+        "families/nlr/metaeukData": f"{work}/families/nlr/metaeukData",
+    }
+    assert (layout2 / work / "families" / "nlr" / "metaeukData" / "codon" / "S.codon.fas").is_file() and not (starfish / "families" / "nlr" / "metaeukData").exists()
+    assert (starfish / "families" / "nlr" / "S_nlr.fas").is_file() and find_duplicates(layout2) == []
+
+    different = build(tmp_path / "D" / FOLDERS["gene_prediction"], nlr_twin=False)
+    assert [p.as_posix() for p in step0_starfish_copy_paths(different)] == ["geneFinder/metaeukData", "families/myb/metaeukData"]
+
+    legacy = tmp_path / "L"
+    old = build(legacy / "gene_prediction")
+    (legacy / "consolidated").mkdir()
+    assert stash_step0_starfish_copies(old) == {} and (old / "families" / "nlr" / "metaeukData").is_dir()  # layout 1 keeps them
+    migrate_tree(legacy)
+    assert (legacy / work / "families" / "myb" / "metaeukData" / "S.fas").is_file() and (legacy / work / "geneFinder" / "metaeukData" / "S.fas").is_file()
+    assert not (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "metaeukData").exists()
+    assert (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "S_nlr.fas").is_file() and find_duplicates(legacy) == []
+
+
+def test_metaeuks_dangling_latest_link_is_removed_by_a_run_and_by_a_migration_and_nothing_else_is(tmp_path: Path) -> None:
+    """T627: MetaEuk leaves a relative ``latest`` link to the random-named folder it deleted in its tmp directory (starfish's ``geneFinder/``): a run removes it, a
+    migration removes it from an older tree and lists it; a ``latest`` that resolves, a dangling link of another name and a regular file are left alone."""
+    from funsuite_bgc_np.results_layout import remove_dangling_latest_links
+
+    def build(root: Path) -> Path:
+        finder = root / "starfish" / "geneFinder"
+        (finder / "kept").mkdir(parents=True)
+        (finder / "latest").symlink_to("15526067076206778326")  # the folder MetaEuk removed
+        (finder / "families").mkdir()
+        (finder / "families" / "latest").symlink_to("../kept")  # resolves: not touched
+        (finder / "other").symlink_to("gone")  # dangling, another name: not touched
+        (finder / "x").mkdir()
+        (finder / "x" / "latest").write_text("a file", encoding="utf-8")
+        return root
+
+    run = build(tmp_path / "run")
+    assert remove_dangling_latest_links(run) == ["starfish/geneFinder/latest"]
+    assert not (run / "starfish" / "geneFinder" / "latest").is_symlink()
+    assert (run / "starfish" / "geneFinder" / "families" / "latest").is_symlink() and (run / "starfish" / "geneFinder" / "other").is_symlink()
+    assert (run / "starfish" / "geneFinder" / "x" / "latest").is_file() and remove_dangling_latest_links(run) == []
+
+    legacy = build(tmp_path / "L")
+    (legacy / "consolidated").mkdir()
+    manifest = migrate_tree(legacy)
+    assert manifest["removed_dangling_links"] == ["starfish/geneFinder/latest"]
+    assert not any(p.is_symlink() and not p.exists() and p.name == "latest" for p in legacy.rglob("latest"))
+
+
+def test_the_zip_notice_says_a_relative_link_to_a_missing_sibling_is_usually_a_tools_removed_scratch_folder() -> None:
+    from funsuite_bgc_np.server.app import missing_entries_notice
+
+    text = missing_entries_notice("S", ["c_step1_bgc_mining/tools/starfish/geneFinder/latest -> 1552 (a link to nothing)"])
+    assert "absolute path" in text and "relative link to a sibling that is gone" in text and "scratch folder" in text and "Nothing of the results is lost" in text

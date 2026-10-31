@@ -642,7 +642,7 @@ export interface BgcGeneEvidenceRowsResponse {
 /** One flat export in the listing of `GET /api/results/annotation-exports` (T368, `AnnotationExportFile` of `models.py`). */
 export interface AnnotationExportFile {
   name: string;
-  kind: 'bgc_table' | 'gff3' | 'gene_table';
+  kind: 'bgc_table' | 'gff3' | 'gene_table' | 'compound_table';
   size_bytes: number;
 }
 

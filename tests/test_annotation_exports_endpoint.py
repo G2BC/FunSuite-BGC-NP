@@ -41,6 +41,7 @@ FLAT = {
     "fungi_bgc_annotated.tsv": b"consolidated_id\tgenes\nBGC_001_NC_007199.1\t2\n",
     "fungi_bgc_annotated.gff3": b"##gff-version 3\nNC_007199.1\tfunsuite\tCDS\t1\t9\t.\t+\t0\tID=a;fs_role=core\n",
     "fungi_bgc_annotated_genes.tsv": b"sample_id\tbgc_id\tlocus_tag\nNC_007199.1\tBGC_001_NC_007199.1\tAFUA_6G08470\n",
+    "fungi_bgc_curated_compounds.tsv": b"consolidated_id\trecord_id\tcompound_name\nBGC_001_NC_007199.1\tBGC0000001\tgliotoxin\n",
 }
 GENBANK = {f"{BGC}.gbk": b"LOCUS       BGC_001   100 bp    DNA     linear   UNK 01-JAN-1980\n//\n", "BGC_002_NC_007199.1.gbk": b"LOCUS x\n//\n"}
 
@@ -121,7 +122,7 @@ class TestTheListing:
         (directory / "clusters" / ".hidden.gbk").write_text("hidden", encoding="utf-8")
         (directory / "clusters" / "sub").mkdir()
         data = json.loads(_ask(base)[1])
-        assert [f["name"] for f in data["files"]] == ["fungi_bgc_annotated.tsv", "fungi_bgc_annotated_genes.tsv"]
+        assert [f["name"] for f in data["files"]] == ["fungi_bgc_annotated.tsv", "fungi_bgc_annotated_genes.tsv", "fungi_bgc_curated_compounds.tsv"]
         assert [g["bgc_id"] for g in data["genbank"]] == [BGC, "BGC_002_NC_007199.1"]
 
     def test_a_sample_without_exports_is_a_404_that_says_why(self, server):
@@ -244,7 +245,7 @@ class TestTheDownload:
             assert b"SECRET" not in body
         # and they are neither listed nor archived
         listing = json.loads(_ask(base)[1])
-        assert [f["name"] for f in listing["files"]] == ["fungi_bgc_annotated_genes.tsv"]
+        assert [f["name"] for f in listing["files"]] == ["fungi_bgc_annotated_genes.tsv", "fungi_bgc_curated_compounds.tsv"]
         assert [g["bgc_id"] for g in listing["genbank"]] == ["BGC_002_NC_007199.1"]
         _, archive, _ = _ask(base, file="exports.zip")
         assert b"SECRET" not in archive and b"sample_id" in zipfile.ZipFile(io.BytesIO(archive)).read(f"{SAMPLE}/fungi_bgc_annotated_genes.tsv")
@@ -305,9 +306,9 @@ class TestTheResultsZip:
 
 class TestTheModule:
     def test_the_allow_list_is_what_bgc_annotate_writes(self):
-        from funsuite_bgc_np.bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_GFF3, ANNOTATED_TSV
+        from funsuite_bgc_np.bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_GFF3, ANNOTATED_TSV, CURATED_COMPOUNDS_TSV
 
-        assert list(EXPORT_FLAT_FILES) == [ANNOTATED_TSV, ANNOTATED_GFF3, ANNOTATED_GENES_TSV]
+        assert list(EXPORT_FLAT_FILES) == [ANNOTATED_TSV, ANNOTATED_GFF3, ANNOTATED_GENES_TSV, CURATED_COMPOUNDS_TSV]
         assert GENBANK_NAME.match(f"clusters/{BGC}.gbk").group(1) == BGC
         assert GENBANK_NAME.match("clusters/../x.gbk") is None and GENBANK_NAME.match("clusters/a/b.gbk") is None
 

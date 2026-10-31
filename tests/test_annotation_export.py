@@ -39,7 +39,7 @@ from funsuite_bgc_np.bgc_annotate.export import (
 )
 from funsuite_bgc_np.cli import main
 from funsuite_bgc_np.consolidation.etl import ConsolidationEngine
-from funsuite_bgc_np.consolidation.genome_io import add_version_aliases, export_consolidated_genbank
+from funsuite_bgc_np.consolidation.genome_io import add_version_aliases, export_consolidated_genbank, gene_models_from_records
 from funsuite_bgc_np.consolidation.models import (
     ANNOTATION_RECONCILE_METHOD,
     ANNOTATION_ROLES,
@@ -172,7 +172,7 @@ def _write_tree(root: Path) -> Path:
     (sample / step_reports.BGC_MINING_REPORT).write_text(report.model_dump_json(indent=2), encoding="utf-8")
     engine = ConsolidationEngine()
     engine._export_tsv(report, sample / "consolidated" / "fungi_bgc_consolidated.tsv")
-    engine._export_gff3(report, sample / "consolidated" / "fungi_bgc_consolidated.gff3")
+    engine._export_gff3(report, sample / "consolidated" / "fungi_bgc_consolidated.gff3", gene_models_from_records([record]))
     return sample
 
 
@@ -292,6 +292,15 @@ def _tsv(path: Path) -> list[list[str]]:
         return list(csv.reader(handle, delimiter="\t"))
 
 
+def _first_cds_segments(lines: list[str]) -> dict[str, dict[str, str]]:
+    """The attributes of the first ``CDS`` line of each CDS ID: the gene's summary is written once, on the first segment (T627)."""
+    out: dict[str, dict[str, str]] = {}
+    for line in lines:
+        if "\tCDS\t" in line:
+            out.setdefault(_gff3_attributes(line)["ID"], _gff3_attributes(line))
+    return out
+
+
 def _gff3_attributes(line: str) -> dict[str, str]:
     return dict(part.split("=", 1) for part in line.rstrip("\n").split("\t")[8].split(";"))
 
@@ -306,8 +315,10 @@ class TestTheConsolidationsExportsWithoutASummary:
         tsv = (sample / "consolidated" / "fungi_bgc_consolidated.tsv").read_bytes()
         assert tsv.split(b"\r\n")[0].decode() == CONSOLIDATED_TSV_HEADER  # csv's own CRLF, as before
         gff3 = (sample / "consolidated" / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
-        cds = [line for line in gff3.splitlines() if "\tCDS\t" in line]
-        assert cds[0].endswith(f"ID={BGC_1}_TST_0001;Parent={BGC_1};locus_tag=TST_0001;function=biosynthetic;is_core=False")
+        genes = [line for line in gff3.splitlines() if "\tgene\t" in line]
+        assert genes[0].endswith(f"ID={BGC_1}_TST_0001;Parent={BGC_1};locus_tag=TST_0001;function=biosynthetic;is_core=False")
+        cds = [line.split("\t") for line in gff3.splitlines() if "\tCDS\t" in line]
+        assert cds[0][8] == f"ID={BGC_1}_TST_0001.cds;Parent={BGC_1}_TST_0001.mRNA"  # no annotation on the CDS of a report with no summary
         assert not re.search(r"fs_|protein_id=|Note=|annotation_", gff3)
 
     def test_the_genbank_carries_no_annotation(self, sample: Path, tmp_path: Path):
@@ -383,8 +394,8 @@ class TestTheExports:
         plain = (sample / "consolidated" / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8").splitlines()
         strip = re.compile(r";(protein_id|fs_[a-z]+|Note)=[^;]*")
         assert [strip.sub("", line) for line in lines] == plain
-        cds = {_gff3_attributes(line)["ID"]: _gff3_attributes(line) for line in lines if "\tCDS\t" in line}
-        first = cds[f"{BGC_1}_TST_0001"]
+        cds = _first_cds_segments(lines)
+        first = cds[f"{BGC_1}_TST_0001.cds"]
         assert {k: v for k, v in first.items() if k.startswith(("fs_", "protein_id"))} == {
             "protein_id": "XP_1.1",
             "fs_role": "tailoring",
@@ -395,11 +406,15 @@ class TestTheExports:
         }
         assert first["Note"] == "BGC Annotate: Tailoring (E3). Class: P450%3B one rule%3DP8%2C conflict."
         # no class, no integrity run: nothing is written for either, never a placeholder
-        second = cds[f"{BGC_1}_TST_0002"]
+        second = cds[f"{BGC_1}_TST_0002.cds"]
         assert (second["fs_role"], second["fs_level"]) == ("unknown", "E5")
         assert "fs_class" not in second and "fs_integrity" not in second
+        # the minus-strand gene of two exons (TST_0002) has one phased CDS line per segment, the summary on the first only (T627)
+        segments = [line.split("\t") for line in lines if "\tCDS\t" in line and f"ID={BGC_1}_TST_0002.cds" in line]
+        assert [(c[6], c[7]) for c in segments] == [("-", "0"), ("-", "0")] and int(segments[0][3]) > int(segments[1][3])
+        assert "fs_role" in segments[0][8] and "fs_role" not in segments[1][8]
         # a gene of two BGCs: one CDS line in each, the same summary
-        shared = [cds[f"{bgc}_TST_0003"] for bgc in (BGC_1, BGC_2)]
+        shared = [cds[f"{bgc}_TST_0003.cds"] for bgc in (BGC_1, BGC_2)]
         assert shared[0]["fs_subclass"] == "two_module" and {k: v for k, v in shared[0].items() if k not in ("ID", "Parent")} == {
             k: v for k, v in shared[1].items() if k not in ("ID", "Parent")
         }
@@ -717,10 +732,10 @@ class TestTheEcConsensusInTheExports:
 
         exports, _ = _export(sample, self._with_consensus())
         lines = (exports / ANNOTATED_GFF3).read_text(encoding="utf-8").splitlines()
-        cds = {_gff3_attributes(line)["ID"]: _gff3_attributes(line) for line in lines if "\tCDS\t" in line}
-        first = cds[f"{BGC_1}_TST_0001"]
+        cds = _first_cds_segments(lines)
+        first = cds[f"{BGC_1}_TST_0001.cds"]
         assert unquote(first["fs_ec"]) == "EC:1.14.14.-,EC:3.2.1.4" and unquote(first["fs_ec_support"]) == "EC:1.14.14.-[ORTH+ML],EC:3.2.1.4[FAM+REF]"
-        assert "fs_ec" not in cds[f"{BGC_1}_TST_0002"]
+        assert "fs_ec" not in cds[f"{BGC_1}_TST_0002.cds"]
         genbank = next(SeqIO.parse(str(exports / "clusters" / f"{BGC_1}.gbk"), "genbank"))
         qualifiers = {f.qualifiers["protein_id"][0]: f.qualifiers for f in genbank.features if f.type == "CDS" and "protein_id" in f.qualifiers}
         assert qualifiers["XP_1.1"]["fs_ec"] == ["EC:1.14.14.-,EC:3.2.1.4"]

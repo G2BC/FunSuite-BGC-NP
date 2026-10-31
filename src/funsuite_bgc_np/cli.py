@@ -21,7 +21,7 @@ except ImportError:
 
 from .results_layout import FOLDERS
 from .results_layout import locate as locate_in_tree
-from .results_layout import sample_root_of, write_path
+from .results_layout import refresh_manifest, sample_root_of, write_path
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
@@ -132,6 +132,7 @@ from .deeploc2 import (
 )
 from .licensed_tools import LICENSED_TOOLS, not_installed_note
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
+from .step_status import MINING_PRODUCER_LABELS
 from .npclassifier import (
     RETIRED_REST_MESSAGE,
     NPClassifierDriver,
@@ -1925,6 +1926,17 @@ def build_parser() -> argparse.ArgumentParser:
             "(consolidated/, corefinder/, ...) are never read as predictions, named or not. A named "
             "directory that does not exist is an error. The names are recorded as metadata.only of "
             "the report. Default: every tool directory of sample_dir."
+        ),
+    )
+    consolidate_parser.add_argument(
+        "--asked-tools",
+        default=None,
+        metavar="TOOL[,TOOL...]",
+        help=(
+            "The BGC Mining tools the run asked for, as tokens (antismash,fbgm,funbgcex,icsbgc,cassis,starfish). They are recorded as "
+            "whole_sequence.detectors_asked (the same tokens `funsuite bgc-mining` and a web job write) and a tool listed that left "
+            "no output makes the step degraded. The Snakemake bgc_consolidation rule passes tools.bgc_mining. Default: none named "
+            "(the tools detected are listed, by their display names, and no tool is said to be missing)."
         ),
     )
     _add_cpus_option(
@@ -4827,6 +4839,12 @@ def _main(argv: list[str] | None = None) -> int:
         # reporter and any work, naming the path
         sample_dir = _sample_directory_argument(parser, args.sample_dir)
         only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
+        asked_tools = None
+        if args.asked_tools is not None:
+            asked_tools = [name.strip().lower() for name in args.asked_tools.split(",") if name.strip()]
+            unknown = sorted(set(asked_tools) - set(MINING_PRODUCER_LABELS))
+            if unknown:
+                parser.error(f"--asked-tools: unknown BGC Mining tool(s) {', '.join(unknown)}; the tools are {', '.join(MINING_PRODUCER_LABELS)}")
         assembly_path = Path(args.assembly) if args.assembly else None
         input_from_step = None
         starfish_dir = None
@@ -4901,6 +4919,7 @@ def _main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             sample_metadata=_sample_metadata_from_args(args),
             only=only,
+            asked_tools=asked_tools,
         )
         reporter.progress(
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",
@@ -4910,6 +4929,9 @@ def _main(argv: list[str] | None = None) -> int:
             BGC_MINING, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
         )
         reporter.complete_step(BGC_MINING)
+        # the end of BGC Mining on the Snakemake path (the `bgc_consolidation` rule): the tree's manifest, as `funsuite bgc-mining` and a web job write
+        # it (T627; a layout-2 tree only)
+        refresh_manifest(sample_dir)
         reporter.close()
 
     elif args.command == "bigscape":

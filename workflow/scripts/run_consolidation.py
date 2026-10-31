@@ -75,6 +75,7 @@ def run_consolidation_job(
     only: list[str] | None = None,
     from_gene_prediction: bool = False,
     sample_input: Path | None = None,
+    asked_tools: list[str] | None = None,
 ) -> Path:
     """Run the configured Step 1 strategy on one sample and return the output JSON path.
 
@@ -106,6 +107,10 @@ def run_consolidation_job(
     (``funsuite consolidate --from-gene-prediction``: named, never found, and refused when it is not the file Step 0
     wrote); ``sample_input`` is the sample's own input Step 0 read (``--sample-input``), whose sha256 must equal the one
     Step 0's report recorded.
+
+    ``asked_tools`` (T627) are the BGC Mining tools the run asked for, as tokens (``tools.bgc_mining`` of the config, starfish left out when
+    Step 0 ran it): ``funsuite consolidate --asked-tools``, so ``whole_sequence.detectors_asked`` holds the same tokens as with the CLI and the
+    web job. ``None`` or empty names none.
     """
     mining = StrategyFactory.get_mining_strategy(strategy)
     target_output_dir = output_dir or (sample_dir / "consolidated")
@@ -122,6 +127,7 @@ def run_consolidation_job(
         "mibig_db_dir": mibig_db_dir,
         "timeout_min": timeout_min,
         "only": only or None,
+        "asked_tools": asked_tools or None,
         "from_gene_prediction": True if from_gene_prediction else None,
         "sample_input": str(sample_input) if sample_input is not None else None,
     }
@@ -191,6 +197,8 @@ def main_snakemake(smk: object) -> None:
     strategy = _get_param("strategy", "consensus")
     # `mibig_blast.database_dir`; empty keeps the setup default, as for the mibig_blast rule (T98).
     mibig_db_dir = _get_param("mibig_db_dir", None)
+    # the mining tools `tools.bgc_mining` names (common.smk `ASKED_MINING_TOOLS`), as tokens
+    asked_tools = list(_get_param("asked_tools", None) or [])
 
     run_consolidation_job(
         sample_dir=sample_dir,
@@ -208,6 +216,7 @@ def main_snakemake(smk: object) -> None:
         timeout_min=rule_timeout_min(smk, "consolidation"),
         log_file=log_file,
         only=only,
+        asked_tools=asked_tools,
         from_gene_prediction=bool(step0_report),
         sample_input=Path(step0_inputs[0]) if step0_inputs else None,
         **thresholds,

@@ -166,6 +166,64 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
   });
 });
 
+describe('each curated class and property is drawn in one place (T627)', () => {
+  const classesBlock = async (b) => {
+    const { curatedClassificationView } = await load('utils/curatedClassification.ts');
+    return render('components/classification/CuratedCompoundClasses.tsx', 'CuratedCompoundClasses', { view: curatedClassificationView(b.chemical_classification) }, null);
+  };
+  const profilesBlock = async (b) => {
+    const { curatedProfileView } = await load('utils/curatedProfile.ts');
+    return render('components/bioactivity/CuratedCompoundProfiles.tsx', 'CuratedCompoundProfiles', { view: curatedProfileView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
+  };
+
+  it('the panel holds the structure, source, flags, evidence and curated observations, and links to the tabs for the classes and the predicted properties', async () => {
+    const html = await tab(bgc(GLIOTOXIN));
+    const text = textOf(html);
+    assert.match(text, /Curated bioactivities \(observed \(curated\)\)/);
+    assert.match(text, /antifungal/);
+    for (const repeated of [/Classified:/, /Predicted properties:/, /MIBiG class:/, /Class set:/, /Dipeptides/, /Amino acids and Peptides/, /Molecular weight/, /logP/, /contradicts a curated observation|Compared \d+ pair|Not compared/]) {
+      assert.doesNotMatch(text, repeated, `the panel does not repeat ${repeated}`);
+    }
+    assert.match(html, new RegExp(`data-testid="curated-elsewhere"[^>]*>The classes of these compounds are on the <a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=classification"`));
+    assert.match(html, new RegExp(`and their predicted properties on the <a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=bioactivity"`));
+    clean(html);
+  });
+
+  it('no link is drawn to a tab that holds no block: a record whose steps recorded no curated compound says nothing of them', async () => {
+    const b = bgc(GLIOTOXIN);
+    delete b.chemical_classification.curated_compounds;
+    let html = await tab(b);
+    assert.doesNotMatch(html, /tab=classification/);
+    assert.match(textOf(html), /The predicted properties of these compounds are on the /);
+    delete b.bioactivity_properties.curated_compounds;
+    html = await tab(b);
+    assert.doesNotMatch(html, /data-testid="curated-elsewhere"/);
+    clean(html);
+  });
+
+  it('the classes are the Classification tab\'s block alone, the predicted properties the Bioactivity & Properties tab\'s, and the observations are counted there and listed on the panel', async () => {
+    const b = bgc(GLIOTOXIN);
+    const classes = textOf(await classesBlock(b));
+    assert.match(classes, /Dipeptides/);
+    assert.match(classes, /Classes of the 1 curated compound of this cluster/);
+    const profiles = textOf(await profilesBlock(b));
+    assert.match(profiles, /logP -0\.30/);
+    assert.match(profiles, /Compared with 5 curated bioactivities \(observed \(curated\)\), listed on the .*Chemical Structure tab\./);
+    assert.doesNotMatch(profiles, /antifungal|cytotoxic|antioxidant/, 'the observations are not listed twice');
+    const html = await profilesBlock(b);
+    assert.match(html, new RegExp(`<a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=structure"`));
+    const panelText = textOf(await tab(b));
+    assert.doesNotMatch(panelText, /logP -0\.30|Dipeptides/);
+    clean(html);
+  });
+
+  it('a compound MIBiG records no bioactivity for still says so on the Bioactivity & Properties tab', async () => {
+    const text = textOf(await profilesBlock(bgc(FUMISOQUIN)));
+    assert.match(text, /MIBiG records no bioactivity for this compound/);
+    assert.doesNotMatch(text, /Compared with 0/);
+  });
+});
+
 describe('the switch between curated and predicted chemistry (T606)', () => {
   it('shows the curated compounds first and the predicted chemistry, kept for review, behind "Predicted (superseded)"', async () => {
     const first = await panel(bgc(GLIOTOXIN));
