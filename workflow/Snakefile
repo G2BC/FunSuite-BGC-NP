@@ -78,7 +78,7 @@ if GENOMES:
         TARGETS.extend(expand(L("results/{sample}/cassis"), sample=GENOMES))
     if "icsbgc" in BGC_MINING_TOOLS:
         TARGETS.extend(expand(L("results/{sample}/icsbgc"), sample=GENOMES))
-    # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run.
+    # starfish ran in Step 0 (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Step 0's run.
     if "starfish" in BGC_MINING_TOOLS and not GENE_PREDICTION_STARFISH:
         TARGETS.extend(expand(L("results/{sample}/starfish"), sample=GENOMES))
     if "mibig_blast" in BGC_MINING_TOOLS:
@@ -176,7 +176,7 @@ onstart:
     # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
     # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
     bgc_mining_gate = list(BGC_MINING_TOOLS)
-    # Step 0 runs starfish when gene_prediction.starfish is set (T569): its pre-flight is the Step 0 gate's `starfish`, not BGC Mining's
+    # Step 0 always runs starfish (T569, T628): its pre-flight is the Step 0 gate's `starfish`, not BGC Mining's
     if GENE_PREDICTION_STARFISH and "starfish" in bgc_mining_gate:
         bgc_mining_gate.remove("starfish")
     # BiG-SCAPE is never run with Step 0 (T616, decided 2026-10-31): not verified, so a host without its MIBiG set can run a Step 0 sample
@@ -271,6 +271,10 @@ onstart:
             .strip(),
             starfish=GENE_PREDICTION_STARFISH,
         )
+        # Step 0 always runs starfish's six gene families (T628): the toolkit is in the gate above, every pinned file of its db/ is verified here, before any job
+        from funsuite_bgc_np.starfish import verify_starfish_dependencies
+
+        verify_starfish_dependencies(families=True)
     # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
     # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).
     # `chemical_structure.maspr_env` names the helper env for the gate and, through the strategy's

@@ -1,0 +1,39 @@
+# Rung N0 of policy P18: the name of a gene that is a component of a Starship (T628, board decision 72, D4 to D6; docs/bgc_annotate.md section 29).
+# Read by src/funsuite_bgc_np/bgc_annotate/product_names.py.
+#
+# The user decided these names on 2026-10-31 ("when a captain is a Step 0 predicted gene its captain name is its gene product"; "don't forget the other starship
+# common genes. Their gene product also should be annotated"): a captain is "Starship captain <captain family> (tyrosine recombinase)", e.g. "Starship captain
+# prometheusFam (tyrosine recombinase)" (the family as starfish's YR family search writes it), and a gene of one of starfish's other five families is
+# "Starship <FAMILY> (<function>)". A gene that is disrupted or truncated keeps its name: INSDC product names carry no status words, and the state is in the gene's
+# summary, the GenBank note and the components table (D5).
+#
+# captain.template_no_family is the name of a starfish YR call that gets no family at E <= 0.001 (a captain with no family hit): PROVISIONAL wording, the one point
+# the decision leaves open; to confirm with the user. Every name is checked by tests/test_product_names.py (no colon, balanced brackets).
+
+version: "1.0.0"
+method: funsuite-heuristic:starship-component-name
+curation_status: decided
+
+captain:
+  template: "Starship captain {family} ({function})"
+  template_no_family: "Starship captain ({function})"
+  function: tyrosine recombinase
+
+families:
+  duf3723:
+    label: DUF3723
+    function: DUF3723 domain protein
+  fre:
+    label: FRE
+    function: ferric reductase
+  myb:
+    label: MYB
+    function: Myb DNA-binding protein
+  nlr:
+    label: NLR
+    function: NACHT/HET domain protein
+  plp:
+    label: PLP
+    function: patatin-like phospholipase
+
+template: "Starship {label} ({function})"

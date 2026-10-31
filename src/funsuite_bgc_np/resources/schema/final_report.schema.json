@@ -322,6 +322,24 @@
         "captain_candidates": {
           "type": "array"
         },
+        "starfish_captains": {
+          "type": "array"
+        },
+        "starfish_captains_from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "components": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "component_counts": {
+          "type": "string"
+        },
         "genes": {
           "type": "object",
           "required": [

@@ -298,6 +298,7 @@ def gene_prediction_command(
         sample_name,
         "--strategy",
         request.strategy,
+        "--starfish",  # accepted and a no-op since T628 (Step 0 always runs starfish); named so the job's command says what runs
         *host,
         "--cpus",
         str(resolve_cpus(cpus)),

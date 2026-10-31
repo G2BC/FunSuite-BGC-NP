@@ -758,8 +758,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # and its intron chain is exactly the model's; the protein evidence *favours the prediction* over an overlapping host model when at least `prediction_favoured_min_excess` (1: strictly more) more alignments match
     # the prediction's chain than the host model's. Nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
+    #
+    # T628 (policy 1.18.0, board decision 72): Step 0 always runs starfish's six families on every path (`gene_prediction/starfish_families.py`), records one `StarshipComponent` per family locus
+    # (`gene_prediction/starship_components.py`: `intact`, `disrupted`, `truncated` or `remnant`, one ordered rule whose coverage floor is `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]`,
+    # the one number Step 0 and BGC Annotate share) and the intact-model gate flags `lesion_in_intron` a kept gene that holds a called frameshift or stop inside one of its own introns.
     "gene_prediction": {
-        "policy_version": "1.17.0",
+        "policy_version": "1.18.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
         # T567 (policy 1.16.0), the Pfam domain scan of the DNA (decision 65; decision 67: per locus): the stop-to-stop six-frame segments of at least `min_segment_aa` residues are searched
         # against Pfam-A 38.2 with pyhmmer's hmmsearch at each family's gathering thresholds (`bit_cutoffs`), and the hits of one family on one strand merge into one domain locus when

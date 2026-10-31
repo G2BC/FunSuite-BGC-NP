@@ -1247,15 +1247,11 @@ GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 
 
 def _gene_prediction_starfish():
-    """Whether Step 0 runs starfish (`gene_prediction.starfish`, T569, an opt-in switch like `enabled`): with Step 0 enabled, starfish's six gene families and the
-    captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the
-    consolidation reads Step 0's run instead (`--from-gene-prediction`)."""
-    section = config.get("gene_prediction") or {}
-    return (
-        GENE_PREDICTION_ENABLED
-        and isinstance(section, dict)
-        and _opt_in_enabled(section.get("starfish"))
-    )
+    """Whether Step 0 runs starfish: always, with Step 0 enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder
+    always runs with Step 0). Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
+    (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the consolidation reads Step 0's run instead (`--from-gene-prediction`). `gene_prediction.starfish: false`
+    beside `enabled: true` is refused when the workflow is parsed (`_check_gene_prediction`)."""
+    return GENE_PREDICTION_ENABLED
 
 
 GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
@@ -1290,6 +1286,12 @@ def _check_gene_prediction():
         raise WorkflowError(
             "'gene_prediction.starfish' is true but Step 0 is not enabled: starfish's gene families run inside Step 0. Set gene_prediction.enabled: true, or "
             "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
+        )
+    # starfish always runs with Step 0 (T628, board decision 72, D1): the Starship components of every Step 0 sequence come from it, and BGC Mining then skips starfish
+    if GENE_PREDICTION_ENABLED and "starfish" in section and not _opt_in_enabled(section.get("starfish")):
+        raise WorkflowError(
+            "'gene_prediction.starfish' is false but Step 0 is enabled: starfish's six gene families always run with Step 0 (they give the Starship components of the sequence, and "
+            "BGC Mining then skips starfish and reads that run). Drop gene_prediction.starfish (it is implied by gene_prediction.enabled), or disable gene_prediction (config/README.md)."
         )
     # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
     # every protein with CoreFinder's label; it needs no antiSMASH region files (that is the `corefinder_annotation` rule's input, a different run)

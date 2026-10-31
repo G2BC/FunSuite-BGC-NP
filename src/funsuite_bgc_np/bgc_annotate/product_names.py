@@ -9,6 +9,9 @@ votes reconciliation decided, and four package tables (``resources/naming/``); i
 
 The rungs (``source`` is ``funsuite:<rung id>``):
 
+* ``N0_starship_component`` (T628, board decision 72, D4 to D6): a gene that carries a Starship component row (a starfish YR call, or a gene of one of starfish's other five families) names itself by its
+  family, in the pattern the user decided (``starship_component_names.yaml``): ``Starship captain <captain family> (tyrosine recombinase)``, ``Starship FRE (ferric reductase)``. A Pfam-only captain-family
+  gene is no captain call and takes no N0 name. The name never carries the gene's state (the gene's summary says it).
 * ``N1_enzyme_name``: one accepted complete consensus EC (P17) gives ENZYME's accepted name as written (``EcVote.enzyme_name``, from
   the pinned release through :mod:`ec_nomenclature`: never typed), two give ``bifunctional <name 1>/<name 2>``, more give no N1 name.
   A name that carries a compound's name (MIBiG's trivial names) is refused, and a gene of a scaffold-forming class takes an N1 name only
@@ -53,14 +56,17 @@ NAME_RULES_FILE = "naming/name_rules.yaml"
 ARCHITECTURE_FILE = "naming/core_architecture_names.yaml"
 TEMPLATES_FILE = "naming/family_name_templates.yaml"
 COMPOUND_STEMS_FILE = "naming/mibig_compound_stems.yaml"
+STARSHIP_NAMES_FILE = "naming/starship_component_names.yaml"
 #: ``method`` of the ladder (the policy P18) and of each table.
 PRODUCT_NAME_METHOD = heuristic_method("product-name")
 CLEANING_METHOD = heuristic_method("product-name-cleaning")
 ARCHITECTURE_METHOD = heuristic_method("core-architecture-name")
 TEMPLATE_METHOD = heuristic_method("family-name-template")
 COMPOUND_STEMS_METHOD = heuristic_method("compound-stems")
+STARSHIP_NAMES_METHOD = heuristic_method("starship-component-name")
 
-N1, N1B, N2, N3, N4, N5, N6 = (
+N0, N1, N1B, N2, N3, N4, N5, N6 = (
+    "N0_starship_component",
     "N1_enzyme_name",
     "N1b_syntenic_curated_name",
     "N2_core_architecture_name",
@@ -69,7 +75,7 @@ N1, N1B, N2, N3, N4, N5, N6 = (
     "N5_ko_definition",
     "N6_interpro_name",
 )
-RUNGS = (N1, N1B, N2, N3, N4, N5, N6)
+RUNGS = (N0, N1, N1B, N2, N3, N4, N5, N6)
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
 SWISSPROT_DATABASE = "swissprot_fungi"
 
@@ -601,17 +607,82 @@ def parse_compound_stems(text: str) -> CompoundStems:
     )
 
 
-# --------------------------------------------------------------------------- the four tables together
+# --------------------------------------------------------------------------- the Starship component names
+
+
+@dataclass(frozen=True)
+class StarshipNames:
+    """The names of ``starship_component_names.yaml`` (rung N0): the captain's two patterns and the five other families' label and function."""
+
+    version: str
+    curation_status: str
+    sha256: str
+    captain_template: str
+    captain_template_no_family: str
+    captain_function: str
+    template: str
+    families: Mapping[str, tuple[str, str]]  # family key -> (label, function)
+
+    def captain_name(self, family: str | None) -> str:
+        """``Starship captain <family> (tyrosine recombinase)``, or the no-family pattern for a captain with no family hit."""
+        if family:
+            return self.captain_template.format(family=family, function=self.captain_function)
+        return self.captain_template_no_family.format(function=self.captain_function)
+
+    def family_name(self, family: str) -> str | None:
+        """``Starship <LABEL> (<function>)`` for one of the five other families, ``None`` for a family the table does not list."""
+        found = self.families.get(family)
+        return None if found is None else self.template.format(label=found[0], function=found[1])
+
+    def names(self) -> list[str]:
+        """Every name the table writes (the captain's two patterns with a sample family, and the five families')."""
+        return [self.captain_name("family"), self.captain_name(None), *(self.family_name(key) or "" for key in self.families)]
+
+
+def parse_starship_names(text: str) -> StarshipNames:
+    document = _load_yaml(text, STARSHIP_NAMES_FILE)
+    _require(document.get("method") == STARSHIP_NAMES_METHOD, f"{STARSHIP_NAMES_FILE}: method must be {STARSHIP_NAMES_METHOD}")
+    captain = document.get("captain")
+    _require(isinstance(captain, Mapping), f"{STARSHIP_NAMES_FILE}: captain is a table")
+    for key in ("template", "template_no_family", "function"):
+        _require(isinstance(captain.get(key), str) and bool(captain[key].strip()), f"{STARSHIP_NAMES_FILE}: captain.{key} is a non-empty string")
+    _require("{family}" in captain["template"] and "{function}" in captain["template"], f"{STARSHIP_NAMES_FILE}: captain.template holds {{family}} and {{function}}")
+    _require("{function}" in captain["template_no_family"] and "{family}" not in captain["template_no_family"], f"{STARSHIP_NAMES_FILE}: captain.template_no_family holds {{function}} alone")
+    template = document.get("template")
+    _require(isinstance(template, str) and "{label}" in template and "{function}" in template, f"{STARSHIP_NAMES_FILE}: template holds {{label}} and {{function}}")
+    families = document.get("families")
+    _require(isinstance(families, Mapping) and bool(families), f"{STARSHIP_NAMES_FILE}: families is a table")
+    from ..consolidation.models import STARFISH_FAMILY_KEYS
+
+    _require(set(families) == set(STARFISH_FAMILY_KEYS) - {"tyr"}, f"{STARSHIP_NAMES_FILE}: families are exactly starfish's five other families")
+    table: dict[str, tuple[str, str]] = {}
+    for key, entry in families.items():
+        _require(isinstance(entry, Mapping) and isinstance(entry.get("label"), str) and isinstance(entry.get("function"), str), f"{STARSHIP_NAMES_FILE}: {key} has a label and a function")
+        table[str(key)] = (entry["label"], entry["function"])
+    return StarshipNames(
+        version=str(document["version"]),
+        curation_status=str(document.get("curation_status") or "unrecorded"),
+        sha256=_sha256(text),
+        captain_template=captain["template"],
+        captain_template_no_family=captain["template_no_family"],
+        captain_function=captain["function"],
+        template=template,
+        families=table,
+    )
+
+
+# --------------------------------------------------------------------------- the five tables together
 
 
 @dataclass(frozen=True)
 class ProductNameRules:
-    """The naming tables of ``resources/naming/`` (all ``curation_status: auto`` until the PI reviews them)."""
+    """The naming tables of ``resources/naming/`` (four ``curation_status: auto`` until the PI reviews them; the Starship component names are the user's decision of 2026-10-31)."""
 
     name_rules: NameRules
     architecture: ArchitectureTable
     templates: FamilyTemplates
     compounds: CompoundStems
+    starship: StarshipNames
 
     def tables(self) -> list[tuple[str, str, str, str]]:
         """``(file, version, sha256, curation_status)`` of each table, in a fixed order."""
@@ -620,6 +691,7 @@ class ProductNameRules:
             (ARCHITECTURE_FILE, self.architecture.version, self.architecture.sha256, self.architecture.curation_status),
             (TEMPLATES_FILE, self.templates.version, self.templates.sha256, self.templates.curation_status),
             (COMPOUND_STEMS_FILE, self.compounds.version, self.compounds.sha256, self.compounds.curation_status),
+            (STARSHIP_NAMES_FILE, self.starship.version, self.starship.sha256, self.starship.curation_status),
         ]
 
     @property
@@ -628,7 +700,7 @@ class ProductNameRules:
 
     def table_names(self, class_names: Iterable[str]) -> list[str]:
         """Every name the tables write (the architecture names, the family templates and the classes' ``product_name``)."""
-        return [*self.architecture.names(), *self.templates.names(), *class_names]
+        return [*self.architecture.names(), *self.templates.names(), *self.starship.names(), *class_names]
 
     def check_classes(self, class_ids: Iterable[str], scaffold_classes: Iterable[str]) -> None:
         """The class ids the tables and the policy name exist in the class map."""
@@ -654,6 +726,7 @@ def parse_rules(files: Mapping[str, str | bytes] | None = None) -> ProductNameRu
         architecture=parse_architecture(text(ARCHITECTURE_FILE)),
         templates=parse_templates(text(TEMPLATES_FILE)),
         compounds=parse_compound_stems(text(COMPOUND_STEMS_FILE)),
+        starship=parse_starship_names(text(STARSHIP_NAMES_FILE)),
     )
 
 
@@ -1165,7 +1238,28 @@ def _syntenic_name(ctx: _Context) -> PredictedProduct | None:
     return None
 
 
+def _starship_component_name(ctx: _Context) -> PredictedProduct | None:
+    """N0 (T628, board decision 72): the name of a Starship component. A gene with a ``starship_captain`` row whose ``captain_source`` is starfish is a captain: ``Starship captain <captain family>
+    (tyrosine recombinase)``. A gene with a ``starship_family_gene`` row is a gene of one of the other five families: ``Starship <FAMILY> (<function>)`` (the first family in starfish's order when
+    it has several). A captain-family gene only a Pfam call names is no captain call and gets no N0 name. The component's state is never part of the name."""
+    from ..consolidation.models import STARFISH_FAMILY_KEYS
+
+    names = ctx.rules.starship
+    rows = list(ctx.call.rows)
+    captain = [r for r in rows if r.feature_type == "starship_captain" and r.qualifiers.get("captain_source") == "starfish"]
+    if captain:
+        best = min(captain, key=lambda r: (r.feature_label is None, r.evidence_id))
+        return ctx.product(N0, names.captain_name(best.feature_label or None), captain)
+    members = {key: [r for r in rows if r.feature_type == "starship_family_gene" and r.qualifiers.get("component_family") == key] for key in STARFISH_FAMILY_KEYS}
+    for key in STARFISH_FAMILY_KEYS:
+        name = names.family_name(key) if members[key] else None
+        if name is not None:
+            return ctx.product(N0, name, members[key])
+    return None
+
+
 _RUNG_FUNCTIONS = (
+    (N0, _starship_component_name),
     (N1, _enzyme_name),
     (N1B, _syntenic_name),
     (N2, _architecture_name),

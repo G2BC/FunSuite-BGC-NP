@@ -35,6 +35,7 @@ from ..consolidation.models import (
     RelatedSpeciesRecord,
     UnsupportedCandidate,
     StarfishCaptain,
+    StarshipComponent,
 )
 from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
@@ -54,6 +55,7 @@ from .outputs import (
     write_unsupported,
 )
 from .outputs import FAMILY_LOCI_FILE
+from .starship_components import COMPONENTS_FILE, write_components_tsv
 from .report import finalize_report, input_block
 
 if TYPE_CHECKING:
@@ -187,6 +189,8 @@ def finish_step(
     combination: CombinationRecord | None = None,
     starfish: StarfishFamiliesResult | None = None,
     pfam: PfamScanResult | None = None,
+    lesions_assessed: bool = False,
+    component_scorer: Any = None,
 ) -> StepOutcome:
     """Gate ``candidates``, tag and write the kept genes, build and close the report and write ``gene_prediction.json`` (the module docstring).
 
@@ -349,6 +353,16 @@ def finish_step(
             from .family_loci import write_family_loci_tsv
 
             written["family_loci"] = write_family_loci_tsv(output_dir / FAMILY_LOCI_FILE, family_record)
+    components = None
+    components_record: dict[str, Any] = {}
+    if "genbank" in written and ((starfish is not None and starfish.answered) or (pfam is not None and pfam.answered)):
+        try:
+            components = _starship_components(guard, tagged, starfish, starfish_captains, calls, pfam, lesions, lesions_assessed, component_scorer)
+            written["starship_components"] = write_components_tsv(output_dir / COMPONENTS_FILE, components)
+        except (OSError, ValueError, FileNotFoundError, RuntimeError) as exc:
+            # the family HMMs could not be read, so no gene's domain coverage (and no state) can be told: nothing is recorded, never a state that was not measured
+            components = None
+            components_record = {"state": "failed", "reason": f"the Starship components could not be built: {exc}"}
     prefix = locus_tag_prefix(guard.record_id, scheme)
     report = GenePredictionReport(
         sample_id=sample_id,
@@ -364,6 +378,7 @@ def finish_step(
         starfish_captains=starfish_captains,
         pfam_scan=pfam_record,
         family_domain=family_record,
+        starship_components=components,
         genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
@@ -373,6 +388,7 @@ def finish_step(
         metadata={
             **dict(metadata or {}),
             **({"combination": dict(combination.metadata)} if combination is not None else {}),
+            **({"starship_components": components_record} if components_record else {}),
             "gate": gate.as_record(),
             "locus_tags": {
                 "scheme": scheme.describe(prefix),
@@ -390,6 +406,39 @@ def finish_step(
     files["report"].write_text(json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     written["report"] = files["report"]
     return StepOutcome(report=report, files=written, gate=gate, tagged=tagged)
+
+
+def _starship_components(
+    guard: GuardResult,
+    tagged: Sequence[tuple[str, GateModel]],
+    starfish: StarfishFamiliesResult | None,
+    captains: Sequence[StarfishCaptain],
+    calls: Any,
+    pfam: PfamScanResult | None,
+    lesions: Sequence[LesionAlignment],
+    lesions_assessed: bool,
+    scorer: Any = None,
+) -> list[StarshipComponent]:
+    """The Starship components of the sequence (T628): one record per family locus of starfish's six families against the final genes, joined from phase 1 and 2 of starfish, the Pfam scan and miniprot's
+    lesion calls (:func:`~funsuite_bgc_np.gene_prediction.starship_components.build_components`)."""
+    from .starship_components import ComponentModel, build_components
+
+    star_ok = starfish is not None and starfish.answered
+    pfam_ok = pfam is not None and pfam.answered
+    return build_components(
+        contig=guard.record_id or "",
+        kept=[ComponentModel.of(tag, model) for tag, model in tagged],
+        starfish_loci=starfish.loci if star_ok else (),
+        starfish_answered=star_ok,
+        starfish_method=starfish.run.method if star_ok and starfish is not None else None,
+        captains=captains,
+        captains_called=calls is not None and calls.ok,
+        pfam_hits=pfam.hits if pfam_ok and pfam is not None else (),
+        pfam_method=pfam.scan_method if pfam_ok and pfam is not None else None,
+        lesions=lesions,
+        lesions_assessed=lesions_assessed,
+        scorer=scorer,
+    )
 
 
 def _family_record(

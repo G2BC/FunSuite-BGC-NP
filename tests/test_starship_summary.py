@@ -43,7 +43,7 @@ def test_the_starbase_comment_is_parsed_and_no_boundary_row_is_chosen():
 def test_a_pfam_only_tyr_gene_is_a_captain_family_domain_not_a_captain():
     (candidate,) = captain_candidates(REPORT, HITS)
     assert candidate["locus_tag"] == "S_g00010" and candidate["source"] == "family_domain"
-    assert candidate["split_across_frames"] is True and len(candidate["pfam_hits"]) == 2  # the unrelated Pfam hit is not the gene's
+    assert "split_across_frames" not in candidate and len(candidate["pfam_hits"]) == 2  # a six-frame scan crosses introns by nature: no longer evidence (T628); the unrelated Pfam hit is not the gene's
     assert "not a captain call" in candidate["label"]
     both = captain_candidates({**REPORT, "starfish_captains": [{"gene_id": "S_g00010"}]}, HITS)[0]
     assert both["source"] == "both" and "not a captain" not in both["label"]
@@ -57,7 +57,7 @@ def test_the_summary_row_and_the_final_features():
     row = summary_row("S", block, "complete")
     assert set(row) == set(SUMMARY_COLUMNS)
     assert (row["family"], row["boundary_row_matching_record"], row["direct_repeats"]) == ("Enterprise", "row 178 flank", "ttaagccacac/tttaagccacac")
-    assert row["captain_agrees_with_curated_id"] == "not_comparable" and "split_across_frames=true" in row["captain_candidate_details"]
+    assert row["captain_agrees_with_curated_id"] == "not_comparable" and "split_across_frames" not in row["captain_candidate_details"]
     features = genbank_features(block, "S", 28403)
     assert [f.type for f in features] == ["mobile_element", "misc_feature", "misc_feature"]
     assert features[1].qualifiers["db_xref"] == ["PFAM:PF11917"]

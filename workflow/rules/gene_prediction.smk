@@ -41,8 +41,8 @@ rule gene_prediction:
         # Unset: not forwarded, so `funsuite gene-prediction` applies TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"] and the report
         # records the limit it used.
         max_sequence_bp=config.get("gene_prediction", {}).get("max_sequence_bp"),
-        # `gene_prediction.starfish` (T569): starfish's six gene families and the captain calls on Step 0's genes (`--starfish`); BGC Mining then skips
-        # starfish (`starfish_mining` is not planned) and the consolidation reads this run. False: not passed, the command's own default.
+        # starfish's six gene families and the captain calls on Step 0's genes always run with Step 0 (T569, always on since T628, board decision 72: `gene_prediction.starfish`
+        # is implied by `enabled`; `--starfish` is accepted and does nothing); BGC Mining then skips starfish (`starfish_mining` is not planned) and the consolidation reads this run.
         starfish=GENE_PREDICTION_STARFISH,
     script:
         "../scripts/run_gene_prediction.py"

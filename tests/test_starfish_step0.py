@@ -145,10 +145,14 @@ class TestTheSixFamilies:
             verify_starfish_dependencies(families=True)
         assert "funsuite setup" in str(caught.value) and "Rule: All downloads and configurations must occur during installation" in str(caught.value)
 
-    def test_the_run_asks_for_the_starfish_tool_with_the_option_and_for_none_without_it(self):
-        assert "starfish" in required_tools_for_step("gene_prediction", strategy="geneml", starfish=True)
-        assert "starfish" not in required_tools_for_step("gene_prediction", strategy="geneml")
-        assert all("starfish" not in tools for tools in STRATEGY_TOOLS.values())  # an opt-in member: no strategy lists it by default
+    def test_a_step_0_run_always_asks_for_the_starfish_tool(self):
+        # T628 (board decision 72, D1): starfish always runs with Step 0, so a run that names a strategy verifies it; only a run that names none (--check-input) and the standalone
+        # single-predictor commands (which run no step and pass starfish=False) leave it out
+        assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml", starfish=True) == ["geneml", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml", starfish=False) == ["geneml"]
+        assert required_tools_for_step("gene_prediction") == []
+        assert all("starfish" not in tools for tools in STRATEGY_TOOLS.values())  # a family finder, never a predictor: no strategy lists it among its predictors
 
     def test_the_command_has_the_option_off_by_default(self):
         parser = build_parser()

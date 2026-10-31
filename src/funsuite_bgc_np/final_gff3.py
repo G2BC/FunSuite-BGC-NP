@@ -123,9 +123,14 @@ def protein_segments(parts: list[tuple[int, int, int]], codon_start: int, aa_sta
 
 
 def gene_lines(
-    record: Any, membership: dict[str, list[str]], matches: dict[str, list[dict[str, str]]] | None = None, domains: dict[str, list[dict[str, str]]] | None = None
+    record: Any,
+    membership: dict[str, list[str]],
+    matches: dict[str, list[dict[str, str]]] | None = None,
+    domains: dict[str, list[dict[str, str]]] | None = None,
+    starship: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
-    """The ``gene``, ``mRNA``, ``exon`` and ``CDS`` lines of every gene of ``record`` (a SeqRecord), grouped by gene, in coordinate order."""
+    """The ``gene``, ``mRNA``, ``exon`` and ``CDS`` lines of every gene of ``record`` (a SeqRecord), grouped by gene, in coordinate order. ``starship`` (T628) maps a locus tag to the
+    attributes of a Starship component gene (``starship_component``, ``starship_component_state``, ``starship_component_note``): written on its ``gene`` line and on the first ``CDS`` line."""
     seqid = record.id
     mrnas = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "mRNA" and f.qualifiers.get("locus_tag")}
     cdss = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "CDS" and f.qualifiers.get("locus_tag")}
@@ -140,7 +145,8 @@ def gene_lines(
         note = q.get("note", [None])[0]
         lines = [
             "\t".join((seqid, SOURCE, "gene", str(int(gene.location.start) + 1), str(int(gene.location.end)), ".", strand, ".", _attributes([
-                ("ID", tag), ("locus_tag", tag), ("Name", (gene.qualifiers.get("gene") or [None])[0]), ("bgc", ",".join(membership.get(tag, [])))
+                ("ID", tag), ("locus_tag", tag), ("Name", (gene.qualifiers.get("gene") or [None])[0]), ("bgc", ",".join(membership.get(tag, []))),
+                *[(key, value) for key, value in (starship or {}).get(tag, {}).items() if key != "starship_component_note"],
             ])))
         ]
         if cds is not None:
@@ -159,6 +165,7 @@ def gene_lines(
                 attributes = [("ID", f"{tag}.cds"), ("Parent", mrna_id)]
                 if first:  # the gene's labels and BGC Annotate's summary are written once, on the first segment of the CDS
                     attributes += [("product", (q.get("product") or [None])[0]), ("protein_id", (q.get("protein_id") or [None])[0]), *extra, ("fs_note", note if extra else None)]
+                    attributes += list((starship or {}).get(tag, {}).items())
                     first = False
                 lines.append("\t".join((seqid, SOURCE, "CDS", str(start), str(end), ".", strand, str(phase), _attributes(attributes))))
             hits = [*((matches or {}).get((q.get("protein_id") or [tag])[0]) or (matches or {}).get(tag) or []), *((domains or {}).get(tag) or [])]

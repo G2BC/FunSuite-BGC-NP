@@ -103,6 +103,13 @@ def _locus_tag_scheme(report: GenePredictionReport) -> str | None:
     return scheme if isinstance(scheme, str) and scheme.strip() else None
 
 
+def _components_error(report: GenePredictionReport) -> str | None:
+    """Why the report records no Starship components when the step tried (``metadata.starship_components``, T628), else ``None``."""
+    record = report.metadata.get("starship_components")
+    reason = record.get("reason") if isinstance(record, dict) else None
+    return reason if isinstance(reason, str) and reason.strip() else None
+
+
 def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining: bool | None = None) -> GenePredictionSummary:
     """What the dataset carries of a Step 0 report: the strategy, policy version, limit, input, gene count, the tools with their versions
     and the report's flags, the level it records, the gate's rejections by rule, the host-genome models and the curation counts (T553).
@@ -144,6 +151,8 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
         host_models=_host_summary(report.host_models) if report.host_models is not None else None,
         curation_by_kind=dict(Counter(record.kind for record in report.curation)),
         read_by_bgc_mining=read_by_bgc_mining,
+        starship_components=report.starship_components,
+        starship_components_error=_components_error(report),
     )
 
 

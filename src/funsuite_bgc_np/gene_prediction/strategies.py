@@ -209,6 +209,8 @@ class CombinedRun:
     starfish: StarfishFamiliesResult | None = None
     pfam: PfamScanResult | None = None
     results: Mapping[str, Any] = field(default_factory=dict)
+    #: True when miniprot answered, so the lesion calls exist (possibly none): a Starship component is then judged ``disrupted`` or not (T628).
+    lesions_assessed: bool = False
 
 
 def combined_settings() -> dict[str, Any]:
@@ -766,6 +768,7 @@ def run_combined_strategy(
         runs=tuple(runs),
         candidates=tuple(item.model.candidate for item in _final_kept(outcome, projection, family)),
         lesions=tuple(miniprot.lesion_alignments) if miniprot_ok else (),
+        lesions_assessed=miniprot_ok,
         combination=record,
         host=host,
         metadata=metadata,
