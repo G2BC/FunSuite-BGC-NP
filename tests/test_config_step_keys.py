@@ -162,6 +162,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "p450",
                         "ec_predictor_hitec",
                         "contp",
+                        "curated_match",
                     ],
                 )
                 for step in TARGET_STEPS:

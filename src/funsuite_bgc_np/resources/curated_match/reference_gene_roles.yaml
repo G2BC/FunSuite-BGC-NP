@@ -1,0 +1,123 @@
+# The role of a gene of a CURATED REFERENCE cluster (T600, board decisions 56 and 68; method `funsuite-heuristic:reference-gene-role`).
+#
+# BGC Annotate's curated-match decision (`bgc_annotate/curated_match.py`, spec docs/bgc_annotate.md section 31) judges what a missing reference gene
+# costs by its ROLE: a missing backbone gene (the scaffold-forming PKS, NRPS, terpene synthase ...) and a missing transporter do not mean the same
+# (board decision 68; on Af293 the near-complete matches miss only tailoring genes: neosartoricin's acetyltransferase NscF, sphingofungin's two SDRs).
+# This file says how a reference gene gets its role. Nothing in it is an upstream tool's output: every role is FunSuite's reading of the curated record,
+# in this order (the first source that says something decides, and the record says which one):
+#
+#   1. `mibig_function_categories`: the function category MIBiG's curators gave the gene (`genes.annotations[].functions[].name`, 66 of the 452 active fungal entries).
+#      A gene with several categories takes the first role of `precedence` it has.
+#   2. `mibig_biosynthesis`: a gene MIBiG names in the biosynthesis section of the entry: a gene of a module (`biosynthesis.modules[].genes`) or a synthase of a
+#      terpene class (`biosynthesis.classes[].synthases`) is a backbone gene.
+#   3. `name_keywords`: the curated protein name (FunBGCs' protein name, MIBiG's gene `product`, else its gene name), by the first rule of the list that matches.
+#      MIBiG's own protein names are usually gene symbols ("GliP"), which say nothing: those genes are `unknown`.
+#   4. else `unknown`.
+#
+# `missing_counts_as_tailoring` (TOOL_DEFAULTS["curated_match"]) says that an `unknown` gene missing from a match counts as a missing tailoring gene (the
+# card's "unknown counts as tailoring"): not knowing what a gene does is never a reason to let its absence pass.
+#
+# `curation_status: proposed`: written by the code's author from the names the two curated tables hold; the principal investigator reviews it. A change to
+# this file changes `reference_gene_roles.version` (the records carry it) and the rule version of every record made with it.
+#
+# Every keyword rule lists `examples` (names it must match) and `counter_examples` (names it must not match): `tests/test_curated_match.py` runs them.
+version: "1"
+curation_status: proposed
+method: funsuite-heuristic:reference-gene-role
+roles:
+  - backbone
+  - tailoring
+  - transport
+  - regulation
+  - unknown
+precedence:
+  - backbone
+  - tailoring
+  - regulation
+  - transport
+mibig_function_categories:
+  "Scaffold biosynthesis": backbone
+  "Tailoring": tailoring
+  "Precursor biosynthesis": tailoring
+  "Activation / processing": tailoring
+  "Regulation": regulation
+  "Transport": transport
+mibig_biosynthesis:
+  module_genes: backbone
+  class_synthases: backbone
+name_keywords:
+  - id: regulator
+    role: regulation
+    description: >-
+      A transcription factor or a pathway regulator (the Zn(II)2Cys6 and C6 zinc-finger factors of the fungal clusters, bZIP, GAL4-type).
+    pattern: '(transcription(al)?[ -]+(factor|regulator|activator|repressor)|\bregulator(y)?\b|zinc[\s-]*(finger|cluster)|\bZn\(?II\)?2?Cys6|\bC6\b.*(finger|zinc|transcription)|\bGAL4|\bbZIP\b|\b(pathway[- ]specific )?(activator|repressor)\b)'
+    examples:
+      - "transcription factor GliZ"
+      - "C6 finger transcription factor"
+      - "Zn(II)2Cys6 zinc cluster transcription factor"
+      - "pathway-specific regulator"
+    counter_examples:
+      - "O-methyltransferase GliM"
+      - "nonribosomal peptide synthetase GliP"
+
+  - id: transporter
+    role: transport
+    description: >-
+      A membrane transporter, permease, pump or exporter (the efflux pumps of a cluster's resistance).
+    pattern: '(transporter|permease|efflux|\bABC\b|ATP-binding cassette|major facilitator|\bMFS\b|\bexporter\b|\bimporter\b|\bpump\b|\bsymporter\b|\bantiporter\b)'
+    examples:
+      - "MFS transporter GliA"
+      - "ABC transporter"
+      - "major facilitator superfamily efflux pump"
+    counter_examples:
+      - "transcription factor GliZ"
+      - "polyketide synthase"
+
+  - id: accessory_of_a_synthase
+    role: tailoring
+    description: >-
+      A stand-alone partner of a synthase (a trans-acting ketoreductase or enoyl reductase, a thioesterase, a phosphopantetheinyl transferase): it is tailoring
+      even when its name says "PKS-like", so it is tested before the backbone words.
+    pattern: '(ketoreductase|enoyl[- ]?reductase|thioesterase|phosphopantetheinyl|\bPPTase\b|dehydratase)'
+    examples:
+      - "PKS-like enzyme, ketoreductase"
+      - "trans-acting enoyl reductase"
+      - "4'-phosphopantetheinyl transferase"
+    counter_examples:
+      - "polyketide synthase"
+      - "nonribosomal peptide synthetase GliP"
+
+  - id: backbone_synthase
+    role: backbone
+    description: >-
+      The scaffold-forming enzyme of a cluster: a polyketide synthase, a non-ribosomal peptide synthetase (including the NRPS-like and the hybrids), a terpene
+      synthase or cyclase, an isocyanide synthase. (Aromatic prenyltransferases such as the DMATS are not backbone here: the approved routing mapping makes a DMATS a
+      scaffold only when it is the only core, which a reference table cannot say.)
+    pattern: '(polyketide synthase|\bPKS\b|\bNRPS\b|non-?ribosomal peptide|terpene (synthase|cyclase|cycase)|(sesqui|di|tri|mono)terpene (synthase|cyclase)|(sesqui|di|tri)terpenoid (synthase|cyclase)|isocyanide synthase|\bPKS[- ]NRPS\b)'
+    examples:
+      - "nonribosomal peptide synthetase GliP"
+      - "polyketide synthase"
+      - "nonribosomal peptide synthetase-polyketide synthase PenP"
+      - "terpene cycase"
+      - "NRPS-like enzyme"
+      - "hybrid PKS-NRPS"
+    counter_examples:
+      - "O-methyltransferase GliM"
+      - "cytochrome P450 oxidoreductase"
+      - "GliP"
+
+  - id: tailoring_enzyme
+    role: tailoring
+    description: >-
+      Any other named enzyme of the cluster (an oxidase, a transferase, a hydrolase ...): what changes the scaffold, never what makes it.
+    pattern: '(P450|cytochrome|oxygenase|oxidase|oxidoreductase|reductase|dehydrogenase|methyltransferase|acetyltransferase|acyltransferase|transferase|hydroxylase|monooxygenase|dioxygenase|hydrolase|esterase|lipase|epimerase|isomerase|lyase|cyclase|decarboxylase|aminotransferase|transaminase|synthase|synthetase|ligase|kinase|phosphatase|peptidase|protease|glycosyl|halogenase|aldolase|mutase|desaturase|prenyl|amidase|deacetylase|flavin|\bFAD\b|\bNAD|SAM-dependent|\benzyme\b)'
+    examples:
+      - "O-methyltransferase GliM"
+      - "cytochrome P450 oxidoreductase"
+      - "FAD-dependent oxidoreductase"
+      - "glutathione S-transferase GliG"
+      - "methionine aminopeptidase, type II, putative"
+    counter_examples:
+      - "GliP"
+      - "conserved hypothetical protein"
+      - "hypothetical protein"

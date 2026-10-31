@@ -13059,6 +13059,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'predicted_product_inferences',
     // T524: BGC Annotate's MIBiG analogue (T480) is read by `mibigAnalogue()`, and the T503 scan above keeps the consolidation's top hit out of that file
     'mibig_analogue',
+    // T600: BGC Annotate's curated match and its lookup are read by `curatedMatch()` alone
+    'curated_match', 'curated_match_lookup',
     // T614: the genes of a Gene Prediction sequence that no BGC lists are read by `outsideBgcGenes()` alone
     'genes_outside_bgcs',
   ];
@@ -13079,7 +13081,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
       const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
       walk(sf, (node) => {
-        if (ts.isPropertyAccessExpression(node) && FIELDS.includes(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        // T600: `curated_match` is also T503's status (`knownCounts.curated_match`, `KNOWN_CLUSTER_WORDS.curated_match`): a read of the status tables is no read of the summary's field
+        const statusTable = ts.isPropertyAccessExpression(node) && node.name.text === 'curated_match' && /^(?:KNOWN_CLUSTER_\w+|knownCounts|counts)$/.test(node.expression.getText(sf));
+        if (ts.isPropertyAccessExpression(node) && FIELDS.includes(node.name.text) && !statusTable) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
         if (ts.isBindingElement(node) && FIELDS.includes((node.propertyName ?? node.name).getText(sf))) found.push(`${at(node)} destructures ${(node.propertyName ?? node.name).getText(sf)}: ask ${HELPER}`);
         if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && FIELDS.includes(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
       });
@@ -16767,5 +16771,76 @@ describe('With Gene Prediction BGC Mining never runs BiG-SCAPE: the launcher say
     caught('utils/genePredictionLauncher.ts', 'Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input', 'Not run with ${TITLE}: BGC Mining may skip BiG-SCAPE for a Gene Prediction input', 'says it is always skipped');
     caught('utils/toolStates.ts', "return mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "return mining('bigscape', 'skipped', { reason: 'skipped' });", 'says the reason it recorded');
     caught('utils/toolStates.ts', "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED }); // Gene Prediction (Step 0)", 'typed in a reader');
+  });
+});
+
+
+describe('BGC Annotate\'s curated match is read in one place, drawn as recorded and followed by the status (T600)', () => {
+  // T600 (board decisions 56 and 68; docs/bgc_annotate.md §31): `utils/annotationRecord.ts` `curatedMatch()` is the ONE reader of `annotation.curated_match` and
+  // `annotation.curated_match_lookup` (the T281 scan above lists both names); `components/annotation/BgcAnnotationCard.tsx` draws its view in `CuratedMatchBlock`;
+  // `utils/knownCluster.ts` makes the BGC's status follow the label. A lookup that did not happen says why and is never "no match"; a label is similarity and a claim of
+  // what it may propagate, never an identification and never a novelty claim; `curatedMatch.test.mjs` runs the reader over real records with mutants.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const HELPER = 'utils/annotationRecord.ts';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const FOLLOWER = 'utils/knownCluster.ts';
+  const sourcesNow = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !path.relative(webSrcDir, file).startsWith('tests'))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, code] of Object.entries(sources)) {
+      if (file === HELPER || file === 'types/bgc.ts') continue;
+      // (`curated_match` is also T503's status word: only a read of the summary's field counts, T281's scan reads the property accesses)
+      if (/\bcurated_match_lookup\b|\b(?:annotation|summary|raw)\??\.curated_match\b|\[['"]curated_match['"]\]/.test(stripComments(code))) found.push(`${file}: reads BGC Annotate's curated_match: only ${HELPER} does`);
+    }
+    const card = stripComments(sources[CARD] ?? '');
+    if (!/export const CuratedMatchBlock: React\.FC<\{ view: CuratedMatchView \}>/.test(card)) found.push(`${CARD}: the curated match is drawn from its view (CuratedMatchBlock)`);
+    if (!/<CuratedMatchBlock view=\{summary\.curatedMatch\} \/>/.test(card)) found.push(`${CARD}: the card draws the curated match of the summary's view`);
+    if (!/data-testid="curated-match-block" data-state=\{view\.state\}/.test(card)) found.push(`${CARD}: the block names its state as data`);
+    if (!/<p>\{view\.note\}<\/p>/.test(card.slice(card.indexOf('export const CuratedMatchBlock'), card.indexOf('export const BgcAnnotationCard')))) found.push(`${CARD}: the block says the note of the view (the recorded reason of a lookup that did not happen, the words of a match)`);
+    if (/\bnovel/i.test(card.slice(card.indexOf('const SourceAccount'), card.indexOf('export const BgcAnnotationCard')))) found.push(`${CARD}: the curated match's words call a BGC novel`);
+    if (/<button|onClick|dangerouslySetInnerHTML/.test(card.slice(card.indexOf('const SourceAccount'), card.indexOf('export const BgcAnnotationCard')))) found.push(`${CARD}: the curated match block is text: a control or a sink needs its own scan`);
+    if (!/\[overflow-wrap:anywhere\]/.test(card.slice(card.indexOf('export const CuratedMatchBlock'), card.indexOf('export const BgcAnnotationCard')))) found.push(`${CARD}: recorded names and ids in the block break anywhere (T205)`);
+    const follower = stripComments(sources[FOLLOWER] ?? '');
+    if (!/const curated = curatedMatch\(bgc\);/.test(follower) || !/curated\.knownCluster/.test(follower)) found.push(`${FOLLOWER}: the BGC's status follows the label of the curated match (curatedMatch, knownCluster)`);
+    const helper = stripComments(sources[HELPER] ?? '');
+    if (!/export function curatedMatch\(/.test(helper) || !/return \{ state: 'not_searched', reason, note:/.test(helper)) found.push(`${HELPER}: curatedMatch() says a lookup that did not happen (not_searched), never "no match"`);
+    const from = helper.indexOf('export function curatedMatch(');
+    if (from >= 0 && /\bnovel/i.test(helper.slice(helper.indexOf('export const CURATED_LABEL_WORDS'), from + 4000).replace(/novelty claim/g, ''))) found.push(`${HELPER}: the curated match's words call a BGC novel`);
+    return found;
+  }
+
+  const mutated = (file, from, to) => {
+    const sources = sourcesNow();
+    assert.ok(sources[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+    return { ...sources, [file]: sources[file].replace(from, to) };
+  };
+  const catches = (sources, message) => assert.ok(findings(sources).some((line) => line.includes(message)), `the scan must report "${message}"`);
+
+  it('is clean on the sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('fails when a component reads the curated match itself', () => {
+    catches({ ...sourcesNow(), 'components/Other.tsx': "export const f = (b) => b.annotation.curated_match;" }, "reads BGC Annotate's curated_match");
+    catches({ ...sourcesNow(), 'components/Other.tsx': "export const f = (s) => s['curated_match_lookup'];" }, "reads BGC Annotate's curated_match");
+  });
+
+  it('fails when the card stops drawing the curated match, or draws it as a control or a claim of novelty', () => {
+    catches(mutated(CARD, '<CuratedMatchBlock view={summary.curatedMatch} />', '<span />'), 'the card draws the curated match of the summary');
+    catches(mutated(CARD, '<p>{view.note}</p>\n    {view.state === \'matched\' && (', '<p>x</p>\n    {view.state === \'matched\' && ('), 'says the note of the view');
+    catches(mutated(CARD, 'Why not a better label: ', 'This BGC is novel: '), 'call a BGC novel');
+    catches(mutated(CARD, '<li data-testid="curated-match-source"', '<li onClick={() => 0} data-testid="curated-match-source"'), 'the curated match block is text');
+  });
+
+  it('fails when the status stops following the label, or the reader forgets the lookup that did not happen', () => {
+    catches(mutated(FOLLOWER, 'const curated = curatedMatch(bgc);', 'const curated = null as ReturnType<typeof curatedMatch>;'), 'follows the label of the curated match');
+    catches(mutated(HELPER, "return { state: 'not_searched', reason, note:", "return { state: 'not_recorded', note:"), 'says a lookup that did not happen');
   });
 });

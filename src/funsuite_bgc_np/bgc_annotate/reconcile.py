@@ -107,6 +107,8 @@ from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
+from .curated_match import ANNOTATOR as CURATED_MATCH_ANNOTATOR
+from .curated_match import reconcile_curated_match
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -3406,6 +3408,37 @@ def reconcile(
             gene = by_tag[tag]
             if gene.seq_key is not None:
                 ran.update(tools_run)
+        analogue = choose_mibig_analogue(
+            context.values(),
+            {
+                "knownclusterblast": "context_ingest" in searchers,
+                "reference_homology": "reference_homology" in searchers,
+                "funbgcs_entry": funbgcs_derived and "reference_homology" in searchers,  # T598: made by reference_homology from its own rows and the curated table
+            },
+            None
+            if mibig_below_floor is None
+            else {
+                "knownclusterblast": 0,
+                "reference_homology": mibig_below_floor.get(bgc.bgc_id, 0) if "reference_homology" in searchers else 0,
+                "funbgcs_entry": (funbgcs_below_floor or {}).get(bgc.bgc_id, 0) if funbgcs_derived and "reference_homology" in searchers else 0,
+            },
+        )
+        # T600 (decision 52): was the curated match looked up for this BGC, and what is it. The curated_match annotator's tool run says whether it finished; the inputs that ran are the
+        # analogue's own sources (the MIBiG and FunBGCs entry rows of reference_homology, the mibig_hit rows of context_ingest).
+        curated_run = next((run for run in tool_runs if run.annotator == CURATED_MATCH_ANNOTATOR), None)
+        below = (mibig_below_floor or {}).get(bgc.bgc_id, 0) + ((funbgcs_below_floor or {}).get(bgc.bgc_id, 0) if funbgcs_derived else 0)
+        curated_lookup, curated_match = reconcile_curated_match(
+            context.values(),
+            run=None if curated_run is None else (curated_run.status, curated_run.reason),
+            inputs={
+                "mibig": "reference_homology" in searchers,
+                "funbgcs": funbgcs_derived and "reference_homology" in searchers,
+                "knownclusterblast": "context_ingest" in searchers,
+            },
+            entries_judged=analogue.judged.get("reference_homology", 0) + analogue.judged.get("funbgcs_entry", 0),
+            below_floor=below if "reference_homology" in searchers else 0,
+            hits_judged=any(analogue.judged.values()),
+        )
         bgc_summaries.append(
             BgcAnnotationSummary(
                 bgc_id=bgc.bgc_id,
@@ -3425,22 +3458,10 @@ def reconcile(
                 context_rows=dict(sorted(context.items())),
                 nearest_captain=bgc.nearest_captain,
                 tools_run=sorted(ran),
-                # T480: the BGC's MIBiG analogue across the two MIBiG sources, from the BGC rows of the annotators that finished
-                mibig_analogue=choose_mibig_analogue(
-                    context.values(),
-                    {
-                        "knownclusterblast": "context_ingest" in searchers,
-                        "reference_homology": "reference_homology" in searchers,
-                        "funbgcs_entry": funbgcs_derived and "reference_homology" in searchers,  # T598: made by reference_homology from its own rows and the curated table
-                    },
-                    None
-                    if mibig_below_floor is None
-                    else {
-                        "knownclusterblast": 0,
-                        "reference_homology": mibig_below_floor.get(bgc.bgc_id, 0) if "reference_homology" in searchers else 0,
-                        "funbgcs_entry": (funbgcs_below_floor or {}).get(bgc.bgc_id, 0) if funbgcs_derived and "reference_homology" in searchers else 0,
-                    },
-                ),
+                # T480: the BGC's MIBiG analogue across the curated sources, from the BGC rows of the annotators that finished
+                mibig_analogue=analogue,
+                curated_match_lookup=curated_lookup,
+                curated_match=curated_match,
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )

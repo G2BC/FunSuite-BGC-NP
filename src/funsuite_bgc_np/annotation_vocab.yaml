@@ -45,11 +45,15 @@
 # 1.20.0 (T598, curated pack 2026-10-30, board decision 68): the BGC-scope feature type `funbgcs_entry_similarity`, a BGC's gene-level hits to one entry of FunBGCs
 # grouped and matched one to one over the entry's genes of the curated FunBGCs table (`funsuite setup --tools curated_bgc`), made by `reference_homology` from its own
 # `ref_hit` rows (a FunSuite rule, E4: similarity, never an identification), beside `mibig_entry_similarity`; the rows join the BGC's analogue (`mibig_analogue.source` `funbgcs_entry`).
+# 1.21.0 (T600, curated pack 2026-10-30, board decisions 56 and 68): the annotator `curated_match` and its BGC-scope feature type `curated_match`: the decision of what a BGC's match to
+# a curated reference (an entry of MIBiG 5.0rc1, an entry of FunBGCs) may claim, S1 `same_cluster` to S4 `weak`, one consolidated record per locus with both sources' records, made from the
+# BGC rows of `reference_homology` (and the `mibig_hit` rows of `context_ingest`) and the curated tables of `funsuite setup --tools curated_bgc` (a FunSuite rule, E4: similarity and a
+# label of what it may claim, never an identification and never a novelty claim).
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.20.0"
+version: "1.21.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -152,6 +156,9 @@ annotators:
     default: true
   contp:
     card: T540
+    default: true
+  curated_match:
+    card: T600
     default: true
   annotation_reconcile:
     card: T279
@@ -319,6 +326,11 @@ feature_types:
     source: the BGC's ref_hit pairs to one entry of FunBGCs (reference_homology's funbgcs database), matched one to one over the entry's genes of the curated FunBGCs table (T598, funsuite-heuristic:funbgcs-entry-coverage)
     emitters:
       - {card: T270, annotator: reference_homology, evidence_class: sequence_similarity}
+  curated_match:
+    scope: [bgc]
+    source: the consolidated record of a locus the BGC matches in MIBiG 5.0rc1 and FunBGCs, with its label S1 to S4 (T600, funsuite-heuristic:curated-match)
+    emitters:
+      - {card: T600, annotator: curated_match, evidence_class: sequence_similarity}
   funbgcs_similar_bgc:
     scope: [bgc]
     source: FunBGCeX "Similar BGC" (funbgcs_similar_bgc)

@@ -2695,6 +2695,44 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.doesNotMatch(row.replace(/0-t598-draft/g, ''), /T599 defines the final shape/);
   });
 
+  // T600 (curated pack 2026-10-30, board decisions 56 and 68): the curated match of a BGC (S1 to S4), its lookup and its records, typed and documented in all three places
+  it('should type and document the curated match of a BGC, its lookup and its records (T600)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    for (const entity of ['CuratedReferenceGene', 'CuratedMatchTaxon', 'CuratedMatchBackbone', 'CuratedMatchSourceRecord', 'CuratedMatchCompound', 'CuratedMatchRecord', 'CuratedMatchBrief', 'CuratedMatchLookup', 'CuratedMatch']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length >= 5, `${entity} has its fields`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    // the summary carries the lookup and the match, in the three places
+    for (const name of ['curated_match_lookup', 'curated_match']) {
+      assert.ok(pydanticFields(models, 'BgcAnnotationSummary').includes(name), `models.py BgcAnnotationSummary has ${name}`);
+      assert.match(types, new RegExp(`\\n {2}${name}\\?: \\w+ \\| null;`), `bgc.ts BgcAnnotationSummary has ${name}`);
+      assert.ok(dictionarySection(dictionary, 'BgcAnnotationSummary').includes(`| \`${name}\` |`), `the dictionary documents ${name}`);
+    }
+    // the labels, their names, the sources and the roles are the same words in the model, the types and the dictionary
+    const labels = [...models.match(/CURATED_MATCH_LABELS = \(([^)]*)\)/)[1].matchAll(/"(S\d)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(labels, ['S1', 'S2', 'S3', 'S4']);
+    assert.match(types, /export type CuratedMatchLabel = 'S1' \| 'S2' \| 'S3' \| 'S4';/);
+    const names = [...models.match(/CURATED_MATCH_LABEL_NAMES = \{([^}]*)\}/)[1].matchAll(/"S\d": "(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(names, ['same_cluster', 'orthologous_cluster', 'related_partial', 'weak']);
+    assert.match(types, /export type CuratedMatchLabelName = 'same_cluster' \| 'orthologous_cluster' \| 'related_partial' \| 'weak';/);
+    for (const name of names) assert.ok(dictionarySection(dictionary, 'CuratedMatch').includes(`\`${name}\``) || dictionarySection(dictionary, 'CuratedMatchRecord').includes(`\`${name}\``), `the dictionary names ${name}`);
+    const roles = [...models.match(/CURATED_GENE_ROLES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.match(types, new RegExp(`export type CuratedGeneRole = ${roles.map((r) => `'${r}'`).join(' \\| ')};`));
+    // the rule's numbers are a constant of the code, recorded with their version; the dictionary says where they are
+    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "1",/);
+    assert.ok(dictionary.includes('`TOOL_DEFAULTS["curated_match"]`') && dictionary.includes('`resources/curated_match/reference_gene_roles.yaml`'));
+    // the export columns the annotated BGC table gains are documented
+    for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster']) {
+      assert.ok(models.includes(`"${column}",`) && dictionary.includes(`\`${column}\``), `${column} is exported and documented`);
+    }
+  });
+
   it('should read MIBiG hit scores through the shared helper, never the raw field', () => {
     const srcDir = path.join(webDir, 'src');
     const offenders = [];

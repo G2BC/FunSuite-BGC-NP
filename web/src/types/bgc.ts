@@ -322,12 +322,148 @@ export interface MibigAnalogue {
   rule: string;
 }
 
+/** The labels of a curated match (T600, `CURATED_MATCH_LABELS` of `models.py`): S1 `same_cluster`, S2 `orthologous_cluster`, S3 `related_partial`, S4 `weak`. A smaller number is a stronger claim. */
+export type CuratedMatchLabel = 'S1' | 'S2' | 'S3' | 'S4';
+export type CuratedMatchLabelName = 'same_cluster' | 'orthologous_cluster' | 'related_partial' | 'weak';
+export type CuratedMatchSource = 'mibig' | 'funbgcs';
+export type CuratedGeneRole = 'backbone' | 'tailoring' | 'transport' | 'regulation' | 'unknown';
+
+/** A gene of a curated reference cluster with its role (`CuratedReferenceGene` of `models.py`, data dictionary §8.E7; `funsuite-heuristic:reference-gene-role`). */
+export interface CuratedReferenceGene {
+  reference: string;
+  name: string | null;
+  role: CuratedGeneRole;
+  role_basis: 'mibig_function' | 'mibig_biosynthesis' | 'name_keyword' | 'none';
+  rule: string | null;
+  order: number | null;
+  searchable: boolean;
+}
+
+/** The entry's organism and its relation to the genome, by NCBI taxid (`CuratedMatchTaxon`, §8.E8). */
+export interface CuratedMatchTaxon {
+  taxid: number | null;
+  name: string | null;
+  relation: string;
+  relation_name: string;
+  basis: string | null;
+  non_independent: boolean | null;
+}
+
+/** The backbone of a match (`CuratedMatchBackbone`, §8.E9). */
+export interface CuratedMatchBackbone {
+  basis: 'reference_role' | 'query_core_gene' | 'none';
+  reference_genes: number;
+  matched: number;
+  missing: number;
+  hit: boolean;
+  identity_min: number | null;
+  identity_mean: number | null;
+}
+
+/** One database's account of a match (`CuratedMatchSourceRecord`, §8.E6): the entry, how it was judged and the label it earns alone. */
+export interface CuratedMatchSourceRecord {
+  source: CuratedMatchSource;
+  accession: string;
+  entry_label: string | null;
+  release: string | null;
+  entry_status: 'active' | 'retired' | 'pending' | 'not_in_table';
+  decides: boolean;
+  not_deciding_reason: string | null;
+  label: CuratedMatchLabel;
+  label_failed: Record<string, string[]>;
+  supercluster: Record<string, unknown> | null;
+  taxon: CuratedMatchTaxon;
+  reference_genes: number | null;
+  reference_genes_matched: number;
+  reference_coverage: number | null;
+  mean_identity: number | null;
+  backbone: CuratedMatchBackbone;
+  missing_genes: CuratedReferenceGene[];
+  missing_by_role: Record<string, number>;
+  query_genes_paired: string[];
+  query_genes_unpaired: string[];
+  collinearity: Record<string, unknown> | null;
+  collinearity_basis: 'funbgcs_pairs' | 'knownclusterblast_pairs' | 'not_available';
+  curated: Record<string, unknown>;
+  corroboration: Record<string, unknown>[];
+  t479_label_eligible: boolean | 'borderline' | null;
+  evidence_ids: string[];
+}
+
+/** A compound of a record's merged compound set (`CuratedMatchCompound`, §8.E10). */
+export interface CuratedMatchCompound {
+  key: string;
+  name: string;
+  inchikey: string | null;
+  structure_source: string;
+  sources: string[];
+}
+
+/** ONE consolidated record of a locus (`CuratedMatchRecord`, §8.E5): a MIBiG entry and the FunBGCs entry the crosswalk puts at the same locus, never two votes. */
+export interface CuratedMatchRecord {
+  record_id: string;
+  mibig: string | null;
+  funbgcs: string | null;
+  crosswalk: Record<string, unknown> | null;
+  label: CuratedMatchLabel;
+  label_name: CuratedMatchLabelName;
+  label_source: 'mibig' | 'funbgcs' | 'both' | 'none';
+  source_labels: Record<CuratedMatchSource, CuratedMatchLabel | null>;
+  deciding_sources: CuratedMatchSource[];
+  claim: 'curated_compound_set' | 'curated_analogue' | 'analog_of' | 'none';
+  propagates: string[];
+  source_records: CuratedMatchSourceRecord[];
+  compounds: CuratedMatchCompound[];
+  name_agreement: 'agree' | 'substring' | 'differ' | 'one_source' | 'no_name';
+  flags: string[];
+  non_independent: boolean | null;
+  rule_version: string;
+  roles_version: string;
+  method: MethodLabel;
+}
+
+/** A record of a BGC in brief (`CuratedMatchBrief`, §8.E11). */
+export interface CuratedMatchBrief {
+  record_id: string;
+  mibig: string | null;
+  funbgcs: string | null;
+  label: CuratedMatchLabel;
+  reference_coverage: number | null;
+  names: string[];
+  evidence_id: string | null;
+}
+
+/** Whether the curated match was looked up for a BGC (`CuratedMatchLookup`, §8.E3, decision 52): `not_searched` says nothing about curated matches, never "no match". */
+export interface CuratedMatchLookup {
+  state: 'searched' | 'not_searched';
+  reason: string;
+  inputs: Record<string, boolean>;
+  entries_judged: number;
+  entries_below_floor: number;
+}
+
+/**
+ * A BGC's curated match (`CuratedMatch`, §8.E4, T600): S1 to S4 from the consolidated records of the loci it matches in MIBiG 5.0rc1 and FunBGCs. `known_cluster` follows the label (S1 and S2
+ * `curated_match`, S3 and S4 `weak_similarity`, a BGC searched with no record and no hit `no_reference_match`); never a novelty claim. `utils/annotationRecord.ts` `curatedMatch()` is its one reader.
+ */
+export interface CuratedMatch {
+  label: CuratedMatchLabel | null;
+  label_name: CuratedMatchLabelName | null;
+  known_cluster: 'curated_match' | 'weak_similarity' | 'no_reference_match' | null;
+  best: CuratedMatchRecord | null;
+  others: CuratedMatchBrief[];
+  records_by_label: Record<CuratedMatchLabel, number>;
+  weak_not_listed: number;
+  rule_version: string;
+  method: MethodLabel;
+}
+
 /**
  * BGC Annotate's summary of a BGC (spec §2.2): `ConsolidatedBGC.annotation`. The counts have every role and level
  * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
  * `unknown_fraction` is (unknown + unknown_conserved) / genes. `nearest_captain` is the BGC's
  * `mobilome.nearest_captain` as the consolidation recorded it; `tools_run` is `[]` when the run ran no annotator.
- * `mibig_analogue` (T480) is absent in a summary written before it, which says nothing; `utils/annotationRecord.ts` `mibigAnalogue()` is its one reader (T524).
+ * `mibig_analogue` (T480) is absent in a summary written before it, which says nothing; `utils/annotationRecord.ts` `mibigAnalogue()` is its one reader (T524). `curated_match_lookup` and `curated_match` (T600) likewise (`curatedMatch()`).
  */
 export interface BgcAnnotationSummary {
   bgc_id: string;
@@ -345,6 +481,9 @@ export interface BgcAnnotationSummary {
   nearest_captain: CaptainProximity | null;
   tools_run: string[];
   mibig_analogue?: MibigAnalogue | null;
+  /** T600: whether the curated match was looked up for the BGC (decision 52) and the match itself; absent in a summary written before the card, which says nothing. `utils/annotationRecord.ts` `curatedMatch()` is the one reader. */
+  curated_match_lookup?: CuratedMatchLookup | null;
+  curated_match?: CuratedMatch | null;
   method: MethodLabel;
 }
 

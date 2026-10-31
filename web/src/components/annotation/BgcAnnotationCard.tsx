@@ -5,6 +5,8 @@ import {
   type AnnotateStatesView,
   type AnnotatorListView,
   type BgcSummaryView,
+  type CuratedMatchView,
+  type CuratedSourceView,
   type MibigAnalogueView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
@@ -108,6 +110,73 @@ export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view
   </div>
 );
 
+/**
+ * BGC Annotate's curated match of the cluster (T600: S1 `same_cluster` to S4 `weak`, the consolidated record of each locus with both databases' accounts): the label and what it may claim,
+ * the entries, each database's own label, taxon relation, coverage, backbone, missing genes with their roles and the gene order, and the notes that change no label. A cluster that was not
+ * searched says why and never "no match"; one searched with no record is not a claim of novelty. Similarity to a curated reference, never an identification. The curated-chemistry panel is T606's.
+ */
+const SourceAccount: React.FC<{ source: CuratedSourceView }> = ({ source }) => (
+  <li data-testid="curated-match-source" data-source={source.source} data-label={source.label} className="space-y-0.5 rounded-lg border border-slate-300 dark:border-slate-600 p-2">
+    <p className="font-semibold text-slate-800 dark:text-slate-100">
+      {source.accession} · {source.databaseWords}: {source.label} {source.labelWord.toLowerCase()}
+      {source.decides ? '' : ' (does not decide)'}
+    </p>
+    {source.entryLabel !== null && <p>{source.entryLabel}</p>}
+    {!source.decides && source.notDecidingReason !== null && <p>{source.notDecidingReason}</p>}
+    <p>Organism: {source.taxonWords}.</p>
+    <p>{source.matchWords}.</p>
+    <p>Backbone: {source.backboneWords}.</p>
+    {source.missingWords !== null && (
+      <p>
+        Missing reference genes: {source.missingWords}
+        {source.missing.length > 0 && (
+          <>
+            {' '}
+            (<span className="font-mono">{source.missing.slice(0, 6).map((gene) => `${gene.name ?? gene.reference} [${gene.role}]`).join('; ')}</span>
+            {source.missing.length > 6 ? `; ${source.missing.length - 6} more` : ''})
+          </>
+        )}
+        .
+      </p>
+    )}
+    <p>Order: {source.orderWords}.</p>
+    {source.whyNotBetter.length > 0 && <p>Why not a better label: {source.whyNotBetter.join('; ')}.</p>}
+    {source.supercluster !== null && <p>{source.supercluster}.</p>}
+  </li>
+);
+
+export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }) => (
+  <div data-testid="curated-match-block" data-state={view.state} className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+    <p>{view.note}</p>
+    {view.state === 'matched' && (
+      <>
+        <p data-testid="curated-match-label" data-label={view.label} className="font-semibold">
+          {view.label} {view.labelWord} · {view.best.recordId}
+          {view.best.compounds.length > 0 ? ` · ${view.best.compounds.map((c) => c.name).join(', ')}` : ''}
+        </p>
+        {view.best.flags.length > 0 && (
+          <ul className="list-disc pl-5 space-y-0.5 text-slate-700 dark:text-slate-300">
+            {view.best.flags.map((flag) => (
+              <li key={flag.id}>{flag.words}</li>
+            ))}
+          </ul>
+        )}
+        <ul className="space-y-1.5 list-none">
+          {view.best.sources.map((source) => (
+            <SourceAccount key={`${source.source}-${source.accession}`} source={source} />
+          ))}
+        </ul>
+        {view.others.length > 0 && (
+          <p className="text-slate-700 dark:text-slate-300">
+            Other loci: {view.others.map((other) => `${other.recordId} (${other.label})`).join(', ')}
+            {view.weakNotListed > 0 ? `; ${view.weakNotListed} weak ${view.weakNotListed === 1 ? 'match' : 'matches'} not listed` : ''}.
+          </p>
+        )}
+      </>
+    )}
+  </div>
+);
+
 export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: AnnotateStatesView }> = ({ summary, states }) => (
   <section
     aria-labelledby="bgc-annotation-heading"
@@ -201,6 +270,11 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: Anno
         <Heading>Transporter families (TCDB)</Heading>
         <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" states={states} />
       </div>
+    </div>
+
+    <div className="space-y-1.5" data-testid="bgc-annotation-curated-match">
+      <Heading>Curated match (MIBiG and FunBGCs)</Heading>
+      <CuratedMatchBlock view={summary.curatedMatch} />
     </div>
 
     <div className="space-y-1.5" data-testid="bgc-annotation-mibig-analogue">
