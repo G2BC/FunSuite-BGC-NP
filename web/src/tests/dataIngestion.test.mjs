@@ -3742,7 +3742,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     assert.match(types, /export type StructureOfRecordBasis = 'curated' \| 'curated_analogue' \| 'predicted' \| 'none';/);
     // the join is one module; Chemical Structure never reads BGC Annotate (it does not import the join) and the join never rewrites Chemical Structure's report
     const structureStep = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
-    assert.ok(!/curated_join|structure_of_record/.test(structureStep), 'Chemical Structure does not read BGC Annotate and does not know the join');
+    assert.ok(!/curated_join|structure_of_record/.test(structureStep.replace(/"{3}[\s\S]*?"{3}/g, '').replace(/^\s*#.*$/gm, '')), 'Chemical Structure does not read BGC Annotate and its code does not know the join (its docstrings may say so)');
     assert.ok(!/write_text\([^)]*structure_path|open\([^)]*structure_path[^)]*"w"/.test(join), 'the join never writes Chemical Structure\'s report');
   });
 });
