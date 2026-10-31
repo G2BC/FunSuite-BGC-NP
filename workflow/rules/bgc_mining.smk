@@ -227,5 +227,7 @@ rule bgc_consolidation:
         mibig_evalue=config.get("mibig_blast", {}).get("evalue"),
         mibig_db_dir=config.get("mibig_blast", {}).get("database_dir", ""),
         sample_metadata=get_sample_metadata,
+        # the BGC Mining tools the config asks for, as tokens (T627): the CLI and the web job write the same ones
+        asked_tools=ASKED_MINING_TOOLS,
     script:
         "../scripts/run_consolidation.py"

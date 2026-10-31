@@ -1260,6 +1260,15 @@ def _gene_prediction_starfish():
 
 GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
 
+#: The BGC Mining tools the config asks for, as the tokens `funsuite bgc-mining --tools` takes (T627): `tools.bgc_mining` without the
+#: consolidation's own entries (`consolidate`, `corefinder`, `mibig_blast`, `bigscape`) and, with `gene_prediction.starfish`, without starfish (Step 0
+#: ran it, T569). `funsuite consolidate --asked-tools` records them, so the three entry points write the same `detectors_asked`.
+ASKED_MINING_TOOLS = [
+    tool
+    for tool in BGC_MINING_MINING_TOOLS
+    if tool in _active_bgc_mining_tools() and not (tool == "starfish" and GENE_PREDICTION_STARFISH)
+]
+
 
 def _check_gene_prediction():
     """Step 0 (T552): `gene_prediction.strategy` is a known strategy; `max_sequence_bp` a positive whole number of bp; `mem_mb` at least

@@ -251,6 +251,18 @@ class TestTheStepsAfterBgcMiningRead_It:
         report = json.loads((step.sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
         assert report["total_consolidated_bgcs"] == 1 and report["bgcs"][0]["method"] == WHOLE_STARSHIP_BGC_METHOD
 
+    def test_funsuite_consolidate_asked_tools_writes_the_tokens_the_cli_and_the_web_job_write(self, tmp_path, monkeypatch):
+        """T627: as the Snakemake rule runs it (``--asked-tools``), the report says ``antismash``, not the parser's display name."""
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *args, **kwargs: None)
+        monkeypatch.setattr("funsuite_bgc_np.cli.prepare_corefinder", lambda *args, **kwargs: None)
+        step = Step0(tmp_path)
+        args = ["consolidate", str(step.sample_dir), "--from-gene-prediction", "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")]
+        assert main([*args, "--asked-tools", "antismash,fbgm"]) in (0, None)
+        report = json.loads((step.sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert report["bgcs"][0]["whole_sequence"]["detectors_asked"] == ["antismash", "fbgm"]
+        with pytest.raises(SystemExit):  # a name that is no BGC Mining tool is a usage error, never recorded
+            main([*args, "--asked-tools", "antiSMASH_8"])
+
     def test_the_f_bgm_empty_answer_and_the_rule_together(self, tmp_path):
         """The user's case: f-BGM ran and identified no BGC, antiSMASH found no region: the report has f-BGM as ran_empty and one whole-sequence BGC."""
         step = Step0(tmp_path)

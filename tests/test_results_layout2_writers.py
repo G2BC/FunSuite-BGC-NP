@@ -82,6 +82,26 @@ def test_the_consolidation_reads_and_writes_a_layout_2_tree(tmp_path: Path) -> N
     assert not (tree / "consolidated").exists(), "no layout-1 folder beside layout 2"
 
 
+def test_funsuite_consolidate_ends_bgc_mining_with_the_manifest_in_layout_2_only(tmp_path: Path) -> None:
+    """T627: the Snakemake rule runs ``funsuite consolidate``; the CLI and the web job write the manifest at the end of BGC Mining, so does it."""
+    from funsuite_bgc_np.cli import main
+
+    helper = test_consolidation.TestStarfishCaptainReport()
+    legacy = helper._sample_dir(tmp_path / "legacy")
+    tree = tmp_path / "tree" / legacy.name
+    shutil.copytree(legacy, tree, ignore=shutil.ignore_patterns("consolidated"))
+    migrate_tree(tree)
+    (tree / MANIFEST_NAME).unlink()
+    assert main(["consolidate", str(tree), "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")]) in (0, None)
+    manifest = json.loads((tree / MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["layout_version"] == 2 and any(f["path"] == f"{FOLDERS['bgc_mining']}/bgc_mining.json" for f in manifest["files"])
+    assert verify_manifest(tree)["missing"] == []
+    # a layout-1 tree is not turned into layout 2 by it
+    other = helper._sample_dir(tmp_path / "other")
+    assert main(["consolidate", str(other), "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs2")]) in (0, None)
+    assert not (other / MANIFEST_NAME).exists()
+
+
 def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_path: Path) -> None:
     genome = tmp_path / "g.gbk"
     genome.write_text("LOCUS x\n", encoding="utf-8")
