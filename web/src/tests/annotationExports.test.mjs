@@ -52,6 +52,10 @@ function findings(mod) {
   check('a cluster\'s GenBank', mod.genbankOf(view, 'BGC_002_NC_007199.1')?.file, 'clusters/BGC_002_NC_007199.1.gbk');
   check('a cluster with none', mod.genbankOf(view, 'BGC_099_other'), null);
   check('a state that is no listing has none', mod.genbankOf(mod.EXPORTS_LOADING_VIEW, 'BGC_002_NC_007199.1'), null);
+  // the curated compounds table (T601, on the server's allow-list since T627) is worded like the others
+  const withCurated = clone(LISTING);
+  withCurated.files.push({ name: 'fungi_bgc_curated_compounds.tsv', kind: 'compound_table', size_bytes: 2048 });
+  check('the curated compounds table', mod.exportsFromResponse(withCurated).files.map((f) => [f.file, f.label, f.size]).slice(3), [['fungi_bgc_curated_compounds.tsv', 'Curated compounds (TSV)', '2.0 KiB']]);
   // 2. what the server does not write is left out, not guessed
   const dropped = clone(LISTING);
   dropped.files[0].kind = 'tsv';
@@ -93,11 +97,11 @@ describe('BGC Annotate\'s annotated exports are worded from the server\'s listin
     assert.deepStrictEqual(Object.keys(LISTING.files[0]), ['name', 'kind', 'size_bytes']);
     assert.deepStrictEqual(Object.keys(LISTING.genbank[0]), ['name', 'bgc_id', 'size_bytes']);
     assert.deepStrictEqual([...new Set(LISTING.files.map((f) => f.kind))], ['bgc_table', 'gff3', 'gene_table']);
-    // the three kinds of the words are the three kinds of models.py
+    // the four kinds of the words are the four kinds of models.py (the real listing of NC_007199.1 predates the curated table: it holds three)
     const models = fs.readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
-    assert.match(models, /kind: Literal\["bgc_table", "gff3", "gene_table"\]/);
-    assert.deepStrictEqual(Object.keys(exportsView.EXPORT_KIND_WORDS), ['bgc_table', 'gff3', 'gene_table']);
-    assert.deepStrictEqual(Object.keys(exportsView.EXPORT_KIND_MEANINGS), ['bgc_table', 'gff3', 'gene_table']);
+    assert.match(models, /kind: Literal\["bgc_table", "gff3", "gene_table", "compound_table"\]/);
+    assert.deepStrictEqual(Object.keys(exportsView.EXPORT_KIND_WORDS), ['bgc_table', 'gff3', 'gene_table', 'compound_table']);
+    assert.deepStrictEqual(Object.keys(exportsView.EXPORT_KIND_MEANINGS), ['bgc_table', 'gff3', 'gene_table', 'compound_table']);
   });
 });
 
@@ -121,7 +125,7 @@ describe('The battery can fail: mutated copies of utils/annotationExports.ts dis
     ['the BGC table loses the file it is a copy of', 'The annotated copy of consolidated/fungi_bgc_consolidated.tsv.', 'The annotated table.'],
     ['the GFF3 loses the file it is a copy of', 'The annotated copy of consolidated/fungi_bgc_consolidated.gff3.', 'The annotated GFF3.'],
     ['the GenBank loses the file it is a copy of', 'The annotated copy of consolidated/fungi_bgc_consolidated.gbk, a cluster at a time.', 'Annotated.'],
-    ['a kind the page has no words for is kept', "(kind !== 'bgc_table' && kind !== 'gff3' && kind !== 'gene_table')", 'false'],
+    ['a kind the page has no words for is kept', "(kind !== 'bgc_table' && kind !== 'gff3' && kind !== 'gene_table' && kind !== 'compound_table')", 'false'],
     ['a size that is not a size is kept', 'typeof value === \'number\' && Number.isFinite(value) && value >= 0 ? value : null', 'typeof value === \'number\' ? value : null'],
     ['a negative size is a size', "Number.isFinite(value) && value >= 0 ? value : null", "Number.isFinite(value) ? value : null"],
     ['a GenBank without its cluster is kept', 'if (file === null || bgcId === null || bytes === null) continue;', 'if (file === null || bytes === null) continue;'],

@@ -22,10 +22,10 @@ export const EXPORTS_DIR = 'bgc_annotate/exports';
 export const EXPORTS_LOADING = `Looking for ${STEP}'s annotated exports in this sample's results.`;
 export const EXPORTS_FAILED = `The server did not list ${STEP}'s annotated exports:`;
 export const EXPORTS_NOT_SERVED =
-  `This dataset was opened from a file, so there is no sample on the server to download the annotated exports from: they are in ${EXPORTS_DIR}/ of the sample's results tree (the BGC table, the GFF3, the gene table and clusters/<BGC id>.gbk).`;
+  `This dataset was opened from a file, so there is no sample on the server to download the annotated exports from: they are in ${EXPORTS_DIR}/ of the sample's results tree (the BGC table, the GFF3, the gene table, the curated compounds and clusters/<BGC id>.gbk).`;
 
 /** What each flat export is called on the page. */
-export const EXPORT_KIND_WORDS = { bgc_table: 'BGC table (TSV)', gff3: 'GFF3', gene_table: 'Gene table (TSV)' } as const;
+export const EXPORT_KIND_WORDS = { bgc_table: 'BGC table (TSV)', gff3: 'GFF3', gene_table: 'Gene table (TSV)', compound_table: 'Curated compounds (TSV)' } as const;
 
 /**
  * What each export holds, in the words of `docs/bgc_annotate.md` §2.1 and data dictionary §8.K, and which consolidated file it is the
@@ -35,6 +35,7 @@ export const EXPORT_KIND_MEANINGS = {
   bgc_table: "The consolidation's BGC table with each BGC's counts per role and level, integrity and unknown fractions, tailoring profile and TF and TC families after its columns. The annotated copy of consolidated/fungi_bgc_consolidated.tsv.",
   gff3: "The consolidation's GFF3 with each gene's role, class, subclass, level, integrity, method and summary on its CDS line. The annotated copy of consolidated/fungi_bgc_consolidated.gff3.",
   gene_table: 'One row per gene of each cluster: its role, protein class, level, integrity, reaction class, EC numbers, localization (top label, label set, share of the sequence read), secretion class and reasons, flags, conflicts, annotators, evidence ids and summary.',
+  compound_table: 'One row per cluster, curated record and compound of an S1 to S3 curated match: the compound, its structure and origin, its curated bioactivities and the evidence behind them. Written only for a cluster with a curated match (T601).',
 } as const;
 
 /** The GenBank files, in the same words. */
@@ -100,7 +101,7 @@ export function exportsFromResponse(payload: unknown): ExportsView {
     const file = text(entry.name);
     const kind = entry.kind;
     const bytes = whole(entry.size_bytes);
-    if (file === null || bytes === null || (kind !== 'bgc_table' && kind !== 'gff3' && kind !== 'gene_table')) continue;
+    if (file === null || bytes === null || (kind !== 'bgc_table' && kind !== 'gff3' && kind !== 'gene_table' && kind !== 'compound_table')) continue;
     files.push({ file, base: baseOf(file), label: EXPORT_KIND_WORDS[kind], meaning: EXPORT_KIND_MEANINGS[kind], bytes, size: sizeWords(bytes), bgcId: null });
   }
   const genbank: ExportFileView[] = [];

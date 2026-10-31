@@ -1,15 +1,15 @@
 """BGC Annotate's exports, offered as downloads (T368, board decision 51).
 
 BGC Annotate writes the summaries into the flat formats of the consolidation in ``bgc_annotate/exports/`` (T280, data
-dictionary §8.K): ``fungi_bgc_annotated.tsv`` (the BGC table), ``fungi_bgc_annotated.gff3``, ``fungi_bgc_annotated_genes.tsv``
-and ``clusters/<consolidated id>.gbk`` (one GenBank per BGC). ``consolidated/`` stays as BGC Mining wrote it (it is an input of
+dictionary §8.K): ``fungi_bgc_annotated.tsv`` (the BGC table), ``fungi_bgc_annotated.gff3``, ``fungi_bgc_annotated_genes.tsv``,
+``fungi_bgc_curated_compounds.tsv`` (T627) and ``clusters/<consolidated id>.gbk`` (one GenBank per BGC). ``consolidated/`` stays as BGC Mining wrote it (it is an input of
 Chemical Structure and BGC Annotate), so these annotated copies ARE the TSV, GFF3 and GenBank that carry the summaries. The web
 offers them through one endpoint, ``GET /api/results/annotation-exports``:
 
 - ``?sample=<sample>``: the listing, as JSON (``AnnotationExports`` of ``consolidation/models.py``): ``{"sample", "dir",
   "files": [{"name", "kind", "size_bytes"}], "genbank": [{"name", "bgc_id", "size_bytes"}], "archive": "exports.zip"}``,
   from the directory itself (no file is parsed);
-- ``?sample=<sample>&file=<name>``: that file as an attachment. ``<name>`` is one of the three flat files, a GenBank of the
+- ``?sample=<sample>&file=<name>``: that file as an attachment. ``<name>`` is one of the four flat files, a GenBank of the
   listing (``clusters/<id>.gbk``), or ``exports.zip``: the listed files in one archive (built from the listing, never by
   walking the directory, so a link inside it is no way to add another file).
 
@@ -30,7 +30,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
-from ..bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_GFF3, ANNOTATED_TSV
+from ..bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_GFF3, ANNOTATED_TSV, CURATED_COMPOUNDS_TSV
 from ..consolidation.genome_io import ANNOTATED_CLUSTERS_DIR
 from ..consolidation.models import AnnotationExportFile, AnnotationExportGenbank, AnnotationExports
 from ..results_layout import locate
@@ -42,6 +42,8 @@ EXPORT_FLAT_FILES: dict[str, tuple[str, str]] = {
     ANNOTATED_TSV: ("bgc_table", "text/tab-separated-values; charset=utf-8"),
     ANNOTATED_GFF3: ("gff3", "text/plain; charset=utf-8"),
     ANNOTATED_GENES_TSV: ("gene_table", "text/tab-separated-values; charset=utf-8"),
+    # the curated compounds of an S1-S3 match, one row per BGC, record and compound (T601; on the list since T627)
+    CURATED_COMPOUNDS_TSV: ("compound_table", "text/tab-separated-values; charset=utf-8"),
 }
 #: The archive of the listed files: not a file of the tree, built when asked for.
 EXPORTS_ARCHIVE = "exports.zip"
@@ -68,7 +70,7 @@ def _inside(path: Path, directory: Path) -> bool:
 def export_path(sample_dir: Path, name: str) -> Path:
     """The file ``name`` of the sample's exports, or :class:`AnnotationRowsRefused`.
 
-    ``name`` must be on the allow-list (400 otherwise: the three flat files and ``clusters/<id>.gbk``; the archive is
+    ``name`` must be on the allow-list (400 otherwise: the four flat files and ``clusters/<id>.gbk``; the archive is
     :func:`export_archive_files`'s), the file must exist (404: BGC Annotate has not run on the sample, wrote no summary, or
     wrote no GenBank for this BGC) and be a regular file whose real path, links followed, is inside ``bgc_annotate/exports``
     (403: the server follows no link out of it).
