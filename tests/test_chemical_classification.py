@@ -3287,3 +3287,56 @@ class TestStepStatusLevel:
         ):
             main(["chemical-classification", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
         assert "✗ Step 4/5 failed — Chemical Classification: RuntimeError: the classifier broke" in capsys.readouterr().out
+
+
+# ------------------------------------------------- the structure of record in Step 4 (T602, board decision 68 D-C1)
+
+
+class _RecordingClassyFire(ClassyFireClient):
+    """A ClassyFire client that records the SMILES it is asked about and never reaches a network."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        super().__init__(ClassyFireConfig(cache_dir=tmp_path / "cf", requests_per_second=0.0), transport=FakeCfTransport({}), sleep=lambda _s: None, inchikey_fn=fake_inchikey)
+        self.asked: list[list[str]] = []
+
+    def classify_many(self, smiles_iterable, **_options):
+        self.asked.append(list(smiles_iterable))
+        return {}, []
+
+
+class TestStep4RunsOnTheStructureOfRecord:
+    """The predicted scaffold of a BGC whose structure of record is curated is classified locally (NP-Classifier) and never sent to ClassyFire, an external service."""
+
+    def _sample(self, tmp_path: Path, bases: dict[str, str]) -> Path:
+        from test_curated_join import write_join_tree
+
+        return write_join_tree(tmp_path / "S1", bases, smiles={"BGC_A": "CCN", "BGC_B": "CCO"})
+
+    def test_a_curated_bgcs_prediction_is_not_sent_to_classyfire(self, tmp_path: Path) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "predicted"})
+        classyfire = _RecordingClassyFire(tmp_path)
+        report = ChemicalClassifier().process_sample(sample, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=classyfire)
+        assert classyfire.asked == [["CCO"]], "only the predicted BGC's structure is asked about"
+        curated, predicted = report.classifications
+        assert "classyfire" in curated.metadata["withheld"] and "never sent to an external service" in curated.metadata["withheld"]["classyfire"]
+        assert "classyfire" not in predicted.metadata.get("withheld", {})
+        assert curated.predicted_structure_smiles == "CCN", "the prediction is kept, as a benchmark"
+        assert curated.metadata["structure_of_record"] == {"basis": "curated", "record_id": "R1", "superseded_by_curated": True}
+        assert predicted.metadata["structure_of_record"]["superseded_by_curated"] is False
+        assert report.metadata["curated_join"] == {"made": True, "basis_counts": {}, "predicted_not_sent_to_classyfire": 1}
+        assert report.metadata["classyfire_unique_smiles"] == 1
+
+    def test_nothing_is_sent_when_every_prediction_is_superseded(self, tmp_path: Path) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "curated_analogue"})
+        classyfire = _RecordingClassyFire(tmp_path)
+        ChemicalClassifier().process_sample(sample, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=classyfire)
+        assert classyfire.asked == []
+
+    def test_a_tree_with_no_join_sends_every_structure_as_before(self, tmp_path: Path) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "predicted"})
+        (sample / "chemical_structure" / "structure_of_record.json").unlink()
+        (sample / "bgc_annotate" / "bgc_annotate.json").unlink()  # BGC Annotate never ran: no curated match was decided
+        classyfire = _RecordingClassyFire(tmp_path)
+        report = ChemicalClassifier().process_sample(sample, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=classyfire)
+        assert classyfire.asked == [["CCN", "CCO"]] and report.metadata["curated_join"]["made"] is False
+        assert all("structure_of_record" not in c.metadata for c in report.classifications)

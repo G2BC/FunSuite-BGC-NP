@@ -530,8 +530,9 @@ def analog_hits(
     ``FPROT#####``), and a report written before T134 holds a FunBGCs entry in ``mibig_top_hit`` (``is_funbgcs_accession``),
     which is returned as the FunBGCs entry it is. A report holds at most one of each (an old one only the FunBGCs entry in
     ``mibig_top_hit``); a FunBGCs id is listed once (the dedicated field wins over an old ``mibig_top_hit`` that repeats
-    it). No structure is ever recorded: no pipeline step reads a MIBiG structure (the compound table of ``funsuite setup --tools curated_bgc``, T597, holds them and nothing reads it yet) and FunBGCs holds none. Every value is the
-    stored one; nothing is derived or looked up.
+    it). The analog hit records no structure, ever: Chemical Structure reads no curated table and never BGC Annotate (decision 30), and FunBGCs holds none. The curated compounds of a reliable
+    match, with their structures (T597 to T601), are BGC Annotate's: they reach a BGC's record only through the join of the two steps (T602, ``curated_join.py``: ``structure_of_record``,
+    ``curated_structures``), which makes them the structure of record for an S1 match and keeps this step's prediction as a benchmark. Every value is the stored one; nothing is derived or looked up.
 
     **A MIBiG hit that may not name the BGC is never an analog hit (T479, decisions 56 and 58).** The consolidation judges the
     BGC's top hit (``consolidation.mibig_label``) and records ``label_eligible`` on it: ``false`` (a reference of fewer than

@@ -3143,7 +3143,8 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
       running_stages: running,
       stage_durations: Object.fromEntries([...finished, ...(status === 'running' ? [] : running)].map((stage) => [stage, '1s'])),
     });
-    const running = cardContext(jobAt(['chemical-classification'], ['bgc-mining', 'chemical-structure']), 'running', stages);
+    // T602: Chemical Classification waits for BGC Annotate too (the join), so it runs only once Chemical Structure AND BGC Annotate have finished
+    const running = cardContext(jobAt(['chemical-classification'], ['bgc-mining', 'bgc-annotate', 'chemical-structure']), 'running', stages);
     assert.strictEqual(cardDetail(card('running'), running), 'Running');
     assert.strictEqual(cardDetail(card('running', { logSnippet: '  Running X...  ' }), running), 'Running X...');
     assert.strictEqual(cardDetail(card('completed'), running), 'Finished');
@@ -14891,6 +14892,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/ChemicalStructureViewer.tsx': 'if (!prediction) return null;',
     'components/structure/ChemicalStructureRoutingPanel.tsx': 'if (!prediction || recordedRoute(prediction) === null) return null;',
     'components/structure/CoreRouteTable.tsx': 'if (!prediction || !evidence) return null;',
+    'components/structure/StructureOfRecordNote.tsx': 'if (!view) return null;',
   };
   /** The components of those folders that are not result cards: the tab's composition, and the two that state a tool's state in place of a count. */
   const NOT_RESULT_CARDS = new Set([
@@ -16842,5 +16844,95 @@ describe('BGC Annotate\'s curated match is read in one place, drawn as recorded 
   it('fails when the status stops following the label, or the reader forgets the lookup that did not happen', () => {
     catches(mutated(FOLLOWER, 'const curated = curatedMatch(bgc);', 'const curated = null as ReturnType<typeof curatedMatch>;'), 'follows the label of the curated match');
     catches(mutated(HELPER, "return { state: 'not_searched', reason, note:", "return { state: 'not_recorded', note:"), 'says a lookup that did not happen');
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+// T602: the structure of record (the join of Chemical Structure and BGC Annotate; board decision 68 D-C1 and D-C2; the user's decision of 2026-10-31)
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+describe('The structure of record is read in one place, worded from the join, and never claims a curated structure was predicted (T602)', () => {
+  const webSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const read = (rel) => fs.readFileSync(path.join(webSrc, rel), 'utf-8');
+  const strip = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FIELDS = /\b(?:structure_of_record|curated_structures|superseded_by_curated|curated_substrate_calls|curated_architecture)\b/;
+  const HELPER = 'utils/structureOfRecord.ts';
+  const NOTE = 'components/structure/StructureOfRecordNote.tsx';
+  const TAB = 'components/structure/ChemicalStructureTab.tsx';
+  const GALLERY = 'components/discovery/MoleculeGallery.tsx';
+
+  const sourcesNow = () => {
+    const out = {};
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrc, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(rel);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) out[rel] = read(rel);
+      }
+    };
+    for (const dir of ['components', 'pages', 'utils', 'services']) walk(dir);
+    return out;
+  };
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, text] of Object.entries(sources)) {
+      if (file === HELPER) continue;
+      if (FIELDS.test(strip(text))) found.push(`${file}: reads a field of the structure of record: ${HELPER} is its one reader`);
+    }
+    const note = strip(sources[NOTE] ?? '');
+    const tab = strip(sources[TAB] ?? '');
+    const gallery = strip(sources[GALLERY] ?? '');
+    const helper = sources[HELPER] ?? '';
+    if (!tab.includes("import { structureOfRecordView } from '../../utils/structureOfRecord';")) found.push('the tab imports structureOfRecordView');
+    const tag = '<StructureOfRecordNote view={structureOfRecordView(prediction)} />';
+    if (!tab.includes(tag)) found.push('the tab draws the structure of record of the record on screen');
+    else if (tab.indexOf(tag) > tab.indexOf('<ChemicalStructureViewer')) found.push('the structure of record is said above the structure card, never after it');
+    if (!/role="note"/.test(note) || !/data-testid="structure-of-record"/.test(note)) found.push('the note is a role="note" with its test id');
+    if (!/\bdark:/.test(note) || !/text-cyan-950 dark:text-cyan-100/.test(note) || !/text-slate-800 dark:text-slate-200/.test(note)) found.push('the note has its dark: pair on both tones');
+    if (!note.includes('{SUPERSEDED_WORDS}') || !note.includes('{view.superseded && (')) found.push('the note says a superseded prediction is a benchmark, from the helper, only when the record says so');
+    if (/\bonClick\b|<button|<a\b/.test(note)) found.push('the note is text: a curated structure is drawn by T606, not here');
+    if (/chemistry of this cluster|benchmark|Curated compound|predicted by the Chemical Structure/i.test(note.replace('{SUPERSEDED_WORDS}', ''))) found.push('the sentences are the helper\'s: the note writes none of its own about what the structure is');
+    if (/dangerouslySetInnerHTML/.test(note)) found.push('the note injects no markup');
+    if (!/if \(!view\) return null;/.test(note)) found.push('the note draws nothing without a view');
+    if (!gallery.includes('structureOfRecordView(sp)?.superseded') || !gallery.includes('Benchmark prediction')) found.push('the gallery marks a prediction the structure of record supersedes');
+    if (!/'Curated compound set of the same cluster \(S1\)'/.test(helper) || !/not claimed identical/.test(helper)) found.push('the helper words S1 as the curated compound set and S2 as an analogue, not claimed identical');
+    if (/mock|fake|placeholder/i.test(strip(helper))) found.push('no mock data');
+    return found;
+  }
+
+  const mutated = (file, from, to) => {
+    const sources = sourcesNow();
+    assert.ok(sources[file].includes(from), `the mutant needs ${JSON.stringify(from)} in ${file}`);
+    return { ...sources, [file]: sources[file].replaceAll(from, to) };
+  };
+  const catches = (sources, text) => assert.ok(findings(sources).some((f) => f.includes(text)), `expected a finding that includes "${text}", got ${JSON.stringify(findings(sources))}`);
+
+  it('passes on the source', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('fails when a component reads a field of the structure of record itself', () => {
+    catches({ ...sourcesNow(), 'components/Other.tsx': 'export const f = (p) => p.superseded_by_curated;' }, 'one reader');
+    catches({ ...sourcesNow(), 'components/Other.tsx': "export const f = (p) => p['structure_of_record'];" }, 'one reader');
+    catches({ ...sourcesNow(), 'pages/Other.tsx': 'export const f = (p) => p.curated_structures?.length;' }, 'one reader');
+  });
+
+  it('fails when the tab stops saying it, says it after the structure card, or the note stops being a note', () => {
+    catches(mutated(TAB, '<StructureOfRecordNote view={structureOfRecordView(prediction)} />', '<span />'), 'draws the structure of record');
+    catches(mutated(TAB, "import { structureOfRecordView } from '../../utils/structureOfRecord';\n", ''), 'imports structureOfRecordView');
+    catches(mutated(NOTE, 'role="note"', 'role="alert"'), 'role="note"');
+    catches(mutated(NOTE, 'text-cyan-950 dark:text-cyan-100', 'text-cyan-950'), 'dark: pair');
+    catches(mutated(NOTE, '{SUPERSEDED_WORDS}', 'This is a benchmark.'), 'says a superseded prediction is a benchmark');
+    catches(mutated(NOTE, '{view.superseded && (', '{true && ('), 'only when the record says so');
+    catches(mutated(NOTE, '<section\n      role="note"', '<section onClick={() => 0}\n      role="note"'), 'the note is text');
+    catches(mutated(NOTE, '  if (!view) return null;\n', ''), 'draws nothing without a view');
+  });
+
+  it('fails when the gallery stops marking a superseded prediction, or the helper stops wording S2 as an analogue', () => {
+    catches(mutated(GALLERY, 'Benchmark prediction', 'Structure'), 'marks a prediction the structure of record supersedes');
+    catches(mutated(GALLERY, 'structureOfRecordView(sp)?.superseded', 'false'), 'marks a prediction the structure of record supersedes');
+    catches(mutated(HELPER, 'not claimed identical', 'identical'), 'analogue, not claimed identical');
   });
 });

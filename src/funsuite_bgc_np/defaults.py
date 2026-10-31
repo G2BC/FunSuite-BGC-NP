@@ -632,6 +632,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "supercluster_max_label": "S3",
         "s4_listed_max": 3,
     },
+    # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1/D-C2, `curated_join.py`, `docs/pipeline_five_steps.md` §5.2): the structure of record of each BGC and the
+    # benchmark of the prediction against the curated compounds. `rule_version` moves with any rule of the join (the basis of each label, the architecture check of the curated
+    # modules); the benchmark's fingerprint is `TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]` / `["compound_morgan_bits"]` (one fingerprint for every structure comparison). A constant of
+    # the code (see FIXED_SECTIONS: no flag, no config key).
+    "curated_join": {
+        "rule_version": "1",
+    },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
@@ -876,6 +883,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "tcdb",
         "curated_bgc",
         "curated_match",
+        "curated_join",
         "gene_prediction",
     }
 )

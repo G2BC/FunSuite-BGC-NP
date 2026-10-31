@@ -23,7 +23,7 @@ T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) runs first, then T250–T
   the old step command names. There is no alias and no message that names an old key.
 - `consolidate`, `mine-consolidate` and the per-tool commands (`funsuite antismash`, `smips`, `maspr`, `paras`,
   `bgc-mac`, …) keep their names (the user, 2026-10-19).
-- Steps 2 and 3 both start after Step 1 and run in parallel. Steps 4 and 5 keep their inputs.
+- Steps 2 and 3 both start after Step 1 and run in parallel. **Step 4 waits for both** (T602, the user's decision of 2026-10-31, "join after both": §5.2) and Step 5 for Step 4.
 - **Step 0 (T546, amends decision 30; board decision 65, the user's answers of 2026-10-29).** Gene Prediction is an
   opt-in step before BGC Mining, on exactly one small genomic sequence per file (`docs/gene_prediction.md`).
   - It does not renumber the five: its number is 0, so the five headings stay "Step N/5" and its own reads "Step 0/5 —
@@ -423,14 +423,15 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
 | 1 `bgc_mining` | genome | `consolidated/fungi_bgc_consolidated.json` and the tool directories | — |
 | 2 `bgc_annotate` | the consolidated report and Step 1's tool outputs (T267–T269) | `bgc_annotate/…` | Step 1 |
 | 3 `chemical_structure` | `consolidated/fungi_bgc_consolidated.json` (as today) | `chemical_structure/chemical_structure.json`, `.tsv`, `raichu/`, `hints/` | Step 1 |
-| 4 `chemical_classification` | `chemical_structure/chemical_structure.json` + `consolidated/…` (as today) | `chemical_classification/…` | Step 3 |
+| join (T602) | `chemical_structure/chemical_structure.json` + `bgc_annotate/bgc_annotate.json` | `chemical_structure/structure_of_record.json`, `curated_vs_predicted.tsv` | Steps 2 and 3 |
+| 4 `chemical_classification` | `chemical_structure/chemical_structure.json` + `consolidated/…` + the join (T602) | `chemical_classification/…` | Steps 2 and 3, through the join |
 | 5 `bioactivity_properties` | `chemical_structure/chemical_structure.json` + `chemical_classification/chemical_classification.json` (as today) | `bioactivity_properties/…` | Step 4 |
 
 - **Snakemake.** No rule edge is added between `bgc_annotate` and `chemical_structure`: they are independent in the
-  DAG. `rule all` adds the `bgc_annotate` target for every sample (T265), whatever `tools.bgc_annotate` lists.
+  DAG. The one rule with an edge from both is `curated_join` (T602, §5.2), and `chemical_classification` takes its output as an input: the **new edge of card T349 is deliberate**. `rule all` adds the `bgc_annotate` target for every sample (T265), whatever `tools.bgc_annotate` lists.
 - **Web runner** (`server/pipeline_runner.py`). After Step 1 it starts `bgc-annotate` and `chemical-structure`
   together. `chemical-structure` is already a subprocess (`funsuite chemical-structure` in `funsuite-raichu`, T87).
-  Steps 4 and 5 wait for Step 3 only. The job finishes when Steps 2 and 5 have both finished. The merge of the
+  Steps 4 and 5 wait for Steps 2 and 3 (T602, §5.2: the join), so the job finishes when Step 5 has. (T266 built them to wait for Step 3 only and the job to finish when Steps 2 and 5 both had.) The merge of the
   reports (`merge_step_reports`) runs once, after both. A failure in either branch fails the job and stops the other
   branch's processes (T266).
   **Done by T266.** BGC Annotate runs as `funsuite bgc-annotate` (no `--annotators`: the defaults) with the server's own
@@ -515,6 +516,16 @@ line.
   the strategy still ran; `complete` otherwise. A member the user opted out of at setup (ANNEVO) is `not_requested`, never a failure, and
   zero kept genes is a complete result flagged `no_gene_predicted`. The line reads `✓ Step 0/5 complete — Gene Prediction: ...`, and the
   status reaches the dataset as `metadata.step_status.gene_prediction`.
+
+### 5.2 The join of Steps 2 and 3: the structure of record (T602, the user's decision of 2026-10-31)
+
+Board decision 68 (D-C1, D-C2) makes the curated compound set the structure of record of a reliable curated match, with the prediction kept for benchmarking. The curated match is decided in BGC Annotate (T598 to T601) and the prediction is made by Chemical Structure, which run side by side and never read each other (decision 30). The user chose to **keep both unchanged and join after both** (answer "Join after both", 2026-10-31):
+
+- **Chemical Structure keeps predicting in parallel, unchanged**; it still never reads BGC Annotate, and its report is never rewritten (acceptance 3 of T602: byte for byte).
+- **`funsuite curated-join <sample>`** runs when both have ended and writes `chemical_structure/structure_of_record.json` (the `basis` of each BGC: `curated` for S1, `curated_analogue` for S2 per D-C2, else `predicted` or `none`; the curated structures with `structure_origin`; `superseded_by_curated`; the curated module substrates) and the benchmark `curated_vs_predicted.tsv` (`docs/chemical_structure.md` §4.14, `docs/data_dictionary.md` §7.Y to §7.Z2). It is its **own command** (and its own Snakemake rule) rather than the first thing Step 4 does: Step 4 would then need RDKit and BGC Annotate's report in the environment of its rule (`bgc_mac_map.yaml`), the join has no tool and one reader of two JSON reports, and a separate rule keeps the edge visible in the DAG. Steps 4 and 5 still make the join themselves (`curated_join.ensure_join`) when both reports exist and the join is missing or was made from other reports, so a tree run by hand, step by step, is joined too.
+- **Chemical Classification and Bioactivity & Properties run on the structure of record**, so they wait for BGC Annotate: `pipeline_steps.STEPS` gives Step 4 `after` Steps 2 and 3 (`web/src/utils/steps.ts` the same), the rule `chemical_classification` takes the join as an input, and the web runner waits for the BGC Annotate thread after Chemical Structure's subprocess, runs the join in the server's process and only then starts Step 4. The T266 and T305 semantics are unchanged: a failure in either branch stops the other's subprocess (a BGC Annotate failure while the branch waits fails the job with its reason and Step 4 never starts), a cancel terminates both subprocesses and nothing after them starts.
+- **No curated structure and no predicted scaffold of a curated BGC is sent to an external service.** For a `curated` or `curated_analogue` BGC, ClassyFire and Deep-PK skip the predicted scaffold (`metadata.withheld`, the reports' counts); it is classified and profiled locally as a benchmark. Classifying and profiling the curated compounds themselves is T603 and T604.
+- A tree written before T602, or one BGC Annotate never ran on, has no join: every step behaves as before. A join made from other reports than the ones in the tree is `stale` and is never read by the merge (a warning), and is made again by Steps 4 and 5.
 
 ## 6. Merge train
 

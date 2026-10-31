@@ -203,6 +203,7 @@ from .structure_completeness import (
     flag_as_written,
     is_partial,
 )
+from .curated_join import EXTERNAL_SERVICE_WITHHELD, ensure_join
 from .step_status import classification_status
 from .tool_scope import (
     CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS,
@@ -1130,6 +1131,11 @@ class ChemicalClassifier:
 
         self._join_mibig_hits(records, sample_dir)
 
+        # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1): this step runs on the structure of record. A BGC whose structure of record is
+        # curated keeps its predicted scaffold as a benchmark: NP-Classifier (local) still reads it, and it is never sent to ClassyFire, an external service.
+        join = ensure_join(sample_dir, log=log)
+        join_of = {e.bgc_id: e for e in join.entries} if join is not None else {}
+
         # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and
         # CHAMOIS read the same file.
         regions: list[RegionLookup] = (
@@ -1196,6 +1202,20 @@ class ChemicalClassifier:
                 r["smiles"] for r in records if reaches_compound_tools(r.get("smiles"), r["structure_completeness"])
             )
         )
+        # ClassyFire is an external service (T602): the predicted scaffold of a BGC whose structure of record is curated is not sent to it
+        superseded = {bgc_id for bgc_id, entry in join_of.items() if entry.superseded_by_curated}
+        classyfire_smiles = list(
+            dict.fromkeys(
+                r["smiles"]
+                for r in records
+                if reaches_compound_tools(r.get("smiles"), r["structure_completeness"]) and r["bgc_id"] not in superseded
+            )
+        )
+        if superseded and len(classyfire_smiles) < len(unique_smiles):
+            log.info(
+                "%d BGC(s) have a curated structure of record: their predicted scaffold is classified locally (NP-Classifier) and is not sent to ClassyFire (board decision 68 D-C1)",
+                len(superseded),
+            )
         if skip_npclassifier:
             log.info("NPClassifier skipped (--skip-npclassifier); npclassifier_* fields stay null")
         elif not unique_smiles:
@@ -1227,19 +1247,19 @@ class ChemicalClassifier:
         cf_client: ClassyFireClient | None = None
         if skip_classyfire:
             log.info("ClassyFire skipped (--skip-classyfire); classyfire_* fields stay null")
-        elif not unique_smiles:
+        elif not classyfire_smiles:
             log.info(
-                "ClassyFire not called: no whole predicted SMILES in %s (%d partial structure(s) withheld)",
-                source_json.name, len(partial_smiles),
+                "ClassyFire not called: no whole predicted SMILES in %s (%d partial structure(s) withheld, %d BGC(s) with a curated structure of record)",
+                source_json.name, len(partial_smiles), len(superseded),
             )
         else:
             cf_client = classyfire_client or ClassyFireClient(ClassyFireConfig())
             log.info(
                 "ClassyFire: looking up %d unique SMILES on %s (query submission %s, cache %s)",
-                len(unique_smiles), ", ".join(cf_client.config.hosts()),
+                len(classyfire_smiles), ", ".join(cf_client.config.hosts()),
                 "on" if cf_client.config.submit_queries else "off", cf_client.config.cache_dir,
             )
-            cf_results, cf_warnings = cf_client.classify_many(unique_smiles)
+            cf_results, cf_warnings = cf_client.classify_many(classyfire_smiles)
             log.info(
                 "ClassyFire: %d classified, %d failed, %d request(s) sent, %d quer(y/ies) submitted, %d cache hit(s)",
                 len(cf_results), len(cf_warnings), cf_client.requests_sent,
@@ -1281,8 +1301,11 @@ class ChemicalClassifier:
                     if not skipped[service]:
                         withheld[service] = route_reason
             compound_input = reaches_compound_tools(smiles, completeness)
+            curated_superseded = compound_input and rec["bgc_id"] in superseded
+            if curated_superseded and not skip_classyfire:
+                withheld[CONSUMER_CLASSYFIRE] = EXTERNAL_SERVICE_WITHHELD.format(basis=join_of[rec["bgc_id"]].structure_of_record.basis)
             np_result = np_results.get(smiles.strip()) if compound_input else None
-            cf_result = cf_results.get(smiles.strip()) if compound_input else None
+            cf_result = cf_results.get(smiles.strip()) if compound_input and not curated_superseded else None
             # Why a record has no answer from a service (T141); a withheld structure, partial or of a route
             # that holds none, keeps its reason in `withheld` alone.
             np_error, _ = service_miss(
@@ -1291,7 +1314,7 @@ class ChemicalClassifier:
             )
             cf_error, cf_status = service_miss(
                 smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire,
-                withheld=partial or bool(route_reason), answered=cf_result is not None, warnings_of=cf_warning_of,
+                withheld=partial or bool(route_reason) or curated_superseded, answered=cf_result is not None, warnings_of=cf_warning_of,
             )
             if bgc_mac:
                 mac_error: str | None = "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
@@ -1339,6 +1362,14 @@ class ChemicalClassifier:
                 # generate_embedding (T112, T132): the values are upstream's up to float
                 # rounding; say so in the record.
                 classification.metadata["bgc_mac_esm_batching"] = mac_esm_batching[index]
+            of_record = join_of.get(rec["bgc_id"])
+            if of_record is not None:
+                # What the join said of this BGC (T602): carried, not judged (the curated structures are T603's to classify)
+                classification.metadata["structure_of_record"] = {
+                    "basis": of_record.structure_of_record.basis,
+                    "record_id": of_record.structure_of_record.record_id,
+                    "superseded_by_curated": of_record.superseded_by_curated,
+                }
             classifications.append(classification)
 
         # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.
@@ -1387,6 +1418,13 @@ class ChemicalClassifier:
                 # no structure withholds the compound-level services (`metadata.withheld`): the number
                 # of records per service, apart from the partial structures counted above.
                 "route_counts": route_counts,
+                # The join of Chemical Structure and BGC Annotate (T602): whether it was made, the BGCs per structure-of-record basis and how many predicted scaffolds
+                # were therefore not sent to ClassyFire (a curated BGC's prediction is a benchmark: board decision 68 D-C1).
+                "curated_join": {
+                    "made": join is not None,
+                    "basis_counts": dict(join.counts) if join is not None else None,
+                    "predicted_not_sent_to_classyfire": sum(1 for r in records if r["bgc_id"] in superseded and reaches_compound_tools(r.get("smiles"), r["structure_completeness"])),
+                },
                 "route_withheld": count_route_withheld(
                     (c.metadata.get(WITHHELD_KEY) for c in classifications), CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS
                 ),
@@ -1425,7 +1463,7 @@ class ChemicalClassifier:
                 "classyfire_endpoint": (cf_client.config.endpoint or None) if cf_client else None,
                 "classyfire_submit_queries": cf_client.config.submit_queries if cf_client else None,
                 "classyfire_skipped": skip_classyfire,
-                "classyfire_unique_smiles": len(unique_smiles),
+                "classyfire_unique_smiles": len(classyfire_smiles),
                 "classyfire_classified": cf_classified,
                 "classyfire_stereo_free": cf_stereo_free,
                 "classyfire_requests_sent": cf_client.requests_sent if cf_client else 0,

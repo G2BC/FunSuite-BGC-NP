@@ -114,6 +114,8 @@ class TestTheResultsTreeIsNamedByFunction:
         assert pipeline_runner.CHEMICAL_CLASSIFICATION_JSON is CHEMICAL_CLASSIFICATION_REPORT
         assert pipeline_runner.BIOACTIVITY_PROPERTIES_JSON is BIOACTIVITY_PROPERTIES_REPORT
         assert pipeline_runner.GENE_PREDICTION_JSON is step_reports.GENE_PREDICTION_REPORT
+        assert pipeline_runner.STRUCTURE_OF_RECORD_JSON is step_reports.STRUCTURE_OF_RECORD_REPORT
+        assert pipeline_runner.CURATED_VS_PREDICTED_TSV is step_reports.CURATED_VS_PREDICTED_TABLE
         for name in ("CHEMICAL_STRUCTURE_STACHELHAUS_TSV", "CHEMICAL_STRUCTURE_ROUTES_TSV", "CHEMICAL_STRUCTURE_SVG_DIR"):
             assert getattr(pipeline_runner, name).parent == step_reports.CHEMICAL_STRUCTURE_DIR
         assert pipeline_runner.CHEMICAL_CLASSIFICATION_TSV.parent == step_reports.CHEMICAL_CLASSIFICATION_DIR
@@ -135,6 +137,8 @@ class TestTheResultsTreeIsNamedByFunction:
             CHEMICAL_STRUCTURE_REPORT.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_STACHELHAUS_TSV.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV.as_posix(),
+            step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix(),  # T602: the join of Steps 2 and 3
+            step_reports.CURATED_VS_PREDICTED_TABLE.as_posix(),
             CHEMICAL_CLASSIFICATION_REPORT.as_posix(),
             pipeline_runner.CHEMICAL_CLASSIFICATION_TSV.as_posix(),
             BIOACTIVITY_PROPERTIES_REPORT.as_posix(),

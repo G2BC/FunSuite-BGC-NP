@@ -3,10 +3,10 @@
 # ==============================================================================
 # It starts after BGC Mining, as `chemical_structure` does, and no edge joins the two rules (decision 30): they are
 # independent in the DAG. Each takes every core it is given (decision 17, `rule_cpus`), so under `--cores N` the two
-# jobs of one sample run one after the other; they overlap only with a `threads:` override or on a cluster. No later
-# rule reads its report: Steps 4 and 5 keep their inputs (decision 30), so an edge to them waits for the user's answer
-# (card T349); a step that reads the summaries one day does it through `load_annotation_features` (T280), never the
-# evidence tables. The job also writes the exports of the summaries (T280: `bgc_annotate/exports/`, the BGC table, the
+# jobs of one sample run one after the other; they overlap only with a `threads:` override or on a cluster. One rule reads its
+# report: `curated_join` (T602, the user's decision of 2026-10-31, "join after both"), which runs when this job and
+# `chemical_structure` have both ended, and Chemical Classification (so Bioactivity & Properties) waits for the join; no step reads the summaries
+# otherwise (a step that does goes through `load_annotation_features`, T280, never the evidence tables). The job also writes the exports of the summaries (T280: `bgc_annotate/exports/`, the BGC table, the
 # GFF3, the gene table and one GenBank per BGC) beside the report. The genes' translations come from the
 # GenBank the consolidation writes beside its report (`consolidated/fungi_bgc_consolidated.gbk`); the consolidated
 # report itself is never written by this rule. Since decision 41 (T316) the job runs InterProScan 6 (every installed

@@ -1583,3 +1583,41 @@ class TestAnUnreachableDeepPkDoesNotStopTheStep:
         report = BioactivityPropertiesPredictor(deeppk_client=_DownDeepPK(tmp_path)).process_sample(self._sample(tmp_path))
         assert "error" not in report.metadata["deeppk"]
         assert all("deeppk_error" not in p.metadata for p in report.predictions)
+
+
+class TestStep5RunsOnTheStructureOfRecord:
+    """T602 (board decision 68 D-C1): the predicted scaffold of a BGC whose structure of record is curated is profiled locally (PIKAChU, ADMET-AI) and never sent to Deep-PK."""
+
+    def _sample(self, tmp_path: Path, bases: dict[str, str]) -> Path:
+        from test_curated_join import write_join_tree
+
+        sample = write_join_tree(tmp_path / "S1", bases, smiles={"BGC_A": GLY_ALA_SMILES, "BGC_B": PHE_SMILES})
+        _write_chemical_classification(
+            sample,
+            [{"bgc_id": bgc_id, "predicted_structure_smiles": GLY_ALA_SMILES if bgc_id == "BGC_A" else PHE_SMILES, "metadata": {"consensus_class": "NRPS"}} for bgc_id in bases],
+        )
+        return sample
+
+    def test_a_curated_bgcs_prediction_is_profiled_but_not_sent_to_deeppk(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "predicted"})
+        deeppk = _RecordingDeepPK(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
+        assert deeppk.asked == [[PHE_SMILES]], "only the predicted BGC's structure leaves the machine"
+        curated, predicted = report.predictions
+        assert curated.molecular_weight == 146.15 and curated.qed is not None, "the benchmark scaffold is profiled locally"
+        assert curated.deeppk is None and "never sent to an external service" in curated.metadata["withheld"]["deeppk"]
+        assert "deeppk_error" not in curated.metadata and "deeppk" not in predicted.metadata.get("withheld", {})
+        assert curated.metadata["structure_of_record"] == {"basis": "curated", "record_id": "R1", "superseded_by_curated": True}
+        assert report.metadata["deeppk"]["smiles_submitted"] == 1
+
+    def test_nothing_is_sent_when_every_prediction_is_superseded_and_no_join_changes_nothing(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "curated_analogue"})
+        deeppk = _RecordingDeepPK(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
+        assert deeppk.asked == [] and "curated structure of record" in report.metadata["deeppk"]["reason"]
+        bare = self._sample(tmp_path / "bare", {"BGC_A": "curated", "BGC_B": "predicted"})
+        (bare / "chemical_structure" / "structure_of_record.json").unlink()
+        (bare / "bgc_annotate" / "bgc_annotate.json").unlink()
+        again = _RecordingDeepPK(tmp_path)
+        BioactivityPropertiesPredictor(deeppk=True, deeppk_client=again).process_sample(bare)
+        assert again.asked == [[GLY_ALA_SMILES, PHE_SMILES]]

@@ -130,6 +130,7 @@ from .consolidation.models import (
     StructureCompleteness,
     upstream_method,
 )
+from .curated_join import EXTERNAL_SERVICE_WITHHELD, ensure_join
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
 from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, step_title
@@ -444,6 +445,7 @@ class BioactivityPropertiesPredictor:
         structure_route: str | None = None,
         structure_source: str | None = None,
         structure_route_reason: RouteReason | None = None,
+        curated_superseded: str | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
 
@@ -467,6 +469,9 @@ class BioactivityPropertiesPredictor:
         route is known and is not ``A_ASSEMBLE`` and that holds no SMILES records
         ``route <name>: no structure is predicted for this route`` under ``metadata.withheld`` for the
         consumers that would otherwise have run, as a partial structure does; no value changes.
+
+        ``curated_superseded`` (T602, board decision 68 D-C1) is the basis (``curated`` or ``curated_analogue``) of a BGC whose structure of record is curated: its predicted scaffold is kept as a
+        benchmark, profiled locally (PIKAChU, ADMET-AI) and never sent to Deep-PK, an external service: ``metadata.withheld.deeppk`` says so and a Deep-PK answer passed for it is a caller error.
         """
         monomers = list(monomers or [])
         completeness = completeness_from_record(structure_completeness, smiles)
@@ -492,6 +497,13 @@ class BioactivityPropertiesPredictor:
                 withheld[CONSUMER_ADMET_AI] = route_reason
             if self.deeppk_requested:
                 withheld[CONSUMER_DEEPPK] = route_reason
+
+        if curated_superseded and reaches_compound_tools(smiles, completeness):
+            if deeppk is not None:
+                raise ValueError(f"{bgc_id}: a Deep-PK answer was passed for the predicted scaffold of a BGC whose structure of record is curated")
+            if self.deeppk_requested:
+                withheld[CONSUMER_DEEPPK] = EXTERNAL_SERVICE_WITHHELD.format(basis=curated_superseded)
+                deeppk_error = None
 
         mw: float | None = None
         mw_error: str | None = None
@@ -618,6 +630,12 @@ class BioactivityPropertiesPredictor:
         log.info("Reading input data from: %s", source_json)
         self._warn_if_earlier_report_missing(log, step_input)
 
+        # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1): a BGC whose structure of record is curated keeps its predicted scaffold as a benchmark, profiled
+        # locally and never sent to Deep-PK, an external service.
+        join = ensure_join(sample_dir, log=log)
+        join_of = {e.bgc_id: e for e in join.entries} if join is not None else {}
+        superseded = {bgc_id for bgc_id, entry in join_of.items() if entry.superseded_by_curated}
+
         # Partial structures (T113): a SMILES with a wildcard atom gets no value and is sent to no
         # tool. The input record's flag is honoured; without it (an older report) or with
         # "complete" the SMILES is checked here, so nothing is scored retroactively.
@@ -679,6 +697,16 @@ class BioactivityPropertiesPredictor:
         # service refuses and, since T433 (decision 53), an unreachable service, a job past its deadline
         # or a malformed answer are recorded per molecule (and the last once in metadata.deeppk.error),
         # never filled and never fatal: ADMET-AI and PIKAChU values are still written.
+        deeppk_smiles = unique_smiles(
+            r["smiles"]
+            for r in records
+            if reaches_compound_tools(r["smiles"], r["structure_completeness"]) and r["bgc_id"] not in superseded
+        )
+        if self.deeppk_requested and superseded and len(deeppk_smiles) < len(smiles_list):
+            log.info(
+                "%d BGC(s) have a curated structure of record: their predicted scaffold is not sent to Deep-PK (board decision 68 D-C1)",
+                len(superseded),
+            )
         deeppk_results: dict[str, DeepPKResult] = {}
         deeppk_failures: dict[str, str] = {}
         deeppk_meta: dict[str, Any] = {
@@ -689,23 +717,23 @@ class BioactivityPropertiesPredictor:
         if not self.deeppk_requested:
             deeppk_meta["reason"] = DEEPPK_NOT_REQUESTED_REASON
             log.info("Deep-PK not requested: no SMILES sent, every deeppk block stays null")
-        elif not smiles_list:
+        elif not deeppk_smiles:
             deeppk_meta["reason"] = "no predicted SMILES to submit" + (
                 f" ({len(partial_smiles)} partial structure(s) withheld)" if partial_smiles else ""
-            )
+            ) + (f" ({len(superseded)} BGC(s) with a curated structure of record: their prediction is a benchmark)" if superseded else "")
             log.info("Deep-PK not called: no whole predicted SMILES in %s", source_json.name)
         else:
             client = self.deeppk_client or DeepPKClient(DeepPKConfig())
             log.info(
                 "Sending %d unique SMILES to Deep-PK (%s, pred_type %s; cache %s)",
-                len(smiles_list), client.config.endpoint, client.config.pred_type, client.config.cache_dir,
+                len(deeppk_smiles), client.config.endpoint, client.config.pred_type, client.config.cache_dir,
             )
-            deeppk_results, failure_list = client.predict_many(smiles_list, record_service_errors=True)
+            deeppk_results, failure_list = client.predict_many(deeppk_smiles, record_service_errors=True)
             deeppk_failures = {f["smiles"]: f["message"] for f in failure_list}
             deeppk_meta.update(
                 endpoint=client.config.endpoint,
                 pred_type=client.config.pred_type,
-                smiles_submitted=len(smiles_list),
+                smiles_submitted=len(deeppk_smiles),
                 smiles_predicted=len(deeppk_results),
                 methods=sorted({r.method for r in deeppk_results.values()}),
                 jobs=client.jobs,
@@ -722,7 +750,7 @@ class BioactivityPropertiesPredictor:
                 )
             log.info(
                 "Deep-PK: %d of %d SMILES predicted (%d cache hit(s), %d job(s), %d failure(s))",
-                len(deeppk_results), len(smiles_list), client.cache_hits, len(client.jobs), len(failure_list),
+                len(deeppk_results), len(deeppk_smiles), client.cache_hits, len(client.jobs), len(failure_list),
             )
 
         predictions: list[BioactivityProperties] = []
@@ -731,7 +759,8 @@ class BioactivityPropertiesPredictor:
             compound_input = reaches_compound_tools(smiles, record["structure_completeness"])
             admet = admet_run.results.get(smiles) if (admet_run is not None and compound_input) else None
             admet_error = admet_run.failures.get(smiles) if (admet_run is not None and compound_input) else None
-            key = smiles.strip() if compound_input else None
+            key = smiles.strip() if compound_input and record["bgc_id"] not in superseded else None
+            of_record = join_of.get(record["bgc_id"])
             predictions.append(
                 self.predict_for_bgc(
                     bgc_id=record["bgc_id"],
@@ -746,8 +775,16 @@ class BioactivityPropertiesPredictor:
                     structure_route=record["route"].route,
                     structure_source=record["route"].source,
                     structure_route_reason=record["route"].reason,
+                    curated_superseded=of_record.structure_of_record.basis if record["bgc_id"] in superseded and of_record is not None else None,
                 )
             )
+            if of_record is not None:
+                # What the join said of this BGC (T602): carried, not judged (profiling the curated structures is T604's)
+                predictions[-1].metadata["structure_of_record"] = {
+                    "basis": of_record.structure_of_record.basis,
+                    "record_id": of_record.structure_of_record.record_id,
+                    "superseded_by_curated": of_record.superseded_by_curated,
+                }
 
         route_counts: dict[str, int] = {}
         for record in records:

@@ -42,7 +42,7 @@ export interface PipelineStep {
   readonly order: number;
   /** The display title ("Chemical Structure"). */
   readonly title: string;
-  /** The steps it starts after (BGC Annotate and Chemical Structure both start after BGC Mining, and run side by side). */
+  /** The steps it starts after (BGC Annotate and Chemical Structure both start after BGC Mining, and run side by side; Chemical Classification waits for both: the join of T602). */
   readonly after: readonly StepId[];
 }
 
@@ -52,7 +52,7 @@ export const STEPS: readonly PipelineStep[] = [
   { id: BGC_MINING, order: 1, title: 'BGC Mining', after: [] },
   { id: BGC_ANNOTATE, order: 2, title: 'BGC Annotate', after: [BGC_MINING] },
   { id: CHEMICAL_STRUCTURE, order: 3, title: 'Chemical Structure', after: [BGC_MINING] },
-  { id: CHEMICAL_CLASSIFICATION, order: 4, title: 'Chemical Classification', after: [CHEMICAL_STRUCTURE] },
+  { id: CHEMICAL_CLASSIFICATION, order: 4, title: 'Chemical Classification', after: [CHEMICAL_STRUCTURE, BGC_ANNOTATE] },
   { id: BIOACTIVITY_PROPERTIES, order: 5, title: 'Bioactivity & Properties', after: [CHEMICAL_CLASSIFICATION] },
 ];
 

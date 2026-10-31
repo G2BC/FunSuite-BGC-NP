@@ -1853,6 +1853,73 @@ export interface AlternativesSearch {
   method: MethodLabel;
 }
 
+// T602 (board decision 68 D-C1 and D-C2; the user's decision of 2026-10-31, "join after both"): what the structure of a BGC is, once BGC Annotate's curated match and Chemical
+// Structure's prediction are both known. Set by the join (`funsuite curated-join`, `chemical_structure/structure_of_record.json`) and put into the dataset by the server's merge;
+// Chemical Structure's own report holds none of it. Read by `utils/structureOfRecord.ts` alone.
+export type StructureOfRecordBasis = 'curated' | 'curated_analogue' | 'predicted' | 'none';
+
+export interface StructureOfRecord {
+  /** `curated` (S1: the curated compound set), `curated_analogue` (S2: the reference compound as an analogue, not claimed identical), `predicted` or `none`. */
+  basis: StructureOfRecordBasis;
+  /** Why, as the join recorded it. */
+  reason: string;
+  record_id?: string | null;
+  label?: 'S1' | 'S2' | 'S3' | 'S4' | null;
+  claim?: 'curated_compound_set' | 'curated_analogue' | 'analog_of' | 'none' | null;
+  /** Every compound of the record's set, structured or not. */
+  compound_names?: string[];
+  /** The compounds that have a structure. */
+  compound_keys?: string[];
+  structure_origins?: string[];
+  /** `funsuite-heuristic:structure-of-record`. */
+  method: MethodLabel;
+}
+
+// A curated compound that has a structure (`TierAStructurePrediction.curated_structures`, T602): T601's compound with the origin of its structure
+// (`curated:mibig:BGC0003307`, `curated:pubchem_name:FBGC00189`).
+export interface CuratedStructure {
+  key: string;
+  name: string;
+  inchikey?: string | null;
+  smiles: string;
+  formula?: string | null;
+  mass?: number | null;
+  /** `mibig`, `mibig_retired` or `pubchem_name`. */
+  structure_source: string;
+  structure_origin: string;
+  sources?: string[];
+  record_id: string;
+  label: 'S1' | 'S2';
+  claim: 'curated_compound_set' | 'curated_analogue';
+  structure_conflict?: boolean | null;
+  stereo_discrepancy?: boolean | null;
+}
+
+// MIBiG's A-domain substrates for a predicted A domain (`TierAStructurePrediction.curated_substrate_calls`, T602): recorded beside the predictor calls, never among them.
+export interface CuratedSubstrateCall {
+  domain_id: string;
+  locus_tag: string;
+  module?: string | null;
+  substrate: string;
+  substrates?: Array<{ name?: string; smiles?: string | null; proteinogenic?: boolean | null }>;
+  tool: 'curated:mibig';
+  score_type: 'curated';
+  rank: number;
+  entry: string;
+  evidence_methods?: string[];
+  method: MethodLabel;
+}
+
+// Whether the curated module architecture matched the predicted A domains (`TierAStructurePrediction.curated_architecture`, T602).
+export interface CuratedArchitecture {
+  entry: string;
+  matched: boolean;
+  reason: string;
+  curated_a_domains: number;
+  predicted_a_domains: number;
+  method: MethodLabel;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -1883,6 +1950,15 @@ export interface TierAStructurePrediction {
   alternatives_search?: AlternativesSearch | null;
   /** FunBGCeX's own RiPP precursor call, carried by a RiPP record whose hunter had no antiSMASH region to read (T372); null/absent = not read (every other record, and a report written before it), [] = no FunBGCeX cluster of the BGC holds a `RiPP PP`. */
   funbgcex_ripp_calls?: FunbgcexRippCall[] | null;
+  /** The structure of record of the BGC (T602): set by the join of Chemical Structure and BGC Annotate, null/absent when no join was made (an older tree). Read by `utils/structureOfRecord.ts` only. */
+  structure_of_record?: StructureOfRecord | null;
+  /** The curated compounds that have a structure (T602); [] for a basis that is not curated. */
+  curated_structures?: CuratedStructure[] | null;
+  /** True when the structure of record is curated: this record's prediction is kept for benchmarking and is not the chemistry of the BGC (T602). */
+  superseded_by_curated?: boolean | null;
+  /** MIBiG's A-domain substrates where the curated module architecture matches (T602). */
+  curated_substrate_calls?: CuratedSubstrateCall[] | null;
+  curated_architecture?: CuratedArchitecture | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

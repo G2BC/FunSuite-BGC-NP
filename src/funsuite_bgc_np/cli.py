@@ -206,8 +206,10 @@ from .step_reports import (
     BGC_MINING_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    CURATED_VS_PREDICTED_TABLE,
     MERGED_DATASET_REPORT,
     MERGED_DIR,
+    STRUCTURE_OF_RECORD_REPORT,
     ReportInputError,
     pre_five_step_problem,
     sample_dir_of_report,
@@ -2993,6 +2995,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(merge_parser, LOGS_BESIDE_REPORT)
 
+    # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1, the user's decision of 2026-10-31, "join after both")
+    join_parser = subparsers.add_parser(
+        "curated-join",
+        help=(
+            f"Join {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} once both have ended: the structure of record of each BGC (the curated compound set of an S1 match, the reference "
+            f"compound of an S2 match as an analogue, else the predicted structure), the curated structures with their origin and the curated A-domain substrates, written to "
+            f"{STRUCTURE_OF_RECORD_REPORT.as_posix()}, and the benchmark of the prediction against the curated compounds ({CURATED_VS_PREDICTED_TABLE.as_posix()}: formula, skeleton and Morgan Tanimoto). "
+            f"{step_title(CHEMICAL_STRUCTURE)}'s own report is never rewritten; {step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} wait for the join and never send "
+            "the predicted scaffold of a curated BGC to an external service. No tool runs and nothing is downloaded."
+        ),
+    )
+    join_parser.add_argument(
+        "sample_dir_or_json",
+        help=f"A sample results directory (e.g. results/NC_007199.1) holding {CHEMICAL_STRUCTURE_REPORT.as_posix()} and {BGC_ANNOTATE_REPORT.as_posix()}.",
+    )
+    _add_log_dir_option(join_parser, LOGS_BESIDE_REPORT)
+
     bigscape_parser = subparsers.add_parser(
         "bigscape",
         help="Run BiG-SCAPE 2 GCF clustering on the GenBank files of a directory or sample.",
@@ -5601,6 +5620,36 @@ def _main(argv: list[str] | None = None) -> int:
 
         reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
         reporter.complete_step(BIOACTIVITY_PROPERTIES, report.step_status)
+        reporter.close()
+
+    elif args.command == "curated-join":
+        from .curated_join import run_curated_join
+
+        sample_dir = Path(args.sample_dir_or_json).expanduser().resolve()
+        if not sample_dir.is_dir():
+            parser.error(f"The sample directory does not exist: {sample_dir}")
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            parser.error(problem)
+        for report_file, command in ((CHEMICAL_STRUCTURE_REPORT, "chemical-structure"), (BGC_ANNOTATE_REPORT, "bgc-annotate")):
+            if not (sample_dir / report_file).is_file():
+                parser.error(f"No report in {sample_dir}: {report_file.as_posix()} is missing; run `funsuite {command} {sample_dir}` first (the join waits for both steps).")
+        reporter = _reporter(args)
+        reporter.complete_initialization("Nothing to verify: the join runs no tool and downloads nothing")
+        label = "Join Chemical Structure and BGC Annotate"
+        log = reporter.start_tool(None, 1, 1, label)
+        try:
+            join_report = run_curated_join(sample_dir)
+        except ReportInputError as exc:
+            reporter.warn(str(exc), log_file=log)
+            reporter.close(ok=False)
+            return 1
+        reporter.progress(
+            "Structure of record by BGC: " + ", ".join(f"{basis} {count}" for basis, count in join_report.counts.items()) + ".", log_file=log
+        )
+        reporter.progress(f"Benchmark of the prediction against the curated structures: {join_report.benchmark['rows']} row(s) in {CURATED_VS_PREDICTED_TABLE.as_posix()}.", log_file=log)
+        reporter.progress(f"Joined report: {sample_dir / STRUCTURE_OF_RECORD_REPORT}", log_file=log)
+        reporter.complete_tool(None, 1, 1, label, details=str(sample_dir / STRUCTURE_OF_RECORD_REPORT))
         reporter.close()
 
     elif args.command == "merge-reports":
