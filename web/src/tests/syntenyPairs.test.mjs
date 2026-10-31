@@ -514,6 +514,21 @@ describe('the MIBiG entry as a reference (T615)', () => {
     assert.match(syntenyExportSubtitle('mibig_entry', 'ladder', 'mibig_protein_order', 'x'), /gene order only: the curated MIBiG table holds no gene position/);
     assert.match(syntenyCaption({ reference: 'mibig_entry', mode: 'ladder', basis: null, totalPairs: 1, positioned: 0, recorded: 1 }), /order of the entry's genes is not recorded/);
   });
+  it('T625: the real pairs of BGC_007a to BGC0003307 (KnownClusterBlast 5.0rc1 positions, kcb_data) are drawn to scale, in the entry\'s cluster frame', () => {
+    // three of the 12 real pairs written by `funsuite bgc-annotate` on NC_007199.1 once the curated table holds the entry's positions (the entry lists them in the reverse of cluster order)
+    const raw = [
+      { source_locus: 'g19', target_locus: 'AAW03310.1', target_id: 'BGC0003307:AAW03310.1', target_gene: 'GliZ', identity: 100, position_basis: 'kcb_data', target_start: 25058, target_end: 26470, target_strand: -1, target_order: 12, query_index: 19 },
+      { source_locus: 'g20', target_locus: 'AAW03309.1', target_id: 'BGC0003307:AAW03309.1', target_gene: 'GliI', identity: 99, position_basis: 'kcb_data', target_start: 22911, target_end: 24338, target_strand: 1, target_order: 11, query_index: 20 },
+      { source_locus: 'g21', target_locus: 'AAW03308.1', target_id: 'BGC0003307:AAW03308.1', target_gene: 'GliJ', identity: 98, position_basis: 'kcb_data', target_start: 21248, target_end: 22568, target_strand: -1, target_order: 10, query_index: 21 },
+    ];
+    const view = curatedPairs(CURATED_PAIR_SCHEMA, raw);
+    assert.strictEqual(view.state, 'pairs');
+    const genes = raw.map((p, i) => ({ locus_tag: p.source_locus, start: 1000 * (i + 1), end: 1000 * (i + 1) + 900, strand: 1 }));
+    const reference = referenceView(view.pairs, syntenyLadder(genes, view.pairs).placed);
+    assert.strictEqual(reference.mode, 'scale');
+    assert.deepStrictEqual([reference.scale.lo, reference.scale.hi, reference.basis], [21248, 26470, 'kcb_data']);
+    assert.match(syntenyCaption({ reference: 'mibig_entry', mode: 'scale', basis: 'kcb_data', totalPairs: 3, positioned: 3, recorded: 3 }), /in bases of the reference cluster itself \(counted from the start of its locus in the KnownClusterBlast data of MIBiG 5\.0rc1, a pre-release; not coordinates of the MIBiG record\)/);
+  });
   it('names an older pair shape as one with no schema', () => {
     assert.match(noPairsWords({ state: 'unknown_schema', schema: 'not recorded' }, 'BGC1'), /an older shape that names no schema/);
   });

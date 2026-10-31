@@ -901,3 +901,37 @@ class TestThePairsAreTheOneSchemaT615:
         }
         genes = mes.entry_genes_from_index(index)
         assert list(genes) == ["BGC1"] and genes["BGC1"].order == {"BGC1:A.1": 1, "BGC1:B.1": 2} and genes["BGC1"].curated == {"B.1": ("symB", "kinase")}
+
+
+class TestThePositionsT625:
+    def test_an_entry_with_positions_gives_pairs_a_place_on_the_kcb_basis_and_the_place_by_start_as_the_order(self):
+        index = {
+            ENTRY: {
+                "accession": ENTRY,
+                "proteins": [f"{ENTRY}:r1", f"{ENTRY}:r2", f"{ENTRY}:r3"],  # refhits' order; the cluster runs r3 r2 r1
+                "position_basis": "kcb_data",
+                "protein_positions": [
+                    {"id": f"{ENTRY}:r1", "start": 3001, "end": 4000, "strand": 1, "order": 3},
+                    {"id": f"{ENTRY}:r2", "start": 1501, "end": 2500, "strand": -1, "order": 2},
+                    {"id": f"{ENTRY}:r3", "start": 11, "end": 1000, "strand": 1, "order": 1},
+                ],
+            }
+        }
+        genes = mes.entry_genes_from_index(index)
+        assert genes[ENTRY].positions[f"{ENTRY}:r2"] == (1501, 2500, -1)
+        bgc = dataclasses.replace(_bgc(), gene_coordinates={"g1": (100, 400, 1), "g2": (500, 900, -1), "g3": (1000, 1400, 1)})
+        q = _one(mes.entry_rows(bgc, _tag_to_key(), _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")]), {ENTRY: 3}, RULE, genes))
+        first, second, third = q["pairs"]
+        assert (first["position_basis"], first["target_start"], first["target_end"], first["target_strand"], first["target_order"]) == ("kcb_data", 3001, 4000, 1, 3)
+        assert (second["target_start"], second["target_strand"], third["target_start"], third["target_order"]) == (1501, -1, 11, 1)
+        assert q["entry_position_basis"] == "kcb_data" and q["collinearity"]["reference_order_basis"] == "target_start" and q["collinearity"]["kendall_tau"] == -1.0
+        from funsuite_bgc_np.consolidation.models import CuratedSyntenyPair
+
+        assert [CuratedSyntenyPair.model_validate(p).target_start for p in q["pairs"]] == [3001, 1501, 11]
+
+    def test_a_table_row_without_positions_or_with_some_missing_keeps_the_order_only_pairs(self):
+        base = {"accession": ENTRY, "proteins": [f"{ENTRY}:r1", f"{ENTRY}:r2"]}
+        assert mes.entry_genes_from_index({ENTRY: base})[ENTRY].positions == {}  # a table of before T625
+        partial = {**base, "position_basis": "kcb_data", "protein_positions": [{"id": f"{ENTRY}:r1", "start": 1, "end": 9, "strand": 1, "order": 1}]}
+        genes = mes.entry_genes_from_index({ENTRY: partial})[ENTRY]
+        assert genes.positions == {} and genes.order == {f"{ENTRY}:r1": 1, f"{ENTRY}:r2": 2}

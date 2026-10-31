@@ -1123,7 +1123,7 @@ export interface MobilomeContext {
  * Where a reference gene's place comes from (`CuratedSyntenyPair.position_basis`, T599; `CURATED_POSITION_BASES` of `models.py`): the entry's own GenBank
  * record (`genbank`), the KnownClusterBlast database, whose frame rebases each reference cluster so that its first gene starts at 1 (`kcb_data`), or no place
  * at all, only the gene's order in the entry (`proteins_csv_order`: FunBGCs entries FBGC00801 onward, which have no GenBank record; `mibig_protein_order`, T615: a MIBiG
- * 5.0rc1 entry's proteins in the order the pinned `refhits` MIBiG database lists them, the curated MIBiG table holding no gene position).
+ * 5.0rc1 entry's proteins in the order the pinned `refhits` MIBiG database lists them, used where the curated MIBiG table has no positions for the entry; since T625 a MIBiG entry with positions gives `kcb_data` pairs).
  */
 export type CuratedPositionBasis = 'genbank' | 'proteins_csv_order' | 'kcb_data' | 'mibig_protein_order';
 
