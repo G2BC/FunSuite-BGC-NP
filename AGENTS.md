@@ -103,6 +103,14 @@ Whenever workflows, rules, tools, environments, or pipeline scripts are added, u
 4. **Mandatory Preflight Verification**:
    - Workflows must perform strict upfront verification of active tools and dependencies during startup, immediately terminating if any asset is missing, without triggering background downloads.
 
+## Fast & Cheap Tests Rule
+
+**Tests and verification runs use the smallest amount of data that exercises the behaviour, so they stay fast and cheap.** (The user's rule of 2026-10-31.)
+- **Unit tests**: synthetic records or tiny real excerpts: short contigs (a few hundred bp to a few kb), a handful of proteins (aim for 10 or fewer), small recorded tool outputs and tiny databases built for the test. Never a whole genome, a whole chromosome, a full reference database or a model download.
+- **Speed**: a unit test should finish in well under a second; anything slower or needing installed tools, assets or the network is marked `@pytest.mark.integration`.
+- **Live checks of real tools**: the smallest real input that shows the behaviour (one short contig, one small Starship, a few proteins), at most 4 CPUs, re-reading kept or cached outputs instead of re-running a tool wherever the code allows it. Never a whole genome, a full pipeline run or a full database search unless the task requires it and the user agrees.
+- **Fixtures**: cut real fixtures down to the records a test needs and say in the test or the fixture's README where they come from.
+
 ## Commit Guidelines
 
 **Always print an adequate git commit message whenever files are changed.**
