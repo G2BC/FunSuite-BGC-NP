@@ -536,7 +536,12 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path,
             )
             if b.annotation is not None:  # T601: BGC Annotate's export only; a report with no summary writes the same bytes as before
                 curated = bgc_annotation_export_facts(b.annotation)
-                attrs.extend(f"{name}={gff3_attribute_value(curated[column])}" for name, column in BGC_CURATED_GFF3_FIELDS if curated.get(column))
+                # a list is comma-separated in GFF3 (each value escaped alone, so a comma in a compound name is %2C and the list is not ambiguous)
+                attrs.extend(
+                    f"{name}={','.join(gff3_attribute_value(item) for item in curated[column].split(';'))}"
+                    for name, column in BGC_CURATED_GFF3_FIELDS
+                    if curated.get(column)
+                )
             fh.write(
                 f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
             )

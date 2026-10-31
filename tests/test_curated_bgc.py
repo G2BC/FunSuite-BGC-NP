@@ -963,6 +963,7 @@ def test_only_bgc_annotates_reference_homology_requires_and_reads_the_tables():
     assert readers == [
         "bgc_annotate/curated_match.py",
         "bgc_annotate/curated_match_annotator.py",
+        "bgc_annotate/curated_match_facts.py",  # T601: the curated facts are read from the entries' own records
         "bgc_annotate/funbgcs_entry_similarity.py",
         "bgc_annotate/refhits.py",
     ]  # T600 reads all four tables
