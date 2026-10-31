@@ -361,3 +361,58 @@ def funbgcs_cluster(fbgc_id: str, metabolite: str | None, representative: str | 
     return FunbgcsCluster.from_dict(
         {"fbgc_id": fbgc_id, "metabolite": metabolite, "representative_metabolite": representative, "position_basis": "proteins_csv_order"}
     )
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# NCBI nuccore records of the retired entries (T609): synthetic records whose nucleotides really translate to the proteins
+
+_CODON = {
+    "A": "GCT", "R": "CGT", "N": "AAT", "D": "GAT", "C": "TGT", "Q": "CAA", "E": "GAA", "G": "GGT", "H": "CAT", "I": "ATT",
+    "L": "CTT", "K": "AAA", "M": "ATG", "F": "TTT", "P": "CCT", "S": "TCT", "T": "ACT", "W": "TGG", "Y": "TAT", "V": "GTT",
+}  # fmt: skip
+
+
+def nuccore_text(accession: str, genes: list[tuple[str, str]], length: int | None = None, recorded: dict[str, str] | None = None) -> str:
+    """The GenBank text NCBI would serve for ``accession`` (an accession.version): one CDS for each ``(protein_id, protein)``, back-translated
+    with one codon per residue and a stop codon, so :func:`funsuite_bgc_np.ncbi_nuccore.locus_proteins` translates it to the protein again."""
+    dna = ""
+    features = []
+    for protein_id, protein in genes:
+        start = len(dna)
+        dna += "".join(_CODON[residue] for residue in protein) + "TAA" + "AGC"
+        features.append(
+            SeqFeature(
+                FeatureLocation(start, start + 3 * len(protein) + 3, strand=1),
+                type="CDS",
+                qualifiers={"protein_id": [protein_id], "locus_tag": [f"LT_{protein_id}"], "translation": [(recorded or {}).get(protein_id, protein)], "codon_start": ["1"], "product": [f"product of {protein_id}"]},
+            )
+        )
+    if length is not None:
+        dna = (dna + "A" * length)[:length]
+    record = SeqRecord(Seq(dna), id=accession, name=accession.split(".")[0], description="synthetic", annotations={"molecule_type": "DNA"})
+    record.features = features
+    handle = io.StringIO()
+    SeqIO.write(record, handle, "genbank")
+    return handle.getvalue()
+
+
+#: The locus of the fixture's retired entry BGC0001613 (``MF504019.1``, no coordinates): three genes: FBGC00004's PQ, FBGC00002's PD and FBGC00001's PA.
+RETIRED_RECORDS: dict[str, list[tuple[str, str]]] = {"MF504019.1": [("RET1.1", PQ), ("RET2.1", PD), ("RET3.1", PA)]}
+
+
+class FakeNuccoreClient:
+    """The NCBI E-utilities client of the tests: serves :data:`RETIRED_RECORDS` by accession, answers 404 for any other and remembers the requests."""
+
+    def __init__(self, records: dict[str, list[tuple[str, str]]] | None = None) -> None:
+        self.records = RETIRED_RECORDS if records is None else records
+        self.asked: list[tuple[str, int | None, int | None]] = []
+        self.requests = 0
+
+    def fetch(self, accession: str, start: int | None = None, stop: int | None = None) -> str:
+        from funsuite_bgc_np.ncbi_nuccore import NuccoreError
+
+        self.asked.append((accession, start, stop))
+        self.requests += 1
+        if accession not in self.records:
+            raise NuccoreError(f"NCBI answered 404 to https://eutils.example/efetch?id={accession}&email=someone@example.org", 404)
+        return nuccore_text(accession, self.records[accession])

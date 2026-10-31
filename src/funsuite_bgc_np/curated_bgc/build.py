@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .. import refhits_db
+from .. import ncbi_nuccore, refhits_db
 from ..annotation_contract import NoUsableTranslation, sequence_key
 from ..defaults import TOOL_DEFAULTS, available_cpus
 from ..refhits_db import PinMismatch, PinnedFile
@@ -60,10 +60,12 @@ from . import crosswalk as crosswalk_mod
 from . import funbgcs as funbgcs_mod
 from . import mibig_entries as mibig_mod
 from . import pubchem as pubchem_mod
+from . import retired as retired_mod
 from .records import (
     COMPOUND_COLUMNS,
     CONFLICT_COLUMNS,
     SCHEMA_VERSION,
+    STATUS_RETIRED,
     CompoundConflict,
     CrosswalkRow,
     CuratedCompound,
@@ -78,7 +80,7 @@ TOOL = "curated_bgc"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 #: The version of the build rules: in the manifest, so a change rebuilds the tables (the pre-flight asks for it). It moves with
 #: any change to what a table contains; :data:`~funsuite_bgc_np.curated_bgc.records.SCHEMA_VERSION` with the file formats.
-BUILDER_VERSION = "2"
+BUILDER_VERSION = "3"
 
 MIBIG_ENTRIES_FILE = "mibig_entries.jsonl"
 FUNBGCS_CLUSTERS_FILE = "funbgcs_clusters.jsonl"
@@ -88,7 +90,11 @@ COMPOUND_CONFLICTS_FILE = "compound_conflicts.tsv"
 MANIFEST_FILE = "manifest.json"
 CACHE_DIR = "cache"
 PUBCHEM_CACHE_DIR = Path(CACHE_DIR) / "pubchem"
-TABLES: tuple[str, ...] = (MIBIG_ENTRIES_FILE, FUNBGCS_CLUSTERS_FILE, CROSSWALK_FILE, COMPOUNDS_FILE, COMPOUND_CONFLICTS_FILE)
+#: The retired fungal MIBiG entries' proteins (T609): the FASTA is a table (size and sha256 are checked), the DIAMOND index is a file that must be there
+#: (its bytes are DIAMOND's, not checked).
+RETIRED_FASTA_FILE = retired_mod.FASTA_FILE
+RETIRED_DMND_FILE = retired_mod.DMND_FILE
+TABLES: tuple[str, ...] = (MIBIG_ENTRIES_FILE, FUNBGCS_CLUSTERS_FILE, CROSSWALK_FILE, COMPOUNDS_FILE, COMPOUND_CONFLICTS_FILE, RETIRED_FASTA_FILE)
 
 # --------------------------------------------------------------------------------------------------------------------
 # The pins
@@ -182,6 +188,12 @@ def expected_sources() -> dict[str, Any]:
             "citation": CITATION,
         },
         "pubchem": expected_pubchem_source(),
+        "mibig_retired": {
+            "release": refhits_db.MIBIG_RELEASE_LABEL,
+            "source": "NCBI nuccore (E-utilities efetch, gbwithparts), at setup only; the records are kept in cache/ncbi_nuccore",
+            "content_manifest": retired_mod.PINS_FILE,
+            "content_manifest_sha256": retired_mod.pins_sha256(),
+        },
     }
 
 
@@ -413,11 +425,16 @@ class Tables:
     conflicts: list[CompoundConflict] = field(default_factory=list)
     #: The PubChem requests the compound table rests on and the answers recorded for them (for the manifest).
     pubchem_requests: list[pubchem_mod.PubchemRequest] = field(default_factory=list)
+    #: The proteins of the retired fungal MIBiG entries (T609) and the file name of their DIAMOND index in the staging directory (``None``: no protein).
+    retired: list[retired_mod.RetiredProteins] = field(default_factory=list)
+    retired_index: str | None = None
 
 
 SearchFunction = Callable[..., list[dict[str, Any]]]
 #: Makes sure every PubChem request has a recorded answer and returns the lookup of them (the one place the build may open the network).
 PubchemProvider = Callable[[Sequence[pubchem_mod.PubchemRequest]], compounds_mod.Lookup]
+#: ``makedb(faa, prefix, threads)``: DIAMOND's index of a FASTA (the process; tests stand in for it).
+MakeDatabase = Callable[[Path, Path, int], None]
 
 
 def build_tables(
@@ -431,7 +448,10 @@ def build_tables(
     workdir: Path,
     threads: int,
     pubchem: PubchemProvider,
+    nuccore: retired_mod.Fetch,
     search: SearchFunction = crosswalk_mod.run_search,
+    makedb: MakeDatabase = refhits_db._makedb,
+    retired_pins: Sequence[Mapping[str, str]] | None = None,
     reporter: PipelineReporter | None = None,
     rules: compounds_mod.NameRules | None = None,
     synonyms: compounds_mod.SynonymTable | None = None,
@@ -439,11 +459,27 @@ def build_tables(
     """The five tables from the pinned files, the installed ``refhits`` and the recorded PubChem answers (pure but for the DIAMOND search,
     which ``search`` stands in for in tests, and ``pubchem``, which records the answers the compound table needs)."""
     proteins_by_entry, source_by_entry, mibig_entry_of = mibig_proteins(refhits.mibig_refs)
+    pins = list(retired_pins) if retired_pins is not None else retired_mod.read_pins()
+    raws = retired_mod.select_retired_fungal(mibig_tar, taxonomy)
+    retired = retired_mod.translate_all(raws, nuccore, retired_mod.pinned_records(pins))
+    retired_mod.check_pins(retired, pins)  # a source that moved stops setup: never a silent change of the references
+    retired_status_of = {entry.accession: STATUS_RETIRED for entry in retired}
+    for entry in retired:
+        if entry.accession in proteins_by_entry:
+            raise RuntimeError(f"the installed refhits mibig database holds proteins of {entry.accession}, a retired entry: refhits must never index a retired entry; run 'funsuite setup --tools refhits'.")
+        if entry.proteins:
+            proteins_by_entry[entry.accession] = list(entry.protein_ids)
+            source_by_entry[entry.accession] = entry.protein_source
+            mibig_entry_of.update({protein_id: entry.accession for protein_id in entry.protein_ids})
     entries = mibig_mod.build_entries(mibig_tar, taxonomy, proteins_by_entry, source_by_entry)
     missing = sorted(set(proteins_by_entry) - {entry.accession for entry in entries})
     if missing:
         raise RuntimeError(f"the installed refhits mibig database holds proteins of entries the MIBiG archive lacks (first {missing[0]}); run 'funsuite setup --tools refhits'.")
-    _say(f"{TOOL}: {len(entries)} MIBiG entries ({sum(1 for e in entries if e.fungal)} fungal)", reporter)
+    _say(
+        f"{TOOL}: {len(entries)} MIBiG entries ({sum(1 for e in entries if e.fungal)} fungal), {len(retired)} retired fungal ones translated from NCBI "
+        f"({sum(1 for e in retired if e.proteins)} with proteins, {sum(len(e.proteins) for e in retired)} proteins)",
+        reporter,
+    )
 
     rows = funbgcs_mod.read_proteins_csv(proteins_csv)
     curated = funbgcs_mod.read_curated_table(data_dir / funbgcs_mod.XLSX_PATH)
@@ -453,9 +489,18 @@ def build_tables(
     query, funbgcs_entry_of, n_queries = _funbgcs_queries(clusters, refhits.funbgcs_faa, workdir)
     limit = TimeLimit.fixed("diamond blastp (curated_bgc crosswalk)", 3600, f"fixed (funsuite setup --tools {TOOL})")
     hits = search(refhits.root / refhits_db.database_files("mibig")["dmnd"].removesuffix(".dmnd"), query, parameters, threads, limit)
+    retired_index = None
+    if any(e.proteins for e in retired):
+        (workdir / RETIRED_FASTA_FILE).write_text(retired_mod.fasta_text(retired), encoding="utf-8")
+        retired_prefix = workdir / RETIRED_FASTA_FILE.removesuffix(".faa")
+        makedb(workdir / RETIRED_FASTA_FILE, retired_prefix, threads)
+        retired_index = RETIRED_DMND_FILE
+        hits = hits + search(retired_prefix, query, parameters, threads, limit)
+    else:
+        (workdir / RETIRED_FASTA_FILE).write_text("", encoding="utf-8")
     funbgcs_genes = {cluster.fbgc_id: len(cluster.genes) for cluster in clusters}
     mibig_genes = {entry.accession: len(entry.proteins) for entry in entries if entry.proteins}
-    crosswalk_rows = crosswalk_mod.build_rows(hits, funbgcs_entry_of, mibig_entry_of, funbgcs_genes, mibig_genes, parameters)
+    crosswalk_rows = crosswalk_mod.build_rows(hits, funbgcs_entry_of, mibig_entry_of, funbgcs_genes, mibig_genes, parameters, retired_status_of)
     _say(f"{TOOL}: crosswalk of {n_queries} FunBGCs proteins: {len(crosswalk_rows)} pairs of entries", reporter)
     rules = rules or compounds_mod.NameRules.load()
     synonyms = synonyms or compounds_mod.SynonymTable.load()
@@ -478,8 +523,9 @@ def build_tables(
             "hits": len(hits),
         },
         "compounds": compound_tables.summary,
+        "mibig_retired": retired_mod.summary(retired),
     }
-    return Tables(entries, clusters, crosswalk_rows, summary, compound_tables.compounds, compound_tables.conflicts, list(requests))
+    return Tables(entries, clusters, crosswalk_rows, summary, compound_tables.compounds, compound_tables.conflicts, list(requests), retired, retired_index)
 
 
 def write_tables(tables: Tables, directory: Path) -> dict[str, dict[str, Any]]:
@@ -490,7 +536,9 @@ def write_tables(tables: Tables, directory: Path) -> dict[str, dict[str, Any]]:
     (directory / CROSSWALK_FILE).write_text(crosswalk_mod.crosswalk_text(tables.crosswalk), encoding="utf-8")
     (directory / COMPOUNDS_FILE).write_text(table_text(COMPOUND_COLUMNS, (c.to_row() for c in tables.compounds)), encoding="utf-8")
     (directory / COMPOUND_CONFLICTS_FILE).write_text(table_text(CONFLICT_COLUMNS, (c.to_row() for c in tables.conflicts)), encoding="utf-8")
+    (directory / RETIRED_FASTA_FILE).write_text(retired_mod.fasta_text(tables.retired), encoding="utf-8")
     counts = {
+        RETIRED_FASTA_FILE: sum(len(e.proteins) for e in tables.retired),
         MIBIG_ENTRIES_FILE: len(tables.entries),
         FUNBGCS_CLUSTERS_FILE: len(tables.clusters),
         CROSSWALK_FILE: len(tables.crosswalk),
@@ -548,6 +596,7 @@ def manifest_for(
                 "genbank": sum(1 for pin in data_pins if pin.name.startswith(f"{funbgcs_mod.GENBANK_DIR}/")),
                 "total": len(data_pins),
             },
+            "retired_proteins": {"index": tables.retired_index, "records_sha256": retired_mod.pins_sha256()},
         },
         "refhits": dict(refhits.record),
         "taxonomy": {key: provenance.get(key) for key in ("database", "snapshot_date", "source_name", "source_sha256")},
@@ -572,6 +621,9 @@ def build_installation(
     diamond_version: Callable[[], str] | None = None,
     pubchem_client: pubchem_mod.PubchemClient | None = None,
     offline: bool = False,
+    nuccore_client: Callable[[], ncbi_nuccore.NuccoreClient] | None = None,
+    makedb: MakeDatabase = refhits_db._makedb,
+    retired_pins: Sequence[Mapping[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Fetch (or take from ``<root>/cache``) the pinned files and PubChem's answers, build the five tables and write them with the
     manifest. The tables land in ``root`` only when all are built and the manifest is written last (no manifest means not installed,
@@ -620,7 +672,10 @@ def build_installation(
             workdir=staging,
             threads=threads,
             pubchem=pubchem_answers,
+            nuccore=retired_mod.cached_fetch(root / retired_mod.NUCCORE_CACHE_DIR, None if offline else (nuccore_client or ncbi_nuccore.client_from_environment)),
             search=search,
+            makedb=makedb,
+            retired_pins=retired_pins,
             reporter=reporter,
         )
         outputs = write_tables(tables, staging)
@@ -638,8 +693,11 @@ def build_installation(
         part = staging / f"{MANIFEST_FILE}.part"
         part.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (root / MANIFEST_FILE).unlink(missing_ok=True)
+        (root / RETIRED_DMND_FILE).unlink(missing_ok=True)
         for name in TABLES:
             os.replace(staging / name, root / name)
+        if tables.retired_index:
+            os.replace(staging / tables.retired_index, root / tables.retired_index)
         os.replace(part, root / MANIFEST_FILE)
     _say(f"{TOOL}: built in {time.monotonic() - started:.0f} s", reporter)
     return manifest
@@ -669,6 +727,8 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
             f"the FunBGCs releases the tables of {root} were built from are not the pinned ones "
             f"(the data repository commit {DATA_REPO_COMMIT[:8]}, its file pins, the refhits proteins.csv)"
         )
+    if recorded_sources.get("mibig_retired") != expected["mibig_retired"]:
+        errors.append(f"the tables of {root} were built with another content manifest of the retired MIBiG entries' proteins than this package's ({retired_mod.PINS_FILE})")
     if recorded_sources.get("pubchem") != expected["pubchem"]:
         errors.append(
             f"the compound table of {root} was built with other name rules or another synonym table than this package's "
@@ -686,6 +746,10 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
             errors.append(f"{path} is not the file its manifest records (size)")
         elif sha256_file(path) != record.get("sha256"):
             errors.append(f"{path} is not the file its manifest records (sha256)")
+    if ((manifest.get("inputs") or {}).get("retired_proteins") or {}).get("index"):
+        index = root / RETIRED_DMND_FILE
+        if not index.is_file() or index.stat().st_size == 0:
+            errors.append(f"{index} (the DIAMOND index of the retired MIBiG entries' proteins) is missing or empty")
     if (manifest.get("taxonomy") or {}).get("source_sha256") != refhits_db.pinned_taxonomy_sha256():
         errors.append(f"the taxa of the tables of {root} were resolved with another NCBI Taxonomy than the package's pinned archive")
     errors.extend(_refhits_problems(manifest))
@@ -714,6 +778,7 @@ def check_curated_bgc_health() -> dict[str, Any]:
     root = curated_bgc_root()
     manifest_file = root / MANIFEST_FILE
     status["assets"]["manifest"] = manifest_file.is_file()
+    status["assets"][RETIRED_DMND_FILE] = (curated_bgc_root() / RETIRED_DMND_FILE).is_file()
     if not manifest_file.is_file():
         status["ready"] = False
         status["errors"].append(f"The curated BGC reference tables are not installed ({manifest_file} missing). {SETUP_HINT}{asset_root_hint(TOOL)}")

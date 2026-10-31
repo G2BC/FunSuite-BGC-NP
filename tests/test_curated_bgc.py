@@ -27,6 +27,7 @@ from funsuite_bgc_np import refhits_db as refdb
 from funsuite_bgc_np import taxonomy as tx
 from funsuite_bgc_np.curated_bgc import build, crosswalk, funbgcs, mibig_entries, pubchem as pc, records
 from funsuite_bgc_np.curated_bgc import compounds as compounds_module
+from funsuite_bgc_np.curated_bgc import retired as retired_module
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 from funsuite_bgc_np.refhits_db import PinMismatch, PinnedFile
 from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, bootstrap_tool, check_tool_health, setup_plan
@@ -648,15 +649,28 @@ def world(tmp_path, monkeypatch, repository, taxonomy_index):
     monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(refhits))
 
     original = build.build_installation  # a test may replace the module's name (the setup step test does)
+    # the content manifest of the retired entries' proteins, made from the stand-in NCBI records (the real one is pinned by the maintainer script)
+    with tx.Taxonomy(taxonomy_index) as opened:
+        pinned = retired_module.translate_all(retired_module.select_retired_fungal(JSON5, opened), lambda accession, start, stop: kit.nuccore_text(accession, kit.RETIRED_RECORDS[accession]))
+    pins_file = tmp_path / retired_module.PINS_FILE
+    pins_file.write_text(retired_module.pins_text(pinned), encoding="utf-8")
+    monkeypatch.setattr(retired_module, "pins_path", lambda: pins_file)
+    clients: list[kit.FakeNuccoreClient] = []
+
+    def client() -> kit.FakeNuccoreClient:
+        clients.append(kit.FakeNuccoreClient())
+        return clients[-1]
 
     def make(fetch=None, **kwargs):
         kwargs.setdefault("pubchem_client", kit.recorded_client())  # the real client over RECORDED PubChem answers: nothing opens the network
+        kwargs.setdefault("nuccore_client", client)  # NCBI's E-utilities are stood in for too
+        kwargs.setdefault("makedb", lambda faa, prefix, threads: prefix.with_suffix(".dmnd").write_bytes(b"dmnd"))
         return original(
             root, fetch=fetch or kit.copy_fetch(urls), threads=1, taxonomy_factory=lambda: tx.Taxonomy(taxonomy_index), search=kit.exact_match_search,
             diamond_version=lambda: "2.2.8", **kwargs,
         )
 
-    return {"root": root, "refhits": refhits, "make": make, "urls": urls}
+    return {"root": root, "refhits": refhits, "make": make, "urls": urls, "pins_file": pins_file, "clients": clients}
 
 
 class TestTheBuild:
@@ -664,9 +678,9 @@ class TestTheBuild:
         manifest = world["make"]()
         root = world["root"]
         assert sorted(p.name for p in root.iterdir()) == [
-            "cache", "compound_conflicts.tsv", "compounds.tsv", "crosswalk.tsv", "funbgcs_clusters.jsonl", "manifest.json", "mibig_entries.jsonl",
+            "cache", "compound_conflicts.tsv", "compounds.tsv", "crosswalk.tsv", "funbgcs_clusters.jsonl", "manifest.json", "mibig_entries.jsonl", "mibig_retired.dmnd", "mibig_retired.faa",
         ]
-        assert build.TABLES == ("mibig_entries.jsonl", "funbgcs_clusters.jsonl", "crosswalk.tsv", "compounds.tsv", "compound_conflicts.tsv")
+        assert build.TABLES == ("mibig_entries.jsonl", "funbgcs_clusters.jsonl", "crosswalk.tsv", "compounds.tsv", "compound_conflicts.tsv", "mibig_retired.faa")
         assert manifest["tool"] == "curated_bgc" and manifest["builder_version"] == build.BUILDER_VERSION and manifest["schema_version"] == records.SCHEMA_VERSION
         for name in build.TABLES:
             record = manifest["outputs"][name]
@@ -687,7 +701,7 @@ class TestTheBuild:
         assert counts["mibig"]["entries"] == 6 and counts["mibig"]["by_status"] == {"active": 4, "pending": 1, "retired": 1}
         assert counts["mibig"]["fungal_active_with_proteins"]["entries"] == 2  # the stand-in refhits holds proteins of two entries
         assert counts["funbgcs"]["fbgc_entries"] == 4 and counts["funbgcs"]["position_basis_genbank"] == 3
-        assert counts["crosswalk"]["pairs"] == 3 and counts["crosswalk"]["funbgcs_entries_without_a_partner"] == 2
+        assert counts["crosswalk"]["pairs"] == 6 and counts["crosswalk"]["funbgcs_entries_without_a_partner"] == 1  # three active pairs and, since T609, three with the retired entry's proteins
         assert counts["crosswalk"]["query_proteins"] == 8  # the nine proteins of four entries, less the one with an internal stop (refhits left it out)
 
     def test_the_compound_table_joins_mibig_and_funbgcs_names_and_asks_pubchem_only_for_the_names_that_are_one_compound(self, world):
@@ -743,19 +757,19 @@ class TestTheBuild:
     def test_the_crosswalk_finds_the_same_locus_and_the_overlaps(self, world):
         world["make"]()
         rows = cb.load_crosswalk(world["root"])
-        assert [(r.funbgcs_entry, r.mibig_entry, r.rank, r.relation, r.shared_genes) for r in rows] == [
+        assert [(r.funbgcs_entry, r.mibig_entry, r.rank, r.relation, r.shared_genes) for r in rows if r.mibig_status == "active"] == [
             ("FBGC00001", "BGC0003307", 1, "same_locus", 3),
             ("FBGC00002", "BGC0000355", 1, "overlapping_locus", 1),  # a tie on shared genes: the larger fraction of the smaller entry
-            ("FBGC00002", "BGC0003307", 2, "overlapping_locus", 1),
+            ("FBGC00002", "BGC0003307", 3, "overlapping_locus", 1),  # rank 2 is the retired entry's (test_curated_retired.py)
         ]
         partners = cb.crosswalk_partners(rows)
-        assert sorted(partners) == ["FBGC00001", "FBGC00002"] and partners["FBGC00002"][0].mibig_entry == "BGC0000355"
+        assert sorted(partners) == ["FBGC00001", "FBGC00002", "FBGC00004"] and partners["FBGC00002"][0].mibig_entry == "BGC0000355"
 
     def test_the_tables_carry_what_the_entries_and_clusters_are(self, world):
         world["make"]()
         entries = cb.load_mibig_entries(world["root"])
         assert len(entries) == 6 and entries["BGC0003307"].proteins == ("BGC0003307:AAA1.1", "BGC0003307:AAA2.1", "BGC0003307:AAA3.1")
-        assert entries["BGC0003307"].protein_source == "mibig_4.0_fasta" and entries["BGC0001613"].donor is False and entries["BGC0001613"].proteins == ()
+        assert entries["BGC0003307"].protein_source == "mibig_4.0_fasta" and entries["BGC0001613"].donor is False and len(entries["BGC0001613"].proteins) == 3 and entries["BGC0001613"].protein_source == "ncbi_nuccore"
         clusters = cb.load_funbgcs_clusters(world["root"])
         assert sorted(clusters) == ["FBGC00001", "FBGC00002", "FBGC00003", "FBGC00004"] and clusters["FBGC00001"].genes[0].start == 1
         assert [e.accession for e in cb.iter_mibig_entries(world["root"])] == sorted(entries)
@@ -811,9 +825,9 @@ class TestThePreflight:
     def test_a_complete_installation_is_ready(self, world):
         world["make"]()
         status = build.check_curated_bgc_health()
-        assert status["ready"] is True and status["errors"] == [] and status["mibig_entries"] == 6 and status["funbgcs_entries"] == 4 and status["crosswalk_pairs"] == 3
+        assert status["ready"] is True and status["errors"] == [] and status["mibig_entries"] == 6 and status["funbgcs_entries"] == 4 and status["crosswalk_pairs"] == 6
         assert status["assets"] == {
-            "manifest": True, "mibig_entries.jsonl": True, "funbgcs_clusters.jsonl": True, "crosswalk.tsv": True, "compounds.tsv": True, "compound_conflicts.tsv": True,
+            "manifest": True, "mibig_entries.jsonl": True, "funbgcs_clusters.jsonl": True, "crosswalk.tsv": True, "compounds.tsv": True, "compound_conflicts.tsv": True, "mibig_retired.faa": True, "mibig_retired.dmnd": True,
         }
         assert status["compounds"] == 11
 

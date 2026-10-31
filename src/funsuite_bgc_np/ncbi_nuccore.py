@@ -65,6 +65,11 @@ class NuccoreError(RuntimeError):
         self.status = status
 
 
+class NuccoreUnavailable(NuccoreError):
+    """NCBI did not answer after every attempt (a busy or unreachable server): transient, so a caller that records permanent
+    failures as results (T609) must not record this one."""
+
+
 class NuccoreClient:
     """EFetch of GenBank records, politely: at most one request every :data:`MIN_INTERVAL_S` seconds, a few attempts on a
     busy server, and the record checked (its VERSION line is the accession.version asked for; with coordinates, its length
@@ -134,7 +139,7 @@ class NuccoreClient:
                 last = exc
             if attempt < self.attempts:
                 self._sleep(2.0**attempt)
-        raise NuccoreError(f"NCBI did not answer {shown} after {self.attempts} attempts: {last}")
+        raise NuccoreUnavailable(f"NCBI did not answer {shown} after {self.attempts} attempts: {last}")
 
     def fetch(self, accession: str, start: int | None = None, stop: int | None = None) -> str:
         """The GenBank text of ``accession`` (an ``accession.version``): the bases ``start``..``stop`` when both are given,

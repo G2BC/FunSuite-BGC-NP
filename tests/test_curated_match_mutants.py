@@ -130,7 +130,7 @@ MUTANTS: list[tuple[str, str, str]] = [
     ("consolidate", "options = [row for row in catalog.locus_partners_of_funbgcs(fbgc) if row.mibig_entry in mibig]", "options = []"),
     ("supercluster_of", "if len(entries) >= rule.supercluster_min_mibig_partners:", "if len(entries) > rule.supercluster_min_mibig_partners:"),
     ("supercluster_of", "if not entries and cluster is not None and is_joined_name(", "if cluster is not None and is_joined_name("),
-    ("ReferenceCatalog.locus_partners_of_funbgcs", "return [row for row in self.partners_of_funbgcs(fbgc_id) if row.relation in LOCUS_RELATIONS]", "return list(self.partners_of_funbgcs(fbgc_id))"),
+    ("ReferenceCatalog.locus_partners_of_funbgcs", "return [row for row in self.partners_of_funbgcs(fbgc_id) if row.relation in LOCUS_RELATIONS and row.mibig_status == STATUS_ACTIVE]", "return list(self.partners_of_funbgcs(fbgc_id))"),
     ("judge_source", "scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high]", "scope = listed"),
     ("judge_source", "assessable_missing = [gene for gene in missing if gene.searchable]", "assessable_missing = list(missing)"),
     ("judge_source", 'if gene.role in rule.missing_counts_as_tailoring and gene.role != "backbone")', 'if gene.role == "tailoring")'),

@@ -474,8 +474,9 @@ class ReferenceCatalog:
         return list(self._by_funbgcs.get(fbgc_id, ()))
 
     def locus_partners_of_funbgcs(self, fbgc_id: str) -> list[CrosswalkRow]:
-        """The crosswalk rows that put ``fbgc_id`` at the same locus as a MIBiG entry (``same_locus`` or ``overlapping_locus``), best first."""
-        return [row for row in self.partners_of_funbgcs(fbgc_id) if row.relation in LOCUS_RELATIONS]
+        """The crosswalk rows that put ``fbgc_id`` at the same locus as an ACTIVE MIBiG entry (``same_locus`` or ``overlapping_locus``), best first. A retired entry's rows (T609) are a
+        dictionary and corroboration only (board decision 68, D-C3): they never attach a record, never make a supercluster and never decide a label."""
+        return [row for row in self.partners_of_funbgcs(fbgc_id) if row.relation in LOCUS_RELATIONS and row.mibig_status == STATUS_ACTIVE]
 
     def reference_genes(self, source: str, accession: str) -> list[CuratedReferenceGene] | None:
         """The genes of an entry with their roles, in the entry's order; ``None`` for an entry the table does not hold."""

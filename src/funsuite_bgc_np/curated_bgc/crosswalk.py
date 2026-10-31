@@ -10,9 +10,12 @@ is ``same_locus`` when the shared genes are at least 0.80 of both entries' genes
 ``partial_overlap`` below. Nothing here is a FunSuite heuristic about biology beyond those two thresholds: the numbers of genes
 are the entries' protein counts in the two databases.
 
-Why only active MIBiG entries: retired entries have no proteins in any pinned set (MIBiG 4.0's protein FASTA holds the active
-entries only; ``refhits`` does not translate the retired loci), so a retired entry cannot be matched by sequence, and the absence
-of a row for it says nothing. Card T609 records that gap.
+Retired fungal MIBiG entries (T609): their proteins are translated from NCBI at setup (:mod:`.retired`) and indexed in a database of
+the ``curated_bgc`` root, ``mibig_retired``, never in ``refhits``' ``mibig`` (which feeds BGC Annotate's donors; every retired entry is
+``donor: false``). The same proteins are searched against it with the same parameters, and its pairs are rows with ``mibig_status:
+retired``, ranked beside the active partners of the same FunBGCs entry. A retired partner is a dictionary and corroboration partner
+only (board decision 68, D-C3). A retired entry with no protein (its locus could not be translated: the reason is in
+``mibig_entries.jsonl`` and the content manifest) has no row, which says nothing about a counterpart.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from .records import (
     RELATION_PARTIAL_OVERLAP,
     RELATION_SAME_LOCUS,
     STATUS_ACTIVE,
+    STATUS_RETIRED,
     CrosswalkRow,
 )
 
@@ -144,8 +148,10 @@ def build_rows(
     funbgcs_genes: Mapping[str, int],
     mibig_genes: Mapping[str, int],
     parameters: Mapping[str, Any],
+    mibig_status_of: Mapping[str, str] | None = None,
 ) -> list[CrosswalkRow]:
-    """The crosswalk rows of ``hits`` (query: a FunBGCs protein id, subject: a MIBiG reference id): one per pair of entries with
+    """The crosswalk rows of ``hits`` (query: a FunBGCs protein id, subject: a MIBiG reference id of an active or, with ``mibig_status_of``
+    (entry -> status; an entry it lacks is active), a retired entry): one per pair of entries with
     at least ``crosswalk_min_shared_genes`` matched proteins, ranked within each FunBGCs entry (the most shared genes, then the
     larger smaller-fraction, then the accession), sorted by FunBGCs entry and rank."""
     edges: dict[tuple[str, str], list[tuple[str, str, float]]] = {}
@@ -167,7 +173,7 @@ def build_rows(
                 CrosswalkRow(
                     funbgcs_entry=funbgcs,
                     mibig_entry=mibig,
-                    mibig_status=STATUS_ACTIVE,
+                    mibig_status=(mibig_status_of or {}).get(mibig, STATUS_ACTIVE),
                     rank=rank,
                     relation=relation_of(shared, n_funbgcs, n_mibig, parameters),
                     shared_genes=shared,
@@ -194,9 +200,11 @@ def crosswalk_summary(rows: Sequence[CrosswalkRow], funbgcs_entries: int, mibig_
         "funbgcs_entries_with_a_partner": len({row.funbgcs_entry for row in rows}),
         "funbgcs_entries_without_a_partner": funbgcs_entries - len({row.funbgcs_entry for row in rows}),
         "best_partner_by_relation": by_relation,
+        "pairs_by_status": {status: sum(1 for row in rows if row.mibig_status == status) for status in (STATUS_ACTIVE, STATUS_RETIRED)},
         "mibig_entries_with_proteins": mibig_entries_with_proteins,
-        "mibig_entries_with_a_same_locus_or_overlapping_partner": len({row.mibig_entry for row in rows if row.relation in close}),
-        "mibig_entries_with_any_partner": len({row.mibig_entry for row in rows}),
+        "mibig_entries_with_a_same_locus_or_overlapping_partner": len({row.mibig_entry for row in rows if row.relation in close and row.mibig_status == STATUS_ACTIVE}),
+        "mibig_entries_with_any_partner": len({row.mibig_entry for row in rows if row.mibig_status == STATUS_ACTIVE}),
+        "retired_entries_with_any_partner": len({row.mibig_entry for row in rows if row.mibig_status == STATUS_RETIRED}),
     }
 
 
