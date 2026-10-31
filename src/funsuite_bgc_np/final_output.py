@@ -6,6 +6,12 @@
 
 * ``<sample>.json``: that report plus ``final_report`` (schema version, layout, the step statuses and the other files with their sha256;
   ``resources/schema/final_report.schema.json``);
+* ``<sample>.gbk``: the whole input sequence(s) of BGC Mining's GenBank with each BGC's ``region`` (class, tier, tools, MIBiG hit and the curated
+  label, structure basis and SMILES, classes, headline properties) and, on every BGC CDS, BGC Annotate's ``/fs_*`` qualifiers, ``/product`` with its
+  source and the other genes' identity; a ``##FunSuite-Data##`` structured comment records the versions and the step statuses (antiSMASH feature
+  keys, D-O3: an analysis GenBank, not an INSDC submission file);
+* ``<sample>.gff3``: the BGCs, their genes and the genes no BGC lists, with BGC Annotate's attributes (the consolidation's GFF3 writer: a gene's span as a ``gene`` line, empty-valued
+  attributes dropped, a ``##sequence-region`` line each: valid GFF3 1.26);
 * ``<sample>.bgc_summary.tsv``: one row per BGC across Steps 1-5 (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
 * ``<sample>.genes.tsv``: one row per gene of a BGC (the report holds the BGC genes; Step 0's other genes are in its own files);
@@ -28,7 +34,7 @@ from typing import Any
 
 from . import __version__
 from .results_layout import FOLDERS, ResultsLayout
-from .step_reports import MERGED_DATASET_REPORT, STRUCTURE_OF_RECORD_REPORT
+from .step_reports import BGC_MINING_GENBANK, MERGED_DATASET_REPORT, STRUCTURE_OF_RECORD_REPORT
 
 SCHEMA_VERSION = "1"
 METHOD = "funsuite-heuristic:final-output"
@@ -58,9 +64,86 @@ ROLES = {
     "compounds": "one row per BGC and structure (curated or predicted)",
     "genes": "one row per gene of a BGC",
     "genome_summary": "one wide row for the sample",
+    "gbk": "the whole sequence with the BGCs and every step's qualifiers",
+    "gff3": "the BGCs, their genes and the genes outside BGCs",
     "readme": "this folder's description",
     "manifest": "every file here with its size and sha256",
 }
+
+
+def clean_gff3(text: str, lengths: dict[str, int] | None = None) -> str:
+    """The GFF3 text GFF3 1.26 accepts: no attribute without a value (``tools=``), a ``##sequence-region`` line for each sequence (``lengths``) and the type
+    ``gene`` for the consolidation writer's ``CDS`` line: that line is one gene's WHOLE span (introns included, no phase), which is a gene and not a CDS segment, so it is
+    written as the gene it is; T621 writes each gene's real ``mRNA``, ``exon`` and ``CDS`` lines from the GenBank."""
+    lines = []
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if not line.startswith("#") and len(fields) == 9:
+            fields[8] = ";".join(a for a in fields[8].split(";") if not a.endswith("=") and a)
+            if fields[2] == "CDS":
+                fields[2], fields[7] = "gene", "."
+            line = "\t".join(fields)
+        lines.append(line)
+        if line.startswith("##gff-version"):
+            lines.extend(f"##sequence-region {name} 1 {length}" for name, length in sorted((lengths or {}).items()))
+    return "\n".join(lines) + "\n"
+
+
+def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]:
+    """The qualifiers Steps 2-5 add to a BGC's ``region`` feature (empty values left out)."""
+    annotation = bgc.get("annotation") or {}
+    match = annotation.get("curated_match") or {}
+    record = entry.get("structure_of_record") or {}
+    structure = bgc.get("structure_prediction") or {}
+    classification = bgc.get("chemical_classification") or {}
+    bioactivity = bgc.get("bioactivity_properties") or {}
+    extras = {
+        "curated_match_label": match.get("label"), "curated_match_record": _get(match, "best", "record_id"),
+        "curated_compounds": _join(record.get("compound_names")), "structure_of_record": record.get("basis"),
+        "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
+        "structure_smiles": structure.get("predicted_structure_smiles"), "classyfire_class": classification.get("classyfire_class"),
+        "npclassifier_pathway": classification.get("npclassifier_pathway"), "molecular_weight": bioactivity.get("molecular_weight"),
+        "qed": bioactivity.get("qed"),
+    }
+    return {name: str(value) for name, value in extras.items() if value not in (None, "")}
+
+
+def write_final_genbank_and_gff3(sample_dir: Path, data: dict[str, Any], curated: dict[str, dict[str, Any]], out: Path, sample: str, versions: dict[str, Any]) -> list[Path]:
+    """``<sample>.gbk`` and ``<sample>.gff3`` from BGC Mining's GenBank and the merged report; ``[]`` when the tree has no BGC Mining GenBank (no BGC has a gene)."""
+    from Bio import SeqIO
+
+    from .consolidation.etl import write_consolidated_gff3
+    from .consolidation.genome_io import export_consolidated_genbank
+    from .consolidation.models import ConsolidatedSampleReport
+
+    source = ResultsLayout(sample_dir).locate(BGC_MINING_GENBANK)
+    if not source.is_file():
+        return []
+    report = ConsolidatedSampleReport.model_validate(data)
+    records = {}
+    for record in SeqIO.parse(str(source), "genbank"):  # BGC Mining's own region and cand_cluster features are made again from the report
+        record.features = [
+            f for f in record.features
+            if not (f.type == "region" and "region_id" in f.qualifiers) and not (f.type == "cand_cluster" and "parent_cluster" in f.qualifiers)
+        ]
+        records[record.id] = record
+    gbk = out / f"{sample}.gbk"
+    export_consolidated_genbank(records, report, gbk)
+    written = list(SeqIO.parse(str(gbk), "genbank"))
+    extras = {bgc.get("consolidated_id"): _region_extras(bgc, curated.get(bgc.get("consolidated_id")) or {}) for bgc in data.get("bgcs", [])}
+    for record in written:
+        for feature in record.features:
+            if feature.type == "region":
+                for name, value in extras.get((feature.qualifiers.get("region_id") or [None])[0], {}).items():
+                    feature.qualifiers[name] = [value]
+        comment = dict(record.annotations.get("structured_comment") or {})
+        comment["FunSuite-Data"] = {key: str(value) for key, value in versions.items()}  # short values: Biopython wraps a long one into its neighbour
+        record.annotations["structured_comment"] = comment
+    SeqIO.write(written, str(gbk), "genbank")
+    gff3 = out / f"{sample}.gff3"
+    write_consolidated_gff3(report, gff3, include_outside_genes=True)
+    gff3.write_text(clean_gff3(gff3.read_text(encoding="utf-8"), {r.id: len(r.seq) for r in written}), encoding="utf-8")
+    return [gbk, gff3]
 
 
 class FinalOutputError(RuntimeError):
@@ -220,17 +303,17 @@ def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_
     }
 
 
-def _readme(sample: str) -> str:
+def _readme(sample: str, present: set[str]) -> str:
     lines = [f"FunSuite-BGC-NP final output of {sample} (funsuite {__version__}, method {METHOD}, schema {SCHEMA_VERSION}).", ""]
     files = {
-        f"{sample}.json": ROLES["json"], f"{sample}.bgc_summary.tsv": ROLES["bgc_summary"], f"{sample}.compounds.tsv": ROLES["compounds"],
+        f"{sample}.json": ROLES["json"], f"{sample}.gbk": ROLES["gbk"], f"{sample}.gff3": ROLES["gff3"], f"{sample}.bgc_summary.tsv": ROLES["bgc_summary"], f"{sample}.compounds.tsv": ROLES["compounds"],
         f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], "manifest.tsv": ROLES["manifest"],
     }
-    lines += [f"{name}: {role}" for name, role in files.items()]
+    lines += [f"{name}: {role}" for name, role in files.items() if name in present or name == "manifest.tsv" or name.endswith(".json")]
     lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
     for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS)):
         lines.append(f"{title} columns: " + ", ".join(columns))
-    lines += ["", "Not here yet: the whole-sequence GenBank and GFF3 and the Starship elements (card T621). Lists inside a cell are separated by ';'."]
+    lines += ["", "Not here yet: the Starship elements and the mRNA, exon and domain lines of the GFF3 (card T621). Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
 
 
@@ -260,7 +343,12 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     for role, (name, columns, rows) in tables.items():
         _write_tsv(out / name, columns, rows)
         written.append({"name": name, "role": role, "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
-    (out / "README.txt").write_text(_readme(sample), encoding="utf-8")
+    versions = {"Funsuite-Version": __version__, "Layout-Version": layout.version, "Schema-Version": SCHEMA_VERSION, "Method": METHOD}
+    for step, value in ((data.get("metadata") or {}).get("step_status") or {}).items():
+        versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
+    for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions):
+        written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
+    (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 
     final_report = {

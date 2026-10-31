@@ -100,3 +100,13 @@ def test_layout_two_tree_and_missing_report(tmp_path):
     assert (root / FOLDERS["final"] / "S.genome_summary.tsv").is_file()
     with pytest.raises(FinalOutputError, match="merge-reports"):
         export_final_output(tmp_path / "nothing")
+
+
+def test_clean_gff3_is_what_gff3_1_26_accepts():
+    from funsuite_bgc_np.final_output import clean_gff3
+
+    text = "##gff-version 3\n##species A b\nS\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;tools=;note=x\nS\tsrc\tCDS\t1\t90\t.\t+\t.\tID=g;Parent=B\n"
+    cleaned = clean_gff3(text, {"S": 90}).splitlines()
+    assert cleaned[:2] == ["##gff-version 3", "##sequence-region S 1 90"]
+    assert cleaned[-2] == "S\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;note=x"  # the empty tools= is gone
+    assert cleaned[-1] == "S\tsrc\tgene\t1\t90\t.\t+\t.\tID=g;Parent=B"  # a gene's whole span is a gene line, not a CDS segment
