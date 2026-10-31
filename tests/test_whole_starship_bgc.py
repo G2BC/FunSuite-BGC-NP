@@ -12,6 +12,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 
 from funsuite_bgc_np import mining
 from funsuite_bgc_np.cli import main
@@ -51,6 +52,9 @@ from test_bgc_mining_from_gene_prediction import (  # noqa: E402
     mock_tool,  # noqa: F401  (a fixture)
     step_record_id,
 )
+
+# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 STEP_0 = {"input_from_step": "gene_prediction"}
 OPTIONS = {"run_mibig_blast": False, "skip_mibig_blast": True, "run_bigscape": False, "skip_bigscape": True}
@@ -111,7 +115,8 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
     def test_it_is_never_a_tool_prediction_or_a_detector(self, tmp_path):
         step = Step0(tmp_path)
         report = consolidated(step)
-        assert report.tools_detected == []
+        # CoreFinder annotates and always runs with Step 0 (T614): it is listed once its labels reached a gene, and it is no detector
+        assert report.tools_detected == ["CoreFinder"] and report.bgcs[0].tool_predictions == []
         assert all(not gene.origins for gene in report.bgcs[0].genes)
         assert report.metadata["gene_support"]["detector_types"] == {}
 
@@ -231,7 +236,10 @@ class TestTheStepsAfterBgcMiningRead_It:
         assert report["bgcs"][0]["whole_sequence"]["detectors_asked"] == ["mockhand"]
         assert report["metadata"]["input_from_step"] == "gene_prediction"
 
-    def test_funsuite_consolidate_from_gene_prediction_does_the_same(self, tmp_path):
+    def test_funsuite_consolidate_from_gene_prediction_does_the_same(self, tmp_path, monkeypatch):
+        # CoreFinder always runs with Step 0 (T614), so the command's pre-flight asks for it: the stand-in of its process answers that too
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *args, **kwargs: None)
+        monkeypatch.setattr("funsuite_bgc_np.cli.prepare_corefinder", lambda *args, **kwargs: None)
         step = Step0(tmp_path)
         step.sample_dir.joinpath("antismash").mkdir()
         code = main(["consolidate", str(step.sample_dir), "--from-gene-prediction", "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")])
@@ -377,19 +385,33 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         record = corefinder_evidence_of(bgc)
         assert record is not None and (record.raw_class, record.mapped_class) == ("Other", "Other") and bgc.tool_predictions == []
 
-    def test_a_bgc_a_detector_called_keeps_what_it_always_had(self, tmp_path, monkeypatch):
-        """f-BGM called a BGC: CoreFinder's class stays one more tool prediction (an annotator's, never counted) and no evidence-only record is made."""
+    def test_a_bgc_a_detector_called_keeps_what_it_always_had_on_a_genome_input(self, tmp_path, monkeypatch):
+        """On an input that did not come from Step 0 CoreFinder runs over each BGC as always: for a BGC f-BGM called its class stays one more tool prediction (an
+        annotator's, never counted) and no evidence-only record is made (T611, unchanged by T614)."""
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)
         write_fbgm_call(step)
-        report = consolidated(step, asked_tools=["fbgm"], run_corefinder=True)
+        report = consolidated(step, input_from_step=None, asked_tools=["fbgm"], run_corefinder=True)
         (bgc,) = report.bgcs
         assert bgc.whole_sequence is None and COREFINDER_EVIDENCE_KEY not in bgc.metadata
         assert sorted(p.tool_name for p in bgc.tool_predictions) == ["CoreFinder", "f-BGM"]
         assert next(p for p in bgc.tool_predictions if p.tool_name == "CoreFinder").raw_class == "Terpene"
         assert bgc.metadata["tool_count"] == 1 and bgc.metadata["tools"] == ["f-BGM"]
-        assert "bgcs_evidence_only" not in report.metadata["corefinder"]
+        assert "bgcs_evidence_only" not in report.metadata["corefinder"] and "scope" not in report.metadata["corefinder"]
+        assert report.genes_outside_bgcs is None
         assert evidence_only_reason(bgc) is None and bgc_annotator_names(bgc) == ["CoreFinder"]
+
+    def test_a_bgc_a_detector_called_gets_no_corefinder_prediction_when_the_input_came_from_step_0(self, tmp_path, monkeypatch):
+        """With Step 0 CoreFinder's input is the whole sequence, so its product class is the sequence's, never a BGC's (T614): no tool prediction, no class change."""
+        _mock_corefinder(monkeypatch, tmp_path, "Terpene")
+        step = Step0(tmp_path)
+        write_fbgm_call(step)
+        report = consolidated(step, asked_tools=["fbgm"])
+        (bgc,) = report.bgcs
+        assert bgc.whole_sequence is None and COREFINDER_EVIDENCE_KEY not in bgc.metadata
+        assert [p.tool_name for p in bgc.tool_predictions] == ["f-BGM"] and bgc.consensus_class != "Terpene"
+        meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
+        assert meta.scope == "sequence" and meta.sequences is not None and meta.sequences[0].mapped_class == "Terpene"
 
 
 class TestTheRuleIsAboutTheBgc:

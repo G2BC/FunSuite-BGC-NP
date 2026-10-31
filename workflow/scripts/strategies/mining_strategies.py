@@ -70,7 +70,9 @@ class ConsensusMiningStrategy(MiningStrategy):
     CoreFinder runs only with ``--run-corefinder``, which this strategy never passes: the
     ``corefinder_annotation`` rule's output is what consolidation reads. ``config["from_gene_prediction"]`` (Step 0 is part of the run,
     T552) becomes ``--from-gene-prediction`` and ``config["sample_input"]`` ``--sample-input``; the command reads Step 0's GenBank as the
-    assembly, so ``assembly`` is not given with it.
+    assembly, so ``assembly`` is not given with it. **With Step 0 CoreFinder always runs** (T614, decided 2026-10-31): ``funsuite consolidate
+    --from-gene-prediction`` runs it over each whole sequence inside the consolidation, whatever ``tools.bgc_mining`` says, so the strategy needs no flag
+    for it and ``common.smk`` refuses ``consolidation.skip_corefinder`` beside ``gene_prediction.enabled``.
     """
 
     name: str = "consensus"

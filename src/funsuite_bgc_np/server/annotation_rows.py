@@ -17,7 +17,8 @@ more. The web asks for the rows of the one BGC it shows, when it shows them, thr
   declares it. The annotators' other rows of the gene
   stay in the tables: the page shows the rows a value rests on, so serving the rest was 94 % of the bytes of the largest BGC
   of NC_007199.1 (5.0 MB against 0.3 MB) for rows no view draws. The tables are read line by line and only the lines of the
-  wanted ``(locus tag, evidence id)`` pairs are parsed.
+  wanted ``(locus tag, evidence id)`` pairs are parsed. With ``bgc=outside-bgcs`` (:data:`OUTSIDE_BGCS_KEY`, T614) it answers for the genes no BGC
+  lists: every gene summary of the report with empty ``bgc_ids`` and the rows of the tables whose ``bgc_ids`` are empty.
 
 **The pattern** (``ANNOTATION_ROWS_ENDPOINTS`` below, served by ``FunSuiteServerHandler._handle_annotation_rows``): an
 endpoint is a path and a *loader*, ``(sample directory, bgc id) -> JSON object``. The handler does everything that is the
@@ -47,6 +48,11 @@ from typing import Any
 from ..annotation_contract import GENE_EVIDENCE_COLUMNS
 from ..consolidation.models import AnnotationEvidence, BgcAnnotationSummary, BgcContextRows, BgcGeneEvidenceRows, GeneAnnotation
 from ..step_reports import BGC_ANNOTATE_EVIDENCE_DIR, BGC_ANNOTATE_REPORT
+
+#: The ``bgc`` a request names to ask for the rows behind the genes no BGC lists (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, and those genes
+#: have no BGC). It is a reserved key, not an id a BGC can have (ids are ``BGC_<number>...``): ``GET /api/results/annotation-evidence?sample=<s>&bgc=outside-bgcs``
+#: answers for every gene of the report whose ``bgc_ids`` is empty. ``web/src/utils/annotationRecord.ts`` ``OUTSIDE_BGCS_ID`` is the same string.
+OUTSIDE_BGCS_KEY = "outside-bgcs"
 
 #: The longest BGC id a request may name. An id is a key into the report, never a path; the cap keeps a query string
 #: from being a way to make the server compare a megabyte.
@@ -224,7 +230,7 @@ def _read_gene_rows(
                         "Re-run BGC Annotate on this sample.",
                         HTTPStatus.INTERNAL_SERVER_ERROR,
                     ) from err
-                if bgc_id in row.bgc_ids:
+                if (not row.bgc_ids) if bgc_id == OUTSIDE_BGCS_KEY else (bgc_id in row.bgc_ids):
                     found[pair] = row
     except (OSError, UnicodeDecodeError) as err:
         raise AnnotationRowsRefused(
@@ -242,11 +248,15 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
     answer, which is how the page learns the tables and the report differ.
     """
     report, payload, summaries = _read_report(sample_dir)
-    summary = _bgc_summary(sample_dir, report, summaries, bgc_id)
     reported = payload.get("genes")
     by_tag = {g.get("locus_tag"): g for g in reported if isinstance(g, dict)} if isinstance(reported, list) else {}
+    if bgc_id == OUTSIDE_BGCS_KEY:
+        # the genes no BGC lists (T614): every gene summary of the report with no BGC, in the report's order
+        tags = [tag for tag, raw in by_tag.items() if isinstance(tag, str) and not raw.get("bgc_ids")]
+    else:
+        tags = list(_bgc_summary(sample_dir, report, summaries, bgc_id).locus_tags)
     cited: dict[str, list[str]] = {}
-    for tag in summary.locus_tags:
+    for tag in tags:
         raw = by_tag.get(tag)
         try:
             if raw is None:
@@ -258,7 +268,7 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
                 "Re-run BGC Annotate on this sample.",
                 HTTPStatus.INTERNAL_SERVER_ERROR,
             ) from err
-        if bgc_id in gene.bgc_ids:
+        if (not gene.bgc_ids) if bgc_id == OUTSIDE_BGCS_KEY else (bgc_id in gene.bgc_ids):
             # the rows behind the gene's values, then the rows only its predicted product rests on (P18, T509): a predicted name's
             # evidence is not a value of the gene (no role, class or level reads a name), so reconciliation does not list it in
             # ``evidence_ids`` (294 of the 745 genes with a predicted name on Af293 cite a row outside it)

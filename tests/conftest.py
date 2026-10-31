@@ -182,6 +182,17 @@ def _synthetic_go_release(
 
 
 @pytest.fixture
+def corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """A stand-in for the BGC-Finder process of CoreFinder (``tests/corefinder_testkit.py``, T614): with Step 0 CoreFinder always runs, over the whole sequence, so a
+    test that consolidates a Step 0 input asks for it (``pytestmark = pytest.mark.usefixtures("corefinder_stand_in")`` for a module). The real consolidation,
+    export, checks, summary and integration run; only the process and the asset and package checks are replaced. Returns what it was asked (``commands``,
+    ``inputs``) and its ``product`` / ``labels`` to change."""
+    from corefinder_testkit import install_corefinder_stand_in
+
+    return install_corefinder_stand_in(monkeypatch, tmp_path)
+
+
+@pytest.fixture
 def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""
     from funsuite_bgc_np.chemical_structure import stachelhaus_reference_tsv

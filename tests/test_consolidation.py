@@ -1019,7 +1019,7 @@ class TestStarfishCaptainReport:
 
         assert "starfish" in loaded.tools_detected
         # the written report holds the model's fields and nothing else: no element list (T90)
-        assert set(raw) == set(ConsolidatedSampleReport.model_fields)
+        assert set(raw) == set(ConsolidatedSampleReport.model_fields) - {"genes_outside_bgcs"}  # written only for a Gene Prediction input (T614)
         expected = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)
         assert expected, "the T31 fixture holds candidate captains"
         # T141: starfish ran and called no BGC (its normal result); the note says what it did read.
@@ -1165,7 +1165,7 @@ class TestStarfishCaptainReport:
         report = ConsolidatedSampleReport.model_validate(legacy)
         dumped = report.model_dump(mode="json")
         assert set(legacy) - set(dumped) == {retired}
-        assert set(dumped) == set(ConsolidatedSampleReport.model_fields)
+        assert set(dumped) == set(ConsolidatedSampleReport.model_fields) - {"genes_outside_bgcs"}  # written only for a Gene Prediction input (T614)
         assert dumped["metadata"] == legacy["metadata"]  # free-form provenance is kept as written
         assert ConsolidatedSampleReport.model_validate(dumped).model_dump(mode="json") == dumped
 

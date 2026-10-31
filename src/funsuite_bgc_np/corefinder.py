@@ -50,7 +50,7 @@ import os
 import pickle
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -809,6 +809,7 @@ def annotate_with_corefinder(
     time_limit: TimeLimit | None = None,
     reuse_completed: bool = True,
     threads: int | None = None,
+    inputs: Sequence[Path] | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
@@ -829,6 +830,10 @@ def annotate_with_corefinder(
     reused when its ``run`` record equals this one (:func:`reusable_corefinder_run`); otherwise
     the reason is reported and CoreFinder runs again. The assets are verified first either way.
     Consolidation passes ``False`` after deciding on reuse itself.
+
+    ``inputs`` (T614) names the GenBank files to run on, in order, instead of discovering them from ``input_path``: with Step 0 consolidation runs CoreFinder over
+    the whole sequence (``consolidated/sequences/<record id>.gbk``), and a directory is never searched for antiSMASH regions in its place. Each file is checked as
+    any input is (:func:`inspect_corefinder_input`, the 127-CDS cap included).
     """
     output_path = resolve_tool_output_dir(
         input_path, output_dir, "corefinder", sample_name=kwargs.get("sample_name")
@@ -845,9 +850,13 @@ def annotate_with_corefinder(
     assets = locate_corefinder_assets(corefinder_script, model_dir)
     script = assets.script
     antismash_candidate = output_path.parent / "antismash"
-    inputs = find_corefinder_inputs(
-        input_path,
-        antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
+    inputs = (
+        [Path(item).expanduser().resolve() for item in inputs]
+        if inputs is not None
+        else find_corefinder_inputs(
+            input_path,
+            antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
+        )
     )
     run_record = corefinder_run_record(inputs, assets)
 

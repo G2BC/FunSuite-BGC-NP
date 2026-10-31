@@ -13038,7 +13038,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       if (/\btext-white\b/.test(code)) found.push(`${name} writes white text: a chip takes its ink from readableTextColor`);
     }
     const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
-    if (!/role="region"\s+aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization, secretion and flags \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) {
+    // T614: the table is the table of a BGC's genes and of the genes no BGC lists; its region is named by the subject's noun phrase ("Genes of this cluster" / "Genes outside every BGC")
+    if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their role, protein class, evidence level, integrity, localization, secretion and flags \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
+      || !/genes: 'Genes of this cluster',/.test(table) || !/genes: 'Genes outside every BGC',/.test(table)) {
       found.push('the gene role table is a labelled scroll region with the ring pair');
     }
     if (!/<caption className="sr-only">/.test(table)) found.push('the gene role table has a caption');
@@ -15178,8 +15180,11 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
   it('knows every component of the annotation folder: a new one is checked by the T281 scan and listed here', () => {
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
-      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'RowsStateNote.tsx',
+      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
     ]);
+    // OutsideGenesSection.tsx (T614) draws nothing for a dataset whose input did not come from Gene Prediction (`not_applicable`), says "not recorded" for a Gene Prediction dataset
+    // whose BGC Mining report predates the record of the genes outside the BGCs, and otherwise the table of those genes (GeneRoleTable, with the annotators' states of T432), so a
+    // sample BGC Annotate did not run on shows the table's own not-run words per gene, never an empty component
     // GeneProductDetails.tsx (T509) draws nothing for a gene whose summary records no product (`geneProduct` is `not_recorded`: BGC Annotate has no
     // summary of the gene, or its report was written before T475), so a sample BGC Annotate did not run on shows the input's label as before
     for (const name of fs.readdirSync(path.join(webSrcDir, ANNOTATION_DIR))) assert.ok(known.has(name), `${name} is new: say in this block what it draws when its annotator did not run (T432)`);
@@ -15324,7 +15329,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     must(TABLE, /if \(column\.tool !== undefined\) \{/, 'an annotator that ran without SignalP says the tool\'s state in the note');
     must(TABLE, /columns\.localization, columns\.secretion, columns\.flags\]\.filter/, 'the empty row spans the Secretion column too');
     must(TABLE, /secretion=\{secretion\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
-    must(TABLE, /aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization, secretion and flags/, 'the scroll region is named with the new column');
+    must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their role, protein class, evidence level, integrity, localization, secretion and flags/, 'the scroll region is named with the new column');
     // the drawer and the gene panel
     must(DRAWER, /\(\) => \(\s*<LocalizationDetail gene=\{gene\} states=\{states\} record=\{secretion\} \/>\s*\)/, 'the drawer\'s localization block is the detail');
     must(DRAWER, /<div className="space-y-1" data-testid="annotation-gene-secretion">\s*<Term>Classical secretion<\/Term>\s*<Value>\s*<SecretionDetail gene=\{gene\} states=\{states\} record=\{secretion\} \/>/, 'the drawer has a block of the classical-secretion class');
@@ -15387,7 +15392,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     catches(findings, mutated(TABLE, '{columns.secretion.shown && <th scope="col" className="py-2 pr-3">Secretion</th>}', '<th scope="col" className="py-2 pr-3">Secretion</th>'), 'drawn only when some gene has a class');
     catches(findings, mutated(TABLE, '<SecretionCell gene={view.gene} states={states} record={secretion} />', ''), 'the helper\'s view');
     catches(findings, mutated(TABLE, '<LocalizationCell gene={view.gene} states={states} />', '{view.gene.localization.state === \'value\' ? view.gene.localization.value : null}'), 'the Localization cell is the helper\'s view');
-    catches(findings, mutated(TABLE, "columnNote('Secretion', columns.secretion, states, 'No gene of this cluster has a secretion class.'),", ''), 'left out is said');
+    catches(findings, mutated(TABLE, "columnNote('Secretion', columns.secretion, states, `${subject.noGene} has a secretion class.`, subject),", ''), 'left out is said');
     catches(findings, mutated(TABLE, "if (column.why === 'not_recorded') return <li key={label}>{label}: {column.note}</li>;", ''), 'predates the class');
     catches(findings, mutated(TABLE, 'if (column.tool !== undefined) {', 'if (false) {'), 'without SignalP');
     catches(findings, mutated(TABLE, 'columns.localization, columns.secretion, columns.flags].filter', 'columns.localization, columns.flags].filter'), 'spans the Secretion column');

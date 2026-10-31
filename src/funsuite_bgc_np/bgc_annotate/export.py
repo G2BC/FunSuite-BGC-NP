@@ -11,13 +11,15 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 - ``fungi_bgc_annotated.tsv``: the consolidation's BGC table (``fungi_bgc_consolidated.tsv``, its columns and bytes)
   with each BGC's summary in ``BGC_ANNOTATION_EXPORT_FIELDS`` after them;
 - ``fungi_bgc_annotated.gff3``: the consolidation's GFF3 with each gene's summary on its ``CDS`` line (its input
-  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``);
+  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``); with Step 0
+  (T614) also one ``CDS`` line, with no ``Parent``, for each gene no BGC lists;
 - ``fungi_bgc_annotated_genes.tsv``: the gene table, one row per gene of each BGC, ``ANNOTATION_FEATURE_COLUMNS``
-  (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1);
+  (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1), and, with Step 0 (T614), one row with an empty BGC for each
+  gene no BGC lists;
 - ``clusters/<consolidated_id>.gbk``: one GenBank per BGC cut from the consolidation's GenBank with each gene's summary
   on its CDS (``/fs_role`` ... ``/note``, and ``/product``: the input's verbatim when it annotated the gene, else FunSuite's
   name or ``hypothetical protein``, T475), matched by ``/locus_tag`` (``genome_io.export_annotated_bgc_genbanks``),
-  the input for clinker and BiG-SCAPE.
+  the input for clinker and BiG-SCAPE (a gene no BGC lists is in no BGC's GenBank).
 
 The consolidation's own exports (``consolidated/``) are never rewritten: Chemical Structure reads that directory while
 BGC Annotate runs (``docs/pipeline_five_steps.md`` §5), and a report without summaries writes them byte for byte as
@@ -132,7 +134,8 @@ class AnnotationFeature:
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
     hit" (listed, no row) from "not run" (not listed); ``evidence_ids`` are the rows of ``evidence/`` behind the values.
-    A gene that two BGCs list has one row in each, the same but for ``bgc_id``.
+    A gene that two BGCs list has one row in each, the same but for ``bgc_id``. With Step 0 (T614) a gene no BGC lists has one row too, with ``bgc_id`` ``""``
+    (the empty cell of the gene table): it is annotated like the others and has no BGC context.
     """
 
     sample_id: str
@@ -292,6 +295,10 @@ class AnnotationFeatures:
         """The rows of one BGC's genes, in the BGC's gene order (``()`` for a BGC the summaries do not hold)."""
         return tuple(gene for gene in self.genes if gene.bgc_id == bgc_id)
 
+    def outside_bgcs(self) -> tuple[AnnotationFeature, ...]:
+        """The rows of the genes no BGC lists (``bgc_id`` ``""``, T614: with Step 0 every protein Step 0 kept is annotated), in the BGC Mining report's order."""
+        return self.for_bgc("")
+
     def gene(self, locus_tag: str, bgc_id: str | None = None) -> AnnotationFeature | None:
         """The row of a gene (of ``bgc_id`` when given: a gene two BGCs list has a row in each), or ``None``."""
         return self._by_gene.get((bgc_id or "", locus_tag))
@@ -316,6 +323,13 @@ def _membership_problem(report: BgcAnnotateReport, consolidated: ConsolidatedSam
     extra = sorted(set(annotated) - set(mined))
     if extra:
         return f"it summarises {extra[0]}, which the BGC Mining report does not hold"
+    # the genes no BGC lists (T614): the same genes, summarised with no BGC, as the BGC Mining report records them
+    outside_mined = {gene.locus_tag for gene in consolidated.genes_outside_bgcs or []}
+    outside_annotated = {gene.locus_tag for gene in report.genes if not gene.bgc_ids}
+    if outside_mined - outside_annotated:
+        return f"it has no summary of {sorted(outside_mined - outside_annotated)[0]}, a gene outside every BGC that the BGC Mining report records"
+    if outside_annotated - outside_mined:
+        return f"it summarises {sorted(outside_annotated - outside_mined)[0]}, a gene outside every BGC that the BGC Mining report does not record"
     return None
 
 
@@ -352,10 +366,16 @@ def annotation_features(
         )
     genes = {gene.locus_tag: gene for gene in report.genes}
     summaries = {bgc.bgc_id: bgc for bgc in report.bgcs}
-    rows = tuple(
-        AnnotationFeature.of(report.sample_id, bgc.consolidated_id, genes[tag])
-        for bgc in consolidated.bgcs
-        for tag in summaries[bgc.consolidated_id].locus_tags
+    rows = (
+        *(
+            AnnotationFeature.of(report.sample_id, bgc.consolidated_id, genes[tag])
+            for bgc in consolidated.bgcs
+            for tag in summaries[bgc.consolidated_id].locus_tags
+        ),
+        *(  # the genes no BGC lists, after the BGCs' (T614)
+            AnnotationFeature.of(report.sample_id, "", genes[gene.locus_tag])
+            for gene in consolidated.genes_outside_bgcs or []
+        ),
     )
     bgcs = tuple(AnnotationBgcFeature.of(report.sample_id, summaries[bgc.consolidated_id]) for bgc in consolidated.bgcs)
     return AnnotationFeatures(status="available", genes=rows, bgcs=bgcs, **common)
@@ -422,6 +442,9 @@ def annotated_consolidated_report(
         for gene in bgc.genes:
             summary = genes.get(gene.locus_tag)
             gene.annotation = summary if summary is not None and bgc.consolidated_id in summary.bgc_ids else None
+    for gene in annotated.genes_outside_bgcs or []:  # the genes no BGC lists (T614)
+        summary = genes.get(gene.locus_tag)
+        gene.annotation = summary if summary is not None and not summary.bgc_ids else None
     return annotated
 
 
@@ -465,7 +488,7 @@ def write_annotation_exports(
     staging.mkdir(parents=True)
     try:
         write_consolidated_tsv(annotated, staging / ANNOTATED_TSV)
-        write_consolidated_gff3(annotated, staging / ANNOTATED_GFF3)
+        write_consolidated_gff3(annotated, staging / ANNOTATED_GFF3, include_outside_genes=True)
         write_gene_table(features.genes, staging / ANNOTATED_GENES_TSV)
         if genbank is not None and annotated.bgcs:
             slices = export_annotated_bgc_genbanks(
@@ -483,11 +506,13 @@ def write_annotation_exports(
         raise
     _remove(exports_dir)
     staging.rename(exports_dir)
+    outside = {} if annotated.genes_outside_bgcs is None else {"genes_outside_bgcs": len(annotated.genes_outside_bgcs)}
     return {
         "status": "written",
         "files": sorted(path.relative_to(exports_dir).as_posix() for path in exports_dir.rglob("*") if path.is_file()),
         "bgcs": len(annotated.bgcs),
         "gene_rows": len(features.genes),
+        **outside,
         "genbank_files": len(slices.written),
         "genbank_cds_annotated": slices.cds_annotated,
         "genbank_not_written": dict(sorted(slices.not_written.items())),

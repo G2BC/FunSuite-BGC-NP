@@ -416,8 +416,7 @@ class TestTheEvidenceRow:
             ({"score_kind": None}, "with its score_kind"),
             ({"seq_key": "ABC"}, "64-digit sha256"),
             ({"locus_tag": None}, "needs its locus_tag"),
-            ({"bgc_ids": []}, "names the BGCs"),
-            ({"bgc_ids": ["B", "A"]}, "sorted"),
+            ({"bgc_ids": ["B", "A"]}, "sorted"),  # an empty list is a gene no BGC lists (T614), not a refusal
             ({"identity": 1.5}, "less than or equal to 1"),
             ({"level_hint": "T3"}, "level_hint"),
             ({"qualifiers": {"coord_system": "genome"}}, "on the protein"),
@@ -515,6 +514,11 @@ class TestTheGeneSummary:
         # T534: antiSMASH's active-site finder (antismash_harvest) writes integrity rows too, so a gene may have a label when catalytic_integrity did not run
         GeneAnnotation.model_validate(gene_summary(integrity="competent", tools_run=["antismash_harvest"]))
 
+    def test_a_gene_no_bgc_lists_has_a_summary_with_no_bgc(self):
+        """T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, so the summary of a gene outside every BGC has ``bgc_ids`` ``[]``."""
+        assert GeneAnnotation.model_validate(gene_summary(bgc_ids=[])).bgc_ids == []
+        assert GeneAnnotation.model_validate(unknown_gene(bgc_ids=[])).bgc_ids == []
+
     @pytest.mark.parametrize(
         "overrides, message",
         [
@@ -538,7 +542,6 @@ class TestTheGeneSummary:
             ({"evidence_ids": ["xyz"]}, "not a valid id"),
             ({"method": "upstream:funsuite@0.1.0"}, "funsuite-heuristic"),
             ({"summary": ""}, "template text"),
-            ({"bgc_ids": []}, "names the BGCs"),
             ({"flags": [{"flag": "core_ml_only"}, {"flag": "core_ml_only"}]}, "a flag is set once"),
             ({"flags": [{"flag": "no_usable_translation"}]}, "records its reason"),
             ({"flags": [{"flag": "suspicious"}]}, "flag"),

@@ -1,15 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
-import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
+import type { GeneFeature } from '../../types/bgc';
 import {
   annotatorState,
   geneAbsenceNote,
   geneAnnotation,
   geneColumns,
+  geneCorefinderLabel,
   geneProduct,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
   type GeneColumnState,
+  type GeneScope,
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
@@ -29,6 +31,44 @@ import { LocalizationCell, SecretionCell } from './LocalizationSecretion';
  * the rows of the whole cluster (`utils/useBgcGeneEvidenceRows.ts`, T352), and the drawer says loading, the server's refusal, "opened
  * from a file" or shows the gene's rows.
  */
+
+/**
+ * What the table is the genes of, in words: a BGC (the BGC page's tab, the default) or, with Gene Prediction, the genes no BGC lists (T614, BGC Annotate's step page). The
+ * rows, the columns, the evidence drawer and the hook are the same for both; only the nouns differ, and the second also shows CoreFinder's label under a gene (CoreFinder
+ * read the whole sequence, so those genes carry a label of its own).
+ */
+export interface GeneTableSubject {
+  testId: string;
+  heading: string;
+  /** "Genes of this cluster", the region's and the caption's noun phrase. */
+  genes: string;
+  /** "No gene of this cluster", the lead of a column note. */
+  noGene: string;
+  /** "any gene of this cluster", the end of the note under the flags column. */
+  anyGene: string;
+  corefinderLabel: boolean;
+}
+
+export const CLUSTER_GENES_SUBJECT: GeneTableSubject = {
+  testId: 'gene-role-table',
+  heading: 'Each gene: role, class, level and integrity',
+  genes: 'Genes of this cluster',
+  noGene: 'No gene of this cluster',
+  anyGene: 'any gene of this cluster',
+  corefinderLabel: false,
+};
+
+export const OUTSIDE_GENES_SUBJECT: GeneTableSubject = {
+  testId: 'outside-genes-table',
+  heading: 'Each gene outside every BGC: role, class, level and integrity',
+  genes: 'Genes outside every BGC',
+  noGene: 'No gene outside every BGC',
+  anyGene: 'any gene outside every BGC',
+  corefinderLabel: true,
+};
+
+/** A table of genes: a BGC, or the genes no BGC lists (`outsideBgcGenes`). */
+export type GeneTableScope = Omit<GeneScope, 'genes'> & { consolidated_id: string; genes: readonly GeneFeature[] };
 
 /**
  * A value only one annotator sets, in a column that some gene has a value for: the value; a visible "None recorded" where the annotator searched
@@ -52,7 +92,7 @@ const OneValue: React.FC<{
  * One line for a column that is not drawn because no gene has a value for it (T432): an empty column is an empty component. It says why in the
  * annotator's recorded state; the reasons are in the annotators' list of the cluster's card.
  */
-function columnNote(label: string, column: GeneColumnState, states: AnnotateStatesView, none: string): React.ReactNode {
+function columnNote(label: string, column: GeneColumnState, states: AnnotateStatesView, none: string, subject: GeneTableSubject): React.ReactNode {
   if (column.shown) return null;
   if (column.why === 'no_value') return <li key={label}>{none}</li>;
   if (column.why === 'not_recorded') return <li key={label}>{label}: {column.note}</li>;
@@ -62,7 +102,7 @@ function columnNote(label: string, column: GeneColumnState, states: AnnotateStat
     const tool = entry?.tools.find((candidate) => candidate.tool === column.tool);
     return (
       <li key={label}>
-        {label}: no gene of this cluster has a class, because <span className="font-mono">{column.tool}</span> did not run
+        {label}: {subject.noGene.toLowerCase()} has a class, because <span className="font-mono">{column.tool}</span> did not run
         {tool && tool.status !== 'done' ? (
           <>
             {' '}
@@ -76,7 +116,7 @@ function columnNote(label: string, column: GeneColumnState, states: AnnotateStat
   }
   return (
     <li key={label}>
-      {label}: no gene of this cluster was searched by <span className="font-mono">{column.annotator}</span>
+      {label}: {subject.noGene.toLowerCase()} was searched by <span className="font-mono">{column.annotator}</span>
       {entry && entry.kind !== 'ran' && entry.kind !== 'partial' ? (
         <>
           {' '}
@@ -90,24 +130,25 @@ function columnNote(label: string, column: GeneColumnState, states: AnnotateStat
 }
 
 export const GeneRoleTable: React.FC<{
-  bgc: ConsolidatedBGC;
+  bgc: GeneTableScope;
+  subject?: GeneTableSubject;
   states: AnnotateStatesView;
   /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`), for the open gene's drawer. */
   secretion: SecretionRecordView;
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-}> = ({ bgc, states, secretion, servedSampleId, selectedGene, onSelectGene }) => {
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, secretion, servedSampleId, selectedGene, onSelectGene }) => {
   const genes = bgc.genes || [];
   const columns = geneColumns(bgc, states);
   // a column no gene has a value for is not drawn: the table keeps the gene, role and level, whose cells always have a word
   const shownColumns = 3 + [columns.proteinClass, columns.integrity, columns.localization, columns.secretion, columns.flags].filter((c) => c.shown).length;
   const hiddenNotes = [
-    columnNote('Protein class', columns.proteinClass, states, 'No gene of this cluster has a protein class in the summary.'),
-    columnNote('Integrity', columns.integrity, states, 'No gene of this cluster has a catalytic-integrity value: the annotator searched them and recorded none.'),
-    columnNote('Localization', columns.localization, states, 'No gene of this cluster has a localization or a transmembrane count: the annotator searched them and recorded none.'),
-    columnNote('Secretion', columns.secretion, states, 'No gene of this cluster has a secretion class.'),
-    columnNote('Flags', columns.flags, states, 'Reconciliation set no flag and met no conflict for any gene of this cluster.'),
+    columnNote('Protein class', columns.proteinClass, states, `${subject.noGene} has a protein class in the summary.`, subject),
+    columnNote('Integrity', columns.integrity, states, `${subject.noGene} has a catalytic-integrity value: the annotator searched them and recorded none.`, subject),
+    columnNote('Localization', columns.localization, states, `${subject.noGene} has a localization or a transmembrane count: the annotator searched them and recorded none.`, subject),
+    columnNote('Secretion', columns.secretion, states, `${subject.noGene} has a secretion class.`, subject),
+    columnNote('Flags', columns.flags, states, `Reconciliation set no flag and met no conflict for ${subject.anyGene}.`, subject),
   ].filter((note) => note !== null);
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
@@ -147,15 +188,15 @@ export const GeneRoleTable: React.FC<{
 
   return (
     <section
-      aria-labelledby="gene-role-table-heading"
-      data-testid="gene-role-table"
+      aria-labelledby={`${subject.testId}-heading`}
+      data-testid={subject.testId}
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4"
     >
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <ListTree className="w-4 h-4 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-          <h4 id="gene-role-table-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Each gene: role, class, level and integrity
+          <h4 id={`${subject.testId}-heading`} className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            {subject.heading}
           </h4>
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -171,13 +212,13 @@ export const GeneRoleTable: React.FC<{
 
       <div
         role="region"
-        aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization, secretion and flags (scrolls on a narrow screen)"
+        aria-label={`${subject.genes} with their role, protein class, evidence level, integrity, localization, secretion and flags (scrolls on a narrow screen)`}
         tabIndex={0}
         className="overflow-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
         <table className="w-full min-w-[54rem] text-left text-xs border-collapse">
           <caption className="sr-only">
-            The genes of this cluster with the role, protein class, evidence level, catalytic integrity, localization, transmembrane
+            {subject.genes} with the role, protein class, evidence level, catalytic integrity, localization, transmembrane
             segments, classical-secretion class and flags BGC Annotate decided for each
           </caption>
           <thead>
@@ -206,6 +247,9 @@ export const GeneRoleTable: React.FC<{
                   >
                     <div className="font-mono font-bold text-cyan-800 dark:text-cyan-300 break-all">{gene.locus_tag}</div>
                     {gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}
+                    {subject.corefinderLabel && geneCorefinderLabel(gene) !== null && (
+                      <div className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">CoreFinder: {geneCorefinderLabel(gene)}</div>
+                    )}
                     {view.state === 'annotated' && (
                       <div className="mt-1.5">
                         <button

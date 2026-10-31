@@ -279,6 +279,8 @@ class AnnotationEvidence(BaseModel):
     bgc_id: str | None = None  # a BGC row's BGC (§3.2); null on a gene row
     locus_tag: str | None = None  # a gene row's identity; null on a BGC row
     protein_id: str | None = None
+    #: The BGCs that list the gene (a BGC row: its own id). ``[]`` on the row of a gene no BGC lists: with Step 0 BGC Annotate also annotates the
+    #: genes outside every BGC (T614).
     bgc_ids: list[str] = Field(default_factory=list)
     evidence_id: str
     seq_key: str | None = None
@@ -328,8 +330,7 @@ class AnnotationEvidence(BaseModel):
                 raise ValueError("a gene row needs its locus_tag (spec §3.1)")
             if self.seq_key is None or not SEQUENCE_KEY_PATTERN.match(self.seq_key):
                 raise ValueError("a gene row needs its seq_key, the 64-digit sha256 of spec §1.5")
-            if not self.bgc_ids:
-                raise ValueError("a gene row names the BGCs that list the gene (bgc_ids)")
+            # the BGCs that list the gene: empty for a gene of a Step 0 sequence that no BGC lists (T614)
             _require_ids(self.bgc_ids, "bgc_ids")
             if self.qualifiers.get("coord_system") == "genome":
                 raise ValueError("a gene row's positions are on the protein, not the genome")
@@ -607,6 +608,8 @@ class GeneAnnotation(BaseModel):
 
     locus_tag: str
     protein_id: str | None = None
+    #: The BGCs that list the gene. ``[]`` for a gene of a Gene Prediction (Step 0) sequence that no BGC lists (T614: with Step 0 BGC Annotate annotates every protein
+    #: Step 0 kept, so such a gene has a summary like any other, with no BGC context).
     bgc_ids: list[str]
     role: AnnotationRole
     protein_class: str | None = None
@@ -737,8 +740,7 @@ class GeneAnnotation(BaseModel):
     def _check_gene(self) -> GeneAnnotation:
         if not self.locus_tag:
             raise ValueError("a gene summary needs its locus_tag")
-        if not self.bgc_ids:
-            raise ValueError("a gene summary names the BGCs that list the gene (spec §1.1)")
+        # the BGCs that list the gene (spec §1.1): empty for a gene of a Step 0 sequence that no BGC lists (T614)
         _require_ids(self.bgc_ids, "bgc_ids")
         _require_ids(self.evidence_ids, "evidence_ids", EVIDENCE_ID_PATTERN)
         _require_annotators(self.tools_run, "tools_run")
@@ -1263,6 +1265,20 @@ class GeneFeature(BaseModel):
     # BGC Annotate's summary of the gene (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: GeneAnnotation | None = None
+
+
+class OutsideBgcGene(GeneFeature):
+    """A gene of a Gene Prediction (Step 0) sequence that no consolidated BGC lists (T614, ``ConsolidatedSampleReport.genes_outside_bgcs``).
+
+    With Step 0 BGC Annotate annotates **every protein Step 0 kept**, the BGC genes and the rest. A BGC lists its genes (``ConsolidatedBGC.genes``); the genes
+    no BGC lists are recorded here, once, each with the same identity as a gene of a BGC (locus tag, the input's ``gene_name`` / ``product`` labels,
+    1-based inclusive coordinates, strand) and the ``scaffold`` (record) it lies on. ``annotations`` holds CoreFinder's labels (``corefinder_role``,
+    ``corefinder_function``), ``function`` / ``is_core`` / ``is_tailoring`` the gene kind they give (``other`` when it labelled none), exactly as for a gene of
+    a BGC. ``detector_support`` and ``origins`` hold no detector (no BGC Mining tool called a BGC around the gene). BGC Annotate's summary
+    (``annotation``, with ``bgc_ids`` ``[]``) is put here by the server's merge, as for a gene of a BGC.
+    """
+
+    scaffold: str
 
 
 class StarfishCaptain(BaseModel):
@@ -3410,6 +3426,40 @@ class MibigBlastMetadata(BaseModel):
         return self
 
 
+class CorefinderSequenceRun(BaseModel):
+    """One Gene Prediction (Step 0) sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
+
+    With Step 0 CoreFinder's input is the whole sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped``;
+    a sequence with more than ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **skipped with ``reason``** and is
+    never split into windows. A ``ran`` sequence records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class
+    it maps to (``mapped_class``), **evidence only**: it is a property of the whole sequence, adds no tool prediction and changes no BGC's class (T611).
+    ``genes_labelled`` counts the genes CoreFinder labelled, ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
+    consolidated BGC lists the gene; ``core_genes`` / ``tailoring_genes`` are the locus tags it labelled ``biosynthetic`` / ``biosynthetic-additional``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    sequence_id: str
+    cds_count: int = Field(ge=0)
+    cap: int = Field(ge=1)
+    status: Literal["ran", "skipped"]
+    reason: str | None = None
+    raw_class: str | None = None
+    mapped_class: str | None = None
+    core_genes: list[str] = Field(default_factory=list)
+    tailoring_genes: list[str] = Field(default_factory=list)
+    genes_labelled: int | None = Field(default=None, ge=0)
+    genes_labelled_in_bgcs: int | None = Field(default=None, ge=0)
+    genes_labelled_outside_bgcs: int | None = Field(default=None, ge=0)
+    method: MethodLabel | None = None
+
+    @model_validator(mode="after")
+    def _check_sequence_run(self) -> CorefinderSequenceRun:
+        if self.status == "skipped" and not self.reason:
+            raise ValueError("a skipped sequence says why (reason)")
+        return self
+
+
 class CorefinderMetadata(BaseModel):
     """``ConsolidatedSampleReport.metadata["corefinder"]`` (typed in T431): the consolidation's CoreFinder run.
 
@@ -3432,6 +3482,11 @@ class CorefinderMetadata(BaseModel):
     # How many of the BGCs it enriched are ones no detector called (the whole-sequence BGC of a Step 0 input, T611): their
     # CoreFinder answer is kept as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``). Written only when above 0.
     bgcs_evidence_only: int | None = None
+    # What CoreFinder's inputs were (T614): ``bgc`` (one input per consolidated BGC, ``clusters/*.gbk``: today's run) or ``sequence`` (one input per Gene
+    # Prediction (Step 0) sequence: the whole record, every CDS). ``null``: not recorded (a report written before T614), which is the ``bgc`` run.
+    scope: Literal["bgc", "sequence"] | None = None
+    # With ``scope`` ``sequence``: what became of each sequence (``CorefinderSequenceRun``): ran, or was skipped with the reason.
+    sequences: list[CorefinderSequenceRun] | None = None
 
 
 #: ``rule`` of :class:`CorefinderEvidenceOnly`: FunSuite's own decision that CoreFinder's answer for a BGC no detector called is evidence only.
@@ -3498,6 +3553,10 @@ class ConsolidatedSampleReport(BaseModel):
     tier_summary: dict[str, int] = Field(default_factory=dict)
     class_summary: dict[str, int] = Field(default_factory=dict)
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
+    # The genes of a Gene Prediction (Step 0) sequence that no BGC lists (T614): the rest of "every protein Step 0 kept", which BGC Annotate also annotates.
+    # ``null`` is "not recorded": an input that did not come from Step 0 (BGC Annotate annotates the genes of the BGCs alone, as always) and a report
+    # written before T614 (never inferred); ``[]`` is a Step 0 input whose every gene a BGC lists.
+    genes_outside_bgcs: list[OutsideBgcGene] | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
     # ``BigscapeMetadata`` (checked here, kept as written). ``metadata["tool_runs"]`` (T141) is
@@ -3520,6 +3579,15 @@ class ConsolidatedSampleReport(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_genes_outside_bgcs_when_not_recorded(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """``genes_outside_bgcs`` is written only for an input that came from Step 0 (T614): for any other input, and for a report written before T614, the key is
+        left out of every dump, so such a report's JSON keeps its bytes (``null`` is "not recorded" on load, as an absent key is)."""
+        data = handler(self)
+        if self.genes_outside_bgcs is None:
+            data.pop("genes_outside_bgcs", None)
+        return data
 
     @field_validator("metadata")
     @classmethod

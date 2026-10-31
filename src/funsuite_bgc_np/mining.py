@@ -1162,8 +1162,15 @@ def discover_bgcs(
     consolidation_options = dict(kwargs)
     run_mibig = _consolidation_switch(consolidation_options, "mibig_blast", True)
     run_bs = _consolidation_switch(consolidation_options, "bigscape", True)
-    # CoreFinder is optional, not run by default unless explicitly requested.
-    run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested)
+    # CoreFinder is optional, not run by default unless explicitly requested; with Step 0 it always runs (T614, decided 2026-10-31), over each whole sequence.
+    if from_gene_prediction and (consolidation_options.get("skip_corefinder") or consolidation_options.get("run_corefinder") is False):
+        raise ValueError(
+            "discover_bgcs(): CoreFinder always runs with Step 0 (from_gene_prediction): it labels every protein Step 0 kept, which BGC Annotate then annotates. "
+            "Do not skip it (skip_corefinder, run_corefinder=False)."
+        )
+    run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested or bool(from_gene_prediction))
+    if from_gene_prediction:
+        run_cf = True
     # `kwargs` holds every Step 1 tool's options at once; consolidate_sample takes only its own
     # named ones (no **kwargs since T97), so the others (f-BGM, FunBGCeX, CASSIS, ... options)
     # stay with the tools.

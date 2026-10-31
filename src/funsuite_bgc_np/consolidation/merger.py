@@ -31,6 +31,7 @@ from .models import (
     FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
+    OutsideBgcGene,
     ReferenceFamily,
     ReferenceFamilyMember,
     WHOLE_STARSHIP_BGC_METHOD,
@@ -448,6 +449,35 @@ class ConsensusMerger:
         if bgc.core is not None and bgc.core.status == "empty":
             bgc.core = bgc.core.model_copy(update={"reason": f"{bgc.core.reason}; {NO_CORE_REASON}" if bgc.core.reason else NO_CORE_REASON})
         return [bgc], None
+
+    def genes_outside_bgcs(self, assembly_record: Any | None, bgcs: Sequence[ConsolidatedBGC]) -> list[OutsideBgcGene]:
+        """Every gene of the input that no BGC of ``bgcs`` lists, in record then position order (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept).
+
+        The genes are made by the same code as a BGC's (:meth:`_consolidate_genes` over the whole record, with no prediction to read): the input's identity (locus
+        tag, labels, coordinates, strand), the kind ``NO_GENE_KIND`` and no detector support. A gene a BGC lists, in any of its parts, is not outside. Each record of the
+        assembly is read once (the dictionary's unversioned aliases are not records of their own).
+        """
+        if isinstance(assembly_record, dict):
+            records = {rec.id: rec for rec in assembly_record.values() if getattr(rec, "id", "")}
+        elif isinstance(assembly_record, list):
+            records = {rec.id: rec for rec in assembly_record if getattr(rec, "id", "")}
+        elif assembly_record is not None and getattr(assembly_record, "id", ""):
+            records = {assembly_record.id: assembly_record}
+        else:
+            records = {}
+        listed = {gene.locus_tag for bgc in bgcs for gene in bgc.genes}
+        outside: list[OutsideBgcGene] = []
+        for scaffold in records:
+            length = self._contig_length(scaffold, assembly_record)
+            if not length:
+                continue
+            genes = self._consolidate_genes(
+                scaffold=scaffold, max_start=1, max_end=length, predictions=[], assembly_record=assembly_record, unplaced_bgcs=[]
+            )
+            outside.extend(
+                OutsideBgcGene(**gene.model_dump(), scaffold=scaffold) for gene in genes if gene.locus_tag not in listed
+            )
+        return outside
 
     def _synthesize_component(
         self,

@@ -9,6 +9,9 @@ import {
   type GeneEvidenceRowsView,
 } from './annotationRecord';
 
+/** What the rows are asked for: a BGC, or the genes no BGC lists (T614, `OUTSIDE_BGCS_ID`): only the key is read, and the object's identity says which request an answer belongs to. */
+type BgcEvidenceScope = Pick<ConsolidatedBGC, 'consolidated_id'>;
+
 /**
  * The evidence rows behind the summaries of a BGC's genes, asked of the server when a gene's evidence is opened (T352, decision 42):
  * the dataset holds the summaries and their evidence ids, not the rows (`bgc_annotate/evidence/<annotator>.tsv`), so this hook fetches
@@ -23,12 +26,12 @@ import {
  * shows `loading` at once and an answer that arrives late for an earlier request is not shown.
  */
 export function useBgcGeneEvidenceRows(
-  bgc: ConsolidatedBGC,
+  bgc: BgcEvidenceScope,
   servedSampleId: string | null,
   wanted: boolean,
 ): { rows: GeneEvidenceRowsView; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
-  const [answer, setAnswer] = useState<{ bgc: ConsolidatedBGC; sample: string; attempt: number; view: GeneEvidenceRowsView } | null>(null);
+  const [answer, setAnswer] = useState<{ bgc: BgcEvidenceScope; sample: string; attempt: number; view: GeneEvidenceRowsView } | null>(null);
   const bgcId = bgc.consolidated_id;
   const answered = answer !== null && answer.bgc === bgc && answer.sample === servedSampleId && answer.attempt === attempt;
   const needed = wanted && servedSampleId !== null && !answered;

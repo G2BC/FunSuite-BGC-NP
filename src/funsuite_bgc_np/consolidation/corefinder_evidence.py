@@ -78,11 +78,13 @@ def corefinder_evidence_record(
     core_genes: Sequence[str],
     tailoring_genes: Sequence[str],
     method: str | None,
+    original_id: str | None = None,
 ) -> CorefinderEvidenceOnly:
-    """The record of CoreFinder's answer for ``bgc`` kept as evidence only; the input id is the BGC's own (its cluster file's name)."""
+    """The record of CoreFinder's answer for ``bgc`` kept as evidence only; the input id is the BGC's own (its cluster file's name) unless ``original_id`` names
+    another input: with Step 0 CoreFinder reads the whole sequence (T614), and the whole-sequence BGC, which is the sequence, keeps the sequence's id."""
     return CorefinderEvidenceOnly(
         bgc_id=bgc.consolidated_id,
-        original_id=bgc.consolidated_id,
+        original_id=original_id or bgc.consolidated_id,
         raw_class=raw_class,
         mapped_class=mapped_class,
         start=bgc.max_start,

@@ -212,6 +212,7 @@ export interface EcVote {
 export interface GeneAnnotation {
   locus_tag: string;
   protein_id: string | null;
+  /** The BGCs that list the gene; `[]` for a gene of a Gene Prediction sequence that no BGC lists (T614: with Gene Prediction every protein Gene Prediction kept is annotated). */
   bgc_ids: string[];
   role: AnnotationRole;
   protein_class: string | null;
@@ -806,6 +807,17 @@ export interface GeneFeature {
   detector_support?: GeneSupport | null;
   /** BGC Annotate's summary of the gene (T263); null in the consolidated report, set by the server's merge. */
   annotation?: GeneAnnotation | null;
+}
+
+/**
+ * A gene of a Gene Prediction sequence that no consolidated BGC lists (T614; data dictionary §2.K, `ConsolidatedSampleReport.genes_outside_bgcs`): with
+ * Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, the genes of the BGCs and these. It has the identity of a gene of a BGC (locus tag, the input's labels,
+ * coordinates, strand) and the `scaffold` it lies on; `annotations` holds CoreFinder's labels (CoreFinder reads the whole sequence with Gene Prediction), `function` /
+ * `is_core` / `is_tailoring` the gene kind they give; `detector_support` and `origins` hold no detector. BGC Annotate's `annotation` (with `bgc_ids` `[]`) is set
+ * by the server's merge.
+ */
+export interface OutsideBgcGene extends GeneFeature {
+  scaffold: string;
 }
 
 /**
@@ -1985,6 +1997,31 @@ export interface CorefinderMetadata {
   bgcs_enriched?: number | null;
   /** How many of the BGCs it enriched no detector called (T611): CoreFinder's answer for them is kept as evidence only, see `CorefinderEvidenceOnly`. Written only when above 0. */
   bgcs_evidence_only?: number | null;
+  /** What CoreFinder's inputs were (T614): `bgc` (one cluster GenBank per BGC) or `sequence` (one input per Gene Prediction sequence: the whole record). Absent: not recorded, which is the `bgc` run. */
+  scope?: 'bgc' | 'sequence' | null;
+  /** With `scope` `sequence`: what became of each sequence. */
+  sequences?: CorefinderSequenceRun[] | null;
+}
+
+/**
+ * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.F): `ran`, or `skipped` with the reason (a
+ * sequence with more than `cap` CDS, 127, is never split into windows). A `ran` sequence records CoreFinder's product class of the sequence
+ * (`raw_class`, `mapped_class`), evidence only: it is the sequence's, adds no tool prediction and changes no BGC's class.
+ */
+export interface CorefinderSequenceRun {
+  sequence_id: string;
+  cds_count: number;
+  cap: number;
+  status: 'ran' | 'skipped';
+  reason?: string | null;
+  raw_class?: string | null;
+  mapped_class?: string | null;
+  core_genes?: string[];
+  tailoring_genes?: string[];
+  genes_labelled?: number | null;
+  genes_labelled_in_bgcs?: number | null;
+  genes_labelled_outside_bgcs?: number | null;
+  method?: MethodLabel | null;
 }
 
 /**
@@ -2847,6 +2884,8 @@ export interface ConsolidatedSampleReport {
   tier_summary: Record<string, number>;
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
+  /** The genes of a Gene Prediction sequence that no BGC lists (T614): BGC Annotate annotates them with the genes of the BGCs. Absent or `null` is "not recorded" (an input that did not come from Gene Prediction, or a report written before T614), `[]` a Gene Prediction input whose every gene a BGC lists. */
+  genes_outside_bgcs?: OutsideBgcGene[] | null;
   /** Candidate captains of the starfish run; absent in reports written before T77. */
   starfish_captains?: StarfishCaptain[];
   species?: string;

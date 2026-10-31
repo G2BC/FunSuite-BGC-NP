@@ -188,10 +188,16 @@ class AnnotationScope:
     #: record): ``reference_homology`` resolves it against the pinned NCBI taxonomy to give every reference hit its taxon relation
     #: (T437). Read, never guessed.
     sample_taxon: Mapping[str, str | None] = field(default_factory=dict)
+    #: With Step 0 (T614) the scope also holds every gene no BGC lists (``genes`` then counts them too): how many the consolidated report records. ``None``: not recorded, the
+    #: input did not come from Step 0 (the scope is the BGC genes, as always) or the report was written before T614.
+    genes_outside_bgcs: int | None = None
+    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Step 0 input), when it records one.
+    input_from_step: str | None = None
 
     def description(self) -> dict[str, Any]:
-        """The scope as the report's ``metadata.scope`` records it."""
-        return {
+        """The scope as the report's ``metadata.scope`` records it. A Step 0 input adds ``input_from_step``, ``genes_in_bgcs`` and ``genes_outside_bgcs`` (T614; an input
+        whose BGC Mining report does not record the genes outside every BGC says so and keeps the BGC genes); any other input adds nothing."""
+        record: dict[str, Any] = {
             "bgcs": len(self.bgcs),
             "genes": len(self.genes),
             "distinct_sequence_keys": len(self.proteins),
@@ -202,6 +208,22 @@ class AnnotationScope:
                 if gene.seq_key is None
             ],
         }
+        if self.input_from_step is not None:
+            record["input_from_step"] = self.input_from_step
+            if self.genes_outside_bgcs is not None:
+                record["genes_in_bgcs"] = sum(1 for gene in self.genes.values() if gene.bgc_ids)
+                record["genes_outside_bgcs"] = self.genes_outside_bgcs
+            else:
+                record["genes_outside_bgcs"] = None
+                record["genes_outside_bgcs_reason"] = GENES_OUTSIDE_BGCS_NOT_RECORDED
+        return record
+
+
+#: Why a Step 0 input's scope holds the BGC genes alone: its BGC Mining report records no genes outside the BGCs (it was written before T614; never inferred).
+GENES_OUTSIDE_BGCS_NOT_RECORDED = (
+    "the BGC Mining report of this Step 0 sample does not record the genes outside every BGC (it was written before they were recorded), so only the genes of the "
+    "BGCs are annotated: run funsuite bgc-mining --from-gene-prediction (or funsuite consolidate --from-gene-prediction) on this sample again to annotate every protein Step 0 kept"
+)
 
 
 def _tree_path(path: Path, sample_dir: Path) -> str:
@@ -262,7 +284,9 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 
     The genes are those of every ``ConsolidatedBGC.genes`` (no flank), each with the BGCs that list it; their
     translations are read from the GenBank the consolidation wrote beside the report (``fungi_bgc_consolidated.gbk``,
-    the input's own records), matched by locus tag, scaffold and coordinates. A report that is missing, unreadable or
+    the input's own records), matched by locus tag, scaffold and coordinates. **With Step 0 (T614, decided 2026-10-31) the scope is every
+    protein Step 0 kept**: the report's ``genes_outside_bgcs`` (the genes no BGC lists) are in it too, each with no BGC (``bgc_ids`` empty); any other
+    input keeps the genes of the BGCs alone. A report that is missing, unreadable or
     not a BGC Mining report, and genes without that GenBank, are a :class:`ReportInputError` naming the file.
     """
     path = Path(consolidated_json).expanduser().resolve()
@@ -275,6 +299,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             raise
         raise ReportInputError(f"{path} is not a BGC Mining report (fungi_bgc_consolidated.json): {exc}") from exc
     sample_dir = sample_dir_of_report(path)
+    step_0 = (report.metadata or {}).get("input_from_step")
 
     where: dict[str, tuple[str, int, int]] = {}
     bgc_ids: dict[str, set[str]] = {}
@@ -321,6 +346,15 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             )
         )
 
+    # With Step 0 (T614) every protein Step 0 kept is annotated, the genes of the BGCs and the genes no BGC lists (``bgc_ids`` empty): the consolidated report records the
+    # latter (``genes_outside_bgcs``); a report that records none ("not recorded") keeps the BGC genes alone, and the scope says so.
+    for gene in report.genes_outside_bgcs or []:
+        if gene.locus_tag in where:
+            continue  # a locus tag a BGC lists is not outside (never two records of one gene)
+        where[gene.locus_tag] = (gene.scaffold, gene.start, gene.end)
+        labels[gene.locus_tag] = (gene.gene_name, gene.product)
+        strands[gene.locus_tag] = gene.strand
+
     # The consolidation writes fungi_bgc_consolidated.gbk beside fungi_bgc_consolidated.json (BGC_MINING_GENBANK).
     genbank = path.with_suffix(BGC_MINING_GENBANK.suffix)
     translations: dict[str, tuple[str | None, str | None, str | None]] = {}
@@ -345,7 +379,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             reason = None
         except NoUsableTranslation as exc:
             key, reason = None, why or str(exc)
-        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason, *labels[tag], strand=strands.get(tag))
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids.get(tag, ()))), key, reason, *labels[tag], strand=strands.get(tag))
         if key is not None:
             tags_by_key.setdefault(key, []).append(tag)
             translation_by_key[key] = normalize_translation(translation or "")
@@ -362,6 +396,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         proteins=proteins,
         nearest_captains={bgc.consolidated_id: bgc.mobilome.nearest_captain for bgc in report.bgcs},
         sample_taxon={"tax_id": report.tax_id, "organism": report.organism, "strain": report.strain},
+        genes_outside_bgcs=None if report.genes_outside_bgcs is None else len(report.genes_outside_bgcs),
+        input_from_step=str(step_0) if step_0 else None,
     )
 
 
