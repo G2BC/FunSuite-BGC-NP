@@ -296,6 +296,8 @@ def zip_results_tree(zf: zipfile.ZipFile, sample_dir: Path, arc_root: str) -> li
             except OSError as err:
                 unarchived.append(f"{relative} (cannot be examined: {err.strerror or type(err).__name__})")
                 continue
+            if relative == "z_work":
+                continue  # working data (T621): never zipped
             if kind == "directory":
                 add(path, walking)
             elif kind == "file":

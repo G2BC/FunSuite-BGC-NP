@@ -3007,7 +3007,7 @@ def build_parser() -> argparse.ArgumentParser:
             "`results manifest <sample dir>` writes results_manifest.json. No tool runs."
         ),
     )
-    results_parser.add_argument("action", choices=("migrate", "manifest"), help="migrate: move the tree into layout 2; manifest: write results_manifest.json.")
+    results_parser.add_argument("action", choices=("migrate", "manifest", "clean-work"), help="migrate: move the tree into layout 2; manifest: write results_manifest.json; clean-work: empty z_work/ (working data a step left; nothing else is touched).")
     results_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1).")
     results_parser.add_argument("--dry-run", action="store_true", help="migrate: print the moves and change nothing.")
 
@@ -3020,6 +3020,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     export_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1) that holds the merged report (`funsuite merge-reports`).")
+    export_parser.add_argument("--clean-work", action="store_true", help="After the export, empty z_work/ (the working data steps kept: f-BGM's staging ...). Kept by default; never exported or zipped.")
 
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1, the user's decision of 2026-10-31, "join after both")
     join_parser = subparsers.add_parser(
@@ -5687,6 +5688,10 @@ def _main(argv: list[str] | None = None) -> int:
         if args.action == "manifest":
             path = write_manifest(tree, build_manifest(tree, legacy_map=None))
             print(f"Wrote {path}")
+        elif args.action == "clean-work":
+            from .results_layout import clean_work
+
+            print(f"{tree.name}: removed {clean_work(tree)} file(s) from z_work/")
         elif args.dry_run or ResultsLayout(tree).version >= 2:
             moves = plan_migration(tree)
             print(f"{tree.name}: layout {ResultsLayout(tree).version}; {len(moves)} move(s) planned" + ("" if moves else " (nothing to do)"))
@@ -5708,6 +5713,10 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"✗ {exc}", file=sys.stderr)
             return 2
         print(f"{tree.name}: wrote {len(final['files'])} file(s) and {tree.name}.json to {tree / 'h_final_output'}")
+        if args.clean_work:
+            from .results_layout import clean_work
+
+            print(f"{tree.name}: removed {clean_work(tree)} file(s) from z_work/")
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (

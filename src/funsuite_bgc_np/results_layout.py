@@ -190,6 +190,53 @@ class ResultsLayout:
         return self.step_folder(step) / tool
 
 
+# ----- z_work (T621) ---------------------------------------------------------------------------------------------------------------------
+
+
+def sample_root_of(tool_dir: Path | str) -> Path:
+    """The sample directory a tool folder belongs to: ``<sample>/<tool>`` (layout 1) or ``<sample>/c_step1_bgc_mining/tools/<tool>`` (layout 2)."""
+    tool_dir = Path(tool_dir)
+    parent = tool_dir.parent
+    if parent.name == TOOLS_DIR and parent.parent.name == FOLDERS["bgc_mining"]:
+        return parent.parent.parent
+    return parent
+
+
+def work_dir(sample_root: Path | str, step: str, tool: str | None = None) -> Path:
+    """``z_work/<step>/<tool>``: a step's working data, kept by default and emptied by ``funsuite results clean-work`` / ``funsuite export --clean-work``.
+
+    Working data is what a tool stages or leaves to do its work (a staged copy of the input, an intermediate table) and nothing a later step or the
+    deliverables read. ``z_work/`` is never exported, zipped or looked at by :func:`find_duplicates`, and its presence does not make a tree layout 2.
+    """
+    base = Path(sample_root) / FOLDERS["work"] / step
+    return base / tool if tool else base
+
+
+def stash_in_work(sample_root: Path | str, step: str, tool: str, source: Path) -> Path | None:
+    """Move ``source`` (a file or folder a tool left) to ``z_work/<step>/<tool>/<its name>``; an earlier copy there is replaced. ``None`` when ``source`` is not there."""
+    source = Path(source)
+    if not source.exists() and not source.is_symlink():
+        return None
+    target = work_dir(sample_root, step, tool) / source.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    elif target.exists() or target.is_symlink():
+        target.unlink()
+    shutil.move(str(source), str(target))
+    return target
+
+
+def clean_work(sample_root: Path | str) -> int:
+    """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
+    base = Path(sample_root) / FOLDERS["work"]
+    if not base.is_dir():
+        return 0
+    count = sum(1 for _ in _walk_files(base))
+    shutil.rmtree(base)
+    return count
+
+
 def write_path(sample_dir: Path | str, legacy_relative: Path | str) -> Path:
     """``ResultsLayout(sample_dir).write_path(legacy_relative)``: the one call a writer makes in place of ``sample_dir / RELATIVE``."""
     return ResultsLayout(sample_dir).write_path(legacy_relative)

@@ -60,6 +60,11 @@ FBGM_ENV_VAR = "FUNSUITE_FBGM_ENV"
 
 FBGM_REPOSITORY = "https://github.com/bingozhyr/f-BGM.git"
 #: Upstream commit the clone is pinned to (``main`` on 2026-02-05, "Update README.md").
+#: What f-bgm.py stages in its output folder besides the run (``prediction_result/``): the tool's working data (T621).
+FBGM_WORKING_NAMES: tuple[str, ...] = ("seq", "tmp_result", "log.pkl")
+#: The step folder name inside ``z_work/`` for BGC Mining's tools.
+BGC_MINING_WORK_STEP = "c_step1_bgc_mining"
+
 FBGM_COMMIT = "1d5430b6c419f88af60b3b2c35fc28cf8f9e6c4f"
 FBGM_FIGSHARE_DOI = "10.6084/m9.figshare.29396423.v1"
 FBGM_FIGSHARE_URL = "https://figshare.com/articles/software/f-BGM/29396423"
@@ -984,6 +989,17 @@ def run_fbgm(
                 "upstream_message_source": "src/model/fbgm/bgc_prediction.py (pinned commit 1d5430b)",
             }
         )
+    # f-bgm.py's staging (a copy of the genome, the protein table, its HMMER and Augustus intermediates) is working data, not a result: it moves to z_work/ (T621), and the
+    # manifest says where (a copy of the input beside Step 0's own was the first duplicate group of a layout-2 tree).
+    from .results_layout import stash_in_work, sample_root_of
+
+    root = sample_root_of(sample_output)
+    moved = {}
+    for name in FBGM_WORKING_NAMES:
+        kept = stash_in_work(root, BGC_MINING_WORK_STEP, "fbgm", sample_output / name)
+        if kept is not None:
+            moved[name] = kept.relative_to(root).as_posix()
+    manifest["working_data"] = moved
     (sample_output / FBGM_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
