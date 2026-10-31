@@ -16,6 +16,8 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 - ``fungi_bgc_annotated_genes.tsv``: the gene table, one row per gene of each BGC, ``ANNOTATION_FEATURE_COLUMNS``
   (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1), and, with Step 0 (T614), one row with an empty BGC for each
   gene no BGC lists;
+- ``fungi_bgc_curated_compounds.tsv`` (T601): the compounds of the curated match of each BGC, one row per BGC, record and compound (every compound of an S1 to S3 record, none a
+  headline), ``CURATED_COMPOUND_COLUMNS``, read from the BGC-level rows ``curated_match:<record id>``;
 - ``clusters/<consolidated_id>.gbk``: one GenBank per BGC cut from the consolidation's GenBank with each gene's summary
   on its CDS (``/fs_role`` ... ``/note``, and ``/product``: the input's verbatim when it annotated the gene, else FunSuite's
   name or ``hypothetical protein``, T475), matched by ``/locus_tag`` (``genome_io.export_annotated_bgc_genbanks``),
@@ -56,6 +58,7 @@ from ..consolidation.models import (
     EVIDENCE_LEVELS,
     BgcAnnotateReport,
     BgcAnnotationSummary,
+    CuratedMatchRecord,
     ConsolidatedSampleReport,
     GeneAnnotation,
     ec_support_words,
@@ -76,6 +79,37 @@ ANNOTATED_TSV = "fungi_bgc_annotated.tsv"
 ANNOTATED_GFF3 = "fungi_bgc_annotated.gff3"
 #: The gene table, ``ANNOTATION_FEATURE_COLUMNS``.
 ANNOTATED_GENES_TSV = "fungi_bgc_annotated_genes.tsv"
+
+#: The compounds of the curated matches (T601): one row per BGC, record and compound.
+CURATED_COMPOUNDS_TSV = "fungi_bgc_curated_compounds.tsv"
+
+#: The columns of the curated-compound table, in order (data dictionary §8.K): the sample, the BGC, the record (``record_id``, its ``label`` S1 to S3 and what the label may ``claim``),
+#: the entries (``mibig``, ``funbgcs``), then the compound as the sources curate it. A list is ``;``-joined, a value the sources do not record is the empty cell. An S3 record has names and
+#: classes only (``structure_source`` ``not_stored``). ``references`` are every reference of the entries the compound is named in.
+CURATED_COMPOUND_COLUMNS: tuple[str, ...] = (
+    "sample_id",
+    "bgc_id",
+    "record_id",
+    "label",
+    "claim",
+    "mibig",
+    "funbgcs",
+    "compound",
+    "synonyms",
+    "inchikey",
+    "smiles",
+    "formula",
+    "mass",
+    "structure_source",
+    "structure_conflict",
+    "stereo_discrepancy",
+    "database_ids",
+    "classes",
+    "bioactivities",
+    "structure_evidence",
+    "named_in",
+    "references",
+)
 
 #: The columns of the gene table and the fields of :class:`AnnotationFeature`, in order (data dictionary §8.K): the
 #: sample, the BGC, the input's ``locus_tag`` and ``protein_id`` (unchanged), the gene's names (T475: the input's
@@ -456,6 +490,65 @@ def write_gene_table(rows: Sequence[AnnotationFeature], output_file: Path) -> No
         writer.writerows(row.cells() for row in rows)
 
 
+def curated_compound_rows(report: BgcAnnotateReport) -> list[tuple[str, ...]]:
+    """The rows of the curated-compound table (T601): every compound of every ``curated_match`` record of each BGC, in the BGC order of the report and the records' order (best first).
+
+    Read from the BGC-level rows of the report; a BGC whose records store no compound (S4 only) has none. The ``references`` of a row are those of the entries of its record."""
+    rows: list[tuple[str, ...]] = []
+    for summary in report.bgcs:
+        records = sorted(
+            (row for row in summary.context_rows.values() if row.feature_type == "curated_match"),
+            key=lambda row: (row.qualifiers.get("record", {}).get("label", "S9"), row.feature_id),
+        )
+        for row in records:
+            record = CuratedMatchRecord.model_validate(row.qualifiers["record"])
+            references = ";".join(dict.fromkeys(ref for source in (record.facts.source_facts if record.facts else []) for ref in source.references))
+            for compound in record.compounds:
+                rows.append(
+                    (
+                        report.sample_id,
+                        summary.bgc_id,
+                        record.record_id,
+                        record.label,
+                        record.claim,
+                        record.mibig or "",
+                        record.funbgcs or "",
+                        compound.name,
+                        ";".join(compound.synonyms),
+                        compound.inchikey or "",
+                        compound.smiles or "",
+                        compound.formula or "",
+                        "" if compound.mass is None else str(compound.mass),
+                        compound.structure_source,
+                        "" if compound.structure_conflict is None else str(compound.structure_conflict).lower(),
+                        "" if compound.stereo_discrepancy is None else str(compound.stereo_discrepancy).lower(),
+                        ";".join(compound.database_ids),
+                        ";".join(compound.classes),
+                        ";".join(f"{b.name}={'observed' if b.observed else 'not_observed' if b.observed is False else 'not_recorded'}" for b in compound.bioactivities),
+                        ";".join(dict.fromkeys(e.method for e in compound.evidence if e.method)),
+                        ";".join(compound.sources),
+                        references,
+                    )
+                )
+    return rows
+
+
+def write_curated_compound_table(report: BgcAnnotateReport, output_file: Path) -> int:
+    """The curated-compound table: ``CURATED_COMPOUND_COLUMNS``, then :func:`curated_compound_rows` (tab-separated, ``\\n`` ends); the number of rows."""
+    rows = curated_compound_rows(report)
+    with open(output_file, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(CURATED_COMPOUND_COLUMNS)
+        for row in rows:
+            writer.writerow([_cell_text(cell) for cell in row])
+    return len(rows)
+
+
+def _cell_text(value: str) -> str:
+    """A tab or a line break in a curated value would break a row: they are replaced by a space (the tables of T597 refuse them, MIBiG's free text may hold one)."""
+    return value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
@@ -490,6 +583,7 @@ def write_annotation_exports(
         write_consolidated_tsv(annotated, staging / ANNOTATED_TSV)
         write_consolidated_gff3(annotated, staging / ANNOTATED_GFF3, include_outside_genes=True)
         write_gene_table(features.genes, staging / ANNOTATED_GENES_TSV)
+        curated_compounds = write_curated_compound_table(report, staging / CURATED_COMPOUNDS_TSV)
         if genbank is not None and annotated.bgcs:
             slices = export_annotated_bgc_genbanks(
                 Path(genbank),
@@ -512,6 +606,7 @@ def write_annotation_exports(
         "files": sorted(path.relative_to(exports_dir).as_posix() for path in exports_dir.rglob("*") if path.is_file()),
         "bgcs": len(annotated.bgcs),
         "gene_rows": len(features.genes),
+        "curated_compound_rows": curated_compounds,
         **outside,
         "genbank_files": len(slices.written),
         "genbank_cds_annotated": slices.cds_annotated,

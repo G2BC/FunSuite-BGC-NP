@@ -2337,7 +2337,17 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_curated_match",
     "annotation_curated_match_label",
     "annotation_curated_match_known_cluster",
+    "annotation_curated_compounds",
     "annotation_method",
+)
+
+
+#: The attributes of a BGC's ``gene_cluster`` line in the annotated GFF3 (T601): the best curated record, its label and the names of its compounds (every compound, none a headline);
+#: the facts behind them are in ``exports/fungi_bgc_curated_compounds.tsv`` and the BGC-level row ``curated_match:<record id>``.
+BGC_CURATED_GFF3_FIELDS = (
+    ("curated_match", "annotation_curated_match"),
+    ("curated_match_label", "annotation_curated_match_label"),
+    ("curated_compounds", "annotation_curated_compounds"),
 )
 
 
@@ -2466,6 +2476,9 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
             facts["annotation_curated_match_label"] = curated.best.label
         if curated.known_cluster is not None:
             facts["annotation_curated_match_known_cluster"] = curated.known_cluster
+        # T601: the names of every compound of the best record (S1 to S3 store compounds; no compound is a headline), the table of them is exports/fungi_bgc_curated_compounds.tsv
+        if curated.best is not None and curated.best.compounds:
+            facts["annotation_curated_compounds"] = ";".join(c.name for c in curated.best.compounds)
     facts["annotation_method"] = summary.method
     return facts
 

@@ -345,9 +345,11 @@ class TestTheExports:
                 ANNOTATED_GFF3,
                 ANNOTATED_TSV,
                 ANNOTATED_GENES_TSV,
+                "fungi_bgc_curated_compounds.tsv",
             ],
             "bgcs": 2,
             "gene_rows": 5,
+            "curated_compound_rows": 0,  # T601: no curated match in this report: the header alone
             "genbank_files": 2,
             "genbank_cds_annotated": 5,  # 3 + 2: the isoform of TST_0004 is not
             "genbank_not_written": {},

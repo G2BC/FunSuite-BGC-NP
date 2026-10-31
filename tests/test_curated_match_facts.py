@@ -249,6 +249,59 @@ class TestOlderRecordsLoadUnchanged:
         assert CuratedMatch.model_validate(summary).best_evidence_id is None
 
 
+class TestTheExports:
+    def _report(self, *records: CuratedMatchRecord) -> Any:
+        from types import SimpleNamespace
+
+        rows = {f"ev{i}": SimpleNamespace(feature_type="curated_match", feature_id=f"curated_match:{r.record_id}", qualifiers={"record": r.model_dump(mode="json")}) for i, r in enumerate(records)}
+        return SimpleNamespace(sample_id="S1", bgcs=[SimpleNamespace(bgc_id="BGC_001", context_rows=rows)])
+
+    def test_one_row_per_bgc_record_and_compound_with_every_compound(self) -> None:
+        from funsuite_bgc_np.bgc_annotate import export
+
+        record = _record(kit.all_pairs(6), with_funbgcs=True)
+        rows = export.curated_compound_rows(self._report(record))
+        assert len(rows) == 2 and all(len(row) == len(export.CURATED_COMPOUND_COLUMNS) for row in rows)
+        by_name = {dict(zip(export.CURATED_COMPOUND_COLUMNS, row, strict=True))["compound"]: dict(zip(export.CURATED_COMPOUND_COLUMNS, row, strict=True)) for row in rows}
+        first = by_name["testoxin"]
+        assert (first["sample_id"], first["bgc_id"], first["record_id"], first["label"], first["claim"]) == ("S1", "BGC_001", "BGC9000001+FBGC90001", "S1", "curated_compound_set")
+        assert (first["smiles"], first["inchikey"], first["structure_conflict"], first["stereo_discrepancy"], first["classes"]) == ("CCO", IK_A, "true", "", "alkaloid")
+        assert first["bioactivities"] == "cytotoxic=observed" and first["structure_evidence"] == "NMR;Mass spectrometry"
+        assert DOI in first["references"].split(";") and "pubmed:15979823" in first["references"].split(";")
+        assert by_name["testoxin B"]["smiles"] == "" and by_name["testoxin B"]["structure_source"] == "none"
+
+    def test_s3_rows_carry_names_and_classes_only_and_s4_none(self) -> None:
+        from funsuite_bgc_np.bgc_annotate import export
+
+        s3 = _record(kit.all_pairs(3))
+        s4 = _record([("G2", 2, 0.99), ("G3", 3, 0.99), ("G4", 4, 0.99)])
+        rows = [dict(zip(export.CURATED_COMPOUND_COLUMNS, r, strict=True)) for r in export.curated_compound_rows(self._report(s3, s4))]
+        assert [(r["label"], r["compound"], r["smiles"], r["structure_source"], r["classes"]) for r in rows] == [
+            ("S3", "testoxin", "", "not_stored", "alkaloid"),
+            ("S3", "testoxin B", "", "not_stored", "alkaloid"),
+        ]
+
+    def test_the_gff3_and_the_bgc_table_name_the_best_record_and_every_compound(self) -> None:
+        from funsuite_bgc_np.consolidation.models import ANNOTATION_ROLES, BGC_CURATED_GFF3_FIELDS, EVIDENCE_LEVELS, BgcAnnotationSummary, bgc_annotation_export_facts
+
+        record = _record(kit.all_pairs(6))
+        match = cm.summary_of([record], RULE, lookup=cm.lookup_of(searched=True, reason="", inputs={}))
+        summary = BgcAnnotationSummary.model_construct(
+            role_counts=dict.fromkeys(ANNOTATION_ROLES, 0), level_counts=dict.fromkeys(EVIDENCE_LEVELS, 0), tailoring_profile={}, tf_families=[], tc_families=[], integrity_fraction=None, unknown_fraction=None,
+            mibig_analogue=None, curated_match=match, method="funsuite-heuristic:annotation-reconcile",
+        )  # fmt: skip
+        facts = bgc_annotation_export_facts(summary)
+        assert facts["annotation_curated_compounds"] == "testoxin;testoxin B"  # the summary's thin copy names them all
+        assert [(name, facts[column]) for name, column in BGC_CURATED_GFF3_FIELDS] == [
+            ("curated_match", "BGC9000001"),
+            ("curated_match_label", "S1"),
+            ("curated_compounds", "testoxin;testoxin B"),
+        ]
+        weak = cm.summary_of([_record([("G2", 2, 0.99), ("G3", 3, 0.99), ("G4", 4, 0.99)])], RULE, lookup=cm.lookup_of(searched=True, reason="", inputs={}))
+        none = BgcAnnotationSummary.model_construct(**{**summary.__dict__, "curated_match": weak})
+        assert "annotation_curated_compounds" not in bgc_annotation_export_facts(none)
+
+
 FIELD_MUTANTS: list[tuple[str, str, str]] = [
     ("shape_compounds", 'if label in ("S1", "S2"):', 'if label in ("S1", "S2", "S3"):'),
     ("shape_compounds", 'if label == "S3":', 'if label == "S4":'),
