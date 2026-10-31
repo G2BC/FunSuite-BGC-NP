@@ -10,8 +10,8 @@
   label, structure basis and SMILES, classes, headline properties) and, on every BGC CDS, BGC Annotate's ``/fs_*`` qualifiers, ``/product`` with its
   source and the other genes' identity; a ``##FunSuite-Data##`` structured comment records the versions and the step statuses (antiSMASH feature
   keys, D-O3: an analysis GenBank, not an INSDC submission file);
-* ``<sample>.gff3``: the BGCs, their genes and the genes no BGC lists, with BGC Annotate's attributes (the consolidation's GFF3 writer: a gene's span as a ``gene`` line, empty-valued
-  attributes dropped, a ``##sequence-region`` line each: valid GFF3 1.26);
+* ``<sample>.gff3``: the BGCs (the consolidation's ``gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
+  (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across Steps 1-5 (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
 * ``<sample>.genes.tsv``: one row per gene of a BGC (the report holds the BGC genes; Step 0's other genes are in its own files);
@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .final_gff3 import gene_lines
 from .results_layout import FOLDERS, ResultsLayout
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
 from .starship import genbank_features as starship_genbank_features
@@ -69,7 +70,7 @@ ROLES = {
     "genes": "one row per gene of a BGC",
     "genome_summary": "one wide row for the sample",
     "gbk": "the whole sequence with the BGCs and every step's qualifiers",
-    "gff3": "the BGCs, their genes and the genes outside BGCs",
+    "gff3": "the BGCs and every gene with its mRNA, exon and CDS lines",
     "starship_summary": "one row per Starship element (curated Starbase record, captain candidates with their evidence)",
     "readme": "this folder's description",
     "manifest": "every file here with its size and sha256",
@@ -77,16 +78,12 @@ ROLES = {
 
 
 def clean_gff3(text: str, lengths: dict[str, int] | None = None) -> str:
-    """The GFF3 text GFF3 1.26 accepts: no attribute without a value (``tools=``), a ``##sequence-region`` line for each sequence (``lengths``) and the type
-    ``gene`` for the consolidation writer's ``CDS`` line: that line is one gene's WHOLE span (introns included, no phase), which is a gene and not a CDS segment, so it is
-    written as the gene it is; T621 writes each gene's real ``mRNA``, ``exon`` and ``CDS`` lines from the GenBank."""
+    """The GFF3 text GFF3 1.26 accepts: no attribute without a value (``tools=``) and a ``##sequence-region`` line for each sequence (``lengths``)."""
     lines = []
     for line in text.splitlines():
         fields = line.split("\t")
         if not line.startswith("#") and len(fields) == 9:
             fields[8] = ";".join(a for a in fields[8].split(";") if not a.endswith("=") and a)
-            if fields[2] == "CDS":
-                fields[2], fields[7] = "gene", "."
             line = "\t".join(fields)
         lines.append(line)
         if line.startswith("##gff-version"):
@@ -152,7 +149,14 @@ def write_final_genbank_and_gff3(
     SeqIO.write(written, str(gbk), "genbank")
     gff3 = out / f"{sample}.gff3"
     write_consolidated_gff3(report, gff3, include_outside_genes=True)
-    text = clean_gff3(gff3.read_text(encoding="utf-8"), {r.id: len(r.seq) for r in written})
+    # the BGC lines are the consolidation writer's; every gene comes from the final GenBank's own gene models (final_gff3)
+    membership: dict[str, list[str]] = {}
+    for bgc in data.get("bgcs", []):
+        for gene in bgc.get("genes") or []:
+            membership.setdefault(gene.get("locus_tag"), []).append(bgc.get("consolidated_id"))
+    bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if line.split("\t")[2:3] == ["gene_cluster"]]
+    text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
+    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership))
     if block is not None:
         for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
             text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq)))

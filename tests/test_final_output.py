@@ -105,8 +105,32 @@ def test_layout_two_tree_and_missing_report(tmp_path):
 def test_clean_gff3_is_what_gff3_1_26_accepts():
     from funsuite_bgc_np.final_output import clean_gff3
 
-    text = "##gff-version 3\n##species A b\nS\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;tools=;note=x\nS\tsrc\tCDS\t1\t90\t.\t+\t.\tID=g;Parent=B\n"
+    text = "##gff-version 3\n##species A b\nS\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;tools=;note=x\n"
     cleaned = clean_gff3(text, {"S": 90}).splitlines()
     assert cleaned[:2] == ["##gff-version 3", "##sequence-region S 1 90"]
-    assert cleaned[-2] == "S\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;note=x"  # the empty tools= is gone
-    assert cleaned[-1] == "S\tsrc\tgene\t1\t90\t.\t+\t.\tID=g;Parent=B"  # a gene's whole span is a gene line, not a CDS segment
+    assert cleaned[-1] == "S\tsrc\tgene_cluster\t1\t90\t.\t+\t.\tID=B;note=x"  # the empty tools= is gone
+
+
+def test_gene_lines_give_every_gene_its_mrna_exons_and_phased_cds():
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    from funsuite_bgc_np.final_gff3 import gene_lines, phases
+
+    def feature(kind, parts, strand, **q):
+        location = [FeatureLocation(a - 1, b, strand=strand) for a, b in parts]
+        return SeqFeature(location[0] if len(location) == 1 else CompoundLocation(location), type=kind, qualifiers={k: [v] for k, v in q.items()})
+
+    record = SeqRecord(Seq("A" * 400), id="S")
+    for kind, parts, strand, tag in (("gene", [(10, 100)], 1, "g1"), ("mRNA", [(10, 40), (61, 100)], 1, "g1"), ("CDS", [(10, 40), (61, 100)], 1, "g1"),
+                                     ("gene", [(200, 300)], -1, "g2"), ("CDS", [(200, 250), (261, 300)], -1, "g2")):
+        extra = {"codon_start": "1", "product": "p", "fs_role": "tailoring"} if kind == "CDS" and tag == "g1" else {"codon_start": "1"} if kind == "CDS" else {}
+        record.features.append(feature(kind, parts, strand, locus_tag=tag, **extra))
+    rows = [line.split("\t") for line in gene_lines(record, {"g1": ["BGC_1"]})]
+    assert [r[2] for r in rows] == ["gene", "mRNA", "exon", "exon", "CDS", "CDS", "gene", "mRNA", "exon", "exon", "CDS", "CDS"]
+    assert "bgc=BGC_1" in rows[0][8] and "fs_role=tailoring" in rows[4][8] and "fs_role" not in rows[5][8]  # the summary once, on the first segment
+    assert [r[7] for r in rows if r[2] == "CDS"][:2] == ["0", "2"]  # 31 nt in the first exon: two more bases finish its last codon
+    minus = [r for r in rows[6:] if r[2] == "CDS"]
+    assert [(r[3], r[4], r[6]) for r in minus] == [("261", "300", "-"), ("200", "250", "-")]  # transcription order on the minus strand
+    assert phases([(1, 31, 1), (50, 80, 1)]) == [0, 2] and phases([(1, 30, 1)], codon_start=2) == [1]
