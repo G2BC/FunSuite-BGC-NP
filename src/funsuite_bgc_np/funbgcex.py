@@ -598,9 +598,14 @@ def run_funbgcex(
     }
     # ``all_clusters/`` holds a second copy of each BGC GenBank file that ``results/<stem>_results/BGCs/`` holds (upstream pools the clusters of every genome in it; a run
     # here has one genome): working data, moved to z_work/ in a layout-2 tree (T624). The parser reads allBGCs.csv and ``results/*/CSVs/*_analysis.csv``, never it.
-    from .results_layout import FUNBGCEX_WORKING_NAMES, stash_tool_working_data
+    # The per-genome ``results/<stem>_results/BGCs.csv`` of a one-genome run is byte-identical to ``allBGCs.csv`` (upstream merges the first into the second;
+    # the viewer pages link no CSV): a second copy, moved too (T626). ``data/`` against ``HTMLs/{js,img,css}`` stay: each upstream page reads its own.
+    from .results_layout import FUNBGCEX_WORKING_NAMES, stash_tool_copies, stash_tool_working_data
 
-    manifest["working_data"] = stash_tool_working_data(sample_out, FUNBGCEX_TOOL_DIR_NAME, FUNBGCEX_WORKING_NAMES)
+    manifest["working_data"] = {
+        **stash_tool_working_data(sample_out, FUNBGCEX_TOOL_DIR_NAME, FUNBGCEX_WORKING_NAMES),
+        **stash_tool_copies(sample_out, FUNBGCEX_TOOL_DIR_NAME),
+    }
     (sample_out / FUNBGCEX_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )

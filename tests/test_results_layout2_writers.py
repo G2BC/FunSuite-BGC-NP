@@ -282,3 +282,56 @@ def test_funbgcexs_second_cluster_folder_is_working_data_in_layout_2_only(tmp_pa
     migrate_tree(legacy)
     assert (legacy / FOLDERS["work"] / FOLDERS["bgc_mining"] / "funbgcex" / "all_clusters").is_dir()
     assert not (legacy / FOLDERS["bgc_mining"] / "tools" / "funbgcex" / "all_clusters").exists()
+
+
+def test_tool_copies_of_funbgcex_and_starfish_are_working_data_in_layout_2_only(tmp_path: Path) -> None:
+    """T626: FunBGCeX's per-genome ``BGCs.csv`` (a copy of ``allBGCs.csv``) and starfish's ``geneFinder/metaeukData`` (copies of ``<ome>_tyr.fas/.gff``) move to
+    ``z_work/``; a file that differs, or an upstream report's own pair, stays; a layout-1 tree keeps all of it; a migration moves them too."""
+    from funsuite_bgc_np.results_layout import find_duplicates, stash_tool_copies, tool_copy_paths
+
+    def build(tool_root: Path, *, same_csv: bool = True, same_meta: bool = True) -> None:
+        funbgcex = tool_root / "funbgcex"
+        (funbgcex / "results" / "S_results").mkdir(parents=True)
+        (funbgcex / "allBGCs.csv").write_text("BGC no.,Scaffold\n1,S\n", encoding="utf-8")
+        (funbgcex / "results" / "S_results" / "BGCs.csv").write_text("BGC no.,Scaffold\n1,S\n" if same_csv else "BGC no.,Scaffold\n2,S\n", encoding="utf-8")
+        finder = tool_root / "starfish" / "geneFinder"
+        (finder / "metaeukData").mkdir(parents=True)
+        (finder / "S_tyr.fas").write_text(">a\nMK\n", encoding="utf-8")
+        (finder / "metaeukData" / "S.headersMap.tsv").write_text("a\tb\n", encoding="utf-8")  # MetaEuk's own scratch file: goes with the folder
+        (finder / "metaeukData" / "S.fas").write_text(">a\nMK\n" if same_meta else ">a\nMR\n", encoding="utf-8")
+
+    layout2 = tmp_path / "S"
+    build(layout2 / FOLDERS["bgc_mining"] / "tools")
+    assert find_duplicates(layout2)  # both pairs are seen before the move
+    funbgcex, starfish = layout2 / FOLDERS["bgc_mining"] / "tools" / "funbgcex", layout2 / FOLDERS["bgc_mining"] / "tools" / "starfish"
+    work = f"{FOLDERS['work']}/{FOLDERS['bgc_mining']}"
+    assert stash_tool_copies(funbgcex, "funbgcex") == {"results/S_results/BGCs.csv": f"{work}/funbgcex/BGCs.csv"}
+    assert stash_tool_copies(starfish, "starfish") == {"geneFinder/metaeukData": f"{work}/starfish/metaeukData"}
+    assert (funbgcex / "allBGCs.csv").is_file() and (starfish / "geneFinder" / "S_tyr.fas").is_file()
+    assert find_duplicates(layout2) == []
+
+    different = tmp_path / "D"
+    build(different / FOLDERS["bgc_mining"] / "tools", same_csv=False, same_meta=False)
+    assert tool_copy_paths("funbgcex", different / FOLDERS["bgc_mining"] / "tools" / "funbgcex") == []
+    assert tool_copy_paths("starfish", different / FOLDERS["bgc_mining"] / "tools" / "starfish") == []
+
+    legacy = tmp_path / "L"
+    build(legacy)
+    (legacy / "consolidated").mkdir()
+    assert stash_tool_copies(legacy / "funbgcex", "funbgcex") == {} and (legacy / "funbgcex" / "results" / "S_results" / "BGCs.csv").is_file()
+    migrate_tree(legacy)
+    assert (legacy / FOLDERS["work"] / FOLDERS["bgc_mining"] / "funbgcex" / "BGCs.csv").is_file()
+    assert (legacy / FOLDERS["work"] / FOLDERS["bgc_mining"] / "starfish" / "metaeukData" / "S.fas").is_file()
+    assert not (legacy / FOLDERS["bgc_mining"] / "tools" / "starfish" / "geneFinder" / "metaeukData").exists()
+    assert (legacy / FOLDERS["bgc_mining"] / "tools" / "funbgcex" / "allBGCs.csv").is_file()
+    assert find_duplicates(legacy) == []
+
+
+def test_a_symbolic_link_is_not_a_second_stored_copy(tmp_path: Path) -> None:
+    from funsuite_bgc_np.results_layout import find_duplicates
+
+    tool = tmp_path / "S" / FOLDERS["bgc_mining"] / "tools" / "fbgm"
+    (tool / "prediction_result" / "1").mkdir(parents=True)
+    (tool / "prediction_result" / "1" / "putative_BGC.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    (tool / "putative_BGC.csv").symlink_to("prediction_result/1/putative_BGC.csv")
+    assert find_duplicates(tmp_path / "S") == []
