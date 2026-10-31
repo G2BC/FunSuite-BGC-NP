@@ -1,6 +1,6 @@
 # T607 · Validation: leave-own-strain, -species and -genus-out evaluation of curated matching and transfer, and the predicted-vs-curated benchmark
 
-**Status:** todo (pack id T596, renumbered at import; absorbs the curated-transfer part of the audit's unwritten T441; the held-out genome list and truth sets are the PI's, decision 56)
+**Status:** done (partial; branch `t607-curated-holdout-validation`, this commit; tasks 1, 2, 4, 5 built and unit-tested, run on Af293 only from kept DIAMOND tables with no tool run; REMAINS in card T619: task 3's five held-out genomes with the PI's truth sets, the D-C2 decision on adequate n and the PI's confirmation of the thresholds; the pack's id T596 was renumbered at import)
 
 **Feature:** benchmark · curated pack 2026-10-30, lane Benchmark
 
@@ -25,3 +25,10 @@ Af293 is the source organism of most of its own references, so an S1 on Af293 me
 ## Acceptance
 
 A versioned report (`docs/benchmarks/curated_match_<date>.md`) with every number traceable to a run id, and the threshold table either confirmed or revised by the PI.
+
+## Outcome
+
+- `bgc_annotate/curated_holdout.py` (pure): the modes `exclude_strain|species|genus` as sets of T437 taxon relations, the run's `holdout_record`, Wilson intervals, the metrics (S1/S2 precision, recall, S3/S4 rate) and `s2_claim_check` (reports D-C2's 0.80 condition, never changes the policy). `curated_match.decide_bgc` takes `excluded_relations` (default empty: production unchanged); the policy switch itself is the existing `TOOL_DEFAULTS["curated_match"]["s2_claim"]` + `rule_version`, changed only by a recorded decision.
+- `tests/benchmark/curated_holdout_af293.py` (maintainer script, a script and not a `funsuite` command: it reads a kept tree and the ground-truth fixture, like T538's) and the report `docs/benchmarks/curated_match_2026-10-31.md` with its JSON.
+- Af293-only result: S1 15 clusters with no hold-out, 0 under `exclude_species`; recall 0.71 to 0.07; S2 precision under `exclude_species` 1/2 (n too small to flip D-C2). Truth is a proxy (the cluster's own MIBiG entry compounds); not the PI's held-out set.
+- Tests: `tests/test_curated_holdout.py` (modes, filter on a synthetic catalog, Wilson oracle, metrics, mutants).
