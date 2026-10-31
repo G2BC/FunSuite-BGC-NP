@@ -3010,6 +3010,16 @@ def build_parser() -> argparse.ArgumentParser:
     results_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1).")
     results_parser.add_argument("--dry-run", action="store_true", help="migrate: print the moves and change nothing.")
 
+    # The deliverables of a sample (T620, T612 part c)
+    export_parser = subparsers.add_parser(
+        "export",
+        help=(
+            "Write <sample dir>/h_final_output/ from the merged report: <sample>.json (the report plus final_report), bgc_summary.tsv (one row per BGC across the steps, with the curated-match "
+            "label and compounds), compounds.tsv, genes.tsv, genome_summary.tsv (one wide row), README.txt and manifest.tsv. Reads the tree through the layout resolver; no tool runs."
+        ),
+    )
+    export_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1) that holds the merged report (`funsuite merge-reports`).")
+
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1, the user's decision of 2026-10-31, "join after both")
     join_parser = subparsers.add_parser(
         "curated-join",
@@ -5684,6 +5694,19 @@ def _main(argv: list[str] | None = None) -> int:
         else:
             manifest = migrate_tree(tree)
             print(f"{tree.name}: moved into layout 2; {len(manifest['files'])} file(s) in {MANIFEST_NAME}; nothing deleted (second copies are in trash_to_review/).")
+
+    elif args.command == "export":
+        from .final_output import FinalOutputError, export_final_output
+
+        tree = Path(args.sample_dir).expanduser().resolve()
+        if not tree.is_dir():
+            parser.error(f"Not a directory: {tree}")
+        try:
+            final = export_final_output(tree)
+        except FinalOutputError as exc:
+            print(f"✗ {exc}", file=sys.stderr)
+            return 2
+        print(f"{tree.name}: wrote {len(final['files'])} file(s) and {tree.name}.json to {tree / 'h_final_output'}")
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (

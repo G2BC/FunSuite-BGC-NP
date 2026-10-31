@@ -832,6 +832,9 @@ def run_antismash(
         "fungi",
         "--output-dir",
         str(sample_output),
+        # One copy of each file (T620, T612 b): antiSMASH's own <sample>.zip repackages its output folder (21 MB on a chromosome).
+        # The option is antiSMASH 8.0.4's `--zip-output, --no-zip-output` (default True), read from its `--help-showall`.
+        "--no-zip-output",
         "--cpus",
         str(resolve_cpus(cpus)),
         # The databases live outside every environment (antismash_database_dir).
