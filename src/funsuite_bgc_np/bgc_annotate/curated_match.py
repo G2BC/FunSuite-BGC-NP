@@ -82,6 +82,7 @@ from ..curated_bgc import (
 from ..curated_bgc.compounds import NameRules
 from ..defaults import TOOL_DEFAULTS
 from .annotator import BgcInput
+from .curated_match_facts import build_facts, compound_of, entries_of_compound, merge_into, shape_compounds, thin_compounds
 
 ANNOTATOR = "curated_match"
 FEATURE_TYPE = "curated_match"
@@ -1044,7 +1045,8 @@ def _entry_organism(source: str, accession: str, catalog: ReferenceCatalog) -> s
 
 
 def merge_compounds(sources: Sequence[CuratedMatchSourceRecord], catalog: ReferenceCatalog) -> tuple[list[CuratedMatchCompound], str]:
-    """``(compounds, name agreement)``: the compounds the entries name merged by InChIKey (T597; a compound with no structure by its ``compound_key``) and how the two sources' names
+    """``(compounds, name agreement)``: the compounds the entries name merged by InChIKey (T597; a compound with no structure by its ``compound_key``), each with every curated field
+    (T601: :func:`~funsuite_bgc_np.bgc_annotate.curated_match_facts.compound_of`; the label's :func:`shape_compounds` decides what a record stores), and how the two sources' names
     compare: ``agree`` (a compound both name, by InChIKey or by name), ``substring`` (a name of one contains a name of the other), ``differ``, ``one_source`` (the locus has an entry in one
     database only) or ``no_name`` (a source names no compound)."""
     merged: dict[str, CuratedMatchCompound] = {}
@@ -1053,14 +1055,9 @@ def merge_compounds(sources: Sequence[CuratedMatchSourceRecord], catalog: Refere
     for record in sources:
         for compound in catalog.compounds_of(record.source, record.accession):
             identity = compound.inchikey or f"name:{compound.compound_key}"
-            tags = sorted({tag for tag in compound.sources if tag.startswith(("mibig_retired:", "mibig:", "funbgcs:"))})
+            built = compound_of(compound, entries_of_compound(compound, catalog))
             entry = merged.get(identity)
-            if entry is None:
-                merged[identity] = CuratedMatchCompound(
-                    key=compound.compound_key, name=compound.name, inchikey=compound.inchikey, structure_source=compound.structure_source, sources=tags
-                )
-            else:
-                merged[identity] = entry.model_copy(update={"sources": sorted(set(entry.sources) | set(tags))})
+            merged[identity] = built if entry is None else merge_into(entry, built)
             names[record.source].add(name_key(compound.name))
             keys[record.source].add(identity)
     present = {record.source for record in sources}
@@ -1181,7 +1178,8 @@ def _record(items: Sequence[Judged], crosswalk: Sequence[CrosswalkRow], catalog:
         claim=claim,  # type: ignore[arg-type]
         propagates=propagates,
         source_records=sources,
-        compounds=compounds,
+        compounds=shape_compounds(compounds, label),
+        facts=build_facts(items, catalog, label),
         name_agreement=agreement,  # type: ignore[arg-type]
         flags=flags,
         non_independent=decider.taxon.non_independent if decider is not None else None,
@@ -1287,13 +1285,23 @@ def summary_of(
         label=best.label if best else None,
         label_name=best.label_name if best else None,
         known_cluster=known_cluster_of(best.label if best else None, searched=searched, hits_judged=hits_judged),
-        best=best,
+        best=summary_copy(best) if best is not None else None,
+        best_evidence_id=ids.get(best.record_id) if best is not None else None,
         others=[brief(r) for r in kept if best is not None and r.record_id != best.record_id],
         records_by_label=by_label,
         weak_not_listed=weak_left_out,
         rule_version=best.rule_version if best is not None else rule.rule_version,
         method=MATCH_METHOD,
     )
+
+
+def summary_copy(record: CuratedMatchRecord) -> CuratedMatchRecord:
+    """The copy of the best record a BGC's summary carries (T601): the identity of each compound and no curated facts (``detail`` ``summary``); the whole record, with the compounds'
+    structures and evidence, the modules, the gene functions and the references, is the BGC-level row ``curated_match:<record id>`` (``CuratedMatch.best_evidence_id``), which the server
+    fetches for one BGC and keeps out of the dataset (a record with facts is 5 to 40 KB, and a BGC lists up to a dozen)."""
+    if record.detail == "summary" or (record.facts is None and not record.compounds):
+        return record
+    return record.model_copy(update={"facts": None, "compounds": thin_compounds(record.compounds), "detail": "summary"})
 
 
 def records_of_rows(rows: Iterable[Any]) -> tuple[list[CuratedMatchRecord], dict[str, str], Mapping[str, Any] | None]:
