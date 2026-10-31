@@ -44,7 +44,8 @@ from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from ..defaults import available_cpus
 from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, GENE_PREDICTION, step_title
 from ..setup_envs import env_variables_warning
-from ..step_reports import pre_five_step_problem
+from ..results_layout import locate
+from ..step_reports import BGC_MINING_REPORT, pre_five_step_problem
 from .annotation_exports import (
     ARCHIVE_CONTENT_TYPE,
     EXPORTS_ARCHIVE,
@@ -1238,7 +1239,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
             for p in dirs:
                 if p.name not in seen_ids:
-                    cand = p / "consolidated" / "fungi_bgc_consolidated.json"
+                    cand = locate(p, BGC_MINING_REPORT)
                     if not cand.is_file():
                         cand = p / "fungi_bgc_consolidated.json"
                     if cand.is_file():
@@ -1306,7 +1307,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         if sample_dir is None:
             return None
 
-        cand = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        cand = locate(sample_dir, BGC_MINING_REPORT)
         if not cand.is_file():
             cand = sample_dir / "fungi_bgc_consolidated.json"
         if not cand.is_file():

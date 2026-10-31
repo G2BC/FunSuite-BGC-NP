@@ -33,6 +33,7 @@ from typing import Any
 from ..bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_GFF3, ANNOTATED_TSV
 from ..consolidation.genome_io import ANNOTATED_CLUSTERS_DIR
 from ..consolidation.models import AnnotationExportFile, AnnotationExportGenbank, AnnotationExports
+from ..results_layout import locate
 from ..step_reports import BGC_ANNOTATE_EXPORTS_DIR
 from .annotation_rows import AnnotationRowsRefused
 
@@ -54,7 +55,7 @@ ARCHIVE_CONTENT_TYPE = "application/zip"
 
 def exports_dir(sample_dir: Path) -> Path:
     """``<sample>/bgc_annotate/exports``."""
-    return sample_dir / BGC_ANNOTATE_EXPORTS_DIR
+    return locate(sample_dir, BGC_ANNOTATE_EXPORTS_DIR)
 
 
 def _inside(path: Path, directory: Path) -> bool:

@@ -54,6 +54,7 @@ from ..consolidation.models import (
     BgcGeneEvidenceRows,
     GeneAnnotation,
 )
+from ..results_layout import locate
 from ..step_reports import BGC_ANNOTATE_EVIDENCE_DIR, BGC_ANNOTATE_REPORT
 
 #: The longest BGC id a request may name. An id is a key into the report, never a path; the cap keeps a query string
@@ -80,7 +81,7 @@ def tree_file(sample_dir: Path, relative: Path, what: str) -> Path:
     ``AnnotationRowsRefused`` 404 when there is no such file (``what`` names it, and that the step has not run), 403 when
     the file is there and resolves outside the sample's results tree (or cannot be resolved: a link loop, a NUL byte).
     """
-    path = sample_dir / relative
+    path = locate(sample_dir, relative)
     if not path.is_file():
         raise AnnotationRowsRefused(
             f"Sample '{sample_dir.name}' has no {what} ({relative.as_posix()}): the step that writes it has not run on this sample",
@@ -166,7 +167,7 @@ _EVIDENCE_ID_CELL = GENE_EVIDENCE_COLUMNS.index("evidence_id")
 def _gene_tables(sample_dir: Path) -> list[Path]:
     """The gene-evidence tables of the sample, relative to its results tree and sorted: ``bgc_annotate/evidence/<annotator>.tsv``
     (not the ``<annotator>.bgc.tsv`` BGC tables). Each goes through :func:`tree_file` when it is read."""
-    directory = sample_dir / BGC_ANNOTATE_EVIDENCE_DIR
+    directory = locate(sample_dir, BGC_ANNOTATE_EVIDENCE_DIR)
     if not directory.is_dir():
         raise AnnotationRowsRefused(
             f"Sample '{sample_dir.name}' has no evidence tables ({BGC_ANNOTATE_EVIDENCE_DIR.as_posix()}): the step that writes "

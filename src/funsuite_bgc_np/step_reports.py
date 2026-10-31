@@ -29,6 +29,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from .results_layout import ResultsLayout, step_directory_names
 from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 
 #: The directory of the Step 0 (Gene Prediction, opt-in) outputs: its report, the annotated GenBank, GFF3 and protein FASTA BGC
@@ -142,7 +143,7 @@ def sample_dir_of_report(path: Path) -> Path:
     """The sample directory a report file belongs to: the parent of its step directory (``consolidated/``,
     ``chemical_structure/`` ...), else the file's own directory (a report outside a results tree)."""
     path = Path(path)
-    return path.parent.parent if path.parent.name in REPORT_DIRECTORIES else path.parent
+    return path.parent.parent if path.parent.name in REPORT_DIRECTORIES or path.parent.name in step_directory_names() else path.parent
 
 
 class ReportInputError(ValueError):
@@ -170,7 +171,8 @@ def pre_five_step_problem(sample_dir: Path, steps: Iterable[str] | None = None, 
     sample_dir = Path(sample_dir)
     for step in PRE_FIVE_STEP_REPORTS if steps is None else steps:
         old, new = PRE_FIVE_STEP_REPORTS[step]
-        if (sample_dir / old).is_file() and not (sample_dir / new).is_file():
+        layout = ResultsLayout(sample_dir)
+        if (sample_dir / old).is_file() and not layout.locate(new).is_file():
             if not detail:
                 return f"{PRE_FIVE_STEP_SENTENCE[0].upper()}{PRE_FIVE_STEP_SENTENCE[1:]}; re-run the pipeline on this sample."
             return (
@@ -193,9 +195,10 @@ def first_report(sample_dir: Path, chain: Sequence[Path], *, next_command: str) 
     Raises :class:`ReportInputError` naming ``sample_dir``, every file looked for and
     ``next_command``, the command that writes the report the step expects.
     """
+    layout = ResultsLayout(sample_dir)
     for relative in chain:
-        if (sample_dir / relative).is_file():
-            return sample_dir / relative
+        if layout.locate(relative).is_file():
+            return layout.locate(relative)
     looked_for = ", ".join(relative.as_posix() for relative in chain)
     raise ReportInputError(f"No report in {sample_dir}: looked for {looked_for}. {next_command}")
 

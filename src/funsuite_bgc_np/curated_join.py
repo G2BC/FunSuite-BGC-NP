@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+from .results_layout import locate
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -518,8 +519,8 @@ def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, outpu
 
     Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` naming the missing report and the command that writes it. Chemical Structure's report is only read."""
     sample_dir = Path(sample_dir)
-    structure_path = sample_dir / CHEMICAL_STRUCTURE_REPORT
-    annotate_path = sample_dir / BGC_ANNOTATE_REPORT
+    structure_path = locate(sample_dir, CHEMICAL_STRUCTURE_REPORT)
+    annotate_path = locate(sample_dir, BGC_ANNOTATE_REPORT)
     if not structure_path.is_file():
         raise ReportInputError(f"No Chemical Structure report in {sample_dir}: {CHEMICAL_STRUCTURE_REPORT.as_posix()} is missing; run `funsuite chemical-structure {sample_dir}` first.")
     if not annotate_path.is_file():
@@ -554,7 +555,7 @@ def read_join(sample_dir: Path, *, check: bool = True) -> StructureOfRecordRepor
     external service, or classify a structure that is no longer the BGC's, so the step stops and says to run ``funsuite curated-join`` again. A file that cannot be read is a :class:`ReportInputError`.
     """
     sample_dir = Path(sample_dir)
-    path = sample_dir / STRUCTURE_OF_RECORD_REPORT
+    path = locate(sample_dir, STRUCTURE_OF_RECORD_REPORT)
     if not path.is_file():
         return None
     try:
@@ -571,7 +572,7 @@ def read_join(sample_dir: Path, *, check: bool = True) -> StructureOfRecordRepor
             ("Chemical Structure", report.structure_report_sha256, CHEMICAL_STRUCTURE_REPORT),
             ("BGC Annotate", report.annotate_report_sha256, BGC_ANNOTATE_REPORT),
         ):
-            current = sample_dir / relative
+            current = locate(sample_dir, relative)
             if not current.is_file() or file_sha256(current) != recorded:
                 raise StaleJoinError(
                     f"{path} was made from another {name} report than {current}: run `funsuite curated-join {sample_dir}` again "
@@ -587,7 +588,7 @@ def ensure_join(sample_dir: Path, *, log: Any = None) -> StructureOfRecordReport
     exist and ``structure_of_record.json`` is missing or was made from other reports (:class:`StaleJoinError`) the join is made again (no tool runs: two JSON reports are read and the
     benchmark table written), so a tree whose steps were run one by one by hand is joined too. A report that cannot be read is a warning of ``log`` and no join: the step goes on without one."""
     sample_dir = Path(sample_dir)
-    if not (sample_dir / CHEMICAL_STRUCTURE_REPORT).is_file() or not (sample_dir / BGC_ANNOTATE_REPORT).is_file():
+    if not locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).is_file() or not locate(sample_dir, BGC_ANNOTATE_REPORT).is_file():
         return None
     try:
         report = read_join(sample_dir)

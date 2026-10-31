@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from .results_layout import FOLDERS
 from .pipeline_steps import (
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
@@ -248,6 +249,13 @@ def extract_sample_name(input_path: str | Path) -> str:
     # `gene_prediction/` (T552), whose annotated GenBank is BGC Mining's input when asked (`gene_prediction.hand_off`): the
     # tools are given that folder, and its sample is the directory above it.
     output_directories = set(STEP_TOOL_ORDER.get(BGC_MINING, [])) | {GENE_PREDICTION_DIR.name}
+    layout2_names = set(FOLDERS.values())
+
+    # Layout 2 (T612): a step folder (`c_step1_bgc_mining`) or a tool folder under its `tools/` is a place inside the sample.
+    if inp.name in layout2_names:
+        return inp.parent.name
+    if inp.parent.name == "tools" and inp.parent.parent.name in layout2_names:
+        return inp.parent.parent.parent.name
 
     # Real directory on disk -> always directory, keep full name
     if inp.is_dir():
