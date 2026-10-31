@@ -23,13 +23,13 @@ def _report() -> dict:
     bgc = {
         "consolidated_id": "BGC_001", "scaffold": "S", "consensus_class": "NRPS", "consensus_tier": "High", "max_start": 1, "max_end": 90,
         "genes": [gene], "tool_predictions": [{"tool": "antismash"}], "core": {"start": 1, "end": 90, "status": "ok"},
-        "annotation": {"role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
+        "annotation": {"bgc_id": "B1", "tools_run": ["antismash_harvest"], "method": "funsuite-heuristic:annotation-reconcile", "role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
                        "curated_match": {"label": "S1", "label_name": "same_cluster", "known_cluster": "curated_match", "best": {"record_id": "R1"}}},
         "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC"},
         "chemical_classification": {"classyfire_class": "Peptides"}, "bioactivity_properties": {"molecular_weight": 30.07, "qed": 0.4},
     }
     return {"sample_id": "S", "organism": "A b", "tax_id": "taxon:1", "tier_summary": {"High": 1, "Medium": 0, "Low": 0}, "class_summary": {"NRPS": 1},
-            "bgcs": [bgc], "starfish_captains": [], "metadata": {"step_status": {"bgc_mining": {"level": "complete"}}}}
+            "bgcs": [bgc], "starfish_captains": [], "metadata": {"step_status": {"bgc_mining": {"level": "complete", "method": "funsuite-heuristic:step-status", "unit": "tool_run", "summary": "s", "tools": []}}}}
 
 
 def _tree(tmp_path: Path) -> Path:
@@ -134,3 +134,24 @@ def test_gene_lines_give_every_gene_its_mrna_exons_and_phased_cds():
     minus = [r for r in rows[6:] if r[2] == "CDS"]
     assert [(r[3], r[4], r[6]) for r in minus] == [("261", "300", "-"), ("200", "250", "-")]  # transcription order on the minus strand
     assert phases([(1, 31, 1), (50, 80, 1)]) == [0, 2] and phases([(1, 30, 1)], codon_start=2) == [1]
+
+
+def test_the_final_json_is_valid_against_the_whole_schema_and_the_validator_catches_a_broken_block(tmp_path):
+    """T623: the schema pins the step blocks as well as the envelope; ``jsonschema`` is no dependency, ``json_schema_lite`` checks the subset the schema uses."""
+    import copy
+
+    from funsuite_bgc_np.json_schema_lite import validate
+
+    root = _tree(tmp_path)
+    export_final_output(root)
+    report = json.loads((root / "h_final_output" / "S.json").read_text(encoding="utf-8"))
+    schema = final_report_schema()
+    assert validate(report, schema) == []
+    broken = copy.deepcopy(report)
+    broken["bgcs"][0].pop("consensus_tier")
+    broken["final_report"]["schema_version"] = "2"
+    broken["metadata"].setdefault("step_status", {})["bgc_mining"] = {"level": "fine", "method": "x", "unit": "tool_run", "summary": "s", "tools": []}
+    problems = validate(broken, schema)
+    assert any("consensus_tier" in p for p in problems) and any("schema_version" in p for p in problems) and any("level" in p for p in problems), problems
+    with pytest.raises(ValueError, match="does not implement"):
+        validate({}, {"type": "object", "oneOf": []})

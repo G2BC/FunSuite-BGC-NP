@@ -1,27 +1,381 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "FunSuite-BGC-NP final report (T620, T612 part c)",
-  "description": "<sample>.json of h_final_output/: the merged report of every step that ran (the dataset the web serves) plus final_report (schema version, layout, the files of the final output). The step blocks are described by docs/data_dictionary.md; this schema pins the envelope.",
+  "description": "<sample>.json of h_final_output/: the merged report of every step that ran (the dataset the web serves) plus final_report (schema version, layout, the files of the final output). The envelope, the step blocks (the status of each step, Step 0's summary, BGC Annotate's states, the Starship block) and each BGC's step records are pinned here (T623) and checked by funsuite_bgc_np.json_schema_lite; docs/data_dictionary.md describes every field.",
   "type": "object",
-  "required": ["sample_id", "bgcs", "metadata", "final_report"],
+  "required": [
+    "sample_id",
+    "bgcs",
+    "metadata",
+    "final_report"
+  ],
   "properties": {
-    "sample_id": {"type": "string"},
-    "bgcs": {"type": "array", "items": {"type": "object", "required": ["consolidated_id", "scaffold", "consensus_class"]}},
-    "metadata": {"type": "object"},
-    "starfish_captains": {"type": "array"},
+    "sample_id": {
+      "type": "string"
+    },
+    "bgcs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bgc"
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "step_status": {
+          "type": "object",
+          "properties": {
+            "gene_prediction": {
+              "$ref": "#/$defs/stepStatus"
+            },
+            "bgc_mining": {
+              "$ref": "#/$defs/stepStatus"
+            },
+            "bgc_annotate": {
+              "$ref": "#/$defs/stepStatus"
+            },
+            "chemical_structure": {
+              "$ref": "#/$defs/stepStatus"
+            },
+            "chemical_classification": {
+              "$ref": "#/$defs/stepStatus"
+            },
+            "bioactivity_properties": {
+              "$ref": "#/$defs/stepStatus"
+            }
+          }
+        },
+        "gene_prediction": {
+          "$ref": "#/$defs/geneSummary"
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "tool_runs": {
+          "type": "object"
+        }
+      }
+    },
+    "starfish_captains": {
+      "type": "array"
+    },
     "final_report": {
       "type": "object",
-      "required": ["schema_version", "layout_version", "created", "method", "sample", "files", "step_status"],
+      "required": [
+        "schema_version",
+        "layout_version",
+        "created",
+        "method",
+        "sample",
+        "files",
+        "step_status"
+      ],
       "properties": {
-        "schema_version": {"const": "1"},
-        "layout_version": {"type": "integer", "minimum": 1},
-        "created": {"type": "string"},
-        "method": {"type": "string", "pattern": "^funsuite-heuristic:"},
-        "sample": {"type": "string"},
-        "step_status": {"type": "object"},
+        "schema_version": {
+          "const": "1"
+        },
+        "layout_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^funsuite-heuristic:"
+        },
+        "sample": {
+          "type": "string"
+        },
+        "step_status": {
+          "type": "object"
+        },
         "files": {
           "type": "array",
-          "items": {"type": "object", "required": ["name", "role", "bytes", "sha256"], "properties": {"name": {"type": "string"}, "role": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"type": "string"}}}
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "role",
+              "bytes",
+              "sha256"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "starship": {
+      "$ref": "#/$defs/starship"
+    },
+    "step_status": {
+      "type": "object",
+      "properties": {
+        "gene_prediction": {
+          "$ref": "#/$defs/stepStatus"
+        },
+        "bgc_mining": {
+          "$ref": "#/$defs/stepStatus"
+        },
+        "bgc_annotate": {
+          "$ref": "#/$defs/stepStatus"
+        },
+        "chemical_structure": {
+          "$ref": "#/$defs/stepStatus"
+        },
+        "chemical_classification": {
+          "$ref": "#/$defs/stepStatus"
+        },
+        "bioactivity_properties": {
+          "$ref": "#/$defs/stepStatus"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stepStatus": {
+      "type": "object",
+      "required": [
+        "level",
+        "method",
+        "unit",
+        "summary",
+        "tools"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "complete",
+            "degraded",
+            "failed"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^funsuite-heuristic:"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "tool",
+              "label",
+              "state"
+            ],
+            "properties": {
+              "tool": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "reasons": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      }
+    },
+    "bgcAnnotation": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "bgc_id",
+        "role_counts",
+        "level_counts",
+        "tools_run",
+        "method"
+      ],
+      "properties": {
+        "bgc_id": {
+          "type": "string"
+        },
+        "role_counts": {
+          "type": "object"
+        },
+        "level_counts": {
+          "type": "object"
+        },
+        "tools_run": {
+          "type": "array"
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^funsuite-heuristic:"
+        }
+      }
+    },
+    "bgc": {
+      "type": "object",
+      "required": [
+        "consolidated_id",
+        "scaffold",
+        "consensus_class",
+        "consensus_tier",
+        "max_start",
+        "max_end",
+        "genes"
+      ],
+      "properties": {
+        "consolidated_id": {
+          "type": "string"
+        },
+        "scaffold": {
+          "type": "string"
+        },
+        "consensus_class": {
+          "type": "string"
+        },
+        "consensus_tier": {
+          "type": "string"
+        },
+        "max_start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_end": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "genes": {
+          "type": "array"
+        },
+        "tool_predictions": {
+          "type": "array"
+        },
+        "annotation": {
+          "$ref": "#/$defs/bgcAnnotation"
+        },
+        "structure_prediction": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "chemical_classification": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "bioactivity_properties": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "mobilome": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "starship": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "method",
+        "captain_candidates",
+        "genes"
+      ],
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "element_length_bp": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "captain_candidates": {
+          "type": "array"
+        },
+        "genes": {
+          "type": "object",
+          "required": [
+            "kept"
+          ],
+          "properties": {
+            "kept": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rejected": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unsupported": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "bgcs": {
+          "type": "array"
+        }
+      }
+    },
+    "geneSummary": {
+      "type": "object",
+      "required": [
+        "strategy",
+        "policy_version",
+        "gene_count",
+        "predictors",
+        "status_level"
+      ],
+      "properties": {
+        "strategy": {
+          "type": "string"
+        },
+        "policy_version": {
+          "type": "string"
+        },
+        "gene_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "predictors": {
+          "type": "array"
+        },
+        "status_level": {
+          "enum": [
+            "complete",
+            "degraded",
+            "failed"
+          ]
         }
       }
     }
