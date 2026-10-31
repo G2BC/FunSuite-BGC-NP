@@ -1961,11 +1961,15 @@ class TestInputFilesGiveIdentityOnly:
         self._assert_identity_only(sliced, set(), whole_record=False)
 
     def test_the_gff3_export_writes_no_input_annotation(self, tmp_path):
-        _records, report = self._record_and_report()
-        ConsolidationEngine()._export_gff3(report, tmp_path / "x.gff3")
-        (cds_line,) = [line for line in (tmp_path / "x.gff3").read_text().splitlines() if "\tCDS\t" in line]
-        attributes = dict(item.split("=", 1) for item in cds_line.split("\t")[8].split(";"))
+        records, report = self._record_and_report()
+        ConsolidationEngine()._export_gff3(report, tmp_path / "x.gff3", genome_io.gene_models_from_records(records.values()))
+        lines = (tmp_path / "x.gff3").read_text().splitlines()
+        (gene_line,) = [line for line in lines if "\tgene\t" in line]
+        (cds_line,) = [line for line in lines if "\tCDS\t" in line]
+        attributes = dict(item.split("=", 1) for item in gene_line.split("\t")[8].split(";"))
         assert set(attributes) == {"ID", "Parent", "locus_tag", "function", "is_core"}
+        assert set(dict(item.split("=", 1) for item in cds_line.split("\t")[8].split(";"))) == {"ID", "Parent"}  # T627: a phased CDS, no annotation
+        assert cds_line.split("\t")[7] == "0"
 
 
 class TestTaxonomicMetadata:
@@ -2626,7 +2630,7 @@ class TestUnknownGeneStrand:
         )
         out = tmp_path / "w.gff3"
         ConsolidationEngine()._export_gff3(report, out)
-        columns = [line.split("\t") for line in out.read_text(encoding="utf-8").splitlines() if "\tCDS\t" in line]
+        columns = [line.split("\t") for line in out.read_text(encoding="utf-8").splitlines() if "\tgene\t" in line]
         assert {c[8].split(";")[2].removeprefix("locus_tag="): c[6] for c in columns} == {
             "PLUS": "+",
             "MINUS": "-",
@@ -2927,7 +2931,7 @@ class TestCaptainFactsInTheExports:
             assert columns[:8] == plain[:8] and columns[8].startswith(plain[8])
         # a captain is not an element: no new feature line, and the strand column stays "+" for the BGC itself
         text = (tmp_path / "x.gff3").read_text(encoding="utf-8")
-        assert {line.split("\t")[2] for line in text.splitlines() if not line.startswith("#")} == {"biosynthetic_gene_cluster", "CDS"}
+        assert {line.split("\t")[2] for line in text.splitlines() if not line.startswith("#")} == {"biosynthetic_gene_cluster", "gene", "mRNA"}
 
     def test_gff3_escapes_a_captain_id_the_way_the_specification_asks(self, tmp_path):
         weird = "tyr;1=a&b,c%d\te"
@@ -4699,7 +4703,7 @@ class TestCoreFinderGeneKindsReachTheGeneFunction:
         written = {
             attrs["locus_tag"]: attrs["function"]
             for line in (tmp_path / "out.gff3").read_text(encoding="utf-8").splitlines()
-            if "locus_tag=" in line
+            if "\tgene\t" in line
             for attrs in [dict(field.split("=", 1) for field in line.split("\t")[8].split(";"))]
         }
         assert written == {lt: kind for lt, (_core, kind) in self.EXPECTED.items()}

@@ -341,8 +341,10 @@ class TestExportsAndReaders:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert [(row["locus_tag"], row["bgc_id"]) for row in rows] == [(in_bgc, f"BGC_001_{step_record_id()}"), (outside, "")]
         gff = (exports / ANNOTATED_GFF3).read_text(encoding="utf-8").splitlines()
-        line = next(item for item in gff if f"locus_tag={outside}" in item)
-        assert "\tCDS\t" in line and "ID=" + outside in line and "Parent=" not in line and "fs_role=" in line and "Note=" in line
+        line = next(item for item in gff if "\tCDS\t" in item and f"ID={outside}.cds;" in item)  # the summary is on the first CDS segment (T627)
+        assert "Parent=" + outside + ".mRNA" in line and "fs_role=" in line and "Note=" in line
+        gene_line = next(item for item in gff if "\tgene\t" in item and f"ID={outside};" in item)
+        assert "Parent=" not in gene_line and f"locus_tag={outside}" in gene_line
         assert [path.name for path in (exports / "clusters").glob("*.gbk")] == [f"BGC_001_{step_record_id()}.gbk"]  # no GenBank for a gene no BGC lists
         recorded = json.loads((step.sample_dir / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))["metadata"]["exports"]
         assert recorded["status"] == "written" and recorded["gene_rows"] == 2 and recorded["genes_outside_bgcs"] == 1

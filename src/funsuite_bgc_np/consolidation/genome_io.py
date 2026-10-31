@@ -423,6 +423,61 @@ def assembly_record_ids(records: Mapping[str, SeqRecord]) -> set[str]:
 #: and ``,``.
 _GFF3_ESCAPED = re.compile(r"[\x00-\x1f\x7f%;=&,]")
 #: A run of ``%XX`` escapes: the bytes of one or more characters (``%C3%A9`` is one character, ``\xe9``).
+@dataclass(frozen=True)
+class GeneModel:
+    """The exon structure of one gene as the input's GenBank records it (T627): ``cds`` and ``exons`` are 1-based inclusive ``(start, end)`` in transcription order,
+    ``strand`` is ``1`` or ``-1`` and ``codon_start`` the CDS's ``/codon_start``. Read by the GFF3 writers, which draw one ``exon`` and one phased ``CDS`` line per
+    segment; a gene with no model gets no ``CDS`` line, since its span alone does not say where the introns are."""
+
+    cds: tuple[tuple[int, int], ...]
+    exons: tuple[tuple[int, int], ...]
+    strand: int
+    codon_start: int = 1
+
+
+def cds_phases(parts: Sequence[tuple[int, int]], codon_start: int = 1) -> list[int]:
+    """The GFF3 phase of each CDS part, in transcription order: the bases to skip to reach the next codon (``/codon_start`` honoured)."""
+    out, consumed = [], 0
+    for start, end in parts:
+        out.append((3 - ((consumed - (codon_start - 1)) % 3)) % 3)
+        consumed += end - start + 1
+    return out
+
+
+def _transcription_order(feature: SeqFeature) -> tuple[tuple[tuple[int, int], ...], int]:
+    strand = feature.location.strand or 1
+    parts = sorted(((int(p.start) + 1, int(p.end)) for p in feature.location.parts), key=lambda p: p[0], reverse=strand < 0)
+    return tuple(parts), strand
+
+
+def gene_models_from_records(records: Iterable[SeqRecord]) -> dict[str, GeneModel]:
+    """The :class:`GeneModel` of each CDS of ``records`` that has one strand and a locus tag, by locus tag (T627).
+
+    The exons are the ``mRNA`` feature's parts when the record has one for the locus tag, else the CDS's own. A CDS with parts on both strands has none.
+    """
+    mrnas: dict[str, SeqFeature] = {}
+    cdss: dict[str, SeqFeature] = {}
+    for record in records:
+        for feature in record.features:
+            tags = feature.qualifiers.get("locus_tag")
+            if not tags or feature.type not in ("mRNA", "CDS"):
+                continue
+            (mrnas if feature.type == "mRNA" else cdss).setdefault(tags[0], feature)
+    models: dict[str, GeneModel] = {}
+    for tag, cds in cdss.items():
+        if cds.location.strand not in (1, -1):
+            continue
+        parts, strand = _transcription_order(cds)
+        mrna = mrnas.get(tag)
+        exons = _transcription_order(mrna)[0] if mrna is not None and mrna.location.strand == cds.location.strand else parts
+        try:
+            codon_start = int((cds.qualifiers.get("codon_start") or ["1"])[0])
+        except ValueError:
+            codon_start = 1
+        models[tag] = GeneModel(parts, exons, strand, codon_start)
+    return models
+
+
 _GFF3_ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
 

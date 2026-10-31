@@ -5798,7 +5798,7 @@ uninformative input that no rung names stays `hypothetical protein`.
    T475 has `product` `null`: "not recorded", never inferred, and every export of it is as it was.
 4. **The exports** (data dictionary §8.K).
    - Gene table: `gene_name`, `product`, `product_source`, `predicted_product`, `predicted_product_source`, right after `protein_id`.
-   - GFF3 `CDS` line: `product=` and `product_source=`, after `protein_id`.
+   - GFF3 first `CDS` line of the gene (T627; its `gene` line when the GenBank gives it no exon structure): `product=` and `product_source=`, after `protein_id`.
    - Cluster GenBank: `/product` is the product. For a FunSuite-named CDS (`funsuite:<rule>`): `/note="product name: FunSuite <rule> (<rule
      version>)"` and one INSDC `/inference` per `predicted_product_inferences` (`similar to AA sequence:UniProtKB:P12345`, `protein
      motif:InterPro:IPR001128`: the model accepts only an INSDC type, a colon and a basis). A CDS the input annotated gets **nothing of the

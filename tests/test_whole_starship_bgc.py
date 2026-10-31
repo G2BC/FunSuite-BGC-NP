@@ -378,7 +378,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert cells["consensus_class"] == "Other" and cells["consensus_tier"] == "Low" and cells["tool_count"] == "0" and cells["tools"] == ""
         gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
         (cluster,) = [line for line in gff3.splitlines() if "\tbiosynthetic_gene_cluster\t" in line]
-        assert "consensus_class=Other" in cluster and "tools=;" in cluster and "annotators=CoreFinder" in cluster  # an annotator, not a detector
+        assert "consensus_class=Other" in cluster and "tools=" not in cluster and "annotators=CoreFinder" in cluster  # an annotator, not a detector
         assert "Alkaloid" not in gff3
         genbank = (out / "fungi_bgc_consolidated.gbk").read_text(encoding="utf-8")
         assert "cand_cluster" not in genbank and "Alkaloid" not in genbank and "/annotators=\"CoreFinder\"" in genbank
