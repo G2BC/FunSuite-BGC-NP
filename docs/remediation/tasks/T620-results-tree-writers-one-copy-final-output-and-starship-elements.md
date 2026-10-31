@@ -1,6 +1,6 @@
 # T620 · Results tree, the rest of T612: writers in layout 2, one copy and `z_work`, `h_final_output`, Starship elements
 
-**Status:** todo, decided (split from T612 on 2026-10-31; D-O1 to D-O5 of T612 decided, board decision 70)
+**Status:** done (parts: the writers of Steps 2-5, the join and the merge follow the tree's layout; one copy of the consolidated GBK, of a hint drawing and antiSMASH's zip, `find_duplicates`; `h_final_output/` with `funsuite export`, the web job, the Snakemake rule and `GET /api/results/final-output`; the first slice of the Starship elements; rest in T621: BGC Mining's, Step 0's and the rules' writers in layout 2, `z_work/`, the last duplicates, the Starship role in Step 2, the repeats and the GFF3's domains, the web page)
 
 **Feature:** every step · CLI, Snakemake, web job · exports · Step 0 -> Step 2 Starship evidence
 
@@ -18,3 +18,17 @@ Layout 2 folder names, `ResultsLayout.locate`, `results_manifest.json` (layout_v
 4. **(d) Starship elements.** The Starbase comment parsed into `input_record.starbase`; family evidence per gene (Pfam scan + starfish HMM, `split_across_frames`); captain candidates with `source: step0_family_domain | starfish`; the `starship_machinery` role at E3 (E2 when both agree) with the K01673 contradiction (D-O5, provisional coverage floor 0.5 in `TOOL_DEFAULTS`); `mobile_element`, `repeat_region` and `misc_feature` in the GBK, the SO features in the GFF3, a `starship` block in the JSON, `<sample>.starship_summary.tsv`.
 
 Acceptance: T612's, items 1 to 5.
+
+
+## Outcome (2026-10-31, branch t620-results-layout-writers-and-final-outputs, on t612-results-tree-and-final-outputs)
+
+**Done**
+- `results_layout.write_path` (the tree stays in its layout: layout 1 stays layout 1, a migrated tree is written in layout 2): Steps 3 (structure and its hint/RAIChU directories, `paras_predictions.json`), 4, 5, BGC Annotate (through `_resolve_consolidated_input`), `curated-join` and `merge-reports` write through it; the readers of antiSMASH's folder (`chemical_structure`, `chemical_classification`, `antismash_harvest`, `genome_io`, `paras`) and the existence checks of the step reports go through the resolver. Live, on a layout-2 copy of `results/SSB000082.1`: `funsuite curated-join`, `merge-reports` and `export` run, no layout-1 folder appears.
+- One copy of each file: antiSMASH runs with `--no-zip-output` (read from `antismash --help-showall` of 8.0.4: `--zip-output, --no-zip-output`, default true); the consolidation no longer copies `<input stem>_consolidated.gbk` (nothing read it); Chemical Structure draws one file per distinct hint SMILES of the run; `results_layout.find_duplicates` (zero-byte files, header-only tables, `z_work/`, `trash_to_review/` exempt).
+- `funsuite export` (`final_output.py`): `<sample>.json` (+ `final_report`, `starship`), `.gbk` (BGC Mining's GenBank re-annotated from the merged report, region qualifiers from Steps 3-5 and the curated label and compounds, `##FunSuite-Data##`, the Starbase comment kept), `.gff3` (`final_gff3.py`: `gene_cluster`, gene/mRNA/exon/phased CDS; `gt gff3validator` of `funsuite-minimap2`: "input is valid GFF3" on the copy), `bgc_summary`, `compounds` (curated from `structure_of_record.json` and predicted), `genes`, `genome_summary` (one wide row) and `starship_summary` TSVs, README, manifest; run by the web job after the merge and by the Snakemake rule `final_output`; `GET /api/results/final-output` (manifest allow-list, sha256 check).
+- Starship, first slice (`starship.py`): the Starbase comment parsed, no boundary row canonical; `tyr` genes with Pfam evidence (`step0_family_domain | starfish | both`, `split_across_frames`); on SSB000082.1: family Enterprise, `g00010` with PF11917.14 at 31.0 and 39.9 bits in frames 1 and 2, coverage 0.823, `split_across_frames` true, DR and TIR of the `flank` row (row 178, equal to the record length), a `mobile_element` over 1-28,403 and the two hits as `misc_feature` and `protein_hmm_match`.
+
+**Verified**
+- `ruff check src workflow tests`: 0. Unit tier (`-m "not integration"`): 10,724 passed, 217 deselected (integration), 800 subtests, at the final commit. New tests: `test_final_output.py` (round trip, manifest sha256, schema envelope, layout 2, `clean_gff3`, gene lines and phases), `test_final_output_endpoint.py`, `test_starship_summary.py`, `test_results_layout.py` (writers follow the layout, no duplicates). `snakefmt --check` and `snakemake -n` pass for `.tests/integration/config/config.yaml` and `gene_prediction.yaml`.
+
+**Not verified / not done** (all in T621): BGC Mining's, Step 0's and the Snakemake rules' writers still write layout 1 (so a fresh tree is layout 1 and `funsuite results migrate` moves it); `z_work/`; three duplicate groups remain on SSB000082.1; the Step 2 role `starship_machinery`; repeats and domains in the GBK/GFF3; no web page for the downloads; `funsuite export` was run on the 17-gene Starship sample only.

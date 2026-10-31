@@ -285,7 +285,7 @@ class TestTheStepListsSelectTheSteps(unittest.TestCase):
             for entry in entries:
                 with self.subTest(step=step, entry=entry):
                     targets = _targets({"tools": {"bgc_mining": [], **{other: [] for other in TARGET_STEPS}, step: [entry]}})
-                    self.assertEqual(targets, ["results/s/bgc_annotate/bgc_annotate.json", "results/s/merged/fungi_bgc_merged.json"])
+                    self.assertEqual(targets, ["results/s/bgc_annotate/bgc_annotate.json", "results/s/merged/fungi_bgc_merged.json", "results/s/h_final_output/s.json"])
 
     def test_a_numbered_list_would_run_the_defaults_so_the_parse_stops_first(self):
         """The Snakefile reads only the new keys: a numbered list is not read and the defaults would run in its place
