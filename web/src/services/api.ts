@@ -421,6 +421,11 @@ export function getGenePredictionFileUrl(sampleId: string, role: string): string
   return `${BASE_URL}/api/results/gene-prediction-files?${new URLSearchParams({ sample: sampleId, file: role })}`;
 }
 
+/** The address of one BGC's GenBank, cut on request from the sample's final GenBank (T623, D-O5; `bgc` is the BGC's id, the `region_id` of the file). A plain link. */
+export function getFinalOutputBgcUrl(sampleId: string, bgcId: string): string {
+  return `${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId, bgc: bgcId })}`;
+}
+
 /**
  * The final output of a sample (T621; `GET /api/results/final-output`): the files of `h_final_output/` that its manifest lists. Returned as received;
  * `utils/finalOutputFiles.ts` words it. An error carries the server's own reason (a 404 names `funsuite export`) and a cancelled request throws an AbortError.

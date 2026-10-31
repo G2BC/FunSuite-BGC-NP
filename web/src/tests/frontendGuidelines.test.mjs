@@ -14438,7 +14438,7 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
     if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, page, /<AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>/, 'the page draws the section with the listing and the way to ask again');
     must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
-    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<BgcAnnotationCard summary=\{summary\} states=\{states\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
+    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<FinalBgcGenbankLink sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} states=\{states\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
     const hookAt = panel.indexOf('useAnnotationExports(');
     if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
     if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
@@ -17173,6 +17173,10 @@ describe('The final output card: the server listing, plain links, a retry that k
     const api = files['services/api.ts'];
     if (!/new URLSearchParams\(\{ sample: sampleId, file: name \}\)/.test(api) || !/\/api\/results\/final-output\?\$\{new URLSearchParams\(\{ sample: sampleId \}\)\}/.test(api)) found.push('an address of the final output is not encoded');
     const dash = files['pages/DashboardPage.tsx'];
+    const bgcLink = files['components/common/FinalOutputCard.tsx'];
+    if (!/getFinalOutputBgcUrl\(sampleId, bgcId\)/.test(bgcLink) || !/finalHasGenbank\(shown\)/.test(bgcLink)) found.push('the cluster GenBank link is not built from the cluster id or offered without a listed GenBank (T623)');
+    if (!/new URLSearchParams\(\{ sample: sampleId, bgc: bgcId \}\)/.test(files['services/api.ts'])) found.push('the cluster GenBank address is not encoded (T623)');
+    if (!/useFinalOutputFiles\(servedSampleId\)/.test(read('components/annotation/BgcAnnotationPanel.tsx'))) found.push('the BGC tab does not ask the final-output listing (T623)');
     if (!/useFinalOutputFiles\(servedSampleId\)/.test(dash) || !/<FinalOutputCard sampleId=\{servedSampleId\} view=\{finalOutput\.files\} onRetry=\{finalOutput\.retry\} \/>/.test(dash)) found.push('the dashboard does not show the final output from the listing');
     if (/final_output|h_final_output\//.test(dash)) found.push('the dashboard spells a server path');
     return found;

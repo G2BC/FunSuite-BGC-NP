@@ -61,6 +61,16 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null);
 
+/** The line a BGC's own GenBank is offered with: a cluster's GenBank is cut from the sample's whole-sequence GenBank on request, never stored (T623). */
+export const FINAL_BGC_GENBANK_LABEL = 'GenBank of this cluster, cut from the final GenBank';
+export const FINAL_BGC_GENBANK_ABSENT = `The final output lists no GenBank to cut this cluster from: ${FINAL_DIR}/ holds none.`;
+export const FINAL_BGC_GENBANK_SIZE = 'cut on request';
+
+/** Whether a listed final output holds the whole-sequence GenBank a cluster's own file is cut from (role gbk). */
+export function finalHasGenbank(view: FinalView): boolean {
+  return view.state === 'listed' && view.files.some((file) => file.role === 'gbk');
+}
+
 /** The listing in the page's words; an entry that is not what the server writes is left out, not guessed at, and a listing with nothing left is an error. */
 export function finalFromResponse(payload: unknown): FinalView {
   if (!isObject(payload) || !Array.isArray(payload.files)) return finalFailed('the answer is not a list of files');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse } from '../utils/finalOutputFiles.ts';
+import { FINAL_BGC_GENBANK_ABSENT, FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse, finalHasGenbank } from '../utils/finalOutputFiles.ts';
 
 // The roles `final_output.ROLES` writes (T620): each has words, so no listed file is shown with an invented meaning.
 const SERVER_ROLES = ['json', 'bgc_summary', 'compounds', 'genes', 'genome_summary', 'gbk', 'gff3', 'starship_summary', 'readme', 'manifest'];
@@ -73,6 +73,21 @@ describe('the final output card (T621)', () => {
     assert.deepEqual(links, listing.files.map((f) => `/api/results/final-output?sample=SSB000082.1&amp;file=${encodeURIComponent(f.name)}`));
     assert.ok(fullText(parseHtml(html)).includes('Whole sequence (GenBank)'));
     assert.ok(!/<button(?![^>]*type=)/.test(html));
+  });
+
+  spec("offers one cluster's GenBank as a link built from the cluster id, only when the listing holds the whole-sequence GenBank (T623)", async () => {
+    const mod = await load('components/common/FinalOutputCard.tsx');
+    const link = (view, sampleId = 'SSB000082.1') => renderToStaticMarkup(React.createElement(mod.FinalBgcGenbankLink, { sampleId, bgcId: 'BGC_001_SSB000082.1', view }));
+    const view = finalFromResponse(listing);
+    assert.ok(finalHasGenbank(view));
+    const html = link(view);
+    assert.deepEqual(emptyComponents(html), []);
+    assert.deepEqual([...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]), ['/api/results/final-output?sample=SSB000082.1&amp;bgc=BGC_001_SSB000082.1']);
+    assert.ok(fullText(parseHtml(html)).includes('cut on request'));
+    const noGbk = finalFromResponse({ ...listing, files: listing.files.filter((f) => f.role !== 'gbk') });
+    assert.ok(!finalHasGenbank(noGbk) && fullText(parseHtml(link(noGbk))).includes(FINAL_BGC_GENBANK_ABSENT) && !/<a [^>]*download/.test(link(noGbk)));
+    assert.ok(fullText(parseHtml(link(view, null))).includes('opened from a file') && !/<a [^>]*download/.test(link(view, null)));
+    assert.ok(!finalHasGenbank(finalFailed('x')));
   });
 
   spec('says why there is nothing to offer: loading, the refusal in the server words, a dataset opened from a file', async () => {
