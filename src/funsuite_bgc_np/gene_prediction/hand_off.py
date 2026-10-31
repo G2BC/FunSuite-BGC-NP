@@ -42,6 +42,7 @@ from typing import Any
 from ..base import extract_sample_name, sample_root_dir
 from ..consolidation.genome_io import FASTA_EXTS, GENBANK_EXTS
 from ..consolidation.models import GenePredictionReport
+from ..results_layout import ResultsLayout
 from ..step_reports import GENE_PREDICTION_DIR, GENE_PREDICTION_REPORT
 from .input_guard import check_single_sequence_input
 from .runner import safe_file_name
@@ -137,7 +138,8 @@ def file_sha256(path: Path) -> str:
 
 def hand_off_files(sample_dir: Path, sample: str) -> tuple[Path, Path]:
     """``(GenBank, report)`` of Step 0 for ``sample``: ``<sample_dir>/gene_prediction/<sample>.gbk`` and ``.../gene_prediction.json``."""
-    return sample_dir / GENE_PREDICTION_DIR / f"{safe_file_name(sample)}.gbk", sample_dir / GENE_PREDICTION_REPORT
+    layout = ResultsLayout(sample_dir)
+    return layout.locate(GENE_PREDICTION_DIR / f"{safe_file_name(sample)}.gbk"), layout.locate(GENE_PREDICTION_REPORT)
 
 
 def _remedy(sample_dir: Path, sample_input: Path | None) -> str:

@@ -156,6 +156,18 @@ class ResultsLayout:
             return v2
         return legacy if legacy.exists() else v2
 
+    def write_path(self, legacy_relative: Path | str) -> Path:
+        """Where a step WRITES ``legacy_relative`` (T620): the tree stays in the layout it is in.
+
+        A layout-2 tree (a migrated one, or one whose step folders were made by a writer of layout 2) gets the layout-2 path, any other
+        tree the layout-1 path unchanged, so re-running a step on a migrated tree never makes a layout-1 folder beside layout 2. Fresh
+        trees are layout 1 until the writers of BGC Mining and the Snakemake rules follow (card T621).
+        """
+        relative = PurePosixPath(Path(legacy_relative).as_posix())
+        if self.version == 1:
+            return self.root / Path(*relative.parts)
+        return self.root / Path(*_legacy_to_v2(relative).parts)
+
     def relative(self, legacy_relative: Path | str) -> Path:
         """:meth:`locate` as a path relative to the sample directory (for a message)."""
         return self.locate(legacy_relative).relative_to(self.root)
@@ -176,6 +188,11 @@ class ResultsLayout:
         if step == "bgc_mining" and tool in MINING_TOOL_FOLDERS:
             return self.locate(Path(tool))
         return self.step_folder(step) / tool
+
+
+def write_path(sample_dir: Path | str, legacy_relative: Path | str) -> Path:
+    """``ResultsLayout(sample_dir).write_path(legacy_relative)``: the one call a writer makes in place of ``sample_dir / RELATIVE``."""
+    return ResultsLayout(sample_dir).write_path(legacy_relative)
 
 
 def locate(sample_dir: Path | str, legacy_relative: Path | str) -> Path:
@@ -313,6 +330,35 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         "legacy_map": dict(sorted((legacy_map or {}).items())),
         "files": entries,
     }
+
+
+def _is_header_only_table(path: Path) -> bool:
+    if path.suffix.lower() not in (".tsv", ".csv"):
+        return False
+    with open(path, "rb") as handle:
+        return handle.read(1 << 20).count(b"\n") <= 1
+
+
+def find_duplicates(root: Path | str) -> list[list[str]]:
+    """Groups of paths (relative, sorted) under the sample's ``a_``-``i_`` folders whose non-empty files share a sha256 (T620, T612 b4).
+
+    ``z_work/`` and ``trash_to_review/`` are not looked at (working data and the user's to-remove list), a zero-byte file and a header-only
+    table are exempt: the two are "nothing to store twice". Each group is a second copy that one-copy-of-each-file says should not exist.
+    """
+    root = Path(root)
+    by_hash: dict[str, list[str]] = {}
+    for folder in sorted(FOLDERS[k] for k in FOLDERS if k != "work"):
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in _walk_files(base):
+            try:
+                if path.stat().st_size == 0 or _is_header_only_table(path):
+                    continue
+            except OSError:
+                continue
+            by_hash.setdefault(_sha256(path), []).append(path.relative_to(root).as_posix())
+    return sorted(sorted(group) for group in by_hash.values() if len(group) > 1)
 
 
 def write_manifest(root: Path | str, manifest: dict) -> Path:

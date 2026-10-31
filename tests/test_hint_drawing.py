@@ -176,8 +176,9 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
         report = run_chemical_structure(root)
         assert drawn == ["NC([*])C(=O)O"]  # BGC_028 and BGC_052 have the same hint: one PIKAChU call
         files = [root / h.svg for p in report.predictions for h in p.hint_smiles]  # type: ignore[operator]
-        assert [f.name for f in files] == ["BGC_028_NW_006912928.1_hint_1.svg", "BGC_052_NW_006912960.1_hint_1.svg"]
-        assert files[0].read_bytes() == files[1].read_bytes()
+        # One copy of each file (T620): the second BGC with the same hint points at the first one's file, no second file is written
+        assert [f.name for f in files] == ["BGC_028_NW_006912928.1_hint_1.svg", "BGC_028_NW_006912928.1_hint_1.svg"]
+        assert sorted(p.name for p in (root / "chemical_structure" / HINT_SVG_DIR_NAME).iterdir()) == ["BGC_028_NW_006912928.1_hint_1.svg"]
 
     def test_a_report_written_elsewhere_records_its_drawings_relative_to_the_parent_of_its_directory(self, tmp_path: Path) -> None:
         root = sample_dir(tmp_path, RICK)

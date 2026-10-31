@@ -191,6 +191,7 @@ from .npclassifier import (
 from .pipeline_steps import CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .chemical_structure import antismash_region_lookup
+from .results_layout import locate, write_path
 from .step_reports import (
     BGC_MINING_REPORT,
     BGC_MINING_WITH_STRUCTURES_REPORT,
@@ -651,7 +652,7 @@ class ChemicalClassifier:
         with several antiSMASH regions the scaffold's first region (6 of 30 BGCs of
         GCA_014839625.1 before T51; T51 made it refuse several matches, T102 removed it).
         """
-        slice_file = sample_dir / CLUSTER_SLICES_DIR / f"{bgc_id}.gbk"
+        slice_file = locate(sample_dir, CLUSTER_SLICES_DIR / f"{bgc_id}.gbk")
         slice_note = ""
         if slice_file.is_file():
             shown = f"{CLUSTER_SLICES_DIR.as_posix()}/{slice_file.name}"
@@ -664,12 +665,12 @@ class ChemicalClassifier:
                 slice_note = f"; {shown} is not this BGC's region: {mismatch}"
 
         if bgc is not None:
-            region, reason = antismash_region_lookup(bgc, sample_dir / "antismash")
+            region, reason = antismash_region_lookup(bgc, locate(sample_dir, "antismash"))
             if region is not None:
                 return region, None
             return None, f"no region GenBank file located by its coordinates: {reason}{slice_note}"
 
-        as_dir = sample_dir / "antismash"
+        as_dir = locate(sample_dir, "antismash")
         if as_dir.is_dir():
             matches = sorted(as_dir.glob(f"*{bgc_id}*.gbk"))
             if len(matches) == 1:
@@ -683,7 +684,7 @@ class ChemicalClassifier:
     def _bgc_mining_entries(sample_dir: Path) -> tuple[dict[str, Any] | None, str | None]:
         """``({consolidated_id: entry}, None)`` of the sample's Step 1 report, or ``(None, why not)``."""
         try:
-            with open(sample_dir / CONSOLIDATED_REPORT, encoding="utf-8") as fh:
+            with open(locate(sample_dir, CONSOLIDATED_REPORT), encoding="utf-8") as fh:
                 bgc_mining_data = json.load(fh)
             return {
                 str(entry.get("consolidated_id")): entry
@@ -1123,15 +1124,15 @@ class ChemicalClassifier:
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
-        out_dir = sample_dir / CHEMICAL_CLASSIFICATION_DIR
+        out_dir = write_path(sample_dir, CHEMICAL_CLASSIFICATION_DIR)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        out_json = output_path or sample_dir / CHEMICAL_CLASSIFICATION_REPORT
+        out_json = output_path or write_path(sample_dir, CHEMICAL_CLASSIFICATION_REPORT)
         out_tsv = output_tsv or out_dir / "chemical_classification.tsv"
 
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
-        if step_input.from_bgc_mining and not (sample_dir / CHEMICAL_STRUCTURE_REPORT).is_file():
+        if step_input.from_bgc_mining and not locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).is_file():
             # A Step 1 report with no Step 2 report beside it (T136): the run goes on, and says so.
             with_structure = sum(1 for rec in records if rec.get("smiles"))
             log.warning(
@@ -1139,7 +1140,7 @@ class ChemicalClassifier:
                 "%d of %d BGC(s) carry a predicted structure in it; the NPClassifier and ClassyFire fields "
                 "(they classify a structure) stay null for the other %d. The MIBiG-hit class, the "
                 "FunSuite rule class (and BGC-MAC, when asked for) do not need one.",
-                source_json, (sample_dir / CHEMICAL_STRUCTURE_REPORT).as_posix(), sample_dir,
+                source_json, locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).as_posix(), sample_dir,
                 with_structure, len(records), len(records) - with_structure,
             )
 

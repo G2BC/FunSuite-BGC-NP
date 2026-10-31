@@ -117,3 +117,40 @@ def test_migration_refuses_an_existing_target(tmp_path):
     (root / "c_step1_bgc_mining").mkdir()
     assert ResultsLayout(root).version == 2
     assert plan_migration(root) == []  # already layout 2 (mixed trees are read, not moved)
+
+
+def test_writers_follow_the_layout_of_the_tree(tmp_path):
+    """T620: a layout-1 tree is written in layout 1, a migrated one in layout 2 (no layout-1 folder appears beside it)."""
+    from funsuite_bgc_np.results_layout import write_path
+
+    legacy = _legacy_tree(tmp_path, "L1")
+    assert write_path(legacy, step_reports.CHEMICAL_CLASSIFICATION_DIR) == legacy / "chemical_classification"
+    assert write_path(legacy, step_reports.MERGED_DATASET_REPORT) == legacy / "merged" / "fungi_bgc_merged.json"
+    migrated = _legacy_tree(tmp_path, "L2")
+    migrate_tree(migrated)
+    assert write_path(migrated, step_reports.CHEMICAL_CLASSIFICATION_DIR) == migrated / FOLDERS["chemical_classification"]
+    assert write_path(migrated, step_reports.CHEMICAL_CLASSIFICATION_REPORT) == migrated / FOLDERS["chemical_classification"] / "chemical_classification.json"
+    assert write_path(migrated, step_reports.MERGED_DATASET_REPORT) == migrated / FOLDERS["final"] / "fungi_bgc_merged.json"
+    assert write_path(migrated, step_reports.BGC_MINING_REPORT) == migrated / FOLDERS["bgc_mining"] / "bgc_mining.json"
+
+
+def test_no_two_files_of_the_tree_hold_the_same_bytes(tmp_path):
+    """T620 b4: one copy of each file; zero-byte files, header-only tables and z_work are exempt."""
+    from funsuite_bgc_np.results_layout import find_duplicates
+
+    root = tmp_path / "S"
+    for rel, text in {
+        "c_step1_bgc_mining/bgc_mining.gbk": "LOCUS x\n",
+        "h_final_output/copy.gbk": "LOCUS x\n",  # a duplicate
+        "c_step1_bgc_mining/a.tsv": "col\n",
+        "d_step2_bgc_annotate/b.tsv": "col\n",  # header-only: exempt
+        "c_step1_bgc_mining/empty1": "",
+        "d_step2_bgc_annotate/empty2": "",  # zero bytes: exempt
+        "z_work/c_step1_bgc_mining/stage.gbk": "LOCUS x\n",  # working data: not looked at
+    }.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    assert find_duplicates(root) == [["c_step1_bgc_mining/bgc_mining.gbk", "h_final_output/copy.gbk"]]
+    (root / "h_final_output" / "copy.gbk").unlink()
+    assert find_duplicates(root) == []

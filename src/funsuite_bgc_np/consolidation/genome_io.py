@@ -57,6 +57,7 @@ from .models import (
     gene_product_inferences,
     gene_product_notes,
 )
+from ..results_layout import ResultsLayout
 from .ontology import scaffold_version_stem
 
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
@@ -154,7 +155,7 @@ def resolve_sample_genome_sources(
 
     # 3. If GenBank still missing, check antiSMASH output directory for assembly
     if not sources.gbk_path:
-        as_dir = sample_dir / "antismash"
+        as_dir = ResultsLayout(sample_dir).locate("antismash")
         if as_dir.is_dir():
             # Check full sequence GBK
             candidates = list(as_dir.glob("*_sequence.gbk")) + [

@@ -69,6 +69,7 @@ from .defaults import resolve_cpus, thread_environment
 from .paras_driver import METADATA_FILE, MODELS, PROTOCOL_VERSION
 from .reporting import TimeLimit, guard_process
 from .step_reports import sample_dir_of_report
+from .results_layout import ResultsLayout
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import (
     distribution_version,
@@ -604,7 +605,7 @@ def sample_region_files(path: Path) -> list[Path]:
     """
     if path.is_file():
         path = sample_dir_of_report(path)
-    candidates = [path / "antismash", path] if path.name != "antismash" else [path]
+    candidates = [ResultsLayout(path).locate("antismash"), path] if path.name != "antismash" else [path]
     for directory in candidates:
         files = sorted(directory.glob("*.region*.gbk")) if directory.is_dir() else []
         if files:

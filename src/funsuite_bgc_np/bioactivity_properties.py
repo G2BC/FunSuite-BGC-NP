@@ -141,6 +141,7 @@ from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
 from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
+from .results_layout import locate, write_path
 from .step_reports import (
     BGC_MINING_REPORT,
     BGC_MINING_WITH_STRUCTURES_REPORT,
@@ -697,23 +698,23 @@ class BioactivityPropertiesPredictor:
         which says nothing. The warning is for a sample Step 3 has not run on.
         """
         sample_dir, records = step_input.sample_dir, step_input.records
-        if step_input.kind == "classifications" or (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).is_file():
+        if step_input.kind == "classifications" or locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).is_file():
             return
         if step_input.kind == "predictions":
             log.warning(
                 "Step 4 read %s, a Step 2 report: %s is missing (run `funsuite chemical-classification %s` to write it). "
                 "Step 4 needs only the predicted SMILES, which the Step 2 report carries, so its values do "
                 "not change; the sample has no Step 3 classification.",
-                step_input.source_json, (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).as_posix(), sample_dir,
+                step_input.source_json, locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).as_posix(), sample_dir,
             )
             return
         with_structure = sum(1 for rec in records if rec.get("smiles"))
-        structure_first = "" if (sample_dir / CHEMICAL_STRUCTURE_REPORT).is_file() else f"`funsuite chemical-structure {sample_dir}`, then "
+        structure_first = "" if locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).is_file() else f"`funsuite chemical-structure {sample_dir}`, then "
         log.warning(
             "Step 4 read %s, a Step 1 report: %s is missing (run %s`funsuite chemical-classification %s` to write it). "
             "%d of %d BGC(s) carry a predicted structure in it; the molecular weight, the ADMET-AI "
             "profile and the Deep-PK endpoints (they need a structure) stay null for the other %d.",
-            step_input.source_json, (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).as_posix(), structure_first, sample_dir,
+            step_input.source_json, locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).as_posix(), structure_first, sample_dir,
             with_structure, len(records), len(records) - with_structure,
         )
 
@@ -734,10 +735,10 @@ class BioactivityPropertiesPredictor:
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
-        out_dir = sample_dir / BIOACTIVITY_PROPERTIES_DIR
+        out_dir = write_path(sample_dir, BIOACTIVITY_PROPERTIES_DIR)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        out_json = output_path or sample_dir / BIOACTIVITY_PROPERTIES_REPORT
+        out_json = output_path or write_path(sample_dir, BIOACTIVITY_PROPERTIES_REPORT)
         out_tsv = output_tsv or out_dir / "bioactivity_predictions.tsv"
 
         log.info("Executing Step 4 Bioactivity and Properties for sample: %s", sample_id)

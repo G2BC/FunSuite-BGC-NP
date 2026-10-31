@@ -26,8 +26,8 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 The consolidation's own exports (``consolidated/``) are never rewritten: Chemical Structure reads that directory while
 BGC Annotate runs (``docs/pipeline_five_steps.md`` §5), and a report without summaries writes them byte for byte as
 before. No whole-genome GenBank is exported: it would be a third copy of the genome (9.4 MB for Af293 chromosome 6,
-67 to 105 MB for the whole genomes measured) beside ``fungi_bgc_consolidated.gbk`` and its ``<stem>_consolidated.gbk``
-copy; the GFF3 carries the summaries at genome coordinates. The summaries' BGC-level evidence rows (``context_rows``, most of the report's bytes)
+67 to 105 MB for the whole genomes measured) beside ``fungi_bgc_consolidated.gbk``;
+the GFF3 carries the summaries at genome coordinates. The summaries' BGC-level evidence rows (``context_rows``, most of the report's bytes)
 are in no export: they are ``evidence/<annotator>.bgc.tsv`` (the web gets one BGC's from the server, T350).
 
 **The reader** (:func:`load_annotation_features`) is the only supported way for Chemical Structure, Chemical
