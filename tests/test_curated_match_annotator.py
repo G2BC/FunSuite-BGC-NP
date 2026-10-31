@@ -155,7 +155,7 @@ class TestTheAnnotatorIsBuilt:
         from funsuite_bgc_np.bgc_annotate import default_annotator_names
 
         cls = ANNOTATORS["curated_match"]
-        assert "curated_match" in default_annotator_names() and list(ANNOTATORS)[-1] == "curated_match"
+        assert default_annotator_names()[-1] == "curated_match" and "curated_match" in ANNOTATORS  # the vocabulary's order, not the registry's (tests clear and refill it)
         assert cls.reads_bgc_rows == ("reference_homology", "context_ingest") and cls.derives_bgc_rows is True and cls.tool == "funsuite"
         assert required_tools_for_step("bgc_annotate", annotators=["curated_match"]) == ["taxdump", "curated_bgc"]
         vocab = vocabulary()
@@ -274,6 +274,15 @@ class TestNotSearchedIsNeverNoMatch:
         from funsuite_bgc_np.bgc_annotate.curated_match import reconcile_curated_match
 
         assert reconcile_curated_match([], run=None, inputs={}, entries_judged=0, below_floor=0, hits_judged=False) == (None, None)
+
+    def test_an_older_summary_without_the_two_fields_loads_unchanged_and_exports_nothing_of_them(self) -> None:
+        summary = _report_summary_dict()
+        del summary["curated_match_lookup"], summary["curated_match"]
+        loaded = BgcAnnotationSummary.model_validate(summary)
+        assert loaded.curated_match is None and loaded.curated_match_lookup is None
+        facts = bgc_annotation_export_facts(loaded)
+        assert not any(name.startswith("annotation_curated_match") for name in facts)
+        assert "curated_match" not in loaded.model_dump(mode="json", exclude_none=True)
 
     def test_a_summary_with_a_match_and_no_searched_lookup_is_refused(self) -> None:
         summary = _report_summary_dict()

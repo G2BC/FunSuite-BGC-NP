@@ -6061,8 +6061,10 @@ never a novelty claim.
    unchanged beside it. The annotated BGC table gains `annotation_curated_match`, `annotation_curated_match_label` and `annotation_curated_match_known_cluster`. A gene no BGC lists
    (T614) has no curated match: a match is a BGC's. The web words it through `utils/annotationRecord.ts` `curatedMatch()` and `utils/knownCluster.ts` (the status follows the label);
    the curated-chemistry panel is T606's.
-7. **Unverified.** Every number is provisional until T607. The labels of the 21 characterised Af293 clusters (card acceptance 1) were re-derived on this host only for NC_007199.1
-   (the card's Outcome has the table); the whole genome needs a current split tree with kept reference rows, which the host does not hold.
+7. **Measured and unverified.** Every number is provisional until T607. On the real NC_007199.1 tree (re-derived from its cache, no tool run) BGC_007a is S1 from one record of
+   both databases, BGC_003 S1 from FunBGCs alone and BGC_007b S3, not gliotoxin. The 21 characterised Af293 clusters were labelled with the pure functions over the kept DIAMOND tables of
+   an older unsplit whole-genome tree (`tests/benchmark/curated_match_af293_labels.py`, the literature gene sets as the loci): S1 15, S2 1 (neosartoricin: the same genus, by taxid), S3 2
+   (sphingofungin; TAFC, a supercluster by its name), no record 3; the task card T600 has the table. A run on a current tree with the T443c split is not verified.
 
 ## Status level (T452)
 
