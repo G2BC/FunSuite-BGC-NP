@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useState } from 'react';
 import { ExternalLink, Award } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
@@ -9,16 +9,29 @@ import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { KNOWN_CLUSTER_NOTE, bgcKnownCluster, knownCluster, knownClusterHit } from '../../utils/knownCluster';
 import {
+  POSITION_BASIS_WORDS,
+  SYNTENY_REFERENCES,
   arrowPoints,
+  collinearityView,
   identityLabel,
+  mibigPairs,
+  noPairsWords,
+  referenceBoxLabel,
+  referenceDescription,
+  referenceLabel,
   referencePosition,
   referenceTicks,
   referenceView,
   referenceX,
+  syntenyCaption,
+  syntenyExportSubtitle,
   syntenyLadder,
+  type SyntenyReferenceKind,
 } from '../../utils/syntenyPairs';
+import { useBgcFunbgcsMatches } from '../../utils/useBgcFunbgcsMatches';
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
+import { CollinearityLine, FunbgcsRowsNote, FunbgcsSyntenyHeader, FunbgcsUnmatchedGenes, SyntenySourceSwitch } from './SyntenySourceParts';
 import { NO_REASON_RECORDED, mibigSearchContext, miningToolState } from '../../utils/toolStates';
 import { KnownClusterChip, KnownClusterNote, MibigAnalogueNote } from '../common/KnownClusterCell';
 
@@ -55,7 +68,7 @@ const boxWidth = (chars: number, extra: number) => Math.max(96, Math.min(300, Ma
 
 export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
-  const { report } = useBgcData();
+  const { report, servedSampleId } = useBgcData();
   // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
   const hit = knownClusterHit(bgc);
   // What the rule says of that hit (T503): a hit that may not name the BGC is shown as evidence, by its accession, never by its compound
@@ -66,18 +79,41 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const hitScore = mibigHitScore(hit);
   const hitScoreLabel = mibigHitScoreLabel(hit);
 
-  // The pairs KnownClusterBlast scored, each tied to its query gene by locus tag only (T159): a pair whose
-  // query gene is not in this BGC is `unplaced`, never matched to another gene.
-  const ladder = useMemo(() => syntenyLadder(bgc.genes, hit?.synteny_genes), [bgc.genes, hit]);
-  // How the reference side is drawn (T164): to scale only when the report records a complete position for every
-  // pair, else the ladder of T159, whatever the reason (an older report, or a hit with only some positions).
-  const view = useMemo(() => referenceView(hit?.synteny_genes, ladder.placed), [hit, ladder]);
+  // The second reference (T599): the entries of FunBGCs BGC Annotate matched to this BGC (`funbgcs_entry_similarity`, T598). They are BGC-level rows,
+  // fetched like the BGC Annotate tab's (`useBgcFunbgcsMatches`); the figure compares the BGC with one reference at a time.
+  const { matches: funbgcsRows, retry: retryFunbgcsRows } = useBgcFunbgcsMatches(bgc, servedSampleId);
+  const entries = funbgcsRows.state === 'matches' ? funbgcsRows.matches : [];
+  const [picked, setPicked] = useState<{ bgcId: string; source: SyntenyReferenceKind | null; entry: string | null } | null>(null);
+  const mine = picked !== null && picked.bgcId === bgc.consolidated_id ? picked : null;
+  const hasMibig = hit !== null;
+  const hasFunbgcs = entries.length > 0;
+  const chosen = mine?.source ?? null;
+  const reference: SyntenyReferenceKind | null =
+    chosen === 'funbgcs' && hasFunbgcs ? 'funbgcs' : chosen === 'mibig' && hasMibig ? 'mibig' : hasMibig ? 'mibig' : hasFunbgcs ? 'funbgcs' : null;
+  const match = reference === 'funbgcs' ? entries.find((entry) => entry.accession === mine?.entry) ?? entries[0] ?? null : null;
 
-  if (!hit) {
-    // What the dataset says about the search that has no hit to show (T431): it ran, was skipped, or the report cannot say. The card never
-    // asserts a DIAMOND search the record does not show.
-    const search = miningToolState(report, 'mibig_blast');
-    const skipped = search.kind === 'skipped';
+  // The pairs of the reference drawn, each tied to its query gene by locus tag only (T159): a pair whose query gene is not in this BGC is `unplaced`,
+  // never matched to another gene. A KnownClusterBlast hit's pairs are read as pairs of the one schema (`mibigPairs`), a FunBGCs entry's are its row's.
+  const pairs = useMemo(
+    () => (reference === 'funbgcs' ? (match !== null && match.pairs.state === 'pairs' ? match.pairs.pairs : []) : mibigPairs(hit)),
+    [reference, match, hit],
+  );
+  const ladder = useMemo(() => syntenyLadder(bgc.genes, pairs), [bgc.genes, pairs]);
+  // How the reference side is drawn (T164): to scale only when the report records a complete position for every
+  // pair, else the ladder of T159, whatever the reason (an older report, an order-only FunBGCs entry, or a hit with only some positions).
+  const view = useMemo(() => referenceView(pairs, ladder.placed), [pairs, ladder]);
+
+  // What the dataset says about the search that has no hit to show (T431): it ran, was skipped, or the report cannot say. The card never
+  // asserts a DIAMOND search the record does not show.
+  const search = miningToolState(report, 'mibig_blast');
+  const skipped = search.kind === 'skipped';
+  const noHitSentence = skipped
+    ? `The MIBiG search was not made, so this locus was not compared with any MIBiG reference cluster: ${search.reason ?? NO_REASON_RECORDED}`
+    : search.kind === 'ran'
+    ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} ${KNOWN_CLUSTER_NOTE}`
+    : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`;
+
+  if (reference === null) {
     return (
       <div className="space-y-4">
         <div
@@ -90,21 +126,23 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             {skipped ? 'MIBiG Search Skipped' : 'No MIBiG Homolog Recorded'}
           </h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto [overflow-wrap:anywhere]">
-            {skipped
-              ? `The MIBiG search was not made, so this locus was not compared with any MIBiG reference cluster: ${search.reason ?? NO_REASON_RECORDED}`
-              : search.kind === 'ran'
-              ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} ${KNOWN_CLUSTER_NOTE}`
-              : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`}
+            {noHitSentence}
           </p>
         </div>
         <MibigAnalogueNote known={bgcKnown} />
+        <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />
         {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
       </div>
     );
   }
 
-  // Synteny Visualization Dimensions: the scored pairs, one row each, in scoring order. The query gene is at its
-  // real coordinates and strand. The reference gene is drawn at the position the report records for it on a lane
+  // The reference the figure compares the BGC with (`reference` is not null here; a FunBGCs entry exists when it is `funbgcs`, a MIBiG hit when it is `mibig`)
+  const accession = reference === 'funbgcs' ? (match?.accession ?? '') : (hit?.accession ?? '');
+  const referenceName = SYNTENY_REFERENCES[reference].name;
+  const frameShort = SYNTENY_REFERENCES[reference].frameShort;
+
+  // Synteny Visualization Dimensions: the pairs, one row each, in the reference's own order (KnownClusterBlast's scoring order, or the order of the BGC's genes
+  // for a FunBGCs entry). The query gene is at its real coordinates and strand. The reference gene is drawn at the position the report records for it on a lane
   // of its own scale (`view.mode === 'scale'`), or, when the report records no complete position for every
   // pair, not at all: the pair's row then holds the reference locus tag in one fixed column (the T159 ladder).
   const { placed, unplaced } = ladder;
@@ -112,17 +150,17 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const totalPairs = placed.length + unplaced.length;
   const coordinateTexts = placed.map(({ gene: g }) => `${fmtPosition(g.start)}-${fmtPosition(g.end)} (${strandSign(g.strand)})`);
   const queryW = boxWidth(longest(placed.map(({ gene: g }) => g.locus_tag)), ARROW_W + 21);
-  const refW = boxWidth(longest(placed.map(({ pair }) => pair.target_locus)), 16);
+  const refW = boxWidth(longest(placed.map(({ pair }) => referenceBoxLabel(pair))), 16);
   const coordW = Math.ceil(longest(coordinateTexts) * CHAR_W);
   const queryHeading = `Query: ${bgc.consolidated_id} (${bgc.consensus_class})`;
-  const refHeading = `Reference: ${hit.accession}`;
+  const refHeading = `Reference: ${accession}`;
   const scaleHeading = view.mode === 'scale' ? `${refHeading} (${fmtPosition(view.scale.lo)}-${fmtPosition(view.scale.hi)} bp)` : refHeading;
   const coordX = QUERY_X + queryW + 10;
   const lineX1 = coordX + coordW + 8;
   // the lane starts after the connector, and never under the query heading (a long BGC id or class)
   const laneX = Math.max(lineX1 + SCALE_CONNECTOR_W + LANE_GAP, QUERY_X + Math.ceil(queryHeading.length * CHAR_W) + 24);
   const tagX = laneX + LANE_W + 12;
-  const tagW = Math.ceil(longest(placed.map(({ pair }) => pair.target_locus)) * CHAR_W);
+  const tagW = Math.ceil(longest(placed.map(({ pair }) => referenceLabel(pair))) * CHAR_W);
   const ladderW = Math.max(
     MIN_FIG_W,
     QUERY_X + queryW + 10 + coordW + 100 + refW + 16,
@@ -150,97 +188,143 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     const position = referencePosition(pair);
     return position ? `${fmtPosition(position.start)}-${fmtPosition(position.end)} (${strandSign(position.strand)})` : null;
   };
+  const pairWord = placed.length === 1 ? 'pair' : 'pairs';
+  const pairKind = reference === 'mibig' ? 'scored' : 'matched';
+  const scoredWord = `${pairKind} gene`;
+  const orderWords = reference === 'mibig' ? 'KnownClusterBlast scoring order' : "the order of the BGC's genes";
   const figureLabel =
     view.mode === 'scale'
-      ? `MIBiG synteny, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
-        `in KnownClusterBlast scoring order. The reference genes are drawn at their recorded positions on a scale of their own, ` +
-        `${fmtPosition(view.scale.lo)} to ${fmtPosition(view.scale.hi)} bases of the reference cluster, only the matched genes; ` +
+      ? `${referenceName} synteny, ${placed.length} ${scoredWord} ${pairWord} between ${bgc.consolidated_id} and ${accession} ` +
+        `in ${orderWords}. The reference genes are drawn at their recorded positions on a scale of their own, ` +
+        `${fmtPosition(view.scale.lo)} to ${fmtPosition(view.scale.hi)} bases of ${reference === 'mibig' ? 'the reference cluster' : frameShort}, only the matched genes; ` +
         `the query genes keep their own coordinates, on another scale: ` +
         placed
           .map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}, reference gene at ${positionText(pair)}`)
           .join('; ')
-      : `MIBiG synteny ladder, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
-        `in KnownClusterBlast scoring order, not to scale: ` +
+      : `${referenceName} synteny ladder, ${placed.length} ${scoredWord} ${pairWord} between ${bgc.consolidated_id} and ${accession} ` +
+        `in ${orderWords}, ${view.basis === 'proteins_csv_order' ? 'gene order only, ' : ''}not to scale: ` +
         placed.map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
+  const frameWords = reference === 'mibig' ? "the reference cluster's own frame" : frameShort;
+  // the similarity the export's subtitle states: KnownClusterBlast's for the hit; the one-to-one percent a FunBGCs row records for an entry
+  const similarityWords =
+    reference === 'mibig'
+      ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}%`
+      : `One-to-one similarity: ${match?.oneToOne != null ? `${match.oneToOne}%` : 'n/a'}`;
+  const exportButton =
+    placed.length > 0 ? (
+      <ExportButton
+        targetRef={svgRef}
+        filename={`${bgc.consolidated_id}_synteny${reference === 'funbgcs' ? `_${accession}` : ''}`}
+        size="sm"
+        title={
+          reference === 'mibig'
+            ? `MIBiG Synteny: ${bgc.consolidated_id} vs ${accession} (${known.word}${known.compound ? `: ${known.compound}` : ''})`
+            : `FunBGCs Synteny: ${bgc.consolidated_id} vs ${accession}${match?.metabolite ? ` (${match.metabolite})` : ''}`
+        }
+        subtitle={syntenyExportSubtitle(reference, toScale ? 'scale' : 'ladder', view.basis, similarityWords)}
+        metadata="FunSuite-BGC-Map Synteny"
+        legend={[
+          ...queryRoles.map((entry) => ({ ...entry, label: `Query gene: ${entry.label}` })),
+          {
+            label: toScale
+              ? `${referenceName} reference gene (matched only, at its recorded position)`
+              : `${referenceName} reference gene (${reference === 'mibig' ? 'locus tag only' : view.basis === 'proteins_csv_order' ? 'its place in the entry only' : 'name only'})`,
+            color: REFERENCE_FILL,
+          },
+          { label: `${reference === 'mibig' ? 'Scored' : 'Matched'} pair (DIAMOND identity)`, color: '#0e7490', shape: 'line' },
+        ]}
+      />
+    ) : null;
+  const collinearity = reference === 'mibig' ? collinearityView(hit?.collinearity) : (match?.collinearity ?? null);
 
   return (
     <div className="space-y-4">
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
-              <h4 className="min-w-0 break-words text-sm font-semibold text-slate-800 dark:text-slate-200">
-                MIBiG Synteny: {known.compound ?? hit.accession}
-              </h4>
-            </div>
-            <KnownClusterChip view={known} />
-            {/* a similarity pill only for a hit that may name the BGC: KnownClusterBlast's "100 %" of a weak hit would draw it as a good one (it stays in the export's subtitle) */}
-            {hitScore !== null && known.mayName && (
-              <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
-                {hitScore}% {hitScoreLabel}
-              </span>
-            )}
-            {hit.matched_genes_count !== undefined && (
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                ({hit.matched_genes_count}/{hit.total_query_genes ?? bgc.genes.length} query genes, {hit.matched_mibig_count ?? hit.matched_genes_count}/{hit.total_mibig_genes ?? '?'} MIBiG)
-              </span>
-            )}
-          </div>
-          {known.mayName && <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>}
-          <div className="mt-1.5">
-            <KnownClusterNote view={known} />
-            <MibigAnalogueNote known={bgcKnown} />
-          </div>
-        </div>
+      {hasMibig && hasFunbgcs && (
+        <SyntenySourceSwitch
+          active={reference}
+          onChange={(source) => setPicked({ bgcId: bgc.consolidated_id, source, entry: mine?.entry ?? null })}
+        />
+      )}
 
-        <div className="flex shrink-0 items-center gap-2">
-          <a
-            href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
-          >
-            <span>MIBiG Entry</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-          {placed.length > 0 && (
-            <ExportButton
-              targetRef={svgRef}
-              filename={`${bgc.consolidated_id}_synteny`}
-              size="sm"
-              title={`MIBiG Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${known.word}${known.compound ? `: ${known.compound}` : ''})`}
-              subtitle={
-                toScale
-                  ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference genes at recorded positions, own scale, matched genes only; query scale differs`
-                  : `${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale`
-              }
-              metadata="FunSuite-BGC-Map Synteny"
-              legend={[
-                ...queryRoles.map((entry) => ({ ...entry, label: `Query gene: ${entry.label}` })),
-                { label: toScale ? 'MIBiG reference gene (matched only, at its recorded position)' : 'MIBiG reference gene (locus tag only)', color: REFERENCE_FILL },
-                { label: 'Scored pair (DIAMOND identity)', color: '#0e7490', shape: 'line' },
-              ]}
-            />
-          )}
+      {reference === 'funbgcs' && match !== null && (
+        <>
+          <FunbgcsSyntenyHeader
+            match={match}
+            matches={entries}
+            onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'funbgcs', entry })}
+            exportButton={exportButton}
+          />
+          {collinearity !== null && <CollinearityLine state={collinearity} />}
+        </>
+      )}
+
+      {reference === 'mibig' && hit !== null && (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                <h4 className="min-w-0 break-words text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  MIBiG Synteny: {known.compound ?? hit.accession}
+                </h4>
+              </div>
+              <KnownClusterChip view={known} />
+              {/* a similarity pill only for a hit that may name the BGC: KnownClusterBlast's "100 %" of a weak hit would draw it as a good one (it stays in the export's subtitle) */}
+              {hitScore !== null && known.mayName && (
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
+                  {hitScore}% {hitScoreLabel}
+                </span>
+              )}
+              {hit.matched_genes_count !== undefined && (
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  ({hit.matched_genes_count}/{hit.total_query_genes ?? bgc.genes.length} query genes, {hit.matched_mibig_count ?? hit.matched_genes_count}/{hit.total_mibig_genes ?? '?'} MIBiG)
+                </span>
+              )}
+            </div>
+            {known.mayName && <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>}
+            <div className="mt-1.5">
+              <KnownClusterNote view={known} />
+              <MibigAnalogueNote known={bgcKnown} />
+            </div>
+            {collinearity !== null && (
+              <div className="mt-1.5">
+                <CollinearityLine state={collinearity} />
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
+            >
+              <span>MIBiG Entry</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            {exportButton}
+          </div>
         </div>
-      </div>
+      )}
 
       {totalPairs === 0 && (
         <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-4 text-slate-600 dark:text-slate-400">
           <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No Gene Pairs Recorded</h5>
           <p className="text-xs mt-1 max-w-2xl">
-            This report holds no scored query/reference gene pairs for {hit.accession}, so there is nothing to draw. The hit itself is recorded: {hitScoreLabel} {hitScore !== null ? `${hitScore}%` : 'n/a'}.
+            {reference === 'mibig' || match === null
+              ? `This report holds no scored query/reference gene pairs for ${accession}, so there is nothing to draw. The hit itself is recorded: ${hitScoreLabel} ${hitScore !== null ? `${hitScore}%` : 'n/a'}.`
+              : noPairsWords(match.pairs, accession)}
           </p>
         </div>
       )}
 
-      {/* One row per scored pair, in scoring order: the ladder, or the reference lane to scale (T164) */}
+      {/* One row per pair, in the reference's own order (scoring order, or the order of the BGC's genes): the ladder, or the reference lane to scale (T164) */}
       {placed.length > 0 && (
         <div
           role="region"
-          aria-label="MIBiG synteny gene pairs (scrolls sideways on a narrow screen)"
+          aria-label={`${referenceName} synteny gene pairs (scrolls sideways on a narrow screen)`}
           tabIndex={0}
           className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
@@ -253,7 +337,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             role="img"
             aria-label={figureLabel}
           >
-            {/* Column headings: the query BGC on the left, the MIBiG reference on the right */}
+            {/* Column headings: the query BGC on the left, the reference (MIBiG or a FunBGCs entry) on the right */}
             <text x={QUERY_X} y={20}
               fontSize={FONT_SIZE} fontWeight="700"
               fontFamily="'JetBrains Mono', Menlo, monospace"
@@ -269,7 +353,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               {toScale ? scaleHeading : refHeading}
             </text>
 
-            {/* The ruler of the reference lane: the matched genes' span, positions in the reference cluster */}
+            {/* The ruler of the reference lane: the matched genes' span, positions in the reference's own frame */}
             {view.mode === 'scale' && (
               <g aria-hidden="true">
                 {ticks.map((tick) => (
@@ -313,12 +397,12 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const queryAvail = bodyX2 - bodyX1 - 8;
               const queryCompress = g.locus_tag.length * CHAR_W > queryAvail;
               const refAvail = refW - 8;
-              const refCompress = pair.target_locus.length * CHAR_W > refAvail;
+              const refCompress = referenceBoxLabel(pair).length * CHAR_W > refAvail;
               const idLabel = identityLabel(pair.identity);
 
               return (
                 <g key={order}>
-                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${pair.target_locus} of MIBiG ${hit.accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in the reference cluster's own frame` : 'the reference position is not recorded'}`}</title>
+                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${referenceDescription(pair)} of ${referenceName} ${accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in ${frameWords}` : pair.position_basis === 'proteins_csv_order' ? `the reference gene is number ${pair.target_order ?? 'unknown'} of the entry: gene order only, no position` : 'the reference position is not recorded'}`}</title>
                   <text
                     x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
                     fontSize={FONT_SIZE}
@@ -375,7 +459,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                         fontFamily="'JetBrains Mono', Menlo, monospace"
                         className="fill-purple-700 dark:fill-purple-300"
                       >
-                        {pair.target_locus}
+                        {referenceLabel(pair)}
                       </text>
                     </>
                   ) : (
@@ -403,7 +487,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                         textLength={refCompress ? refAvail : undefined}
                         lengthAdjust="spacingAndGlyphs"
                       >
-                        {pair.target_locus}
+                        {referenceBoxLabel(pair)}
                       </text>
                     </>
                   )}
@@ -426,30 +510,31 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         </ul>
       )}
 
-      {placed.length > 0 && view.mode === 'scale' && (
-        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {totalPairs} KnownClusterBlast gene {totalPairs === 1 ? 'pair' : 'pairs'}, listed in scoring order (the numbers). The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself (counted from its first gene; not coordinates of the MIBiG record), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. The percentage is DIAMOND identity.
+      {placed.length > 0 && (
+        <p data-testid="synteny-caption" data-basis={view.basis ?? 'mixed'} className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+          {syntenyCaption({ reference, mode: view.mode, basis: view.basis, totalPairs, positioned: view.positioned, recorded: view.recorded })}
         </p>
       )}
-      {placed.length > 0 && view.mode === 'ladder' && (
+      {reference === 'funbgcs' && match !== null && match.pairs.state === 'pairs' && match.pairs.skipped > 0 && (
         <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {totalPairs} KnownClusterBlast gene {totalPairs === 1 ? 'pair' : 'pairs'}{`, listed in scoring order (the numbers) and not to scale: ${view.positioned === 0 ? 'reference positions are not recorded' : `reference positions are recorded for only ${view.positioned} of the ${view.recorded} pairs, so no reference gene is placed`}. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`}
+          {match.pairs.skipped} recorded {match.pairs.skipped === 1 ? 'entry is' : 'entries are'} not a pair of the schema this page reads, so {match.pairs.skipped === 1 ? 'it is' : 'they are'} not drawn.
         </p>
       )}
+      {reference === 'funbgcs' && match !== null && <FunbgcsUnmatchedGenes match={match} />}
 
       {unplaced.length > 0 && (
         <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-4 text-slate-600 dark:text-slate-400">
           <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Query Gene Not in This BGC ({unplaced.length})</h5>
           <p className="text-xs mt-1 max-w-3xl">
             {placed.length === 0
-              ? `No pair can be drawn: the query gene of ${totalPairs === 1 ? 'the scored pair is' : `each of the ${totalPairs} scored pairs is`} not among this BGC's ${bgc.genes.length} genes.`
-              : `${unplaced.length} of the ${totalPairs} scored pairs ${unplaced.length === 1 ? 'names a query gene that is' : 'name query genes that are'} not among this BGC's ${bgc.genes.length} genes. ${unplaced.length === 1 ? 'It is' : 'They are'} not drawn against any other gene.`}
-            {' '}Listed as the report records them (the number is the scoring order):
+              ? `No pair can be drawn: the query gene of ${totalPairs === 1 ? `the ${pairKind} pair is` : `each of the ${totalPairs} ${pairKind} pairs is`} not among this BGC's ${bgc.genes.length} genes.`
+              : `${unplaced.length} of the ${totalPairs} ${pairKind} pairs ${unplaced.length === 1 ? 'names a query gene that is' : 'name query genes that are'} not among this BGC's ${bgc.genes.length} genes. ${unplaced.length === 1 ? 'It is' : 'They are'} not drawn against any other gene.`}
+            {' '}Listed as the report records them (the number is the pair&apos;s place in the report&apos;s list):
           </p>
           <ul className="mt-2 space-y-0.5 text-xs font-mono text-slate-700 dark:text-slate-300">
             {unplaced.map(({ order, pair }) => (
               <li key={order}>
-                {order}. {pair.source_locus} → {pair.target_locus}, {identityLabel(pair.identity)} identity
+                {order}. {pair.source_locus} → {referenceDescription(pair)}, {identityLabel(pair.identity)} identity
                 {toScale && `, reference gene at ${positionText(pair)}`}
               </li>
             ))}
@@ -457,6 +542,12 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         </div>
       )}
     </div>
+    {reference === 'mibig' && <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />}
+    {hit === null && (
+      <p data-testid="synteny-no-hit-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+        No MIBiG hit is recorded for this locus, so the figure is a FunBGCs entry's alone. {noHitSentence}
+      </p>
+    )}
     {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
     </div>
   );

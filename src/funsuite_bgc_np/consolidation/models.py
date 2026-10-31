@@ -1440,6 +1440,96 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
+#: T599 (curated pack 2026-10-30, board decision 68): the shape of a synteny pair of a curated match, for MIBiG (KnownClusterBlast's ``MibigHit.synteny_genes``, T164) and for FunBGCs
+#: (the ``pairs`` of a ``funbgcs_entry_similarity`` row, T598's draft ``funsuite-curated-synteny-pair/0-t598-draft`` made final). ``consolidation/curated_synteny.py`` holds the functions.
+CURATED_SYNTENY_PAIR_SCHEMA = "funsuite-curated-synteny-pair/1"
+#: Where a reference gene's place comes from (``CuratedSyntenyPair.position_basis``): the entry's own GenBank record (``genbank``), KnownClusterBlast's database, whose frame rebases each
+#: reference cluster so that its first gene starts at 1 (``kcb_data``), or no place at all, only the gene's order in the entry (``proteins_csv_order``: FunBGCs entries FBGC00801 onward).
+CURATED_POSITION_BASES = ("genbank", "proteins_csv_order", "kcb_data")
+
+
+class CuratedSyntenyPair(BaseModel):
+    """One pair of a curated match: a gene of the BGC and the reference gene it matches (T599; ``funsuite-curated-synteny-pair/1``).
+
+    ``source_locus`` is the BGC's gene (its locus tag), ``target_locus`` the reference gene (a FunBGCs gene's NCBI protein id, else its ``PROT######`` id; KnownClusterBlast's
+    own locus tag for MIBiG), ``target_name`` the curated protein name (FunBGCs: ``proteins.csv``), ``identity`` DIAMOND's percent identity (0 to 100).
+    ``target_start`` / ``target_end`` (1-based inclusive) and ``target_strand`` (``1`` / ``-1``) are the reference gene's place, ``null`` where there is none
+    (``position_basis`` ``proteins_csv_order``: only ``target_order`` is known) and ``position_basis`` says what they are (``CURATED_POSITION_BASES``). The other fields
+    belong to FunBGCs pairs: the reference gene's order in its entry (``target_order``, 1-based), its symbol (``target_gene``), the database's own id (``target_id``, the
+    ``PROT######``) and NCBI protein id, the BGC gene's place in the BGC (``query_index``, 1-based, and ``query_start`` / ``query_end`` / ``query_strand``, the consolidated
+    report's, ``null`` where the scope records none) and DIAMOND's coverages of the query and of the reference (percent) and bit score. A KnownClusterBlast pair
+    keeps exactly the fields it was stored with and reads as a pair of this model with ``position_basis`` ``kcb_data`` (``curated_synteny.kcb_pair_view``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_locus: str
+    target_locus: str
+    target_name: str | None = None
+    identity: float | None = Field(default=None, ge=0, le=100)
+    target_start: int | None = Field(default=None, ge=1)
+    target_end: int | None = Field(default=None, ge=1)
+    target_strand: Literal[1, -1] | None = None
+    position_basis: Literal["genbank", "proteins_csv_order", "kcb_data"] | None = None
+    target_order: int | None = Field(default=None, ge=1)
+    target_gene: str | None = None
+    target_id: str | None = None
+    target_ncbi_protein_id: str | None = None
+    query_index: int | None = Field(default=None, ge=1)
+    query_start: int | None = Field(default=None, ge=1)
+    query_end: int | None = Field(default=None, ge=1)
+    query_strand: Literal[1, -1, 0] | None = None
+    q_coverage: float | None = Field(default=None, ge=0, le=100)
+    t_coverage: float | None = Field(default=None, ge=0, le=100)
+    bitscore: float | None = None
+
+    @model_validator(mode="after")
+    def _position_is_whole(self) -> CuratedSyntenyPair:
+        if (self.target_start is None) != (self.target_end is None):
+            raise ValueError("target_start and target_end are both given or both null")
+        if self.target_start is not None and self.target_end is not None and self.target_end < self.target_start:
+            raise ValueError("target_end is before target_start")
+        if self.position_basis == "proteins_csv_order" and self.target_start is not None:
+            raise ValueError("a pair of position_basis 'proteins_csv_order' has no position: only target_order")
+        return self
+
+
+class CuratedCollinearity(BaseModel):
+    """How well a curated match's pairs keep the gene order of the BGC (T599; ``funsuite-heuristic:curated-collinearity``, ``curated_synteny.collinearity``).
+
+    ``pairs`` are the matched pairs the metrics are about, ``pairs_positioned`` those with a place in the BGC and a place in the reference (the reference's start, else its order
+    in the entry: ``reference_order_basis``). The order metrics need ``min_pairs`` (``curated_collinearity_min_pairs``, 3) positioned pairs and are ``null`` below, with ``reason``:
+    ``kendall_tau`` (tau-b of the BGC order and the reference order, -1 to 1) and its absolute value, ``reference_direction`` (``same`` / ``reverse``), ``inversions`` (the smaller of
+    the concordant and discordant pairs of genes), ``collinear_blocks`` (maximal runs of consecutive pairs that keep one direction in the reference and one relative orientation),
+    their ``block_sizes`` in BGC order and ``largest_block_pairs``. ``query_extra_genes`` (the BGC's genes between the first and the last paired one with no pair) and ``query_span_genes``
+    need no reference place. Similarity of gene order, never a claim of orthology.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: str
+    rule_version: str
+    min_pairs: int = Field(ge=2)
+    pairs: int = Field(ge=0)
+    pairs_positioned: int = Field(ge=0)
+    reference_order_basis: Literal["target_start", "target_order"] | None = None
+    kendall_tau: float | None = Field(default=None, ge=-1, le=1)
+    kendall_tau_abs: float | None = Field(default=None, ge=0, le=1)
+    reference_direction: Literal["same", "reverse"] | None = None
+    inversions: int | None = Field(default=None, ge=0)
+    collinear_blocks: int | None = Field(default=None, ge=1)
+    largest_block_pairs: int | None = Field(default=None, ge=1)
+    block_sizes: list[int] | None = None
+    query_extra_genes: int | None = Field(default=None, ge=0)
+    query_span_genes: int | None = Field(default=None, ge=1)
+    reason: str | None = None
+
+    @field_validator("method")
+    @classmethod
+    def _method_label(cls, value: str) -> str:
+        return validate_method_label(value)
+
+
 #: The sources of a BGC's analogue (``MibigAnalogue``; the field keeps its name, ``mibig_analogue``, as a data-contract name): KnownClusterBlast on antiSMASH's KnownClusterBlast data (MIBiG 4.0, or 5.0rc1 since T536; all taxa; the ``mibig_hit`` rows of
 #: ``context_ingest``), FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (T480: the ``mibig_entry_similarity`` rows of ``reference_homology``) and, since
 #: T598 (curated pack 2026-10-30, board decision 68), of the entries of FunBGCs (the ``funbgcs_entry_similarity`` rows of ``reference_homology``, from the same

@@ -2411,7 +2411,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
   it('shows the entry apart from the MIBiG hit in the Synteny tab, also when there is no MIBiG hit', () => {
     assert.match(synteny, /const funbgcs = funbgcsEntryOf\(bgc\);/);
     assert.strictEqual((synteny.match(/<FunbgcsEntryCard view=\{funbgcs\} \/>/g) ?? []).length, 2, 'once per branch');
-    const empty = synteny.slice(synteny.indexOf('if (!hit) {'), synteny.indexOf('// Synteny Visualization Dimensions'));
+    const empty = synteny.slice(synteny.indexOf('if (reference === null) {'), synteny.indexOf('// Synteny Visualization Dimensions'));
     assert.match(empty, /No MIBiG Homolog Recorded/);
     assert.match(empty, /<FunbgcsEntryCard view=\{funbgcs\} \/>/);
   });
@@ -2519,7 +2519,7 @@ describe('The MIBiG synteny tab draws only the pairs and positions the report re
     assert.strictEqual((code.match(/referenceX\(/g) ?? []).length, 1, 'one call computes a reference x');
     assert.match(code, /const position = view\.mode === 'scale' \? referencePosition\(pair\) : null;/);
     assert.match(code, /referenceX\(position, view\.scale, LANE_W\)/);
-    assert.match(code, /view = useMemo\(\(\) => referenceView\(hit\?\.synteny_genes, ladder\.placed\), \[hit, ladder\]\);/);
+    assert.match(code, /view = useMemo\(\(\) => referenceView\(pairs, ladder\.placed\), \[pairs, ladder\]\);/);
     const arrows = [...code.matchAll(/arrowPoints\(([^;]*?)\)\}/g)].map((m) => m[1]);
     assert.strictEqual(arrows.length, 1, 'one reference arrow');
     assert.match(arrows[0], /^laneX \+ lane\.x1, laneX \+ Math\.max\(lane\.x2, lane\.x1 \+ MIN_GENE_W\), top, top \+ BOX_H, position\.strand, ARROW_W$/);
@@ -2536,16 +2536,20 @@ describe('The MIBiG synteny tab draws only the pairs and positions the report re
     // scale or ladder is the helper's decision: all pairs positioned, else the whole hit keeps the ladder
     assert.match(code, /const toScale = view\.mode === 'scale';/);
     assert.match(helper, /positioned !== all\.length/);
-    assert.match(synteny, /The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself/);
-    assert.match(synteny, /on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster/);
-    assert.match(synteny, /not coordinates of the MIBiG record/);
-    assert.match(synteny, /a different scale, so distances cannot be compared between the two sides/);
-    assert.match(synteny, /reference positions are recorded for only \$\{view\.positioned\} of the \$\{view\.recorded\} pairs, so no reference gene is placed/);
-    assert.match(synteny, /reference genes at recorded positions, own scale, matched genes only; query scale differs/, 'the export subtitle');
+    // T599: the sentences under the figure and the export's subtitle are `utils/syntenyPairs.ts`' (`syntenyCaption`, `syntenyExportSubtitle`), written for a MIBiG hit as T164 had them
+    assert.match(helper, /The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself/);
+    assert.match(helper, /on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster/);
+    assert.match(helper, /not coordinates of the MIBiG record/);
+    assert.match(helper, /a different scale, so distances cannot be compared between the two sides/);
+    assert.match(helper, /reference positions are recorded for only \$\{positioned\} of the \$\{recorded\} pairs, so no reference gene is placed/);
+    assert.match(helper, /reference genes at recorded positions, own scale, matched genes only; query scale differs/, 'the export subtitle');
+    assert.match(synteny, /syntenyCaption\(\{ reference, mode: view\.mode, basis: view\.basis, totalPairs, positioned: view\.positioned, recorded: view\.recorded \}\)/);
+    assert.match(synteny, /subtitle=\{syntenyExportSubtitle\(reference, toScale \? 'scale' : 'ladder', view\.basis, similarityWords\)\}/);
     // the export sheet is as wide as the figure: a subtitle longer than the old ladder's (126 characters with its prefix) is cut off
-    const subtitle = synteny.match(/subtitle=\{[\s\S]*?toScale\s*\?\s*`([^`]*)`\s*:\s*`([^`]*)`/);
-    assert.ok(subtitle, 'both export subtitles are template literals');
-    for (const text of subtitle.slice(1)) assert.ok(`KnownClusterBlast similarity: 100% • ${text.replace(/^\$\{[^}]*\}: \$\{[^}]*\}% • /, '')}`.length <= 130, `the export subtitle fits the sheet: ${text}`);
+    for (const text of [
+      '• reference genes at recorded positions, own scale, matched genes only; query scale differs',
+      '• reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale',
+    ]) assert.ok(`KnownClusterBlast similarity: 100% ${text}`.length <= 130, `the export subtitle fits the sheet: ${text}`);
     assert.match(synteny, /The reference genes are drawn at their recorded positions on a scale of their own/, 'the figure label');
     // the ruler is decoration for the figure's own label: hidden from the accessibility tree, text at the floor size
     const ruler = findOpeningTags(synteny, 'g').find((t) => t.attributes.includes('aria-hidden="true"'));
@@ -2558,27 +2562,29 @@ describe('The MIBiG synteny tab draws only the pairs and positions the report re
     for (const name of ['identityLabel', 'syntenyLadder', 'referencePosition', 'referenceView', 'referenceX']) {
       assert.ok(imported[1].split(',').map((n) => n.trim()).includes(name), `${name} is imported from utils/syntenyPairs`);
     }
-    assert.match(synteny, /syntenyLadder\(bgc\.genes, hit\?\.synteny_genes\)/);
+    assert.match(synteny, /syntenyLadder\(bgc\.genes, pairs\)/);
+    assert.match(synteny, /mibigPairs\(hit\)/, 'a KnownClusterBlast hit\'s pairs are read through the one schema');
     assert.match(helper, /byLocusTag\.get\(pair\.source_locus\)/);
     assert.match(helper, /else ladder\.unplaced\.push\(\{ order, pair \}\)/);
     assert.doesNotMatch(helper, /\.find\(|\.at\(|\bgenes\[/, 'the helper never looks a gene up by position or by anything but its locus tag');
   });
 
   it('says in words what is drawn, what is not recorded and which pairs have no query gene here', () => {
-    assert.match(synteny, /reference positions are not recorded/);
-    assert.match(synteny, /not to scale/);
-    assert.match(synteny, /listed in scoring order \(the numbers\)/);
+    assert.match(helper, /reference positions are not recorded/);
+    assert.match(helper, /not to scale/);
+    assert.match(helper, /listed in \$\{SYNTENY_REFERENCES\[reference\]\.orderWords\} \(the numbers\)/);
+    assert.match(helper, /orderWords: 'scoring order'/);
     assert.match(synteny, /Query Gene Not in This BGC/);
     assert.match(synteny, /not drawn against any other gene/);
     assert.match(synteny, /No pair can be drawn: the query gene of/);
     assert.match(synteny, /No Gene Pairs Recorded/);
-    assert.match(synteny, /reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale/, 'the export subtitle');
+    assert.match(helper, /reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale/, 'the export subtitle');
   });
 
   it('keeps the figure at its own size in a labelled, keyboard-reachable scroll region, with its text at 12.33px', () => {
     const region = findOpeningTags(synteny, 'div').find((t) => t.attributes.includes('role="region"'));
     assert.ok(region, 'the figure sits in a labelled region');
-    assert.match(region.attributes, /aria-label="[^"]*scrolls sideways on a narrow screen\)"/);
+    assert.match(region.attributes, /aria-label=\{`[^`]*scrolls sideways on a narrow screen\)`\}/);
     assert.match(region.attributes, /tabIndex=\{0\}/);
     assert.match(region.attributes, /overflow-x-auto/);
     assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/);
@@ -15026,6 +15032,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       'components/inspector/MobilomeDeepDive.tsx', // one statement for a state with no captain (see findings)
       'components/inspector/ToolConsensusMatrix.tsx', // see findings
       'components/inspector/SyntenyTab.tsx', // see findings
+      'components/inspector/SyntenySourceParts.tsx', // the Synteny tab's source switch, FunBGCs heading and rows note (T599): each draws only for data, its states are the helper's words
       'components/visualizer/GenomicTrackCanvas.tsx', // Track 2, Track 1 and Track 3 are guarded (see findings)
       'components/visualizer/MiniMap.tsx', // drawn by the track only with genes (see findings)
     ]);
@@ -16260,8 +16267,8 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('utils/annotationRecord.ts', 'This is similarity of gene content, not an identification of the cluster.', 'This BGC is novel.'), 'call a BGC novel');
     catches(mutated('components/annotation/BgcAnnotationCard.tsx', '<MibigAnalogueBlock view={summary.mibigAnalogue} />', ''), 'says the analogue of the cluster');
     catches(mutated('components/annotation/BgcAnnotationCard.tsx', 'export const MibigAnalogueBlock', 'export const analogueOf = (s) => s.mibig_analogue;\nexport const MibigAnalogueBlock'), "reads BGC Annotate's mibig_analogue");
-    catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />\n            <MibigAnalogueNote known={bgcKnown} />', '<KnownClusterNote view={known} />'), 'is said beside it');
-    catches(mutated('components/inspector/SyntenyTab.tsx', '<MibigAnalogueNote known={bgcKnown} />\n        {funbgcs', '{funbgcs'), 'is said beside it');
+    catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />\n              <MibigAnalogueNote known={bgcKnown} />', '<KnownClusterNote view={known} />'), 'is said beside it');
+    catches(mutated('components/inspector/SyntenyTab.tsx', '<MibigAnalogueNote known={bgcKnown} />\n        <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />', '<FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />'), 'is said beside it');
   });
 });
 

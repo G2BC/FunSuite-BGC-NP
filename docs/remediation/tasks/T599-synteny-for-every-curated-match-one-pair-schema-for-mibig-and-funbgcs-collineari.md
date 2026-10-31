@@ -1,6 +1,6 @@
 # T599 · Synteny for every curated match: one pair schema for MIBiG and FunBGCs, collinearity metrics, and a FunBGCs ladder in the web
 
-**Status:** todo (pack id T588, renumbered at import)
+**Status:** in progress (branch `t599-curated-synteny-pairs`, wip checkpoint 1: the pair schema, the collinearity functions and their wiring (consolidation and `funbgcs_entry_similarity` rows), the data dictionary; unit tier green; the web figure, its tests and the live check follow; pack id T588, renumbered at import)
 
 **Feature:** BGC Annotate (record) · web `SyntenyTab` · curated pack 2026-10-30, lanes Curated and Web
 

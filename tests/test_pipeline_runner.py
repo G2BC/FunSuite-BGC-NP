@@ -3092,6 +3092,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "funbgcs_entry_min_matched_genes": 2,
             "funbgcs_entry_min_query_coverage": 0.25,
             "funbgcs_entry_query_coverage_basis": "core",
+            "curated_collinearity_min_pairs": 3,  # T599
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
@@ -3621,6 +3622,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "funbgcs_entry_min_matched_genes": 2,
             "funbgcs_entry_min_query_coverage": 0.25,
             "funbgcs_entry_query_coverage_basis": "core",
+            "curated_collinearity_min_pairs": 3,  # T599
             "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)

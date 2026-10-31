@@ -29,11 +29,13 @@ row of a BGC that carries one of them lists the other's genes as unmatched, and 
 query-coverage floor read over the genes of the BGC's core extent (``funbgcs_entry_query_coverage_basis``, ``core`` like the MIBiG side, T503). FunBGCs records no class, so the
 RiPP adaptation is not applied (``entry_class`` ``null``).
 
-**Pairs, with positions, for T599.** Each row's ``pairs`` list is the matched pairs, each ``{locus_tag, query_index, query_start, query_end, query_strand, reference
-(the PROT id), reference_entry, reference_order, reference_start, reference_end, reference_strand, reference_gene, reference_ncbi_protein_id, reference_name, identity,
-q_coverage, t_coverage, bitscore}`` (``query_index`` the 1-based place of the gene in the BGC's gene list; the reference positions are the entry's own GenBank record's, ``null`` for the 72
-entries FBGC00801 onward that have none, with ``position_basis`` saying so: only ``reference_order`` is then known). The shape (``pairs_schema``) is T598's draft of the synteny pair T599 will
-define for both databases: T599 adopts or renames it, and nothing else reads it yet.
+**Pairs and collinearity (T599).** Each row's ``pairs`` list is the matched pairs in the synteny pair schema both curated databases share
+(``funsuite-curated-synteny-pair/1``, :class:`~funsuite_bgc_np.consolidation.models.CuratedSyntenyPair`; T598 recorded a draft of it): the BGC's gene (``source_locus``, ``query_index``,
+``query_start`` / ``query_end`` / ``query_strand``), the entry's gene (``target_locus``: its NCBI protein id, else the ``PROT`` id; ``target_id`` the ``PROT`` id; ``target_name`` the curated protein
+name; ``target_gene`` the symbol; ``target_order`` its place in the entry), its place in the entry's own GenBank record (``target_start`` / ``target_end`` / ``target_strand``,
+``position_basis`` ``genbank``; ``null`` and ``proteins_csv_order`` for the 72 entries FBGC00801 onward that have no record: only the order is known) and DIAMOND's identity and coverages as
+percents and bit score, in the order of the BGC. ``collinearity`` (``funsuite-heuristic:curated-collinearity``, :func:`~funsuite_bgc_np.consolidation.curated_synteny.collinearity`) says how
+well those pairs keep the BGC's gene order: the Kendall tau, the inversions, the collinear blocks and the BGC's genes inside the matched span with no pair.
 
 **FunBGCeX's call** is recorded beside each row as ``funbgcex_similar_bgc`` (the BGC's own call as the consolidated report records it: accession, metabolite, score, method, and the
 FunBGCeX cluster it was shared from for a part of a split BGC) and ``funbgcex_call_is_this_entry``; the summary compares the two for every BGC. Step 1's output is unchanged and nothing here
@@ -54,8 +56,9 @@ from typing import Any
 from .. import __version__ as FUNSUITE_VERSION
 from .. import refhits_db as refdb
 from ..annotation_contract import vocabulary
+from ..consolidation.curated_synteny import COLLINEARITY_METHOD, PAIR_SCHEMA, collinearity
 from ..consolidation.mibig_label import BORDERLINE, ELIGIBILITY_METHOD, known_cluster_status
-from ..consolidation.models import heuristic_method
+from ..consolidation.models import CuratedSyntenyPair, heuristic_method
 from ..curated_bgc import FunbgcsCluster, FunbgcsGene, load_funbgcs_clusters, load_manifest
 from ..defaults import TOOL_DEFAULTS
 from .annotator import BgcInput, ProteinInput
@@ -80,8 +83,8 @@ ANALOGUE_SOURCE = "funbgcs_entry"
 #: ``score_kind`` of a row: the one-to-one similarity as a whole percent.
 SCORE_KIND = "funbgcs_entry_one_to_one_percent"
 LEVEL_HINT = "E4"
-#: The shape of a row's ``pairs`` (T598's draft of the synteny pair T599 defines for both databases).
-PAIRS_SCHEMA = "funsuite-curated-synteny-pair/0-t598-draft"
+#: The shape of a row's ``pairs``: the synteny pair of both curated databases (T598 recorded it as ``funsuite-curated-synteny-pair/0-t598-draft``, T599 made it final).
+PAIRS_SCHEMA = PAIR_SCHEMA
 #: The FunBGCs ids that are clusters (an ``FPROT`` entry is one protein of ``proteins.csv``: no cluster, no pair).
 FBGC_PREFIX = "FBGC"
 ENTRY_CLASS_NOTE = (
@@ -273,30 +276,49 @@ def _entry_label(cluster: FunbgcsCluster | None, entry: str) -> str:
     return f"{name} ({organism})" if organism else name
 
 
+def _percent(value: Any) -> float | None:
+    """A fraction of the ``ref_hit`` row (identity, coverage: 0 to 1) as the percent the pair schema records (0 to 100, two decimals)."""
+    number = _number(value)
+    return None if number is None else round(100 * number, 2)
+
+
 def pair_record(bgc: BgcInput, entry: str, tag: str, pair: Mapping[str, Any], gene: FunbgcsGene | None) -> dict[str, Any]:
-    """One matched pair of a row, in :data:`PAIRS_SCHEMA`: the BGC's gene with its place in the BGC and its coordinates, the entry's gene with its place in the entry and its
-    own coordinates (the entry's GenBank record's; ``None`` where the entry has none), and DIAMOND's numbers for the pair."""
+    """One matched pair of a row, in :data:`PAIRS_SCHEMA` (:class:`~funsuite_bgc_np.consolidation.models.CuratedSyntenyPair`): the BGC's gene with its place in the BGC and its
+    coordinates, the entry's gene with its place in the entry (the entry's own GenBank record's coordinates, ``position_basis`` ``genbank``; ``None`` and ``proteins_csv_order``
+    where the entry has no record: only its order) and DIAMOND's numbers for the pair, identity and both coverages as percents.
+
+    ``target_locus`` is the gene's NCBI protein id where it has one, else its ``PROT######`` id (``target_id`` always the ``PROT`` id, the one the ``refhits`` database and
+    ``ref_genes_unmatched`` use)."""
     coordinates = bgc.gene_coordinates.get(tag)
-    return {
-        "locus_tag": tag,
-        "query_index": bgc.locus_tags.index(tag) + 1 if tag in bgc.locus_tags else None,
-        "query_start": coordinates[0] if coordinates else None,
-        "query_end": coordinates[1] if coordinates else None,
-        "query_strand": coordinates[2] if coordinates else None,
-        "reference": pair["reference"],
-        "reference_entry": entry,
-        "reference_order": gene.order if gene else None,
-        "reference_start": gene.start if gene else None,
-        "reference_end": gene.end if gene else None,
-        "reference_strand": gene.strand if gene else None,
-        "reference_gene": (gene.gene or gene.label) if gene else None,
-        "reference_ncbi_protein_id": gene.ncbi_protein_id if gene else None,
-        "reference_name": pair["reference_name"],
-        "identity": pair["identity"],
-        "q_coverage": pair["q_coverage"],
-        "t_coverage": pair["t_coverage"],
-        "bitscore": pair["bitscore"],
-    }
+    reference = str(pair["reference"])
+    record = CuratedSyntenyPair(
+        source_locus=tag,
+        target_locus=(gene.ncbi_protein_id if gene and gene.ncbi_protein_id else reference),
+        target_name=(gene.name if gene else None) or pair["reference_name"],
+        identity=_percent(pair["identity"]),
+        target_start=gene.start if gene else None,
+        target_end=gene.end if gene else None,
+        target_strand=gene.strand if gene else None,
+        position_basis=(gene.position_basis if gene else None),
+        target_order=gene.order if gene else None,
+        target_gene=(gene.gene or gene.label) if gene else None,
+        target_id=reference,
+        target_ncbi_protein_id=gene.ncbi_protein_id if gene else None,
+        query_index=bgc.locus_tags.index(tag) + 1 if tag in bgc.locus_tags else None,
+        query_start=coordinates[0] if coordinates else None,
+        query_end=coordinates[1] if coordinates else None,
+        query_strand=coordinates[2] if coordinates else None,
+        q_coverage=_percent(pair["q_coverage"]),
+        t_coverage=_percent(pair["t_coverage"]),
+        bitscore=pair["bitscore"],
+    )
+    return record.model_dump()
+
+
+def match_collinearity(bgc: BgcInput, pairs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The collinearity (T599, ``funsuite-heuristic:curated-collinearity``) of one row's pairs against the BGC's genes in the BGC's order."""
+    query_genes = [(tag, (bgc.gene_coordinates.get(tag) or (None, None, None))[2]) for tag in bgc.locus_tags]
+    return collinearity(pairs, query_genes)
 
 
 def unmatched_gene_record(gene: FunbgcsGene) -> dict[str, Any]:
@@ -364,6 +386,10 @@ def entry_rows_with_left_out(
         detail = decision.pop("label_detail", None)
         eligible = decision["label_eligible"]
         unmatched = [unmatched_gene_record(gene) for gene in cluster.genes if gene.prot_id not in matched_proteins]
+        entry_pairs_made = sorted(
+            (pair_record(bgc, entry, tag, pair, curated.genes.get(reference)) for (tag, reference), pair in pairs.items() if (tag, reference) in matched_set),
+            key=lambda record: (record["query_index"] or 10**9, record["target_order"] or 10**9, record["target_id"] or ""),
+        )
         release = first["_db_version"]
         qualifiers: dict[str, Any] = {
             "funbgcs_accession": entry,
@@ -389,11 +415,8 @@ def entry_rows_with_left_out(
             "ref_genes_unmatched": unmatched,
             "pairs_considered": len(pairs),
             "pairs_schema": PAIRS_SCHEMA,
-            "pairs": [
-                pair_record(bgc, entry, tag, pair, curated.genes.get(reference))
-                for (tag, reference), pair in sorted(pairs.items())
-                if (tag, reference) in matched_set
-            ],
+            "pairs": entry_pairs_made,
+            "collinearity": match_collinearity(bgc, entry_pairs_made),
             "pairs_method": first["_method"],
             "taxon_relation": relation,
             "taxon_relation_name": taxrel.RELATION_NAMES[relation] if relation else None,
@@ -403,6 +426,7 @@ def entry_rows_with_left_out(
             "funbgcex_call_is_this_entry": None if call is None else call.get("accession") == entry,
             "derived_by": {
                 "pairs": first["_method"],
+                "collinearity": COLLINEARITY_METHOD,
                 "coverage": ENTRY_METHOD,
                 "one_to_one": "funsuite-heuristic:mibig-one-to-one",
                 "eligibility": ELIGIBILITY_METHOD,
@@ -594,6 +618,7 @@ __all__ = [
     "entry_rows",
     "entry_rows_with_left_out",
     "load_curated_funbgcs",
+    "match_collinearity",
     "pair_record",
     "summary_derived",
     "summary_floor_by_bgc",
