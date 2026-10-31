@@ -109,6 +109,9 @@ from .export import EXPORTS_DIR_NAME, write_annotation_exports
 from .funbgcs_entry_similarity import summary_derived as funbgcs_rows_derived
 from .funbgcs_entry_similarity import summary_floor_by_bgc as funbgcs_floor_by_bgc
 from .mibig_entry_similarity import below_floor_by_bgc
+from .syntenic_ortholog import stamp_rows as stamp_syntenic_rows
+from .syntenic_ortholog import syntenic_genes
+from .curated_match import ANNOTATOR as CURATED_MATCH_NAME
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
 from .reconcile import load_resources as load_reconcile_resources
@@ -1330,6 +1333,8 @@ def run_bgc_annotate(
     # T493: the KEGG ortholog rows get their specificity and support qualifiers once every annotator is done (a row of one
     # annotator is supported by a row of another), before any table is written; the evidence ids do not hash qualifiers.
     _stamp_ko_evidence(completed, runs, say)
+    # T605: the ref_hit rows that are a pair of an S1 or S2 curated match get the syntenic_ortholog qualifier, after every annotator is done (the match is made from the rows of two of them).
+    _stamp_syntenic_evidence(completed, scope, say)
     for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -1422,6 +1427,35 @@ def _stamp_ko_evidence(
         say(f"KO evidence qualifiers not written: {type(exc).__name__}: {exc}")
         return
     say(summary.line())
+
+
+def _stamp_syntenic_evidence(completed: Sequence[tuple[Annotator, _Outcome]], scope: AnnotationScope, say: Callable[[str], None]) -> None:
+    """Write ``syntenic_ortholog`` on the ``ref_hit`` rows of ``reference_homology`` that are a pair of an S1 or S2 curated match (T605, :func:`.syntenic_ortholog.stamp_rows`): in
+    place, on the rows that are about to be written, never in an annotator's cache. Nothing is written when ``curated_match`` or ``reference_homology`` did not finish in this run.
+    Reconciliation reads the pairs from the same BGC-level rows, so a stamp that fails leaves the tables as the annotators wrote them and changes no name or role."""
+    by_name = {annotator.name: outcome for annotator, outcome in completed}
+    curated, references = by_name.get(CURATED_MATCH_NAME), by_name.get("reference_homology")
+    if curated is None or references is None or curated.bgc_rows is None or references.bgc_rows is None:
+        return
+    try:
+        floor = float(TOOL_DEFAULTS["bgc_annotate"]["syntenic_min_pair_identity"])
+        by_bgc: dict[str, list[AnnotationEvidence]] = {}
+        for row in [*curated.bgc_rows, *references.bgc_rows]:
+            by_bgc.setdefault(str(row.bgc_id), []).append(row)
+        pairs_by_key: dict[str, list[Any]] = {}
+        pairs = 0
+        for bgc in scope.bgcs:
+            for pair in syntenic_genes(by_bgc.get(bgc.bgc_id, ()), bgc.bgc_id, min_identity=floor):
+                gene = scope.genes.get(pair.locus_tag)
+                if gene is not None and gene.seq_key is not None:
+                    pairs_by_key.setdefault(gene.seq_key, []).append(pair)
+                    pairs += 1
+        stamped = stamp_syntenic_rows(references.gene_rows, pairs_by_key)
+    except Exception as exc:  # the stamp is an account of the rows, not the rows: never fail the step on it
+        say(f"syntenic_ortholog qualifiers not written: {type(exc).__name__}: {exc}")
+        return
+    if pairs:
+        say(f"syntenic_ortholog: {pairs} pair(s) of S1 and S2 curated matches, {stamped} ref_hit row(s) stamped")
 
 
 def _export(

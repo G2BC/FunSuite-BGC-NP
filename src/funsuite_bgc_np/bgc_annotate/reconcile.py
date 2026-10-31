@@ -109,6 +109,7 @@ from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, pars
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 from .curated_match import ANNOTATOR as CURATED_MATCH_ANNOTATOR
 from .curated_match import reconcile_curated_match
+from .syntenic_ortholog import syntenic_genes
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -156,6 +157,7 @@ THRESHOLD_KEYS = (
     "product_family_min_coverage",
     "product_enzyme_max_ecs",
     "product_max_inferences",
+    "syntenic_min_pair_identity",
 )
 #: The secretion class's method (T481) and the hint its class carries: a FunSuite rule over DeepLoc's and SignalP's answers, E4,
 #: never a role or a level.
@@ -1415,6 +1417,78 @@ def _consistent(reference: Row, klass: ProteinClass | None) -> tuple[bool, str |
     )
 
 
+def _role_of_categories(categories: Iterable[str]) -> str | None:
+    """The one role the vocabulary's role table gives a set of MIBiG gene-function categories (§4.3; MIBiG ``Other`` gives none, several roles give none)."""
+    categories = [str(c) for c in categories]
+    roles = {
+        role
+        for category in categories
+        for role, mapped in vocabulary().roles.items()
+        if category in mapped and role != "other_enzymatic"
+    }
+    return roles.pop() if len(roles) == 1 else None
+
+
+def _syntenic_role_vote(
+    syntenic: Sequence[Any],
+    informing: Sequence[Row],
+    levels: Mapping[str, str],
+    matches: Sequence[ClassMatch],
+    e1_rows: Sequence[Row],
+    gate: TransportGate,
+    withheld_votes: list[Vote],
+    res: Resources,
+    values: Mapping[str, Any],
+) -> tuple[Vote | None, list[str]]:
+    """P1's ``syntenic_ortholog`` vote (T605, board decision 68): the role MIBiG curates for the reference gene a pair of an S1 or S2 match pairs the protein with, where the entry
+    records evidence for the function. One vote (the pair of the highest identity), at the level of the pair's own ``ref_hit`` row but never above the block's ``max_vote_level``, of kind
+    ``syntenic`` (see ``kind_order``). It is cast only when an informing ``ref_hit`` row is that pair: the vote cites the row, so the evidence the gene's summary lists is a row of the gene.
+    The role checks of a reference vote hold (P6, P12, P7's transport gate)."""
+    from .syntenic_ortholog import row_is_pair
+
+    block = res.policy("P1").get("syntenic_ortholog")
+    if not syntenic or not block or not block.get("enabled"):
+        return None, []
+    floor = float(values[block["min_pair_identity"]])
+    cap = str(block["max_vote_level"])
+    candidates: list[tuple[Any, str, list[Row]]] = []
+    for pair in syntenic:
+        if pair.source != "mibig" or not pair.functions or (block["requires_function_evidence"] and not pair.evidence):
+            continue
+        if pair.identity is None or pair.identity < floor:
+            continue
+        role = _role_of_categories(pair.functions)
+        rows = [row for row in informing if row_is_pair(row.qualifiers, row.feature_type, pair) and _rank(levels[row.evidence_id]) <= _rank(cap)]
+        if role is not None and rows:
+            candidates.append((pair, role, rows))
+    if not candidates:
+        return None, []
+    pair, role, rows = min(candidates, key=lambda c: (-(c[0].identity or 0.0), c[0].record_id, c[0].reference))
+    level = _weaker(_stronger(*(levels[row.evidence_id] for row in rows)), cap)
+    methods = sorted({str(item.get("method")) for item in pair.evidence if item.get("method")})
+    references = sorted({str(ref) for item in pair.evidence for ref in item.get("references") or ()})
+    what = (
+        f"the syntenic ortholog {_bare_reference(pair.reference)} of {pair.accession} ({pair.label} match, identity {100 * (pair.identity or 0.0):.0f}%; "
+        f"MIBiG function {', '.join(sorted(pair.functions))}; evidence {', '.join(methods) or 'recorded'}"
+        + (f"; {', '.join(references[:3])}" if references else "")
+        + ")"
+    )
+    notes: list[str] = []
+    if role == res.policy("P6")["role"] and not any(row in e1_rows for row in rows):
+        return None, [f"The syntenic ortholog {_bare_reference(pair.reference)} names {role}, which only a confirmed E1 reference gives (P6)."]
+    if role == res.policy("P12")["role"] and not any(m.klass.id == res.policy("P12")["class"] for m in matches):
+        return None, [f"The syntenic ortholog {_bare_reference(pair.reference)} names regulation, which only a transcription-factor call gives (P12)."]
+    vote = Vote("syntenic", role, level, rows, what)
+    if role == gate.role and gate.withholds:
+        withheld_votes.append(vote)
+        return None, notes
+    return vote, notes
+
+
+def _bare_reference(reference: str) -> str:
+    return reference.partition(":")[2] or reference
+
+
 def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
     """The role a reference states of itself (P1): a MIBiG entry's gene-function category through the vocabulary's role
     table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction."""
@@ -1427,15 +1501,8 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
         return None, None
     if rule.get("from_qualifier"):
         categories = [str(value) for value in row.qualifiers.get(rule["from_qualifier"]) or ()]
-        roles = {
-            role
-            for category in categories
-            for role, mapped in vocabulary().roles.items()
-            if category in mapped and role != "other_enzymatic"
-        }
-        if len(roles) == 1:
-            return roles.pop(), f"{database} category {', '.join(sorted(categories))}"
-        return None, None
+        role = _role_of_categories(categories)
+        return (role, f"{database} category {', '.join(sorted(categories))}") if role is not None else (None, None)
     reactions = row.qualifiers.get(rule.get("when_qualifier")) or []
     kinds = sorted({str(kind) for reaction in reactions if isinstance(reaction, Mapping) for kind in reaction.get(rule["reaction_key"]) or ()})
     if kinds:
@@ -1659,9 +1726,11 @@ def call_protein(
     tools_done: frozenset[str],
     tool_runs_done: frozenset[tuple[str, str]],
     nomenclature: Nomenclature | None = None,
+    syntenic: Sequence[Any] = (),
 ) -> ProteinCall:
     """Decide what one protein's rows say (spec §5, §6.2 except the BGC-level P4, P9 and P13). ``nomenclature`` is the pinned
-    ENZYME release the EC consensus (P17) takes the names of its ECs from (``None``: the votes carry no name)."""
+    ENZYME release the EC consensus (P17) takes the names of its ECs from (``None``: the votes carry no name). ``syntenic`` are the pairs of S1 and S2 curated matches of the
+    protein's loci (card T605, :class:`~.syntenic_ortholog.SyntenicGene`): they add a role vote (P1's ``syntenic_ortholog`` block) and nothing else."""
     ignored_annotators = set(values.get("reconcile_ignored_annotators") or ())
     ignored_databases = set(values.get("reconcile_ignored_reference_databases") or ())
     ignored_members = frozenset(values.get("reconcile_ignored_interproscan_members") or ())
@@ -2032,6 +2101,12 @@ def call_protein(
                 key=lambda v: (_rank(v.level), -(v.rows[0].identity or 0.0), -(v.rows[0].score or 0.0), v.rows[0].evidence_id),
             )
         )
+    # T605 (board decision 68): the role MIBiG curates for the reference gene a pair of an S1 or S2 match pairs this protein with, through the vocabulary's role table, where the
+    # entry records evidence for the function. One vote, of kind "syntenic": it ranks below a class and a core call at the same level and never contradicts a core call.
+    syntenic_vote, syntenic_notes = _syntenic_role_vote(syntenic, informing, levels, matches, e1_rows, gate, withheld_votes, res, values)
+    notes.extend(syntenic_notes)
+    if syntenic_vote is not None:
+        votes.append(syntenic_vote)
     p10 = res.policy("P10")
     core_rows = [row for row in rows if row.feature_type == p10["feature_type"]]
     rule_core = [row for row in core_rows if core_call_kind(row.feature_id, p10) == "rule_based"]
@@ -2053,7 +2128,7 @@ def call_protein(
         else:
             class_vote = cast
             votes.append(class_vote)
-    kind_order = {"reference": 0, "core_call": 1, "class": 2}
+    kind_order = {"reference": 0, "core_call": 1, "class": 2, "syntenic": 3}
 
     role_source: str
     if captain_rows:
@@ -2083,7 +2158,7 @@ def call_protein(
             contradicting = [
                 vote
                 for vote in votes
-                if vote.kind != "core_call"
+                if vote.kind not in ("core_call", "syntenic")
                 and vote.role != core_vote.role
                 and _rank(vote.level) <= _rank(core_vote.level)
                 and not (vote.kind == "class" and chosen is not None and chosen.klass.core_compatible)
@@ -2113,6 +2188,15 @@ def call_protein(
                         f"{'the reference' if winner is reference else 'the class'} decides at {winner.level}",
                     )
                 )
+            if syntenic_vote is not None and winner is not syntenic_vote:
+                if syntenic_vote.role != winner.role:
+                    conflicts.append(
+                        _conflict(
+                            "P1",
+                            [*syntenic_vote.rows, *winner.rows],
+                            f"{syntenic_vote.what} gives {syntenic_vote.role}; {winner.what} gives {winner.role}; {winner.what} decides at {winner.level}",
+                        )
+                    )
         elif level != "E5":
             role = "unknown_conserved"
             role_source = "no role-giving class: " + (
@@ -3168,11 +3252,25 @@ def reconcile(
     tool_runs_done = frozenset((run.annotator, run.tool) for run in done_runs)
     tools_run = sorted(tools_done)
 
+    # T605: the pairs of S1 and S2 curated matches (syntenic orthologs) by locus tag, and by sequence key for the role vote of a protein (a key shared by several loci takes the pairs of all).
+    syntenic_by_locus: dict[str, list[Any]] = {}
+    if CURATED_MATCH_ANNOTATOR in tools_done:
+        pair_floor = float(values["syntenic_min_pair_identity"])
+        for bgc in bgcs:
+            bgc_level_rows = [row for annotator, annotator_rows in bgc_rows.items() if annotator in tools_done for row in annotator_rows if row.bgc_id == bgc.bgc_id]
+            for pair in syntenic_genes(bgc_level_rows, bgc.bgc_id, min_identity=pair_floor):
+                syntenic_by_locus.setdefault(pair.locus_tag, []).append(pair)
+    syntenic_by_key: dict[str, list[Any]] = {}
+    for gene in genes:
+        if gene.seq_key is not None:
+            for pair in syntenic_by_locus.get(gene.locus_tag, ()):
+                syntenic_by_key.setdefault(gene.seq_key, []).append(pair)
+
     calls: dict[str, ProteinCall] = {}
     independent_calls: dict[str, ProteinCall | None] = {}
     for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
         rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
-        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature)
+        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature, syntenic_by_key.get(key, ()))
         independent_calls[key] = donor_independent_call(rows, calls[key], res, values, tools_done, tool_runs_done, nomenclature)  # T437
 
     by_tag = {gene.locus_tag: gene for gene in genes}
@@ -3215,7 +3313,7 @@ def reconcile(
             input_product=gene.product,
             input_gene_name=gene.gene_name,
             table=res.uninformative,
-            predicted=naming.predict_product(call, gene, res, values),
+            predicted=naming.predict_product(call, gene, res, values, syntenic_by_locus.get(gene.locus_tag, ())),
         )
         decisions[gene.locus_tag] = decision
         if call is None:

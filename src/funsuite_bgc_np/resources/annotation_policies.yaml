@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.30.0"  # 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
+version: "1.31.0"  # 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
 # "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
 # none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report);
 # 1.29.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
@@ -211,6 +211,17 @@ policies:
       characterized reference's own role (its MIBiG gene-function category, through the vocabulary's role table, §4.3; a MITE entry's tailoring
       reaction) is a role vote at the reference's level (E1 when confirmed, else E3), from an E1 candidate only: a weaker hit gives a family,
       not the reference's role in its own cluster. When it differs from the gene's class role it is a P1 conflict.
+    # T605 (board decision 68): a pair of an S1 or S2 curated cluster match (qualifier syntenic_ortholog on the gene's ref_hit row of the pair) whose reference gene MIBiG
+    # curates with function categories and evidence casts a role vote of kind "syntenic" at the level of the pair's own row, E3 at most (never E1: the identity thresholds
+    # of an E1 candidate are not asked of a pair, so the vote is held to the role-giving level). Kind order: it ranks below a class's vote and a core call's at the same level,
+    # takes no part in P10's contradiction of a core call, and a role that differs from the winner's is a P1 conflict. The same checks as a reference vote apply to the roles
+    # P6 (a Starship role needs a confirmed E1 reference), P12 (regulation needs a transcription-factor call) and P7 (transport needs a membrane segment and a vote).
+    syntenic_ortholog:
+      enabled: true
+      qualifier: syntenic_ortholog
+      min_pair_identity: syntenic_min_pair_identity
+      max_vote_level: E3
+      requires_function_evidence: true
     feature_type: ref_hit
     e1_candidate_qualifier: e1_candidate
     activity_qualifier: experimental_activity
@@ -701,11 +712,15 @@ policies:
       and a gene of a scaffold-forming class (scaffold_classes: serial ECs named after one product, 2.3.1.161 lovastatin nonaketide
       synthase) takes an N1 name only when the characterised-reference family supports the complete EC at four fields, which decision
       56's table gives a close reference only. N2_core_architecture_name: a scaffold class and the antiSMASH domains the harvest already
-      called give a reviewed name (core_architecture_names.yaml). N3_reference_name: a confirmed E1 Swiss-Prot Fungi reference whose
+      called give a reviewed name (core_architecture_names.yaml). N1b_syntenic_curated_name (T605, board decision 68): a gene
+      that an S1 or S2 curated cluster match pairs with a gene of its reference entry (a syntenic_ortholog pair, positional orthology in a complete
+      locus that keeps the reference's order) at an identity of at least syntenic_min_pair_identity takes the cleaned protein name MIBiG or FunBGCs
+      curates for that gene, below N1 (ENZYME's name wins where the EC consensus holds) and above N2; an informative input product still wins (T475);
+      a gene with no pair is never named by it. N3_reference_name: a confirmed E1 Swiss-Prot Fungi reference whose
       identity reaches product_ref_min_identity_by_relation for its taxon relation and both coverages reach product_ref_min_coverage, its
       name cleaned (name_rules.yaml: gene symbols of the entry, locus tags, organism, location suffixes, hedge words and homolog removed,
       American spelling, a hard QC); a name specific to one pathway (a biosynthesis protein, a compound's name) transfers only from the
-      gene's own record (identity and coverages at the own-record floors); MIBiG and FunBGCs names are never transferred.
+      gene's own record (identity and coverages at the own-record floors); MIBiG and FunBGCs names are never transferred by a best hit (a pair of an S1 or S2 match is N1b's).
       N4_family_name: the family that gave the gene's class at class_level or stronger names it: a TCDB family, the DNA-binding domain
       of a transcription factor, a CAZy family or a MEROPS family from family_name_templates.yaml, else the class's product_name (the
       class map). N5_ko_definition: the protein-name part of the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper
@@ -714,7 +729,7 @@ policies:
       Domain entry of the longest coverage gives "<name> domain-containing protein"; a family named after a toxin, a cluster or an
       organism is replaced by the domain name; a homologous superfamily is not used. N7 is no name: the product is "hypothetical protein".
     method: funsuite-heuristic:product-name
-    rule_version: 1
+    rule_version: 2  # 2 (T605): rung N1b, the curated name of a syntenic ortholog
     class_level: E3
     # N5 and a KEGG ortholog the KO specificity table flags (R1-R4, T493): refuse (never read its definition) or allow (the card's wording
     # reads only the unsupported flagged KOs, which N5's two-annotator agreement already excludes).
@@ -740,9 +755,11 @@ policies:
       family_coverage: product_family_min_coverage
       enzyme_max_ecs: product_enzyme_max_ecs
       max_inferences: product_max_inferences
+      syntenic_min_pair_identity: syntenic_min_pair_identity
     # The rungs in order; the id is the suffix of predicted_product_source (funsuite:<id>).
     rungs:
       - {id: N1_enzyme_name, label: ENZYME accepted name of the consensus EC}
+      - {id: N1b_syntenic_curated_name, label: curated name of the syntenic ortholog}
       - {id: N2_core_architecture_name, label: core-enzyme architecture name}
       - {id: N3_reference_name, label: characterised reference name}
       - {id: N4_family_name, label: curated family name}

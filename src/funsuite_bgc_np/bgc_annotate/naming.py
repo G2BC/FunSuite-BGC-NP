@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
@@ -239,14 +239,16 @@ class PredictedProduct:
     inferences: tuple[str, ...] = ()
 
 
-def predict_product(call: Any, gene: Any, res: Any, values: Mapping[str, Any] | None = None) -> PredictedProduct | None:
+def predict_product(
+    call: Any, gene: Any, res: Any, values: Mapping[str, Any] | None = None, syntenic: Sequence[Any] = ()
+) -> PredictedProduct | None:
     """The name FunSuite predicts for ``gene`` (policy P18, T476) from reconciliation's ``call`` (its ``ProteinCall``, ``None`` for a
     gene no annotator searched) and its resources ``res``; ``values`` are the settings in force (``TOOL_DEFAULTS["bgc_annotate"]``
-    when not given). ``None`` is rung N7: the gene stays ``hypothetical protein`` (``product_source`` ``none``)."""
+    when not given). ``syntenic`` are the gene's pairs of S1 and S2 curated matches (T605, rung N1b). ``None`` is rung N7: the gene stays ``hypothetical protein`` (``product_source`` ``none``)."""
     from ..defaults import TOOL_DEFAULTS
     from . import product_names  # imported here: product_names imports PredictedProduct from this module
 
-    return product_names.predict(call, gene, res, TOOL_DEFAULTS["bgc_annotate"] if values is None else values)
+    return product_names.predict(call, gene, res, TOOL_DEFAULTS["bgc_annotate"] if values is None else values, syntenic)
 
 
 @dataclass(frozen=True)
