@@ -484,7 +484,9 @@ def resolve_log_root(
     if from_environment:
         return Path(from_environment).expanduser()
     if beside is not None:
-        return Path(beside).expanduser() / "logs"
+        from .results_layout import write_path  # the tree's own layout: `i_logs/` in layout 2 (T623)
+
+        return write_path(Path(beside).expanduser(), "logs")
     return Path("logs")
 
 

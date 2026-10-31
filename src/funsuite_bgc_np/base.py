@@ -375,7 +375,19 @@ def tool_output_path(
     else:
         target = out / sample_name / t_name
 
-    return target
+    return _in_tree_layout(target, t_name)
+
+
+def _in_tree_layout(target: Path, tool_name: str) -> Path:
+    """A BGC Mining tool's folder in its tree's layout (T623): ``<sample>/<tool>`` becomes ``<sample>/c_step1_bgc_mining/tools/<tool>`` in a layout-2 tree.
+
+    A path that is already the layout-2 folder, and a tool that is no BGC Mining tool (``smips``, ``interproscan``), are returned unchanged.
+    """
+    from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout, sample_root_of
+
+    if tool_name not in MINING_TOOL_FOLDERS or sample_root_of(target) != target.parent:
+        return target
+    return ResultsLayout(target.parent).write_path(Path(tool_name))
 
 
 class ToolRegistry:

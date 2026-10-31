@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
+from .results_layout import sample_root_of
 from .pipeline_steps import BGC_MINING
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .defaults import TOOL_DEFAULTS
@@ -484,7 +485,7 @@ def run_funbgcex(
     sample_out = resolve_tool_output_dir(
         genome_path, output_dir, "funbgcex", sample_name=kwargs.get("sample_name")
     )
-    sample_name = sample_out.parent.name
+    sample_name = sample_root_of(sample_out).name
     display_name = f"FunBGCeX ({sample_name})"
 
     own_tool_lifecycle = False

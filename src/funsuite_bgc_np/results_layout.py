@@ -113,6 +113,18 @@ def is_layout2_folder(name: str) -> bool:
     return name in _V2_FOLDER_NAMES
 
 
+def outside_mining_tools(parts: Iterable[str]) -> bool:
+    """Whether a path (its directory parts below a sample directory) lies in a layout-2 folder that holds no mining tool's output (T623).
+
+    Everything of layout 2 but ``c_step1_bgc_mining/tools/`` is a result of a step, of the consolidation or working data: a reader that looks
+    for the tools' files (BiG-SCAPE's selection) never reads it. A layout-1 path is never reported here (its folders are told by name).
+    """
+    parts = tuple(parts)
+    if not parts or not is_layout2_folder(parts[0]):
+        return False
+    return not (parts[0] == FOLDERS["bgc_mining"] and parts[1:2] == (TOOLS_DIR,))
+
+
 def layout2_step_folders() -> frozenset[str]:
     """The layout-2 folders that hold a step's report (the places a sample directory is the parent of)."""
     return frozenset(FOLDERS[step] for step in LEGACY_FOLDERS if step not in ("final", "logs"))

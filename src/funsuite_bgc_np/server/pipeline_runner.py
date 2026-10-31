@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from ..results_layout import FOLDERS, locate
+from ..results_layout import FOLDERS, locate, write_path
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
     absent_optional_tools,
@@ -171,6 +171,7 @@ from ..setup_tools import (
 )
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
 from ..step_reports import (
+    BGC_MINING_REPORT,
     BGC_ANNOTATE_REPORT,
     BIOACTIVITY_PROPERTIES_DIR,
     BIOACTIVITY_PROPERTIES_REPORT,
@@ -1432,18 +1433,18 @@ def chemical_structure_command(
         "chemical-structure",
         str(consolidated_json),
         "--output",
-        str(sample_out_dir / CHEMICAL_STRUCTURE_JSON),
+        str(write_path(sample_out_dir, CHEMICAL_STRUCTURE_JSON)),
         "--output-tsv",
-        str(sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV),
+        str(write_path(sample_out_dir, CHEMICAL_STRUCTURE_STACHELHAUS_TSV)),
         "--engine",
         CHEMICAL_STRUCTURE_ENGINE,
         "--gene-scope",
         CHEMICAL_STRUCTURE_GENE_SCOPE,
         *(f"--skip-{name}" for name in CHEMICAL_STRUCTURE_SKIPPED),
         "--antismash-dir",
-        str(sample_out_dir / "antismash"),
+        str(write_path(sample_out_dir, "antismash")),
         "--svg-dir",
-        str(sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR),
+        str(write_path(sample_out_dir, CHEMICAL_STRUCTURE_SVG_DIR)),
         "--cpus",
         str(resolve_cpus(cpus)),
         "--log-dir",
@@ -1500,7 +1501,7 @@ def bgc_annotate_command(
         "bgc-annotate",
         str(consolidated_json),
         "--output",
-        str(sample_out_dir / BGC_ANNOTATE_JSON),
+        str(write_path(sample_out_dir, BGC_ANNOTATE_JSON)),
         "--cpus",
         str(resolve_cpus(cpus)),
         "--log-dir",
@@ -2175,7 +2176,7 @@ class _AnnotateBranch:
         self.sample_out_dir = sample_out_dir
         self.cpus = cpus
         self.stop = stop
-        self.output = sample_out_dir / BGC_ANNOTATE_JSON
+        self.output = write_path(sample_out_dir, BGC_ANNOTATE_JSON)
         self.error: str | None = None
         self.stopped = False
         self.report: BgcAnnotateReport | None = None
@@ -2496,7 +2497,7 @@ def _close_mibig_search_card(
     if card is None:
         return
     if card.status == "completed":
-        summary, _json = mibig_summary_paths(sample_dir / "consolidated", extract_sample_name(sample_dir))
+        summary, _json = mibig_summary_paths(write_path(sample_dir, "consolidated"), extract_sample_name(sample_dir))
         if summary.is_file():
             job_manager.update_tool_status(job_id, "mibig_blast", "completed", artifact=str(summary))
     elif card.status == "pending":
@@ -2596,8 +2597,8 @@ def _run_gene_prediction(
             "The web sets no threshold (decision 21): its limit is the default; `funsuite gene-prediction --max-sequence-bp` on the command line sets another."
         )
     python = gene_prediction_python()
-    output_dir = sample_out_dir / GENE_PREDICTION_DIR
-    report_path = sample_out_dir / GENE_PREDICTION_JSON
+    output_dir = write_path(sample_out_dir, GENE_PREDICTION_DIR)
+    report_path = write_path(sample_out_dir, GENE_PREDICTION_JSON)
     stale = _file_signature(report_path)
     label = f"{title} (funsuite gene-prediction)"
     log = reporter.start_tool(GENE_PREDICTION, 1, 1, label)
@@ -2700,10 +2701,10 @@ def _run_chemical_steps(
         job_manager.append_log(job_id, f"Pipeline aborted before {step_heading(CHEMICAL_STRUCTURE)}.")
         return False
 
-    chemical_structure_out = sample_out_dir / CHEMICAL_STRUCTURE_JSON
-    chemical_structure_tsv = sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV
-    chemical_structure_routes = sample_out_dir / CHEMICAL_STRUCTURE_ROUTES_TSV
-    chemical_structure_svg = sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR
+    chemical_structure_out = write_path(sample_out_dir, CHEMICAL_STRUCTURE_JSON)
+    chemical_structure_tsv = write_path(sample_out_dir, CHEMICAL_STRUCTURE_STACHELHAUS_TSV)
+    chemical_structure_routes = write_path(sample_out_dir, CHEMICAL_STRUCTURE_ROUTES_TSV)
+    chemical_structure_svg = write_path(sample_out_dir, CHEMICAL_STRUCTURE_SVG_DIR)
     chemical_structure_svg.mkdir(parents=True, exist_ok=True)
     stale_chemical_structure = _file_signature(chemical_structure_out)
 
@@ -2806,8 +2807,8 @@ def _run_chemical_steps(
     # ticked, and then pre-flights it with the other Chemical Classification tools.
     _preflight(job_manager, job_id, reporter, CHEMICAL_CLASSIFICATION, required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=chamois))
 
-    chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
-    chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
+    chemical_classification_out = write_path(sample_out_dir, CHEMICAL_CLASSIFICATION_JSON)
+    chemical_classification_tsv = write_path(sample_out_dir, CHEMICAL_CLASSIFICATION_TSV)
 
     job_manager.update_tool_status(job_id, "npclassifier", "running")
     job_manager.update_tool_status(job_id, "classyfire", "running")
@@ -2861,8 +2862,8 @@ def _run_chemical_steps(
     # launcher's box was ticked, and then pre-flights it with the other Bioactivity & Properties tools.
     _preflight(job_manager, job_id, reporter, BIOACTIVITY_PROPERTIES, required_tools_for_step(BIOACTIVITY_PROPERTIES, deeppk=deeppk))
 
-    bioactivity_properties_out = sample_out_dir / BIOACTIVITY_PROPERTIES_JSON
-    bioactivity_properties_tsv = sample_out_dir / BIOACTIVITY_PROPERTIES_TSV
+    bioactivity_properties_out = write_path(sample_out_dir, BIOACTIVITY_PROPERTIES_JSON)
+    bioactivity_properties_tsv = write_path(sample_out_dir, BIOACTIVITY_PROPERTIES_TSV)
 
     job_manager.update_tool_status(job_id, "pikachu", "running")
     job_manager.update_tool_status(job_id, "admet_ai", "running")
@@ -3196,7 +3197,7 @@ def run_pipeline_worker(
 
         # Only the dataset this job's consolidation writes is accepted: snapshot any older
         # one so an unchanged file left by a previous run is refused after Step 1.
-        consolidated_json = sample_out_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        consolidated_json = write_path(sample_out_dir, BGC_MINING_REPORT)
         stale_signature = _file_signature(consolidated_json)
 
         # Execute Step 1 discovery & consolidation; a consolidation failure raises here.
@@ -3237,7 +3238,7 @@ def run_pipeline_worker(
             if t == "icsbgc":
                 # Counted per boundary_method from its summary: an anchor-only locus is never
                 # reported as a delimited cluster (T71).
-                ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
+                ics_status, ics_snippet, ics_artifact = icsbgc_card_status(write_path(sample_out_dir, "icsbgc"))
                 job_manager.update_tool_status(job_id, t, ics_status, ics_snippet, ics_artifact)
             elif t == "starfish" and (skipped_starfish := starfish_skipped_words(consolidated_json)) is not None:
                 # starfish ran in Step 0 on this input (T569): BGC Mining skipped it and the consolidation read Step 0's run, which the card says
@@ -3431,7 +3432,7 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
         # -------------------------------------------------------------
-        merged_json = sample_out_dir / MERGED_DATASET_JSON
+        merged_json = write_path(sample_out_dir, MERGED_DATASET_JSON)
         job_manager.append_log(job_id, f"Merging the step reports into the merged dataset ({MERGED_DATASET_JSON.as_posix()})...")
         # The one write of the merged dataset (T151, T368): this job produced the five steps as a unit, so the
         # file keeps all of them, and it is the file `funsuite merge-reports` and the Snakemake rule `merged_dataset`
@@ -3441,10 +3442,10 @@ def run_pipeline_worker(
         # An unreadable dataset raises EnrichmentError (the job fails below with the reason).
         enrichment = write_merged_dataset(
             consolidated_json_path=consolidated_json,
-            chemical_structure_json_path=sample_out_dir / CHEMICAL_STRUCTURE_JSON,
-            chemical_classification_json_path=sample_out_dir / CHEMICAL_CLASSIFICATION_JSON,
-            bioactivity_properties_json_path=sample_out_dir / BIOACTIVITY_PROPERTIES_JSON,
-            svg_dir=sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR,
+            chemical_structure_json_path=write_path(sample_out_dir, CHEMICAL_STRUCTURE_JSON),
+            chemical_classification_json_path=write_path(sample_out_dir, CHEMICAL_CLASSIFICATION_JSON),
+            bioactivity_properties_json_path=write_path(sample_out_dir, BIOACTIVITY_PROPERTIES_JSON),
+            svg_dir=write_path(sample_out_dir, CHEMICAL_STRUCTURE_SVG_DIR),
             bgc_annotate_json_path=annotate.output,
             output_path=merged_json,
         )
@@ -3483,7 +3484,7 @@ def run_pipeline_worker(
         # Save the job's execution log beside the tool logs, in the sample's logs/ directory (the
         # one the ZIP download reads); the tool logs are already there, in the run directory.
         try:
-            logs_dir = sample_out_dir / "logs"
+            logs_dir = write_path(sample_out_dir, "logs")
             logs_dir.mkdir(parents=True, exist_ok=True)
             job = job_manager.get_job(job_id)
             if job and job.logs:

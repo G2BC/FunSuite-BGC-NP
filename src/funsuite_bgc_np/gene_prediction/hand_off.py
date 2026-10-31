@@ -42,7 +42,7 @@ from typing import Any
 from ..base import extract_sample_name, sample_root_dir
 from ..consolidation.genome_io import FASTA_EXTS, GENBANK_EXTS
 from ..consolidation.models import GenePredictionReport
-from ..results_layout import ResultsLayout
+from ..results_layout import ResultsLayout, write_path
 from ..step_reports import GENE_PREDICTION_DIR, GENE_PREDICTION_REPORT
 from .input_guard import check_single_sequence_input
 from .runner import safe_file_name
@@ -145,7 +145,7 @@ def hand_off_files(sample_dir: Path, sample: str) -> tuple[Path, Path]:
 def _remedy(sample_dir: Path, sample_input: Path | None) -> str:
     given = str(sample_input) if sample_input is not None else "<the sample's input>"
     return (
-        f"Run `funsuite gene-prediction {given} --output-dir {sample_dir / GENE_PREDICTION_DIR}` "
+        f"Run `funsuite gene-prediction {given} --output-dir {write_path(sample_dir, GENE_PREDICTION_DIR)}` "
         "(Step 0) to make a current one, or drop the request to read Step 0's output"
     )
 

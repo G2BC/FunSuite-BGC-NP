@@ -95,6 +95,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import resolve_tool_output_dir
+from .results_layout import sample_root_of
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, default_asset_root, tool_asset_root
@@ -2796,7 +2797,7 @@ def run_interproscan(
 
     genome_path = Path(input_path).expanduser().resolve()
     out_dir = resolve_tool_output_dir(genome_path, output_dir, INTERPROSCAN_TOOL, sample_name=sample_name)
-    sample = out_dir.parent.name
+    sample = sample_root_of(out_dir).name
     display_name = f"InterProScan ({sample})"
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:

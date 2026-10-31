@@ -21,7 +21,7 @@ except ImportError:
 
 from .results_layout import FOLDERS
 from .results_layout import locate as locate_in_tree
-from .results_layout import write_path
+from .results_layout import sample_root_of, write_path
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
@@ -431,7 +431,7 @@ def _logs_beside_tool_sample(tool: str, input_name: str = "genome_folder") -> Lo
         given = getattr(args, input_name)
         if _existing(Path(given).expanduser()) is None:
             return None
-        return tool_output_path(given, args.output_dir, tool).parent
+        return sample_root_of(tool_output_path(given, args.output_dir, tool))
 
     return LogHome("<output-dir>/<sample>/logs, beside the sample's results", beside)
 
@@ -4913,7 +4913,7 @@ def _main(argv: list[str] | None = None) -> int:
         out_dir = (
             Path(args.output_dir).expanduser().resolve()
             if args.output_dir
-            else in_p / "bigscape"
+            else write_path(in_p, "bigscape")
         )
         log = reporter.start_tool(BGC_MINING, 1, 1, "BiG-SCAPE Clustering")
         # Only the selected files reach BiG-SCAPE (T108): the same set before and after the
@@ -4953,7 +4953,7 @@ def _main(argv: list[str] | None = None) -> int:
         out_dir = (
             Path(args.output_dir).expanduser().resolve()
             if args.output_dir
-            else in_p / "mibig_blast"
+            else write_path(in_p, "mibig_blast")
         )
         log = reporter.start_tool(BGC_MINING, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
         from .consolidation import ConsolidationEngine
