@@ -16,7 +16,7 @@ from funsuite_bgc_np.base import tool_output_path
 from funsuite_bgc_np.consolidation import consolidate_sample
 from funsuite_bgc_np.mining import run_antismash
 from funsuite_bgc_np.reporting import resolve_log_root
-from funsuite_bgc_np.results_layout import FOLDERS, MANIFEST_NAME, ResultsLayout, migrate_tree, refresh_manifest, sample_root_of, write_input_record
+from funsuite_bgc_np.results_layout import FOLDERS, MANIFEST_NAME, ResultsLayout, migrate_tree, refresh_manifest, sample_root_of, verify_manifest, write_input_record
 import test_consolidation
 
 pytestmark = pytest.mark.layout2
@@ -92,8 +92,28 @@ def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_pat
     assert data["files"][0]["name"] == "g.gbk" and len(data["files"][0]["sha256"]) == 64 and data["entry"] == "bgc_mining"
     assert refresh_manifest(fresh) == fresh / MANIFEST_NAME
     manifest = json.loads((fresh / MANIFEST_NAME).read_text(encoding="utf-8"))
-    assert manifest["layout_version"] == 2 and manifest["hashed"] is False
+    assert manifest["layout_version"] == 2 and manifest["hashed"] is True
     assert any(f["path"] == f"{FOLDERS['input']}/input_record.json" for f in manifest["files"])
+
+    # T624: everything outside z_work/ and trash_to_review/ is hashed and verified; those two are listed by size
+    (fresh / FOLDERS["work"] / "d_step2_bgc_annotate").mkdir(parents=True)
+    (fresh / FOLDERS["work"] / "d_step2_bgc_annotate" / "cache.bin").write_bytes(b"cache")
+    (fresh / "trash_to_review").mkdir()
+    (fresh / "trash_to_review" / "second.gbk").write_text("copy")
+    refresh_manifest(fresh)
+    by_path = {f["path"]: f for f in json.loads((fresh / MANIFEST_NAME).read_text(encoding="utf-8"))["files"]}
+    assert len(by_path[f"{FOLDERS['input']}/input_record.json"]["sha256"]) == 64
+    assert "sha256" not in by_path[f"{FOLDERS['work']}/d_step2_bgc_annotate/cache.bin"] and "sha256" not in by_path["trash_to_review/second.gbk"]
+    assert verify_manifest(fresh) == {"missing": [], "changed": [], "added": []}
+    (fresh / FOLDERS["work"] / "d_step2_bgc_annotate" / "cache.bin").write_bytes(b"another size")  # working data: not compared by content
+    record.write_text(record.read_text(encoding="utf-8").replace("g.gbk", "h.gbk"), encoding="utf-8")  # same size, other content
+    (fresh / FOLDERS["final"]).mkdir()
+    (fresh / FOLDERS["final"] / "new.tsv").write_text("x\n")
+    assert verify_manifest(fresh) == {"missing": [], "changed": [f"{FOLDERS['input']}/input_record.json"], "added": [f"{FOLDERS['final']}/new.tsv"]}
+    record.unlink()
+    assert verify_manifest(fresh)["missing"] == [f"{FOLDERS['input']}/input_record.json"]
+    with pytest.raises(FileNotFoundError):
+        verify_manifest(tmp_path / "nowhere")
 
     legacy = tmp_path / "legacy"
     (legacy / "consolidated").mkdir(parents=True)

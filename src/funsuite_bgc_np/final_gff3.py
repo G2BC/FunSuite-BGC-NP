@@ -3,7 +3,7 @@
 Built from the final GenBank's records (``<sample>.gbk``, which holds every gene of the input or of Step 0 with its exons), so the gene models are the ones of
 that file and nothing is derived from a gene's span: a ``gene`` line over the gene, an ``mRNA`` (its own feature when the GenBank has one, else the CDS's
 locations) with ``exon`` lines, and the ``CDS`` lines with the phase of each segment (``/codon_start`` honoured). A gene of a BGC gets ``bgc=<ids>`` and the
-``fs_*`` attributes of BGC Annotate (lower-case: GFF3 reserves capitalised attribute names); the BGCs themselves are the consolidation's ``gene_cluster`` lines.
+``fs_*`` attributes of BGC Annotate (lower-case: GFF3 reserves capitalised attribute names); the BGCs themselves are the consolidation's ``biosynthetic_gene_cluster`` lines.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def phases(parts: list[tuple[int, int, int]], codon_start: int = 1) -> list[int]
 #: SO term of a domain or family match on a protein, in genome coordinates (T622; checked against the pinned SO release, ``resources/schema/so_terms.tsv``, T623).
 PROTEIN_MATCH = "protein_match"
 #: The SO release the type names are checked against (``resources/schema/so_terms.tsv``, a test).
-SO_RELEASE = "v3.1"
+SO_RELEASE = "2026-08-07"
 PFAM_ACCESSION = re.compile(r"PF\d{5}")
 #: InterProScan TSV columns read: analysis (3), signature accession (4), description (5), start (6), stop (7), score (8), InterPro accession (11).
 MATCH_SKIPPED_ANALYSES = frozenset({"MobiDB-lite", "Coils"})

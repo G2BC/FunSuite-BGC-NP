@@ -72,12 +72,13 @@ def test_the_gff3_type_names_are_the_terms_of_the_pinned_so_release():
     from importlib import resources
 
     from funsuite_bgc_np import final_gff3, starship
+    from funsuite_bgc_np.consolidation.etl import BGC_GFF3_TYPE
 
     text = resources.files("funsuite_bgc_np").joinpath("resources/schema/so_terms.tsv").read_text(encoding="utf-8")
     rows = [line.split("\t") for line in text.splitlines() if line.strip() and not line.startswith("#")]
     assert rows[0] == ["name", "id"]
     pinned = dict(rows[1:])
-    assert "v3.1" in text and final_gff3.SO_RELEASE == "v3.1" and pinned["protein_match"] == "SO:0000349"
-    used = {final_gff3.PROTEIN_MATCH, "gene", "mRNA", "exon", "CDS", *(name for name, _ in starship.SO_TERMS.values())}
+    assert "2026-08-07" in text and final_gff3.SO_RELEASE == "2026-08-07" and pinned["protein_match"] == "SO:0000349"
+    used = {final_gff3.PROTEIN_MATCH, BGC_GFF3_TYPE, "gene", "mRNA", "exon", "CDS", *(name for name, _ in starship.SO_TERMS.values())}
     assert used <= set(pinned), sorted(used - set(pinned))
     assert {name: so_id for name, so_id in starship.SO_TERMS.values()} == {name: pinned[name] for name, _ in starship.SO_TERMS.values()}

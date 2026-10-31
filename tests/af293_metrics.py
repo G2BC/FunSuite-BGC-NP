@@ -194,12 +194,12 @@ def read_tsv_rows(path: Path) -> dict[str, dict[str, str]]:
 
 
 def read_gff3_clusters(path: Path) -> dict[str, dict[str, str]]:
-    """The attributes of the ``gene_cluster`` rows of ``fungi_bgc_consolidated.gff3`` by their ``ID``."""
+    """The attributes of the ``biosynthetic_gene_cluster`` rows of ``fungi_bgc_consolidated.gff3`` by their ``ID``."""
     clusters: dict[str, dict[str, str]] = {}
     with path.open(encoding="utf-8") as handle:
         for line in handle:
             fields = line.rstrip("\n").split("\t")
-            if len(fields) == 9 and fields[2] == "gene_cluster":
+            if len(fields) == 9 and fields[2] == "biosynthetic_gene_cluster":
                 attributes = dict(item.split("=", 1) for item in fields[8].split(";") if "=" in item)
                 clusters[attributes["ID"]] = attributes
     return clusters
@@ -224,7 +224,7 @@ def export_count_problems(
             if row["tools"] != ",".join(metadata["tools"]):
                 problems.append(f"{bgc_id}: TSV tools {row['tools']!r} are not the JSON's {metadata['tools']}")
         if attributes is None:
-            problems.append(f"{bgc_id}: no GFF3 gene_cluster row")
+            problems.append(f"{bgc_id}: no GFF3 biosynthetic_gene_cluster row")
         elif attributes.get("tools") != ",".join(metadata["tools"]):
             problems.append(f"{bgc_id}: GFF3 tools {attributes.get('tools')!r} are not the JSON's {metadata['tools']}")
     return problems

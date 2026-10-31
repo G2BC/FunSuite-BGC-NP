@@ -1667,7 +1667,7 @@ class TestIntegrationRealData:
         # Check GFF3 content
         gff_lines = gff_file.read_text(encoding="utf-8").strip().splitlines()
         assert gff_lines[0] == "##gff-version 3"
-        assert any("gene_cluster" in line for line in gff_lines)
+        assert any("biosynthetic_gene_cluster" in line for line in gff_lines)
 
 
 class TestCliIntegration:
@@ -2927,7 +2927,7 @@ class TestCaptainFactsInTheExports:
             assert columns[:8] == plain[:8] and columns[8].startswith(plain[8])
         # a captain is not an element: no new feature line, and the strand column stays "+" for the BGC itself
         text = (tmp_path / "x.gff3").read_text(encoding="utf-8")
-        assert {line.split("\t")[2] for line in text.splitlines() if not line.startswith("#")} == {"gene_cluster", "CDS"}
+        assert {line.split("\t")[2] for line in text.splitlines() if not line.startswith("#")} == {"biosynthetic_gene_cluster", "CDS"}
 
     def test_gff3_escapes_a_captain_id_the_way_the_specification_asks(self, tmp_path):
         weird = "tyr;1=a&b,c%d\te"

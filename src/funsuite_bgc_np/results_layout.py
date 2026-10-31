@@ -389,6 +389,10 @@ def _step_of(relative: PurePosixPath) -> str | None:
     return None
 
 
+#: The folders a manifest lists by size only (T624): working data a user may empty and the to-remove list; everything else is hashed.
+UNHASHED_FOLDERS: tuple[str, ...] = (FOLDERS["work"], TRASH_DIR)
+
+
 def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None, hash_files: bool = True, files: Iterable[Path] | None = None) -> dict:
     """The manifest of a tree: its layout version, and every file with its step, size and sha256 (``rows`` of a table is not counted yet).
 
@@ -405,7 +409,7 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         except OSError:
             continue
         entry = {"path": relative.as_posix(), "step": _step_of(relative) if layout.version >= 2 else _step_of(_legacy_to_v2(relative)), "size": size}
-        if hash_files and path.is_file():
+        if hash_files and path.is_file() and relative.parts[0] not in UNHASHED_FOLDERS:
             entry["sha256"] = _sha256(path)
         entries.append(entry)
     return {
@@ -413,6 +417,8 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         "sample": root.name,
         "written": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "method": "funsuite-heuristic:results-manifest",
+        "hashed": bool(hash_files),
+        "unhashed_folders": list(UNHASHED_FOLDERS) if hash_files else [],
         "legacy_map": dict(sorted((legacy_map or {}).items())),
         "files": entries,
     }
@@ -445,6 +451,36 @@ def find_duplicates(root: Path | str) -> list[list[str]]:
                 continue
             by_hash.setdefault(_sha256(path), []).append(path.relative_to(root).as_posix())
     return sorted(sorted(group) for group in by_hash.values() if len(group) > 1)
+
+
+def verify_manifest(root: Path | str) -> dict[str, list[str]]:
+    """Compare a tree with its ``results_manifest.json`` (T624): ``missing`` (listed, gone), ``changed`` (size or sha256 differs; ``z_work/`` and ``trash_to_review/`` are listed and never compared) and ``added`` (a file outside
+    ``z_work/`` and ``trash_to_review/`` the manifest does not list). Only an entry with a sha256 is compared by content; a manifest that was written without
+    hashes (``hashed`` false) is compared by size. Raises ``FileNotFoundError`` when the tree has no manifest."""
+    root = Path(root)
+    path = root / MANIFEST_NAME
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} does not exist: run `funsuite results manifest {root}` first")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    missing: list[str] = []
+    changed: list[str] = []
+    listed: set[str] = set()
+    for entry in manifest.get("files", []):
+        relative = entry["path"]
+        listed.add(relative)
+        if PurePosixPath(relative).parts[0] in UNHASHED_FOLDERS:
+            continue  # working data and the to-remove list change on purpose: listed, never compared
+        target = root / relative
+        if not target.is_file():
+            missing.append(relative)
+        elif target.stat().st_size != entry.get("size") or (entry.get("sha256") and _sha256(target) != entry["sha256"]):
+            changed.append(relative)
+    added = sorted(
+        relative
+        for relative in (PurePosixPath(p.relative_to(root).as_posix()) for p in _walk_files(root))
+        if relative.parts[0] not in UNHASHED_FOLDERS and relative.as_posix() not in listed
+    )
+    return {"missing": sorted(missing), "changed": sorted(changed), "added": [a.as_posix() for a in added]}
 
 
 def write_manifest(root: Path | str, manifest: dict) -> Path:
@@ -490,15 +526,13 @@ def write_input_record(sample_root: Path | str, sources: Iterable[Path | str], *
 def refresh_manifest(sample_root: Path | str) -> Path | None:
     """The manifest of a layout-2 tree at the end of a run (``None`` for layout 1: a manifest must never turn a layout-1 tree into layout 2).
 
-    Sizes only (``hashed`` false): a run's caches are gigabytes and ``funsuite results manifest`` hashes when the user asks. ``z_work/`` is listed
-    as the folder it is, file by file, like every folder.
+    Every file outside ``z_work/`` and ``trash_to_review/`` carries its sha256 (T624: a run's gigabytes of caches are working data in ``z_work/``, which is
+    listed by size only), and ``funsuite results manifest --verify`` checks the tree against it.
     """
     root = Path(sample_root)
     if ResultsLayout(root).version != 2 or not root.is_dir():
         return None
-    manifest = build_manifest(root, hash_files=False)
-    manifest["hashed"] = False
-    return write_manifest(root, manifest)
+    return write_manifest(root, build_manifest(root))
 
 
 # ----- Snakemake (T623) ----------------------------------------------------------------------------------------------------------------------

@@ -1,8 +1,9 @@
-# Sequence Ontology terms the final GFF3 writes, checked against SO release v3.1
-# source: https://raw.githubusercontent.com/The-Sequence-Ontology/SO-Ontologies/v3.1/releases/so-xp.owl/so.obo (data-version so-xp/releases/2015-11-24/so-xp.owl, sha256 c10313d4027cb24f9e5b2f2593db73f242b9b8d5e94de1c4d588e107cf2c0cee)
-# ids read from that file on 2026-10-31; not in v3.1: gene_cluster
+# Sequence Ontology terms the final GFF3 writes, checked against SO release 2026-08-07 (T624, the user's decision of 2026-10-31)
+# source: https://raw.githubusercontent.com/The-Sequence-Ontology/SO-Ontologies/4340c143bac3578bba0c013d02e8c5f0e51ad14a/Ontology_Files/so.obo (data-version 2026-08-07, sha256 22a8f3ec2b49125dbb6cee8456f0bca86dd8c98f433165ffa4b554da4f155204)
+# ids read from that file on 2026-10-31; the BGC lines are biosynthetic_gene_cluster (older files wrote gene_cluster, which is not an SO term)
 name	id
 CDS	SO:0000316
+biosynthetic_gene_cluster	SO:0002357
 direct_repeat	SO:0000314
 exon	SO:0000147
 gene	SO:0000704

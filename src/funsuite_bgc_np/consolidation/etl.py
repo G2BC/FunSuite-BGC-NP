@@ -92,6 +92,11 @@ from .parsers import (
     StarfishParser,
 )
 
+#: SO type of a BGC line in the GFF3 (T624, the user's decision of 2026-10-31: SO release 2026-08-07's SO:0002357); files written before wrote ``gene_cluster``, which is no SO term
+BGC_GFF3_TYPE = "biosynthetic_gene_cluster"
+#: the type older GFF3 files give a BGC line; a reader of an existing file accepts both
+LEGACY_BGC_GFF3_TYPES = ("gene_cluster",)
+
 logger = logging.getLogger(__name__)
 
 def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None = None) -> None:
@@ -545,7 +550,7 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path,
                     if curated.get(column)
                 )
             fh.write(
-                f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
+                f"{b.scaffold}\tFungiBGC-Consolidate\t{BGC_GFF3_TYPE}\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
             )
             for g in b.genes:
                 # GFF3's "." (not stranded) for a strand the report does not record (0), never "+" (T176)

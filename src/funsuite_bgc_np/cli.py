@@ -3004,12 +3004,13 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Work on a results tree: `results migrate <sample dir>` moves a finished tree written before T612 into the sortable layout 2 "
             "(a_input ... h_final_output, results_manifest.json; nothing is deleted, a second copy goes to trash_to_review/), "
-            "`results manifest <sample dir>` writes results_manifest.json. No tool runs."
+            "`results manifest <sample dir>` writes results_manifest.json (sha256 of every file outside z_work/ and trash_to_review/; `--verify` checks it). No tool runs."
         ),
     )
     results_parser.add_argument("action", choices=("migrate", "manifest", "clean-work"), help="migrate: move the tree into layout 2; manifest: write results_manifest.json; clean-work: empty z_work/ (working data a step left; nothing else is touched).")
     results_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1).")
     results_parser.add_argument("--dry-run", action="store_true", help="migrate: print the moves and change nothing.")
+    results_parser.add_argument("--verify", action="store_true", help="manifest: write nothing; compare the tree with its results_manifest.json (sizes and sha256 outside z_work/ and trash_to_review/) and exit 1 on a missing, changed or added file.")
 
     # The deliverables of a sample (T620, T612 part c)
     export_parser = subparsers.add_parser(
@@ -5685,6 +5686,19 @@ def _main(argv: list[str] | None = None) -> int:
         tree = Path(args.sample_dir).expanduser().resolve()
         if not tree.is_dir():
             parser.error(f"Not a directory: {tree}")
+        if args.action == "manifest" and args.verify:
+            from .results_layout import verify_manifest
+
+            try:
+                problems = verify_manifest(tree)
+            except FileNotFoundError as exc:
+                print(f"✗ {exc}", file=sys.stderr)
+                return 2
+            for kind, names in problems.items():
+                for name in names:
+                    print(f"{kind}: {name}")
+            print(f"{tree.name}: " + ("matches its manifest" if not any(problems.values()) else ", ".join(f"{len(v)} {k}" for k, v in problems.items() if v)))
+            return 1 if any(problems.values()) else 0
         if args.action == "manifest":
             path = write_manifest(tree, build_manifest(tree, legacy_map=None))
             print(f"Wrote {path}")
