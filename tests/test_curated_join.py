@@ -190,7 +190,7 @@ class TestTheBenchmark:
         assert chosen is not None
         entry = StructureOfRecordEntry(bgc_id="BGC_001", structure_of_record=of_record, curated_structures=structures, superseded_by_curated=True)
         report = StructureOfRecordReport(
-            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="3", method=cj.METHOD
+            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="4", method=cj.METHOD
         )
         return report, ChemicalStructureReport(sample_id="S1", created_at="t", predictions=[prediction])
 
@@ -260,7 +260,7 @@ def write_join_tree(
         structure_report_sha256=cj.file_sha256(structure_path),
         annotate_report_sha256=cj.file_sha256(annotate_path),
         entries=entries,
-        rule_version="3",
+        rule_version="4",
         method=cj.METHOD,
     )
     (sample_dir / step_reports.STRUCTURE_OF_RECORD_REPORT).write_text(report.model_dump_json(indent=2), encoding="utf-8")
@@ -292,7 +292,7 @@ class TestTheFiles:
 
         def fake_run(sample_dir: Path, **_k: Any) -> StructureOfRecordReport:
             made.append(sample_dir)
-            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="3", method=cj.METHOD)
+            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="4", method=cj.METHOD)
 
         monkeypatch.setattr(cj, "run_curated_join", fake_run)
         assert cj.ensure_join(sample) is not None and made == [], "a fresh join is read, never made again"
@@ -333,6 +333,7 @@ class TestTheFiles:
         summary = _summary(record)
         summary.bgc_id = "BGC_A"
         monkeypatch.setattr(cj.BgcAnnotateReport, "model_validate_json", classmethod(lambda cls, _text: SimpleNamespace(bgcs=[summary])))
+        monkeypatch.setattr(cj, "draw_curated_structures", lambda _report, _path: (0, 0))  # the drawing has its own tests (TestTheCuratedDrawings)
         report = cj.run_curated_join(sample)
         assert report.counts == {"curated": 1, "curated_analogue": 0, "predicted": 0, "none": 0}
         assert structure_path.read_bytes() == before, "Chemical Structure's report is byte for byte what it was"
@@ -409,3 +410,124 @@ class TestTheOrderOfTheSteps:
         order = [body.index(marker) for marker in ("annotate_thread.join()", "run_curated_join(sample_out_dir)", "# CHEMICAL CLASSIFICATION", "# BIOACTIVITY & PROPERTIES PREDICTION")]
         assert order == sorted(order), "Chemical Structure, then the wait for BGC Annotate, the join, Step 4, Step 5"
         assert re.search(r"annotate=annotate,\s+annotate_thread=annotate_thread", text), "the worker hands the BGC Annotate branch to the Chemical Structure branch"
+
+
+class TestTheCuratedDrawings:
+    """T618: each distinct curated SMILES is drawn once by PIKAChU beside the join; a wildcard or unparsable one says why it is not."""
+
+    @staticmethod
+    def _structure(key: str, smiles: str, **extra: Any) -> Any:
+        from funsuite_bgc_np.consolidation.models import CuratedStructure
+
+        return CuratedStructure(
+            key=key, name=key, smiles=smiles, structure_source="mibig", structure_origin="curated:mibig:BGC9000001", record_id="R1", label="S1", claim="curated_compound_set", **extra
+        )
+
+    def _report(self, *structures: Any) -> Any:
+        of_record = StructureOfRecord(basis="curated", reason="t", compound_keys=[s.key for s in structures], method=cj.METHOD)
+        entries = [StructureOfRecordEntry(bgc_id=f"BGC_{i}", structure_of_record=of_record, curated_structures=[s], superseded_by_curated=True) for i, s in enumerate(structures)]
+        return StructureOfRecordReport(sample_id="S", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=entries, rule_version="4", method=cj.METHOD)
+
+    @pytest.fixture(autouse=True)
+    def _stand_in_for_pikachu(self, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Unit tests stand in for PIKAChU's call (its first import rebuilds matplotlib's font cache under the test's empty HOME: 8 s); the integration test draws for real."""
+        if request.node.get_closest_marker("integration") is not None:
+            return
+        calls: list[str] = []
+
+        def fake(smiles: str, out_file: Path | str) -> str:
+            if smiles == "not-a-smiles":
+                raise cj.StructureDrawingError("PIKAChU could not parse it (KeyError: 'n')")
+            calls.append(smiles)
+            Path(out_file).write_text("<svg xmlns='http://www.w3.org/2000/svg'><line/></svg>", encoding="utf-8")
+            return "<svg/>"
+
+        monkeypatch.setattr(cj, "draw_smiles_svg", fake)
+        monkeypatch.setattr(cj, "count_wildcard_atoms", lambda smiles: 1 if "*" in smiles else 0)
+        self.calls = calls
+
+    @pytest.mark.integration
+    def test_pikachu_really_draws_a_curated_smiles(self, tmp_path: Path) -> None:
+        report = self._report(self._structure("a", "CCO"))
+        out = tmp_path / "chemical_structure" / "structure_of_record.json"
+        out.parent.mkdir()
+        assert cj.draw_curated_structures(report, out) == (1, 0)
+        assert "<svg" in (tmp_path / report.entries[0].curated_structures[0].svg).read_text(encoding="utf-8")  # type: ignore[arg-type]
+
+    def test_pikachu_missing_is_said_for_every_structure_and_nothing_is_installed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def missing(_smiles: str, _out: Path | str) -> str:
+            raise cj.StructureDrawingUnavailable("no module named pikachu")
+
+        monkeypatch.setattr(cj, "draw_smiles_svg", missing)
+        report = self._report(self._structure("a", "CCO"), self._structure("b", "CCN"))
+        out = tmp_path / "chemical_structure" / "structure_of_record.json"
+        out.parent.mkdir()
+        assert cj.draw_curated_structures(report, out) == (0, 2)
+        assert all(e.curated_structures[0].svg is None and "cannot be imported" in e.curated_structures[0].svg_error for e in report.entries)  # type: ignore[operator]
+
+    def test_a_smiles_is_drawn_once_and_shared_and_the_path_is_relative_to_the_tree(self, tmp_path: Path) -> None:
+        report = self._report(self._structure("a", "CCO"), self._structure("b", "CCO"), self._structure("c", "CCN"))
+        out = tmp_path / "chemical_structure" / "structure_of_record.json"
+        out.parent.mkdir()
+        assert cj.draw_curated_structures(report, out) == (3, 0)
+        assert self.calls == ["CCO", "CCN"], "each distinct SMILES is drawn once"
+        first, second, third = (e.curated_structures[0] for e in report.entries)
+        assert first.svg == second.svg and first.svg != third.svg
+        assert first.svg.startswith("chemical_structure/curated_structures/") and first.svg.endswith(".svg")  # type: ignore[union-attr]
+        assert "<svg" in (tmp_path / first.svg).read_text(encoding="utf-8")  # type: ignore[arg-type]
+        assert first.svg_method and first.svg_method.startswith("upstream:pikachu-chem@") and first.svg_error is None
+        assert len(list((out.parent / cj.CURATED_DRAWINGS_DIR_NAME).iterdir())) == 2, "one file per distinct SMILES"
+
+    def test_a_wildcard_or_an_unparsable_smiles_says_why_and_leaves_no_file(self, tmp_path: Path) -> None:
+        report = self._report(self._structure("w", "C[*]"), self._structure("u", "not-a-smiles"))
+        out = tmp_path / "chemical_structure" / "structure_of_record.json"
+        out.parent.mkdir()
+        assert cj.draw_curated_structures(report, out) == (0, 2)
+        wildcard, bad = (e.curated_structures[0] for e in report.entries)
+        assert wildcard.svg is None and wildcard.svg_method is None and wildcard.svg_error == cj.WILDCARD_NOT_DRAWN
+        assert bad.svg is None and bad.svg_error and "PIKAChU could not draw it" in bad.svg_error
+        assert not list((out.parent / cj.CURATED_DRAWINGS_DIR_NAME).glob("*.svg"))
+
+    def test_the_layout_2_folder_is_followed(self, tmp_path: Path) -> None:
+        report = self._report(self._structure("a", "CCO"))
+        out = tmp_path / "03_chemical_structure" / "structure_of_record.json"
+        out.parent.mkdir()
+        cj.draw_curated_structures(report, out)
+        assert report.entries[0].curated_structures[0].svg.startswith("03_chemical_structure/curated_structures/")  # type: ignore[union-attr]
+
+    def test_the_evidence_methods_travel_with_the_compound(self) -> None:
+        from funsuite_bgc_np.consolidation.models import CuratedEvidenceItem, CuratedMatchCompound
+
+        record = _s1()
+        compound = CuratedMatchCompound(
+            key="k", name="k", structure_source="mibig", smiles="CCO", sources=["mibig:BGC9000001"], evidence=[CuratedEvidenceItem(method="NMR", details="1H", references=["doi:10.1/x"])]
+        )
+        record = record.model_copy(update={"compounds": [compound]})
+        structures, _names = cj.curated_structures_of([record], "S1")
+        assert structures[0].evidence[0].method == "NMR" and structures[0].evidence[0].references == ["doi:10.1/x"]
+
+
+class TestTheServerEmbedsTheCuratedDrawings:
+    """T618: the merge reads a curated drawing only inside the tree (T248) and embeds its text as ``svg_content``."""
+
+    def test_an_inside_file_is_embedded_and_an_outside_or_absolute_path_is_not(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.server.pipeline_runner import _embed_curated_svgs
+
+        tree = tmp_path / "tree"
+        (tree / "chemical_structure" / "curated_structures").mkdir(parents=True)
+        (tree / "chemical_structure" / "curated_structures" / "a.svg").write_text("<svg><line/></svg>", encoding="utf-8")
+        (tmp_path / "outside.svg").write_text("<svg>secret</svg>", encoding="utf-8")
+        record = {
+            "curated_structures": [
+                {"key": "a", "svg": "chemical_structure/curated_structures/a.svg"},
+                {"key": "b", "svg": "chemical_structure/curated_structures/a.svg"},
+                {"key": "c", "svg": "../outside.svg"},
+                {"key": "d", "svg": str(tmp_path / "outside.svg")},
+                {"key": "e", "svg": None},
+                {"key": "f", "svg": "chemical_structure/curated_structures/missing.svg"},
+            ]
+        }
+        warnings: list[str] = []
+        _embed_curated_svgs(record, tree, warnings)
+        got = {s["key"]: s.get("svg_content") for s in record["curated_structures"]}
+        assert got == {"a": "<svg><line/></svg>", "b": "<svg><line/></svg>", "c": None, "d": None, "e": None, "f": None} and warnings == []

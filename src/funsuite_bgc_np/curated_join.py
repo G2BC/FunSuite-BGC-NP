@@ -53,6 +53,8 @@ from .consolidation.models import (
     TierAStructurePrediction,
 )
 from .defaults import TOOL_DEFAULTS
+from .structure_completeness import count_wildcard_atoms
+from .structure_drawing import StructureDrawingError, StructureDrawingUnavailable, draw_smiles_svg, drawing_method
 from .step_reports import (
     BGC_ANNOTATE_REPORT,
     CHEMICAL_STRUCTURE_REPORT,
@@ -161,6 +163,7 @@ def curated_structures_of(records: Iterable[CuratedMatchRecord], label: str) -> 
                         stereo_discrepancy=compound.stereo_discrepancy,
                         curated_classes=list(compound.classes),
                         bioactivities=[b.model_copy(deep=True) for b in compound.bioactivities],
+                        evidence=[e.model_copy(deep=True) for e in compound.evidence],
                     )
                 )
     return structures, names
@@ -514,6 +517,61 @@ def write_benchmark(rows: Sequence[Sequence[str]], output_file: Path) -> int:
     return len(rows)
 
 
+#: The folder of the curated drawings, beside the join's report (``chemical_structure/curated_structures/<sha256 of the SMILES>.svg``, T618).
+CURATED_DRAWINGS_DIR_NAME = "curated_structures"
+
+#: Why a curated structure with a wildcard atom is not drawn (T113: a fragment is not a compound).
+WILDCARD_NOT_DRAWN = "the SMILES has a wildcard atom, so it is a fragment and not a compound (T113): it is listed as text and nothing is drawn"
+
+
+def draw_curated_structures(report: StructureOfRecordReport, report_path: Path) -> tuple[int, int]:
+    """Draw each distinct curated SMILES once with PIKAChU (T618) and record the file on every structure that has it; ``(drawn, not drawn)`` structures.
+
+    PIKAChU's ``svg_from_smiles`` draws (:func:`~funsuite_bgc_np.structure_drawing.draw_smiles_svg`, as T245 draws antiSMASH's hint: upstream's drawing, never FunSuite's, byte-reproducible;
+    the join runs in the root environment, which carries PIKAChU with the ``structure`` extra, RDKit and the CLI). The file is ``<report dir>/curated_structures/<sha256 of the SMILES, 16 hex>.svg``,
+    one per distinct SMILES for the run (two BGCs or records naming one compound share it), recorded relative to the sample's results tree (the parent of the report's directory, T138) in
+    whichever layout the report was written in. A SMILES with a wildcard atom is not drawn (T113), one PIKAChU cannot parse or draw says why, and a PIKAChU that cannot be imported says so once
+    for every structure; the SMILES stays as text in each case. A drawing decides nothing.
+    """
+    folder = report_path.parent / CURATED_DRAWINGS_DIR_NAME
+    tree_root = report_path.parent.parent
+    outcome: dict[str, tuple[str | None, str | None]] = {}  # SMILES -> (relative file, reason)
+    unavailable: str | None = None
+    method: str | None = None
+    drawn = failed = 0
+    for entry in report.entries:
+        for structure in entry.curated_structures:
+            smiles = structure.smiles
+            if smiles not in outcome:
+                name = hashlib.sha256(smiles.encode("utf-8")).hexdigest()[:16]
+                target = folder / f"{name}.svg"
+                reason: str | None = None
+                if unavailable is not None:
+                    reason = unavailable
+                elif count_wildcard_atoms(smiles) not in (None, 0):
+                    reason = WILDCARD_NOT_DRAWN
+                else:
+                    folder.mkdir(parents=True, exist_ok=True)  # our own output directory: an OSError is loud
+                    try:
+                        draw_smiles_svg(smiles, target)
+                    except StructureDrawingUnavailable as exc:
+                        unavailable = reason = f"PIKAChU cannot be imported, so no curated structure is drawn: {exc}"
+                    except StructureDrawingError as exc:
+                        reason = f"PIKAChU could not draw it: {exc}"
+                outcome[smiles] = (target.relative_to(tree_root).as_posix() if reason is None else None, reason)
+                if reason is None:
+                    method = method or drawing_method()
+            relative, why = outcome[smiles]
+            structure.svg = relative
+            structure.svg_method = method if relative else None
+            structure.svg_error = why
+            if relative:
+                drawn += 1
+            else:
+                failed += 1
+    return drawn, failed
+
+
 def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, output_table: Path | None = None) -> StructureOfRecordReport:
     """Join the two reports of a sample directory and write ``structure_of_record.json`` and ``curated_vs_predicted.tsv`` (the paths of :mod:`~funsuite_bgc_np.step_reports`, or the ones given).
 
@@ -539,6 +597,8 @@ def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, outpu
     }
     out = output_json or write_path(sample_dir, STRUCTURE_OF_RECORD_REPORT)
     out.parent.mkdir(parents=True, exist_ok=True)
+    drawn, not_drawn = draw_curated_structures(report, out)
+    report.benchmark["curated_drawings"] = {"drawn": drawn, "not_drawn": not_drawn, "folder": CURATED_DRAWINGS_DIR_NAME}
     out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report
 
@@ -650,6 +710,9 @@ def join_payloads(report: StructureOfRecordReport) -> dict[str, dict[str, Any]]:
 
 __all__: Sequence[str] = (
     "BENCHMARK_COLUMNS",
+    "CURATED_DRAWINGS_DIR_NAME",
+    "WILDCARD_NOT_DRAWN",
+    "draw_curated_structures",
     "EXTERNAL_SERVICE_WITHHELD",
     "StaleJoinError",
     "benchmark_rows",

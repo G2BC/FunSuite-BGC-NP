@@ -646,7 +646,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # modules); the benchmark's fingerprint is `TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]` / `["compound_morgan_bits"]` (one fingerprint for every structure comparison). A constant of
     # the code (see FIXED_SECTIONS: no flag, no config key).
     "curated_join": {
-        "rule_version": "3",  # 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor; 3 (T604): and its curated bioactivities
+        "rule_version": "4",  # 4 (T618): and the methods that establish its structure and the drawing of it; 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor; 3 (T604): and its curated bioactivities
     },
     # T604 (board decision 68 D-C6 A): Step 5 shows MIBiG's curated bioactivities of each curated compound as observations beside its predicted properties and flags a predicted
     # activity that contradicts one. `contradiction_rules` is the whole mapping between a MIBiG bioactivity name and a Deep-PK endpoint, each rule

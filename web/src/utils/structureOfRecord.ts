@@ -12,7 +12,7 @@ import type { CuratedArchitecture, CuratedStructure, CuratedSubstrateCall, Struc
  * `curated_architecture` (`frontendGuidelines.test.mjs`): no component reads them. Nothing is inferred (T125): a record with no
  * `structure_of_record` (a report as Chemical Structure wrote it, a tree whose steps have not both ended) gives no view and the page renders exactly as
  * before; the reason, the compound names, the origins and the architecture sentence are the join's, unchanged. T606: a curated SMILES is shown as text with its origin and structure source
- * (no drawing: the server draws nothing for a curated structure).
+ * (T618: and drawn by PIKAChU in the join, embedded by the server as `svg_content`, shown as an `<img>` by `CuratedDrawing`; a structure the join could not draw says why).
  *
  * Pure: types only are imported, so `structureOfRecord.test.mjs` runs it without a browser.
  */
@@ -46,7 +46,28 @@ export interface CuratedStructureView {
   curatedClasses: string[];
   /** MIBiG's curated bioactivities of the compound the join carries (T604). */
   bioactivities: Array<{ name: string; observed: boolean | null; references: string[] }>;
+  /** The methods that establish the structure, as the source words them (T618), in the order recorded; empty = none recorded. */
+  evidence: Array<{ method: string | null; details: string | null; references: string[] }>;
+  /** PIKAChU's drawing of the structure, or why there is none (T618). */
+  drawing: CuratedDrawingView;
 }
+
+/** The drawing of a curated structure (T618): `drawn` (the server embedded the file), `not_drawn` (the join says why), `not_embedded` (the join recorded a file the server did not find inside the tree) or `not_recorded` (a join made before T618). */
+export type CuratedDrawingView =
+  | { state: 'drawn'; markup: string; method: string | null }
+  | { state: 'not_drawn'; reason: string }
+  | { state: 'not_embedded'; file: string }
+  | { state: 'not_recorded' };
+
+/** The words of a drawing that is not there. The first is the join's own reason, so only the other two are the page's. */
+export const CURATED_DRAWING_NOT_EMBEDDED = (file: string): string => `The join recorded a drawing (${file}) but the server did not find it inside this results tree; the structure is shown as text.`;
+export const CURATED_DRAWING_NOT_RECORDED = 'No drawing is recorded: the join was made before curated structures were drawn (run funsuite curated-join again); the structure is shown as text.';
+/** The alt text of a curated drawing: the compound, whose structure it is, and that PIKAChU drew it from the SMILES. */
+export const curatedDrawingName = (name: string, smiles: string): string => `Structure of ${name} drawn from its curated SMILES ${smiles}`;
+/** The caption of a curated drawing: who drew it. */
+export const curatedDrawingCaption = (method: string | null): string => `Drawn by PIKAChU from the curated SMILES${method ? ` (${method})` : ''}; FunSuite draws nothing itself.`;
+/** What the card says of a compound whose source records no evidence method. */
+export const NO_EVIDENCE_WORDS = 'No evidence method is recorded for this compound.';
 
 /** What each structure source says about the structure (`structure_source` of a curated structure; decision 68 D-C3 and D-C4). A source the page does not know is printed as recorded. */
 export const STRUCTURE_SOURCE_WORDS: Readonly<Record<string, string>> = {
@@ -82,6 +103,13 @@ export interface StructureOfRecordView {
 
 const BASES: readonly StructureOfRecordBasis[] = ['curated', 'curated_analogue', 'predicted', 'none'];
 
+function drawingView(structure: CuratedStructure): CuratedDrawingView {
+  if (typeof structure.svg_content === 'string' && structure.svg_content.trim()) return { state: 'drawn', markup: structure.svg_content, method: structure.svg_method ?? null };
+  if (structure.svg) return { state: 'not_embedded', file: structure.svg };
+  if (structure.svg_error) return { state: 'not_drawn', reason: structure.svg_error };
+  return { state: 'not_recorded' };
+}
+
 function structureView(structure: CuratedStructure): CuratedStructureView {
   return {
     key: structure.key,
@@ -95,6 +123,8 @@ function structureView(structure: CuratedStructure): CuratedStructureView {
     sources: [...(structure.sources ?? [])],
     curatedClasses: [...(structure.curated_classes ?? [])],
     bioactivities: (structure.bioactivities ?? []).map((b) => ({ name: b.name, observed: b.observed, references: [...(b.references ?? [])] })),
+    evidence: (structure.evidence ?? []).map((e) => ({ method: e.method ?? null, details: e.details ?? null, references: [...(e.references ?? [])] })),
+    drawing: drawingView(structure),
   };
 }
 

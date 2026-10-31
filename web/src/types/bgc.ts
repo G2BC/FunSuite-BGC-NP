@@ -1898,6 +1898,16 @@ export interface CuratedStructure {
   curated_classes?: string[];
   /** MIBiG's curated bioactivities of the compound (T601, carried by the join since T604); empty = none recorded. */
   bioactivities?: CuratedBioactivity[];
+  /** The methods that establish the structure as MIBiG records them (NMR, mass spectrometry, X-ray ...), carried by the join since T618; empty = none recorded. */
+  evidence?: CuratedEvidenceItem[];
+  /** PIKAChU's drawing of `smiles`, relative to the results tree (T618); null = not drawn (`svg_error`) or a join made before T618. */
+  svg?: string | null;
+  /** `upstream:pikachu-chem@<version>`: who drew it; null with `svg`. */
+  svg_method?: string | null;
+  /** Why no drawing was made (a wildcard atom, a SMILES PIKAChU cannot parse or draw, PIKAChU not importable). */
+  svg_error?: string | null;
+  /** Not in the report: the server (`merge_step_reports`) embeds the text of the `svg` file when it is there and inside the sample's tree (T618). */
+  svg_content?: string | null;
 }
 
 // MIBiG's A-domain substrates for a predicted A domain (`TierAStructurePrediction.curated_substrate_calls`, T602): recorded beside the predictor calls, never among them.

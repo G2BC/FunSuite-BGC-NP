@@ -510,6 +510,33 @@ def _is_file(path: Path) -> bool:
         return False
 
 
+def _embed_curated_svgs(prediction: dict[str, Any], tree: Path, warnings: list[str]) -> None:
+    """Embed PIKAChU's drawing of each curated structure as ``curated_structures[].svg_content`` (T618), as :func:`_embed_hint_svgs` does for the hints.
+
+    ``svg`` is the file the join wrote beside its report, relative to the sample's results tree ``tree``; only a relative path that :func:`_svg_inside_tree` allows is read (T248). A file that is
+    not there is skipped (the structure keeps its text); one that is there and cannot be read is a warning. Two structures that share a SMILES share a file, read once."""
+    structures = prediction.get("curated_structures")
+    if not isinstance(structures, list):
+        return
+    read: dict[str, str | None] = {}
+    for structure in structures:
+        if not isinstance(structure, dict) or structure.get("svg_content"):
+            continue
+        relative = structure.get("svg")
+        if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
+            continue
+        if relative not in read:
+            drawing = locate(tree, relative)
+            read[relative] = None
+            if _svg_inside_tree(drawing, tree) and _is_file(drawing):
+                try:
+                    read[relative] = drawing.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError) as err:
+                    warnings.append(f"curated structure drawing {drawing} exists but cannot be read ({err}); its structure is kept as text")
+        if read[relative]:
+            structure["svg_content"] = read[relative]
+
+
 def _svg_inside_tree(path: Path, tree: Path) -> bool:
     """Whether a drawing a report names may be read: ``path`` ends in ``.svg`` and so does the file it resolves to,
     links followed, which lies inside the sample's results tree ``tree`` (T245, T248).
@@ -886,6 +913,7 @@ def merge_step_reports(
                         record = bgc_map.get(bid, {}).get("structure_prediction")
                         if isinstance(record, dict):
                             record.update({key: value for key, value in payload.items() if value is not None})
+                            _embed_curated_svgs(record, join_tree, warnings)
 
     if statuses:
         metadata = data.get("metadata")
