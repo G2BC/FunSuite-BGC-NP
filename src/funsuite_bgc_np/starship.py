@@ -163,9 +163,41 @@ def starbase_comment_of(sample_dir: Path) -> dict[str, str] | None:
     return None
 
 
-def genbank_features(block: dict[str, Any], record_id: str, record_length: int) -> list[Any]:
+#: How far from each end of the record a recorded repeat is looked for (bp), and the Sequence Ontology terms of the GFF3 features (T621).
+REPEAT_SEARCH_WINDOW_BP = 200
+SO_TERMS = {"direct": ("direct_repeat", "SO:0000314"), "inverted": ("inverted_repeat", "SO:0000294"), "region": ("repeat_region", "SO:0000657")}
+
+
+def place_repeats(block: dict[str, Any], sequence: str | None) -> list[dict[str, Any]]:
+    """The direct repeats (DR) and terminal inverted repeats (TIR) of the curated boundary row that spans the record, found where the record's own sequence holds them (1-based inclusive).
+
+    Only the row whose span equals the record is read (the other rows are other boundary calls, none canonical: Starbase OQ-004). Each recorded sequence is searched, ignoring case,
+    in the first or the last ``REPEAT_SEARCH_WINDOW_BP`` bp (upstream copies at the 5' end, downstream copies at the 3' end); it is placed only when it occurs exactly once there, else it is
+    not placed (never an invented position). The downstream TIR is drawn on the minus strand: it is the inverted copy.
+    """
+    starbase = block.get("starbase") or {}
+    rows = [r for r in starbase.get("element_features") or [] if r.get("equals_record_length")]
+    if not rows or not sequence:
+        return []
+    text, length = sequence.lower(), len(sequence)
+    out: list[dict[str, Any]] = []
+    for row in rows[:1]:
+        for kind, end_key, strand in (("direct", "up_dr", "+"), ("direct", "down_dr", "+"), ("inverted", "up_tir", "+"), ("inverted", "down_tir", "-")):
+            wanted = str(row.get(end_key) or "").lower()
+            if not wanted or not wanted.isalpha():
+                continue
+            side = "up" if end_key.startswith("up") else "down"
+            lo, hi = (0, min(REPEAT_SEARCH_WINDOW_BP, length)) if side == "up" else (max(0, length - REPEAT_SEARCH_WINDOW_BP), length)
+            hits = [i for i in range(lo, hi) if text.startswith(wanted, i) and i + len(wanted) <= hi + len(wanted)]
+            if len(hits) != 1:
+                continue
+            out.append({"kind": kind, "side": side, "key": end_key, "start": hits[0] + 1, "end": hits[0] + len(wanted), "strand": strand, "sequence": wanted, "row": row.get("row")})
+    return out
+
+
+def genbank_features(block: dict[str, Any], record_id: str, record_length: int, sequence: str | None = None) -> list[Any]:
     """The GenBank features of the element: a ``mobile_element`` over the record when a curated Starbase record says it is one, and a ``misc_feature`` for each Pfam hit
-    of a captain-family gene (``/db_xref="PFAM:<accession>"``, score, E-value, frame). Repeats (DR, TIR) are not placed here (T621)."""
+    of a captain-family gene (``/db_xref="PFAM:<accession>"``, score, E-value, frame). Repeats (DR, TIR) are ``repeat_region`` features placed by :func:`place_repeats` when ``sequence`` is given."""
     from Bio.SeqFeature import FeatureLocation, SeqFeature
 
     features: list[Any] = []
@@ -176,6 +208,14 @@ def genbank_features(block: dict[str, Any], record_id: str, record_length: int) 
             qualifiers={
                 "mobile_element_type": ["other:Starship"],
                 "note": [f"Starship element, family {starbase.get('family')}, Starbase {starbase.get('accession')} (StarshipID {starbase.get('starship_id')}); curated values as recorded in the input's Starbase comment"],
+            },
+        ))
+    for repeat in place_repeats(block, sequence):
+        features.append(SeqFeature(
+            FeatureLocation(repeat["start"] - 1, repeat["end"], strand=1 if repeat["strand"] == "+" else -1), type="repeat_region",
+            qualifiers={
+                "rpt_type": ["direct" if repeat["kind"] == "direct" else "inverted"],
+                "note": [f"Starship {'direct repeat' if repeat['kind'] == 'direct' else 'terminal inverted repeat'} ({repeat['side']}stream), {repeat['sequence']}, as recorded in Starbase boundary row {repeat['row']}; placed by an exact match in the record's own sequence"],
             },
         ))
     for candidate in block.get("captain_candidates") or []:
@@ -190,13 +230,19 @@ def genbank_features(block: dict[str, Any], record_id: str, record_length: int) 
     return features
 
 
-def gff3_lines(block: dict[str, Any], record_id: str, record_length: int) -> list[str]:
+def gff3_lines(block: dict[str, Any], record_id: str, record_length: int, sequence: str | None = None) -> list[str]:
     """GFF3 lines of the same elements: ``transposable_element`` over the record and a ``protein_hmm_match`` for each Pfam hit (lower-case FunSuite attributes, ``Dbxref``)."""
     lines = []
     starbase = block.get("starbase")
     if starbase:
         family = str(starbase.get("family") or "").replace(";", ",").replace("=", ":")
         lines.append(f"{record_id}\tFunSuite\ttransposable_element\t1\t{record_length}\t.\t+\t.\tID=starship_{record_id};Name={starbase.get('starship_id')};starship_family={family};Dbxref=Starbase:{starbase.get('accession')}")
+    for number, repeat in enumerate(place_repeats(block, sequence), 1):
+        term, so_id = SO_TERMS[repeat["kind"]]
+        lines.append(
+            f"{record_id}\tFunSuite\t{term}\t{repeat['start']}\t{repeat['end']}\t.\t{repeat['strand']}\t.\t"
+            f"ID=starship_repeat_{number};Name={repeat['side']}stream_{'DR' if repeat['kind'] == 'direct' else 'TIR'};Ontology_term={so_id};sequence={repeat['sequence']};starbase_row={repeat['row']}"
+        )
     for number, candidate in enumerate(block.get("captain_candidates") or [], 1):
         for hit_number, hit in enumerate(candidate["pfam_hits"], 1):
             lines.append(
