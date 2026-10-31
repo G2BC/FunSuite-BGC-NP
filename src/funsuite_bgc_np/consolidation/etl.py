@@ -586,6 +586,17 @@ SINGLE_GENOME_GCF_REASON = (
 #: Why ``metadata["mibig_blast"]`` / ``metadata["bigscape"]`` say ``skipped`` when the caller asked for no search / no clustering (T431).
 MIBIG_SKIPPED_REASON = "the MIBiG search was skipped on request (--skip-mibig-blast)"
 BIGSCAPE_SKIPPED_REASON = "BiG-SCAPE was skipped on request (--skip-bigscape)"
+#: Why ``metadata["bigscape"]`` says ``skipped`` for an input that came from Step 0, Gene Prediction (T616, the user's rule of 2026-10-31: "when execute step 0,
+#: always skip big-scape"). One rule for every path (the CLI, ``discover_bgcs``, the Snakemake workflow, the web job): the consolidation applies it itself from
+#: ``input_from_step``, so a report of a Step 0 input never holds a BiG-SCAPE run, whatever the caller asked. The web words the recorded reason unchanged.
+BIGSCAPE_STEP_0_REASON = "BiG-SCAPE is not run on a Gene Prediction (Step 0) input: BGC Mining always skips it when it reads Step 0's output"
+#: The refusal of an explicit request for BiG-SCAPE together with Step 0 (``funsuite bgc-mining --from-gene-prediction --tools ...,bigscape``,
+#: ``discover_bgcs(from_gene_prediction=True, run_bigscape=True)``, a web job's ``run_bigscape`` or ``bigscape`` in its tools): naming the rule, as the
+#: mirror of T614's refusal of ``--skip-corefinder`` with Step 0. ``skip_bigscape=False`` is never read as a request: every caller passes it as the default.
+BIGSCAPE_STEP_0_REFUSAL = (
+    "BiG-SCAPE cannot be asked for together with Gene Prediction (Step 0): with Step 0 BGC Mining always skips BiG-SCAPE (it is recorded as skipped in "
+    "metadata.bigscape). Drop the request for BiG-SCAPE, or run BGC Mining without Gene Prediction."
+)
 
 
 def mibig_blast_record(diagnostics: Mapping[str, Any], ranked: int) -> dict[str, Any]:
@@ -724,6 +735,8 @@ class ConsolidationEngine:
         pass :meth:`~funsuite_bgc_np.gene_prediction.hand_off.HandOff.metadata` (``input_from_step``, the sha256 of Step 0's
         report and of the original input), and the keys are written to the report's ``metadata`` as given. It is a keyword of the
         calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` records nothing, as before.
+        An input that came from Step 0 never runs BiG-SCAPE (T616, decided 2026-10-31): whatever ``run_bigscape`` / ``skip_bigscape`` say, the
+        report records ``metadata["bigscape"]`` as ``skipped`` with :data:`BIGSCAPE_STEP_0_REASON`; an input of a genome is unchanged.
 
         ``starfish_dir`` (T569) is the single-genome starfish run directory Step 0 (Gene Prediction) made on this input
         (``<results>/<sample>/gene_prediction/starfish/``, checked by :func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`): BGC Mining
@@ -815,6 +828,10 @@ class ConsolidationEngine:
         candidates = self._span_candidates(raw_bgcs, reporter, log_file)
         # An input that came from Step 0 (T614): BGC Annotate annotates every protein Step 0 kept and CoreFinder always runs, over each whole sequence (decided by the user, 2026-10-31).
         step_0 = from_step_0(input_from_step)
+        # ... and BiG-SCAPE is never run on it (T616, decided 2026-10-31): the rule is applied here, whatever the caller's run_bigscape / skip_bigscape said
+        bigscape_runs = run_bigscape and not skip_bigscape and not step_0
+        if step_0 and run_bigscape and not skip_bigscape and reporter:
+            reporter.progress(BIGSCAPE_STEP_0_REASON, log_file=log_file)
 
         # The stages this consolidation runs, told to the reporter as they start and end (T153): the
         # web job's cards of BiG-SCAPE, the consensus merge and CoreFinder turn running and completed
@@ -823,7 +840,7 @@ class ConsolidationEngine:
             reporter,
             [
                 *([STAGE_MIBIG] if run_mibig_blast and not skip_mibig_blast and candidates else []),
-                *([STAGE_BIGSCAPE] if run_bigscape and not skip_bigscape and candidates else []),
+                *([STAGE_BIGSCAPE] if bigscape_runs and candidates else []),
                 STAGE_MERGE,
                 *([STAGE_COREFINDER] if (step_0 or (run_corefinder and not skip_corefinder)) and (step_0 or raw_bgcs) else []),
             ],
@@ -879,7 +896,7 @@ class ConsolidationEngine:
         # without them (``skip_bigscape`` consolidates without BiG-SCAPE). The staging and the
         # run go under this consolidation's own output directory (T105).
         bigscape_meta: dict[str, Any] | None = None
-        if run_bigscape and not skip_bigscape:
+        if bigscape_runs:
             if candidates:
                 bigscape_meta = self.run_and_integrate_bigscape(
                     output_dir=target_out,
@@ -897,8 +914,9 @@ class ConsolidationEngine:
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
         else:
-            # Recorded since T431 (it was left out): a view says "skipped on request" and not "no run recorded".
-            bigscape_meta = {"status": "skipped", "reason": BIGSCAPE_SKIPPED_REASON}
+            # Recorded since T431 (it was left out): a view says "skipped on request" and not "no run recorded". An input that came from Step 0
+            # names the rule instead (T616), whether or not the caller also asked to skip it.
+            bigscape_meta = {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON if step_0 else BIGSCAPE_SKIPPED_REASON}
 
         # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep),
         # plus each BGC's nearest candidate captain (funsuite-heuristic:captain-proximity)
@@ -926,9 +944,9 @@ class ConsolidationEngine:
                     consolidated = whole_bgcs
                     whole_applied = True
                     whole_reason = whole_bgcs[0].whole_sequence.reason  # type: ignore[union-attr]
-                    for meta in (mibig_meta, bigscape_meta):
-                        if isinstance(meta, dict) and meta.get("status") == "skipped" and str(meta.get("reason", "")).startswith("no candidate BGCs"):
-                            meta["reason"] = f"{meta['reason']}: the whole-sequence BGC of a Gene Prediction sequence is a unit of analysis, not a prediction"
+                    # (BiG-SCAPE is never run on a Step 0 input, T616: its record already says why, so only the MIBiG search's reason is completed here)
+                    if isinstance(mibig_meta, dict) and mibig_meta.get("status") == "skipped" and str(mibig_meta.get("reason", "")).startswith("no candidate BGCs"):
+                        mibig_meta["reason"] = f"{mibig_meta['reason']}: the whole-sequence BGC of a Gene Prediction sequence is a unit of analysis, not a prediction"
                     whole_note = (
                         f"No BGC Mining tool called a BGC on sample {sample_name}: it is analysed as ONE BGC spanning the whole sequence "
                         f"({whole_bgcs[0].max_end:,} bp, {len(whole_bgcs[0].genes)} gene(s); {whole_bgcs[0].method}), so the steps after BGC Mining run on it. "

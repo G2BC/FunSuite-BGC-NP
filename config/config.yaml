@@ -453,6 +453,9 @@ bigscape:
 # distance. The report records it as `metadata.captain_max_distance_bp`. `skip_corefinder: true` stops
 # the workflow when it is parsed while `gene_prediction.enabled` is true (T614): with Step 0 CoreFinder
 # always runs, over each whole sequence, so BGC Annotate annotates every protein with its label.
+# With Step 0 BiG-SCAPE is never run (T616): `gene_prediction.enabled: true` plans no `bigscape_clustering`
+# job and verifies no BiG-SCAPE environment, whatever `tools.bgc_mining` lists and `skip_bigscape` says,
+# and the report records `metadata.bigscape` as skipped, with the rule as the reason.
 consolidation:
   strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1

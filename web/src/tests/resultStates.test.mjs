@@ -784,6 +784,27 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     for (const html of [skipped, ran]) assert.deepStrictEqual(empties(html), []);
   });
 
+  it('words the GCF network, the Dashboard and the Explorer of a Gene Prediction input by the record the consolidation wrote: BiG-SCAPE skipped, the rule as the reason (T616)', async () => {
+    // the REAL record of a consolidation of a Gene Prediction input (`bigscapeStep0.records.json`, kept equal to the code by tests/test_step0_skips_bigscape.py) in place of the `--skip-bigscape` one
+    const step0 = JSON.parse(fs.readFileSync(path.join(here, 'bigscapeStep0.records.json'), 'utf-8')).metadata_bigscape;
+    const withRule = () => {
+      const report = dataset('nobigscape');
+      report.metadata.bigscape = structuredClone(step0);
+      return report;
+    };
+    const net = await network(withRule());
+    const text = textOf(net);
+    assert.ok(text.includes(`BiG-SCAPE was skipped for this dataset (${step0.reason}), so no BGC has a GCF ID`), 'the network page says the recorded reason');
+    assert.match(text, /No Gene Cluster Families/);
+    assert.match(net, /data-testid="gcf-no-families"/);
+    assert.doesNotMatch(text, /--skip-bigscape/, 'the reason is the rule\'s, not a request');
+    const home = await dashboard(withRule());
+    assert.match(rowText(home, 'bigscape'), /BiG-SCAPE\s+Skipped\s+BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input: BGC Mining always skips it when it reads Step 0's output/);
+    const grid = await explorer(withRule());
+    assert.match(textOf(grid), /GCF ID \(BiG-SCAPE\)\s+Skipped\s+BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input/, 'the Explorer says why the column is not drawn, in the record\'s words');
+    for (const html of [net, home, grid]) assert.deepStrictEqual(empties(html), []);
+  });
+
   it('says on the starfish tab ONE statement when starfish did not give captains, and keeps the three sections when it did', async () => {
     const minimal = await tab('MobilomeDeepDive.tsx', 'MobilomeDeepDive', dataset('minimal'), bgcIn('minimal', 1));
     assert.match(minimal, /data-testid="starfish-state-statement"/);

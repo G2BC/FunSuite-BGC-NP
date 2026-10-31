@@ -72,7 +72,9 @@ class ConsensusMiningStrategy(MiningStrategy):
     T552) becomes ``--from-gene-prediction`` and ``config["sample_input"]`` ``--sample-input``; the command reads Step 0's GenBank as the
     assembly, so ``assembly`` is not given with it. **With Step 0 CoreFinder always runs** (T614, decided 2026-10-31): ``funsuite consolidate
     --from-gene-prediction`` runs it over each whole sequence inside the consolidation, whatever ``tools.bgc_mining`` says, so the strategy needs no flag
-    for it and ``common.smk`` refuses ``consolidation.skip_corefinder`` beside ``gene_prediction.enabled``.
+    for it and ``common.smk`` refuses ``consolidation.skip_corefinder`` beside ``gene_prediction.enabled``. **With Step 0 BiG-SCAPE is
+    never run** (T616, decided 2026-10-31): the same command records ``metadata.bigscape`` as ``skipped`` with the rule's reason and verifies no
+    BiG-SCAPE environment, whatever ``skip_bigscape`` says, and the workflow plans no ``bigscape_clustering`` job.
     """
 
     name: str = "consensus"

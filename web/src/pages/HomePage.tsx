@@ -32,6 +32,7 @@ import {
 } from '../services/api';
 import { NETWORK_NOTE, ONE_SEQUENCE_SENTENCE, OPT_IN_SENTENCE } from '../utils/genePrediction';
 import {
+  BIGSCAPE_WITH_STEP_0_NOTE,
   COREFINDER_WITH_STEP_0_NOTE,
   FASTA_ALONE_NOTE,
   defaultStrategyOption,
@@ -1460,9 +1461,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="leading-relaxed">
                     <strong className="text-slate-900 dark:text-white font-semibold">Post-Mining Consolidation &amp; Networking:</strong>{' '}
-                    <span>
-                      FunSuite consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery.
-                    </span>
+                    {genePrediction ? (
+                      <span data-testid="bigscape-never-with-step-0">
+                        FunSuite consensus merging executes automatically across all candidate clusters post-discovery. {BIGSCAPE_WITH_STEP_0_NOTE}
+                      </span>
+                    ) : (
+                      <span>
+                        FunSuite consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery.
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

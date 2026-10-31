@@ -16706,3 +16706,66 @@ describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFin
     assert.match(annotation, /'genes_outside_bgcs',/, 'the T281 scan lists the field');
   });
 });
+
+
+describe('With Gene Prediction BGC Mining never runs BiG-SCAPE: the launcher says so and the results word the recorded skip (T616)', () => {
+  // T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"), the mirror of CoreFinder always running with Gene Prediction (T614). The launcher has no BiG-SCAPE box (it
+  // runs after every discovery), so the one line that says it runs automatically says instead, while the Gene Prediction box is ticked, that a Gene Prediction input never runs it. The
+  // results need no component of their own: the dataset's `metadata.bigscape` is `skipped` with the producer's reason, which `utils/toolStates.ts` words unchanged.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const sources = () => ({
+    'pages/HomePage.tsx': read('pages/HomePage.tsx'),
+    'utils/genePredictionLauncher.ts': read('utils/genePredictionLauncher.ts'),
+    'utils/toolStates.ts': read('utils/toolStates.ts'),
+    'utils/bigscapeNetwork.ts': read('utils/bigscapeNetwork.ts'),
+  });
+
+  function findings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    const HOME = 'pages/HomePage.tsx';
+    const LAUNCHER = 'utils/genePredictionLauncher.ts';
+    // the launcher: the notice branches on the Gene Prediction box, the Gene Prediction branch carries the note, the other branch keeps the old sentence
+    must(HOME, /import \{\s*BIGSCAPE_WITH_STEP_0_NOTE,/, 'the page imports the note');
+    must(HOME, /\{genePrediction \? \(\s*<span data-testid="bigscape-never-with-step-0">[\s\S]*?\{BIGSCAPE_WITH_STEP_0_NOTE\}[\s\S]*?<\/span>\s*\) : \(/, 'the notice says the rule while Gene Prediction is ticked');
+    const old = 'BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically';
+    const text = src[HOME] ?? '';
+    if (text.split(old).length !== 2) found.push(`${HOME}: the sentence that says BiG-SCAPE runs automatically appears once`);
+    if (text.indexOf(old) !== -1 && text.indexOf(old) < text.indexOf('{BIGSCAPE_WITH_STEP_0_NOTE}')) found.push(`${HOME}: the automatic sentence is in the Gene Prediction branch`);
+    // the note: named by the step's title (never a number), says BiG-SCAPE is always skipped
+    must(LAUNCHER, /export const BIGSCAPE_WITH_STEP_0_NOTE = `Not run with \$\{TITLE\}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input/, 'the note names the step by its title and says it is always skipped');
+    mustNot(LAUNCHER, /BIGSCAPE_WITH_STEP_0_NOTE = [^\n]*Step \d/, 'a step number in the note');
+    // the results: the skip is the record's reason, never a sentence typed in the views
+    must('utils/toolStates.ts', /record\?\.status === 'skipped'\) return mining\('bigscape', 'skipped', \{ reason: trimmed\(record\.reason\) \?\? NO_REASON_RECORDED \}\);/, 'a skipped BiG-SCAPE says the reason it recorded');
+    for (const rel of ['utils/toolStates.ts', 'utils/bigscapeNetwork.ts']) {
+      mustNot(rel, /Gene Prediction \(Step 0\)|always skips|skipped_with_step_0/, 'a sentence of the rule typed in a reader');
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught('pages/HomePage.tsx', '{genePrediction ? (\n                      <span data-testid="bigscape-never-with-step-0">', '{false ? (\n                      <span data-testid="bigscape-never-with-step-0">', 'the notice says the rule while Gene Prediction is ticked');
+    caught('pages/HomePage.tsx', '{BIGSCAPE_WITH_STEP_0_NOTE}\n                      </span>', 'BiG-SCAPE is skipped.\n                      </span>', 'the notice says the rule while Gene Prediction is ticked');
+    caught('pages/HomePage.tsx', '  BIGSCAPE_WITH_STEP_0_NOTE,\n', '', 'the page imports the note');
+    caught('pages/HomePage.tsx', 'FunSuite consensus merging executes automatically across all candidate clusters post-discovery. {BIGSCAPE_WITH_STEP_0_NOTE}', 'FunSuite consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery. {BIGSCAPE_WITH_STEP_0_NOTE}', 'appears once');
+    caught('utils/genePredictionLauncher.ts', 'Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE', 'Not run with Step 0: BGC Mining always skips BiG-SCAPE', 'names the step by its title');
+    caught('utils/genePredictionLauncher.ts', 'Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input', 'Not run with ${TITLE}: BGC Mining may skip BiG-SCAPE for a Gene Prediction input', 'says it is always skipped');
+    caught('utils/toolStates.ts', "return mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "return mining('bigscape', 'skipped', { reason: 'skipped' });", 'says the reason it recorded');
+    caught('utils/toolStates.ts', "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED }); // Gene Prediction (Step 0)", 'typed in a reader');
+  });
+});

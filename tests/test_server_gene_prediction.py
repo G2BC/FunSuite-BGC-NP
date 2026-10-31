@@ -365,6 +365,37 @@ class TestTheWorker:
         )
         assert parameters[GENE_PREDICTION] == {"requested": False}
 
+    def test_a_ticked_job_never_runs_bigscape_whatever_its_option_said(self, web_job) -> None:
+        """T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"), the mirror of CoreFinder always running with Step 0 (T614)."""
+        run, ctx = web_job
+        job = run(GenePredictionRequest(strategy=GENEML), skip_bigscape=False)
+        assert ctx["mining"]["skip_bigscape"] is True and ctx["mining"]["from_gene_prediction"] is True
+        verified = {tool for step, tools in ctx["preflight"] if step == "bgc_mining" for tool in tools}
+        assert "bigscape" not in verified and {"consolidate", "mibig_blast", "corefinder"} <= verified  # the other searches are verified as before
+        card = job.tools["bigscape"]
+        assert (card.status, card.log_snippet) == ("bypassed", pipeline_runner.BIGSCAPE_SKIPPED_WITH_STEP_0)
+        assert "Gene Prediction (Step 0)" in card.log_snippet and "always skips it" in card.log_snippet
+
+    def test_an_unticked_job_keeps_bigscape_as_it_was(self, web_job) -> None:
+        run, ctx = web_job
+        job = run(None, skip_bigscape=False)
+        assert ctx["mining"]["skip_bigscape"] is False and ctx["mining"]["from_gene_prediction"] is False
+        assert "bigscape" in {tool for step, tools in ctx["preflight"] if step == "bgc_mining" for tool in tools}
+        assert job.tools["bigscape"].status != "bypassed"
+
+    def test_a_job_parameters_record_the_skip_and_its_rule_only_with_step_0(self) -> None:
+        base = dict(
+            mining_tools=["antismash"], cpus=2, skip_corefinder=True, skip_mibig_blast=False, starfish_sketch_merge_bp=pipeline_runner.STARFISH_DEFAULT_SKETCH_MERGE_BP,
+            icsbgc_skip_cassis=False, deeppk=False, chamois=False,
+        )
+        expected = {"run": False, "skipped_with_step_0": True, "reason": pipeline_runner.BIGSCAPE_STEP_0_REASON}
+        for skip in (True, False):  # whatever the job's own choice said
+            with_step = pipeline_runner.job_parameters(**base, skip_bigscape=skip, gene_prediction=GenePredictionRequest(strategy=GENEML))
+            assert with_step["bgc_mining"]["bigscape"] == expected
+        assert pipeline_runner.job_parameters(**base, skip_bigscape=True)["bgc_mining"]["bigscape"] == {"run": False}
+        ran = pipeline_runner.job_parameters(**base, skip_bigscape=False)["bgc_mining"]["bigscape"]
+        assert ran["run"] is True and set(ran) >= {"run", "cutoff", "classify", "hash_seed", "numpy_seed", "mibig_version", "gcf_min_genomes"} and "skipped_with_step_0" not in ran
+
     def test_a_ticked_job_verifies_the_step_0_tools_first_then_runs_the_command_then_mining_from_its_genbank(self, web_job) -> None:
         run, ctx = web_job
         request = GenePredictionRequest(strategy=GENEML)
@@ -628,6 +659,28 @@ class TestTheEndpoints:
             status, data, _ = self._start(base_url, {**base, **payload})
             assert status == 400 and message in data["error"], (payload, data)
         assert launched == []
+
+    def test_a_request_for_bigscape_with_step_0_is_refused_naming_the_rule_and_launches_nothing(self, server, launched) -> None:
+        """T616: BiG-SCAPE is never run with Step 0. `run_bigscape` true or `bigscape` among the tools is a request; `skip_bigscape: false` is the default and is not."""
+        base_url, upload_dir, _, _ = server
+        staged = self._stage(upload_dir)
+        base = {"sample_name": SAMPLE, "input_folder": str(staged), "gene_prediction": True, "gene_prediction_strategy": GENEML}
+        for payload in ({"run_bigscape": True}, {"tools": "antismash,bigscape"}, {"tools": ["antismash", "bigscape"]}):
+            status, data, _ = self._start(base_url, {**base, **payload})
+            assert status == 400 and "BiG-SCAPE cannot be asked for together with Gene Prediction (Step 0)" in data["error"], (payload, data)
+        assert launched == []
+        for payload in ({}, {"skip_bigscape": False}, {"skip_bigscape": True}, {"run_bigscape": False}):
+            status, _, _ = self._start(base_url, {**base, **payload})
+            assert status == 200, payload
+        assert len(launched) == 4 and all(call["gene_prediction"] is not None for call in launched)
+
+    def test_a_request_for_bigscape_without_step_0_is_what_it_was(self, server, launched) -> None:
+        base_url, upload_dir, _, _ = server
+        staged = self._stage(upload_dir)
+        for payload in ({"run_bigscape": True}, {"tools": "antismash,bigscape"}):
+            status, _, _ = self._start(base_url, {"sample_name": SAMPLE, "input_folder": str(staged), **payload})
+            assert status == 200, payload
+        assert [call["skip_bigscape"] for call in launched] == [False, False] and all(call["gene_prediction"] is None for call in launched)
 
     def test_a_sample_name_the_step_cannot_use_is_refused_at_the_start(self, server, launched) -> None:
         base_url, upload_dir, _, _ = server

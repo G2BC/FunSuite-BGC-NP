@@ -78,7 +78,9 @@ if GENOMES:
         TARGETS.extend(expand("results/{sample}/starfish", sample=GENOMES))
     if "mibig_blast" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/mibig_blast", sample=GENOMES))
-    if "bigscape" in BGC_MINING_TOOLS:
+    # With Step 0 BiG-SCAPE is never run (gene_prediction.enabled, T616, decided 2026-10-31): the consolidation records it as skipped, whatever
+    # tools.bgc_mining lists, so no `bigscape_clustering` job is planned and the gate below does not verify it
+    if "bigscape" in BGC_MINING_TOOLS and not GENE_PREDICTION_ENABLED:
         TARGETS.extend(expand("results/{sample}/bigscape", sample=GENOMES))
     if "consolidate" in BGC_MINING_TOOLS or "consolidation" in BGC_MINING_TOOLS:
         TARGETS.extend(
@@ -154,6 +156,9 @@ onstart:
     # Step 0 runs starfish when gene_prediction.starfish is set (T569): its pre-flight is the Step 0 gate's `starfish`, not BGC Mining's
     if GENE_PREDICTION_STARFISH and "starfish" in bgc_mining_gate:
         bgc_mining_gate.remove("starfish")
+    # BiG-SCAPE is never run with Step 0 (T616, decided 2026-10-31): not verified, so a host without its MIBiG set can run a Step 0 sample
+    if GENE_PREDICTION_ENABLED and "bigscape" in bgc_mining_gate:
+        bgc_mining_gate.remove("bigscape")
     if "icsbgc" in bgc_mining_gate and config.get("icsbgc", {}).get("skip_cassis"):
         from funsuite_bgc_np.icsbgc import prepare_icsbgc
 
@@ -191,7 +196,7 @@ onstart:
     # `bigscape` are not (their own rules would be the only other reason to gate them), and a
     # skipped search is not verified. The rule never passes --run-corefinder, so CoreFinder is
     # gated only through its own `tools.bgc_mining` entry, and, with Step 0 (`gene_prediction.enabled`), always: `funsuite
-    # consolidate --from-gene-prediction` runs CoreFinder over each whole sequence (T614, decided 2026-10-31).
+    # consolidate --from-gene-prediction` runs CoreFinder over each whole sequence (T614, decided 2026-10-31) and never BiG-SCAPE (T616).
     if {"consolidate", "consolidation"} & set(bgc_mining_gate):
         from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
 
@@ -206,6 +211,7 @@ onstart:
                     consolidation_config.get("skip_bigscape", False)
                 ),
                 run_corefinder=GENE_PREDICTION_ENABLED,
+                from_gene_prediction=GENE_PREDICTION_ENABLED,
             )
             if t not in bgc_mining_gate
         )

@@ -67,6 +67,7 @@ from .classyfire import (
 )
 from .consolidation import consolidate_sample
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE
+from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
 from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
@@ -572,7 +573,8 @@ def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
         "The BiG-SCAPE run and the MIBiG DIAMOND search that consolidation makes over the "
         "candidate BGCs (skipped with --skip-bigscape / --skip-mibig-blast). The BiG-SCAPE run "
         "also compares the candidates with the MIBiG 4.0 set that `funsuite setup --tools bigscape` "
-        "installs: one genome reports each BGC's MIBiG reference family and no gcf_id (T451).",
+        "installs: one genome reports each BGC's MIBiG reference family and no gcf_id (T451). With --from-gene-prediction "
+        "BiG-SCAPE is never run (T616): the report records it as skipped, so --bigscape-cutoff / --bigscape-classify have no effect.",
     )
     group.add_argument(
         "--bigscape-cutoff",
@@ -1101,6 +1103,7 @@ def build_parser() -> argparse.ArgumentParser:
         "(opt-in Step 0: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
         "folder is the Step 0 input, one GenBank or FASTA file, and must still be the file Step 0 read: a missing, failed, edited or stale "
         "Step 0 output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
+        "With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped; naming bigscape in --tools is refused). "
         "Without the flag nothing changes.",
     )
     mine_parser.add_argument(
@@ -1139,7 +1142,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-bigscape",
         action="store_true",
         default=False,
-        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs.",
+        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs. With --from-gene-prediction BiG-SCAPE is never run "
+        "(recorded as skipped, with the rule as its reason): the flag then changes nothing.",
     )
     mine_parser.add_argument(
         "--skip-mibig-blast",
@@ -1849,7 +1853,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="The assembly is Step 0's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Step 0), read by name and "
         "refused when it is missing, failed or not the file Step 0 wrote; the report records metadata.input_from_step. Not with "
-        "--assembly, --fasta or --gff. The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
+        "--assembly, --fasta or --gff. With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped, with the rule as its reason). "
+        "The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
     )
     consolidate_parser.add_argument(
         "--sample-input",
@@ -1893,7 +1898,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-bigscape",
         action="store_true",
         default=False,
-        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs.",
+        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs. With --from-gene-prediction BiG-SCAPE is never run "
+        "(recorded as skipped, with the rule as its reason): the flag then changes nothing.",
     )
     consolidate_parser.add_argument(
         "--skip-mibig-blast",
@@ -4342,6 +4348,10 @@ def _main(argv: list[str] | None = None) -> int:
                     f"{MAX_CDS_PER_INPUT} CDS is skipped with the reason recorded, and every other annotator still annotates every protein)."
                 )
             run_cf = True
+            # BiG-SCAPE is never run with --from-gene-prediction (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule.
+            # --skip-bigscape stays accepted (it says the same), and naming bigscape in --tools is an explicit request, refused here.
+            if "bigscape" in tool_names:
+                parser.error(f"--tools: {BIGSCAPE_STEP_0_REFUSAL}")
         # Filter out corefinder from initial pre-consolidation tool_names
         tool_names = [t for t in tool_names if t != "corefinder"]
 
@@ -4378,7 +4388,10 @@ def _main(argv: list[str] | None = None) -> int:
             # the run will use, instead of failing after hours of mining (T118).
             _apply_mibig_dir(args.mibig_dir)
             for t in required_tools_for_consolidation(
-                skip_mibig_blast=args.skip_mibig_blast, skip_bigscape=args.skip_bigscape, run_corefinder=run_cf
+                skip_mibig_blast=args.skip_mibig_blast,
+                skip_bigscape=args.skip_bigscape,
+                run_corefinder=run_cf,
+                from_gene_prediction=args.from_gene_prediction,
             ):
                 ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
@@ -4785,8 +4798,12 @@ def _main(argv: list[str] | None = None) -> int:
         # read: a missing DIAMOND, KnownClusterBlast database, Pfam file or BiG-SCAPE env used to
         # surface mid-run, after the MIBiG search (T118). A skipped search is not verified.
         _apply_mibig_dir(args.mibig_dir)
+        # With --from-gene-prediction BiG-SCAPE is never run (T616, decided 2026-10-31): it is not verified, and the consolidation records it as skipped
         for tool in required_tools_for_consolidation(
-            skip_mibig_blast=args.skip_mibig_blast, skip_bigscape=args.skip_bigscape, run_corefinder=run_cf
+            skip_mibig_blast=args.skip_mibig_blast,
+            skip_bigscape=args.skip_bigscape,
+            run_corefinder=run_cf,
+            from_gene_prediction=args.from_gene_prediction,
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         if run_cf:

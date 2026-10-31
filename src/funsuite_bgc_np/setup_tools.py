@@ -698,13 +698,15 @@ def required_tools_for_consolidation(
     skip_mibig_blast: bool = False,
     skip_bigscape: bool = False,
     run_corefinder: bool = False,
+    from_gene_prediction: bool = False,
 ) -> list[str]:
     """Names of the tools the consolidation of one sample will call with the given options (T118).
 
     Consolidation runs the MIBiG DIAMOND search and then BiG-SCAPE over the candidate BGCs, each
     unless its ``skip_*`` switch is set, and CoreFinder only when asked (``--run-corefinder``), in
     that order (``consolidation/etl.py``). A search that is skipped is not verified: it does not
-    run. Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
+    run. With ``from_gene_prediction`` (the input is Step 0's output) BiG-SCAPE is never run, so it is never listed,
+    whatever ``skip_bigscape`` says (T616, decided 2026-10-31: a host without BiG-SCAPE's MIBiG set can run a Step 0 sample). Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
     ``onstart`` gate, so every execution path verifies the same searches before the first tool
     runs; the BiG-SCAPE checks would otherwise fail after the MIBiG search (T73).
 
@@ -714,7 +716,7 @@ def required_tools_for_consolidation(
     tools: list[str] = []
     if not skip_mibig_blast:
         tools.append("mibig_blast")
-    if not skip_bigscape:
+    if not skip_bigscape and not from_gene_prediction:
         tools.append("bigscape")
     if run_corefinder:
         tools.append("corefinder")
