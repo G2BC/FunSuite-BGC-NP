@@ -349,6 +349,31 @@ class TestExportsAndReaders:
         assert pipeline_runner._place_annotation({}, report, [])[1].count(f"{outside} outside every BGC") == 1
 
 
+class TestTheServerAnswersTheRowsBehindTheGenesNoBgcLists:
+    def test_the_reserved_key_gives_the_rows_of_the_genes_with_no_bgc(self, tmp_path):
+        from funsuite_bgc_np.consolidation.models import OUTSIDE_BGCS_KEY, BgcGeneEvidenceRows
+        from funsuite_bgc_np.server.annotation_rows import gene_evidence_rows
+
+        step, in_bgc, outside = two_gene_sample(tmp_path)
+        consolidated(step, asked_tools=["fbgm"])
+        annotate(step)
+        body = BgcGeneEvidenceRows.model_validate(gene_evidence_rows(step.sample_dir, OUTSIDE_BGCS_KEY))  # the model checks every row has no BGC
+        assert body.bgc_id == OUTSIDE_BGCS_KEY and set(body.gene_rows) == {outside}
+        rows = list(body.gene_rows[outside].values())
+        assert rows and all(row.bgc_ids == [] and row.locus_tag == outside for row in rows)
+        assert any(row.feature_type == "corefinder_gene_role" and row.feature_id == "biosynthetic-additional" for row in rows)
+        # the gene of the BGC is that BGC's, never "outside"
+        bgc = BgcGeneEvidenceRows.model_validate(gene_evidence_rows(step.sample_dir, f"BGC_001_{step_record_id()}"))
+        assert set(bgc.gene_rows) == {in_bgc} and all(in_bgc == row.locus_tag and row.bgc_ids for rows in bgc.gene_rows.values() for row in rows.values())
+
+    def test_a_row_of_a_bgc_is_refused_as_an_outside_row(self):
+        from funsuite_bgc_np.consolidation.models import OUTSIDE_BGCS_KEY, BgcGeneEvidenceRows
+
+        row = TestTheEvidenceRowOfAGeneNoBgcLists().row(["BGC_001"])
+        with pytest.raises(ValueError, match="own gene rows"):
+            BgcGeneEvidenceRows(sample="s", bgc_id=OUTSIDE_BGCS_KEY, count=1, gene_rows={"g1": {row.evidence_id: row}}, tables=[])
+
+
 class TestTheEvidenceRowOfAGeneNoBgcLists:
     def row(self, bgc_ids):
         key = protein_sequence_key("MKVLAAGIC")

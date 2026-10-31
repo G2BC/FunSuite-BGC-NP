@@ -1254,7 +1254,9 @@ def _check_gene_prediction():
         )
     # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
     # every protein with CoreFinder's label; it needs no antiSMASH region files (that is the `corefinder_annotation` rule's input, a different run)
-    if GENE_PREDICTION_ENABLED and _opt_in_enabled((config.get("consolidation") or {}).get("skip_corefinder")):
+    if GENE_PREDICTION_ENABLED and _opt_in_enabled(
+        (config.get("consolidation") or {}).get("skip_corefinder")
+    ):
         raise WorkflowError(
             "'consolidation.skip_corefinder' is true but Step 0 is enabled: CoreFinder always runs with Step 0 (it labels every protein Step 0 kept, which "
             "BGC Annotate then annotates; a sequence with more than 127 CDS is skipped with the reason recorded). Drop consolidation.skip_corefinder, "

@@ -2359,7 +2359,7 @@ export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';
 
 /**
  * The reserved key the server answers the rows behind these genes to (`bgc=outside-bgcs` of `GET /api/results/annotation-evidence`;
- * `server/annotation_rows.py` `OUTSIDE_BGCS_KEY`, which `annotationRecord.test.mjs` keeps equal). It is not an id a BGC can have.
+ * `consolidation/models.py` `OUTSIDE_BGCS_KEY`, which `annotationRecord.test.mjs` keeps equal). It is not an id a BGC can have.
  */
 export const OUTSIDE_BGCS_ID = 'outside-bgcs';
 

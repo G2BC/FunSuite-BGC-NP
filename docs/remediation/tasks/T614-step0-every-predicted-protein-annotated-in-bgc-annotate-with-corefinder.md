@@ -1,6 +1,6 @@
 # T614 · With Step 0, BGC Annotate annotates every predicted protein, CoreFinder included
 
-**Status:** todo, decided (high priority; the user's feature request of 2026-10-31; to build at 03:00 right after bug T611)
+**Status:** in progress (branch `t614-step0-every-protein-annotated`; done: backend scope, CoreFinder over each whole sequence on every path, exports, server merge and rows endpoint, web section and launcher, docs, tests; remaining: the live check on copies and the headless-Chrome render)
 
 **Feature:** Step 0 · Gene Prediction → Step 1 · BGC Mining (CoreFinder) → Step 2 · BGC Annotate · CLI, Snakemake, web job
 

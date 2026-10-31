@@ -1669,6 +1669,12 @@ class BgcContextRows(BaseModel):
         return self
 
 
+#: The ``bgc`` a request names to ask for the rows behind the genes no BGC lists (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, and those genes
+#: have no BGC): ``GET /api/results/annotation-evidence?sample=<s>&bgc=outside-bgcs`` (``server/annotation_rows.py``). A reserved key, never an id a BGC can have (ids are
+#: ``BGC_<number>...``); ``web/src/utils/annotationRecord.ts`` ``OUTSIDE_BGCS_ID`` is the same string.
+OUTSIDE_BGCS_KEY = "outside-bgcs"
+
+
 class BgcGeneEvidenceRows(BaseModel):
     """The body of ``GET /api/results/annotation-evidence?sample=<sample>&bgc=<bgc id>`` (T352, ``server/annotation_rows.py``).
 
@@ -1681,6 +1687,7 @@ class BgcGeneEvidenceRows(BaseModel):
     3,524 rows, 5.0 MB, for every row of its genes). An id the summary cites that the tables hold no row for is left out,
     not invented: the page lists it as not found. ``count`` is the number of rows in all. ``sample`` is the results
     directory the server answered for, which is not always the report's ``sample_id`` (a copied or renamed tree, T122).
+    With ``bgc_id`` :data:`OUTSIDE_BGCS_KEY` (T614) the rows are those of the genes no BGC lists: each row's ``bgc_ids`` is empty.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1698,7 +1705,8 @@ class BgcGeneEvidenceRows(BaseModel):
             if not rows:
                 raise ValueError("gene_rows lists a gene only when it has a row")
             for key, row in rows.items():
-                if key != row.evidence_id or row.scope != SCOPE_GENE or row.locus_tag != locus_tag or self.bgc_id not in row.bgc_ids:
+                lists_the_scope = (not row.bgc_ids) if self.bgc_id == OUTSIDE_BGCS_KEY else (self.bgc_id in row.bgc_ids)
+                if key != row.evidence_id or row.scope != SCOPE_GENE or row.locus_tag != locus_tag or not lists_the_scope:
                     raise ValueError("gene_rows holds this BGC's genes' own gene rows, each under its evidence_id and its locus_tag")
             total += len(rows)
         if self.count != total:

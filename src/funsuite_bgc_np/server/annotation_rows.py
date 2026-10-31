@@ -46,13 +46,15 @@ from pathlib import Path
 from typing import Any
 
 from ..annotation_contract import GENE_EVIDENCE_COLUMNS
-from ..consolidation.models import AnnotationEvidence, BgcAnnotationSummary, BgcContextRows, BgcGeneEvidenceRows, GeneAnnotation
+from ..consolidation.models import (
+    OUTSIDE_BGCS_KEY,
+    AnnotationEvidence,
+    BgcAnnotationSummary,
+    BgcContextRows,
+    BgcGeneEvidenceRows,
+    GeneAnnotation,
+)
 from ..step_reports import BGC_ANNOTATE_EVIDENCE_DIR, BGC_ANNOTATE_REPORT
-
-#: The ``bgc`` a request names to ask for the rows behind the genes no BGC lists (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, and those genes
-#: have no BGC). It is a reserved key, not an id a BGC can have (ids are ``BGC_<number>...``): ``GET /api/results/annotation-evidence?sample=<s>&bgc=outside-bgcs``
-#: answers for every gene of the report whose ``bgc_ids`` is empty. ``web/src/utils/annotationRecord.ts`` ``OUTSIDE_BGCS_ID`` is the same string.
-OUTSIDE_BGCS_KEY = "outside-bgcs"
 
 #: The longest BGC id a request may name. An id is a key into the report, never a path; the cap keeps a query string
 #: from being a way to make the server compare a megabyte.

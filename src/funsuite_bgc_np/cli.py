@@ -1978,7 +1978,8 @@ def build_parser() -> argparse.ArgumentParser:
     # BGC Annotate (T265, decision 30): the runner every annotator plugs into (docs/bgc_annotate.md)
     annotate_parser = subparsers.add_parser(
         "bgc-annotate",
-        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
+        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs (with Gene Prediction, every protein it kept: "
+        "the genes no BGC lists too) with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "

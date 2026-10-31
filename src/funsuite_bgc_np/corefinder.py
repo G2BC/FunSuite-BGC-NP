@@ -850,6 +850,7 @@ def annotate_with_corefinder(
     assets = locate_corefinder_assets(corefinder_script, model_dir)
     script = assets.script
     antismash_candidate = output_path.parent / "antismash"
+    explicit_inputs = inputs is not None
     inputs = (
         [Path(item).expanduser().resolve() for item in inputs]
         if inputs is not None
@@ -1054,7 +1055,7 @@ def annotate_with_corefinder(
 
     if reporter and log_file:
         reporter.progress(
-            f"CoreFinder: annotated {len(rows)} BGC cluster(s) "
+            f"CoreFinder: annotated {len(rows)} {'sequence' if explicit_inputs else 'BGC cluster'}(s) "
             f"({total_core} core enzyme(s), {total_tailoring} tailoring enzyme(s)); method {method}",
             log_file=log_file,
         )

@@ -2857,6 +2857,28 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     assert.match(models, /if value\.get\("corefinder"\) is not None:\s*CorefinderMetadata\.model_validate\(value\["corefinder"\]\)/);
   });
 
+  // T614: with Step 0 BGC Annotate annotates every protein Step 0 kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places
+  it('types and documents the genes outside every BGC and CoreFinder\'s run over a sequence (T614)', () => {
+    // an OutsideBgcGene adds `scaffold` to the GeneFeature it extends, in both places: the interface is read here as `extends GeneFeature`
+    const extended = (name) => {
+      const start = types.indexOf(`export interface ${name} extends GeneFeature {`);
+      assert.ok(start >= 0, `bgc.ts must declare ${name} as an extension of GeneFeature`);
+      return [...types.slice(start, types.indexOf('\n}', start)).matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
+    };
+    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...(entity === 'OutsideBgcGene' ? extended(entity) : tsInterfaceFields(types, entity))].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.match(types, /export interface OutsideBgcGene extends GeneFeature \{/, 'an OutsideBgcGene is a GeneFeature with the record it lies on');
+    assert.match(models, /class OutsideBgcGene\(GeneFeature\):/, 'models.py: the same');
+    assert.ok(pydanticFields(models, 'CorefinderMetadata').includes('sequences') && pydanticFields(models, 'CorefinderMetadata').includes('scope'));
+    // the key is written only for a Gene Prediction input: any other report keeps its bytes (the model leaves it out of every dump)
+    assert.match(models, /def _omit_genes_outside_bgcs_when_not_recorded/);
+  });
+
   it('reads the records the real consolidation wrote: the keys of every scenario are the declared fields', async () => {
     const { scenarios } = await import('./miningScenarios.mjs');
     const mibig = new Set(pydanticFields(models, 'MibigBlastMetadata'));

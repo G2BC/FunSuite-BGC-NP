@@ -450,7 +450,9 @@ bigscape:
 # or touching; the boundary is inclusive), to be reported as that BGC's `mobilome.nearest_captain`
 # with its orientation against the BGC's first gene: a whole number, 0 or more, never a string
 # (YAML reads `1e3` as one). A value larger than the contig reports the nearest captain at any
-# distance. The report records it as `metadata.captain_max_distance_bp`.
+# distance. The report records it as `metadata.captain_max_distance_bp`. `skip_corefinder: true` stops
+# the workflow when it is parsed while `gene_prediction.enabled` is true (T614): with Step 0 CoreFinder
+# always runs, over each whole sequence, so BGC Annotate annotates every protein with its label.
 consolidation:
   strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1

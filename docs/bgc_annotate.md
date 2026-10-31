@@ -18,12 +18,41 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
 
 ## 1. Scope
 
-1. **The genes annotated are the genes of every consolidated BGC, and no others.** For each `ConsolidatedBGC` of the sample's
+1. **The genes annotated are the genes of every consolidated BGC, and no others, for a genome; with Gene Prediction (Step 0)
+   they are every protein Step 0 kept.** For each `ConsolidatedBGC` of the sample's
    consolidated report, the genes are `ConsolidatedBGC.genes`: every CDS that overlaps the consensus span `[max_start,
    max_end]`, which is the union of the Step 1 tools' predictions (`ConsensusMerger._consolidate_genes`; the user's choice of
-   2026-10-07, T196 option A, so a CDS that no tool claims but that lies in the span is included).
-2. **No flank genes** (decision 38). Nothing outside `[max_start, max_end]` is annotated, however close. A gene outside every
-   BGC is not annotated. The BGC's borders are Step 1's (consolidation, CASSIS); Step 2 never moves them.
+   2026-10-07, T196 option A, so a CDS that no tool claims but that lies in the span is included). **When the sample's input came
+   from Step 0** (`metadata.input_from_step` `gene_prediction`, T552) **the scope is every CDS Step 0 kept** (T614, decided by the
+   user on 2026-10-31: "if execute step 0, all predicted proteins must be annotated in step 2, including corefinder"): the genes
+   of the BGCs and the genes **no BGC lists**, which BGC Mining records once in `ConsolidatedSampleReport.genes_outside_bgcs`
+   (data dictionary §3.B) and `load_scope` adds to the scope with **no BGC** (`bgc_ids` empty). A genome input keeps today's scope
+   exactly (its report has no such key, and `metadata.scope` no new one). A Step 0 report written before T614 records none
+   ("not recorded", never inferred from the BGCs' genes): only the genes of its BGCs are annotated, `metadata.scope` says so with
+   the command that records them (`GENES_OUTSIDE_BGCS_NOT_RECORDED`), and re-running `funsuite bgc-mining --from-gene-prediction`
+   on the sample annotates the rest.
+2. **No flank genes** (decision 38). Nothing outside `[max_start, max_end]` is annotated, however close, **for a genome**: a gene
+   outside every BGC is not annotated. The BGC's borders are Step 1's (consolidation, CASSIS); Step 2 never moves them. With Step 0
+   the genes outside every BGC are annotated because Step 0 kept them, not because they flank a BGC: they are the gene models of
+   the input and the whole sequence is the unit of analysis.
+
+   **A gene no BGC lists (T614)** is keyed, annotated and reported as any other gene, with these differences, each recorded:
+   - Its `GeneAnnotation` (role, level, product, flags, conflicts, evidence ids) is in `bgc_annotate.json` with `bgc_ids` `[]`; its
+     evidence rows are in the gene evidence tables with an empty `bgc_ids` cell. No `BgcAnnotationSummary` lists it, so no BGC-level
+     count includes it; every BGC's counts are its own genes'.
+   - The caches are by protein sequence, so a protein already annotated as a BGC gene is served from the cache (no new InterProScan,
+     eggNOG-mapper or DeepLoc run); only the proteins the cache does not hold run.
+   - The reconciliation policies that read a BGC's context (P4's edge, P9's partner gene, P12's adjacent gene, P10's detector votes
+     of a BGC) see "no BGC" and decide the gene on its own rows (`is_edge` is false, a partner list is empty); CoreFinder's
+     label of the gene is a P10 vote like any other (§13).
+   - `metadata.scope` and `metadata.reconciliation.scope` count the genes of the BGCs and the genes outside them apart (the second
+     also by role and by level); `metadata.reconciliation.genes`, `by_role` and `by_level` count all of them.
+   - The exports: the gene table (`fungi_bgc_annotated_genes.tsv`) has one row for each, with an empty `bgc_id`; the annotated GFF3
+     has a `CDS` line for each, with no `Parent` and the same `fs_*` attributes; no per-BGC GenBank holds them
+     (`exports/clusters/` is per BGC) and `fungi_bgc_annotated.tsv` is the BGC table. `load_annotation_features` returns their rows
+     with `bgc_id` `""` (`outside_bgcs()`).
+   - The web lists them in a section "Genes outside every BGC" of the BGC Annotate step page, with the gene table and the evidence
+     drawer of a cluster (`GET /api/results/annotation-evidence?bgc=outside-bgcs` answers their rows).
 3. **One genome per sample** (decisions 7 and 36). Nothing is compared across genomes.
 4. **Identity comes from the input files, function from the pipeline** (decision 34). From the input annotation and proteome
    files Step 2 takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the
@@ -1784,6 +1813,15 @@ outputs consolidation recorded.
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
    | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
+
+   **With Step 0 (T614)** CoreFinder reads each whole sequence (`docs/bgc_mining.md` §2.3), so its labels reach every gene of it: the genes of the
+   BGCs (`annotations.corefinder_function` of each gene of a BGC) **and the genes no BGC lists** (`genes_outside_bgcs[].annotations`), read
+   as `corefinder_gene_role` rows of the gene (an outside gene's row has `bgc_ids` empty and the source `{"via": "consolidation --run-corefinder",
+   "scope": "sequence", "bgc": null, "evidence_only": true}`). Its product class is the **sequence's**, not a BGC's: it gives a
+   `corefinder_product_class` row only to the whole-sequence BGC (which is the sequence), never to a BGC a detector called, and is otherwise
+   in `metadata.corefinder.sequences` (data dictionary §1.N). The summary says so: `annotator_summaries.context_ingest.sources.corefinder`
+   has `scope` `sequence`, `genes_labelled_outside_bgcs` and, for a run that was skipped (a sequence over the 127-CDS cap) or failed, its
+   `consolidation_run` with the recorded reason; a skipped sequence gives no label, and every other annotator still annotates every protein.
 
 2. **The core calls, measured** (spec §4.1 `miner_core_call`). The report records a gene as a core gene of a tool
    prediction in `tool_predictions[].metadata.core_genes` and in the gene's `origins` (`metadata.role` `core_enzyme`). Read

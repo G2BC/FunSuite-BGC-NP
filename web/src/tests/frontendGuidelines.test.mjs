@@ -12941,6 +12941,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'predicted_product_inferences',
     // T524: BGC Annotate's MIBiG analogue (T480) is read by `mibigAnalogue()`, and the T503 scan above keeps the consolidation's top hit out of that file
     'mibig_analogue',
+    // T614: the genes of a Gene Prediction sequence that no BGC lists are read by `outsideBgcGenes()` alone
+    'genes_outside_bgcs',
   ];
   const files = () =>
     Object.fromEntries(
@@ -16489,5 +16491,99 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
     caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl text-slate-500 dark:text-slate-300 text-xs'), 'under 4.5:1 on white');
     caught(drop(NOTE, 'bg-white dark:bg-dark-900', 'bg-white'), 'a surface has no dark: pair');
     caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
+  });
+});
+
+
+describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFinder always runs: the page lists the genes no BGC lists (T614)', () => {
+  // T614 (decided 2026-10-31): the genes outside every BGC are annotated like the others and have no BGC. They are listed on BGC Annotate's step page by one section
+  // (`OutsideGenesSection`), whose table is the gene table of a cluster with the nouns changed (`GeneRoleTable` with `OUTSIDE_GENES_SUBJECT`), so the evidence drawer, the
+  // columns, the annotators' states and the rows request are the ones already pinned. The records are read by `outsideBgcGenes()` alone (the T281 scan lists
+  // `genes_outside_bgcs`), and the launcher shows CoreFinder ticked and fixed while the Gene Prediction box is ticked.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const sources = () => ({
+    'pages/BgcAnnotatePage.tsx': read('pages/BgcAnnotatePage.tsx'),
+    'components/annotation/OutsideGenesSection.tsx': read('components/annotation/OutsideGenesSection.tsx'),
+    'components/annotation/GeneRoleTable.tsx': read('components/annotation/GeneRoleTable.tsx'),
+    'pages/HomePage.tsx': read('pages/HomePage.tsx'),
+    'utils/useBgcGeneEvidenceRows.ts': read('utils/useBgcGeneEvidenceRows.ts'),
+    'utils/annotationRecord.ts': read('utils/annotationRecord.ts'),
+    'utils/genePredictionLauncher.ts': read('utils/genePredictionLauncher.ts'),
+  });
+
+  function findings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    const PAGE = 'pages/BgcAnnotatePage.tsx';
+    const SECTION = 'components/annotation/OutsideGenesSection.tsx';
+    const TABLE = 'components/annotation/GeneRoleTable.tsx';
+    // the page: the reader's view, in a hook above the early returns, shown beside the table and in the zero-BGC state (a sequence may have no BGC at all)
+    must(PAGE, /const outside = useMemo\(\(\) => outsideBgcGenes\(report, readsStepZeroOutput\(report\)\), \[report\]\);/, 'the page takes the genes no BGC lists from the one reader, and asks the Gene Prediction reader whether the input came from it');
+    must(PAGE, /<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>\s*<OutsideGenesSection view=\{outside\} \/>/, 'a sequence with no BGC still lists its genes');
+    must(PAGE, /<OutsideGenesSection view=\{outside\} \/>\s*<AnnotationExportsCard/, 'the section follows the BGC table');
+    if (src[PAGE] && src[PAGE].indexOf('const outside = useMemo') > src[PAGE].indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push(`${PAGE}: the hook runs after an early return`);
+    // the section: nothing for a dataset that did not come from Gene Prediction, a note for each state with no genes, the shared table for the rest, no table of its own
+    must(SECTION, /if \(view\.state === 'not_applicable'\) return null;/, 'a dataset that did not come from Gene Prediction draws nothing');
+    must(SECTION, /view\.state === 'not_recorded' \|\| view\.state === 'none'/, 'the two states with no genes are a note');
+    must(SECTION, /role="note"/, 'a state with no genes is a note');
+    must(SECTION, /<GeneRoleTable\s+bgc=\{view\.scope\}\s+subject=\{OUTSIDE_GENES_SUBJECT\}/, 'the genes are the shared gene table with the outside nouns');
+    must(SECTION, /<CorefinderSequenceNote view=\{view\.corefinder\} \/>/, 'CoreFinder\'s run over the sequence is said');
+    mustNot(SECTION, /<table|<th\b/, 'a table of its own: the genes use the gene table');
+    mustNot(SECTION, /\.genes_outside_bgcs|metadata\??\.corefinder|input_from_step/, 'reads the record itself: outsideBgcGenes does');
+    mustNot(SECTION, /\bStep \d|\btext-white\b|\bopacity-/, 'a step number, white text or an opacity');
+    // CoreFinder's words are the record's: its reason and error unchanged, never a sentence typed here
+    must(SECTION, /\{view\.reason\}/, 'a skipped or failed run prints the recorded reason');
+    must(SECTION, /\{view\.words\}/, 'a run prints the record\'s words');
+    // the gene table keeps one component for both subjects: nouns from the subject, CoreFinder's label only where asked
+    must(TABLE, /export const OUTSIDE_GENES_SUBJECT: GeneTableSubject = \{[\s\S]*?corefinderLabel: true,/, 'the outside subject shows CoreFinder\'s label');
+    must(TABLE, /export const CLUSTER_GENES_SUBJECT: GeneTableSubject = \{[\s\S]*?corefinderLabel: false,/, 'a cluster\'s table is what it was');
+    must(TABLE, /\{subject\.corefinderLabel && geneCorefinderLabel\(gene\) !== null && \(/, 'the label is read through the helper');
+    must('utils/useBgcGeneEvidenceRows.ts', /type BgcEvidenceScope = Pick<ConsolidatedBGC, 'consolidated_id'>;/, 'the rows hook asks for a scope, a BGC or the genes no BGC lists');
+    // the launcher: CoreFinder is part of the run, ticked and fixed, while the Gene Prediction box is ticked
+    const HOME = 'pages/HomePage.tsx';
+    must(HOME, /\(id === 'corefinder' && genePrediction\) \|\| \(!!selectedTools\[id\]/, 'CoreFinder is selected while Gene Prediction is');
+    must(HOME, /const alwaysWithGenePrediction = tool\.id === 'corefinder' && genePrediction;/, 'the box knows it is fixed');
+    must(HOME, /const isLocked = !!tool\.disabled \|\| lockReason !== null \|\| alwaysWithGenePrediction;/, 'the box cannot be unticked');
+    must(HOME, /\{COREFINDER_WITH_STEP_0_NOTE\}/, 'the box says why');
+    // the words: a step is named by its function (the catalogue), the cap is the producer's
+    must('utils/genePredictionLauncher.ts', /export const COREFINDER_WITH_STEP_0_NOTE = `Always on with \$\{TITLE\}:/, 'the launcher\'s note names the step by its title');
+    must('utils/annotationRecord.ts', /export function outsideBgcGenes\(/, 'the reader exists');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught('components/annotation/OutsideGenesSection.tsx', "if (view.state === 'not_applicable') return null;", '', 'draws nothing');
+    caught('components/annotation/OutsideGenesSection.tsx', 'role="note"', '', 'is a note');
+    caught('components/annotation/OutsideGenesSection.tsx', '{view.reason}', 'a sentence typed here', 'prints the recorded reason');
+    caught('components/annotation/OutsideGenesSection.tsx', '{view.words}', 'a sentence typed here', 'record\'s words');
+    caught('components/annotation/OutsideGenesSection.tsx', '<GeneRoleTable', '<table><tbody></tbody></table><GeneRoleTable', 'a table of its own');
+    caught('components/annotation/OutsideGenesSection.tsx', 'dark:text-slate-100 tracking-tight', 'text-white tracking-tight', 'white text');
+    caught('components/annotation/GeneRoleTable.tsx', "corefinderLabel: true,", 'corefinderLabel: false,', 'shows CoreFinder\'s label');
+    caught('pages/BgcAnnotatePage.tsx', '<OutsideGenesSection view={outside} />\n\n      <AnnotationExportsCard', '<AnnotationExportsCard', 'the section follows the BGC table');
+    caught('pages/BgcAnnotatePage.tsx', '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />\n        <OutsideGenesSection view={outside} />', '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />', 'a sequence with no BGC still lists its genes');
+    caught('pages/HomePage.tsx', '|| alwaysWithGenePrediction;', ';', 'cannot be unticked');
+    caught('pages/HomePage.tsx', "(id === 'corefinder' && genePrediction) || ", '', 'selected while Gene Prediction is');
+  });
+
+  it('reads the genes no BGC lists through the helper alone: the T281 scan fails a read elsewhere', () => {
+    const helper = read('utils/annotationRecord.ts');
+    assert.match(helper, /report\.genes_outside_bgcs/);
+    const annotation = fs.readFileSync(path.join(webSrcDir, 'tests', 'frontendGuidelines.test.mjs'), 'utf-8');
+    assert.match(annotation, /'genes_outside_bgcs',/, 'the T281 scan lists the field');
   });
 });
