@@ -1,6 +1,6 @@
 # T609 · Setup: proteins of the retired fungal MIBiG entries (from NCBI) and their place in the FunBGCs crosswalk
 
-**Status:** todo (split from T596, which built the crosswalk for the active entries only; needs no decision: D-C3 of board decision 68 already says what a retired entry is for)
+**Status:** done (branch `t609-retired-mibig-crosswalk`, this commit; builder 3; 125 retired fungal entries translated from NCBI nuccore with a live setup-style build in a scratch root, pinned by content, offline rebuild byte-identical; unit tier green, ruff 0; the main checkout's `third_party/curated_bgc` is NOT rebuilt: the user runs `funsuite setup --tools curated_bgc`)
 
 **Feature:** setup · `curated_bgc` · curated pack 2026-10-30, lane Curated
 
@@ -32,3 +32,24 @@ So a retired entry can be found today only through its name or its compounds, wh
 4. Offline re-run of setup from the cache gives identical sha256.
 
 Verify: `python -m pytest -m "not integration" -q`; `funsuite setup --tools curated_bgc` once with network, then offline.
+
+## Outcome
+
+**Built.** `curated_bgc/retired.py` (translation, content manifest, NCBI cache, FASTA), `resources/curated_bgc/mibig_5.0rc1_retired_fungi.tsv` (the pin: 125 entries, force-added because `.gitignore` ignores `*.tsv`) and its maintainer script `resources/curated_bgc/build_retired_pins.py` (`--cache DIR`, `--check`); `build.py` (BUILDER_VERSION 2 -> 3: translates the retired entries with `ncbi_nuccore.locus_proteins`, refuses any difference from the pin (`RetiredContentMismatch`), writes `mibig_retired.faa` (a checksummed table) and `mibig_retired.dmnd` (must exist), searches the FunBGCs proteins against it with T596's parameters, fills `MibigEntry.proteins` / `protein_source`); `crosswalk.build_rows(mibig_status_of=)` (rows with `mibig_status: retired`, ranked with the active partners of the same FunBGCs entry; the manifest adds `pairs_by_status`, `retired_entries_with_any_partner`, `counts.mibig_retired`); `ncbi_nuccore.NuccoreUnavailable` (a server that does not answer is never recorded as a result about an entry). `docs/data_dictionary.md` §15.A/H/I and the new §15.M, README, CLAUDE.md and `docs/third_party_licenses.md` follow.
+
+**One change outside setup, on purpose:** `bgc_annotate/curated_match.py` `ReferenceCatalog.locus_partners_of_funbgcs` now returns the rows of ACTIVE MIBiG entries only. Without it the new retired rows would have attached records, counted toward a supercluster and changed T600's results; a retired entry is a dictionary and corroboration only (D-C3). A unit test pins it.
+
+**Measured** (live build of the card's own `build_installation`, scratch root `FUNSUITE_CURATED_BGC_DIR`, MIBiG/FunBGCs/PubChem files copied read-only from the host's `third_party/curated_bgc/cache`, host `refhits` and `taxdump` read-only, DIAMOND 2.2.8, 4 threads; NCBI E-utilities fetched live, 122 requests, about 2.5 minutes for the pin script, the same for setup):
+
+1. **Every one of the 125 fungal retired entries has proteins or a recorded reason**: 65 with proteins (469 proteins), 60 without, each with its `note` in the pin: 45 whose NCBI record has no CDS feature in the locus (the `Missing gene annotations` retirements), 9 whose accession NCBI does not serve (7 assembly `GCA_...` ids, `XXX`, `N/A`), 2 refused with an HTTP status, 2 with `genes.to_add` (MIBiG's own translation, not reproducible) and a record with no CDS, 1 a comma-separated list of accessions in one field and 1 whose only CDS was cut by the locus boundary; 7 of the 65 with proteins also say what was left out (CDS cut by the boundary or pseudo). No entry has several loci in the pinned archive (the 19 "spread over multiple contigs" name one each).
+2. **FBGC00058 (gliotoxin) lists BGC0000361 (retired, two compounds)** as rank 2 beside the active BGC0003307 (rank 1, 12 of 12 genes): `overlapping_locus`, 10 shared genes of 12 and 13, mean identity 99.19 %.
+3. **`donor` is `false` for all 125** and **0 retired lines are in the host's `third_party/refhits` `mibig.faa` / `mibig.refs.tsv`**; the build stops if `refhits` ever indexes a retired entry (a test).
+4. **Offline rebuild from the cache gives identical sha256**: the five tables, `mibig_retired.faa` and `manifest.json` (and, as it happens, `mibig_retired.dmnd` byte for byte); the second build was `offline=True` (no client made, no download).
+
+Crosswalk: 532 pairs (462 active, as T596 measured on this host's `refhits`, plus 70 retired with 46 distinct retired entries as partners); the `mibig_entries_with_*` counts stay the active entries'.
+
+**Decisions made, for the record.** (a) The NCBI answer is cached per `accession_start_stop` and a permanent refusal (an HTTP status, or an answer that is not a GenBank record) is cached too, so an offline rebuild reproduces the same notes; the email of the person who ran setup never reaches a cache file or the pin (URLs are replaced by `<NCBI request>`). (b) A locus MIBiG names without a version is fetched at the version the pin records. (c) An entry with `genes.to_add` is translated anyway (the CDS of the record) and the note says MIBiG's own translation is not reproduced. (d) The pre-flight compares the pin's sha256 (`sources.mibig_retired`) and needs `mibig_retired.dmnd`; `BUILDER_VERSION` 3 asks every installation for setup again.
+
+**Not done / follow-ups.** The 60 entries without proteins stay without (their NCBI records hold no annotation); only a gene-annotated record or MIBiG 5.0 final's own FASTA would change that. The pin must be re-made (`build_retired_pins.py`) if the pinned MIBiG archive moves.
+
+**Verify.** `PYTHONPATH=<worktree>/src python -m pytest tests/test_curated_bgc.py tests/test_curated_retired.py -m "not integration" -q` (124 tests, 2 s: synthetic GenBank records that translate to the test proteins, a stub DIAMOND and `makedb`); `ruff check src workflow tests`; for the user: `funsuite setup --tools curated_bgc` (network once for the 122 NCBI requests, then offline) and `funsuite setup --check-only --tools curated_bgc`.
