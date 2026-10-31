@@ -1179,10 +1179,10 @@ export function curatedMatch(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): 
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** What the page says of the FunBGCs rows before the server has answered, when it refused, and when the dataset was opened from a file (the BGC-level rows are fetched, T350). */
-export const FUNBGCS_ROWS_LOADING = "Loading this cluster's FunBGCs entries from the server.";
-export const FUNBGCS_ROWS_FAILED = "The server did not give this cluster's FunBGCs entries:";
+export const FUNBGCS_ROWS_LOADING = "Loading this cluster's curated entries (FunBGCs and the fungal MIBiG entries) from the server.";
+export const FUNBGCS_ROWS_FAILED = "The server did not give this cluster's curated entries (FunBGCs and the fungal MIBiG entries):";
 export const FUNBGCS_ROWS_NOT_SERVED =
-  "This dataset was opened from a file, so there is no sample on the server to ask for this cluster's FunBGCs entries: they are the funbgcs_entry_similarity rows of bgc_annotate/evidence/reference_homology.bgc.tsv in the sample's results.";
+  "This dataset was opened from a file, so there is no sample on the server to ask for this cluster's curated entries: they are the funbgcs_entry_similarity and mibig_entry_similarity rows of bgc_annotate/evidence/reference_homology.bgc.tsv in the sample's results.";
 /** The cluster has a summary and its BGC-level rows hold no FunBGCs entry. */
 export const FUNBGCS_ROWS_NONE = `${STEP} recorded no match to an entry of FunBGCs for this cluster (an entry is a match only when at least two of the cluster's genes are matched to its genes one to one).`;
 /** The words of what a FunBGCs match says of whether it may name the cluster (`label_eligible`; the rule is T479's, `KNOWN_CLUSTER_WORDS` of `knownCluster.ts` word the statuses). */
@@ -1316,6 +1316,120 @@ export function funbgcsMatchesFromResponse(payload: unknown, bgcId: string, bgc:
   if (!isObject(payload) || !isObject(payload.context_rows)) return funbgcsRowsFailed('its answer holds no object of evidence rows.');
   if (payload.bgc_id !== bgcId) return funbgcsRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
   return funbgcsMatchesOf(payload.context_rows, bgc);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The BGC's matches to the fungal entries of MIBiG 5.0rc1 (the `mibig_entry_similarity` rows of T480, their pairs and collinearity since T615)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The cluster has a summary and its BGC-level rows hold no MIBiG 5.0rc1 entry (an entry is a row only when at least two of the cluster's genes are matched to its genes one to one). */
+export const MIBIG_ENTRY_ROWS_NONE = `${STEP} recorded no match to a fungal MIBiG entry for this cluster (an entry is a match only when at least two of the cluster's genes are matched to its genes one to one).`;
+/** The words of what a MIBiG 5.0rc1 entry's match says of whether it may name the cluster: the rule is T479's, as for a FunBGCs entry. */
+export const MIBIG_ENTRY_ELIGIBILITY_WORDS = FUNBGCS_MATCH_ELIGIBILITY_WORDS;
+
+/**
+ * One fungal MIBiG 5.0rc1 entry a BGC matches, as the synteny tab draws it: every value is the row's own (T480), its pairs and collinearity the one schema's (T615). The curated
+ * MIBiG table holds no gene position, so the entry's genes have an order and no place (`positionBasis` `mibig_protein_order`).
+ */
+export interface MibigEntryMatchView {
+  evidenceId: string;
+  accession: string;
+  /** The entry's compounds as MIBiG names them, joined; null where it names none. */
+  compounds: string | null;
+  organism: string | null;
+  /** `MIBiG 5.0rc1 (pre-release)`. */
+  releaseWords: string;
+  rank: number | null;
+  /** How the entry's genes are placed: `mibig_protein_order` (the order of its proteins, no position) or null (the curated table did not list the entry). */
+  positionBasis: CuratedPositionBasis | null;
+  matchedGenes: number | null;
+  referenceGenes: number | null;
+  oneToOne: number | null;
+  mayName: boolean | null;
+  eligibilityWords: string;
+  /** BGC Annotate names this entry as the cluster's analogue (`mibig_analogue`, source `reference_homology`). */
+  isAnalogue: boolean;
+  pairs: CuratedPairsView;
+  collinearityState: CollinearityState;
+}
+
+export type MibigEntryMatchesView =
+  | { state: 'loading'; note: string }
+  | { state: 'error'; note: string }
+  | { state: 'not_served'; note: string }
+  | { state: 'not_annotated'; note: string }
+  | { state: 'none'; note: string }
+  | { state: 'matches'; matches: MibigEntryMatchView[] };
+
+export const MIBIG_ENTRY_ROWS_LOADING_VIEW: MibigEntryMatchesView = { state: 'loading', note: FUNBGCS_ROWS_LOADING };
+export const MIBIG_ENTRY_ROWS_NOT_SERVED_VIEW: MibigEntryMatchesView = { state: 'not_served', note: FUNBGCS_ROWS_NOT_SERVED };
+
+export function mibigEntryRowsFailed(reason: string): MibigEntryMatchesView {
+  const why = reason.trim();
+  return { state: 'error', note: why === '' ? FUNBGCS_ROWS_FAILED.replace(/:$/, '.') : `${FUNBGCS_ROWS_FAILED} ${why}` };
+}
+
+const MIBIG_ENTRY_FEATURE_TYPE = 'mibig_entry_similarity';
+const BASIS_OF_MIBIG_ENTRY: readonly CuratedPositionBasis[] = ['mibig_protein_order'];
+
+function mibigEntryMatchView(row: unknown, analogue: MibigAnalogueView | null): MibigEntryMatchView | null {
+  if (!isObject(row) || row.feature_type !== MIBIG_ENTRY_FEATURE_TYPE || !isObject(row.qualifiers)) return null;
+  const q = row.qualifiers;
+  const accession = text(q.mibig_accession);
+  const evidenceId = text(row.evidence_id);
+  if (accession === null || evidenceId === null) return null;
+  const label = q.label_eligible;
+  const mayName = label === true || label === 'borderline' ? true : label === false ? false : null;
+  const compounds = strings(q.compounds).join('; ');
+  return {
+    evidenceId,
+    accession,
+    compounds: compounds === '' ? null : compounds,
+    organism: text(q.entry_organism),
+    releaseWords: analogueReleaseWords('reference_homology', text(q.mibig_release), text(q.mibig_release_status)),
+    rank: count(q.rank),
+    positionBasis: BASIS_OF_MIBIG_ENTRY.find((basis) => basis === q.entry_position_basis) ?? null,
+    matchedGenes: count(q.ref_genes_matched),
+    referenceGenes: count(q.ref_genes_total),
+    oneToOne: count(q.similarity_one_to_one),
+    mayName,
+    eligibilityWords: MIBIG_ENTRY_ELIGIBILITY_WORDS[label === 'borderline' ? 'borderline' : label === true ? 'true' : label === false ? 'false' : 'null'],
+    isAnalogue: analogue !== null && analogue.state === 'chosen' && analogue.analogue.source === 'reference_homology' && analogue.analogue.accession === accession,
+    // a row in T480's shape has no `pairs_schema`: its pairs are `unknown_schema` and nothing is drawn from them (the page says so)
+    pairs: curatedPairs(q.pairs_schema, q.pairs),
+    collinearityState: collinearityView(q.collinearity),
+  };
+}
+
+/** The MIBiG 5.0rc1 entries among a BGC's BGC-level rows, best first (the row's `rank`, then its accession), or `none`. */
+function mibigEntryMatchesOf(rows: Record<string, unknown>, bgc: Pick<ConsolidatedBGC, 'annotation'>): MibigEntryMatchesView {
+  const analogue = mibigAnalogue(bgc);
+  const matches = Object.values(rows)
+    .map((row) => mibigEntryMatchView(row, analogue))
+    .filter((match): match is MibigEntryMatchView => match !== null)
+    .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) || a.accession.localeCompare(b.accession));
+  return matches.length === 0 ? { state: 'none', note: MIBIG_ENTRY_ROWS_NONE } : { state: 'matches', matches };
+}
+
+/** The same conditions as `funbgcsNotAnnotated`: the cluster has no summary, or one of a run with no annotator, so there are no rows to read. */
+export function mibigEntryNotAnnotated(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'> | null): MibigEntryMatchesView | null {
+  const view = bgcAnnotation(bgc);
+  if (view.state === 'annotated') return null;
+  return { state: 'not_annotated', note: view.note };
+}
+
+/** The MIBiG 5.0rc1 matches a dataset itself carries on a BGC's summary (written before T350, opened from a file), or `null`: the page asks the server. */
+export function inlineMibigEntryMatches(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): MibigEntryMatchesView | null {
+  const summary: unknown = bgc?.annotation;
+  if (!isObject(summary) || !('context_rows' in summary)) return null;
+  return isObject(summary.context_rows) && bgc ? mibigEntryMatchesOf(summary.context_rows, bgc) : null;
+}
+
+/** The server's answer to `GET /api/results/annotation-context` as MIBiG 5.0rc1 matches: an answer that is not that body, or is for another BGC, is an error, never matches. */
+export function mibigEntryMatchesFromResponse(payload: unknown, bgcId: string, bgc: Pick<ConsolidatedBGC, 'annotation'>): MibigEntryMatchesView {
+  if (!isObject(payload) || !isObject(payload.context_rows)) return mibigEntryRowsFailed('its answer holds no object of evidence rows.');
+  if (payload.bgc_id !== bgcId) return mibigEntryRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
+  return mibigEntryMatchesOf(payload.context_rows, bgc);
 }
 
 /** The BGC's summary as the tab shows it, or why it has none. */

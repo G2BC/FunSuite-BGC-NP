@@ -156,7 +156,7 @@ class TestTheSimilarity:
         assert (q["ref_genes_total"], q["ref_genes_hit"], q["ref_genes_matched"]) == (4, 4, 3)
         assert (q["similarity_one_to_one"], q["overcount"]) == (75, 25)
         assert (q["query_genes_hit"], q["query_genes_in_bgc"], q["query_gene_coverage"]) == (3, 10, 0.3)
-        matched = [(p["locus_tag"], p["reference"]) for p in q["pairs"]]  # the rows record the matched pairs
+        matched = [(p["source_locus"], p["target_id"]) for p in q["pairs"]]  # the rows record the matched pairs
         assert len(matched) == 3 and {tag for tag, _ in matched} == {"g1", "g2", "g3"}
         assert len({reference for _, reference in matched}) == 3  # no reference gene is used twice
         assert q["pairs_considered"] == 4
@@ -210,12 +210,12 @@ class TestTheSimilarity:
     def test_a_pair_below_the_identity_or_the_query_coverage_floor_is_not_a_pair(self):
         rows = _merge(_rows([("g1", "r1")]), _rows([("g2", "r2")], identity=0.29), _rows([("g3", "r3")], q_coverage=0.24), _rows([("g4", "r4")], identity=0.30, q_coverage=0.25))
         q = _one(mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4}, RULE))
-        assert sorted(p["locus_tag"] for p in q["pairs"]) == ["g1", "g4"]  # the floors are inclusive
+        assert sorted(p["source_locus"] for p in q["pairs"]) == ["g1", "g4"]  # the floors are inclusive
 
     def test_only_the_mibig_database_and_only_the_genes_of_the_bgc_count(self):
         rows = _merge(_rows([("g1", "r1"), ("g4", "r4")]), _rows([("g2", "r2")], db="swissprot_fungi"), _rows([("g99", "r3")]))
         q = _one(mes.entry_rows(_bgc(), _tag_to_key(), rows, {ENTRY: 4}, RULE))
-        assert [p["locus_tag"] for p in q["pairs"]] == ["g1", "g4"]
+        assert [p["source_locus"] for p in q["pairs"]] == ["g1", "g4"]
 
     def test_a_bgc_without_a_pair_has_no_row_and_entries_are_ordered_by_similarity(self):
         assert mes.entry_rows(_bgc(), _tag_to_key(), {}, {ENTRY: 4}, RULE) == []
@@ -556,7 +556,11 @@ class TestTheRunner:
         q = next(r for r in rows if r["bgc_id"] == "BGC_A" and r["qualifiers"]["mibig_accession"] == "BGC0002212")["qualifiers"]
         assert (q["ref_genes_total"], q["ref_genes_hit"], q["ref_genes_matched"], q["core_gene_hit"]) == (7, 1, 1, True)
         assert q["label_eligible"] is False and "one_to_one_similarity_below_floor" in q["label_failed"]
-        assert [(p["locus_tag"], p["identity"]) for p in q["pairs"]] == [("AFUA_6G03520", 0.3)] and q["pairs_considered"] == 1
+        assert [(p["source_locus"], p["identity"]) for p in q["pairs"]] == [("AFUA_6G03520", 30.0)] and q["pairs_considered"] == 1  # percent, the one pair schema (T615)
+        assert q["pairs_schema"] == "funsuite-curated-synteny-pair/1" and q["entry_position_basis"] == "mibig_protein_order"
+        only = q["pairs"][0]
+        assert only["position_basis"] == "mibig_protein_order" and only["target_order"] >= 1 and only["target_start"] is None and only["target_id"].startswith("BGC0002212:")
+        assert q["collinearity"]["pairs"] == 1 and q["collinearity"]["kendall_tau"] is None and "at least" in q["collinearity"]["reason"]
         # the annotator's summary says what it made and how
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
@@ -824,3 +828,76 @@ def test_the_gliotoxin_bgc_reports_its_similarity_to_bgc0003307():
     best = max(gliotoxin, key=lambda r: r["qualifiers"]["similarity_one_to_one"] or 0)["qualifiers"]
     assert best["ref_genes_total"] == 12 and best["mibig_release"] == RELEASE
     assert best["ref_genes_matched"] >= 1
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# T615: the pairs of an entry row are the one pair schema, with the entry's order and a collinearity
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _entry_genes(*references: str, names: dict[str, tuple[str | None, str | None]] | None = None) -> dict[str, mes.EntryGenes]:
+    """One entry ``ENTRY`` whose proteins, in the curated table's order, are ``references`` (the bare protein ids)."""
+    return {ENTRY: mes.EntryGenes({f"{ENTRY}:{r}": place for place, r in enumerate(references, start=1)}, dict(names or {}))}
+
+
+class TestThePairsAreTheOneSchemaT615:
+    def test_a_pair_has_the_order_of_the_entry_and_no_position_and_the_curated_names(self):
+        bgc = dataclasses.replace(_bgc(), gene_coordinates={"g1": (100, 400, 1), "g2": (500, 900, -1)})
+        genes = _entry_genes("r1", "r2", "r3", names={"r2": ("symB", "ketoreductase")})
+        q = _one(mes.entry_rows(bgc, _tag_to_key(), _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3")]), {ENTRY: 3}, RULE, genes))
+        first, second, third = q["pairs"]
+        assert (first["source_locus"], first["target_locus"], first["target_id"], first["target_order"]) == ("g1", "r1", f"{ENTRY}:r1", 1)
+        assert first["position_basis"] == "mibig_protein_order" and first["target_start"] is None and first["target_end"] is None and first["target_strand"] is None
+        assert first["identity"] == 60.0 and first["q_coverage"] == 90.0 and first["t_coverage"] == 90.0 and first["bitscore"] == 300.0  # percents, not fractions
+        assert (first["query_index"], first["query_start"], first["query_end"], first["query_strand"]) == (1, 100, 400, 1)
+        assert first["target_gene"] == "Gene r1"  # no curated symbol: the name the reference gives
+        assert (second["target_gene"], second["target_name"], second["query_strand"]) == ("symB", "ketoreductase", -1)  # the curated annotation of the protein
+        assert [p["target_order"] for p in (first, second, third)] == [1, 2, 3] and third["query_strand"] is None  # no coordinates for g3: not recorded
+        assert q["pairs_schema"] == "funsuite-curated-synteny-pair/1" and q["entry_position_basis"] == "mibig_protein_order"
+        assert q["derived_by"]["collinearity"] == "funsuite-heuristic:curated-collinearity"
+
+    def test_every_pair_validates_against_the_one_model(self):
+        from funsuite_bgc_np.consolidation.models import CuratedSyntenyPair
+
+        q = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g1", "r1"), ("g2", "r2")]), {ENTRY: 3}, RULE, _entry_genes("r1", "r2", "r3")))
+        assert [CuratedSyntenyPair.model_validate(p).position_basis for p in q["pairs"]] == ["mibig_protein_order"] * 2
+
+    def test_the_collinearity_is_the_same_function_as_funbgcs_and_reads_the_entry_order(self):
+        """Four genes of the BGC pair with the entry's genes 1, 2, 3, 4 in the same order: tau 1, one block; reverse the entry and tau is still |1|, direction reverse."""
+        same = _entry_genes("r1", "r2", "r3", "r4")
+        pairs = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3"), ("g4", "r4")])
+        c = _one(mes.entry_rows(_bgc(), _tag_to_key(), pairs, {ENTRY: 4}, RULE, same))["collinearity"]
+        assert (c["pairs"], c["pairs_positioned"], c["reference_order_basis"]) == (4, 4, "target_order")
+        assert (c["kendall_tau"], c["reference_direction"], c["collinear_blocks"], c["inversions"], c["block_sizes"]) == (1.0, "same", 1, 0, [4])
+        reverse = _entry_genes("r4", "r3", "r2", "r1")
+        c = _one(mes.entry_rows(_bgc(), _tag_to_key(), pairs, {ENTRY: 4}, RULE, reverse))["collinearity"]
+        assert (c["kendall_tau"], c["kendall_tau_abs"], c["reference_direction"], c["collinear_blocks"]) == (-1.0, 1.0, "reverse", 1)
+
+    def test_a_jumped_gene_is_an_inversion_and_splits_the_blocks(self):
+        genes = _entry_genes("r1", "r2", "r4", "r3", "r5")  # the entry lists r4 before r3: g3 and g4 swap
+        pairs = _rows([("g1", "r1"), ("g2", "r2"), ("g3", "r3"), ("g4", "r4"), ("g5", "r5")])
+        c = _one(mes.entry_rows(_bgc(), _tag_to_key(), pairs, {ENTRY: 5}, RULE, genes))["collinearity"]
+        assert c["inversions"] == 1 and c["collinear_blocks"] >= 2 and 0 < c["kendall_tau_abs"] < 1
+
+    def test_an_entry_the_curated_table_does_not_list_has_pairs_with_no_place_and_no_basis(self):
+        q = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g1", "r1"), ("g2", "r2")]), {ENTRY: 3}, RULE, {}))
+        assert all(p["target_order"] is None and p["position_basis"] is None for p in q["pairs"])
+        assert q["entry_position_basis"] is None and q["collinearity"]["pairs_positioned"] == 0
+        no_table = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g1", "r1"), ("g2", "r2")]), {ENTRY: 3}, RULE))  # a caller that passes none: the same
+        assert no_table["pairs"] == q["pairs"]
+
+    def test_an_order_only_basis_with_a_position_is_refused_by_the_model(self):
+        from pydantic import ValidationError
+
+        from funsuite_bgc_np.consolidation.models import CuratedSyntenyPair
+
+        with pytest.raises(ValidationError, match="has no position"):
+            CuratedSyntenyPair(source_locus="g1", target_locus="r1", position_basis="mibig_protein_order", target_start=1, target_end=9, target_order=1)
+
+    def test_the_entry_genes_come_from_the_curated_table_records(self):
+        index = {
+            "BGC1": {"accession": "BGC1", "proteins": ["BGC1:A.1", "BGC1:B.1"], "gene_annotations": [{"id": "B.1", "name": "symB", "product": "kinase"}, {"name": "no id"}]},
+            "BGC2": {"accession": "BGC2", "proteins": [], "gene_annotations": []},  # an entry with no proteins in the refhits database is no entry here
+        }
+        genes = mes.entry_genes_from_index(index)
+        assert list(genes) == ["BGC1"] and genes["BGC1"].order == {"BGC1:A.1": 1, "BGC1:B.1": 2} and genes["BGC1"].curated == {"B.1": ("symB", "kinase")}

@@ -12,23 +12,26 @@ import { KNOWN_CLUSTER_TONES } from '../common/KnownClusterCell';
  * worded as a MIBiG hit.
  */
 
-export type SyntenySourceKind = 'mibig' | 'funbgcs';
+export type SyntenySourceKind = 'mibig' | 'mibig_entry' | 'funbgcs';
 
 interface SwitchProps {
   active: SyntenySourceKind;
+  /** The references the report holds for this cluster (T615: up to three); only these get a button. */
+  available: readonly SyntenySourceKind[];
   onChange: (kind: SyntenySourceKind) => void;
 }
 
 const SOURCES: ReadonlyArray<{ kind: SyntenySourceKind; label: string; detail: string }> = [
   { kind: 'mibig', label: 'MIBiG', detail: 'KnownClusterBlast hit' },
+  { kind: 'mibig_entry', label: 'MIBiG entries', detail: 'matched by BGC Annotate' },
   { kind: 'funbgcs', label: 'FunBGCs', detail: 'entries matched by BGC Annotate' },
 ];
 
-/** Which reference the figure compares the BGC with, shown only when the report holds a MIBiG hit and a FunBGCs entry for the cluster. */
-export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, onChange }) => (
+/** Which reference the figure compares the BGC with, shown only when the report holds more than one reference for the cluster (a MIBiG hit, MIBiG 5.0rc1 entries, FunBGCs entries). */
+export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, onChange }) => (
   <div role="group" aria-label="Reference of the synteny figure" data-testid="synteny-source-switch" className="flex flex-wrap items-center gap-2">
     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Compare with</span>
-    {SOURCES.map(({ kind, label, detail }) => {
+    {SOURCES.filter(({ kind }) => available.includes(kind)).map(({ kind, label, detail }) => {
       const isSelected = active === kind;
       return (
         <button
@@ -178,7 +181,7 @@ export const FunbgcsUnmatchedGenes: React.FC<{ match: FunbgcsMatchView }> = ({ m
     </details>
   );
 
-/** What the Synteny tab says of the FunBGCs entries while it has none to draw: on its way, refused, not askable, or none (nothing is said for a cluster BGC Annotate did not summarise). */
+/** What the Synteny tab says of the curated entries (FunBGCs; the MIBiG 5.0rc1 entries come with the same request) while it has none to draw: on its way, refused, not askable, or none (nothing is said for a cluster BGC Annotate did not summarise). */
 export const FunbgcsRowsNote: React.FC<{ view: FunbgcsMatchesView; onRetry: () => void }> = ({ view, onRetry }) => {
   // the note is the one element of every state, so the focus the retry button held can go to it in the same event (WCAG 2.2 SC 2.4.3, as T412 did for the rows of the BGC Annotate tab)
   const noteRef = useRef<HTMLDivElement>(null);
@@ -193,7 +196,7 @@ export const FunbgcsRowsNote: React.FC<{ view: FunbgcsMatchesView; onRetry: () =
       className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-3 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
     >
       <p>
-        <span className="font-semibold text-slate-800 dark:text-slate-200">FunBGCs entries: </span>
+        <span className="font-semibold text-slate-800 dark:text-slate-200">Curated entries: </span>
         {view.note}
       </p>
       {view.state === 'error' && (

@@ -10,6 +10,7 @@ import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { KNOWN_CLUSTER_NOTE, bgcKnownCluster, knownCluster, knownClusterHit } from '../../utils/knownCluster';
 import {
   POSITION_BASIS_WORDS,
+  isOrderOnlyBasis,
   SYNTENY_REFERENCES,
   arrowPoints,
   identityLabel,
@@ -32,6 +33,7 @@ import {
 } from '../../utils/syntenyPairs';
 import { useBgcFunbgcsMatches } from '../../utils/useBgcFunbgcsMatches';
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
+import { MibigEntrySyntenyHeader } from './MibigEntryParts';
 import { useBgcData } from '../../context/BgcDataContext';
 import { CollinearityLine, FunbgcsRowsNote, FunbgcsSyntenyHeader, FunbgcsUnmatchedGenes, SyntenySourceSwitch } from './SyntenySourceParts';
 import { NO_REASON_RECORDED, mibigSearchContext, miningToolState } from '../../utils/toolStates';
@@ -83,22 +85,40 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
 
   // The second reference (T599): the entries of FunBGCs BGC Annotate matched to this BGC (`funbgcs_entry_similarity`, T598). They are BGC-level rows,
   // fetched like the BGC Annotate tab's (`useBgcFunbgcsMatches`); the figure compares the BGC with one reference at a time.
-  const { matches: funbgcsRows, retry: retryFunbgcsRows } = useBgcFunbgcsMatches(bgc, servedSampleId);
+  // The fungal MIBiG 5.0rc1 entries (`mibig_entry_similarity`, T480) come with the same request (T615).
+  const { matches: funbgcsRows, mibigEntries: mibigEntryRows, retry: retryFunbgcsRows } = useBgcFunbgcsMatches(bgc, servedSampleId);
   const entries = funbgcsRows.state === 'matches' ? funbgcsRows.matches : [];
+  const mibigEntries = mibigEntryRows.state === 'matches' ? mibigEntryRows.matches : [];
   const [picked, setPicked] = useState<{ bgcId: string; source: SyntenyReferenceKind | null; entry: string | null } | null>(
     initialReference ? { bgcId: bgc.consolidated_id, source: initialReference, entry: null } : null,
   );
   const mine = picked !== null && picked.bgcId === bgc.consolidated_id ? picked : null;
   const hasMibig = hit !== null;
   const hasFunbgcs = entries.length > 0;
-  const reference = pickReference(mine?.source ?? null, hasMibig, hasFunbgcs);
+  const hasMibigEntry = mibigEntries.length > 0;
+  const reference = pickReference(mine?.source ?? null, hasMibig, hasFunbgcs, hasMibigEntry);
   const match = reference === 'funbgcs' ? entries.find((entry) => entry.accession === mine?.entry) ?? entries[0] ?? null : null;
+  // a MIBiG 5.0rc1 entry: the one chosen, else BGC Annotate's analogue where it is such an entry, else the best row (the rows are best first)
+  const entryMatch =
+    reference === 'mibig_entry'
+      ? mibigEntries.find((entry) => entry.accession === mine?.entry) ?? mibigEntries.find((entry) => entry.isAnalogue) ?? mibigEntries[0] ?? null
+      : null;
+  const sources: SyntenyReferenceKind[] = [...(hasMibig ? (['mibig'] as const) : []), ...(hasMibigEntry ? (['mibig_entry'] as const) : []), ...(hasFunbgcs ? (['funbgcs'] as const) : [])];
 
   // The pairs of the reference drawn, each tied to its query gene by locus tag only (T159): a pair whose query gene is not in this BGC is `unplaced`,
   // never matched to another gene. A KnownClusterBlast hit's pairs are read as pairs of the one schema (`mibigPairs`), a FunBGCs entry's are its row's.
   const pairs = useMemo(
-    () => (reference === 'funbgcs' ? (match !== null && match.pairs.state === 'pairs' ? match.pairs.pairs : []) : mibigPairs(hit)),
-    [reference, match, hit],
+    () =>
+      reference === 'funbgcs'
+        ? match !== null && match.pairs.state === 'pairs'
+          ? match.pairs.pairs
+          : []
+        : reference === 'mibig_entry'
+          ? entryMatch !== null && entryMatch.pairs.state === 'pairs'
+            ? entryMatch.pairs.pairs
+            : []
+          : mibigPairs(hit),
+    [reference, match, entryMatch, hit],
   );
   const ladder = useMemo(() => syntenyLadder(bgc.genes, pairs), [bgc.genes, pairs]);
   // How the reference side is drawn (T164): to scale only when the report records a complete position for every
@@ -139,7 +159,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
   }
 
   // The reference the figure compares the BGC with (`reference` is not null here; a FunBGCs entry exists when it is `funbgcs`, a MIBiG hit when it is `mibig`)
-  const accession = reference === 'funbgcs' ? (match?.accession ?? '') : (hit?.accession ?? '');
+  const accession = reference === 'funbgcs' ? (match?.accession ?? '') : reference === 'mibig_entry' ? (entryMatch?.accession ?? '') : (hit?.accession ?? '');
   const referenceName = SYNTENY_REFERENCES[reference].name;
   const frameShort = SYNTENY_REFERENCES[reference].frameShort;
 
@@ -204,24 +224,25 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
           .map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}, reference gene at ${positionText(pair)}`)
           .join('; ')
       : `${referenceName} synteny ladder, ${placed.length} ${scoredWord} ${pairWord} between ${bgc.consolidated_id} and ${accession} ` +
-        `in ${orderWords}, ${view.basis === 'proteins_csv_order' ? 'gene order only, ' : ''}not to scale: ` +
+        `in ${orderWords}, ${isOrderOnlyBasis(view.basis) ? 'gene order only, ' : ''}not to scale: ` +
         placed.map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
   const frameWords = reference === 'mibig' ? "the reference cluster's own frame" : frameShort;
   // the similarity the export's subtitle states: KnownClusterBlast's for the hit; the one-to-one percent a FunBGCs row records for an entry
+  const oneToOne = reference === 'mibig_entry' ? entryMatch?.oneToOne : match?.oneToOne;
   const similarityWords =
-    reference === 'mibig'
-      ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}%`
-      : `One-to-one similarity: ${match?.oneToOne != null ? `${match.oneToOne}%` : 'n/a'}`;
+    reference === 'mibig' ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}%` : `One-to-one similarity: ${oneToOne != null ? `${oneToOne}%` : 'n/a'}`;
   const exportButton =
     placed.length > 0 ? (
       <ExportButton
         targetRef={svgRef}
-        filename={`${bgc.consolidated_id}_synteny${reference === 'funbgcs' ? `_${accession}` : ''}`}
+        filename={`${bgc.consolidated_id}_synteny${reference !== 'mibig' ? `_${accession}` : ''}`}
         size="sm"
         title={
           reference === 'mibig'
             ? `MIBiG Synteny: ${bgc.consolidated_id} vs ${accession} (${known.word}${known.compound ? `: ${known.compound}` : ''})`
-            : `FunBGCs Synteny: ${bgc.consolidated_id} vs ${accession}${match?.metabolite ? ` (${match.metabolite})` : ''}`
+            : reference === 'mibig_entry'
+              ? `MIBiG Entry Synteny: ${bgc.consolidated_id} vs ${accession}${entryMatch?.compounds ? ` (${entryMatch.compounds})` : ''}`
+              : `FunBGCs Synteny: ${bgc.consolidated_id} vs ${accession}${match?.metabolite ? ` (${match.metabolite})` : ''}`
         }
         subtitle={syntenyExportSubtitle(reference, toScale ? 'scale' : 'ladder', view.basis, similarityWords)}
         metadata="FunSuite-BGC-Map Synteny"
@@ -230,23 +251,36 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
           {
             label: toScale
               ? `${referenceName} reference gene (matched only, at its recorded position)`
-              : `${referenceName} reference gene (${reference === 'mibig' ? 'locus tag only' : view.basis === 'proteins_csv_order' ? 'its place in the entry only' : 'name only'})`,
+              : `${referenceName} reference gene (${reference === 'mibig' ? 'locus tag only' : isOrderOnlyBasis(view.basis) ? 'its place in the entry only' : 'name only'})`,
             color: REFERENCE_FILL,
           },
           { label: `${reference === 'mibig' ? 'Scored' : 'Matched'} pair (DIAMOND identity)`, color: '#0e7490', shape: 'line' },
         ]}
       />
     ) : null;
-  const collinearity = reference === 'mibig' ? mibigCollinearity(hit) : (match?.collinearityState ?? null);
+  const collinearity = reference === 'mibig' ? mibigCollinearity(hit) : reference === 'mibig_entry' ? (entryMatch?.collinearityState ?? null) : (match?.collinearityState ?? null);
 
   return (
     <div className="space-y-4">
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
-      {hasMibig && hasFunbgcs && (
+      {sources.length > 1 && (
         <SyntenySourceSwitch
           active={reference}
+          available={sources}
           onChange={(source) => setPicked({ bgcId: bgc.consolidated_id, source, entry: mine?.entry ?? null })}
         />
+      )}
+
+      {reference === 'mibig_entry' && entryMatch !== null && (
+        <>
+          <MibigEntrySyntenyHeader
+            match={entryMatch}
+            matches={mibigEntries}
+            onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'mibig_entry', entry })}
+            exportButton={exportButton}
+          />
+          {collinearity !== null && <CollinearityLine state={collinearity} />}
+        </>
       )}
 
       {reference === 'funbgcs' && match !== null && (
@@ -315,9 +349,11 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
         <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-4 text-slate-600 dark:text-slate-400">
           <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No Gene Pairs Recorded</h5>
           <p className="text-xs mt-1 max-w-2xl">
-            {reference === 'mibig' || match === null
-              ? `This report holds no scored query/reference gene pairs for ${accession}, so there is nothing to draw. The hit itself is recorded: ${hitScoreLabel} ${hitScore !== null ? `${hitScore}%` : 'n/a'}.`
-              : noPairsWords(match.pairs, accession)}
+            {reference === 'mibig_entry' && entryMatch !== null
+              ? noPairsWords(entryMatch.pairs, accession)
+              : reference === 'mibig' || match === null
+                ? `This report holds no scored query/reference gene pairs for ${accession}, so there is nothing to draw. The hit itself is recorded: ${hitScoreLabel} ${hitScore !== null ? `${hitScore}%` : 'n/a'}.`
+                : noPairsWords(match.pairs, accession)}
           </p>
         </div>
       )}
@@ -522,6 +558,11 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
           {match.pairs.skipped} recorded {match.pairs.skipped === 1 ? 'entry is' : 'entries are'} not a pair of the schema this page reads, so {match.pairs.skipped === 1 ? 'it is' : 'they are'} not drawn.
         </p>
       )}
+      {reference === 'mibig_entry' && entryMatch !== null && entryMatch.pairs.state === 'pairs' && entryMatch.pairs.skipped > 0 && (
+        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+          {entryMatch.pairs.skipped} recorded {entryMatch.pairs.skipped === 1 ? 'entry is' : 'entries are'} not a pair of the schema this page reads, so {entryMatch.pairs.skipped === 1 ? 'it is' : 'they are'} not drawn.
+        </p>
+      )}
       {reference === 'funbgcs' && match !== null && <FunbgcsUnmatchedGenes match={match} />}
 
       {unplaced.length > 0 && (
@@ -547,7 +588,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
     {reference === 'mibig' && <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />}
     {hit === null && (
       <p data-testid="synteny-no-hit-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        No MIBiG hit is recorded for this locus, so the figure is a FunBGCs entry's alone. {noHitSentence}
+        No MIBiG hit is recorded for this locus, so the figure is a curated entry's alone. {noHitSentence}
       </p>
     )}
     {funbgcs && <FunbgcsEntryCard view={funbgcs} />}

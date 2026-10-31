@@ -13,6 +13,7 @@ import {
   collinearityView,
   curatedPairs,
   identityLabel,
+  isOrderOnlyBasis,
   mibigPairs,
   noPairsWords,
   pickReference,
@@ -361,7 +362,7 @@ describe('the pairs of a FunBGCs row (T599)', () => {
     assert.strictEqual(sharedPositionBasis([funbgcsPair('A', 1, 1, 9, 1), funbgcsPair('B', 2, null, null, null)]), null);
     assert.strictEqual(sharedPositionBasis([]), null);
     assert.strictEqual(sharedPositionBasis([pair('A', 'x')]), null, 'a pair that names no basis names none');
-    assert.deepStrictEqual(Object.keys(POSITION_BASIS_WORDS).sort(), ['genbank', 'kcb_data', 'proteins_csv_order']);
+    assert.deepStrictEqual(Object.keys(POSITION_BASIS_WORDS).sort(), ['genbank', 'kcb_data', 'mibig_protein_order', 'proteins_csv_order']);
   });
 });
 
@@ -486,5 +487,34 @@ describe('which reference the figure draws (T599)', () => {
     assert.strictEqual(pickReference('funbgcs', true, false), 'mibig');
     assert.strictEqual(pickReference('mibig', false, true), 'funbgcs');
     assert.strictEqual(pickReference('funbgcs', false, false), null);
+  });
+});
+
+describe('the MIBiG entry as a reference (T615)', () => {
+  const order = (tag, n) => ({ source_locus: tag, target_locus: `P${n}`, target_name: null, identity: 50, target_start: null, target_end: null, target_strand: null, position_basis: 'mibig_protein_order', target_order: n, target_gene: `g${n}` });
+  it('has an order and no position: the order is a label on the box and nothing is placed', () => {
+    assert.strictEqual(isOrderOnlyBasis('mibig_protein_order'), true);
+    assert.strictEqual(isOrderOnlyBasis('proteins_csv_order'), true);
+    assert.strictEqual(isOrderOnlyBasis('genbank'), false);
+    assert.strictEqual(isOrderOnlyBasis(null), false);
+    assert.strictEqual(referenceBoxLabel(order('a', 3)), '3. g3');
+    assert.strictEqual(referencePosition(order('a', 3)), null);
+    assert.strictEqual(sharedPositionBasis([order('a', 1), order('b', 2)]), 'mibig_protein_order');
+  });
+  it('is picked by choice, and after the KnownClusterBlast hit by default, before FunBGCs', () => {
+    assert.strictEqual(pickReference('mibig_entry', true, true, true), 'mibig_entry');
+    assert.strictEqual(pickReference('mibig_entry', true, true, false), 'mibig', 'a choice for a reference the report does not hold is not followed');
+    assert.strictEqual(pickReference(null, false, true, true), 'mibig_entry');
+    assert.strictEqual(pickReference(null, false, true), 'funbgcs');
+    assert.strictEqual(pickReference(null, false, false, false), null);
+  });
+  it('says gene order only in the caption and the export subtitle, and never to scale', () => {
+    const caption = syntenyCaption({ reference: 'mibig_entry', mode: 'ladder', basis: 'mibig_protein_order', totalPairs: 2, positioned: 0, recorded: 2 });
+    assert.match(caption, /^2 MIBiG entry gene pairs, listed in the order of this BGC's genes \(the numbers\), gene order only: the curated MIBiG table holds no gene position/);
+    assert.match(syntenyExportSubtitle('mibig_entry', 'ladder', 'mibig_protein_order', 'x'), /gene order only: the curated MIBiG table holds no gene position/);
+    assert.match(syntenyCaption({ reference: 'mibig_entry', mode: 'ladder', basis: null, totalPairs: 1, positioned: 0, recorded: 1 }), /order of the entry's genes is not recorded/);
+  });
+  it('names an older pair shape as one with no schema', () => {
+    assert.match(noPairsWords({ state: 'unknown_schema', schema: 'not recorded' }, 'BGC1'), /an older shape that names no schema/);
   });
 });

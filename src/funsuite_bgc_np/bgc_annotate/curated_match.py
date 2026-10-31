@@ -630,6 +630,12 @@ def _get(row: Any, name: str) -> Any:
     return row.get(name) if isinstance(row, Mapping) else getattr(row, name, None)
 
 
+def _percent_as_fraction(value: Any) -> float | None:
+    """A percent identity of the one pair schema (0 to 100) as the fraction the decision reads (T615)."""
+    number = _fraction(value)
+    return None if number is None else number / 100.0
+
+
 def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
     """The entry rows of a BGC (``mibig_entry_similarity``, ``funbgcs_entry_similarity``) as candidates; every other row is left to :func:`kcb_hits`."""
     found: list[EntryCandidate] = []
@@ -637,10 +643,14 @@ def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
         kind = _get(row, "feature_type")
         q = _get(row, "qualifiers") or {}
         if kind == MIBIG_ENTRY_ROWS:
+            # T615: a row written since the one pair schema has ``source_locus`` / ``target_id`` and an identity in percent; one written by T480 has
+            # ``locus_tag`` / ``reference`` and a fraction: both are read, never converted in the report
             pairs = tuple(
-                MatchedPair(str(p["locus_tag"]), str(p["reference"]), _fraction(p.get("identity")))
+                MatchedPair(str(p["source_locus"]), str(p["target_id"]), _percent_as_fraction(p.get("identity")))
+                if "source_locus" in p
+                else MatchedPair(str(p["locus_tag"]), str(p["reference"]), _fraction(p.get("identity")))
                 for p in q.get("pairs") or []
-                if p.get("locus_tag") and p.get("reference")
+                if (p.get("source_locus") and p.get("target_id")) or (p.get("locus_tag") and p.get("reference"))
             )
             found.append(
                 EntryCandidate(
@@ -651,7 +661,7 @@ def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
                     release=_get(row, "db_version"),
                     reference_genes=_integer(q.get("ref_genes_total")),
                     pairs=pairs,
-                    collinearity=None,
+                    collinearity=q.get("collinearity") if isinstance(q.get("collinearity"), Mapping) else None,
                     t479_label_eligible=q.get("label_eligible"),
                     rank=_integer(q.get("rank")),
                     row_taxid=_taxid(q.get("entry_taxid") if q.get("entry_taxid") is not None else q.get("entry_taxon_id")),

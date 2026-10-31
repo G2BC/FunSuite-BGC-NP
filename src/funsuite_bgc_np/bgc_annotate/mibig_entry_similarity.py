@@ -61,6 +61,7 @@ from .. import __version__ as FUNSUITE_VERSION
 from .. import refhits_db as refdb
 from .. import taxon_relation as taxrel
 from ..annotation_contract import vocabulary
+from ..consolidation.curated_synteny import COLLINEARITY_METHOD, PAIR_SCHEMA, POSITION_MIBIG_PROTEIN_ORDER, collinearity
 from ..consolidation.mibig_label import (
     BORDERLINE,
     ELIGIBILITY_METHOD,
@@ -76,10 +77,12 @@ from ..consolidation.mibig_label import (
 from ..consolidation.models import (
     MIBIG_ANALOGUE_SOURCES,
     AnnotationEvidence,
+    CuratedSyntenyPair,
     MibigAnalogue,
     MibigAnalogueHit,
     heuristic_method,
 )
+from ..curated_bgc import read_mibig_entry_index
 from ..defaults import TOOL_DEFAULTS
 from .annotator import BgcInput, ProteinInput
 
@@ -199,6 +202,36 @@ def reference_gene_counts() -> dict[str, int]:
     return {row["entry"]: int(row["protein_count"]) for row in refdb.read_content_manifest(refdb.mibig_content_path())}
 
 
+@dataclass(frozen=True)
+class EntryGenes:
+    """The genes of one MIBiG 5.0rc1 entry as the curated MIBiG table lists them (T615): ``order`` the 1-based place of each reference id (``<accession>:<protein id>``) in the
+    entry's ``proteins`` (the order of the pinned ``refhits`` MIBiG database, which is MIBiG's own FASTA order or the NCBI record's CDS order), ``curated`` the entry's curated
+    gene annotations by protein id, ``(symbol, product)``. The curated table holds no gene position, so a pair of this entry has an order and no place."""
+
+    order: Mapping[str, int]
+    curated: Mapping[str, tuple[str | None, str | None]]
+
+
+def entry_genes_from_index(index: Mapping[str, Mapping[str, Any]]) -> dict[str, EntryGenes]:
+    """:class:`EntryGenes` of every entry of a curated MIBiG table that holds proteins (the ``mibig_entries.jsonl`` objects by accession)."""
+    out: dict[str, EntryGenes] = {}
+    for accession, record in index.items():
+        proteins = [str(p) for p in record.get("proteins") or []]
+        if not proteins:
+            continue
+        curated = {
+            str(a["id"]): (a.get("name") or None, a.get("product") or None) for a in record.get("gene_annotations") or [] if isinstance(a, Mapping) and a.get("id")
+        }
+        out[str(accession)] = EntryGenes({protein: place for place, protein in enumerate(proteins, start=1)}, curated)
+    return out
+
+
+def load_entry_genes(root: Any = None) -> dict[str, EntryGenes]:
+    """The entry genes of the curated MIBiG table ``funsuite setup --tools curated_bgc`` installs (a missing table is ``CuratedBgcNotInstalled``, which names the setup command;
+    nothing is built or downloaded here). ``reference_homology`` already requires that table for the FunBGCs rows."""
+    return entry_genes_from_index(read_mibig_entry_index(root))
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Pairs and rows
 # ---------------------------------------------------------------------------------------------------------------------
@@ -257,6 +290,51 @@ def entry_pairs(
             if kept is None or (pair["bitscore"] or 0.0) > (kept["bitscore"] or 0.0):
                 pairs[str(entry)][(tag, str(reference))] = pair
     return pairs
+
+
+def percent(value: Any) -> float | None:
+    """A fraction of the ``ref_hit`` row (identity, coverage: 0 to 1) as the percent the pair schema records (0 to 100, two decimals)."""
+    number = _number(value)
+    return None if number is None else round(100 * number, 2)
+
+
+def pair_record(bgc: BgcInput, tag: str, pair: Mapping[str, Any], genes: EntryGenes | None) -> dict[str, Any]:
+    """One matched pair of a row, in the one pair schema (:class:`~funsuite_bgc_np.consolidation.models.CuratedSyntenyPair`, ``funsuite-curated-synteny-pair/1``): the BGC's gene
+    with its place in the BGC and its coordinates, the entry's gene with its **order** in the entry (``position_basis`` ``mibig_protein_order``: the curated MIBiG table holds no
+    gene position, so ``target_start`` / ``target_end`` / ``target_strand`` are ``null``) and DIAMOND's numbers for the pair, identity and both coverages as percents.
+
+    ``target_locus`` is the reference's protein id (``BAD97694.1``), ``target_id`` the whole reference id (``BGC0000003:BAD97694.1``, the id ``ref_hit`` rows and the label rule
+    use), ``target_gene`` the curated symbol, else the name the reference gives, ``target_name`` the curated product. An entry the curated table does not list (``genes`` ``None``)
+    has no order, so its pair has no place and no basis."""
+    coordinates = bgc.gene_coordinates.get(tag)
+    reference = str(pair["reference"])
+    order = genes.order.get(reference) if genes is not None else None
+    symbol, product = (genes.curated.get(reference.partition(":")[2], (None, None)) if genes is not None else (None, None))
+    record = CuratedSyntenyPair(
+        source_locus=tag,
+        target_locus=reference.partition(":")[2] or reference,
+        target_name=product,
+        identity=percent(pair["identity"]),
+        position_basis=POSITION_MIBIG_PROTEIN_ORDER if order is not None else None,
+        target_order=order,
+        target_gene=symbol or pair["reference_name"] or None,
+        target_id=reference,
+        query_index=bgc.locus_tags.index(tag) + 1 if tag in bgc.locus_tags else None,
+        query_start=coordinates[0] if coordinates else None,
+        query_end=coordinates[1] if coordinates else None,
+        query_strand=coordinates[2] if coordinates else None,
+        q_coverage=percent(pair["q_coverage"]),
+        t_coverage=percent(pair["t_coverage"]),
+        bitscore=pair["bitscore"],
+    )
+    return record.model_dump()
+
+
+def match_collinearity(bgc: BgcInput, pairs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The collinearity (T599, ``funsuite-heuristic:curated-collinearity``) of one row's pairs against the BGC's genes in the BGC's order: the one function both curated sources
+    (MIBiG 5.0rc1 entries and FunBGCs entries) use."""
+    query_genes = [(tag, (bgc.gene_coordinates.get(tag) or (None, None, None))[2]) for tag in bgc.locus_tags]
+    return collinearity(pairs, query_genes)
 
 
 def judge_entry(
@@ -325,11 +403,12 @@ def entry_rows(
     rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
     counts: Mapping[str, int],
     rule: EntryRule,
+    entry_genes: Mapping[str, EntryGenes] | None = None,
 ) -> list[dict[str, Any]]:
     """The ``mibig_entry_similarity`` rows of one BGC (the fields of ``annotator.ROW_FIELDS``), best first: one-to-one similarity
     (descending), then the larger reference, then the accession; ``rank`` is the place in that order. An entry whose one-to-one
     matching pairs fewer than ``min_matched_genes`` genes of the BGC is no row (:func:`entry_rows_with_left_out` says which)."""
-    return entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule)[0]
+    return entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule, entry_genes)[0]
 
 
 def entry_rows_with_left_out(
@@ -338,6 +417,7 @@ def entry_rows_with_left_out(
     rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
     counts: Mapping[str, int],
     rule: EntryRule,
+    entry_genes: Mapping[str, EntryGenes] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """``(rows, left out)`` of one BGC: the rows of :func:`entry_rows` and, for each entry the floor ``min_matched_genes`` left out
     (T523), ``{"entry", "matched_genes", "ref_genes_total"}``, by accession."""
@@ -364,6 +444,11 @@ def entry_rows_with_left_out(
         first = next(iter(pairs.values()))
         info = first["_entry"]
         matched_set = set(matched)
+        genes = entry_genes.get(entry) if entry_genes is not None else None
+        entry_pairs_made = sorted(
+            (pair_record(bgc, tag, pair, genes) for (tag, reference), pair in pairs.items() if (tag, reference) in matched_set),
+            key=lambda record: (record["query_index"] or 10**9, record["target_order"] or 10**9, record["target_id"] or ""),
+        )
         relation, non_independent = entry_relation([pair["_taxon"] for key_, pair in pairs.items() if key_ in matched_set])
         detail = decision.pop("label_detail", None)
         eligible = decision["label_eligible"]
@@ -384,19 +469,10 @@ def entry_rows_with_left_out(
             **decision,
             "known_cluster": known_cluster_status(eligible),
             "pairs_considered": len(pairs),
-            "pairs": [
-                {
-                    "locus_tag": tag,
-                    "reference": reference,
-                    "reference_name": pair["reference_name"],
-                    "identity": pair["identity"],
-                    "q_coverage": pair["q_coverage"],
-                    "t_coverage": pair["t_coverage"],
-                    "bitscore": pair["bitscore"],
-                }
-                for (tag, reference), pair in sorted(pairs.items())
-                if (tag, reference) in matched_set
-            ],
+            "pairs_schema": PAIR_SCHEMA,
+            "pairs": entry_pairs_made,
+            "collinearity": match_collinearity(bgc, entry_pairs_made),
+            "entry_position_basis": POSITION_MIBIG_PROTEIN_ORDER if genes is not None else None,
             "pairs_method": first["_method"],
             "taxon_relation": relation,
             "taxon_relation_name": taxrel.RELATION_NAMES[relation] if relation else None,
@@ -404,14 +480,16 @@ def entry_rows_with_left_out(
             "non_independent": non_independent,
             "derived_by": {
                 "pairs": first["_method"],
+                "collinearity": COLLINEARITY_METHOD,
                 "coverage": ENTRY_METHOD,
                 "one_to_one": "funsuite-heuristic:mibig-one-to-one",
                 "eligibility": ELIGIBILITY_METHOD,
+                "entry_gene_order": "curated MIBiG table of funsuite setup --tools curated_bgc (T596)",
             },
         }
         if detail:
             qualifiers["label_detail"] = detail
-        percent = metrics["similarity_one_to_one"]
+        similarity = metrics["similarity_one_to_one"]
         rows.append(
             {
                 "tool": "funsuite",
@@ -422,8 +500,8 @@ def entry_rows_with_left_out(
                 "feature_type": FEATURE_TYPE,
                 "feature_id": f"{REFERENCE_DB}:{entry}",
                 "feature_label": _entry_label(entry, info),
-                "score": float(percent) if percent is not None else None,
-                "score_kind": SCORE_KIND if percent is not None else None,
+                "score": float(similarity) if similarity is not None else None,
+                "score_kind": SCORE_KIND if similarity is not None else None,
                 "evidence_class": evidence_class,
                 "level_hint": LEVEL_HINT,
                 "qualifiers": qualifiers,
@@ -438,6 +516,7 @@ def derive_rows(
     rows_by_key: Mapping[str, Sequence[Mapping[str, Any]]],
     counts: Mapping[str, int],
     rule: EntryRule,
+    entry_genes: Mapping[str, EntryGenes] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
     """The rows of every BGC by ``bgc_id`` (``[]``: searched, no row) and the summary of what they found and of what the floor on
     matched genes (``min_matched_genes``, T523) left out."""
@@ -450,7 +529,7 @@ def derive_rows(
     unknown_size: set[str] = set()
     independence = {"non_independent": 0, "independent": 0, "not_assessed": 0}  # T437: rows by whether the entry is of the genome's strain or species
     for bgc in bgcs:
-        rows, left_out = entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule)
+        rows, left_out = entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule, entry_genes)
         out[bgc.bgc_id] = rows
         if left_out:
             left_out_by_bgc[bgc.bgc_id] = len(left_out)
