@@ -1256,7 +1256,7 @@ const PRODUCT_MIRRORS = [
   ['the rungs of the naming ladder and their labels are policy P18\'s, in its order', (m) => {
     const p18 = policiesText.slice(policiesText.indexOf('\n  P18:'));
     const rungs = [...p18.slice(p18.indexOf('    rungs:\n'), p18.indexOf('    # The INSDC /inference')).matchAll(/^ {6}- \{id: (\w+), label: ([^}]+)\}$/gm)].map((x) => [x[1], x[2].trim()]);
-    assert.strictEqual(rungs.length, 6, 'P18 lists six rungs (N7 is no name)');
+    assert.strictEqual(rungs.length, 7, 'P18 lists seven rungs (N7 is no name)');
     assert.deepStrictEqual(Object.entries(m.PRODUCT_RUNG_LABELS), rungs);
     // the spec names the same rungs in §29
     for (const [id] of rungs) assert.ok(spec.includes(id), `the spec names ${id}`);
@@ -1324,6 +1324,16 @@ const PRODUCT_REAL = [
         assert.strictEqual(view.predictedNone, null);
       }
     }
+  }],
+  ['the rung of a syntenic ortholog (T605) is worded by its label and rule version, and names the product only where it is the product', (m) => {
+    const gene = productGene('AFUA_1G10380');
+    gene.annotation.product_source = 'funsuite:N1b_syntenic_curated_name';
+    gene.annotation.predicted_product_source = 'funsuite:N1b_syntenic_curated_name';
+    gene.annotation.predicted_product_rule_version = '2';
+    const view = m.geneProduct(gene);
+    assert.strictEqual(view.sourceShort, 'Named by FunSuite: curated name of the syntenic ortholog');
+    assert.strictEqual(view.predicted.rungWords, 'curated name of the syntenic ortholog');
+    assert.strictEqual(view.predicted.words, 'curated name of the syntenic ortholog (N1b_syntenic_curated_name), naming rule version 2');
   }],
   ['a gene the input annotated keeps its product unchanged, whatever the ladder predicts', (m) => {
     for (const r of PRODUCT_FIXTURE.genes.filter((x) => x.gene.annotation.product_source === 'input_annotation')) {
