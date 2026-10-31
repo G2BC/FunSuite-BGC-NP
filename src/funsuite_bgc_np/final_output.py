@@ -34,6 +34,10 @@ from typing import Any
 
 from . import __version__
 from .results_layout import FOLDERS, ResultsLayout
+from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
+from .starship import genbank_features as starship_genbank_features
+from .starship import gff3_lines as starship_gff3_lines
+from .starship import starbase_comment_of, starship_block, summary_row
 from .step_reports import BGC_MINING_GENBANK, MERGED_DATASET_REPORT, STRUCTURE_OF_RECORD_REPORT
 
 SCHEMA_VERSION = "1"
@@ -66,6 +70,7 @@ ROLES = {
     "genome_summary": "one wide row for the sample",
     "gbk": "the whole sequence with the BGCs and every step's qualifiers",
     "gff3": "the BGCs, their genes and the genes outside BGCs",
+    "starship_summary": "one row per Starship element (curated Starbase record, captain candidates with their evidence)",
     "readme": "this folder's description",
     "manifest": "every file here with its size and sha256",
 }
@@ -108,7 +113,9 @@ def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]
     return {name: str(value) for name, value in extras.items() if value not in (None, "")}
 
 
-def write_final_genbank_and_gff3(sample_dir: Path, data: dict[str, Any], curated: dict[str, dict[str, Any]], out: Path, sample: str, versions: dict[str, Any]) -> list[Path]:
+def write_final_genbank_and_gff3(
+    sample_dir: Path, data: dict[str, Any], curated: dict[str, dict[str, Any]], out: Path, sample: str, versions: dict[str, Any], block: dict[str, Any] | None = None
+) -> list[Path]:
     """``<sample>.gbk`` and ``<sample>.gff3`` from BGC Mining's GenBank and the merged report; ``[]`` when the tree has no BGC Mining GenBank (no BGC has a gene)."""
     from Bio import SeqIO
 
@@ -136,13 +143,20 @@ def write_final_genbank_and_gff3(sample_dir: Path, data: dict[str, Any], curated
             if feature.type == "region":
                 for name, value in extras.get((feature.qualifiers.get("region_id") or [None])[0], {}).items():
                     feature.qualifiers[name] = [value]
+        if block is not None:
+            record.features.extend(starship_genbank_features(block, record.id, len(record.seq)))
+            record.features.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
         comment = dict(record.annotations.get("structured_comment") or {})
         comment["FunSuite-Data"] = {key: str(value) for key, value in versions.items()}  # short values: Biopython wraps a long one into its neighbour
         record.annotations["structured_comment"] = comment
     SeqIO.write(written, str(gbk), "genbank")
     gff3 = out / f"{sample}.gff3"
     write_consolidated_gff3(report, gff3, include_outside_genes=True)
-    gff3.write_text(clean_gff3(gff3.read_text(encoding="utf-8"), {r.id: len(r.seq) for r in written}), encoding="utf-8")
+    text = clean_gff3(gff3.read_text(encoding="utf-8"), {r.id: len(r.seq) for r in written})
+    if block is not None:
+        for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
+            text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq)))
+    gff3.write_text(text, encoding="utf-8")
     return [gbk, gff3]
 
 
@@ -307,7 +321,7 @@ def _readme(sample: str, present: set[str]) -> str:
     lines = [f"FunSuite-BGC-NP final output of {sample} (funsuite {__version__}, method {METHOD}, schema {SCHEMA_VERSION}).", ""]
     files = {
         f"{sample}.json": ROLES["json"], f"{sample}.gbk": ROLES["gbk"], f"{sample}.gff3": ROLES["gff3"], f"{sample}.bgc_summary.tsv": ROLES["bgc_summary"], f"{sample}.compounds.tsv": ROLES["compounds"],
-        f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], "manifest.tsv": ROLES["manifest"],
+        f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], f"{sample}.starship_summary.tsv": ROLES["starship_summary"], "manifest.tsv": ROLES["manifest"],
     }
     lines += [f"{name}: {role}" for name, role in files.items() if name in present or name == "manifest.tsv" or name.endswith(".json")]
     lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
@@ -346,8 +360,13 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     versions = {"Funsuite-Version": __version__, "Layout-Version": layout.version, "Schema-Version": SCHEMA_VERSION, "Method": METHOD}
     for step, value in ((data.get("metadata") or {}).get("step_status") or {}).items():
         versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
-    for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions):
+    block = starship_block(sample_dir, data, starbase_comment_of(sample_dir))
+    for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
         written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
+    if block is not None:
+        name = f"{sample}.starship_summary.tsv"
+        _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [summary_row(sample, block, versions.get("Status-bgc-mining", ""))])
+        written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
     (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 
@@ -357,6 +376,8 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         "step_status": (data.get("metadata") or {}).get("step_status") or data.get("step_status") or {}, "files": written,
     }
     report = dict(data)
+    if block is not None:
+        report["starship"] = block
     report["final_report"] = final_report
     (out / f"{sample}.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
 
