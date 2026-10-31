@@ -53,7 +53,7 @@
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.21.0"
+version: "1.22.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -338,7 +338,7 @@ feature_types:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
   starship_captain:
     scope: [gene]
-    source: the starfish candidate captain gene and its family (decision 36, the captain gene only)
+    source: the starfish candidate captain gene and its family, or a Step 0 Pfam captain-family call (qualifier captain_source starfish | pfam; T621, decision 70; the captain gene only)
     emitters:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
   captain_proximity:

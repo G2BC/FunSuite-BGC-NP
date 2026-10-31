@@ -448,7 +448,7 @@ release tags; read on 2026-10-19).
 | `regulation` | Regulation | pathway-specific or global regulator (P12) |
 | `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
 | `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
-| `starship_machinery` | — (FunSuite) | the starfish candidate captain gene only (decision 36, P5) |
+| `starship_machinery` | — (FunSuite) | the candidate captain gene only (decision 36, P5): a starfish YR-profile call or, since T621 (board decision 70, D-O5), a Step 0 Pfam captain-family call whose `domain_coverage` reaches `starship_min_domain_coverage` (provisional 0.5): E3 from one source, E2 when both agree (the one E2 that needs no `competent` integrity); a primary-metabolism KO on the gene is a recorded P5 conflict, never a housekeeping role (policies 1.32.0, vocabulary 1.22.0) |
 | `te_derived` | — (FunSuite) | a transposable-element-derived gene (transposase, reverse transcriptase, integrase domains) |
 | `housekeeping_likely` | — (FunSuite) | a primary-metabolism gene at a BGC edge (P4) |
 | `unknown_conserved` | — (FunSuite) | has a family or orthology assignment but no class that gives a role |

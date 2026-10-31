@@ -55,6 +55,7 @@ from .corefinder_evidence import (
     evidence_only_bgc_ids,
     evidence_only_reason,
 )
+from ..starship import candidate_records as starship_candidate_records
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -1014,6 +1015,8 @@ class ConsolidationEngine:
             # The genes of the Step 0 sequence no BGC lists (T614): BGC Annotate annotates them too; ``None`` (not recorded) for any other input
             genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if step_0 else None,
             starfish_captains=captains,
+            # Step 0's captain-family genes with their Pfam / starfish evidence (T621): the Step 2 role starship_machinery reads them
+            starship_captain_candidates=starship_candidate_records(sample_dir) if step_0 else [],
             # tool_runs (T141): what each parser that ran produced, so a tool that ran and called
             # nothing is not only a name in tools_detected.
             # captain_max_distance_bp (T192): the threshold `mobilome.nearest_captain` was kept under,

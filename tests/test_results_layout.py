@@ -154,3 +154,43 @@ def test_no_two_files_of_the_tree_hold_the_same_bytes(tmp_path):
     assert find_duplicates(root) == [["c_step1_bgc_mining/bgc_mining.gbk", "h_final_output/copy.gbk"]]
     (root / "h_final_output" / "copy.gbk").unlink()
     assert find_duplicates(root) == []
+
+
+class TestWorkDir:
+    """T621: ``z_work/`` holds the working data a step left; it is kept, emptied on request, never zipped, never a duplicate and never what makes a tree layout 2."""
+
+    def test_a_tool_folder_belongs_to_its_sample_in_both_layouts(self, tmp_path):
+        from funsuite_bgc_np.results_layout import sample_root_of
+
+        assert sample_root_of(tmp_path / "S" / "fbgm") == tmp_path / "S"
+        assert sample_root_of(tmp_path / "S" / "c_step1_bgc_mining" / "tools" / "fbgm") == tmp_path / "S"
+
+    def test_stash_moves_replaces_and_clean_work_empties(self, tmp_path):
+        from funsuite_bgc_np.results_layout import clean_work, stash_in_work, work_dir
+
+        root = tmp_path / "S"
+        (root / "fbgm" / "seq").mkdir(parents=True)
+        (root / "fbgm" / "seq" / "contig.fasta").write_text(">a\nAC\n")
+        kept = stash_in_work(root, "c_step1_bgc_mining", "fbgm", root / "fbgm" / "seq")
+        assert kept == work_dir(root, "c_step1_bgc_mining", "fbgm") / "seq" and (kept / "contig.fasta").is_file()
+        assert not (root / "fbgm" / "seq").exists()
+        assert stash_in_work(root, "c_step1_bgc_mining", "fbgm", root / "fbgm" / "seq") is None  # nothing to move
+        assert ResultsLayout(root).version == 1  # z_work does not make a layout-2 tree
+        assert clean_work(root) == 1 and not (root / "z_work").exists() and clean_work(root) == 0
+
+    def test_z_work_is_not_zipped_and_not_a_duplicate(self, tmp_path):
+        import zipfile
+
+        from funsuite_bgc_np.results_layout import find_duplicates
+        from funsuite_bgc_np.server.app import zip_results_tree
+
+        root = tmp_path / "S"
+        (root / "z_work" / "x").mkdir(parents=True)
+        (root / "z_work" / "x" / "w.txt").write_text("same")
+        (root / "c_step1_bgc_mining").mkdir()
+        (root / "c_step1_bgc_mining" / "r.txt").write_text("same")
+        with zipfile.ZipFile(tmp_path / "z.zip", "w") as zf:
+            zip_results_tree(zf, root, "S")
+        with zipfile.ZipFile(tmp_path / "z.zip") as zf:
+            assert zf.namelist() == ["S/c_step1_bgc_mining/r.txt"]
+        assert find_duplicates(root) == []

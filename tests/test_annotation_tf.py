@@ -344,6 +344,7 @@ class TestTheList:
         assert TOOL_DEFAULTS["bgc_annotate"] == {
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
+            "starship_min_domain_coverage": 0.5,  # T621
             "tf_superfamily_only_counts_as_dbd": True,  # T484
             "integrity_min_model_coverage": 0.70,  # T277
             "ref_hit_e1_min_identity": 0.50,  # T270

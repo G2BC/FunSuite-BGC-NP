@@ -1,0 +1,66 @@
+{
+ "sample": "SSB000082.1",
+ "dir": "h_final_output",
+ "files": [
+  {
+   "name": "SSB000082.1.bgc_summary.tsv",
+   "role": "bgc_summary",
+   "size_bytes": 866,
+   "sha256": "d95ccc98380f525e520f14d5ae6d73dfd3bae7792f50ac0031215ecf5b393964"
+  },
+  {
+   "name": "SSB000082.1.compounds.tsv",
+   "role": "compounds",
+   "size_bytes": 89,
+   "sha256": "0bd4e03cac8a738c2995817e9f83c85642f9c0da30e26f69ac097a91052c9d7a"
+  },
+  {
+   "name": "SSB000082.1.genes.tsv",
+   "role": "genes",
+   "size_bytes": 3441,
+   "sha256": "e9f333f9c334b58dc538d136cfd2b637cb2a429a340f3b7a0dea5d3033c1df54"
+  },
+  {
+   "name": "SSB000082.1.genome_summary.tsv",
+   "role": "genome_summary",
+   "size_bytes": 492,
+   "sha256": "16cdc27d498cc09f87600136e2407970346cc40418e88b5dc887c08383af3ec5"
+  },
+  {
+   "name": "SSB000082.1.gbk",
+   "role": "gbk",
+   "size_bytes": 74995,
+   "sha256": "0e3bdf6c69400755433867341716e5038f973afe10404ee50c44fbeee94bd6a1"
+  },
+  {
+   "name": "SSB000082.1.gff3",
+   "role": "gff3",
+   "size_bytes": 24610,
+   "sha256": "961ce5668cc2d773e080c1a5ac1ed2dec9534ccfdd7b352d809e5baf7093959c"
+  },
+  {
+   "name": "SSB000082.1.starship_summary.tsv",
+   "role": "starship_summary",
+   "size_bytes": 896,
+   "sha256": "fdbf245753f4ea95d45916d93afaf62d40dc1302f146e481bd936a167e69585b"
+  },
+  {
+   "name": "README.txt",
+   "role": "readme",
+   "size_bytes": 2271,
+   "sha256": "b4c96c99a23b9d437672102eb78aa1eae41a28723cb8a0f855908affacaaa798"
+  },
+  {
+   "name": "SSB000082.1.json",
+   "role": "json",
+   "size_bytes": 159388,
+   "sha256": "8c69fe720961cefa49bf02b24e5d4c3d21f8af747abd51418c68fa1d922211a9"
+  },
+  {
+   "name": "manifest.tsv",
+   "role": "manifest",
+   "size_bytes": 934,
+   "sha256": null
+  }
+ ]
+}

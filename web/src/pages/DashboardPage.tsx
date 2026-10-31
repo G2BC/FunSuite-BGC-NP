@@ -9,12 +9,15 @@ import { BgcAnnotateCard } from '../components/dashboard/BgcAnnotateCard';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { MiningStatesPanel } from '../components/common/MiningToolStates';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
+import { FinalOutputCard } from '../components/common/FinalOutputCard';
+import { useFinalOutputFiles } from '../utils/useFinalOutputFiles';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
 import { BGC_ANNOTATE, BGC_MINING, stepRoute } from '../utils/steps';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById } = useBgcData();
+  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
+  const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
 
   if (isLoading) {
@@ -153,6 +156,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
       <div>
         <BgcAnnotateCard onOpenStep={openAnnotateStep} />
       </div>
+
+      {/* The sample's final output as downloads (T621) */}
+      <FinalOutputCard sampleId={servedSampleId} view={finalOutput.files} onRetry={finalOutput.retry} />
 
       {/* Row 4: Top Priority Candidate Clusters */}
       <div>

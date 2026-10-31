@@ -42,7 +42,7 @@ def test_the_starbase_comment_is_parsed_and_no_boundary_row_is_chosen():
 
 def test_a_pfam_only_tyr_gene_is_a_captain_family_domain_not_a_captain():
     (candidate,) = captain_candidates(REPORT, HITS)
-    assert candidate["locus_tag"] == "S_g00010" and candidate["source"] == "step0_family_domain"
+    assert candidate["locus_tag"] == "S_g00010" and candidate["source"] == "family_domain"
     assert candidate["split_across_frames"] is True and len(candidate["pfam_hits"]) == 2  # the unrelated Pfam hit is not the gene's
     assert "not a captain call" in candidate["label"]
     both = captain_candidates({**REPORT, "starfish_captains": [{"gene_id": "S_g00010"}]}, HITS)[0]
@@ -63,3 +63,22 @@ def test_the_summary_row_and_the_final_features():
     assert features[1].qualifiers["db_xref"] == ["PFAM:PF11917"]
     lines = gff3_lines(block, "S", 28403)
     assert lines[0].split("\t")[2] == "transposable_element" and [ln.split("\t")[2] for ln in lines[1:]] == ["protein_hmm_match"] * 2
+
+
+def test_the_repeats_of_the_row_that_spans_the_record_are_placed_where_the_sequence_holds_them_and_nowhere_else():
+    """T621: DR and TIR as repeat_region (GenBank) and direct_repeat / inverted_repeat (GFF3); a repeat that does not occur exactly once near its end is not placed."""
+    from funsuite_bgc_np.starship import place_repeats
+
+    sequence = "ttaagccacac" + "a" * 35 + "gggttgccgcttt" + "c" * 400 + "aaagcggcctcaccc" + "g" * 35 + "tttaagccacac"
+    block = {"starbase": parse_starbase_comment(COMMENT, len(sequence) + 1)}
+    assert place_repeats(block, sequence) == []  # the row of the comment does not equal this record
+    block = {"starbase": parse_starbase_comment(COMMENT, 28403)}
+    block["starbase"]["element_features"][0]["equals_record_length"] = True
+    placed = {r["key"]: r for r in place_repeats(block, sequence)}
+    assert placed["up_dr"]["start"] == 1 and placed["up_dr"]["end"] == 11 and placed["up_tir"]["start"] == 47
+    assert placed["down_tir"]["strand"] == "-" and placed["down_dr"]["end"] == len(sequence)
+    features = genbank_features(block, "ctg", len(sequence), sequence)
+    assert sorted(f.qualifiers["rpt_type"][0] for f in features if f.type == "repeat_region") == ["direct", "direct", "inverted", "inverted"]
+    lines = gff3_lines(block, "ctg", len(sequence), sequence)
+    assert sum("\tdirect_repeat\t" in l for l in lines) == 2 and sum("\tinverted_repeat\t" in l for l in lines) == 2 and any("SO:0000294" in l for l in lines)
+    assert not any("repeat" in l for l in gff3_lines(block, "ctg", len(sequence)))  # no sequence, no placement

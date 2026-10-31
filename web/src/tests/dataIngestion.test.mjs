@@ -740,7 +740,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
 
-    for (const entity of ['StarfishCaptain', 'CaptainProximity']) {
+    for (const entity of ['StarfishCaptain', 'CaptainProximity', 'StarshipCaptainCandidate']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(
@@ -1717,8 +1717,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // the producer: PIKAChU's documented call, nothing drawn by FunSuite, the file beside the report, recorded relative to the tree
     assert.ok(drawing.includes('from pikachu.general import read_smiles, svg_from_smiles') && (drawing.match(/svg_from_smiles\(text, str\(target\)\)/g) ?? []).length === 1, 'the wrapper calls svg_from_smiles once');
     assert.doesNotMatch(drawing.replace(/"{3}[\s\S]*?"{3}/g, ''), /Drawer\(|write_svg\(|matplotlib|f"<|'<(?:svg|line|text)\b/, 'the wrapper draws nothing of its own');
-    assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && /\.relative_to\(tree_root\)\.as_posix\(\)/.test(producer) && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
-    assert.ok(producer.includes('svgs[smiles] = draw_smiles_svg(smiles, target)'), 'each distinct SMILES is drawn once and kept for the run');
+    assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && producer.includes('first_file[hint.smiles].relative_to(tree_root).as_posix()') && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
+    assert.ok(producer.includes('svgs[smiles] = draw_smiles_svg(smiles, target)') && producer.includes('first_file[smiles] = target'), 'each distinct SMILES is drawn once and kept for the run (T620: its first file is what later BGCs record)');
     // the server: a relative .svg inside the tree only, added as svg_content and nothing else
     assert.ok(server.includes('def _embed_hint_svgs(') && server.includes('_embed_hint_svgs(record, tree, warnings)') && server.includes('tree = Path(report).parent.parent'));
     // T248: one tree rule for the hint drawings and RAIChU's diagrams (`_svg_inside_tree`: a .svg name that resolves, links followed, to a .svg inside the tree)

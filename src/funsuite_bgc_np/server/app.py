@@ -55,6 +55,7 @@ from .annotation_exports import (
     list_exports,
 )
 from .annotation_rows import ANNOTATION_ROWS_ENDPOINTS, MAX_BGC_ID_CHARS, AnnotationRowsLoader, AnnotationRowsRefused
+from .final_output_files import cluster_genbank as final_output_cluster_genbank
 from .final_output_files import content_type_of as final_output_content_type
 from .final_output_files import file_path as final_output_file_path
 from .final_output_files import list_files as list_final_output_files
@@ -296,6 +297,8 @@ def zip_results_tree(zf: zipfile.ZipFile, sample_dir: Path, arc_root: str) -> li
             except OSError as err:
                 unarchived.append(f"{relative} (cannot be examined: {err.strerror or type(err).__name__})")
                 continue
+            if relative == "z_work":
+                continue  # working data (T621): never zipped
             if kind == "directory":
                 add(path, walking)
             elif kind == "file":
@@ -1471,8 +1474,19 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"Sample '{sample}' cannot be read: {problem}", status=HTTPStatus.CONFLICT)
             return
         name = query.get("file", [None])[0]
+        bgc = query.get("bgc", [None])[0]
         try:
-            if name is None:
+            if bgc is not None:
+                # one BGC's GenBank, cut from <sample>.gbk on request and never stored (T621, D-O5)
+                data = final_output_cluster_genbank(sample_dir, bgc)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", attachment_disposition(f"{sample}_{bgc}.gbk"))
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
+            elif name is None:
                 self.send_json_response(list_final_output_files(sample_dir))
             else:
                 self._send_export_file(sample, name, final_output_file_path(sample_dir, name), final_output_content_type(name))

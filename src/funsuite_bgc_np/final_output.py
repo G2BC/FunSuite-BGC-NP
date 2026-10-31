@@ -141,7 +141,7 @@ def write_final_genbank_and_gff3(
                 for name, value in extras.get((feature.qualifiers.get("region_id") or [None])[0], {}).items():
                     feature.qualifiers[name] = [value]
         if block is not None:
-            record.features.extend(starship_genbank_features(block, record.id, len(record.seq)))
+            record.features.extend(starship_genbank_features(block, record.id, len(record.seq), str(record.seq)))
             record.features.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
         comment = dict(record.annotations.get("structured_comment") or {})
         comment["FunSuite-Data"] = {key: str(value) for key, value in versions.items()}  # short values: Biopython wraps a long one into its neighbour
@@ -159,7 +159,7 @@ def write_final_genbank_and_gff3(
     text += "".join(line + "\n" for record in written for line in gene_lines(record, membership))
     if block is not None:
         for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
-            text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq)))
+            text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq), str(record.seq)))
     gff3.write_text(text, encoding="utf-8")
     return [gbk, gff3]
 

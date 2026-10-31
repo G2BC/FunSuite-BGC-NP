@@ -1517,6 +1517,19 @@ class TestP5Captain:
         (conflict,) = gene.conflicts
         assert conflict.policy == "P5" and "tailoring" in conflict.note
 
+    def test_one_source_is_e3_both_sources_are_e2_and_a_primary_ko_is_a_recorded_contradiction(self):
+        """T621 (decision 70, D-O5)."""
+        pfam_row = ev("context_ingest", "starship_captain", "captain:pfam:DUF3435", qualifiers={"captain_source": "pfam"})
+        star_row = ev("context_ingest", "starship_captain", "captain:YR1", qualifiers={"captain_source": "starfish"})
+        one = gene_of(run([pfam_row]))
+        assert one.role == "starship_machinery" and one.level == "E3"
+        both = gene_of(run([pfam_row, star_row]))
+        assert both.role == "starship_machinery" and both.level == "E2"
+        with_ko = gene_of(run([pfam_row, *assigned_ko("K01673")]))
+        assert with_ko.role == "starship_machinery"
+        notes = [c.note for c in with_ko.conflicts if c.policy == "P5"]
+        assert any("points the other way" in n for n in notes)
+
     def test_captain_proximity_is_context_never_a_role(self):
         proximity = CaptainProximity(gene_id="CAP1", contig="NC_TEST.1", distance_bp=10, bgc_side="5prime", method="funsuite-heuristic:captain-proximity")
         context = ev("context_ingest", "captain_proximity", "captain:CAP1", bgc_id=BGC, level_hint="E5", heuristic=True)

@@ -780,7 +780,9 @@ class GeneAnnotation(BaseModel):
             raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16, T438)")
         if (self.integrity_checked is False) != ("e1_without_integrity_check" in names):
             raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16, T438)")
-        if self.level == "E2" and self.integrity != "competent":
+        # The Starship captain role is E2 when two independent searches (a Pfam call and starfish's YR profiles) agree (T621, board decision 70, D-O5): a recombinase has no
+        # catalytic-site rule of the kind spec §5 means, so its integrity stays as assessed.
+        if self.level == "E2" and self.integrity != "competent" and self.role != "starship_machinery":
             raise ValueError("E2 needs integrity competent (spec §5)")
         if INTEGRITY_ANNOTATOR in self.tools_run and self.integrity is None:
             raise ValueError(f"integrity is set when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
@@ -1325,6 +1327,31 @@ class StarfishCaptain(BaseModel):
                 f"{self.neighbourhood_id} ({self.neighbourhood_start}-{self.neighbourhood_end})"
             )
         return self
+
+
+class StarshipCaptainCandidate(BaseModel):
+    """A ``tyr``-family gene of a Gene Prediction (Step 0) sequence with its evidence (T621, board decision 70, D-O5): a captain *candidate*, never a captain call.
+
+    ``source`` is ``family_domain`` (a Pfam domain at the gathering cut-off, DUF3435 or another YR family), ``starfish`` (starfish's YR profiles) or ``both``. ``domain_coverage``
+    is the share of the family model the gene's protein covers (Step 0's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
+    ``split_across_frames`` is true when they lie in more than one frame (a gene model that joins them is spliced). ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
+    The Step 2 role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    source: Literal["family_domain", "starfish", "both"]
+    label: str
+    profile: str | None = None
+    domain_coverage: float | None = Field(default=None, ge=0, le=1)
+    split_across_frames: bool = False
+    pfam_release: str | None = None
+    method: MethodLabel | None = None
+    pfam_hits: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CaptainProximity(BaseModel):
@@ -4305,6 +4332,9 @@ class ConsolidatedSampleReport(BaseModel):
     # written before T614 (never inferred); ``[]`` is a Step 0 input whose every gene a BGC lists.
     genes_outside_bgcs: list[OutsideBgcGene] | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
+    # The ``tyr``-family genes of a Step 0 sequence with their Pfam / starfish evidence (T621); ``[]`` for any other input and in a report written before it.
+    # Beside ``starfish_captains``, whose meaning is unchanged: a candidate is not a captain call.
+    starship_captain_candidates: list[StarshipCaptainCandidate] = Field(default_factory=list)
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
     # ``BigscapeMetadata`` (checked here, kept as written). ``metadata["tool_runs"]`` (T141) is
     # ``{<tool name>: {"predictions": <int>, "notes": [<str>, ...]}}``, one entry for each parser

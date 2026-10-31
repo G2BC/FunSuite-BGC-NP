@@ -58,6 +58,7 @@ from typing import Any
 
 from .. import __version__ as FUNSUITE_VERSION
 from ..annotation_contract import vocabulary
+from ..defaults import TOOL_DEFAULTS
 from ..consolidation.models import (
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
     METHOD_LABEL_PATTERN,
@@ -593,11 +594,56 @@ class _Reader:
                     "captain_family": captain.captain_family,
                     "scope": captain.scope,
                     "boundary_method": captain.boundary_method,
+                    "captain_source": "starfish",
                     "policy": CAPTAIN_POLICY,
                 },
             )
             if self._gene(bgc_of[captain.gene_id], captain.gene_id, fact):
                 on_scope.append(captain.gene_id)
+        # T621 (board decision 70, D-O5): a Step 0 captain-family gene whose Pfam call (or starfish profile) covers the model enough is a captain candidate too: a starship_captain
+        # row of its own (source `pfam`, E3), so a candidate no starfish run called still gets the role (P5); both sources on one gene make E2 (reconciliation).
+        floor = float(TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"])
+        pfam_candidates: list[str] = []
+        below_floor: list[str] = []
+        for candidate in self.report.starship_captain_candidates:
+            if candidate.source == "starfish":
+                continue  # starfish's own row is the evidence (above)
+            if candidate.locus_tag not in bgc_of:
+                continue
+            if candidate.domain_coverage is None or candidate.domain_coverage < floor:
+                below_floor.append(candidate.locus_tag)
+                continue
+            if split_method(candidate.method) is None:
+                self._skip_no_method("starship_captain", candidate.locus_tag)
+                continue
+            best = max(candidate.pfam_hits, key=lambda hit: float(hit.get("bit_score") or 0.0), default=None)
+            _tool, version = split_method(candidate.method)  # type: ignore[misc]
+            fact = _Fact(
+                "starship_captain",
+                f"captain:pfam:{candidate.profile or (best or {}).get('accession', 'domain')}",
+                candidate.method,
+                LEVELS["starship_captain"],
+                feature_label=candidate.profile,
+                score=(best or {}).get("bit_score"),
+                score_kind="bitscore",
+                database=("Pfam-A", candidate.pfam_release or version, "pinned"),
+                qualifiers={
+                    "captain_gene": candidate.locus_tag,
+                    "captain_source": "pfam",
+                    "step0_source": candidate.source,
+                    "domain_coverage": candidate.domain_coverage,
+                    "domain_coverage_floor": floor,
+                    "split_across_frames": candidate.split_across_frames,
+                    "pfam_hits": [f"{h.get('accession')}:{h.get('bit_score')}:{h.get('i_evalue')}" for h in candidate.pfam_hits],
+                    "start": candidate.start,
+                    "end": candidate.end,
+                    "strand": candidate.strand,
+                    "coord_source": "Step 0 gene model",
+                    "policy": CAPTAIN_POLICY + "; a Pfam captain-family call is a candidate, never a captain call (T621)",
+                },
+            )
+            if self._gene(bgc_of[candidate.locus_tag], candidate.locus_tag, fact):
+                pfam_candidates.append(candidate.locus_tag)
         near = 0
         for bgc in self.report.bgcs:
             proximity = bgc.mobilome.nearest_captain
@@ -632,8 +678,10 @@ class _Reader:
                     },
                 ),
             )
-        ran = STARFISH in self.tools or bool(captains)
+        ran = STARFISH in self.tools or bool(captains) or bool(self.report.starship_captain_candidates)
         summary: dict[str, Any] = {
+            "starship_pfam_candidates": sorted(pfam_candidates),
+            "starship_candidates_below_coverage_floor": {"floor": floor, "genes": sorted(below_floor)},
             "status": "ingested" if ran else "not_run",
             "captains": len(captains),
             "captains_on_scope_genes": sorted(on_scope),
