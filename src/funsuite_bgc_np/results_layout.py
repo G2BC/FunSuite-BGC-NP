@@ -30,6 +30,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 LAYOUT_VERSION = 2
+#: The layout of a tree that holds nothing yet: every writer asks :class:`ResultsLayout`, so a fresh run is one layout from its first file to its last (T623).
+FRESH_TREE_LAYOUT = 1
 MANIFEST_NAME = "results_manifest.json"
 #: Where a migration puts what layout 2 does not keep (a second copy of a file): the user removes it.
 TRASH_DIR = "trash_to_review"
@@ -150,7 +152,11 @@ class ResultsLayout:
                 value = None
             if isinstance(value, int) and value >= 2:
                 return value
-        return 2 if any((self.root / folder).is_dir() for folder in layout2_step_folders()) else 1
+        if any((self.root / folder).is_dir() for folder in layout2_step_folders()):
+            return 2
+        if any((self.root / name).is_dir() for name in LEGACY_FOLDERS.values()) or any((self.root / name).is_dir() for name in MINING_TOOL_FOLDERS):
+            return 1
+        return FRESH_TREE_LAYOUT  # a tree with nothing of either layout in it (T623: a fresh run writes layout 2)
 
     def locate(self, legacy_relative: Path | str) -> Path:
         """The path of ``legacy_relative`` (a layout-1 path) in this tree.

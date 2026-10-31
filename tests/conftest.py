@@ -360,6 +360,15 @@ def _no_host_tool_envs(
 
 
 @pytest.fixture(autouse=True)
+def _fresh_tree_layout(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The layout of a tree a test leaves empty is the test's own choice (T623): layout 2, as a fresh run writes it, for a test marked ``layout2``, layout 1 for the
+    others (they were written for it and test the tools, not the layout). Neither changes how an existing tree is read or written."""
+    from funsuite_bgc_np import results_layout
+
+    monkeypatch.setattr(results_layout, "FRESH_TREE_LAYOUT", 2 if request.node.get_closest_marker("layout2") is not None else 1)
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_home(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory, _no_host_tool_envs: None
 ) -> None:

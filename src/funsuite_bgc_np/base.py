@@ -375,7 +375,7 @@ def tool_output_path(
     else:
         target = out / sample_name / t_name
 
-    return _in_tree_layout(target, t_name)
+    return _in_tree_layout(target, t_name) if _matches_sample(target.parent.name) else target
 
 
 def _in_tree_layout(target: Path, tool_name: str) -> Path:
