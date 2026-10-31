@@ -1,6 +1,6 @@
 # T600 · BGC Annotate: the curated-match decision (S1–S4) across MIBiG and FunBGCs, with completeness by gene role, superclusters, retired entries and one consolidated record
 
-**Status:** todo (pack id T589, renumbered at import; implements decision 56 Q5's labels with corrections from the 2026-10-30 measurements; decisions D-C2, D-C3, D-C7 of T608)
+**Status:** in progress (branch `t600-curated-match-decision`; done so far: the pure decision module `bgc_annotate/curated_match.py` with its constants, gene-role data, models and 133 unit tests with boundary mutants; remaining: the annotator and runner hand-over, reconciliation, export, wiring in CLI/Snakemake/web job, the web reader and a minimal display, docs, the live check on a copy of NC_007199.1; pack id T589, renumbered at import; implements decision 56 Q5's labels with corrections from the 2026-10-30 measurements; decisions D-C2, D-C3, D-C7 of T608)
 
 **Feature:** BGC Annotate · new annotator `curated_match` · curated pack 2026-10-30, lane Curated
 

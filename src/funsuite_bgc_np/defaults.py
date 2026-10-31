@@ -588,6 +588,50 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "compound_morgan_radius": 2,
         "compound_morgan_bits": 2048,
     },
+    # BGC Annotate's curated-match decision (T600, board decisions 56 and 68, curated pack 2026-10-30, `bgc_annotate/curated_match.py`, spec
+    # `docs/bgc_annotate.md` §31): what a BGC's match to a curated reference (an entry of MIBiG 5.0rc1, an entry of FunBGCs) may CLAIM, S1 to S4. A constant of
+    # the code (see FIXED_SECTIONS: no flag, no config key), PROVISIONAL until T607 measures the labels under leave-own-species-out; `rule_version` moves with any
+    # number or rule below (the version is on every record, so a record always says which rule made it).
+    #   S1 `same_cluster`: the reference's organism is of the genome's strain or species (`s1_taxon_relations`, T437's R0-R2), the one-to-one matching covers
+    #   `s1_min_reference_coverage` of the reference's genes at a mean identity of `s1_min_mean_identity`, no backbone gene and no tailoring gene (an
+    #   unknown-role gene counts as tailoring, `missing_counts_as_tailoring`) of the reference is missing, and, over at least `curated_collinearity_min_pairs`
+    #   positioned pairs (T599), the match keeps the gene order (|Kendall tau| of at least `s1_min_abs_tau`: the case FBGC00592 is for). A missing transporter or
+    #   regulator does not cost the label (a missing backbone and a missing transporter do not mean the same: board decision 68).
+    #   S2 `orthologous_cluster`: up to the same genus (`s2_taxon_relations`), `s2_min_reference_coverage`, a backbone identity (the smallest of the matched
+    #   backbone genes, `backbone_identity`: `min` or `mean`) of `s2_min_backbone_identity`, no missing backbone gene and at most `s2_max_missing_tailoring`
+    #   missing tailoring genes. `s2_claim` is what an S2 match may claim: `curated_analogue` (the reference compound replaces predictions, not claimed
+    #   identical; board decision 68 D-C2) or `analog_of` (the reversion D-C2 names when T607 measures an S2 precision under 0.80).
+    #   S3 `related_partial`: the backbone is matched and its identity reaches `s3_min_backbone_identity` or the one-to-one coverage reaches `s3_min_reference_coverage`
+    #   (decision 56: "0.50 or more on either measure"; a missing backbone gene caps the label here): name, class and `analog_of` only.
+    #   S4 `weak`: listed, nothing propagated: every other match, and every match to a reference of fewer than `min_reference_genes` genes (T479's
+    #   `mibig_label_min_ref_genes`, read and never retyped) or one that pairs no backbone gene.
+    # A reference entry the curated table does not hold as `active` (retired, pending: D-C3) never decides a label. A taxon relation that is not assessed (no
+    # NCBI taxid on the reference, or on the genome) is in neither relation list, so the label is at most S3. A reference that is a supercluster (the crosswalk shows a
+    # FunBGCs entry overlapping at least `supercluster_min_mibig_partners` MIBiG entries, or an entry no MIBiG entry covers whose name joins several compounds)
+    # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`. The BGC-level rows list every S1-S3 record and
+    # the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
+    "curated_match": {
+        "rule_version": "1",
+        "s1_taxon_relations": ["R0", "R1", "R2"],
+        "s1_min_reference_coverage": 0.90,
+        "s1_min_mean_identity": 0.95,
+        "s1_max_missing_backbone": 0,
+        "s1_max_missing_tailoring": 0,
+        "s1_min_abs_tau": 0.80,
+        "s2_taxon_relations": ["R0", "R1", "R2", "R3"],
+        "s2_min_reference_coverage": 0.80,
+        "s2_min_backbone_identity": 0.80,
+        "s2_max_missing_backbone": 0,
+        "s2_max_missing_tailoring": 1,
+        "s2_claim": "curated_analogue",
+        "s3_min_backbone_identity": 0.50,
+        "s3_min_reference_coverage": 0.50,
+        "backbone_identity": "min",
+        "missing_counts_as_tailoring": ["tailoring", "unknown"],
+        "supercluster_min_mibig_partners": 2,
+        "supercluster_max_label": "S3",
+        "s4_listed_max": 3,
+    },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
@@ -831,6 +875,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "merops",
         "tcdb",
         "curated_bgc",
+        "curated_match",
         "gene_prediction",
     }
 )

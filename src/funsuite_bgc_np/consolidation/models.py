@@ -1647,6 +1647,255 @@ class MibigAnalogue(BaseModel):
         return self
 
 
+#: The labels of a curated match (T600, board decisions 56 and 68; ``funsuite-heuristic:curated-match``, ``TOOL_DEFAULTS["curated_match"]``): S1 ``same_cluster``, S2
+#: ``orthologous_cluster``, S3 ``related_partial``, S4 ``weak``. A smaller number is a stronger claim.
+CURATED_MATCH_LABELS = ("S1", "S2", "S3", "S4")
+CURATED_MATCH_LABEL_NAMES = {"S1": "same_cluster", "S2": "orthologous_cluster", "S3": "related_partial", "S4": "weak"}
+#: The two curated databases a match is judged in (the ``source`` of a ``CuratedMatchSourceRecord``).
+CURATED_MATCH_SOURCES = ("mibig", "funbgcs")
+#: The role of a gene of the reference cluster (``funsuite-heuristic:reference-gene-role``).
+CURATED_GENE_ROLES = ("backbone", "tailoring", "transport", "regulation", "unknown")
+#: What a label may claim (``CuratedMatchRecord.claim``): S1 the curated compound set (the chemistry of record, decision 68 D-C1), S2 the reference compound as a
+#: ``curated_analogue`` (not claimed identical; D-C2) or, after the reversion D-C2 names, ``analog_of``; S3 ``analog_of`` (name and class); S4 nothing.
+CURATED_MATCH_CLAIMS = ("curated_compound_set", "curated_analogue", "analog_of", "none")
+#: How a match is worded for ``known_cluster`` (T503): S1 and S2 ``curated_match``, S3 and S4 ``weak_similarity``, a lookup that searched and found nothing
+#: ``no_reference_match`` (never a novelty claim).
+CURATED_MATCH_KNOWN_CLUSTER = ("curated_match", "weak_similarity", "no_reference_match")
+CURATED_ENTRY_STATUSES = ("active", "retired", "pending", "not_in_table")
+CURATED_NAME_AGREEMENTS = ("agree", "substring", "differ", "one_source", "no_name")
+
+
+class CuratedReferenceGene(BaseModel):
+    """A gene of a curated reference cluster with its role (T600, ``funsuite-heuristic:reference-gene-role``): ``reference`` its protein id (MIBiG: ``BGC0003307:AAW03299.1``;
+    FunBGCs: ``PROT000626``), ``name`` the curated protein name where one exists, ``role`` the role (``unknown``: the record says nothing a rule can read), ``role_basis`` where the role
+    comes from (``mibig_function``: MIBiG's own function category, ``mibig_biosynthesis``: the gene is named in a module or a terpene class, ``name_keyword``: the curated name,
+    ``none``: nothing) and ``rule`` the rule or category that gave it. ``order`` is the gene's place in the entry and ``searchable`` ``false`` for a gene no search could match (its
+    protein holds an internal stop): it is listed and never counted as missing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reference: str
+    name: str | None = None
+    role: Literal["backbone", "tailoring", "transport", "regulation", "unknown"]
+    role_basis: Literal["mibig_function", "mibig_biosynthesis", "name_keyword", "none"]
+    rule: str | None = None
+    order: int | None = None
+    searchable: bool = True
+
+
+class CuratedMatchTaxon(BaseModel):
+    """The reference entry's organism and its relation to the genome (T437, NCBI taxids only: a name never decides): ``relation`` ``R0`` to ``R5`` or ``not_assessed``
+    (``basis`` says what the two taxa share, or why it was not assessed); ``taxid`` ``null`` when the entry records none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    taxid: int | None = None
+    name: str | None = None
+    relation: str
+    relation_name: str
+    basis: str | None = None
+    non_independent: bool | None = None
+
+
+class CuratedMatchBackbone(BaseModel):
+    """The backbone of a match: ``basis`` ``reference_role`` (the reference's own backbone genes, by role), ``query_core_gene`` (the reference records no backbone gene: the genes of the
+    BGC the BGC Mining tools call core and a pair reaches stand in) or ``none``. ``hit`` says the backbone is matched, ``missing`` how many backbone genes of the reference no pair reaches."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    basis: Literal["reference_role", "query_core_gene", "none"]
+    reference_genes: int = Field(ge=0)
+    matched: int = Field(ge=0)
+    missing: int = Field(ge=0)
+    hit: bool
+    identity_min: float | None = Field(default=None, ge=0.0, le=1.0)
+    identity_mean: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class CuratedMatchSourceRecord(BaseModel):
+    """One database's account of a match (T600): the reference entry, how it was judged and the label it earns ALONE.
+
+    ``label`` is the label this source gives, ``label_failed`` says, for S1 and S2 (and S3), which checks it missed (so a reader sees why it is not better); ``decides`` ``false`` for an entry the
+    curated table does not hold as ``active`` (retired or pending: board decision 68 D-C3: such an entry corroborates and never decides, ``not_deciding_reason``). ``reference_coverage``
+    is the one-to-one matched genes over the reference's genes (over the contiguous matched sub-span for a supercluster reference, ``supercluster``), ``mean_identity`` the mean identity
+    of the matched pairs (0 to 1). ``missing_genes`` are the reference's genes no pair reaches, with their roles; ``query_genes_unpaired`` the BGC's genes with no pair (the "extra" genes).
+    ``collinearity`` is the match's order record (T599, ``funsuite-heuristic:curated-collinearity``) where the source has positions, ``collinearity_basis`` says whose pairs made it
+    (``funbgcs_pairs``, ``knownclusterblast_pairs``, ``not_available``). ``curated`` records what the curated tables say of the entry and never changes the label (D-C7: MIBiG's
+    quality, completeness and locus evidence; FunBGCs' publication). ``evidence_ids`` are the BGC-level rows it was judged from.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["mibig", "funbgcs"]
+    accession: str
+    entry_label: str | None = None
+    release: str | None = None
+    entry_status: Literal["active", "retired", "pending", "not_in_table"]
+    decides: bool
+    not_deciding_reason: str | None = None
+    label: Literal["S1", "S2", "S3", "S4"]
+    label_failed: dict[str, list[str]] = Field(default_factory=dict)
+    supercluster: dict[str, Any] | None = None
+    taxon: CuratedMatchTaxon
+    reference_genes: int | None = Field(default=None, ge=0)
+    reference_genes_matched: int = Field(ge=0)
+    reference_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
+    mean_identity: float | None = Field(default=None, ge=0.0, le=1.0)
+    backbone: CuratedMatchBackbone
+    missing_genes: list[CuratedReferenceGene] = Field(default_factory=list)
+    missing_by_role: dict[str, int] = Field(default_factory=dict)
+    query_genes_paired: list[str] = Field(default_factory=list)
+    query_genes_unpaired: list[str] = Field(default_factory=list)
+    collinearity: dict[str, Any] | None = None
+    collinearity_basis: Literal["funbgcs_pairs", "knownclusterblast_pairs", "not_available"] = "not_available"
+    curated: dict[str, Any] = Field(default_factory=dict)
+    corroboration: list[dict[str, Any]] = Field(default_factory=list)
+    t479_label_eligible: bool | Literal["borderline"] | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_source(self) -> CuratedMatchSourceRecord:
+        if self.decides != (self.entry_status == "active"):
+            raise ValueError("an entry decides exactly when the curated table holds it as active (D-C3: a retired or pending entry never decides)")
+        if not self.decides and not self.not_deciding_reason:
+            raise ValueError("an entry that does not decide says why")
+        return self
+
+
+class CuratedMatchCompound(BaseModel):
+    """One compound of a record's merged compound set (T597's table, merged by InChIKey): ``key`` its ``compound_key``, ``inchikey`` its structure's key (``null``: no structure, the
+    ``structure_source`` says why), ``sources`` the entries that name it (``mibig:BGC0003307``, ``mibig_retired:BGC0000361``, ``funbgcs:FBGC00058``). No structure is stored here (T601)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    inchikey: str | None = None
+    structure_source: str
+    sources: list[str] = Field(default_factory=list)
+
+
+class CuratedMatchRecord(BaseModel):
+    """ONE consolidated record of a locus (T600): the MIBiG entry and the FunBGCs entry the crosswalk puts at the same locus are one record, never two votes (the databases share
+    literature and f-BGM was trained on FunBGCs).
+
+    ``label`` is the better of the DECIDING sources' labels (``source_labels`` keeps both: ``null`` for a source the locus has no entry in), ``label_name`` its name, ``label_source`` the
+    source(s) that gave it (``both`` when the two agree). ``claim`` is what the label may claim and ``propagates`` the list of what a later step may take from it (``compound_set``,
+    ``name``, ``class``, ``analog_of``, ``curated_analogue``); ``flags`` the notes that change no label (``compound_name_disagreement``, ``supercluster_reference``,
+    ``non_independent``, ``collinearity_low``, ``taxon_not_assessed``, ``retired_entry_listed`` ...). ``compounds`` is the merged compound set of the entries, ``name_agreement`` how the
+    sources' compound names compare (``agree``, ``substring``, ``differ``). ``crosswalk`` is the crosswalk row that joined the two entries (``null`` when the locus has one source).
+    ``rule_version`` is ``TOOL_DEFAULTS["curated_match"]["rule_version"]``, ``roles_version`` the gene-role table's.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_id: str
+    mibig: str | None = None
+    funbgcs: str | None = None
+    crosswalk: dict[str, Any] | None = None
+    label: Literal["S1", "S2", "S3", "S4"]
+    label_name: Literal["same_cluster", "orthologous_cluster", "related_partial", "weak"]
+    label_source: Literal["mibig", "funbgcs", "both", "none"]
+    source_labels: dict[str, str | None]
+    deciding_sources: list[str] = Field(default_factory=list)
+    claim: Literal["curated_compound_set", "curated_analogue", "analog_of", "none"]
+    propagates: list[str] = Field(default_factory=list)
+    source_records: list[CuratedMatchSourceRecord]
+    compounds: list[CuratedMatchCompound] = Field(default_factory=list)
+    name_agreement: Literal["agree", "substring", "differ", "one_source", "no_name"] = "no_name"
+    flags: list[str] = Field(default_factory=list)
+    non_independent: bool | None = None
+    rule_version: str
+    roles_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_record(self) -> CuratedMatchRecord:
+        if CURATED_MATCH_LABEL_NAMES[self.label] != self.label_name:
+            raise ValueError("label_name is the name of the label")
+        if set(self.source_labels) != set(CURATED_MATCH_SOURCES):
+            raise ValueError(f"source_labels has one entry for each source: {', '.join(CURATED_MATCH_SOURCES)}")
+        if not self.source_records:
+            raise ValueError("a record has at least one source record")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("a curated match is a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+class CuratedMatchBrief(BaseModel):
+    """A record of a BGC in brief (T600): what the BGC's summary lists besides its best record (the full record is the BGC-level row ``curated_match:<record_id>``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_id: str
+    mibig: str | None = None
+    funbgcs: str | None = None
+    label: Literal["S1", "S2", "S3", "S4"]
+    reference_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
+    names: list[str] = Field(default_factory=list)
+    evidence_id: str | None = None
+
+
+class CuratedMatchLookup(BaseModel):
+    """Whether the curated match was looked up for a BGC (T600, decision 52): ``searched`` (the annotator ran and at least one of its inputs, the MIBiG or the FunBGCs entry rows
+    of ``reference_homology``, was made in the run) or ``not_searched`` with the recorded ``reason``: a BGC that was not searched has NO statement about curated matches, which is
+    never ``no_reference_match``. ``inputs`` says which inputs ran (``mibig``: ``mibig_entry_similarity``; ``funbgcs``: ``funbgcs_entry_similarity``; ``knownclusterblast``:
+    the ``mibig_hit`` rows kept for corroboration and collinearity), ``entries_judged`` how many (BGC, entry) rows were judged and ``entries_below_floor`` how many hits the two entry
+    searches judged and left below their floor on matched genes (they are hits, so they count for ``weak_similarity``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["searched", "not_searched"]
+    reason: str
+    inputs: dict[str, bool] = Field(default_factory=dict)
+    entries_judged: int = Field(default=0, ge=0)
+    entries_below_floor: int = Field(default=0, ge=0)
+
+
+class CuratedMatch(BaseModel):
+    """A BGC's curated match (T600, ``funsuite-heuristic:curated-match``; absent in a summary written before it, which says nothing).
+
+    ``label`` is the best record's label (``null``: the BGC was searched and no entry paired two of its genes with a gene of the entry), ``best`` the best record whole, ``others`` the
+    BGC's other records in brief (best first), ``records_by_label`` every record counted by label (the rows list every S1 to S3 record and the best ``s4_listed_max`` S4 ones;
+    ``weak_not_listed`` counts the S4 records left out of the rows). ``known_cluster`` follows the label (T503): S1 and S2 ``curated_match``, S3 and S4 ``weak_similarity`` (a hit that
+    may not name the BGC), no record and no hit ``no_reference_match`` (only for a BGC that was searched; never a novelty claim). Similarity and a label of what it may claim, never an
+    identification.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: Literal["S1", "S2", "S3", "S4"] | None = None
+    label_name: Literal["same_cluster", "orthologous_cluster", "related_partial", "weak"] | None = None
+    known_cluster: Literal["curated_match", "weak_similarity", "no_reference_match"] | None = None
+    best: CuratedMatchRecord | None = None
+    others: list[CuratedMatchBrief] = Field(default_factory=list)
+    records_by_label: dict[str, int] = Field(default_factory=dict)
+    weak_not_listed: int = Field(default=0, ge=0)
+    rule_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_match(self) -> CuratedMatch:
+        if (self.label is None) != (self.best is None):
+            raise ValueError("a BGC has a label exactly when it has a best record")
+        if self.label is not None:
+            if CURATED_MATCH_LABEL_NAMES[self.label] != self.label_name:
+                raise ValueError("label_name is the name of the label")
+            if self.best is not None and self.best.label != self.label:
+                raise ValueError("the label is the best record's")
+        elif self.label_name is not None:
+            raise ValueError("no label, no label name")
+        if self.known_cluster == "curated_match" and self.label not in ("S1", "S2"):
+            raise ValueError("curated_match is for S1 and S2")
+        if self.label in ("S1", "S2") and self.known_cluster != "curated_match":
+            raise ValueError("S1 and S2 are a curated_match")
+        if self.label in ("S3", "S4") and self.known_cluster != "weak_similarity":
+            raise ValueError("S3 and S4 are weak_similarity")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("a curated match is a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
 class BgcAnnotationSummary(BaseModel):
     """The summary of one BGC that reconciliation (T279) decided: ``ConsolidatedBGC.annotation`` (spec §2.2).
 
@@ -1661,7 +1910,8 @@ class BgcAnnotationSummary(BaseModel):
     ``tools_run`` lists the annotators that searched the BGC or any of its genes, as ``GeneAnnotation.tools_run``
     does for a gene: ``[]`` when the run ran no annotator. ``mibig_analogue`` (T480) is the BGC's MIBiG analogue across
     KnownClusterBlast and the fungal entries of MIBiG 5.0rc1 (:class:`MibigAnalogue`); ``null`` in a summary written before it,
-    which says nothing.
+    which says nothing. ``curated_match_lookup`` and ``curated_match`` (T600) are whether the curated match was looked up for the BGC and its result, S1 to S4
+    (:class:`CuratedMatchLookup`, :class:`CuratedMatch`); the analogue above is unchanged beside them.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1682,6 +1932,10 @@ class BgcAnnotationSummary(BaseModel):
     nearest_captain: CaptainProximity | None = None
     tools_run: list[str] = Field(default_factory=list)
     mibig_analogue: MibigAnalogue | None = None
+    #: T600: whether the curated match was looked up for this BGC (decision 52) and the BGC's curated match (S1 to S4, one consolidated record per locus).
+    #: ``null`` in a summary written before the card: nothing is said, never "not searched" and never "no match".
+    curated_match_lookup: CuratedMatchLookup | None = None
+    curated_match: CuratedMatch | None = None
     method: MethodLabel
 
     @model_validator(mode="after")
@@ -1719,6 +1973,8 @@ class BgcAnnotationSummary(BaseModel):
             if key != row.evidence_id or row.scope != SCOPE_BGC or row.bgc_id != self.bgc_id:
                 raise ValueError("context_rows holds this BGC's own BGC-level rows, each under its evidence_id")
         _require_annotators(self.tools_run, "tools_run")
+        if self.curated_match is not None and (self.curated_match_lookup is None or self.curated_match_lookup.state != "searched"):
+            raise ValueError("a curated match is the result of a lookup that searched (T600, decision 52): a BGC that was not searched has no statement about curated matches")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a BGC summary is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
         return self

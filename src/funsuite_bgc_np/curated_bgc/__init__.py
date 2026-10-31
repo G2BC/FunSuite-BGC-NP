@@ -113,6 +113,18 @@ def load_mibig_entries(root: Path | None = None) -> dict[str, MibigEntry]:
     return {entry.accession: entry for entry in iter_mibig_entries(root)}
 
 
+def read_mibig_entry_index(root: Path | None = None) -> dict[str, dict]:
+    """The entries of ``mibig_entries.jsonl`` as the JSON objects they are, by accession (no record is built: a reader that needs a few of the 3,173 entries builds them with
+    :meth:`MibigEntry.from_dict`, which T600's curated-match decision does for the entries a BGC matches)."""
+    index: dict[str, dict] = {}
+    with _table(MIBIG_ENTRIES_FILE, root).open(encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                record = json.loads(line)
+                index[str(record["accession"])] = record
+    return index
+
+
 def iter_funbgcs_clusters(root: Path | None = None) -> Iterator[FunbgcsCluster]:
     """The FunBGCs entries of ``funbgcs_clusters.jsonl`` one at a time, in id order."""
     with _table(FUNBGCS_CLUSTERS_FILE, root).open(encoding="utf-8") as handle:
@@ -225,4 +237,5 @@ __all__ = [
     "load_manifest",
     "load_mibig_entries",
     "name_key",
+    "read_mibig_entry_index",
 ]
