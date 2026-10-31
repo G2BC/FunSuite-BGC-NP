@@ -1,0 +1,1791 @@
+{
+ "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+ "scope": "Af293 only; retrieval-heavy; not the PI's held-out set",
+ "tree": "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/7df4fe53-ed65-4925-8ad3-36a9b7451302/scratchpad/T538/af293/tree-new",
+ "diamond_tables": 6,
+ "diamond_sha256": "bfb8adba8df4f6c645794f16cf527fed488b7ba643c50a106785bf65a7181002",
+ "curated_provenance": {
+  "manifest": "manifest.json",
+  "builder_version": "2",
+  "schema_version": "2",
+  "sha256": {
+   "mibig_entries.jsonl": "c8e6ae54524ce9f114f24673dc7ba8eeed21e0406675858a4c886a9967a7d133",
+   "funbgcs_clusters.jsonl": "3767a964d85531937afce12a2c202fcbd34d18b05c47cf9a7fa944987d7a296e",
+   "crosswalk.tsv": "56af19fc814421817495dc5304e74bdb29cacb5d62c810a99a0efc79005f4975",
+   "compounds.tsv": "c02bb7d33594dfda66319603de0c90cbc12530209beabcd116a97de1e5cc83ac"
+  },
+  "mibig_release": "5.0rc1 (pre-release)",
+  "funbgcs_data_repository_commit": "8f01b4319cb9096a7abbc18bab5a03fe62dc0846"
+ },
+ "match_rule_version": "1",
+ "genome_taxid": 330879,
+ "holdouts": {
+  "none": {
+   "mode": "none",
+   "excluded_taxon_relations": [],
+   "entries_kept_taxon_not_assessed": 0,
+   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "method": "funsuite-heuristic:curated-holdout",
+   "holdout_version": "1"
+  },
+  "exclude_strain": {
+   "mode": "exclude_strain",
+   "excluded_taxon_relations": [
+    "R0",
+    "R1"
+   ],
+   "entries_kept_taxon_not_assessed": 0,
+   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "method": "funsuite-heuristic:curated-holdout",
+   "holdout_version": "1"
+  },
+  "exclude_species": {
+   "mode": "exclude_species",
+   "excluded_taxon_relations": [
+    "R0",
+    "R1",
+    "R2"
+   ],
+   "entries_kept_taxon_not_assessed": 0,
+   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "method": "funsuite-heuristic:curated-holdout",
+   "holdout_version": "1"
+  },
+  "exclude_genus": {
+   "mode": "exclude_genus",
+   "excluded_taxon_relations": [
+    "R0",
+    "R1",
+    "R2",
+    "R3"
+   ],
+   "entries_kept_taxon_not_assessed": 0,
+   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "method": "funsuite-heuristic:curated-holdout",
+   "holdout_version": "1"
+  }
+ },
+ "scores": {
+  "none": {
+   "clusters": 21,
+   "clusters_with_truth": 14,
+   "s1_precision": {
+    "k": 10,
+    "n": 12,
+    "rate": 0.8333333333333334,
+    "low": 0.5519691353881888,
+    "high": 0.9530348582430792,
+    "text": "10/12 = 0.83 [0.55, 0.95]"
+   },
+   "s2_precision": {
+    "k": 0,
+    "n": 1,
+    "rate": 0.0,
+    "low": 0.0,
+    "high": 0.7934506882081973,
+    "text": "0/1 = 0.00 [0.00, 0.79]"
+   },
+   "s2_precision_strict": {
+    "k": 0,
+    "n": 1,
+    "rate": 0.0,
+    "low": 0.0,
+    "high": 0.7934506882081973,
+    "text": "0/1 = 0.00 [0.00, 0.79]"
+   },
+   "recall": {
+    "k": 10,
+    "n": 14,
+    "rate": 0.7142857142857143,
+    "low": 0.45350915474002584,
+    "high": 0.8827862143729825,
+    "text": "10/14 = 0.71 [0.45, 0.88]"
+   },
+   "s3_s4_rate": {
+    "k": 1,
+    "n": 14,
+    "rate": 0.07142857142857142,
+    "low": 0.012722215106604151,
+    "high": 0.31468704666737907,
+    "text": "1/14 = 0.07 [0.01, 0.31]"
+   },
+   "s1_unscored": 3,
+   "s2_unscored": 0,
+   "labels": {
+    "S1": 15,
+    "S2": 1,
+    "S3": 2,
+    "S4": 0,
+    "none": 3
+   }
+  },
+  "exclude_strain": {
+   "clusters": 21,
+   "clusters_with_truth": 14,
+   "s1_precision": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "low": 0.3423802239546494,
+    "high": 1.0,
+    "text": "2/2 = 1.00 [0.34, 1.00]"
+   },
+   "s2_precision": {
+    "k": 1,
+    "n": 2,
+    "rate": 0.5,
+    "low": 0.09453120463920084,
+    "high": 0.9054687953607992,
+    "text": "1/2 = 0.50 [0.09, 0.91]"
+   },
+   "s2_precision_strict": {
+    "k": 1,
+    "n": 2,
+    "rate": 0.5,
+    "low": 0.09453120463920084,
+    "high": 0.9054687953607992,
+    "text": "1/2 = 0.50 [0.09, 0.91]"
+   },
+   "recall": {
+    "k": 3,
+    "n": 14,
+    "rate": 0.21428571428571427,
+    "low": 0.07571386653293533,
+    "high": 0.4758923079830535,
+    "text": "3/14 = 0.21 [0.08, 0.48]"
+   },
+   "s3_s4_rate": {
+    "k": 10,
+    "n": 14,
+    "rate": 0.7142857142857143,
+    "low": 0.45350915474002584,
+    "high": 0.8827862143729825,
+    "text": "10/14 = 0.71 [0.45, 0.88]"
+   },
+   "s1_unscored": 1,
+   "s2_unscored": 0,
+   "labels": {
+    "S1": 3,
+    "S2": 2,
+    "S3": 10,
+    "S4": 2,
+    "none": 4
+   }
+  },
+  "exclude_species": {
+   "clusters": 21,
+   "clusters_with_truth": 14,
+   "s1_precision": {
+    "k": 0,
+    "n": 0,
+    "rate": null,
+    "low": null,
+    "high": null,
+    "text": "n/a (0 clusters)"
+   },
+   "s2_precision": {
+    "k": 1,
+    "n": 2,
+    "rate": 0.5,
+    "low": 0.09453120463920084,
+    "high": 0.9054687953607992,
+    "text": "1/2 = 0.50 [0.09, 0.91]"
+   },
+   "s2_precision_strict": {
+    "k": 1,
+    "n": 2,
+    "rate": 0.5,
+    "low": 0.09453120463920084,
+    "high": 0.9054687953607992,
+    "text": "1/2 = 0.50 [0.09, 0.91]"
+   },
+   "recall": {
+    "k": 1,
+    "n": 14,
+    "rate": 0.07142857142857142,
+    "low": 0.012722215106604151,
+    "high": 0.31468704666737907,
+    "text": "1/14 = 0.07 [0.01, 0.31]"
+   },
+   "s3_s4_rate": {
+    "k": 12,
+    "n": 14,
+    "rate": 0.8571428571428571,
+    "low": 0.600586202762663,
+    "high": 0.959906079092351,
+    "text": "12/14 = 0.86 [0.60, 0.96]"
+   },
+   "s1_unscored": 0,
+   "s2_unscored": 0,
+   "labels": {
+    "S1": 0,
+    "S2": 2,
+    "S3": 11,
+    "S4": 4,
+    "none": 4
+   }
+  },
+  "exclude_genus": {
+   "clusters": 21,
+   "clusters_with_truth": 14,
+   "s1_precision": {
+    "k": 0,
+    "n": 0,
+    "rate": null,
+    "low": null,
+    "high": null,
+    "text": "n/a (0 clusters)"
+   },
+   "s2_precision": {
+    "k": 0,
+    "n": 0,
+    "rate": null,
+    "low": null,
+    "high": null,
+    "text": "n/a (0 clusters)"
+   },
+   "s2_precision_strict": {
+    "k": 0,
+    "n": 0,
+    "rate": null,
+    "low": null,
+    "high": null,
+    "text": "n/a (0 clusters)"
+   },
+   "recall": {
+    "k": 0,
+    "n": 14,
+    "rate": 0.0,
+    "low": 0.0,
+    "high": 0.21531080540298042,
+    "text": "0/14 = 0.00 [0.00, 0.22]"
+   },
+   "s3_s4_rate": {
+    "k": 14,
+    "n": 14,
+    "rate": 1.0,
+    "low": 0.7846891945970195,
+    "high": 0.9999999999999999,
+    "text": "14/14 = 1.00 [0.78, 1.00]"
+   },
+   "s1_unscored": 0,
+   "s2_unscored": 0,
+   "labels": {
+    "S1": 0,
+    "S2": 0,
+    "S3": 13,
+    "S4": 3,
+    "none": 5
+   }
+  }
+ },
+ "d_c2": {
+  "threshold": 0.8,
+  "s2_precision_exclude_species": "1/2 = 0.50 [0.09, 0.91]",
+  "status": "condition_met_decision_required",
+  "current_s2_claim": "curated_analogue",
+  "rule_version": "1",
+  "changes_policy": false
+ },
+ "per_cluster": {
+  "none": {
+   "gliotoxin": {
+    "label": "S1",
+    "compounds": [
+     "gliotoxin"
+    ],
+    "truth_compounds": [
+     "bisdethiobis(methylthio)gliotoxin",
+     "gliotoxin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0003307",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00058",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "fumagillin": {
+    "label": "S1",
+    "compounds": [
+     "Fumagillin",
+     "fumagillin/pseurotin"
+    ],
+    "truth_compounds": [
+     "Fumagillin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001067",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00287",
+      "R1",
+      "S3"
+     ]
+    ]
+   },
+   "pseurotin": {
+    "label": "S1",
+    "compounds": [
+     "azaspirene",
+     "fumagillin/pseurotin",
+     "pseurotin"
+    ],
+    "truth_compounds": [
+     "azaspirene",
+     "pseurotin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001037",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00287",
+      "R1",
+      "S3"
+     ]
+    ]
+   },
+   "fumitremorgin": {
+    "label": "S1",
+    "compounds": [
+     "fumitremorgin A"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00043",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "helvolic_acid": {
+    "label": "S1",
+    "compounds": [
+     "helvolic acid"
+    ],
+    "truth_compounds": [
+     "helvolic acid"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0000686",
+      "R1",
+      "S2"
+     ],
+     [
+      "funbgcs",
+      "FBGC00467",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "trypacidin": {
+    "label": "S1",
+    "compounds": [
+     "trypacidin"
+    ],
+    "truth_compounds": [
+     "trypacidin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001403",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00246",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "DHN_melanin": {
+    "label": "S1",
+    "compounds": [
+     "DHN-melanin"
+    ],
+    "truth_compounds": [
+     "YWA1"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00334",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "fumiquinazoline": {
+    "label": "S1",
+    "compounds": [
+     "fumiquinazoline A",
+     "fumiquinazoline C",
+     "fumiquinazoline D"
+    ],
+    "truth_compounds": [
+     "fumiquinazoline A",
+     "fumiquinazoline C",
+     "fumiquinazoline D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0000355",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00343",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "hexadehydroastechrome": {
+    "label": "S1",
+    "compounds": [
+     "astechrome",
+     "hexadehydroastechrome",
+     "terezine-D"
+    ],
+    "truth_compounds": [
+     "astechrome",
+     "hexadehydroastechrome",
+     "terezine-D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0000372",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00594",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "fumisoquin_fumipyrrole": {
+    "label": "S1",
+    "compounds": [
+     "fumisoquin C"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00189",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "fusarinine_TAFC": {
+    "label": "S3",
+    "compounds": [
+     "triacetylfusarinine C/hydroxyferricrocin"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00374",
+      "R1",
+      "S3"
+     ]
+    ]
+   },
+   "ferricrocin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "endocrocin": {
+    "label": "S1",
+    "compounds": [
+     "endocrocin"
+    ],
+    "truth_compounds": [
+     "endocrocin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001118",
+      "R1",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00240",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "neosartoricin_fumicycline": {
+    "label": "S2",
+    "compounds": [
+     "neosartoricin"
+    ],
+    "truth_compounds": [
+     "neosartoricin B"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00227",
+      "R3",
+      "S2"
+     ]
+    ]
+   },
+   "fumigaclavine": {
+    "label": "S1",
+    "compounds": [
+     "fumigaclavine C"
+    ],
+    "truth_compounds": [
+     "fumigaclavine C"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0000811",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "pyripyropene": {
+    "label": "S1",
+    "compounds": [
+     "pyripyropene A"
+    ],
+    "truth_compounds": [
+     "pyripyropene A"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0000129",
+      "R1",
+      "S1"
+     ],
+     [
+      "funbgcs",
+      "FBGC00001",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "fumigermin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sphingofungin": {
+    "label": "S3",
+    "compounds": [
+     "sphingofungins"
+    ],
+    "truth_compounds": [
+     "sphingofungin B",
+     "sphingofungin C",
+     "sphingofungin D"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00555",
+      "R2",
+      "S3"
+     ]
+    ]
+   },
+   "xanthocillin": {
+    "label": "S1",
+    "compounds": [
+     "xanthocillin"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00570",
+      "R1",
+      "S1"
+     ]
+    ]
+   },
+   "fumivaline_crm": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sartorypyrone": {
+    "label": "S1",
+    "compounds": [
+     "sartorypyrones"
+    ],
+    "truth_compounds": [
+     "(2E,6E,14E)-16-(4-hydroxy-6-methyl-2-oxo-2H-pyran-3-yl)-2,6,14-trimethyl-10-methylenehexadeca-2,6,14-trienoic acid",
+     "(S,E)-3-(10,11-dihydroxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-3-(9-(3,3-dimethyloxiran-2-yl)-3-methyl-7-methylenenon-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-4-hydroxy-3-(10-hydroxy-11-methoxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-6-methyl-2H-pyran-2-one"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00681",
+      "R1",
+      "S1"
+     ]
+    ]
+   }
+  },
+  "exclude_strain": {
+   "gliotoxin": {
+    "label": "S1",
+    "compounds": [
+     "gliotoxin"
+    ],
+    "truth_compounds": [
+     "bisdethiobis(methylthio)gliotoxin",
+     "gliotoxin"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00058",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "fumagillin": {
+    "label": "S3",
+    "compounds": [
+     "CIML A",
+     "CIML B",
+     "CIML C",
+     "CIML D"
+    ],
+    "truth_compounds": [
+     "Fumagillin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002228",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00577",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pseurotin": {
+    "label": "S3",
+    "compounds": [
+     "NG-391"
+    ],
+    "truth_compounds": [
+     "azaspirene",
+     "pseurotin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001026",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00595",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumitremorgin": {
+    "label": "S1",
+    "compounds": [
+     "fumitremorgin A"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00043",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "helvolic_acid": {
+    "label": "S3",
+    "compounds": [
+     "cephalosporin P1"
+    ],
+    "truth_compounds": [
+     "helvolic acid"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00468",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "trypacidin": {
+    "label": "S3",
+    "compounds": [
+     "geodin"
+    ],
+    "truth_compounds": [
+     "trypacidin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002592",
+      "R3",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00247",
+      "R3",
+      "S3"
+     ]
+    ]
+   },
+   "DHN_melanin": {
+    "label": "S3",
+    "compounds": [
+     "scytalone",
+     "T3HN"
+    ],
+    "truth_compounds": [
+     "YWA1"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002161",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00237",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumiquinazoline": {
+    "label": "S3",
+    "compounds": [
+     "Fellutanine A",
+     "Fellutanine B",
+     "Fellutanine C",
+     "Fellutanine D"
+    ],
+    "truth_compounds": [
+     "fumiquinazoline A",
+     "fumiquinazoline C",
+     "fumiquinazoline D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0003329",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00803",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "hexadehydroastechrome": {
+    "label": "S1",
+    "compounds": [
+     "hexadehydroastechrome"
+    ],
+    "truth_compounds": [
+     "astechrome",
+     "hexadehydroastechrome",
+     "terezine-D"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00594",
+      "R2",
+      "S1"
+     ]
+    ]
+   },
+   "fumisoquin_fumipyrrole": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [],
+    "source": [
+     [
+      "mibig",
+      "BGC0001621",
+      "R3",
+      "S4"
+     ],
+     [
+      "funbgcs",
+      "FBGC00190",
+      "R3",
+      "S4"
+     ]
+    ]
+   },
+   "fusarinine_TAFC": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [],
+    "source": [
+     [
+      "mibig",
+      "BGC0002710",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "ferricrocin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "endocrocin": {
+    "label": "S3",
+    "compounds": [
+     "physcion-10,10'-bianthrone"
+    ],
+    "truth_compounds": [
+     "endocrocin"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00827",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "neosartoricin_fumicycline": {
+    "label": "S2",
+    "compounds": [
+     "neosartoricin"
+    ],
+    "truth_compounds": [
+     "neosartoricin B"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00227",
+      "R3",
+      "S2"
+     ]
+    ]
+   },
+   "fumigaclavine": {
+    "label": "S3",
+    "compounds": [
+     "Agroclavine I",
+     "elymoclavine"
+    ],
+    "truth_compounds": [
+     "fumigaclavine C"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001267",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00063",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pyripyropene": {
+    "label": "S3",
+    "compounds": [
+     "pyripyropene A"
+    ],
+    "truth_compounds": [
+     "pyripyropene A"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00195",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "fumigermin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sphingofungin": {
+    "label": "S3",
+    "compounds": [
+     "sphingofungins"
+    ],
+    "truth_compounds": [
+     "sphingofungin B",
+     "sphingofungin C",
+     "sphingofungin D"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00555",
+      "R2",
+      "S3"
+     ]
+    ]
+   },
+   "xanthocillin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "fumivaline_crm": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sartorypyrone": {
+    "label": "S2",
+    "compounds": [
+     "sartorypyrone A"
+    ],
+    "truth_compounds": [
+     "(2E,6E,14E)-16-(4-hydroxy-6-methyl-2-oxo-2H-pyran-3-yl)-2,6,14-trimethyl-10-methylenehexadeca-2,6,14-trienoic acid",
+     "(S,E)-3-(10,11-dihydroxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-3-(9-(3,3-dimethyloxiran-2-yl)-3-methyl-7-methylenenon-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-4-hydroxy-3-(10-hydroxy-11-methoxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-6-methyl-2H-pyran-2-one"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002604",
+      "R3",
+      "S2"
+     ],
+     [
+      "funbgcs",
+      "FBGC00020",
+      "R3",
+      "S3"
+     ]
+    ]
+   }
+  },
+  "exclude_species": {
+   "gliotoxin": {
+    "label": "S3",
+    "compounds": [
+     "gliovirin"
+    ],
+    "truth_compounds": [
+     "bisdethiobis(methylthio)gliotoxin",
+     "gliotoxin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001609",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumagillin": {
+    "label": "S3",
+    "compounds": [
+     "CIML A",
+     "CIML B",
+     "CIML C",
+     "CIML D"
+    ],
+    "truth_compounds": [
+     "Fumagillin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002228",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00577",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pseurotin": {
+    "label": "S3",
+    "compounds": [
+     "NG-391"
+    ],
+    "truth_compounds": [
+     "azaspirene",
+     "pseurotin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001026",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00595",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumitremorgin": {
+    "label": "S3",
+    "compounds": [
+     "cyclotryprostatins"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00642",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "helvolic_acid": {
+    "label": "S3",
+    "compounds": [
+     "cephalosporin P1"
+    ],
+    "truth_compounds": [
+     "helvolic acid"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00468",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "trypacidin": {
+    "label": "S3",
+    "compounds": [
+     "geodin"
+    ],
+    "truth_compounds": [
+     "trypacidin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002592",
+      "R3",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00247",
+      "R3",
+      "S3"
+     ]
+    ]
+   },
+   "DHN_melanin": {
+    "label": "S3",
+    "compounds": [
+     "scytalone",
+     "T3HN"
+    ],
+    "truth_compounds": [
+     "YWA1"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002161",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00237",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumiquinazoline": {
+    "label": "S3",
+    "compounds": [
+     "Fellutanine A",
+     "Fellutanine B",
+     "Fellutanine C",
+     "Fellutanine D"
+    ],
+    "truth_compounds": [
+     "fumiquinazoline A",
+     "fumiquinazoline C",
+     "fumiquinazoline D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0003329",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00803",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "hexadehydroastechrome": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [
+     "astechrome",
+     "hexadehydroastechrome",
+     "terezine-D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002602",
+      "R3",
+      "S4"
+     ],
+     [
+      "funbgcs",
+      "FBGC00132",
+      "R3",
+      "S4"
+     ],
+     [
+      "funbgcs",
+      "FBGC00133",
+      "R3",
+      "S4"
+     ]
+    ]
+   },
+   "fumisoquin_fumipyrrole": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [],
+    "source": [
+     [
+      "mibig",
+      "BGC0001621",
+      "R3",
+      "S4"
+     ],
+     [
+      "funbgcs",
+      "FBGC00190",
+      "R3",
+      "S4"
+     ]
+    ]
+   },
+   "fusarinine_TAFC": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [],
+    "source": [
+     [
+      "mibig",
+      "BGC0002710",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "ferricrocin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "endocrocin": {
+    "label": "S3",
+    "compounds": [
+     "physcion-10,10'-bianthrone"
+    ],
+    "truth_compounds": [
+     "endocrocin"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00827",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "neosartoricin_fumicycline": {
+    "label": "S2",
+    "compounds": [
+     "neosartoricin"
+    ],
+    "truth_compounds": [
+     "neosartoricin B"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00227",
+      "R3",
+      "S2"
+     ]
+    ]
+   },
+   "fumigaclavine": {
+    "label": "S3",
+    "compounds": [
+     "Agroclavine I",
+     "elymoclavine"
+    ],
+    "truth_compounds": [
+     "fumigaclavine C"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001267",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00063",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pyripyropene": {
+    "label": "S3",
+    "compounds": [
+     "pyripyropene A"
+    ],
+    "truth_compounds": [
+     "pyripyropene A"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00195",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "fumigermin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sphingofungin": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [
+     "sphingofungin B",
+     "sphingofungin C",
+     "sphingofungin D"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00582",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "xanthocillin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "fumivaline_crm": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sartorypyrone": {
+    "label": "S2",
+    "compounds": [
+     "sartorypyrone A"
+    ],
+    "truth_compounds": [
+     "(2E,6E,14E)-16-(4-hydroxy-6-methyl-2-oxo-2H-pyran-3-yl)-2,6,14-trimethyl-10-methylenehexadeca-2,6,14-trienoic acid",
+     "(S,E)-3-(10,11-dihydroxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-3-(9-(3,3-dimethyloxiran-2-yl)-3-methyl-7-methylenenon-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-4-hydroxy-3-(10-hydroxy-11-methoxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-6-methyl-2H-pyran-2-one"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002604",
+      "R3",
+      "S2"
+     ],
+     [
+      "funbgcs",
+      "FBGC00020",
+      "R3",
+      "S3"
+     ]
+    ]
+   }
+  },
+  "exclude_genus": {
+   "gliotoxin": {
+    "label": "S3",
+    "compounds": [
+     "gliovirin"
+    ],
+    "truth_compounds": [
+     "bisdethiobis(methylthio)gliotoxin",
+     "gliotoxin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001609",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumagillin": {
+    "label": "S3",
+    "compounds": [
+     "CIML A",
+     "CIML B",
+     "CIML C",
+     "CIML D"
+    ],
+    "truth_compounds": [
+     "Fumagillin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002228",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00577",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pseurotin": {
+    "label": "S3",
+    "compounds": [
+     "NG-391"
+    ],
+    "truth_compounds": [
+     "azaspirene",
+     "pseurotin"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001026",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00595",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumitremorgin": {
+    "label": "S3",
+    "compounds": [
+     "cyclotryprostatins"
+    ],
+    "truth_compounds": [],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00642",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "helvolic_acid": {
+    "label": "S3",
+    "compounds": [
+     "cephalosporin P1"
+    ],
+    "truth_compounds": [
+     "helvolic acid"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00468",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "trypacidin": {
+    "label": "S3",
+    "compounds": [
+     "barceloneic acid A"
+    ],
+    "truth_compounds": [
+     "trypacidin"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00867",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "DHN_melanin": {
+    "label": "S3",
+    "compounds": [
+     "scytalone",
+     "T3HN"
+    ],
+    "truth_compounds": [
+     "YWA1"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002161",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00237",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumiquinazoline": {
+    "label": "S3",
+    "compounds": [
+     "Fellutanine A",
+     "Fellutanine B",
+     "Fellutanine C",
+     "Fellutanine D"
+    ],
+    "truth_compounds": [
+     "fumiquinazoline A",
+     "fumiquinazoline C",
+     "fumiquinazoline D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0003329",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00803",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "hexadehydroastechrome": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [
+     "astechrome",
+     "hexadehydroastechrome",
+     "terezine-D"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001609",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "fumisoquin_fumipyrrole": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "fusarinine_TAFC": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [],
+    "source": [
+     [
+      "mibig",
+      "BGC0002710",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "ferricrocin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "endocrocin": {
+    "label": "S3",
+    "compounds": [
+     "physcion-10,10'-bianthrone"
+    ],
+    "truth_compounds": [
+     "endocrocin"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00827",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "neosartoricin_fumicycline": {
+    "label": "S3",
+    "compounds": [
+     "neosartoricin B"
+    ],
+    "truth_compounds": [
+     "neosartoricin B"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001144",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "fumigaclavine": {
+    "label": "S3",
+    "compounds": [
+     "Agroclavine I",
+     "elymoclavine"
+    ],
+    "truth_compounds": [
+     "fumigaclavine C"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0001267",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00063",
+      "R5",
+      "S3"
+     ]
+    ]
+   },
+   "pyripyropene": {
+    "label": "S3",
+    "compounds": [
+     "pyripyropene A"
+    ],
+    "truth_compounds": [
+     "pyripyropene A"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00195",
+      "not_assessed",
+      "S3"
+     ]
+    ]
+   },
+   "fumigermin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sphingofungin": {
+    "label": "S4",
+    "compounds": [],
+    "truth_compounds": [
+     "sphingofungin B",
+     "sphingofungin C",
+     "sphingofungin D"
+    ],
+    "source": [
+     [
+      "funbgcs",
+      "FBGC00582",
+      "R5",
+      "S4"
+     ]
+    ]
+   },
+   "xanthocillin": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "fumivaline_crm": {
+    "label": null,
+    "compounds": [],
+    "truth_compounds": [],
+    "source": []
+   },
+   "sartorypyrone": {
+    "label": "S3",
+    "compounds": [
+     "subglutinol A",
+     "subglutinol B"
+    ],
+    "truth_compounds": [
+     "(2E,6E,14E)-16-(4-hydroxy-6-methyl-2-oxo-2H-pyran-3-yl)-2,6,14-trimethyl-10-methylenehexadeca-2,6,14-trienoic acid",
+     "(S,E)-3-(10,11-dihydroxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-3-(9-(3,3-dimethyloxiran-2-yl)-3-methyl-7-methylenenon-2-en-1-yl)-4-hydroxy-6-methyl-2H-pyran-2-one",
+     "(S,E)-4-hydroxy-3-(10-hydroxy-11-methoxy-3,11-dimethyl-7-methylenedodec-2-en-1-yl)-6-methyl-2H-pyran-2-one"
+    ],
+    "source": [
+     [
+      "mibig",
+      "BGC0002427",
+      "R5",
+      "S3"
+     ],
+     [
+      "funbgcs",
+      "FBGC00203",
+      "R5",
+      "S3"
+     ]
+    ]
+   }
+  }
+ },
+ "curated_vs_predicted": {
+  "no_predicted_structure": 14,
+  "measured": 6,
+  "formula_agrees": 0,
+  "skeleton_agrees": 1,
+  "no_curated_structure_or_no_overlapping_bgc": 5
+ }
+}

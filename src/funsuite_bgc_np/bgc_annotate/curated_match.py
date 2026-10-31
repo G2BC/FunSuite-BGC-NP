@@ -1201,11 +1201,24 @@ def decide_bgc(
     catalog: ReferenceCatalog,
     rule: MatchRule,
     relations: TaxonRelations,
+    excluded_relations: frozenset[str] = frozenset(),
 ) -> list[CuratedMatchRecord]:
     """The curated-match records of one BGC (best first) from its BGC-level rows: every (BGC, entry) row of ``reference_homology`` is judged alone, then the entries of one locus are one
-    record. The ``mibig_hit`` rows (KnownClusterBlast) only corroborate and give the order of a MIBiG entry's pairs."""
+    record. The ``mibig_hit`` rows (KnownClusterBlast) only corroborate and give the order of a MIBiG entry's pairs.
+
+    ``excluded_relations`` is the hold-out of T607 (:mod:`~funsuite_bgc_np.bgc_annotate.curated_holdout`): an entry whose organism has one of these taxon relations to the genome is left out
+    of the decision, its KnownClusterBlast row too. The production default is the empty set: nothing is left out."""
     kcb = kcb_hits(rows)
-    judged = [judge_source(candidate, bgc=bgc, catalog=catalog, rule=rule, relations=relations, kcb=kcb) for candidate in entry_candidates(rows)]
+    candidates = entry_candidates(rows)
+    if excluded_relations:
+        left_out = {
+            (c.source, c.accession)
+            for c in candidates
+            if relations.relation(_entry_taxid(c.source, c.accession, catalog, c), _entry_organism(c.source, c.accession, catalog)).relation in excluded_relations
+        }
+        candidates = [c for c in candidates if (c.source, c.accession) not in left_out]
+        kcb = [k for k in kcb if ("mibig", k.bare_accession) not in left_out]
+    judged = [judge_source(candidate, bgc=bgc, catalog=catalog, rule=rule, relations=relations, kcb=kcb) for candidate in candidates]
     return consolidate(judged, catalog, rule, catalog.roles.version)
 
 
