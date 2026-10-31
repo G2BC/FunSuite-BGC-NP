@@ -52,11 +52,13 @@ from .consolidation.models import (
     StructureOfRecordReport,
     TierAStructurePrediction,
 )
+from .curated_reassembly import Runner, reassemble as reassemble_entries, subprocess_runner
 from .defaults import TOOL_DEFAULTS
 from .structure_completeness import count_wildcard_atoms
 from .structure_drawing import StructureDrawingError, StructureDrawingUnavailable, draw_smiles_svg, drawing_method
 from .step_reports import (
     BGC_ANNOTATE_REPORT,
+    BGC_MINING_REPORT,
     CHEMICAL_STRUCTURE_REPORT,
     CURATED_VS_PREDICTED_TABLE,
     STRUCTURE_OF_RECORD_REPORT,
@@ -572,10 +574,22 @@ def draw_curated_structures(report: StructureOfRecordReport, report_path: Path) 
     return drawn, failed
 
 
-def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, output_table: Path | None = None) -> StructureOfRecordReport:
+def run_curated_join(
+    sample_dir: Path,
+    *,
+    output_json: Path | None = None,
+    output_table: Path | None = None,
+    reassemble: bool = True,
+    reassembly_runner: Runner | None = None,
+) -> StructureOfRecordReport:
     """Join the two reports of a sample directory and write ``structure_of_record.json`` and ``curated_vs_predicted.tsv`` (the paths of :mod:`~funsuite_bgc_np.step_reports`, or the ones given).
 
-    Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` naming the missing report and the command that writes it. Chemical Structure's report is only read."""
+    Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` naming the missing report and the command that writes it. Chemical Structure's report is only read.
+
+    ``reassemble`` (T617, the user's decision of 2026-10-31: in the curated join) re-assembles the structure of every BGC whose curated module architecture matched with MIBiG's A-domain
+    substrates, as a ranked alternative (:mod:`~funsuite_bgc_np.curated_reassembly`): one subprocess in the RAIChU environment (``FUNSUITE_RAICHU_ENV``), started only when a BGC is due and
+    checked first, so a missing environment raises :class:`~funsuite_bgc_np.curated_reassembly.ReassemblyError` before anything is written. ``reassembly_runner`` stands in for that subprocess
+    (tests); ``reassemble=False`` records ``not_requested``."""
     sample_dir = Path(sample_dir)
     structure_path = locate(sample_dir, CHEMICAL_STRUCTURE_REPORT)
     annotate_path = locate(sample_dir, BGC_ANNOTATE_REPORT)
@@ -584,6 +598,10 @@ def run_curated_join(sample_dir: Path, *, output_json: Path | None = None, outpu
     if not annotate_path.is_file():
         raise ReportInputError(f"No BGC Annotate report in {sample_dir}: {BGC_ANNOTATE_REPORT.as_posix()} is missing; run `funsuite bgc-annotate {sample_dir}` first.")
     report, structure = build_join(structure_path, annotate_path, sample_id=sample_dir.name)
+    runner = reassembly_runner
+    if runner is None and reassemble:
+        runner = subprocess_runner(locate(sample_dir, BGC_MINING_REPORT), structure_path)
+    reassemble_entries(report, structure, runner if reassemble else None)
     rows = benchmark_rows(report, structure)
     table_path = output_table or write_path(sample_dir, CURATED_VS_PREDICTED_TABLE)
     write_benchmark(rows, table_path)
@@ -661,7 +679,8 @@ def ensure_join(sample_dir: Path, *, log: Any = None) -> StructureOfRecordReport
     if report is not None:
         return report
     try:
-        report = run_curated_join(sample_dir)
+        # a step of the root environment: it makes the join without the curated re-assembly (no RAIChU here), which `funsuite curated-join` makes
+        report = run_curated_join(sample_dir, reassemble=False)
     except ReportInputError as exc:
         if log is not None:
             log.warning("No join of Chemical Structure and BGC Annotate: %s. The predicted structures are the structures of record.", exc)
@@ -703,6 +722,7 @@ def join_payloads(report: StructureOfRecordReport) -> dict[str, dict[str, Any]]:
             "superseded_by_curated": entry.superseded_by_curated,
             "curated_substrate_calls": [c.model_dump(mode="json") for c in entry.curated_substrate_calls],
             "curated_architecture": entry.curated_architecture.model_dump(mode="json") if entry.curated_architecture is not None else None,
+            "curated_reassembly": entry.curated_reassembly.model_dump(mode="json") if entry.curated_reassembly is not None else None,
         }
         for entry in report.entries
     }

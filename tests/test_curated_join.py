@@ -190,7 +190,7 @@ class TestTheBenchmark:
         assert chosen is not None
         entry = StructureOfRecordEntry(bgc_id="BGC_001", structure_of_record=of_record, curated_structures=structures, superseded_by_curated=True)
         report = StructureOfRecordReport(
-            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="4", method=cj.METHOD
+            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="5", method=cj.METHOD
         )
         return report, ChemicalStructureReport(sample_id="S1", created_at="t", predictions=[prediction])
 
@@ -260,7 +260,7 @@ def write_join_tree(
         structure_report_sha256=cj.file_sha256(structure_path),
         annotate_report_sha256=cj.file_sha256(annotate_path),
         entries=entries,
-        rule_version="4",
+        rule_version="5",
         method=cj.METHOD,
     )
     (sample_dir / step_reports.STRUCTURE_OF_RECORD_REPORT).write_text(report.model_dump_json(indent=2), encoding="utf-8")
@@ -292,7 +292,7 @@ class TestTheFiles:
 
         def fake_run(sample_dir: Path, **_k: Any) -> StructureOfRecordReport:
             made.append(sample_dir)
-            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="4", method=cj.METHOD)
+            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="5", method=cj.METHOD)
 
         monkeypatch.setattr(cj, "run_curated_join", fake_run)
         assert cj.ensure_join(sample) is not None and made == [], "a fresh join is read, never made again"
@@ -353,7 +353,7 @@ class TestTheFiles:
 
 
 class TestChemicalStructuresReportIsUnchanged:
-    JOIN_FIELDS = ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture")
+    JOIN_FIELDS = ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture", "curated_reassembly")
 
     def test_a_prediction_serialises_without_the_join_fields(self) -> None:
         data = _prediction().model_dump(mode="json")
@@ -426,7 +426,7 @@ class TestTheCuratedDrawings:
     def _report(self, *structures: Any) -> Any:
         of_record = StructureOfRecord(basis="curated", reason="t", compound_keys=[s.key for s in structures], method=cj.METHOD)
         entries = [StructureOfRecordEntry(bgc_id=f"BGC_{i}", structure_of_record=of_record, curated_structures=[s], superseded_by_curated=True) for i, s in enumerate(structures)]
-        return StructureOfRecordReport(sample_id="S", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=entries, rule_version="4", method=cj.METHOD)
+        return StructureOfRecordReport(sample_id="S", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=entries, rule_version="5", method=cj.METHOD)
 
     @pytest.fixture(autouse=True)
     def _stand_in_for_pikachu(self, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:

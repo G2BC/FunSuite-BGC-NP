@@ -2820,7 +2820,8 @@ def _run_chemical_steps(
             job_id,
             "Joined Chemical Structure and BGC Annotate (structure of record by BGC: "
             + ", ".join(f"{basis} {count}" for basis, count in join_report.counts.items())
-            + f"); benchmark of the prediction against the curated structures: {join_report.benchmark.get('rows', 0)} row(s) in {CURATED_VS_PREDICTED_TSV.as_posix()}.",
+            + f"); benchmark of the prediction against the curated structures: {join_report.benchmark.get('rows', 0)} row(s) in {CURATED_VS_PREDICTED_TSV.as_posix()}; "
+            f"curated re-assembly {join_report.reassembly.get('status')} ({join_report.reassembly.get('assembled', 0)} assembled).",
         )
 
     # -------------------------------------------------------------

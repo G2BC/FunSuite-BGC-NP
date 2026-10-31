@@ -3432,6 +3432,53 @@ class CuratedArchitecture(BaseModel):
     method: MethodLabel
 
 
+class CuratedReassemblyChoice(BaseModel):
+    """One A domain of a curated re-assembly (T617): ``substrate`` is MIBiG's own word for the domain's first substrate (never corrected), ``raichu_substrate`` what RAIChU is told for it at this
+    module (``None`` when RAIChU has no name for it: ``drawable`` is then false and ``reason`` says why, and the module is drawn as RAIChU's wildcard, never as another substrate), and
+    ``headline_substrate`` the substrate the headline structure used in the same module (``None`` where the record holds no structure)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    domain_id: str
+    locus_tag: str
+    module: str | None = None
+    substrate: str
+    smiles: str | None = None
+    raichu_substrate: str | None = None
+    drawable: bool
+    reason: str | None = None
+    headline_substrate: str | None = None
+
+
+class CuratedReassembly(BaseModel):
+    """Chemical Structure's A-domain structure re-assembled with the curated substrates of an S1 or S2 NRPS match (T617, the user's decision of 2026-10-31: in the curated join).
+
+    RAIChU (``funsuite-raichu``) assembled it from the BGC's own antiSMASH region and the predicted A domains, each A domain told MIBiG's substrate (``choices``), with the same call of
+    ``RaichuRunner.predict_structure`` that makes the headline and its alternatives (T234): FunSuite builds no chemistry. It is a ranked alternative (``rank`` 1: the first option, ``score_type``
+    ``curated``), **never the headline** (``predicted_structure_smiles`` is untouched) and never scored or sent to a service (``withheld``). ``status``: ``assembled`` (``smiles``),
+    ``not_assembled`` (``reason``: the route runs no RAIChU, RAIChU drew nothing or not the substrates asked for) or ``not_requested`` (the join was asked to run no re-assembly).
+    ``undrawable`` names the MIBiG substrates RAIChU has no name for: their modules are wildcard atoms and ``structure_completeness`` says the structure is partial. ``same_as_headline`` is
+    true when RAIChU drew the headline's own molecule."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entry: str
+    status: Literal["assembled", "not_assembled", "not_requested"]
+    rank: int = Field(default=1, ge=1)
+    score_type: Literal["curated"] = "curated"
+    choices: list[CuratedReassemblyChoice] = Field(default_factory=list)
+    undrawable: list[str] = Field(default_factory=list)
+    smiles: str | None = None
+    cyclic_smiles: list[str] = Field(default_factory=list)
+    structure_completeness: StructureCompleteness | None = None
+    same_as_headline: bool | None = None
+    reason: str | None = None
+    error: str | None = None
+    structure_method: MethodLabel | None = None  # upstream:raichu@<version> when RAIChU produced the SMILES
+    withheld: dict[str, str] = Field(default_factory=dict)
+    method: MethodLabel
+
+
 class MibigClassOfRecord(BaseModel):
     """The biosynthetic class MIBiG gives the BGC's curated donor (T603, board decision 68): ``classes`` are the ``class:subclass`` strings of ``biosynthesis.classes`` of the MIBiG entry of the BGC's best
     curated match record when that record is S1 or S2 (``entry`` is that entry's accession, ``label`` the record's label). ``classes`` is empty, with the ``reason``, when the best record is S3 or S4, has no
@@ -3470,6 +3517,7 @@ class StructureOfRecordEntry(BaseModel):
     superseded_by_curated: bool
     curated_substrate_calls: list[CuratedSubstrateCall] = Field(default_factory=list)
     curated_architecture: CuratedArchitecture | None = None
+    curated_reassembly: CuratedReassembly | None = None  # T617: the structure re-assembled with the curated substrates, a ranked alternative; None = none was due
     mibig_class: MibigClassOfRecord | None = None  # the class of the S1/S2 donor (T603); None = a join made before T603
 
     @model_validator(mode="after")
@@ -3497,6 +3545,7 @@ class StructureOfRecordReport(BaseModel):
     entries: list[StructureOfRecordEntry] = Field(default_factory=list)
     counts: dict[str, int] = Field(default_factory=dict)
     benchmark: dict[str, Any] = Field(default_factory=dict)
+    reassembly: dict[str, Any] = Field(default_factory=dict)  # T617: what the join did about the curated re-assemblies (status, interpreter, counts); {} = a join made before it
     rule_version: str
     method: MethodLabel
 
@@ -3597,14 +3646,15 @@ class TierAStructurePrediction(BaseModel):
     superseded_by_curated: bool | None = None
     curated_substrate_calls: list[CuratedSubstrateCall] | None = None
     curated_architecture: CuratedArchitecture | None = None
+    curated_reassembly: CuratedReassembly | None = None  # T617: the structure re-assembled with the curated substrates (a ranked alternative, never the headline)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _leave_out_the_join(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The five T602 fields only when the join was made: Chemical Structure's own report serialises as before."""
+        """The six T602/T617 fields only when the join was made: Chemical Structure's own report serialises as before."""
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture"):
+            for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture", "curated_reassembly"):
                 if data.get(key) is None:
                     data.pop(key, None)
         return data

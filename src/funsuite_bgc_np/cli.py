@@ -3031,12 +3031,22 @@ def build_parser() -> argparse.ArgumentParser:
             f"compound of an S2 match as an analogue, else the predicted structure), the curated structures with their origin and the curated A-domain substrates, written to "
             f"{STRUCTURE_OF_RECORD_REPORT.as_posix()}, and the benchmark of the prediction against the curated compounds ({CURATED_VS_PREDICTED_TABLE.as_posix()}: formula, skeleton and Morgan Tanimoto). "
             f"{step_title(CHEMICAL_STRUCTURE)}'s own report is never rewritten; {step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} wait for the join and never send "
-            "the predicted scaffold of a curated BGC to an external service. No tool runs and nothing is downloaded."
+            "the predicted scaffold of a curated BGC to an external service. A BGC whose curated A-domain architecture matched is also re-assembled with MIBiG's substrates by RAIChU (one subprocess "
+            "of funsuite-raichu, a ranked alternative, T617; --skip-reassembly leaves it out). Nothing is downloaded."
         ),
     )
     join_parser.add_argument(
         "sample_dir_or_json",
         help=f"A sample results directory (e.g. results/NC_007199.1) holding {CHEMICAL_STRUCTURE_REPORT.as_posix()} and {BGC_ANNOTATE_REPORT.as_posix()}.",
+    )
+    join_parser.add_argument(
+        "--skip-reassembly",
+        action="store_true",
+        help=(
+            "Do not re-assemble the structure of a BGC whose curated A-domain architecture matched with MIBiG's substrates (T617). By default the join runs RAIChU once, as a subprocess of the "
+            "funsuite-raichu environment (FUNSUITE_RAICHU_ENV), for every such BGC and records the result as a ranked alternative (`curated_reassembly`, never the headline, never scored); "
+            "a missing environment stops the join before anything is written. With this option each due BGC records `not_requested`."
+        ),
     )
     _add_log_dir_option(join_parser, LOGS_BESIDE_REPORT)
 
@@ -5663,15 +5673,26 @@ def _main(argv: list[str] | None = None) -> int:
             if not locate_in_tree(sample_dir, report_file).is_file():
                 parser.error(f"No report in {sample_dir}: {report_file.as_posix()} is missing; run `funsuite {command} {sample_dir}` first (the join waits for both steps).")
         reporter = _reporter(args)
-        reporter.complete_initialization("Nothing to verify: the join runs no tool and downloads nothing")
+        reporter.complete_initialization(
+            "Nothing to verify up front: RAIChU's environment is checked, before anything is written, only when a BGC is due for the curated re-assembly"
+            if not args.skip_reassembly
+            else "Nothing to verify: the join runs no tool and downloads nothing"
+        )
         label = "Join Chemical Structure and BGC Annotate"
         log = reporter.start_tool(None, 1, 1, label)
+        from .curated_reassembly import ReassemblyError
+
         try:
-            join_report = run_curated_join(sample_dir)
-        except ReportInputError as exc:
+            join_report = run_curated_join(sample_dir, reassemble=not args.skip_reassembly)
+        except (ReportInputError, ReassemblyError) as exc:
             reporter.warn(str(exc), log_file=log)
             reporter.close(ok=False)
             return 1
+        reassembly = join_report.reassembly
+        reporter.progress(
+            f"Curated re-assembly ({reassembly.get('status')}): {reassembly.get('assembled', 0)} assembled, {reassembly.get('not_assembled', 0)} not assembled, {reassembly.get('not_requested', 0)} not requested.",
+            log_file=log,
+        )
         reporter.progress(
             "Structure of record by BGC: " + ", ".join(f"{basis} {count}" for basis, count in join_report.counts.items()) + ".", log_file=log
         )
