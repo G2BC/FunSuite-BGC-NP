@@ -3468,6 +3468,15 @@ def run_pipeline_worker(
         job_manager.append_log(
             job_id, f"Merged dataset written: {merged_json} (BGCs with a record of each step: {merged_counts_words(enrichment.data)})."
         )
+        # The deliverables (T620, T612 part c): built from the dataset just written, as `funsuite export` does. A failure here is a job warning, never a failed job:
+        # the dataset the web serves is complete without them.
+        try:
+            from ..final_output import export_final_output
+
+            final = export_final_output(sample_out_dir)
+            job_manager.append_log(job_id, f"Final output written: {sample_out_dir / 'h_final_output'} ({len(final['files'])} file(s) and {sample_out_dir.name}.json).")
+        except Exception as exc:  # the dataset is already written: report, do not fail the job
+            job_manager.add_warning(job_id, f"The final output (h_final_output/) could not be written: {exc}")
 
         reporter.close()
 

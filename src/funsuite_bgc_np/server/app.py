@@ -55,6 +55,9 @@ from .annotation_exports import (
     list_exports,
 )
 from .annotation_rows import ANNOTATION_ROWS_ENDPOINTS, MAX_BGC_ID_CHARS, AnnotationRowsLoader, AnnotationRowsRefused
+from .final_output_files import content_type_of as final_output_content_type
+from .final_output_files import file_path as final_output_file_path
+from .final_output_files import list_files as list_final_output_files
 from .gene_prediction_files import content_type_of as gene_prediction_content_type
 from .gene_prediction_files import file_path as gene_prediction_file_path
 from .gene_prediction_files import list_files as list_gene_prediction_files
@@ -243,6 +246,8 @@ MISSING_ENTRIES_NAME = "MISSING.txt"
 ANNOTATION_EXPORTS_ENDPOINT = "/api/results/annotation-exports"
 #: Step 0's files (T553, ``server/gene_prediction_files.py``): the listing, or one file by its role.
 GENE_PREDICTION_FILES_ENDPOINT = "/api/results/gene-prediction-files"
+#: The deliverables of a sample (T620, ``server/final_output_files.py``): the files of ``h_final_output/`` listed in its manifest.
+FINAL_OUTPUT_ENDPOINT = "/api/results/final-output"
 #: What the launcher asks about opt-in Step 0 (T553): the size limit, the strategies that can run, the host-model ways and the network note.
 GENE_PREDICTION_OPTIONS_ENDPOINT = "/api/pipeline/gene-prediction"
 #: The upload of a host-model file for a staged genome (T553): ``POST ?sample=<staged sample>``, one GFF3.
@@ -721,6 +726,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == GENE_PREDICTION_FILES_ENDPOINT:
             self._handle_gene_prediction_files(query)
+            return
+
+        if path == FINAL_OUTPUT_ENDPOINT:
+            self._handle_final_output(query)
             return
 
         if path == "/api/tools/availability":
@@ -1439,6 +1448,34 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             else:
                 path = gene_prediction_file_path(sample_dir, role)
                 self._send_export_file(sample, path.name, path, gene_prediction_content_type(role))
+        except AnnotationRowsRefused as err:
+            self.send_error_json(err.message, status=err.status)
+
+    def _handle_final_output(self, query: dict[str, list[str]]) -> None:
+        """The final output (T620; ``server/final_output_files.py``): the listing of ``<sample>/h_final_output/`` as JSON, or, with ``file``, one file of its
+        manifest as an attachment. The checks of the exports endpoint come first and in the same order (400 plain name, 404 directory, 409 layout)."""
+        sample = plain_name(query.get("sample", [""])[0])
+        if sample is None:
+            self.send_error_json(
+                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
+                "be a plain name (no '/', '\\', control characters or leading '.')",
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        sample_dir = find_sample_dir(self.results_dir, sample)
+        if sample_dir is None:
+            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
+            return
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{sample}' cannot be read: {problem}", status=HTTPStatus.CONFLICT)
+            return
+        name = query.get("file", [None])[0]
+        try:
+            if name is None:
+                self.send_json_response(list_final_output_files(sample_dir))
+            else:
+                self._send_export_file(sample, name, final_output_file_path(sample_dir, name), final_output_content_type(name))
         except AnnotationRowsRefused as err:
             self.send_error_json(err.message, status=err.status)
 

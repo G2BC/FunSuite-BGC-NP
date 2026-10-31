@@ -22,6 +22,7 @@ include: "rules/curated_join.smk"
 include: "rules/chemical_classification.smk"
 include: "rules/bioactivity_properties.smk"
 include: "rules/merged_dataset.smk"
+include: "rules/final_output.smk"
 
 
 # Enabled tools configuration per step, keyed by the step's name (T250; common.smk refuses any
@@ -135,6 +136,11 @@ if GENOMES:
     # The merged dataset: BGC Mining's report with the later steps' results merged in, every sample, written last (T368)
     TARGETS.extend(
         expand("results/{sample}/merged/fungi_bgc_merged.json", sample=GENOMES)
+    )
+
+    # The final output: the deliverables of each sample, built from the merged dataset (T620)
+    TARGETS.extend(
+        expand("results/{sample}/h_final_output/{sample}.json", sample=GENOMES)
     )
 
 
