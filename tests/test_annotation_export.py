@@ -643,10 +643,10 @@ class TestStepsThreeToFive:
         for rule in ("chemical_structure.smk", "chemical_classification.smk", "bioactivity_properties.smk"):
             assert "bgc_annotate" not in (rules / rule).read_text(encoding="utf-8"), rule
         join = (rules / "curated_join.smk").read_text(encoding="utf-8")
-        assert 'structures="results/{sample}/chemical_structure/chemical_structure.json"' in join
-        assert 'annotation="results/{sample}/bgc_annotate/bgc_annotate.json"' in join
+        assert 'structures=L("results/{sample}/chemical_structure/chemical_structure.json")' in join
+        assert 'annotation=L("results/{sample}/bgc_annotate/bgc_annotate.json")' in join
         # the new edge is deliberate: Step 4 waits for the join, hence for both steps
-        assert 'join="results/{sample}/chemical_structure/structure_of_record.json"' in (rules / "chemical_classification.smk").read_text(encoding="utf-8")
+        assert 'join=L("results/{sample}/chemical_structure/structure_of_record.json")' in (rules / "chemical_classification.smk").read_text(encoding="utf-8")
 
     def test_the_reader_is_documented_with_its_columns(self):
         dictionary = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")

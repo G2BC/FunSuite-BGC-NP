@@ -72,6 +72,7 @@ from ..consolidation.models import AnnotationDatabase, heuristic_method, upstrea
 from ..defaults import TOOL_DEFAULTS
 from ..interproscan import PANTHER_SUBFAMILY, RUN_JSON, RunJsonError, RunJsonStream
 from ..step_reports import BGC_ANNOTATE_CACHE_DIR
+from .runner import working_base
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -988,7 +989,7 @@ class P450(Annotator):
         limits = thresholds()
         if context.step_dir is None:
             raise RuntimeError(f"{ANNOTATOR} keeps its representative table in the step's directory, which it was not given")
-        table = ProjectGroupTable(context.step_dir / BGC_ANNOTATE_CACHE_DIR.name / ANNOTATOR / GROUPS_FILE, group_definition(limits))
+        table = ProjectGroupTable(working_base(context.step_dir) / BGC_ANNOTATE_CACHE_DIR.name / ANNOTATOR / GROUPS_FILE, group_definition(limits))
         sources = {name: name in context.rows for name in ROW_SOURCES_FOR_ROWS}
         facts = {key: housekeeping_facts(key, context.rows, limits) for key in sorted(reading.candidates)}
         with self._lock:

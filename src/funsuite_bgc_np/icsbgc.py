@@ -171,6 +171,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .results_layout import sample_root_of
 from .pipeline_steps import BGC_MINING
 from .cassis import (
     ANNOTATION_FILE_NAME,
@@ -1990,7 +1991,7 @@ def run_icsbgc(
     sample_out = resolve_tool_output_dir(
         genome_path, output_dir, "icsbgc", sample_name=kwargs.get("sample_name")
     )
-    sample_name = sample_out.parent.name
+    sample_name = sample_root_of(sample_out).name
     display_name = f"ICS-BGC ({sample_name})"
     seeded_dir = Path(antismash_dir).expanduser().resolve() if antismash_dir and not skip_cassis else None
     # T321: the sample's standalone CASSIS run, read before anything else: a named run that is missing or did not

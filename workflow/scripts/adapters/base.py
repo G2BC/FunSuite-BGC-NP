@@ -208,6 +208,16 @@ def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
     return options
 
 
+def sample_root_of(tool_dir: str | os.PathLike[str]) -> Path:
+    """The sample directory a mining tool's output directory belongs to: ``results/<sample>/<tool>`` (layout 1) or
+    ``results/<sample>/c_step1_bgc_mining/tools/<tool>`` (layout 2, T623). The adapters never import the package, so the two names are spelt here
+    (``tests/test_workflow_patterns.py`` keeps them equal to ``funsuite_bgc_np.results_layout``)."""
+    parent = Path(tool_dir).parent
+    if parent.name == "tools" and parent.parent.name == "c_step1_bgc_mining":
+        return parent.parent.parent
+    return parent
+
+
 def declared_subdirectories(sample_dir: Path, declared: Iterable[str | os.PathLike[str]]) -> list[str]:
     """The rule's declared input directories as names relative to ``sample_dir`` (``--only``).
 

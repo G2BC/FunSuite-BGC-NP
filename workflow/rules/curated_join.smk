@@ -14,11 +14,11 @@
 
 rule curated_join:
     input:
-        structures="results/{sample}/chemical_structure/chemical_structure.json",
-        annotation="results/{sample}/bgc_annotate/bgc_annotate.json",
+        structures=L("results/{sample}/chemical_structure/chemical_structure.json"),
+        annotation=L("results/{sample}/bgc_annotate/bgc_annotate.json"),
     output:
-        join_json="results/{sample}/chemical_structure/structure_of_record.json",
-        benchmark_tsv="results/{sample}/chemical_structure/curated_vs_predicted.tsv",
+        join_json=L("results/{sample}/chemical_structure/structure_of_record.json"),
+        benchmark_tsv=L("results/{sample}/chemical_structure/curated_vs_predicted.tsv"),
     log:
         "logs/{sample}/curated_join.log",
     conda:

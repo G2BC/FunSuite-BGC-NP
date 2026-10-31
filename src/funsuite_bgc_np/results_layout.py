@@ -30,6 +30,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 LAYOUT_VERSION = 2
+#: The layout of a tree that holds nothing yet: every writer asks :class:`ResultsLayout`, so a fresh run is one layout from its first file to its last (T623).
+FRESH_TREE_LAYOUT = 2
 MANIFEST_NAME = "results_manifest.json"
 #: Where a migration puts what layout 2 does not keep (a second copy of a file): the user removes it.
 TRASH_DIR = "trash_to_review"
@@ -47,6 +49,10 @@ FOLDERS: dict[str, str] = {
     "logs": "i_logs",
     "work": "z_work",
 }
+#: BGC Annotate's folders that are working data: layout 2 keeps them in ``z_work/d_step2_bgc_annotate/`` (T623).
+BGC_ANNOTATE_WORK_NAMES: tuple[str, ...] = ("cache", "raw")
+#: f-BGM's staging inside its folder (``fbgm.FBGM_WORKING_NAMES``, kept equal by a test): working data, moved to ``z_work/`` by a run and by a migration.
+FBGM_WORKING_NAMES: tuple[str, ...] = ("seq", "tmp_result", "log.pkl")
 #: The directory that holds a step's tool folders in layout 2.
 TOOLS_DIR = "tools"
 
@@ -113,6 +119,18 @@ def is_layout2_folder(name: str) -> bool:
     return name in _V2_FOLDER_NAMES
 
 
+def outside_mining_tools(parts: Iterable[str]) -> bool:
+    """Whether a path (its directory parts below a sample directory) lies in a layout-2 folder that holds no mining tool's output (T623).
+
+    Everything of layout 2 but ``c_step1_bgc_mining/tools/`` is a result of a step, of the consolidation or working data: a reader that looks
+    for the tools' files (BiG-SCAPE's selection) never reads it. A layout-1 path is never reported here (its folders are told by name).
+    """
+    parts = tuple(parts)
+    if not parts or not is_layout2_folder(parts[0]):
+        return False
+    return not (parts[0] == FOLDERS["bgc_mining"] and parts[1:2] == (TOOLS_DIR,))
+
+
 def layout2_step_folders() -> frozenset[str]:
     """The layout-2 folders that hold a step's report (the places a sample directory is the parent of)."""
     return frozenset(FOLDERS[step] for step in LEGACY_FOLDERS if step not in ("final", "logs"))
@@ -138,7 +156,11 @@ class ResultsLayout:
                 value = None
             if isinstance(value, int) and value >= 2:
                 return value
-        return 2 if any((self.root / folder).is_dir() for folder in layout2_step_folders()) else 1
+        if any((self.root / folder).is_dir() for folder in layout2_step_folders()):
+            return 2
+        if any((self.root / name).is_dir() for name in LEGACY_FOLDERS.values()) or any((self.root / name).is_dir() for name in MINING_TOOL_FOLDERS):
+            return 1
+        return FRESH_TREE_LAYOUT  # a tree with nothing of either layout in it (T623: a fresh run writes layout 2)
 
     def locate(self, legacy_relative: Path | str) -> Path:
         """The path of ``legacy_relative`` (a layout-1 path) in this tree.
@@ -297,6 +319,22 @@ def plan_migration(root: Path | str) -> list[Move]:
                     continue
                 relative = PurePosixPath(entry, name)
                 moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
+        elif entry == LEGACY_FOLDERS["bgc_annotate"]:
+            # BGC Annotate's caches and each tool's raw files are working data: layout 2 keeps them in z_work/ (T623)
+            for name in sorted(os.listdir(root / entry)):
+                relative = PurePosixPath(entry, name)
+                if name in BGC_ANNOTATE_WORK_NAMES:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_annotate"], name).as_posix(), "work"))
+                else:
+                    moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
+        elif entry == "fbgm":
+            # f-bgm.py's staging (a copy of the genome, its intermediates) is working data (T621, T623)
+            for name in sorted(os.listdir(root / entry)):
+                relative = PurePosixPath(entry, name)
+                if name in FBGM_WORKING_NAMES:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], "fbgm", name).as_posix(), "work"))
+                else:
+                    moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
     return moves
@@ -316,8 +354,9 @@ def migrate_tree(root: Path | str) -> dict:
         target = root / move.target
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(root / move.source), str(target))
-    if (root / LEGACY_FOLDERS["bgc_mining"]).is_dir() and not any((root / LEGACY_FOLDERS["bgc_mining"]).iterdir()):
-        (root / LEGACY_FOLDERS["bgc_mining"]).rmdir()  # emptied by the moves above: nothing in it is lost
+    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], "fbgm"):
+        if (root / emptied).is_dir() and not any((root / emptied).iterdir()):
+            (root / emptied).rmdir()  # emptied by the moves above: nothing in it is lost
     trashed = [m for m in moves if m.reason == "duplicate"]
     if trashed:
         (root / TRASH_DIR / "README.txt").write_text(
@@ -325,7 +364,7 @@ def migrate_tree(root: Path | str) -> dict:
             + "".join(f"{m.source} -> {m.target}\n" for m in trashed),
             encoding="utf-8",
         )
-    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason == "layout"})
+    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")})
     write_manifest(root, manifest)
     return manifest
 
@@ -412,3 +451,74 @@ def write_manifest(root: Path | str, manifest: dict) -> Path:
     path = Path(root) / MANIFEST_NAME
     path.write_text(json.dumps(manifest, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     return path
+
+
+# ----- a run's own records in layout 2 (T623) ----------------------------------------------------------------------------------------------
+
+
+INPUT_RECORD_NAME = "input_record.json"
+
+
+def write_input_record(sample_root: Path | str, sources: Iterable[Path | str], *, entry: str, input_from_step: dict | None = None) -> Path | None:
+    """``a_input/input_record.json``: what the run was given (a layout-2 tree only; ``None`` for layout 1).
+
+    Names, sizes and sha256 of the ``sources`` files (the path is a pointer to where the file was, never read back), the step that wrote the
+    first one when it is another step's output (``input_from_step``), and the entry point (``bgc_mining``, ``web``, ``snakemake``). The file is
+    written once per content: a run that gives the same record rewrites nothing, one that gives another replaces it. No input file is copied
+    (one copy of each file: the input is the user's).
+    """
+    root = Path(sample_root)
+    if ResultsLayout(root).version != 2:
+        return None
+    files = []
+    for source in sources:
+        path = Path(source).expanduser()
+        if path.is_file():
+            files.append({"name": path.name, "path": str(path.resolve()), "size": path.stat().st_size, "sha256": _sha256(path)})
+    record = {"sample": root.name, "entry": entry, "input_from_step": input_from_step, "files": files, "method": "funsuite-heuristic:input-record"}
+    target = root / FOLDERS["input"] / INPUT_RECORD_NAME
+    try:
+        if json.loads(target.read_text(encoding="utf-8")) == record:
+            return target
+    except (OSError, ValueError):
+        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
+def refresh_manifest(sample_root: Path | str) -> Path | None:
+    """The manifest of a layout-2 tree at the end of a run (``None`` for layout 1: a manifest must never turn a layout-1 tree into layout 2).
+
+    Sizes only (``hashed`` false): a run's caches are gigabytes and ``funsuite results manifest`` hashes when the user asks. ``z_work/`` is listed
+    as the folder it is, file by file, like every folder.
+    """
+    root = Path(sample_root)
+    if ResultsLayout(root).version != 2 or not root.is_dir():
+        return None
+    manifest = build_manifest(root, hash_files=False)
+    manifest["hashed"] = False
+    return write_manifest(root, manifest)
+
+
+# ----- Snakemake (T623) ----------------------------------------------------------------------------------------------------------------------
+
+
+def snakemake_path(path: str) -> str:
+    """A path of the workflow, ``results/<sample>/<layout-1 relative path>``, in the layout a fresh run writes (:data:`FRESH_TREE_LAYOUT`).
+
+    ``results/{sample}/consolidated/fungi_bgc_consolidated.json`` is ``results/{sample}/c_step1_bgc_mining/bgc_mining.json`` in layout 2; a path
+    with no part below the sample, and a path outside ``results/``, are returned unchanged. Wildcards are text here, so the one function serves
+    a rule's pattern and an evaluated f-string. The rules never write a layout-1 tree after the switch: :func:`layout1_samples` refuses one
+    when the workflow is parsed.
+    """
+    parts = PurePosixPath(path).parts
+    if FRESH_TREE_LAYOUT != 2 or len(parts) < 3 or parts[0] != "results":
+        return path
+    return PurePosixPath(*parts[:2], *_legacy_to_v2(PurePosixPath(*parts[2:])).parts).as_posix()
+
+
+def layout1_samples(results_dir: Path | str, samples: Iterable[str]) -> list[str]:
+    """The samples of ``results_dir`` whose tree is a layout-1 tree (``funsuite results migrate`` converts it): the rules, which write layout 2, refuse them."""
+    root = Path(results_dir)
+    return [name for name in samples if (root / name).is_dir() and ResultsLayout(root / name).version == 1]

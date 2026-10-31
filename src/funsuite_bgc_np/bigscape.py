@@ -55,6 +55,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .base import NON_MINING_RESULT_DIRS, declared_directories
+from .results_layout import outside_mining_tools
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
@@ -1176,7 +1177,7 @@ def select_bigscape_inputs(
     candidates: list[Path] = []
     for path in bigscape_input_files(root):
         below = path.relative_to(root).parts[:-1]
-        if any(part.lower() in NON_MINING_RESULT_DIRS for part in below) or any(
+        if any(part.lower() in NON_MINING_RESULT_DIRS for part in below) or outside_mining_tools(below) or any(
             path.resolve().is_relative_to(skipped) for skipped in skipped_roots
         ):
             selection.elsewhere.append(path)

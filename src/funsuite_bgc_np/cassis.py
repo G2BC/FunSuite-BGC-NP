@@ -175,6 +175,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
+from .results_layout import sample_root_of
 from .pipeline_steps import BGC_MINING
 from .consolidation.genome_io import (
     create_records_from_fasta_gff,
@@ -2276,12 +2277,12 @@ def run_cassis(
         sample = sample_name or extract_sample_name(genome_path)
     else:
         out_dir = resolve_tool_output_dir(genome_path, output_dir, "cassis", sample_name=sample_name)
-        sample = out_dir.parent.name
+        sample = sample_root_of(out_dir).name
     display_name = f"CASSIS ({sample})"
 
     smips_anchors: Path | None = None
     if anchors_from_smips:
-        smips_anchors = smips_anchors_path(out_dir.parent, sample)
+        smips_anchors = smips_anchors_path(sample_root_of(out_dir), sample)
         if not smips_anchors.is_file():
             raise RuntimeError(
                 f"CASSIS takes its anchors from SMIPS, but {smips_anchors} does not exist: run "
@@ -2696,12 +2697,12 @@ def run_smips(
     supplied = Path(interproscan_tsv).expanduser().resolve() if interproscan_tsv else None
     genome_path = Path(input_path).expanduser().resolve()
     out_dir = resolve_tool_output_dir(genome_path, output_dir, "smips", sample_name=sample_name)
-    sample = out_dir.parent.name
+    sample = sample_root_of(out_dir).name
     run_dir: Path | None = None
     run_manifest: dict[str, Any] = {}
     if interproscan_run:
         run_dir = (
-            out_dir.parent / INTERPROSCAN_TOOL
+            sample_root_of(out_dir) / INTERPROSCAN_TOOL
             if interproscan_run is True
             else Path(interproscan_run).expanduser().resolve()
         )

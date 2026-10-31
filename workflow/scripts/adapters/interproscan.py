@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, sample_root_of
 
 
 def _is_true(value: Any) -> bool:
@@ -48,7 +48,7 @@ class InterProScanAdapter(ToolAdapter):
             "interproscan",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *self.cpus_options(threads),
         ]
         if cfg.get("install_dir"):

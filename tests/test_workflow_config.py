@@ -24,6 +24,7 @@ import yaml
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, SETTABLE_KEYS_OF_FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.gene_prediction import DEFAULT_STRATEGY, STRATEGY_TOOLS
+from funsuite_bgc_np.results_layout import snakemake_path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_config_step_keys import _parse_common, _refusal, _WorkflowError  # noqa: E402
@@ -226,7 +227,7 @@ class TestTheRule:
     def test_it_is_declarative_and_runs_in_the_named_environment_like_bgc_annotate(self):
         block = _blocks(RULES_DIR / "gene_prediction.smk")["gene_prediction"]
         assert 'sequence=get_genome_input,' in block  # the sample's own input: the sheet's path
-        assert 'directory("results/{sample}/gene_prediction")' in block  # a directory, as a mining tool's output
+        assert 'directory(L("results/{sample}/gene_prediction"))' in block  # a directory, as a mining tool's output
         assert 'conda:\n        "funsuite-bgc-np"' in block and 'threads: rule_cpus("gene_prediction")' in block
         assert 'script:\n        "../scripts/run_gene_prediction.py"' in block and 'log:\n        "logs/{sample}/gene_prediction.log"' in block
         assert 'mem_mb=config.get("gene_prediction", {}).get("mem_mb", 16000)' in block and 'time_min=config.get("gene_prediction", {}).get("time_min", 1440)' in block
@@ -252,7 +253,7 @@ class TestTheRule:
         text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
         assert 'include: "rules/gene_prediction.smk"' in text
         assert text.index('include: "rules/gene_prediction.smk"') < text.index('include: "rules/bgc_mining.smk"')
-        assert re.search(r'if GENE_PREDICTION_ENABLED:\s+TARGETS\.extend\(\s*expand\(\s*"results/\{sample\}/gene_prediction"', text)
+        assert re.search(r'if GENE_PREDICTION_ENABLED:\s+TARGETS\.extend\(\s*expand\(\s*L\("results/\{sample\}/gene_prediction"\)', text)
         assert re.search(r"if GENE_PREDICTION_ENABLED:\s+from funsuite_bgc_np\.gene_prediction import DEFAULT_STRATEGY", text)
         # a run without Step 0 hands the gate what it did: the key is added only when the gate holds tools (snakefmt may split the expression over lines)
         assert re.search(r'\*\*\(\s*\{"gene_prediction": gene_prediction_gate\}\s*if gene_prediction_gate\s*else \{\}\s*\)', text)
@@ -461,12 +462,13 @@ def _jobs(output: str) -> dict[str, dict[str, str]]:
     return jobs
 
 
+@pytest.mark.layout2  # the dry run is a subprocess: the layout a fresh run writes
 class TestTheDag:
     def test_with_step_0_gene_prediction_is_planned_before_every_mining_job_and_the_consolidation_is_given_it(self):
         result = _dry_run(INTEGRATION, INTEGRATION_STEP_0)
         assert result.returncode == 0, result.stdout + result.stderr
         jobs = _jobs(result.stdout)
-        step0 = "results/test_starship/gene_prediction"
+        step0 = snakemake_path("results/test_starship/gene_prediction")
         assert jobs["gene_prediction"] == {"input": "tests/fixtures/gene_prediction/synthetic_single.fasta", "output": step0}
         for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining"):
             assert jobs[rule]["input"] == step0, rule  # the mining tools read Step 0's directory, not the sample's input
@@ -507,6 +509,7 @@ class TestTheDag:
 # starfish in Step 0, and BGC Mining's skip of it (T569)
 
 
+@pytest.mark.layout2  # the dry run is a subprocess: the layout a fresh run writes
 class TestTheStarfishSwitch:
     @pytest.mark.parametrize("switch", [True, "true", "yes", "1", "on"])
     def test_it_is_read_as_every_opt_in_is_and_needs_step_0(self, switch):
@@ -528,11 +531,11 @@ class TestTheStarfishSwitch:
         wildcards = types.SimpleNamespace(sample="S1")
         tools = {"tools": {"bgc_mining": ["antismash", "starfish", "consolidate"]}}
         with_step_0 = _parse_common({**tools, **_enabled(starfish=True)})
-        assert with_step_0["get_primary_mining_dirs"](wildcards) == ["results/S1/antismash"]
-        assert with_step_0["get_sample_mining_dirs"](wildcards) == ["results/S1/antismash"]
+        assert with_step_0["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
+        assert with_step_0["get_sample_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
         for config in ({**tools, **_enabled()}, {**tools}):
             namespace = _parse_common(config)
-            assert namespace["get_primary_mining_dirs"](wildcards) == ["results/S1/antismash", "results/S1/starfish"]
+            assert namespace["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash"), snakemake_path("results/S1/starfish")]
 
     def test_the_container_gate_leaves_starfish_to_step_0_too(self):
         """`gate_container_images` is defined above the part the harness executes: its source is read (no image is verified for a rule that is not planned)."""
@@ -584,13 +587,14 @@ class TestTheStarfishSwitch:
         assert result.returncode == 0, result.stdout + result.stderr
         skipped = _jobs(result.stdout)
         assert "starfish_mining" not in skipped and "gene_prediction" in skipped and "funbgcex_mining" in skipped
-        assert "results/test_starship/starfish" not in skipped["bgc_consolidation"]["input"]
+        assert snakemake_path("results/test_starship/starfish") not in skipped["bgc_consolidation"]["input"]
 
 
 # --------------------------------------------------------------------------------------------------------------------
 # BiG-SCAPE is never run with Step 0 (T616, decided 2026-10-31: "when execute step 0, always skip big-scape")
 
 
+@pytest.mark.layout2  # the dry run is a subprocess: the layout a fresh run writes
 class TestBigscapeNeverRunsWithStep0:
     """The mirror of CoreFinder always running with Step 0 (T614). The shipped config lists `bigscape` in `tools.bgc_mining` and `consolidation.skip_bigscape: false`,
     so neither can be told from a request for it: with `gene_prediction.enabled` they are ignored (no job, no gate), never refused; the consolidation records it as skipped."""
@@ -600,18 +604,18 @@ class TestBigscapeNeverRunsWithStep0:
     def test_no_bigscape_clustering_job_is_planned_and_the_consolidation_is_not_given_its_directory(self):
         wildcards = types.SimpleNamespace(sample="S1")
         with_step_0 = _parse_common({**self.LISTED, **_enabled()})
-        assert with_step_0["get_sample_mining_dirs"](wildcards) == ["results/S1/antismash", "results/S1/corefinder", "results/S1/mibig_blast"]
+        assert with_step_0["get_sample_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash"), snakemake_path("results/S1/corefinder"), snakemake_path("results/S1/mibig_blast")]
         for config in ({**self.LISTED}, {**self.LISTED, "gene_prediction": {"enabled": False}}):  # without Step 0 the workflow is what it was
             assert _parse_common(config)["get_sample_mining_dirs"](wildcards) == [
-                "results/S1/antismash", "results/S1/corefinder", "results/S1/mibig_blast", "results/S1/bigscape",
+                snakemake_path("results/S1/antismash"), snakemake_path("results/S1/corefinder"), snakemake_path("results/S1/mibig_blast"), snakemake_path("results/S1/bigscape"),
             ]
 
     def test_the_targets_leave_the_standalone_rule_out_only_with_step_0(self):
         from test_config_step_keys import _targets
 
-        assert "results/s/bigscape" in _targets({**self.LISTED})
-        assert "results/s/bigscape" not in _targets({**self.LISTED, **_enabled()})
-        assert "results/s/mibig_blast" in _targets({**self.LISTED, **_enabled()})  # the other searches are untouched
+        assert snakemake_path("results/s/bigscape") in _targets({**self.LISTED})
+        assert snakemake_path("results/s/bigscape") not in _targets({**self.LISTED, **_enabled()})
+        assert snakemake_path("results/s/mibig_blast") in _targets({**self.LISTED, **_enabled()})  # the other searches are untouched
 
     def test_the_gate_does_not_verify_it_with_step_0_and_still_does_without(self):
         gate = TestTheOnstartGate._gate
@@ -634,9 +638,9 @@ class TestBigscapeNeverRunsWithStep0:
         assert with_step_0.returncode == 0, with_step_0.stdout + with_step_0.stderr
         planned = _jobs(with_step_0.stdout)
         assert "bigscape_clustering" not in planned and "gene_prediction" in planned and "bgc_consolidation" in planned
-        assert "results/test_starship/bigscape" not in planned["bgc_consolidation"]["input"]
+        assert snakemake_path("results/test_starship/bigscape") not in planned["bgc_consolidation"]["input"]
         assert "bigscape" not in planned["bgc_consolidation"]["input"]
         assert "mibig_blast" in planned  # the other search stays planned
         assert "bigscape" not in with_step_0.stdout.replace("skip_bigscape", "")  # no job, no input, no log path of it anywhere in the plan
         off = _jobs(_dry_run(INTEGRATION).stdout)
-        assert "bigscape_clustering" in off and "results/test_sample/bigscape" in off["bgc_consolidation"]["input"]
+        assert "bigscape_clustering" in off and snakemake_path("results/test_sample/bigscape") in off["bgc_consolidation"]["input"]

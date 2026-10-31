@@ -24,7 +24,7 @@ rule gene_prediction:
     input:
         sequence=get_genome_input,
     output:
-        directory("results/{sample}/gene_prediction"),
+        directory(L("results/{sample}/gene_prediction")),
     log:
         "logs/{sample}/gene_prediction.log",
     conda:

@@ -15,6 +15,8 @@ import {
 import { useBgcContextRows } from '../../utils/useBgcContextRows';
 import { useAnnotationExports } from '../../utils/useAnnotationExports';
 import { ClusterGenbankDownload } from '../common/AnnotationExports';
+import { FinalBgcGenbankLink } from '../common/FinalOutputCard';
+import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
 import { BgcEvidenceRows } from './BgcEvidenceRows';
@@ -73,9 +75,11 @@ const AnnotatedPanel: React.FC<{
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
   const { exports: annotatedExports } = useAnnotationExports(servedSampleId);
+  const finalOutput = useFinalOutputFiles(servedSampleId);
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
+      <FinalBgcGenbankLink sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={finalOutput.files} />
       <BgcAnnotationCard summary={summary} states={states} />
       <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />

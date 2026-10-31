@@ -18,24 +18,28 @@ def get_merged_dataset_reports(wildcards):
     does, so a report an earlier run of a step now switched off left in the tree is merged too.
     """
     sample = f"results/{wildcards.sample}"
-    reports = [f"{sample}/bgc_annotate/bgc_annotate.json"]
+    reports = [L(f"{sample}/bgc_annotate/bgc_annotate.json")]
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
-        reports.append(f"{sample}/chemical_structure/chemical_structure.json")
+        reports.append(L(f"{sample}/chemical_structure/chemical_structure.json"))
         # the join (T602): the merge puts it into the dataset
-        reports.append(f"{sample}/chemical_structure/structure_of_record.json")
+        reports.append(L(f"{sample}/chemical_structure/structure_of_record.json"))
     if "chemical_classification" in CHEMICAL_CLASSIFICATION_TOOLS:
-        reports.append(f"{sample}/chemical_classification/chemical_classification.json")
+        reports.append(
+            L(f"{sample}/chemical_classification/chemical_classification.json")
+        )
     if "bioactivity_properties" in BIOACTIVITY_PROPERTIES_TOOLS:
-        reports.append(f"{sample}/bioactivity_properties/bioactivity_properties.json")
+        reports.append(
+            L(f"{sample}/bioactivity_properties/bioactivity_properties.json")
+        )
     return reports
 
 
 rule merged_dataset:
     input:
-        consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
+        consolidated_json=L("results/{sample}/consolidated/fungi_bgc_consolidated.json"),
         reports=get_merged_dataset_reports,
     output:
-        merged_json="results/{sample}/merged/fungi_bgc_merged.json",
+        merged_json=L("results/{sample}/merged/fungi_bgc_merged.json"),
     log:
         "logs/{sample}/merged_dataset.log",
     conda:

@@ -1,10 +1,10 @@
 # The results tree, layout 2 (T612, board decision 70)
 
-`results/<sample>/` has two layouts. **Layout 1** is what every tree written before T612 has and what the writers still make (`consolidated/`, `bgc_annotate/`, `antismash/`, `merged/` ...; the names are the constants of `step_reports.py`). **Layout 2** names the same things by the step that makes them, lettered so a directory listing sorts in pipeline order:
+`results/<sample>/` has two layouts. **Layout 1** is what every tree written before T623 has (`consolidated/`, `bgc_annotate/`, `antismash/`, `merged/` ...; the names are the constants of `step_reports.py`). **Layout 2** names the same things by the step that makes them, lettered so a directory listing sorts in pipeline order:
 
 | Folder | Holds | Layout 1 name |
 | --- | --- | --- |
-| `a_input/` | the input as given (not written yet, T620) | |
+| `a_input/` | `input_record.json`: what the run was given (name, size, sha256 and a pointer to each file, the step that wrote it when it is another step's output, the entry point); the input itself is never copied (T623) | |
 | `b_step0_gene_prediction/` | Step 0 report, GBK/GFF3/FAA | `gene_prediction/` |
 | `c_step1_bgc_mining/` | `bgc_mining.json|tsv|gff3|gbk`, `tools/<tool>/` | `consolidated/` (`fungi_bgc_consolidated.*`), and `antismash/`, `fbgm/`, `funbgcex/`, `cassis/`, `icsbgc/`, `starfish/` at the root |
 | `d_step2_bgc_annotate/` | BGC Annotate | `bgc_annotate/` |
@@ -13,7 +13,7 @@
 | `g_step5_bioactivity_properties/` | Bioactivity & Properties | `bioactivity_properties/` |
 | `h_final_output/` | the deliverables of `funsuite export` (T620, below) and the merged dataset `fungi_bgc_merged.json` | `merged/` |
 | `i_logs/` | run logs | `logs/` |
-| `z_work/` | working data a step left, kept by default (T621, below) | |
+| `z_work/` | working data a step left, kept by default (T621, T623, below) | |
 
 `results_manifest.json` records `layout_version`, every file with its step, size and sha256, and, for a migrated tree, `legacy_map` (the layout-2 path to the layout-1 path it came from).
 
@@ -29,7 +29,7 @@ funsuite results migrate results/NC_007199.1             # move into layout 2, w
 funsuite results manifest results/NC_007199.1            # (re)write the manifest only
 ```
 
-Nothing is deleted: a second copy of a file (`consolidated/<sample>_consolidated.gbk` equal to `fungi_bgc_consolidated.gbk`) goes to `trash_to_review/` with a list. A target that exists stops the migration before any move. The step writers (CLI, Snakemake, web job) still write layout 1, so migrate a tree after its run: running a step on a migrated tree writes layout-1 folders beside it.
+Nothing is deleted: a second copy of a file (`consolidated/<sample>_consolidated.gbk` equal to `fungi_bgc_consolidated.gbk`) goes to `trash_to_review/` with a list. A target that exists stops the migration before any move. Since T623 every writer follows the tree (below), so a migrated tree is re-run in layout 2 and a layout-1 tree in layout 1. A migration also moves BGC Annotate's `cache/` and `raw/` and f-BGM's `seq/`, `tmp_result/`, `log.pkl` to `z_work/`, so a migrated SSB000082.1 has no duplicate file (`find_duplicates` is empty).
 
 ## Writers follow the tree (T620)
 
@@ -60,3 +60,19 @@ A web job runs it after the merge (a failure is a job warning) and Snakemake's r
 - **Web**: the dashboard's "Final output" card lists `GET /api/results/final-output` (the files of `h_final_output/`'s manifest), each a plain download link; `?bgc=<region id>` returns one BGC's GenBank cut from `<sample>.gbk` on request, never stored.
 
 Not done (card T622): BGC Mining's, Step 0's and the Snakemake rules' writers in layout 2 and a fresh tree in layout 2, the other `z_work/` moves (the BGC Annotate `cache/` and `raw/`, BiG-SCAPE's database and network, MetaEuk and miniprot intermediates, FunBGCeX's second cluster folder, InterProScan's assembled run against its single raw chunk), `fungi_bgc_consolidated_with_structures.json`, the domains as `protein_match` lines in genome coordinates, a link to the per-BGC GenBank on the BGC page, the schema over the step blocks, and the chromosome-size check of `funsuite export`.
+
+## T623: a fresh run writes layout 2, for every step at once
+
+**The layout of a tree is decided once, by what it holds** (`ResultsLayout.version`): `results_manifest.json` with `layout_version` 2 or any layout-2 step folder says 2, any layout-1 folder (`consolidated/`, `antismash/`, `bgc_annotate/` ... `logs/`) says 1, and a tree with nothing of either is layout 2 (`FRESH_TREE_LAYOUT`). Every writer asks the tree (`write_path`, `tool_dir`, `sample_root_of`), so a run is one layout from its first file to its last and **a mixed tree is never made**: the CLI, the web job and Snakemake write the same tree.
+
+- **BGC Mining**: the tools' folders are `c_step1_bgc_mining/tools/<tool>/` (`base.tool_output_path`; `mining.discover_bgcs`, every tool wrapper and the Snakemake adapters, whose `sample_root_of` also tells the sample from a tool folder), the consolidation reads them there (`etl.extract_predictions` scans `tools/` of a layout-2 tree; BiG-SCAPE's selection leaves every other layout-2 folder out, `outside_mining_tools`) and writes `c_step1_bgc_mining/bgc_mining.json|tsv|gff3|gbk`; it records the input in `a_input/input_record.json` (a layout-2 tree only).
+- **Step 0, the web runner and the logs**: the web runner's paths are `write_path` of the same constants the readers `locate`; `resolve_log_root` gives `i_logs/` in layout 2.
+- **Snakemake**: every path below `results/<sample>/` of the rules, the targets and the input functions is written as its layout-1 relative path and passed through `L()` (`common.smk`, `results_layout.snakemake_path`), which gives the layout a fresh run writes. The rules never write into a layout-1 tree: a sample whose `results/<sample>/` is one stops the workflow when it is parsed and names `funsuite results migrate results/<sample>` (`_check_results_layout`, `results_layout.layout1_samples`; `snakemake -n` shows it too).
+- **The manifest**: `results_layout.refresh_manifest` writes `results_manifest.json` at the end of BGC Mining and of `funsuite export` (hence of a web job and of the Snakemake rule `final_output`), for a layout-2 tree only (sizes, `hashed: false`; `funsuite results manifest` hashes): a manifest never turns a layout-1 tree into layout 2.
+- **`z_work/`**: BGC Annotate keeps its caches and each annotator's raw files in `z_work/d_step2_bgc_annotate/{cache,raw}/` in a layout-2 tree (`runner.working_base`; `reread` still reads them, `funsuite results clean-work` empties them and a later run searches again, p450's stable group table is in the cache); `fungi_bgc_consolidated_with_structures.json` is written in a layout-1 tree only (a layout-2 reader takes `chemical_structure.json` first).
+- **Final GFF3**: antiSMASH's `aSDomain` and `PFAM_domain` features are `protein_match` lines (source `antiSMASH`, `Target`, `Dbxref=Pfam:...`, E-value) through the CDS segments, beside InterProScan's. The SO type names the final GFF3 and the Starship repeats use are checked against SO release v3.1 (`resources/schema/so_terms.tsv`, sha256 of the `so.obo` in its header): `gene_cluster` (the consolidation's BGC lines) and `protein_hmm_match` (Step 0's domain evidence) are NOT terms of that release (card T624).
+- **Schema**: `resources/schema/final_report.schema.json` pins the step blocks (each step's status, Step 0's summary, the Starship block, each BGC's records) and `json_schema_lite.validate` checks it (`jsonschema` is not a dependency).
+- **Web**: a BGC's BGC Annotate tab offers its GenBank, cut on request from the final GenBank (`GET /api/results/final-output?sample=&bgc=<id>`).
+- **Tests**: tests marked `layout2` (`tests/test_results_layout2_writers.py`) run with the real fresh layout; every other test runs with a fresh tree as layout 1 (`tests/conftest.py`), which is the migration period's other supported case.
+
+Not done (card T624): BiG-SCAPE's database and `*_full.network`, MetaEuk's and miniprot's intermediates and FunBGCeX's second cluster folder in `z_work/`, the SO names above, a hashed end-of-run manifest, a chromosome-sized check.

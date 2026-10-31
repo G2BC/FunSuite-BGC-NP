@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, sample_root_of
 
 
 class SmipsAdapter(ToolAdapter):
@@ -37,7 +37,7 @@ class SmipsAdapter(ToolAdapter):
             "smips",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *self.cpus_options(threads),
         ]
 

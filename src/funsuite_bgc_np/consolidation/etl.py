@@ -30,6 +30,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
+from ..results_layout import FOLDERS, TOOLS_DIR, ResultsLayout, write_input_record, write_path
 from .core_extent import core_extent_metadata
 from .detector_support import gene_support_metadata
 from ..step_status import mining_status
@@ -778,10 +779,10 @@ class ConsolidationEngine:
         limit = TimeLimit.start("consolidation", timeout_min, tool=f"Consolidation of {sample_name}")
 
         if output_dir is None:
-            target_out = sample_dir / "consolidated"
+            target_out = write_path(sample_dir, "consolidated")
         else:
             out_p = Path(output_dir).expanduser().resolve()
-            target_out = out_p if out_p.name == "consolidated" else out_p / "consolidated"
+            target_out = out_p if out_p.name in ("consolidated", FOLDERS["bgc_mining"]) else write_path(out_p, "consolidated")
 
         target_out.mkdir(parents=True, exist_ok=True)
 
@@ -800,6 +801,7 @@ class ConsolidationEngine:
             gff_path=gff_path,
         )
         assembly_recs, _orig_name, was_synthesized = load_or_synthesize_genome_records(sources)
+        write_input_record(sample_dir, [p for p in (sources.gbk_path, sources.fasta_path, sources.gff_path) if p], entry="bgc_mining", input_from_step=dict(input_from_step) if input_from_step else None)
         # The record ids, not the dictionary's keys: those also hold each record's unversioned
         # lookup alias, which would make ``NC_007198`` a "known" scaffold next to ``NC_007198.1``
         # and split one locus into two BGCs (T107).
@@ -872,7 +874,7 @@ class ConsolidationEngine:
         elif not candidates:
             mibig_meta = {"status": "skipped", "reason": "no candidate BGCs to search"}
         if run_mibig_blast and not skip_mibig_blast and candidates:
-            _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
+            _tsv, rule_summary = mibig_summary_paths(ResultsLayout(sample_dir).tool_dir("bgc_mining", "mibig_blast"), sample_name)
             mibig_diagnostics: dict[str, Any] = {}
             mibig_log = stages.start(STAGE_MIBIG)
             mibig_count = annotate_raw_bgcs_with_mibig(
@@ -1107,12 +1109,18 @@ class ConsolidationEngine:
                 reporter.record(log_file, f"BGC Mining {report.step_status.level}: {report.step_status.summary}")
 
         # 5. Load / Serialize: JSON, TSV, GFF3, and GenBank outputs
-        self._export_json(report, target_out / "fungi_bgc_consolidated.json")
-        self._export_tsv(report, target_out / "fungi_bgc_consolidated.tsv")
-        self._export_gff3(report, target_out / "fungi_bgc_consolidated.gff3")
+        # The file names follow the folder: `bgc_mining.<ext>` in layout 2's `c_step1_bgc_mining/` (T623), `fungi_bgc_consolidated.<ext>` in `consolidated/`.
+        stem = "bgc_mining" if target_out.name == FOLDERS["bgc_mining"] else "fungi_bgc_consolidated"
+
+        def mining_file(extension: str) -> Path:
+            return target_out / f"{stem}.{extension}"
+
+        self._export_json(report, mining_file("json"))
+        self._export_tsv(report, mining_file("tsv"))
+        self._export_gff3(report, mining_file("gff3"))
 
         if assembly_recs:
-            gbk_out = target_out / "fungi_bgc_consolidated.gbk"
+            gbk_out = mining_file("gbk")
             export_consolidated_genbank(assembly_recs, report, gbk_out)
             # One copy of each file (T620, T612 b): the byte-identical `<input stem>_consolidated.gbk` this once copied beside it is gone; nothing read it.
             if reporter:
@@ -1232,8 +1240,10 @@ class ConsolidationEngine:
         # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
         ignored_names = NON_MINING_RESULT_DIRS  # results of other steps and consolidation's own (T108)
         candidate_dirs: list[Path] = []
+        # A layout-2 tree keeps the tools' folders in `c_step1_bgc_mining/tools/` (T623): that is where an unrestricted scan looks.
+        scan_root = sample_dir / FOLDERS["bgc_mining"] / TOOLS_DIR if ResultsLayout(sample_dir).version == 2 else sample_dir
         top_level = (
-            sample_dir.iterdir()
+            (scan_root.iterdir() if scan_root.is_dir() else iter(()))
             if only is None
             else declared_directories(sample_dir, only, "consolidate --only")
         )
@@ -1356,7 +1366,7 @@ class ConsolidationEngine:
         """
         from ..corefinder import corefinder_annotation_problem
 
-        cf_dir = sample_dir / "corefinder"
+        cf_dir = ResultsLayout(sample_dir).tool_dir("bgc_mining", "corefinder")
         parser = CoreFinderParser()
         if not parser.can_parse(cf_dir):
             return []
@@ -1756,7 +1766,7 @@ class ConsolidationEngine:
         # 3. Reuse a completed run only when it records this very run (T105): this
         # consolidation's own earlier run, else one in the corefinder_annotation rule's output,
         # which is only read (a run over a sequence is never one of antiSMASH's regions).
-        for candidate in ((cf_dir,) if sequence_scope else (cf_dir, sample_dir / "corefinder")):
+        for candidate in ((cf_dir,) if sequence_scope else (cf_dir, ResultsLayout(sample_dir).tool_dir("bgc_mining", "corefinder"))):
             if not is_corefinder_complete(candidate, sample_name):
                 continue
             earlier, why = reusable_corefinder_run(candidate, sample_name, record)

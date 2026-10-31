@@ -94,6 +94,7 @@ from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
+from ..results_layout import FOLDERS, ResultsLayout, work_dir
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -130,6 +131,15 @@ from .annotator import (
 
 #: Under the report's directory (``bgc_annotate/``): the runner's cache (one directory per annotator), the tools' own
 #: files and the evidence tables (spec §2.1), named in ``step_reports``.
+def working_base(step_dir: Path) -> Path:
+    """Where the runner keeps its caches and each tool's raw files: the step directory in a layout-1 tree (``bgc_annotate/cache``, ``raw``), ``z_work/d_step2_bgc_annotate/`` in a
+    layout-2 one (T623), so the step's folder holds the results and the evidence tables only. ``funsuite results clean-work`` empties it; a later run then searches again."""
+    step_dir = Path(step_dir)
+    if step_dir.name == FOLDERS["bgc_annotate"] and ResultsLayout(step_dir.parent).version == 2:
+        return work_dir(step_dir.parent, step_dir.name)
+    return step_dir
+
+
 CACHE_DIR_NAME = BGC_ANNOTATE_CACHE_DIR.name
 RAW_DIR_NAME = BGC_ANNOTATE_RAW_DIR.name
 EVIDENCE_DIR_NAME = BGC_ANNOTATE_EVIDENCE_DIR.name
@@ -568,9 +578,10 @@ class _AnnotatorRun:
         self.name = annotator.name
         self.scope = scope
         self.context = context
-        self.cache_dir = output_dir / CACHE_DIR_NAME / self.name
+        base = working_base(output_dir)
+        self.cache_dir = base / CACHE_DIR_NAME / self.name
         self.chunks_dir = self.cache_dir / "chunks"
-        self.raw_dir = output_dir / RAW_DIR_NAME / self.name
+        self.raw_dir = base / RAW_DIR_NAME / self.name
 
     # The identity of a row, which the runner sets (the annotator fills ROW_FIELDS only).
     def _gene_identity(self, seq_key: str) -> dict[str, Any]:

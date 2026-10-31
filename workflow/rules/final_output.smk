@@ -8,9 +8,9 @@
 
 rule final_output:
     input:
-        merged_json="results/{sample}/merged/fungi_bgc_merged.json",
+        merged_json=L("results/{sample}/merged/fungi_bgc_merged.json"),
     output:
-        final_json="results/{sample}/h_final_output/{sample}.json",
+        final_json=L("results/{sample}/h_final_output/{sample}.json"),
     log:
         "logs/{sample}/final_output.log",
     conda:

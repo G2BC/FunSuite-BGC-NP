@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, keyword_options, own_options, registry, resolve_tool_output_dir
+from .results_layout import ResultsLayout, sample_root_of
 from .pipeline_steps import BGC_MINING
 from .defaults import thread_environment
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
@@ -521,6 +522,7 @@ def find_corefinder_inputs(
         candidates.append(
             Path(antismash_dir).expanduser().resolve() / sample_name
         )
+    candidates.append(ResultsLayout(path).tool_dir("bgc_mining", "antismash"))  # the sample directory itself, in either layout (T623)
     candidates.extend([
         # Sample-centric structure: results/<sample>/antismash
         path.parent / "results" / sample_name / "antismash",
@@ -787,7 +789,7 @@ def corefinder_annotation_problem(output_dir: Path, sample_name: str, sample_dir
     if not isinstance(recorded, dict):
         return "it records no run (written before T105)"
     try:
-        current = find_corefinder_inputs(sample_dir, antismash_dir=sample_dir / "antismash")
+        current = find_corefinder_inputs(sample_dir, antismash_dir=ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
     except (FileNotFoundError, ValueError) as exc:
         return f"the GenBank files it read cannot be found now ({exc})"
     now = [{"genbank": path.name, "sha256": _sha256_file(path)} for path in current]
@@ -849,7 +851,7 @@ def annotate_with_corefinder(
 
     assets = locate_corefinder_assets(corefinder_script, model_dir)
     script = assets.script
-    antismash_candidate = output_path.parent / "antismash"
+    antismash_candidate = ResultsLayout(sample_root_of(output_path)).tool_dir("bgc_mining", "antismash")
     explicit_inputs = inputs is not None
     inputs = (
         [Path(item).expanduser().resolve() for item in inputs]

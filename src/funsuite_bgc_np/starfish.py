@@ -116,6 +116,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .results_layout import sample_root_of
 from .pipeline_steps import BGC_MINING
 from .consolidation.genome_io import (
     FASTA_EXTS,
@@ -1155,7 +1156,7 @@ def run_starfish(
     genome = select_starfish_genome(genome_path)
 
     out_dir = resolve_tool_output_dir(genome_path, output_dir, "starfish", sample_name=sample_name)
-    sample = out_dir.parent.name
+    sample = sample_root_of(out_dir).name
     genome_id = starfish_genome_id(sample)
     db_dir = get_starfish_db_dir()
     _require_shell_safe(out_dir, "starfish output directory")

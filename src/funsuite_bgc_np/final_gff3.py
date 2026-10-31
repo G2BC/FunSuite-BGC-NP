@@ -8,6 +8,7 @@ locations) with ``exon`` lines, and the ``CDS`` lines with the phase of each seg
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .consolidation.genome_io import gff3_attribute_value
@@ -35,8 +36,11 @@ def phases(parts: list[tuple[int, int, int]], codon_start: int = 1) -> list[int]
     return out
 
 
-#: SO term of a domain or family match on a protein, in genome coordinates (T622; SO release file not pinned, card T623).
+#: SO term of a domain or family match on a protein, in genome coordinates (T622; checked against the pinned SO release, ``resources/schema/so_terms.tsv``, T623).
 PROTEIN_MATCH = "protein_match"
+#: The SO release the type names are checked against (``resources/schema/so_terms.tsv``, a test).
+SO_RELEASE = "v3.1"
+PFAM_ACCESSION = re.compile(r"PF\d{5}")
 #: InterProScan TSV columns read: analysis (3), signature accession (4), description (5), start (6), stop (7), score (8), InterPro accession (11).
 MATCH_SKIPPED_ANALYSES = frozenset({"MobiDB-lite", "Coils"})
 
@@ -59,6 +63,50 @@ def read_interproscan_matches(path: Any) -> dict[str, list[dict[str, str]]]:
     return out
 
 
+#: antiSMASH's domain feature types in its record GenBank (``aSDomain`` of an NRPS/PKS module, ``PFAM_domain`` of a Pfam hit): protein coordinates in the qualifiers.
+ANTISMASH_DOMAIN_TYPES = frozenset({"aSDomain", "PFAM_domain"})
+
+
+def read_antismash_domains(antismash_dir: Any) -> dict[str, list[dict[str, str]]]:
+    """antiSMASH's domain features by gene locus tag, from the record GenBank files of ``antismash_dir`` (the region files hold the same features and are left out).
+
+    Each hit is in the shape of :func:`read_interproscan_matches`' rows: ``analysis`` (antiSMASH's ``aSTool``), ``signature`` (the Pfam accession of ``db_xref`` or the ``aSDomain``
+    name), ``description``, ``start`` / ``end`` (``protein_start`` / ``protein_end``), ``score`` (the E-value), ``interpro`` ``-`` and the ``source`` ``antiSMASH``. A missing folder or one
+    with no record file gives ``{}``; a record that cannot be parsed is skipped by Biopython's own error, never by a guess.
+    """
+    from pathlib import Path
+
+    from Bio import SeqIO
+
+    out: dict[str, list[dict[str, str]]] = {}
+    base = Path(antismash_dir)
+    if not base.is_dir():
+        return out
+    for path in sorted(base.glob("*.gbk")):
+        if ".region" in path.name:
+            continue
+        for record in SeqIO.parse(str(path), "genbank"):
+            for feature in record.features:
+                q = feature.qualifiers
+                if feature.type not in ANTISMASH_DOMAIN_TYPES or not q.get("locus_tag") or not (q.get("protein_start") and q.get("protein_end")):
+                    continue
+                xref = next((x.split(".")[0] for x in q.get("db_xref", []) if x.startswith("PF")), None)
+                out.setdefault(q["locus_tag"][0], []).append(
+                    {
+                        "analysis": (q.get("aSTool") or ["antiSMASH"])[0],
+                        "signature": xref or (q.get("aSDomain") or ["domain"])[0],
+                        "name": (q.get("aSDomain") or [""])[0],
+                        "description": (q.get("description") or ["-"])[0],
+                        "start": q["protein_start"][0],
+                        "end": q["protein_end"][0],
+                        "score": (q.get("evalue") or ["-"])[0],
+                        "interpro": "-",
+                        "source": "antiSMASH",
+                    }
+                )
+    return out
+
+
 def protein_segments(parts: list[tuple[int, int, int]], codon_start: int, aa_start: int, aa_end: int) -> list[tuple[int, int]]:
     """The genomic intervals (1-based inclusive, in coordinate order) of protein residues ``aa_start``..``aa_end`` (1-based) through the CDS ``parts`` (transcription order)."""
     first = (codon_start - 1) + (aa_start - 1) * 3  # offsets along the CDS, 0-based
@@ -74,7 +122,9 @@ def protein_segments(parts: list[tuple[int, int, int]], codon_start: int, aa_sta
     return sorted(out)
 
 
-def gene_lines(record: Any, membership: dict[str, list[str]], matches: dict[str, list[dict[str, str]]] | None = None) -> list[str]:
+def gene_lines(
+    record: Any, membership: dict[str, list[str]], matches: dict[str, list[dict[str, str]]] | None = None, domains: dict[str, list[dict[str, str]]] | None = None
+) -> list[str]:
     """The ``gene``, ``mRNA``, ``exon`` and ``CDS`` lines of every gene of ``record`` (a SeqRecord), grouped by gene, in coordinate order."""
     seqid = record.id
     mrnas = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "mRNA" and f.qualifiers.get("locus_tag")}
@@ -111,12 +161,14 @@ def gene_lines(record: Any, membership: dict[str, list[str]], matches: dict[str,
                     attributes += [("product", (q.get("product") or [None])[0]), ("protein_id", (q.get("protein_id") or [None])[0]), *extra, ("fs_note", note if extra else None)]
                     first = False
                 lines.append("\t".join((seqid, SOURCE, "CDS", str(start), str(end), ".", strand, str(phase), _attributes(attributes))))
-            for number, hit in enumerate((matches or {}).get((q.get("protein_id") or [tag])[0]) or (matches or {}).get(tag) or [], 1):
+            hits = [*((matches or {}).get((q.get("protein_id") or [tag])[0]) or (matches or {}).get(tag) or []), *((domains or {}).get(tag) or [])]
+            for number, hit in enumerate(hits, 1):
                 aa_start, aa_end = int(hit["start"]), int(hit["end"])
-                dbxref = [f"{hit['analysis']}:{hit['signature']}"] + ([f"InterPro:{hit['interpro']}"] if hit["interpro"] not in ("-", "") else [])
+                database = "Pfam" if PFAM_ACCESSION.fullmatch(hit["signature"]) else hit["analysis"]
+                dbxref = [f"{database}:{hit['signature']}"] + ([f"InterPro:{hit['interpro']}"] if hit["interpro"] not in ("-", "") else [])
                 score = hit["score"] if hit["score"] != "-" else None
                 for start, end in protein_segments(parts, codon_start, aa_start, aa_end):
-                    lines.append("\t".join((seqid, hit["analysis"], PROTEIN_MATCH, str(start), str(end), score or ".", strand, ".", _attributes([
+                    lines.append("\t".join((seqid, hit.get("source") or hit["analysis"], PROTEIN_MATCH, str(start), str(end), score or ".", strand, ".", _attributes([
                         ("ID", f"{tag}.match{number}"), ("Parent", mrna_id), ("Target", f"{hit['signature']} {aa_start} {aa_end}"),
                         ("Note", hit["description"] if hit["description"] != "-" else None), ("e_value", score),
                     ]) + ";Dbxref=" + ",".join(gff3_attribute_value(x) for x in dbxref))))

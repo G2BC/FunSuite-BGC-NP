@@ -35,6 +35,7 @@ from .base import (
     resolve_tool_output_dir,
     sample_root_dir,
 )
+from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout, refresh_manifest
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .pipeline_steps import BGC_MINING
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
@@ -1262,7 +1263,7 @@ def discover_bgcs(
 
             # Sample-centric output directory: <output_root>/<sample>/<tool>
             sample_root = sample_root_dir(output_path, s_name)
-            tool_out = sample_root / tool.name
+            tool_out = ResultsLayout(sample_root).write_path(Path(tool.name)) if tool.name in MINING_TOOL_FOLDERS else sample_root / tool.name
             tool_out.mkdir(parents=True, exist_ok=True)
 
             log_file = None
@@ -1278,7 +1279,7 @@ def discover_bgcs(
             if tool.name in ANTISMASH_CASSIS_READERS and "antismash" in results:
                 # CASSIS once per anchor gene (T260, decision 35): antiSMASH ran first in this run, so cassis.pl
                 # skips the anchors its CASSIS already delimited (its core genes).
-                tool_kwargs["antismash_dir"] = sample_root / "antismash"
+                tool_kwargs["antismash_dir"] = ResultsLayout(sample_root).tool_dir("bgc_mining", "antismash")
             if tool.name in STANDALONE_CASSIS_READERS and "cassis" in results:
                 # CASSIS once per anchor gene (T321, decision 42): standalone CASSIS ran first in this run, so icsbgc
                 # reads the anchors it already gave to cassis.pl instead of running cassis.pl on them again.
@@ -1343,6 +1344,7 @@ def discover_bgcs(
                     if reporter:
                         reporter.warn(f"Consolidation failed for sample {s_name}: {exc}")
                     failures.append((s_name, exc))
+                refresh_manifest(sample_root)  # the end of BGC Mining: the tree's manifest (a layout-2 tree only)
 
         if failures:
             raise RuntimeError(

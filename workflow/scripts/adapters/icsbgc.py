@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter, config_options
+from .base import ToolAdapter, config_options, sample_root_of
 
 
 class IcsBgcAdapter(ToolAdapter):
@@ -42,7 +42,7 @@ class IcsBgcAdapter(ToolAdapter):
             "icsbgc",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *config_options(cfg, {"evalue": "--evalue"}),
             *self.cpus_options(threads),
         ]

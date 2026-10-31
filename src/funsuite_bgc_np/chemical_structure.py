@@ -6029,11 +6029,14 @@ class ChemicalStructurePredictor:
                 f.write(chemical_structure_report.model_dump_json(indent=2))
             logger.info("Saved Step 2 structure prediction report to %s", out_p)
 
-            updated_db_path = (
-                out_p.parent / "fungi_bgc_consolidated_with_structures.json"
-            )
-            with open(updated_db_path, "w", encoding="utf-8") as f:
-                f.write(report.model_dump_json(indent=2))
-            logger.info("Saved augmented consolidated database to %s", updated_db_path)
+            # A layout-2 tree keeps one copy of each file (T623): this augmented copy of BGC Mining's report is written in a layout-1 tree only (a layout-2 reader
+            # takes the step's own report first, and Steps 4 and 5 never need the copy when that one exists).
+            if ResultsLayout(out_p.parent.parent).version != 2:
+                updated_db_path = (
+                    out_p.parent / "fungi_bgc_consolidated_with_structures.json"
+                )
+                with open(updated_db_path, "w", encoding="utf-8") as f:
+                    f.write(report.model_dump_json(indent=2))
+                logger.info("Saved augmented consolidated database to %s", updated_db_path)
 
         return chemical_structure_report

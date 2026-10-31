@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, sample_root_of
 
 #: Keys of ``config/config.yaml`` -> ``starfish:``. Nothing may name comparison genomes, a
 #: BLAST database or element-finder parameters: insert/flank/summarize are out of scope.
@@ -45,7 +45,7 @@ class StarfishAdapter(ToolAdapter):
             "starfish",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *self.cpus_options(threads, "--threads"),
         ]
         if cfg.get("sketch_merge_bp") is not None:
