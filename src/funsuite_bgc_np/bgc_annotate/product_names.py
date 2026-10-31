@@ -14,6 +14,10 @@ The rungs (``source`` is ``funsuite:<rung id>``):
   A name that carries a compound's name (MIBiG's trivial names) is refused, and a gene of a scaffold-forming class takes an N1 name only
   when the characterised-reference family supports the complete EC at four fields (those classes have serial ECs named after one
   product: 2.3.1.161 lovastatin nonaketide synthase).
+* ``N1b_syntenic_curated_name`` (T605, board decision 68): the gene is paired, inside an S1 or S2 curated cluster match, with a gene of the curated reference
+  entry (a ``syntenic_ortholog`` pair: :mod:`.syntenic_ortholog`) and a curated source names that gene: the protein name MIBiG or FunBGCs records, cleaned like
+  any name. It sits below an informative input product (T475: the input wins) and below N1 (ENZYME's name wins where the EC consensus holds), above everything
+  else: it is positional orthology in a reliable locus, not a best hit. A gene with no pair is never named by it.
 * ``N2_core_architecture_name``: a scaffold class and the antiSMASH domains the harvest already called give a reviewed name.
 * ``N3_reference_name``: a confirmed E1 Swiss-Prot Fungi reference that shows an activity (T468: ``experimental_activity``; the level E1
   alone does not name a protein) at the identity its taxon relation allows, its name cleaned. A name
@@ -56,15 +60,16 @@ ARCHITECTURE_METHOD = heuristic_method("core-architecture-name")
 TEMPLATE_METHOD = heuristic_method("family-name-template")
 COMPOUND_STEMS_METHOD = heuristic_method("compound-stems")
 
-N1, N2, N3, N4, N5, N6 = (
+N1, N1B, N2, N3, N4, N5, N6 = (
     "N1_enzyme_name",
+    "N1b_syntenic_curated_name",
     "N2_core_architecture_name",
     "N3_reference_name",
     "N4_family_name",
     "N5_ko_definition",
     "N6_interpro_name",
 )
-RUNGS = (N1, N2, N3, N4, N5, N6)
+RUNGS = (N1, N1B, N2, N3, N4, N5, N6)
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
 SWISSPROT_DATABASE = "swissprot_fungi"
 
@@ -711,6 +716,7 @@ SETTINGS = (
     "family_coverage",
     "enzyme_max_ecs",
     "max_inferences",
+    "syntenic_min_pair_identity",
 )
 
 
@@ -813,6 +819,8 @@ class _Context:
     rules: ProductNameRules
     policy: ProductPolicy
     rows_by_id: Mapping[str, Any] = field(default_factory=dict)
+    #: The gene's pairs of S1 and S2 curated matches (T605), best record first; empty for a gene with none.
+    syntenic: Sequence[Any] = ()
 
     def reached(self) -> dict[str, Any]:
         """The class matches at ``class_level`` or stronger, by class id."""
@@ -1137,8 +1145,29 @@ def _interpro_name(ctx: _Context) -> PredictedProduct | None:
     return None
 
 
+def _syntenic_name(ctx: _Context) -> PredictedProduct | None:
+    """N1b (T605): the cleaned curated protein name of the reference gene a pair of an S1 or S2 match pairs the gene with.
+
+    Candidates are the gene's pairs at an identity of at least ``syntenic_min_pair_identity`` whose curated source records a protein name (``product``); a name with function
+    evidence (MIBiG) goes before one without, MIBiG before FunBGCs, the higher identity first. A name that fails the cleaning rules is skipped; a pathway-specific name is kept,
+    because the pair is the gene's own position in the locus the curated entry describes (the check of rung N3 is about a best hit of another cluster)."""
+    from .syntenic_ortholog import row_is_pair
+
+    floor = float(ctx.policy.setting("syntenic_min_pair_identity", ctx.values))
+    pairs = [p for p in ctx.syntenic if p.product and p.identity is not None and p.identity >= floor]
+    pairs.sort(key=lambda p: (not p.evidence, p.source != "mibig", -(p.identity or 0.0), p.record_id, p.reference))
+    for pair in pairs:
+        cleaned = ctx.rules.name_rules.clean(pair.product, symbols=[s for s in (pair.symbol,) if s], organism=None)
+        if cleaned.name is None:
+            continue
+        rows = [row for row in ctx.call.rows if row_is_pair(row.qualifiers, row.feature_type, pair)]
+        return ctx.product(N1B, cleaned.name, rows)
+    return None
+
+
 _RUNG_FUNCTIONS = (
     (N1, _enzyme_name),
+    (N1B, _syntenic_name),
     (N2, _architecture_name),
     (N3, _reference_name),
     (N4, _family_name),
@@ -1147,12 +1176,12 @@ _RUNG_FUNCTIONS = (
 )
 
 
-def predict(call: Any, gene: Any, res: Any, values: Mapping[str, Any]) -> PredictedProduct | None:
+def predict(call: Any, gene: Any, res: Any, values: Mapping[str, Any], syntenic: Sequence[Any] = ()) -> PredictedProduct | None:
     """The predicted product name of one gene (``None``: rung N7, the gene stays ``hypothetical protein``). ``call`` is
     reconciliation's :class:`~.reconcile.ProteinCall` (``None`` for a gene no annotator searched), ``res`` its resources."""
     if call is None or getattr(res, "product_policy", None) is None:
         return None
-    ctx = _Context(call, gene, res, values, res.product_names, res.product_policy, {r.evidence_id: r for r in call.rows})
+    ctx = _Context(call, gene, res, values, res.product_names, res.product_policy, {r.evidence_id: r for r in call.rows}, syntenic)
     for _rung, function in _RUNG_FUNCTIONS:
         found = function(ctx)
         if found is not None:

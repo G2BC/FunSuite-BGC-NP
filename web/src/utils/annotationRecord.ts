@@ -1883,6 +1883,7 @@ export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
 /** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
 export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
   N1_enzyme_name: 'ENZYME accepted name of the consensus EC',
+  N1b_syntenic_curated_name: 'curated name of the syntenic ortholog',
   N2_core_architecture_name: 'core-enzyme architecture name',
   N3_reference_name: 'characterised reference name',
   N4_family_name: 'curated family name',

@@ -284,6 +284,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "product_family_min_coverage": 0.60,
         "product_enzyme_max_ecs": 2,
         "product_max_inferences": 4,
+        # The syntenic orthologue relation (T605, board decision 68, `bgc_annotate/syntenic_ortholog.py`): a pair of an S1 or S2 curated match (a gene of the BGC and the gene of the
+        # reference entry the one-to-one matching paired, inside a locus that is complete and keeps the reference's order) counts for the naming rung N1b and for P1's syntenic role
+        # vote at an identity of at least `syntenic_min_pair_identity`: the floor the pairs themselves are made at (`mibig_entry_min_identity`, 0.30), because the match label
+        # already asks 0.95 (S1) or 0.80 (S2) of what matters and the place in the locus is the evidence beside the identity. PROVISIONAL until T607 measures the pairs under
+        # leave-own-species-out.
+        "syntenic_min_pair_identity": 0.30,
         # The taxon relation of a reference hit to the genome (T437, board decisions 56 and 57, audit C03; `taxon_relation`,
         # PROVISIONAL, the principal investigator may revise a number without a code change). R0 (the genome's own record) is the
         # same strain-level taxid with the hit's identity at least `taxon_own_record_min_identity` and BOTH coverages at least
