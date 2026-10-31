@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .final_gff3 import gene_lines
+from .final_gff3 import gene_lines, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
 from .starship import genbank_features as starship_genbank_features
@@ -156,7 +156,8 @@ def write_final_genbank_and_gff3(
             membership.setdefault(gene.get("locus_tag"), []).append(bgc.get("consolidated_id"))
     bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if line.split("\t")[2:3] == ["gene_cluster"]]
     text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
-    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership))
+    matches = read_interproscan_matches(ResultsLayout(sample_dir).locate("bgc_annotate/interproscan/interproscan.tsv"))
+    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches))
     if block is not None:
         for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
             text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq), str(record.seq)))
@@ -331,7 +332,7 @@ def _readme(sample: str, present: set[str]) -> str:
     lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
     for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS)):
         lines.append(f"{title} columns: " + ", ".join(columns))
-    lines += ["", "Not here yet: the Starship elements and the mRNA, exon and domain lines of the GFF3 (card T621). Lists inside a cell are separated by ';'."]
+    lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
 
 

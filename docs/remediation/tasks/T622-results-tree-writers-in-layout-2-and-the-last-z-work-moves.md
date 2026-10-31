@@ -1,6 +1,6 @@
 # T622 · Results tree, what T621 left: the writers of BGC Mining, Step 0 and Snakemake in layout 2, the other `z_work/` moves, the domain lines and the schema
 
-**Status:** todo, decided (split from T621 on 2026-10-31; T612's D-O1 to D-O5 and board decision 70 apply)
+**Status:** partly done (t622-layout2-writers: item 3, InterProScan domain lines in the GFF3; items 1, 2, 4 and 5 moved to T623, see its Outcome)
 
 **Feature:** BGC Mining / Step 0 / Snakemake writers · `z_work/` · GFF3 domains · final JSON schema
 
@@ -16,3 +16,6 @@ Python + Snakemake + web · effort L · depends on: T621 (see its Outcome), T620
 4. **Web and schema**: a link to the per-BGC GenBank (`?bgc=`) on the BGC page; the JSON schema over the step blocks (`resources/schema/final_report.schema.json` pins the envelope only) with a validating test (`jsonschema` is not a declared dependency: declare it or write the check by hand).
 5. **Check on a chromosome-sized copy** of `results/NC_007199.1` (needs the user's permission: Fast & Cheap Tests Rule): `funsuite export` time and the size of the GBK and GFF3.
 6. Pre-existing: none known; T621 repaired the two red web tests it found.
+
+## Outcome (T622, 2026-10-31)
+Only the time-boxed session's smallest self-contained part was done: **item 3, the domain lines of the final GFF3.** `final_gff3.read_interproscan_matches` reads `bgc_annotate/interproscan/interproscan.tsv` (through the resolver; MobiDB-lite and Coils left out), `protein_segments` maps protein residues to genomic intervals through the CDS segments (both strands, `codon_start`), and `gene_lines(record, membership, matches)` writes one `protein_match` line per segment with `Parent` (the mRNA), `Target`, `Dbxref` (`Analysis:signature,InterPro:IPR...`, each value escaped, the comma the separator), score, `e_value` and `Note`. `tests/test_final_gff3_matches.py` (synthetic, 2 tests). Live on a copy of SSB000082.1: `funsuite export` gives 147 `protein_match` lines and `gt gff3validator` says "input is valid GFF3". The antiSMASH `aSDomain` / `PFAM_domain` lines and the SO release pin are not done. Items 1, 2, 4, 5: T623.
