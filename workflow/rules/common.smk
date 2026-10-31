@@ -1266,7 +1266,8 @@ GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
 ASKED_MINING_TOOLS = [
     tool
     for tool in BGC_MINING_MINING_TOOLS
-    if tool in _active_bgc_mining_tools() and not (tool == "starfish" and GENE_PREDICTION_STARFISH)
+    if tool in _active_bgc_mining_tools()
+    and not (tool == "starfish" and GENE_PREDICTION_STARFISH)
 ]
 
 
