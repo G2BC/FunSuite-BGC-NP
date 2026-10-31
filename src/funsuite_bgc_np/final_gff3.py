@@ -35,7 +35,46 @@ def phases(parts: list[tuple[int, int, int]], codon_start: int = 1) -> list[int]
     return out
 
 
-def gene_lines(record: Any, membership: dict[str, list[str]]) -> list[str]:
+#: SO term of a domain or family match on a protein, in genome coordinates (T622; SO release file not pinned, card T623).
+PROTEIN_MATCH = "protein_match"
+#: InterProScan TSV columns read: analysis (3), signature accession (4), description (5), start (6), stop (7), score (8), InterPro accession (11).
+MATCH_SKIPPED_ANALYSES = frozenset({"MobiDB-lite", "Coils"})
+
+
+def read_interproscan_matches(path: Any) -> dict[str, list[dict[str, str]]]:
+    """The InterProScan TSV rows by protein id (empty for a missing file); sequence-feature analyses that are no domain (MobiDB-lite, Coils) are left out."""
+    from pathlib import Path
+
+    out: dict[str, list[dict[str, str]]] = {}
+    path = Path(path)
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        f = line.split("\t")
+        if len(f) < 8 or f[3] in MATCH_SKIPPED_ANALYSES or not f[6].isdigit() or not f[7].isdigit():
+            continue
+        out.setdefault(f[0], []).append(
+            {"analysis": f[3], "signature": f[4], "description": f[5], "start": f[6], "end": f[7], "score": f[8] if len(f) > 8 else "-", "interpro": f[11] if len(f) > 11 else "-"}
+        )
+    return out
+
+
+def protein_segments(parts: list[tuple[int, int, int]], codon_start: int, aa_start: int, aa_end: int) -> list[tuple[int, int]]:
+    """The genomic intervals (1-based inclusive, in coordinate order) of protein residues ``aa_start``..``aa_end`` (1-based) through the CDS ``parts`` (transcription order)."""
+    first = (codon_start - 1) + (aa_start - 1) * 3  # offsets along the CDS, 0-based
+    last = (codon_start - 1) + aa_end * 3 - 1
+    out, consumed = [], 0
+    for start, end, strand in parts:
+        length = end - start + 1
+        lo, hi = max(first, consumed), min(last, consumed + length - 1)
+        if lo <= hi:
+            a, b = lo - consumed, hi - consumed
+            out.append((start + a, start + b) if strand > 0 else (end - b, end - a))
+        consumed += length
+    return sorted(out)
+
+
+def gene_lines(record: Any, membership: dict[str, list[str]], matches: dict[str, list[dict[str, str]]] | None = None) -> list[str]:
     """The ``gene``, ``mRNA``, ``exon`` and ``CDS`` lines of every gene of ``record`` (a SeqRecord), grouped by gene, in coordinate order."""
     seqid = record.id
     mrnas = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "mRNA" and f.qualifiers.get("locus_tag")}
@@ -72,5 +111,14 @@ def gene_lines(record: Any, membership: dict[str, list[str]]) -> list[str]:
                     attributes += [("product", (q.get("product") or [None])[0]), ("protein_id", (q.get("protein_id") or [None])[0]), *extra, ("fs_note", note if extra else None)]
                     first = False
                 lines.append("\t".join((seqid, SOURCE, "CDS", str(start), str(end), ".", strand, str(phase), _attributes(attributes))))
+            for number, hit in enumerate((matches or {}).get((q.get("protein_id") or [tag])[0]) or (matches or {}).get(tag) or [], 1):
+                aa_start, aa_end = int(hit["start"]), int(hit["end"])
+                dbxref = [f"{hit['analysis']}:{hit['signature']}"] + ([f"InterPro:{hit['interpro']}"] if hit["interpro"] not in ("-", "") else [])
+                score = hit["score"] if hit["score"] != "-" else None
+                for start, end in protein_segments(parts, codon_start, aa_start, aa_end):
+                    lines.append("\t".join((seqid, hit["analysis"], PROTEIN_MATCH, str(start), str(end), score or ".", strand, ".", _attributes([
+                        ("ID", f"{tag}.match{number}"), ("Parent", mrna_id), ("Target", f"{hit['signature']} {aa_start} {aa_end}"),
+                        ("Note", hit["description"] if hit["description"] != "-" else None), ("e_value", score),
+                    ]) + ";Dbxref=" + ",".join(gff3_attribute_value(x) for x in dbxref))))
         groups.append(lines)
     return [line for group in groups for line in group]
