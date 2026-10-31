@@ -24,7 +24,9 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
 
 BGC rows (spec §3.2)
 
-* ``corefinder_product_class``: CoreFinder's product class of the input it labelled (ML, E4);
+* ``corefinder_product_class``: CoreFinder's product class of the input it labelled (ML, E4); for a BGC no detector called (the
+  whole-sequence BGC of a Step 0 input) it is read from the BGC's ``metadata.corefinder_evidence`` record, which keeps CoreFinder's
+  answer as evidence only (T611: no tool prediction, no class), and the source says ``evidence_only``;
 * ``gcf_membership``: each BiG-SCAPE family a tool prediction of the BGC was put in, with the other consolidated BGCs
   of the family and the below-cutoff edges of the BGC's records (E4, BGC context);
 * ``mibig_hit``: the BGC's ``mibig_top_hit`` and the rank-1 hit of each of its tool predictions (antiSMASH's
@@ -61,6 +63,7 @@ from ..consolidation.models import (
     ToolEvidence,
     is_funbgcs_accession,
 )
+from ..consolidation.corefinder_evidence import corefinder_evidence_of
 from ..consolidation.mibig_label import (
     BORDERLINE,
     KNOWN_CLUSTER_NONE,
@@ -376,11 +379,15 @@ class _Reader:
             for (region, product, method), tags in inputs.items():
                 self._product(bgc, product, method, {"via": VIA_COREFINDER_RULE, "corefinder_input": region,
                                                      "genes_labelled_in_this_bgc": len(tags)}, products)
-            # Consolidation's own CoreFinder run of the BGC (--run-corefinder): a tool prediction and gene annotations.
-            for prediction in bgc.tool_predictions:
-                if prediction.tool_name != COREFINDER:
-                    continue
-                method = prediction.method
+            # Consolidation's own CoreFinder run of the BGC (--run-corefinder): a tool prediction and gene annotations, or, for a BGC no
+            # detector called (the whole-sequence BGC of a Step 0 input, T611), the record that keeps CoreFinder's answer as evidence only
+            # (``ConsolidatedBGC.metadata["corefinder_evidence"]``): the labels of its genes and its product class are read the same way.
+            runs = [(prediction.original_id, prediction.raw_class, prediction.method, False)
+                    for prediction in bgc.tool_predictions if prediction.tool_name == COREFINDER]
+            kept = corefinder_evidence_of(bgc)
+            if kept is not None:
+                runs.append((kept.original_id, kept.raw_class, kept.method, True))
+            for original_id, product, method, evidence_only in runs:
                 if method is None or split_method(method) is None:
                     self._skip_no_method("corefinder_product_class", bgc.consolidated_id)
                     self._skip_no_method("corefinder_gene_role", bgc.consolidated_id)
@@ -392,14 +399,16 @@ class _Reader:
                         continue
                     fact = _Fact("corefinder_gene_role", label, method, LEVELS["corefinder_gene_role"],
                                  sources=[{"via": VIA_COREFINDER_CONSOLIDATION, "bgc": bgc.consolidated_id,
-                                           "corefinder_input": prediction.original_id, "product": prediction.raw_class}])
+                                           "corefinder_input": original_id, "product": product,
+                                           **({"evidence_only": True} if evidence_only else {})}])
                     if self._gene(bgc, tag, fact):
                         labels.setdefault(label, set()).add(tag)
                         routes[VIA_COREFINDER_CONSOLIDATION] = routes.get(VIA_COREFINDER_CONSOLIDATION, 0) + 1
                         labelled += 1
-                self._product(bgc, prediction.raw_class, method, {"via": VIA_COREFINDER_CONSOLIDATION,
-                                                                  "corefinder_input": prediction.original_id,
-                                                                  "genes_labelled_in_this_bgc": labelled}, products)
+                self._product(bgc, product, method, {"via": VIA_COREFINDER_CONSOLIDATION,
+                                                     "corefinder_input": original_id,
+                                                     "genes_labelled_in_this_bgc": labelled,
+                                                     **({"evidence_only": True} if evidence_only else {})}, products)
         recorded = (self.report.metadata or {}).get("corefinder")
         recorded = recorded if isinstance(recorded, dict) else {}
         if labels or products:

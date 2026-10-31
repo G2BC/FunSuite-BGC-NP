@@ -862,13 +862,16 @@ def test_a_part_keeps_no_ranking_of_a_prediction_whose_every_hit_lies_in_another
 
 def test_a_corefinder_class_that_replaces_the_other_class_of_a_part_is_recorded_in_its_class_basis():
     from funsuite_bgc_np.consolidation.etl import ConsolidationEngine
-    from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport, MobilomeContext
+    from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport, MobilomeContext, ToolEvidence
 
     chosen, basis = part_class([_anchor("g4", "CDPS")])
     assert chosen == "Other"
     bgc = ConsolidatedBGC(
         consolidated_id="BGC_001a_chr1", scaffold=SCAFFOLD, consensus_class=chosen, consensus_tier="Low", max_start=1, max_end=9_000,
         genes=[GeneFeature(locus_tag="g4", start=4000, end=4799, strand=1)], mobilome=MobilomeContext(), metadata={"class_basis": basis},
+        # a part of a split BGC always holds the predictions that overlap it: a BGC with none would be one no detector called, whose CoreFinder
+        # answer is evidence only and replaces no class (T611, tests/test_whole_starship_bgc.py)
+        tool_predictions=[ToolEvidence(tool_name="antiSMASH_8", original_id="r1", raw_class="T1PKS", start=1, end=9_000)],
     )
     report = ConsolidatedSampleReport(
         sample_id="S", created_at="2026-10-29T00:00:00Z", tools_detected=[], total_consolidated_bgcs=1, tier_summary={"Low": 1}, class_summary={"Other": 1}, bgcs=[bgc]

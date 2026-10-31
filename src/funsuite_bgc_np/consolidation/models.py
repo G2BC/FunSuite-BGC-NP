@@ -3429,6 +3429,48 @@ class CorefinderMetadata(BaseModel):
     reused_from: str | None = None
     output_dir: str | None = None
     bgcs_enriched: int | None = None
+    # How many of the BGCs it enriched are ones no detector called (the whole-sequence BGC of a Step 0 input, T611): their
+    # CoreFinder answer is kept as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``). Written only when above 0.
+    bgcs_evidence_only: int | None = None
+
+
+#: ``rule`` of :class:`CorefinderEvidenceOnly`: FunSuite's own decision that CoreFinder's answer for a BGC no detector called is evidence only.
+COREFINDER_EVIDENCE_ONLY_METHOD = heuristic_method("corefinder-evidence-only")
+
+
+class CorefinderEvidenceOnly(BaseModel):
+    """``ConsolidatedBGC.metadata["corefinder_evidence"]`` (T611): CoreFinder's answer for a BGC no BGC Mining detector called.
+
+    CoreFinder annotates (:data:`ANNOTATOR_TOOL_KEYS`): it labels the genes of a BGC and names a product class for the input it read.
+    For a BGC a detector called, that class is one more entry of ``tool_predictions`` and may name a BGC whose detectors said ``Other``. For
+    a BGC **no detector called** (today the whole-sequence BGC of a Step 0 input, ``whole_sequence``: ``tool_predictions`` is ``[]``, class
+    ``Other``, tier ``Low``) CoreFinder's answer must not turn a unit of analysis into a prediction or give it a class, so it is kept **as
+    evidence only**: this record, the genes' own CoreFinder labels (``GeneFeature.annotations``, ``function``, ``is_core``,
+    ``is_tailoring``) and nothing in ``tool_predictions``, ``consensus_class`` or ``consensus_tier``. BGC Annotate's ``context_ingest``
+    reads the record (``corefinder_product_class`` row, E4) and the labels (``corefinder_gene_role`` rows).
+
+    ``raw_class`` is CoreFinder's product class as it answered, ``mapped_class`` the canonical class it maps to (the class the BGC would
+    have taken without the rule), ``core_genes`` / ``tailoring_genes`` the locus tags it labelled ``biosynthetic`` /
+    ``biosynthetic-additional``; ``method`` is CoreFinder's (``upstream:bgc-finder@<commit>``, ``null`` when its summary has none) and
+    ``rule`` the FunSuite decision. Absent on a BGC a detector called and in every report written before T611.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: Literal["CoreFinder"] = "CoreFinder"
+    role: Literal["evidence_only"] = "evidence_only"
+    bgc_id: str
+    original_id: str
+    raw_class: str
+    mapped_class: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    core_genes: list[str] = Field(default_factory=list)
+    tailoring_genes: list[str] = Field(default_factory=list)
+    method: MethodLabel | None = None
+    rule: MethodLabel = COREFINDER_EVIDENCE_ONLY_METHOD
+    rule_version: str
+    reason: str
 
 
 class ConsolidatedSampleReport(BaseModel):

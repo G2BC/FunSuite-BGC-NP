@@ -1983,6 +1983,31 @@ export interface CorefinderMetadata {
   reused_from?: string | null;
   output_dir?: string | null;
   bgcs_enriched?: number | null;
+  /** How many of the BGCs it enriched no detector called (T611): CoreFinder's answer for them is kept as evidence only, see `CorefinderEvidenceOnly`. Written only when above 0. */
+  bgcs_evidence_only?: number | null;
+}
+
+/**
+ * `ConsolidatedBGC.metadata.corefinder_evidence` (T611; data dictionary §2.J): CoreFinder's answer for a BGC no BGC Mining detector called (today
+ * the whole-sequence BGC of a Gene Prediction input), kept as evidence only: it adds no tool prediction and changes neither `consensus_class` nor
+ * `consensus_tier`. `raw_class` is CoreFinder's product class as it answered, `mapped_class` the canonical class it maps to. The labels of
+ * the genes stay on the genes. Absent on a BGC a detector called and in a report written before T611. Not read by any view.
+ */
+export interface CorefinderEvidenceOnly {
+  tool_name: 'CoreFinder';
+  role: 'evidence_only';
+  bgc_id: string;
+  original_id: string;
+  raw_class: string;
+  mapped_class: string;
+  start: number;
+  end: number;
+  core_genes: string[];
+  tailoring_genes: string[];
+  method?: MethodLabel | null;
+  rule: MethodLabel;
+  rule_version: string;
+  reason: string;
 }
 
 /**

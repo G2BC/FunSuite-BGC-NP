@@ -231,6 +231,18 @@ describe('the words of a cell whose tool gave no value (T431)', () => {
     assert.deepStrictEqual(toolsWithoutCallHere(scenarios.full, bgc('full', 'BGC_007_NC_007199.1')).map((s) => s.tool), ['icsbgc']);
   });
 
+  it('does not list CoreFinder as silent on a cluster that keeps its answer as evidence only (T611)', () => {
+    // `old` holds a completed CoreFinder run: its state is `ran`. A BGC no detector called has no CoreFinder tool prediction, only the record.
+    assert.strictEqual(state('old', 'corefinder').kind, 'ran');
+    const bgc = structuredClone(scenarios.old.bgcs[0]);
+    bgc.tool_predictions = bgc.tool_predictions.filter((p) => p.tool_name !== 'CoreFinder');
+    assert.ok(toolsWithoutCallHere(scenarios.old, bgc).some((s) => s.tool === 'corefinder'), 'with no prediction and no record the run gave the cluster nothing');
+    bgc.metadata = { ...bgc.metadata, corefinder_evidence: { tool_name: 'CoreFinder', role: 'evidence_only', raw_class: 'Alkaloid' } };
+    assert.ok(!toolsWithoutCallHere(scenarios.old, bgc).some((s) => s.tool === 'corefinder'), 'its labels of the genes are evidence on the cluster');
+    // only CoreFinder is spared: the callers that ran and gave the cluster nothing are still listed
+    assert.deepStrictEqual(toolsWithoutCallHere(scenarios.old, bgc).map((s) => s.tool), toolsWithoutCallHere(scenarios.old, { ...bgc, metadata: {} }).map((s) => s.tool).filter((t) => t !== 'corefinder'));
+  });
+
   it('uses the sentence "the record gives no reason" for a recorded status that carries none', () => {
     const blank = structuredClone(scenarios.nomibig);
     blank.metadata.mibig_blast = { status: 'skipped', reason: '  ' };
@@ -294,6 +306,10 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     expect('the cell of a skipped BiG-SCAPE', m.noGcfWords(scenarios.nobigscape).word, 'BiG-SCAPE skipped');
     expect('the cell of a singleton', m.noGcfWords(scenarios.full).word, 'Unclustered');
     expect('the silent callers of a cluster', m.toolsWithoutCallHere(scenarios.full, scenarios.full.bgcs[1]).map((s) => s.tool), ['antismash', 'fbgm', 'icsbgc']);
+    const evidenceOnly = structuredClone(scenarios.old.bgcs[0]);
+    evidenceOnly.tool_predictions = evidenceOnly.tool_predictions.filter((p) => p.tool_name !== 'CoreFinder');
+    evidenceOnly.metadata = { ...evidenceOnly.metadata, corefinder_evidence: { tool_name: 'CoreFinder', role: 'evidence_only' } };
+    expect('CoreFinder with an evidence-only answer is not silent', m.toolsWithoutCallHere(scenarios.old, evidenceOnly).some((s) => s.tool === 'corefinder'), false);
     expect('the rows', m.miningRows(m.miningStates(scenarios.webjob)).map((s) => s.tool), ['antismash', 'funbgcex', 'mibig_blast', 'bigscape']);
     return wrong;
   };
@@ -318,6 +334,7 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     ['starfish not requested is "not found"', "return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_requested';", "return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_found';"],
     ['the notes of a run are dropped', "const notes = key ? runs[key].notes : [];", "const notes: string[] = [];"],
     ['a tool that ran is silent on a cluster it called', "(s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)", "(s.kind === 'ran' || s.kind === 'ran_empty') && called.has(s.label)"],
+    ['CoreFinder with an evidence-only answer is silent on its cluster', "if (bgc.metadata?.corefinder_evidence) called.add(MINING_TOOL_LABELS.corefinder);", "if (bgc.metadata?.corefinder_evidence_never) called.add(MINING_TOOL_LABELS.corefinder);"],
     ['the rows keep the tools the report holds nothing of', "states.filter((s) => s.kind !== 'not_requested' && s.kind !== 'not_in_report')", "states.filter((s) => s.kind !== 'ran_never')"],
   ];
   for (const [name, from, to] of MUTANTS) {

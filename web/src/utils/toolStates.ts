@@ -834,9 +834,14 @@ export function noGcfWords(report: ConsolidatedSampleReport): { word: string; ti
   return { word: 'No BiG-SCAPE record', title: state.reason ?? NO_REASON_RECORDED, ran: false };
 }
 
-/** The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC". */
-export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions'>): MiningToolState[] {
+/**
+ * The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC".
+ * CoreFinder's answer for a BGC no detector called is kept as evidence only (T611: `metadata.corefinder_evidence`, no tool prediction): it
+ * labelled this cluster's genes, so it is not listed as a tool that gave the cluster nothing.
+ */
+export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions' | 'metadata'>): MiningToolState[] {
   const called = new Set(evidenceToolNames(bgc));
+  if (bgc.metadata?.corefinder_evidence) called.add(MINING_TOOL_LABELS.corefinder);
   return miningStates(report).filter(
     (s) => s.tool !== 'starfish' && (MINING_PRODUCERS.includes(s.tool) || s.tool === 'corefinder') && (s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)
   );
