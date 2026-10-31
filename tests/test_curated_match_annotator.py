@@ -159,7 +159,7 @@ class TestTheAnnotatorIsBuilt:
         assert cls.reads_bgc_rows == ("reference_homology", "context_ingest") and cls.derives_bgc_rows is True and cls.tool == "funsuite"
         assert required_tools_for_step("bgc_annotate", annotators=["curated_match"]) == ["taxdump", "curated_bgc"]
         vocab = vocabulary()
-        assert vocab.version == "1.21.0" and "curated_match" in vocab.annotators
+        assert vocab.version == "1.22.0" and "curated_match" in vocab.annotators
         assert vocab.feature_types["curated_match"].scopes == ("bgc",)
 
     def test_an_annotator_cannot_read_the_bgc_rows_of_one_that_runs_after_it_or_of_reconciliation(self, registry) -> None:

@@ -422,6 +422,24 @@ export function getGenePredictionFileUrl(sampleId: string, role: string): string
 }
 
 /**
+ * The final output of a sample (T621; `GET /api/results/final-output`): the files of `h_final_output/` that its manifest lists. Returned as received;
+ * `utils/finalOutputFiles.ts` words it. An error carries the server's own reason (a 404 names `funsuite export`) and a cancelled request throws an AbortError.
+ */
+export async function fetchFinalOutputFiles(sampleId: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId })}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server for the final output of sample ${sampleId}.`);
+  }
+  return res.json();
+}
+
+/** The address that downloads one file of the final output by its name in the listing. A plain link: the server answers with an attachment. */
+export function getFinalOutputFileUrl(sampleId: string, name: string): string {
+  return `${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId, file: name })}`;
+}
+
+/**
  * Launch a web job: every pipeline step the server runs
  */
 export async function startPipeline(options: PipelineStartOptions): Promise<PipelineStartResult> {

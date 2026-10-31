@@ -2390,7 +2390,7 @@ export interface ConsolidatedBGC {
 }
 
 /**
- * A `tyr`-family gene of a Gene Prediction sequence with its Pfam / starfish evidence (T621): a captain candidate, never a captain call. The Step 2 role
+ * A `tyr`-family gene of a Gene Prediction sequence with its Pfam / starfish evidence (T621): a captain candidate, never a captain call. The BGC Annotate role
  * `starship_machinery` reads it. Coordinates are 1-based inclusive.
  */
 export interface StarshipCaptainCandidate {
@@ -2398,7 +2398,7 @@ export interface StarshipCaptainCandidate {
   start: number;
   end: number;
   strand: 1 | -1;
-  source: 'step0_family_domain' | 'starfish' | 'both';
+  source: 'family_domain' | 'starfish' | 'both';
   label: string;
   profile?: string | null;
   domain_coverage?: number | null;

@@ -1332,7 +1332,7 @@ class StarfishCaptain(BaseModel):
 class StarshipCaptainCandidate(BaseModel):
     """A ``tyr``-family gene of a Gene Prediction (Step 0) sequence with its evidence (T621, board decision 70, D-O5): a captain *candidate*, never a captain call.
 
-    ``source`` is ``step0_family_domain`` (a Pfam domain at the gathering cut-off, DUF3435 or another YR family), ``starfish`` (starfish's YR profiles) or ``both``. ``domain_coverage``
+    ``source`` is ``family_domain`` (a Pfam domain at the gathering cut-off, DUF3435 or another YR family), ``starfish`` (starfish's YR profiles) or ``both``. ``domain_coverage``
     is the share of the family model the gene's protein covers (Step 0's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
     ``split_across_frames`` is true when they lie in more than one frame (a gene model that joins them is spliced). ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
     The Step 2 role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
@@ -1344,7 +1344,7 @@ class StarshipCaptainCandidate(BaseModel):
     start: int = Field(ge=1)
     end: int = Field(ge=1)
     strand: Literal[1, -1]
-    source: Literal["step0_family_domain", "starfish", "both"]
+    source: Literal["family_domain", "starfish", "both"]
     label: str
     profile: str | None = None
     domain_coverage: float | None = Field(default=None, ge=0, le=1)

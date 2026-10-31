@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse } from '../utils/finalOutputFiles.ts';
+
+// The roles `final_output.ROLES` writes (T620): each has words, so no listed file is shown with an invented meaning.
+const SERVER_ROLES = ['json', 'bgc_summary', 'compounds', 'genes', 'genome_summary', 'gbk', 'gff3', 'starship_summary', 'readme', 'manifest'];
+
+test('every role the server writes has its words', () => {
+  for (const role of SERVER_ROLES) assert.ok(FINAL_ROLE_WORDS[role]?.label && FINAL_ROLE_WORDS[role]?.meaning, role);
+});
+
+test('a listing becomes rows with the server sizes; an entry the server does not write is left out', () => {
+  const view = finalFromResponse({
+    sample: 'S', dir: 'h_final_output',
+    files: [
+      { name: 'S.gbk', role: 'gbk', size_bytes: 2048, sha256: 'x' },
+      { name: 'S.json', role: 'json', size_bytes: 12 },
+      { name: 'odd.bin', role: 'unknown-role', size_bytes: 1 },
+      { role: 'gff3', size_bytes: 1 },
+      { name: 'neg', role: 'gff3', size_bytes: -1 },
+      'not an object',
+    ],
+  });
+  assert.equal(view.state, 'listed');
+  assert.equal(view.dir, FINAL_DIR);
+  assert.deepEqual(view.files.map((f) => [f.name, f.size]), [['S.gbk', '2.0 KiB'], ['S.json', '12 bytes'], ['odd.bin', '1 byte']]);
+  assert.equal(view.files[2].meaning, ''); // an unknown role is shown by its name, with no invented meaning
+});
+
+test('a refusal and an empty or malformed answer are errors in the server words, never a silent empty list', () => {
+  assert.equal(finalFailed('Sample has no final output: run `funsuite export S`').state, 'error');
+  assert.match(finalFailed('Sample has no final output: run `funsuite export S`').note, /funsuite export S/);
+  assert.equal(finalFromResponse({ files: [] }).state, 'error');
+  assert.equal(finalFromResponse(null).state, 'error');
+  assert.match(FINAL_NOT_SERVED, /h_final_output\//);
+});
+
+// ---- rendered (T621): the real listing of a real `funsuite export` of the Starship SSB000082.1 (`finalOutput.listing.json`), through the real components
+import { after, before, describe, it as spec } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const listing = JSON.parse(fs.readFileSync(path.join(here, 'finalOutput.listing.json'), 'utf-8'));
+let vite;
+let load;
+const render = async (view, sampleId = 'SSB000082.1') => {
+  const mod = await load('components/common/FinalOutputCard.tsx');
+  return renderToStaticMarkup(React.createElement(mod.FinalOutputCard, { sampleId, view, onRetry: () => {} }));
+};
+
+describe('the final output card (T621)', () => {
+  before(async () => {
+    vite = await createServer({
+      root: path.resolve(here, '..', '..'), configFile: false, plugins: [], appType: 'custom', logLevel: 'silent',
+      server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: 'automatic' }, css: { postcss: { plugins: [] } },
+    });
+    load = (file) => vite.ssrLoadModule(`/src/${file}`);
+  });
+  after(async () => { await vite.close(); });
+
+  spec('offers each listed file as a plain download link with its size, and nothing else', async () => {
+    const view = finalFromResponse(listing);
+    assert.equal(view.state, 'listed');
+    const html = await render(view);
+    assert.deepEqual(emptyComponents(html), []);
+    const links = [...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]);
+    assert.deepEqual(links, listing.files.map((f) => `/api/results/final-output?sample=SSB000082.1&amp;file=${encodeURIComponent(f.name)}`));
+    assert.ok(fullText(parseHtml(html)).includes('Whole sequence (GenBank)'));
+    assert.ok(!/<button(?![^>]*type=)/.test(html));
+  });
+
+  spec('says why there is nothing to offer: loading, the refusal in the server words, a dataset opened from a file', async () => {
+    const refused = await render(finalFailed("Sample 'S' has no final output (h_final_output/manifest.tsv): run `funsuite export S`"));
+    assert.ok(fullText(parseHtml(refused)).includes('run `funsuite export S`') && refused.includes('Ask the server again') && !/<a [^>]*download/.test(refused));
+    const fromFile = await render(finalFromResponse(listing), null);
+    assert.ok(fullText(parseHtml(fromFile)).includes('opened from a file') && !/<a [^>]*download/.test(fromFile));
+  });
+});

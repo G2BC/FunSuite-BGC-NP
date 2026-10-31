@@ -1,6 +1,6 @@
 # T621 · Results tree, what T620 left: BGC Mining's, Step 0's and Snakemake's writers in layout 2, `z_work/`, the last duplicates, and the Starship role in Step 2
 
-**Status:** todo, decided (split from T620 on 2026-10-31; T612's D-O1 to D-O5 and board decision 70 apply)
+**Status:** partly done (branch t621-results-tree-remaining, 2026-10-31: item 3, the Step 2 `starship_machinery` role, complete; item 2 in part (`z_work/` with `clean-work`, f-BGM's staging moved there, the ZIP and the export leave it out); item 4 in part (DR and TIR placed as repeat features); item 5 in part (the dashboard's Final output card and the per-BGC GenBank cut on request). What remains is in T622: item 1 (BGC Mining, Step 0 and Snakemake writers in layout 2), the other `z_work/` moves, the `protein_match` lines, the BGC-page link, the schema over the step blocks, item 6)
 
 **Feature:** BGC Mining / Step 0 / Snakemake writers · `z_work/` · Step 2 Starship role · web page for the downloads
 
@@ -18,3 +18,16 @@ Writers of Steps 2-5, `funsuite curated-join` and `funsuite merge-reports` follo
 6. **Check on a real chromosome-sized copy** (the user's permission needed: Fast & Cheap Tests Rule): `funsuite export` on a copy of `results/NC_007199.1` for the time and size of the GBK and GFF3 (T620 measured SSB000082.1 only: 17 genes).
 
 Acceptance: T612's items 1 to 5, with T620's Outcome for what already holds.
+
+
+## Outcome (T621, 2026-10-31)
+
+Done, each as a `wip(T621)` commit:
+1. **Step 2 role `starship_machinery` (item 3, complete).** `StarshipCaptainCandidate` and `ConsolidatedSampleReport.starship_captain_candidates` (models.py, bgc.ts, data dictionary §4.B2, `dataIngestion.test.mjs`), written by the consolidation for a Step 0 input from `starship.candidate_records`; `context_ingest` writes a `starship_captain` row (`captain_source` `pfam`, E3) for a candidate whose `domain_coverage` reaches `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]` (0.5, provisional) and tags starfish's rows `captain_source` `starfish`; reconciliation makes the role E2 when both sources are on the gene (the one E2 that needs no `competent` integrity: `GeneAnnotation` validator) and records a primary-metabolism KO on a captain as a P5 conflict (the role stays the captain's). Policies 1.32.0, vocabulary 1.22.0. The `source` value of a candidate is `family_domain` | `starfish` | `both`. Live check on a copy of SSB000082.1 (`bgc-annotate --annotators context_ingest`): `g00010` is `starship_machinery` E3; the KO contradiction is covered by a unit test only (no KofamScan row on the copy).
+2. **`z_work/` (item 2, part).** `results_layout.work_dir`, `stash_in_work`, `clean_work`, `sample_root_of`; `funsuite results clean-work`, `funsuite export --clean-work`; the ZIP leaves it out, `find_duplicates` and the manifest-based export never look at it, it never makes a tree layout 2; f-BGM's `seq/`, `tmp_result/` and `log.pkl` move to `z_work/c_step1_bgc_mining/fbgm/` after the run (`fbgm_manifest.json` `working_data`). On a migrated copy of SSB000082.1 this removes two of the three duplicate groups (the staged input and f-BGM's FASTA twins).
+3. **Starship repeats (item 4, part).** `starship.place_repeats`: DR and TIR of the boundary row that spans the record, placed by an exact unique match within 200 bp of the end they belong to; `repeat_region` (GenBank) and `direct_repeat` / `inverted_repeat` (GFF3, SO ids in `Ontology_term`); `gt gff3validator`: valid on the copy (4 features on SSB000082.1).
+4. **Web (item 5, part).** `components/common/FinalOutputCard.tsx` (+ `utils/finalOutputFiles.ts`, `useFinalOutputFiles.ts`, `fetchFinalOutputFiles`) on the dashboard: the manifest's files as plain download links, loading / the server's refusal / "opened from a file" states; `GET /api/results/final-output?sample=&bgc=<region_id>` cuts one BGC's GenBank from `<sample>.gbk` on request (never stored; 400 / 404 tested). Rendered in headless Chrome on a served copy at 1280 and 390 px, light and dark: 10 links, no sideways scroll.
+
+Verified: `ruff check src workflow tests` 0; unit tier at the final commit (see the commit message); `npm --prefix web test` 2,388 passed, build ok. Two web tests that were red on the base were repaired (`curatedMatch` pinned vocabulary 1.21.0 exactly; the T245 pin of the hint-drawing producer predated T620's one-drawing-per-SMILES change).
+
+Not verified: a fresh Snakemake / web-job tree (nothing about the writers changed), the KO contradiction on a real tree.

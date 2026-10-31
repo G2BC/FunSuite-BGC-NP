@@ -194,7 +194,7 @@ describe('The words are the producer\'s (T600)', () => {
     assert.ok(ANNOTATORS.includes('curated_match') && BGC_LEVEL_ANNOTATORS.includes('curated_match'));
     assert.ok(ANNOTATORS.indexOf('curated_match') > ANNOTATORS.indexOf('reference_homology') && ANNOTATORS.indexOf('curated_match') > ANNOTATORS.indexOf('context_ingest'));
     assert.match(vocab, /\n  curated_match:\n    scope: \[bgc\]/);
-    assert.match(vocab, /\nversion: "1\.21\.0"/);
+    assert.match(vocab, /\nversion: "1\.(2[1-9]|[3-9]\d)\.\d+"/); // 1.21.0 (T600) or later (T621: 1.22.0)
   });
 });
 

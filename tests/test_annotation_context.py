@@ -673,7 +673,7 @@ class TestStarfish:
         report = _report()
         gene = report["bgcs"][0]["genes"][0]
         report["starship_captain_candidates"] = [{
-            "locus_tag": gene["locus_tag"], "start": gene["start"], "end": gene["end"], "strand": 1, "source": "step0_family_domain",
+            "locus_tag": gene["locus_tag"], "start": gene["start"], "end": gene["end"], "strand": 1, "source": "family_domain",
             "label": "captain-family domain (Pfam DUF3435), not a captain call", "profile": "DUF3435", "domain_coverage": coverage,
             "split_across_frames": True, "pfam_release": "38.2", "method": "upstream:pyhmmer@0.11.0",
             "pfam_hits": [{"accession": "PF11917.14", "name": "DUF3435", "frame": "+1", "start": 1, "end": 30, "bit_score": 31.0, "i_evalue": "1e-5", "c_evalue": "1e-5"}],

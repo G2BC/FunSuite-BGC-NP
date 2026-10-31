@@ -42,7 +42,7 @@ def test_the_starbase_comment_is_parsed_and_no_boundary_row_is_chosen():
 
 def test_a_pfam_only_tyr_gene_is_a_captain_family_domain_not_a_captain():
     (candidate,) = captain_candidates(REPORT, HITS)
-    assert candidate["locus_tag"] == "S_g00010" and candidate["source"] == "step0_family_domain"
+    assert candidate["locus_tag"] == "S_g00010" and candidate["source"] == "family_domain"
     assert candidate["split_across_frames"] is True and len(candidate["pfam_hits"]) == 2  # the unrelated Pfam hit is not the gene's
     assert "not a captain call" in candidate["label"]
     both = captain_candidates({**REPORT, "starfish_captains": [{"gene_id": "S_g00010"}]}, HITS)[0]

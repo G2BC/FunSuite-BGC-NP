@@ -71,7 +71,7 @@ def _pfam_hits(sample_dir: Path) -> list[dict[str, str]]:
 
 
 def captain_candidates(report: dict[str, Any], hits: list[dict[str, str]]) -> list[dict[str, Any]]:
-    """Each ``tyr``-family gene of Step 0 with its evidence: ``source`` is ``step0_family_domain`` (Pfam), ``starfish`` or ``both``; ``split_across_frames`` when its Pfam hits lie in more than one frame."""
+    """Each ``tyr``-family gene of Step 0 with its evidence: ``source`` is ``family_domain`` (Pfam), ``starfish`` or ``both``; ``split_across_frames`` when its Pfam hits lie in more than one frame."""
     starfish = {str(c.get("gene_id")) for c in report.get("starfish_captains") or []}
     out = []
     for gene in report.get("genes") or []:
@@ -84,7 +84,7 @@ def captain_candidates(report: dict[str, Any], hits: list[dict[str, str]]) -> li
             "i_evalue": h["i_evalue"], "c_evalue": h["c_evalue"],
         } for h in inside]
         in_starfish = gene["locus_tag"] in starfish
-        source = "both" if pfam and in_starfish else "starfish" if in_starfish else "step0_family_domain"
+        source = "both" if pfam and in_starfish else "starfish" if in_starfish else "family_domain"
         out.append({
             "locus_tag": gene["locus_tag"], "start": gene["start"], "end": gene["end"], "strand": gene["strand"], "source": source,
             "label": "captain candidate (starfish YR profiles)" if in_starfish else f"captain-family domain (Pfam {family.get('profile') or 'DUF3435'}), not a captain call",

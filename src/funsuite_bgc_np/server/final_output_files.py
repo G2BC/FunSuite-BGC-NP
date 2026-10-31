@@ -80,5 +80,29 @@ def file_path(sample_dir: Path, name: str) -> Path:
     return path
 
 
+def cluster_genbank(sample_dir: Path, bgc_id: str) -> bytes:
+    """One BGC's GenBank, cut on request from the final ``<sample>.gbk`` (T621, D-O5: never stored): the record sliced to the BGC's ``region`` feature
+    (its ``/region_id``), with every feature that lies inside it. The whole file is the manifest-checked one; a name that is no BGC of it is a 404."""
+    import io
+    import re
+
+    from Bio import SeqIO
+
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", bgc_id):
+        raise AnnotationRowsRefused(f"'{bgc_id}' is not a BGC id: ask for a plain name such as BGC_001 (the region_id of the GenBank)", HTTPStatus.BAD_REQUEST)
+    path = file_path(sample_dir, f"{sample_dir.name}.gbk")
+    for record in SeqIO.parse(str(path), "genbank"):
+        for feature in record.features:
+            if feature.type == "region" and bgc_id in feature.qualifiers.get("region_id", []):
+                start, end = int(feature.location.start), int(feature.location.end)
+                piece = record[start:end]
+                piece.id, piece.name = record.id, bgc_id[:16]  # a LOCUS name holds 16 characters
+                piece.description = f"{bgc_id} of {record.id}:{start + 1}-{end}"
+                out = io.StringIO()
+                SeqIO.write(piece, out, "genbank")
+                return out.getvalue().encode("utf-8")
+    raise AnnotationRowsRefused(f"'{bgc_id}' is not a BGC region of {sample_dir.name}.gbk", HTTPStatus.NOT_FOUND)
+
+
 def content_type_of(name: str) -> str:
     return _TYPES.get(Path(name).suffix, "application/octet-stream")

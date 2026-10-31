@@ -17160,3 +17160,39 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
   });
 });
 
+
+describe('The final output card: the server listing, plain links, a retry that keeps the focus, on the dashboard (T621)', () => {
+  const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const read = (rel) => fs.readFileSync(path.join(srcRoot, rel), 'utf-8');
+  const findings = (files) => {
+    const found = [];
+    const card = files['components/common/FinalOutputCard.tsx'];
+    if (!/getFinalOutputFileUrl\(sampleId, file\.name\)/.test(card)) found.push('a download is not built from the listed name');
+    if (!/sectionRef\.current\?\.focus\(\);/.test(card) || !/tabIndex=\{-1\}/.test(card) || !/aria-labelledby="final-output-heading"/.test(card)) found.push('the retry drops the focus or the section is unnamed');
+    if (!/dark:bg-dark-900/.test(card) || !/dark:text-slate-400/.test(card)) found.push('the card has no dark pair');
+    const api = files['services/api.ts'];
+    if (!/new URLSearchParams\(\{ sample: sampleId, file: name \}\)/.test(api) || !/\/api\/results\/final-output\?\$\{new URLSearchParams\(\{ sample: sampleId \}\)\}/.test(api)) found.push('an address of the final output is not encoded');
+    const dash = files['pages/DashboardPage.tsx'];
+    if (!/useFinalOutputFiles\(servedSampleId\)/.test(dash) || !/<FinalOutputCard sampleId=\{servedSampleId\} view=\{finalOutput\.files\} onRetry=\{finalOutput\.retry\} \/>/.test(dash)) found.push('the dashboard does not show the final output from the listing');
+    if (/final_output|h_final_output\//.test(dash)) found.push('the dashboard spells a server path');
+    return found;
+  };
+  const files = () => Object.fromEntries(['components/common/FinalOutputCard.tsx', 'services/api.ts', 'pages/DashboardPage.tsx'].map((rel) => [rel, read(rel)]));
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(files()), []);
+  });
+
+  it('is not defeated: mutated sources are caught', () => {
+    const base = files();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const catches = (src, what) => assert.ok(findings(src).length > 0, `the scan must catch: ${what}`);
+    catches(mutate('components/common/FinalOutputCard.tsx', 'getFinalOutputFileUrl(sampleId, file.name)', 'getFinalOutputFileUrl(sampleId, file.role)'), 'a download by a role');
+    catches(mutate('components/common/FinalOutputCard.tsx', '    sectionRef.current?.focus();\n', ''), 'the retry drops the focus');
+    catches(mutate('services/api.ts', 'new URLSearchParams({ sample: sampleId, file: name })', '`sample=${sampleId}&file=${name}`'), 'an unencoded address');
+    catches(mutate('pages/DashboardPage.tsx', 'useFinalOutputFiles(servedSampleId)', 'useFinalOutputFiles(null)'), 'the card is not asked from the served sample');
+  });
+});
