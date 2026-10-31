@@ -3718,9 +3718,11 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     for (const entity of ['StructureOfRecord', 'CuratedStructure', 'CuratedSubstrateCall', 'CuratedArchitecture']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
-      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      // T618: `svg_content` of a curated structure is the one field the web server adds (the text of the drawing), never written by the join
+      const serverOnly = entity === 'CuratedStructure' ? ['svg_content'] : [];
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields, ...serverOnly].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
       const section = dictionarySection(dictionary, entity);
-      for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary ${entity} must document ${field}`);
+      for (const field of [...fields, ...serverOnly]) assert.ok(section.includes(`\`${field}\``), `data dictionary ${entity} must document ${field}`);
     }
     for (const entity of ['StructureOfRecordEntry', 'StructureOfRecordReport']) {
       const section = dictionarySection(dictionary, 'StructureOfRecordReport');

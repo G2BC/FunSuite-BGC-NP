@@ -3985,6 +3985,8 @@ describe('A structure drawing is an image, never markup injected into the page: 
     viewer: path.join('components', 'structure', 'ChemicalStructureViewer.tsx'),
     gallery: path.join('components', 'discovery', 'MoleculeGallery.tsx'),
     hint: path.join('components', 'structure', 'HintSmilesBlock.tsx'),
+    // T618: PIKAChU's drawing of a curated structure
+    curated: path.join('components', 'structure', 'CuratedDrawing.tsx'),
   };
   const HELPER = path.join('utils', 'structureSvg.ts');
   // Every way to turn a string into live DOM (or a document of the page's origin) that the app could reach for.
@@ -4049,7 +4051,7 @@ describe('A structure drawing is an image, never markup injected into the page: 
       if (!/import \{ [^}]*\bstructureImageSrc\b[^}]* \} from '\.\.\/\.\.\/utils\/structureSvg';/.test(code)) found.push(`${site}: structureImageSrc is not imported from utils/structureSvg`);
       if (/withoutAtomLinks/.test(code)) found.push(`${site}: withoutAtomLinks is gone with the injected copy it rewrote`);
     }
-    if (images !== 3) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery and the hint block are the three`);
+    if (images !== 4) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery, the hint block and the curated drawing (T618) are the four`);
     return found;
   }
 
@@ -4089,7 +4091,9 @@ describe('A structure drawing is an image, never markup injected into the page: 
     some(mutated(SITES.viewer, 'const handleCopySmiles = () => {', 'const openDrawing = () => window.open(structureImageSrc(svgContent ?? \'\'));\n  const handleCopySmiles = () => {'), 'other than the src of an <img>');
     // a second image, or none
     some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), 'hint: 2 drawings');
-    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '4 structure images');
+    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '5 structure images');
+    some(mutated(SITES.curated, 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'curated: 0 drawings');
+    some(mutated(SITES.curated, 'draggable={false}', ''), 'is draggable');
     // the image's own attributes
     some(mutated(SITES.viewer, 'alt={`Predicted 2D chemical structure of ${bgcId}`}', ''), 'has no alt');
     some(mutated(SITES.gallery, '                        alt=""\n', ''), 'has no alt');
@@ -10977,7 +10981,8 @@ describe('The structure route is read in one place and said in plain words (T231
   // sibling of the route helper under the same rule: a component gets `FirstDrawableNote` views, never these fields.
   // T453: the substrate selection (`substrate_called`, `substrate_drawn`, `selection_basis`, a call's `score_type` and `implausible_for_taxon`) is read by its own
   // helper, a sibling of the others; `structureRoute.ts` reads a call's own two fields for the core table.
-  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts', 'utils/funbgcexRippCall.ts', 'utils/substrateSelection.ts'];
+  // T618: a curated structure's drawing (`svg`, `svg_method`, `svg_content`, `svg_error`) is read by `utils/structureOfRecord.ts` alone, which hands `CuratedDrawing` a `CuratedDrawingView`.
+  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts', 'utils/funbgcexRippCall.ts', 'utils/substrateSelection.ts', 'utils/structureOfRecord.ts'];
   // T236 adds the evidence the Chemical Structure tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
   // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
   const FIELDS = [
@@ -14960,6 +14965,8 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/CoreRouteTable.tsx': 'if (!prediction || !evidence) return null;',
     'components/structure/StructureOfRecordNote.tsx': 'if (!view) return null;',
     'components/structure/CuratedChemistryPanel.tsx': 'if (!view) return <>{predicted}</>;',
+    // T618: a curated structure with no drawing is the join's own reason, never an empty frame
+    'components/structure/CuratedDrawing.tsx': "if (drawing.state === 'drawn') {",
   };
   /** The components of those folders that are not result cards: the tab's composition, and the two that state a tool's state in place of a count. */
   const NOT_RESULT_CARDS = new Set([
@@ -17151,6 +17158,7 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
   const PANEL = 'components/structure/CuratedChemistryPanel.tsx';
   const TAB = 'components/structure/ChemicalStructureTab.tsx';
   const UTIL = 'utils/curatedChemistry.ts';
+  const DRAWING = 'components/structure/CuratedDrawing.tsx';
   const CONTEXT = 'context/BgcDataContext.tsx';
   const FILTERS = 'components/explorer/FacetedFilters.tsx';
 
@@ -17167,7 +17175,16 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     if (!panel.includes("useState<'curated' | 'predicted'>(initialMode)") || !panel.includes("initialMode = 'curated'")) found.push('the curated pane is the first one shown');
     if (!panel.includes("(!view.hasCurated || mode === 'predicted') && ")) found.push('the predicted chemistry is shown alone when there is no curated compound, and on its switch otherwise');
     // the facts come from the helper; a curated structure is text, never markup
-    if (/dangerouslySetInnerHTML|innerHTML|<img|<svg|structureImageSrc/.test(panel)) found.push('a curated structure is shown as text (the server draws none), never as markup or an image');
+    if (/dangerouslySetInnerHTML|innerHTML|<img|<svg|structureImageSrc/.test(panel)) found.push('the panel draws no image or markup itself: the drawing is the CuratedDrawing component (T618), the SMILES is text');
+    if (!panel.includes('<CuratedDrawing structure={structure} />') || !panel.includes("from './CuratedDrawing'")) found.push('each compound card shows its drawing through CuratedDrawing (T618)');
+    if (!panel.includes('data-testid="curated-evidence"') || !panel.includes('{NO_EVIDENCE_WORDS}') || !panel.includes('structure.evidence.map')) found.push('each compound card lists its evidence methods, or says there are none (T618)');
+    const drawing = src[DRAWING];
+    if (!/<img\s[\s\S]*?src=\{structureImageSrc\(markup\)\}/.test(drawing)) found.push('the curated drawing is an <img> through structureImageSrc (T246)');
+    if (/dangerouslySetInnerHTML|innerHTML|<svg|<iframe|<object|<embed/.test(drawing)) found.push('the curated drawing injects no markup (T246)');
+    if (!/alt=\{curatedDrawingName\(/.test(drawing) || !drawing.includes('draggable={false}') || !drawing.includes('dark:filter dark:invert dark:hue-rotate-180')) found.push('the curated drawing has an alt, draggable false and the dark inversion');
+    if (!/role="region"[\s\S]{0,120}tabIndex=\{0\}/.test(drawing) || !drawing.includes('focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400')) found.push('the drawing scrolls in a labelled, focusable region with the ring pair (T154)');
+    if (!drawing.includes('data-testid="curated-drawing-none"') || !drawing.includes('drawing.reason')) found.push('a structure with no drawing says why (decision 52)');
+    if (/svg_content|svg_error|\.svg\b/.test(panel.replace(/\.svg_content/g, '')) && /\bsvg_(?:content|error|method)\b/.test(panel + drawing)) found.push('the panel and the drawing read no svg field: the helper is the one reader');
     if (!panel.includes('<code className="font-mono break-all">{structure.smiles}</code>')) found.push('the SMILES is text that breaks anywhere');
     if (!panel.includes('<CuratedMatchBlock view={view.match} />')) found.push('the match block is the annotation card\'s, not a copy');
     for (const raw of ['structure_of_record', 'curated_structures', 'curated_match', 'curated_compounds', 'structure_source', 'label_eligible']) if (panel.includes(raw)) found.push(`the panel reads ${raw} itself: the helper is the one reader`);
@@ -17189,7 +17206,7 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     if (!/curatedLabelFilter !== 'All' \|\|\s+curatedSourceFilter !== 'All' \|\|\s+structureBasisFilter !== 'All' \|\|/.test(filters)) found.push('the reset button knows the curated facets');
     return found;
   }
-  const FILES = [PANEL, TAB, UTIL, CONTEXT, FILTERS];
+  const FILES = [PANEL, TAB, UTIL, DRAWING, CONTEXT, FILTERS];
   const now = () => Object.fromEntries(FILES.map((f) => [f, rd(f)]));
 
   it('holds on the real sources', () => {
@@ -17208,8 +17225,17 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     caught(mutate(PANEL, 'role="group" aria-label="Chemistry shown"', ''), 'labelled role="group"');
     caught(mutate(PANEL, "(!view.hasCurated || mode === 'predicted') && ", ''), 'predicted chemistry is shown alone');
     caught(mutate(PANEL, "initialMode = 'curated'", "initialMode = 'predicted'"), 'curated pane is the first');
-    caught(mutate(PANEL, '<code className="font-mono break-all">{structure.smiles}</code>', '<img alt="" src={structure.smiles} />'), 'shown as text');
+    caught(mutate(PANEL, '<code className="font-mono break-all">{structure.smiles}</code>', '<img alt="" src={structure.smiles} />'), 'draws no image or markup itself');
     caught(mutate(PANEL, '<CuratedMatchBlock view={view.match} />', '<p>match</p>'), 'annotation card');
+    caught(mutate(PANEL, '<CuratedDrawing structure={structure} />', ''), 'through CuratedDrawing');
+    caught(mutate(PANEL, 'data-testid="curated-evidence"', ''), 'evidence methods');
+    caught(mutate(PANEL, '<p>{NO_EVIDENCE_WORDS}</p>', '<p>none</p>'), 'evidence methods');
+    caught(mutate(DRAWING, 'src={structureImageSrc(markup)}', 'src={markup}'), 'through structureImageSrc');
+    caught(mutate(DRAWING, '<figure className="m-0 space-y-1" data-testid="curated-drawing">', '<figure data-testid="curated-drawing"><div dangerouslySetInnerHTML={{ __html: drawing.markup }} />'), 'injects no markup');
+    caught(mutate(DRAWING, 'draggable={false}', ''), 'alt, draggable false');
+    caught(mutate(DRAWING, 'dark:filter dark:invert dark:hue-rotate-180', ''), 'dark inversion');
+    caught(mutate(DRAWING, 'tabIndex={0}', ''), 'labelled, focusable region');
+    caught(mutate(DRAWING, 'data-testid="curated-drawing-none"', ''), 'says why');
     caught(mutate(PANEL, '{structure.origin}: {card.sourceWords}', '{structure.structure_source}'), 'reads structure_source itself');
     caught(mutate(PANEL, 'rel="noopener noreferrer"', ''), 'opens safely');
     caught(mutate(PANEL, 'data-testid="curated-source-warning"', ''), 'flagged');

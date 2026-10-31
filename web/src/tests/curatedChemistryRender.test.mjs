@@ -15,6 +15,7 @@ import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const records = JSON.parse(fs.readFileSync(path.join(here, 'curatedChemistry.records.json'), 'utf-8')).records;
+const drawing = JSON.parse(fs.readFileSync(path.join(here, 'curatedDrawing.record.json'), 'utf-8'));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const bgc = (name) => clone(records[name]);
 const GLIOTOXIN = 'BGC_007a_NC_007199.1';
@@ -214,5 +215,55 @@ describe('the Explorer facets (T606)', () => {
     const bare = Object.keys(records).map(bgc).map((b) => ({ consolidated_id: b.consolidated_id, scaffold: 's', consensus_class: 'NRPS', consensus_tier: 'High', genes: [] }));
     assert.doesNotMatch(await filters(bare), /curated-facets/);
     assert.match(await filters(Object.keys(records).map(bgc), { curatedLabelFilter: 'S1' }), /Reset Filters/);
+  });
+});
+
+describe('the drawing and the evidence methods of a curated compound (T618)', () => {
+  const withDrawing = (extra = {}) => {
+    const b = bgc(GLIOTOXIN);
+    Object.assign(b.structure_prediction.curated_structures[0], { svg: 'chemical_structure/curated_structures/x.svg', svg_method: drawing.svg_method, svg_content: drawing.svg }, extra);
+    return b;
+  };
+
+  it('a drawn structure is ONE image of the real PIKAChU drawing, named, in a labelled region, inverted in the dark theme, above its SMILES text', async () => {
+    const html = await tab(withDrawing());
+    assert.strictEqual(count(html, 'data-testid="curated-drawing-image"'), 1);
+    const img = /<img[^>]*data-testid="curated-drawing-image"[^>]*>/.exec(html)[0];
+    assert.match(img, /src="data:image\/svg\+xml;charset=utf-8,%3Csvg/);
+    assert.match(img, /alt="Structure of gliotoxin drawn from its curated SMILES CN1C\(=O\)/);
+    assert.match(img, /draggable="false"/);
+    assert.match(img, /dark:filter dark:invert dark:hue-rotate-180/);
+    assert.match(html, /role="region" aria-label="Drawing of gliotoxin" tabindex="0"/);
+    assert.match(textOf(html), /Drawn by PIKAChU from the curated SMILES \(upstream:pikachu-chem@[\d.]+\); FunSuite draws nothing itself\./);
+    assert.ok(html.indexOf('curated-drawing"') < html.indexOf('Structure:'), 'the drawing is above the SMILES text');
+    assert.match(textOf(html), /Structure: CN1C\(=O\)/, 'the SMILES stays as text');
+    assert.doesNotMatch(html, /<g id="unlabeled"|<line x1=/, 'the SVG is never injected as markup');
+    assert.doesNotMatch(html, /dangerouslySetInnerHTML|<script/);
+    clean(html);
+  });
+
+  it('a structure with no drawing says why in the join\'s words and draws no frame', async () => {
+    const html = await tab(withDrawing({ svg: null, svg_content: null, svg_method: null, svg_error: 'the SMILES has a wildcard atom, so it is a fragment and not a compound (T113): it is listed as text and nothing is drawn' }));
+    assert.doesNotMatch(html, /curated-drawing-image|data-testid="curated-drawing"/);
+    assert.match(textOf(html), /No drawing: the SMILES has a wildcard atom, so it is a fragment and not a compound \(T113\)/);
+    clean(html);
+  });
+
+  it('a recorded file the server did not find is named, and a join from before the drawings says to run it again', async () => {
+    assert.match(textOf(await tab(withDrawing({ svg_content: null }))), /recorded a drawing \(chemical_structure\/curated_structures\/x\.svg\) but the server did not find it/);
+    assert.match(textOf(await tab(bgc(GLIOTOXIN))), /No drawing is recorded: the join was made before curated structures were drawn \(run funsuite curated-join again\)/);
+  });
+
+  it('each evidence method is listed with its details and linked references, and a compound with none says so', async () => {
+    const b = withDrawing({ evidence: [{ method: 'NMR', details: '1H and 13C of the isolated compound', references: ['doi:10.1016/j.x', 'pubmed:20225828'] }, { method: 'X-ray crystallography', details: null, references: [] }] });
+    const html = await tab(b);
+    const text = textOf(html);
+    assert.match(html, /data-testid="curated-evidence"/);
+    assert.match(text, /Evidence for the structure:/);
+    assert.match(text, /NMR: 1H and 13C of the isolated compound \( doi:10\.1016\/j\.x , pubmed:20225828 \)/);
+    assert.match(text, /X-ray crystallography, no reference recorded/);
+    assert.match(html, /href="https:\/\/doi\.org\/10\.1016\/j\.x"/);
+    assert.match(textOf(await tab(withDrawing())), /No evidence method is recorded for this compound\./);
+    clean(html);
   });
 });
