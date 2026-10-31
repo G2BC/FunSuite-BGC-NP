@@ -408,6 +408,10 @@ class MibigEntry:
     genes_to_delete: tuple[Mapping[str, Any], ...] = ()
     proteins: tuple[str, ...] = ()
     protein_source: str | None = None
+    #: Where each protein lies in the entry's cluster (T625; a pinned column built at setup from the KnownClusterBlast 5.0 build, ``mibig_positions``): ``{"id": <reference id>,
+    #: "start", "end", "strand", "order"}`` (1-based inclusive in the reference cluster's frame, ``strand`` 1 / -1, ``order`` the place by start), empty where the entry has none.
+    protein_positions: tuple[Mapping[str, Any], ...] = ()
+    position_basis: str | None = None
     extra: Mapping[str, Any] = field(default_factory=dict)
 
     _KNOWN = (
@@ -430,6 +434,8 @@ class MibigEntry:
         "genes_to_delete",
         "proteins",
         "protein_source",
+        "protein_positions",
+        "position_basis",
     )
 
     @property
@@ -461,6 +467,8 @@ class MibigEntry:
             _tuple(data.get("genes_to_delete")),
             _tuple(data.get("proteins")),
             data.get("protein_source"),
+            _tuple(data.get("protein_positions")),
+            data.get("position_basis"),
             _extra(data, cls._KNOWN),
         )
 
@@ -485,6 +493,8 @@ class MibigEntry:
                 "genes_to_delete": [dict(g) for g in self.genes_to_delete],
                 "proteins": list(self.proteins),
                 "protein_source": self.protein_source,
+                "protein_positions": [dict(p) for p in self.protein_positions],
+                "position_basis": self.position_basis,
             }
         )
         record["taxon"] = self.taxon.to_dict()

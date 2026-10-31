@@ -448,8 +448,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # its cache/) and from what the refhits and taxdump steps installed: it requires both, and DIAMOND from funsuite-mibig-blast (its helper) searches
     # the FunBGCs proteins against the MIBiG ones. Since T597 it also builds the compound structure table (MIBiG's and PubChem's structures of every
     # compound name, RDKit's formula, mass and InChIKey) and, the one network use of this step with no pinned checksum, asks PubChem's PUG-REST for
-    # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). Since T598 BGC Annotate's `reference_homology` reads the FunBGCs table (its pre-flight lists `curated_bgc`); no other step does yet.
-    SetupStep("curated_bgc", requires=("refhits", "taxdump"), helpers=("mibig_blast",)),
+    # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). Since T598 BGC Annotate's `reference_homology` reads the FunBGCs table (its pre-flight lists `curated_bgc`); no other step does yet. Since T625 it also requires `kcb_mibig5`: the positions of the MIBiG entries' genes are a pinned column read from the KnownClusterBlast 5.0 build.
+    SetupStep("curated_bgc", requires=("refhits", "taxdump", "kcb_mibig5"), helpers=("mibig_blast",)),
     # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
     # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
     # (FUNSUITE_GENEML_ENV: python 3.13, conda-forge's TensorFlow 2.21.0 CPU build); its wheel, with the trained model inside it, is

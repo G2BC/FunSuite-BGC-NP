@@ -126,6 +126,8 @@ def entry_from_mibig(
     taxonomy: Taxonomy,
     proteins: Sequence[str] = (),
     protein_source: str | None = None,
+    positions: Sequence[Mapping[str, Any]] = (),
+    position_basis: str | None = None,
 ) -> MibigEntry:
     """One :class:`MibigEntry` from the entry's JSON. ``proteins`` are the ids ``refhits`` holds for it (sorted here) and
     ``protein_source`` where they came from (``mibig_4.0_fasta`` or ``ncbi_nuccore``)."""
@@ -153,6 +155,8 @@ def entry_from_mibig(
         genes_to_delete=tuple(genes.get("to_delete") or ()),
         proteins=tuple(sorted(proteins)),
         protein_source=protein_source if proteins else None,
+        protein_positions=tuple(dict(p) for p in positions),
+        position_basis=position_basis if positions else None,
         extra=extra,
     )
 
@@ -162,11 +166,20 @@ def build_entries(
     taxonomy: Taxonomy,
     proteins_by_entry: Mapping[str, Sequence[str]],
     source_by_entry: Mapping[str, str],
+    positions_by_entry: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    position_basis: str | None = None,
 ) -> list[MibigEntry]:
     """Every entry of the archive, sorted by accession. ``proteins_by_entry`` and ``source_by_entry`` come from the installed
     ``refhits`` database ``mibig`` (:func:`funsuite_bgc_np.curated_bgc.build.mibig_proteins`)."""
     entries = [
-        entry_from_mibig(raw, taxonomy, proteins_by_entry.get(raw["accession"], ()), source_by_entry.get(raw["accession"]))
+        entry_from_mibig(
+            raw,
+            taxonomy,
+            proteins_by_entry.get(raw["accession"], ()),
+            source_by_entry.get(raw["accession"]),
+            (positions_by_entry or {}).get(raw["accession"], ()),
+            position_basis,
+        )
         for raw in iter_mibig_json(tar_path)
     ]
     entries.sort(key=lambda entry: entry.accession)

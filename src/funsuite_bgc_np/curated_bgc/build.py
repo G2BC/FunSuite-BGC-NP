@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .. import ncbi_nuccore, refhits_db
+from .. import kcb_mibig5, ncbi_nuccore, refhits_db
 from ..annotation_contract import NoUsableTranslation, sequence_key
 from ..defaults import TOOL_DEFAULTS, available_cpus
 from ..refhits_db import PinMismatch, PinnedFile
@@ -59,6 +59,7 @@ from . import compounds as compounds_mod
 from . import crosswalk as crosswalk_mod
 from . import funbgcs as funbgcs_mod
 from . import mibig_entries as mibig_mod
+from . import mibig_positions as positions_mod
 from . import pubchem as pubchem_mod
 from . import retired as retired_mod
 from .records import (
@@ -80,7 +81,7 @@ TOOL = "curated_bgc"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 #: The version of the build rules: in the manifest, so a change rebuilds the tables (the pre-flight asks for it). It moves with
 #: any change to what a table contains; :data:`~funsuite_bgc_np.curated_bgc.records.SCHEMA_VERSION` with the file formats.
-BUILDER_VERSION = "3"
+BUILDER_VERSION = "4"  # 4: T625, the positions of the MIBiG entries' proteins (a column built from the KnownClusterBlast 5.0 build)
 
 MIBIG_ENTRIES_FILE = "mibig_entries.jsonl"
 FUNBGCS_CLUSTERS_FILE = "funbgcs_clusters.jsonl"
@@ -265,6 +266,26 @@ def refhits_record(manifest: Mapping[str, Any]) -> dict[str, Any]:
         database = databases.get(key) or {}
         record[key] = {name: database.get(name) for name in ("release", "entries", "fasta_sha256", "refs_sha256")}
     return record
+
+
+def kcb_record(directory: Path) -> dict[str, Any]:
+    """The part of the KnownClusterBlast 5.0 manifest the positions depend on (T625): the release, the builder version and the sha256 of ``proteins.fasta``."""
+    manifest = kcb_mibig5._read_manifest(directory) or {}
+    return {
+        "release": manifest.get("release_label"),
+        "database_version": manifest.get("database_version"),
+        "builder_version": manifest.get("builder_version"),
+        "proteins_sha256": ((manifest.get("files") or {}).get("proteins.fasta") or {}).get("sha256"),
+    }
+
+
+def kcb_inputs(directory: Path | None = None) -> tuple[Path, dict[str, Any]]:
+    """The installed KnownClusterBlast 5.0rc1 build the positions are read from, verified by ``kcb_mibig5``'s own pre-flight (a missing or foreign build raises, naming the setup command)."""
+    directory = directory if directory is not None else kcb_mibig5.database_dir()
+    problems = kcb_mibig5.installed_problems(directory)
+    if problems:
+        raise RuntimeError("; ".join(problems) + f". {kcb_mibig5.SETUP_HINT}{asset_root_hint('antismash')} The positions of the MIBiG genes are read from it.")
+    return directory / "proteins.fasta", kcb_record(directory)
 
 
 def refhits_inputs(root: Path | None = None) -> RefhitsInputs:
@@ -455,6 +476,7 @@ def build_tables(
     reporter: PipelineReporter | None = None,
     rules: compounds_mod.NameRules | None = None,
     synonyms: compounds_mod.SynonymTable | None = None,
+    kcb_proteins: Path | None = None,
 ) -> Tables:
     """The five tables from the pinned files, the installed ``refhits`` and the recorded PubChem answers (pure but for the DIAMOND search,
     which ``search`` stands in for in tests, and ``pubchem``, which records the answers the compound table needs)."""
@@ -471,7 +493,13 @@ def build_tables(
             proteins_by_entry[entry.accession] = list(entry.protein_ids)
             source_by_entry[entry.accession] = entry.protein_source
             mibig_entry_of.update({protein_id: entry.accession for protein_id in entry.protein_ids})
-    entries = mibig_mod.build_entries(mibig_tar, taxonomy, proteins_by_entry, source_by_entry)
+    positions: dict[str, list[dict[str, Any]]] = {}
+    positions_summary: dict[str, Any] | None = None
+    if kcb_proteins is not None:  # T625: where the genes lie, from the KnownClusterBlast 5.0 build; None (tests of the older shape): no positions
+        positions, positions_summary = positions_mod.build_positions(
+            positions_mod.read_reference_proteins(refhits.mibig_faa), positions_mod.read_kcb_proteins(kcb_proteins), list(proteins_by_entry)
+        )
+    entries = mibig_mod.build_entries(mibig_tar, taxonomy, proteins_by_entry, source_by_entry, positions, positions_mod.POSITION_BASIS if positions else None)
     missing = sorted(set(proteins_by_entry) - {entry.accession for entry in entries})
     if missing:
         raise RuntimeError(f"the installed refhits mibig database holds proteins of entries the MIBiG archive lacks (first {missing[0]}); run 'funsuite setup --tools refhits'.")
@@ -515,7 +543,7 @@ def build_tables(
         reporter,
     )
     summary = {
-        "mibig": mibig_mod.fungal_summary(entries),
+        "mibig": {**mibig_mod.fungal_summary(entries), **({"positions": positions_summary} if positions_summary is not None else {})},
         "funbgcs": funbgcs_mod.cluster_summary(clusters),
         "crosswalk": {
             **crosswalk_mod.crosswalk_summary(crosswalk_rows, len(clusters), sum(1 for e in entries if e.proteins)),
@@ -583,6 +611,7 @@ def manifest_for(
     data_pins: Sequence[PinnedFile],
     pubchem_record: Mapping[str, Any],
     toolkit: Mapping[str, str],
+    kcb: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The manifest. It holds no time, no path and no host name: the same inputs give the same bytes."""
     provenance = taxonomy.provenance()
@@ -599,6 +628,7 @@ def manifest_for(
             "retired_proteins": {"index": tables.retired_index, "records_sha256": retired_mod.pins_sha256()},
         },
         "refhits": dict(refhits.record),
+        "kcb": dict(kcb) if kcb is not None else None,
         "taxonomy": {key: provenance.get(key) for key in ("database", "snapshot_date", "source_name", "source_sha256")},
         "parameters": dict(parameters),
         "diamond_version": diamond_version,
@@ -624,6 +654,7 @@ def build_installation(
     nuccore_client: Callable[[], ncbi_nuccore.NuccoreClient] | None = None,
     makedb: MakeDatabase = refhits_db._makedb,
     retired_pins: Sequence[Mapping[str, str]] | None = None,
+    kcb_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Fetch (or take from ``<root>/cache``) the pinned files and PubChem's answers, build the five tables and write them with the
     manifest. The tables land in ``root`` only when all are built and the manifest is written last (no manifest means not installed,
@@ -632,6 +663,7 @@ def build_installation(
     Returns the manifest."""
     threads = threads or available_cpus()
     refhits = refhits or refhits_inputs()
+    kcb_proteins, kcb = kcb_inputs(kcb_dir)
     parameters = expected_parameters()
     root.mkdir(parents=True, exist_ok=True)
     cache = root / CACHE_DIR
@@ -677,6 +709,7 @@ def build_installation(
             makedb=makedb,
             retired_pins=retired_pins,
             reporter=reporter,
+            kcb_proteins=kcb_proteins,
         )
         outputs = write_tables(tables, staging)
         manifest = manifest_for(
@@ -689,6 +722,7 @@ def build_installation(
             pins,
             pubchem_record(tables.pubchem_requests, pubchem_cache),
             compounds_mod.rdkit_versions(),
+            kcb,
         )
         part = staging / f"{MANIFEST_FILE}.part"
         part.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -753,6 +787,7 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
     if (manifest.get("taxonomy") or {}).get("source_sha256") != refhits_db.pinned_taxonomy_sha256():
         errors.append(f"the taxa of the tables of {root} were resolved with another NCBI Taxonomy than the package's pinned archive")
     errors.extend(_refhits_problems(manifest))
+    errors.extend(_kcb_problems(manifest))
     return errors
 
 
@@ -767,6 +802,19 @@ def _refhits_problems(manifest: Mapping[str, Any]) -> list[str]:
         return [f"{path} cannot be read ({exc})"]
     if installed != manifest.get("refhits"):
         return [f"the refhits databases in {root} are not the ones the tables were built from (their manifest records other releases or checksums); run 'funsuite setup --tools {TOOL}' again"]
+    return []
+
+
+def _kcb_problems(manifest: Mapping[str, Any]) -> list[str]:
+    """The positions of the MIBiG genes were read from one KnownClusterBlast 5.0 build: the installed one must be it (a manifest that records none was built without positions)."""
+    recorded = manifest.get("kcb")
+    if recorded is None:
+        return []
+    directory = kcb_mibig5.database_dir()
+    if not (directory / kcb_mibig5.MANIFEST_FILE).is_file():
+        return [f"the KnownClusterBlast {kcb_mibig5.RELEASE_LABEL} build the gene positions were read from is not installed ({directory}). Run 'funsuite setup --tools kcb_mibig5' and then 'funsuite setup --tools {TOOL}'.{asset_root_hint('antismash')}"]
+    if kcb_record(directory) != recorded:
+        return [f"the KnownClusterBlast build in {directory} is not the one the gene positions of the tables were read from; run 'funsuite setup --tools {TOOL}' again"]
     return []
 
 

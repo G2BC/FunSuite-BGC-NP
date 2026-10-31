@@ -7,7 +7,7 @@ import { ruleWords } from './firstDrawableCall.ts';
  * Two sources write pairs, and this file is the ONE reader of both. `MibigHit.synteny_genes` holds what KnownClusterBlast scored, in scoring
  * order: `source_locus` (the query CDS), `target_locus` (the reference locus tag) and `identity` (DIAMOND percent identity). Since T164 a pair
  * also holds the position upstream gives its reference gene, `target_start` / `target_end` / `target_strand`: 1-based inclusive, in the REFERENCE
- * CLUSTER's own frame (the database rebases each reference cluster so that its first gene starts at 1), not in MIBiG record coordinates and not
+ * CLUSTER's own frame (the database rebases each reference cluster to its MIBiG locus, position 1 being the locus start (the first gene starts there in most entries, not all: BGC0003307's starts at 1211)), not in MIBiG record coordinates and not
  * on the scale of the query BGC. A report written before T164 has none of them, and a view then draws the pairs and the query gene's own
  * coordinates, never where the reference gene sits. Since T599 the rows of FunBGCs (`funbgcs_entry_similarity`, `qualifiers.pairs`) record the
  * same pair, `funsuite-curated-synteny-pair/1` (`CuratedSyntenyPair`), with the curated name of the reference gene and `position_basis` (`genbank`:
@@ -51,7 +51,7 @@ export const POSITION_BASIS_WORDS: Readonly<Record<CuratedPositionBasis, { short
   },
   kcb_data: {
     short: "positions in the reference cluster's own frame",
-    means: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (its first gene starts at 1; 1-based inclusive)",
+    means: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (position 1 is the MIBiG locus start, where the first gene starts in most entries, not all; 1-based inclusive)",
   },
   proteins_csv_order: {
     short: 'gene order only',
@@ -455,7 +455,7 @@ export const syntenyCaption = (input: SyntenyCaptionInput): string => {
   }
   if (reference === 'mibig_entry') {
     if (mode === 'scale') {
-      return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the entry. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
+      return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself (counted from the start of its locus in the KnownClusterBlast data of MIBiG 5.0rc1, a pre-release; not coordinates of the MIBiG record), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the entry. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
     }
     if (basis === 'mibig_protein_order') {
       return `${pairs}, ${listed}, gene order only: the curated MIBiG table holds no gene position for this entry, so its genes have an order in the entry and no position, and nothing is drawn to scale. The number before each reference gene is its place in the entry. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`;

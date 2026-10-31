@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np import curated_bgc as cb
+from funsuite_bgc_np import kcb_mibig5
 from funsuite_bgc_np import refhits_db as refdb
 from funsuite_bgc_np import taxonomy as tx
 from funsuite_bgc_np.curated_bgc import build, crosswalk, funbgcs, mibig_entries, pubchem as pc, records
@@ -647,6 +648,9 @@ def world(tmp_path, monkeypatch, repository, taxonomy_index):
     monkeypatch.setattr(refdb, "pinned_taxonomy_sha256", lambda: ARCHIVE_SHA)
     monkeypatch.setenv("FUNSUITE_CURATED_BGC_DIR", str(root))
     monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(refhits))
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "antismash"))
+    kcb_dir = kit.kcb_for_the_synthetic_world(tmp_path / "antismash")
+    monkeypatch.setattr(kcb_mibig5, "installed_problems", lambda directory: [])  # the real check hashes a 55 MB build against the real pins
 
     original = build.build_installation  # a test may replace the module's name (the setup step test does)
     # the content manifest of the retired entries' proteins, made from the stand-in NCBI records (the real one is pinned by the maintainer script)
@@ -670,7 +674,40 @@ def world(tmp_path, monkeypatch, repository, taxonomy_index):
             diamond_version=lambda: "2.2.8", **kwargs,
         )
 
-    return {"root": root, "refhits": refhits, "make": make, "urls": urls, "pins_file": pins_file, "clients": clients}
+    return {"root": root, "refhits": refhits, "kcb_dir": kcb_dir, "make": make, "urls": urls, "pins_file": pins_file, "clients": clients}
+
+
+class TestThePositionsOfTheMibigEntriesT625:
+    def test_the_proteins_of_an_entry_are_tied_to_its_kcb_genes_by_sequence_and_ordered_by_start(self, world):
+        manifest = world["make"]()
+        entry = cb.load_mibig_entries(world["root"])["BGC0003307"]
+        assert entry.position_basis == "kcb_data" and [p["id"] for p in entry.protein_positions] == ["BGC0003307:AAA1.1", "BGC0003307:AAA2.1", "BGC0003307:AAA3.1"]
+        assert [(p["start"], p["end"], p["strand"], p["order"]) for p in entry.protein_positions] == [(3001, 4000, 1, 3), (1501, 2500, -1, 2), (11, 1000, 1, 1)]  # refhits' order PA PB PC is the reverse of the cluster's
+        assert cb.load_mibig_entries(world["root"])["BGC0000355"].protein_positions == ()  # no KnownClusterBlast record: no positions, and nothing else changes
+        positions = manifest["counts"]["mibig"]["positions"]
+        assert positions["entries_with_positions"] == 1 and positions["without_by_reason"] == {"no_kcb_record": ["BGC0000355"]} and positions["genes_with_positions"] == 3
+        assert positions["entries_whose_refhits_order_is_not_the_cluster_order"] == 1
+        assert manifest["kcb"] == {"release": "5.0rc1 (pre-release)", "database_version": "5.0", "builder_version": "1", "proteins_sha256": hashlib.sha256((world["kcb_dir"] / "proteins.fasta").read_bytes()).hexdigest()}
+
+    def test_the_pre_flight_asks_for_setup_again_when_the_kcb_build_changed_or_is_gone(self, world):
+        world["make"]()
+        assert check_tool_health("curated_bgc")["ready"] is True
+        manifest_file = world["kcb_dir"] / "funsuite_kcb_manifest.json"
+        recorded = json.loads(manifest_file.read_text())
+        manifest_file.write_text(json.dumps({**recorded, "files": {"proteins.fasta": {"size": 1, "sha256": "0" * 64}}}))
+        problems = check_tool_health("curated_bgc")["errors"]
+        assert problems and "KnownClusterBlast" in problems[0] and "funsuite setup --tools curated_bgc" in problems[0]
+        manifest_file.unlink()
+        assert "kcb_mibig5" in check_tool_health("curated_bgc")["errors"][0]
+
+    def test_a_build_without_the_kcb_build_names_the_setup_step_and_writes_nothing(self, world, monkeypatch):
+        monkeypatch.undo()  # the real check: the synthetic build is not the pinned one
+        monkeypatch.setenv("FUNSUITE_CURATED_BGC_DIR", str(world["root"]))
+        monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(world["refhits"]))
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(world["kcb_dir"].parents[1]))
+        with pytest.raises(RuntimeError, match="kcb_mibig5"):
+            world["make"]()
+        assert not (world["root"] / "manifest.json").exists()
 
 
 class TestTheBuild:
@@ -930,9 +967,9 @@ class TestTheReaders:
 class TestTheSetupStep:
     def test_the_step_requires_refhits_and_taxdump_and_uses_the_diamond_helper(self):
         step = SETUP_STEP_BY_TOOL["curated_bgc"]
-        assert step.requires == ("refhits", "taxdump") and step.helpers == ("mibig_blast",) and step.env is None and step.licensed is False
+        assert step.requires == ("refhits", "taxdump", "kcb_mibig5") and step.helpers == ("mibig_blast",) and step.env is None and step.licensed is False
         assert "curated_bgc" in KNOWN_TOOLS
-        assert [s.tool for s in setup_plan(["curated_bgc"])] == ["taxdump", "refhits", "curated_bgc"]
+        assert [s.tool for s in setup_plan(["curated_bgc"])] == ["antismash", "kcb_mibig5", "taxdump", "refhits", "curated_bgc"]
 
     def test_the_pre_flight_reaches_the_builders_check(self, world):
         status = check_tool_health("curated_bgc")
