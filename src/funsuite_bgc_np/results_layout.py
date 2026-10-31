@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import shutil
+import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -368,6 +369,26 @@ def _bigscape_work_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
     return [Move(path.relative_to(root).as_posix(), PurePosixPath(FOLDERS["work"], BGC_MINING_WORK_STEP, "bigscape", path.name).as_posix(), "work") for path in found]
 
 
+def antismash_zip_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
+    """The moves of antiSMASH's own ``<input stem>.zip`` out of a layout-1 ``antismash/`` folder to ``trash_to_review/antismash/`` (T627).
+
+    antiSMASH 8.0.4 repackaged the folder it had just written as ``<stem>.zip`` (``--zip-output``, the default; new runs pass ``--no-zip-output``, T620). The
+    file is a second copy and is listed, never deleted, but only when it is one: a zip file whose every file member is a file of the folder with the same size.
+    A zip of anything else (the user's own file) stays where it is.
+    """
+    base = root / legacy_dir
+    moves: list[Move] = []
+    for candidate in sorted(base.glob("*.zip")):
+        try:
+            with zipfile.ZipFile(candidate) as archive:
+                members = [info for info in archive.infolist() if not info.is_dir()]
+        except (OSError, zipfile.BadZipFile):
+            continue
+        if members and all((base / info.filename).is_file() and (base / info.filename).stat().st_size == info.file_size for info in members):
+            moves.append(Move(candidate.relative_to(root).as_posix(), PurePosixPath(TRASH_DIR, "antismash", candidate.name).as_posix(), "duplicate"))
+    return moves
+
+
 def plan_migration(root: Path | str) -> list[Move]:
     """The moves that take a layout-1 tree to layout 2 (nothing is touched).
 
@@ -417,6 +438,8 @@ def plan_migration(root: Path | str) -> list[Move]:
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
             if entry == "bigscape":
                 moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
+            if entry == "antismash":
+                moves.extend(antismash_zip_moves(root, PurePosixPath(entry)))
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
             moves.extend(_copy_work_moves(root, entry))
     return moves
@@ -455,7 +478,7 @@ def migrate_tree(root: Path | str) -> dict:
     trashed = [m for m in moves if m.reason == "duplicate"]
     if trashed:
         (root / TRASH_DIR / "README.txt").write_text(
-            "Second copies a migration to layout 2 (funsuite results migrate) did not keep; each equals a file of the tree. Remove them when you wish.\n"
+            "Second copies a migration to layout 2 (funsuite results migrate) did not keep: a file equal to another of the tree, or antiSMASH's own zip of its folder. Remove them when you wish.\n"
             + "".join(f"{m.source} -> {m.target}\n" for m in trashed),
             encoding="utf-8",
         )

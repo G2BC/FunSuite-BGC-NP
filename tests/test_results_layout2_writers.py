@@ -102,6 +102,32 @@ def test_funsuite_consolidate_ends_bgc_mining_with_the_manifest_in_layout_2_only
     assert not (other / MANIFEST_NAME).exists()
 
 
+def test_a_migration_lists_antismashs_own_zip_in_trash_to_review_and_keeps_any_other_zip(tmp_path: Path) -> None:
+    """T627: antiSMASH 8.0.4 repackaged its folder as ``<stem>.zip`` (new runs pass ``--no-zip-output``); an older tree's copy is listed, never deleted."""
+    import zipfile
+
+    tree = tmp_path / "S1"
+    folder = tree / "antismash"
+    (folder / "js").mkdir(parents=True)
+    (folder / "S1.json").write_text('{"records": []}', encoding="utf-8")
+    (folder / "js" / "regions.js").write_text("var a = 1;", encoding="utf-8")
+    with zipfile.ZipFile(folder / "S1.zip", "w") as archive:
+        archive.writestr("js/", "")
+        archive.write(folder / "S1.json", "S1.json")
+        archive.write(folder / "js" / "regions.js", "js/regions.js")
+    with zipfile.ZipFile(folder / "mine.zip", "w") as archive:  # the user's own archive: a member the folder does not hold
+        archive.writestr("notes.txt", "keep me")
+    (folder / "broken.zip").write_bytes(b"not a zip")
+
+    manifest = migrate_tree(tree)
+
+    tools = tree / FOLDERS["bgc_mining"] / "tools" / "antismash"
+    assert (tree / "trash_to_review" / "antismash" / "S1.zip").is_file() and not (tools / "S1.zip").exists()
+    assert (tools / "mine.zip").is_file() and (tools / "broken.zip").is_file() and (tools / "S1.json").is_file()
+    assert "antismash/S1.zip -> trash_to_review/antismash/S1.zip" in (tree / "trash_to_review" / "README.txt").read_text(encoding="utf-8")
+    assert verify_manifest(tree)["missing"] == [] and manifest["layout_version"] == 2
+
+
 def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_path: Path) -> None:
     genome = tmp_path / "g.gbk"
     genome.write_text("LOCUS x\n", encoding="utf-8")

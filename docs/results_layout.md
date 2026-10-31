@@ -30,7 +30,7 @@ funsuite results manifest results/NC_007199.1            # (re)write the manifes
 funsuite results manifest results/NC_007199.1 --verify   # compare the tree with it: missing, changed and added files, exit 1 on any (T624)
 ```
 
-Nothing is deleted: a second copy of a file (`consolidated/<sample>_consolidated.gbk` equal to `fungi_bgc_consolidated.gbk`) goes to `trash_to_review/` with a list. A target that exists stops the migration before any move. Since T623 every writer follows the tree (below), so a migrated tree is re-run in layout 2 and a layout-1 tree in layout 1. A migration also moves BGC Annotate's `cache/` and `raw/`, f-BGM's `seq/`, `tmp_result/`, `log.pkl`, FunBGCeX's `all_clusters/` and BiG-SCAPE's `<dir>.db` and `*_full.network` to `z_work/`, so a migrated SSB000082.1 has no duplicate file (`find_duplicates` is empty).
+Nothing is deleted: a second copy of a file (`consolidated/<sample>_consolidated.gbk` equal to `fungi_bgc_consolidated.gbk`; antiSMASH's own `antismash/<sample>.zip`, which repackaged the folder before `--no-zip-output`, only when every file in it is a same-size file of the folder, T627) goes to `trash_to_review/` with a list. A target that exists stops the migration before any move. Since T623 every writer follows the tree (below), so a migrated tree is re-run in layout 2 and a layout-1 tree in layout 1. A migration also moves BGC Annotate's `cache/` and `raw/`, f-BGM's `seq/`, `tmp_result/`, `log.pkl`, FunBGCeX's `all_clusters/` and BiG-SCAPE's `<dir>.db` and `*_full.network` to `z_work/`, so a migrated SSB000082.1 has no duplicate file (`find_duplicates` is empty).
 
 ## Writers follow the tree (T620)
 
