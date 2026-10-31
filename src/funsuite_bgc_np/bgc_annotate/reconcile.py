@@ -3144,6 +3144,8 @@ def reconcile(
     res: Resources | None = None,
     nomenclature: Nomenclature | None = None,
     mibig_below_floor: Mapping[str, int] | None = None,
+    funbgcs_below_floor: Mapping[str, int] | None = None,
+    funbgcs_derived: bool = False,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
@@ -3151,7 +3153,8 @@ def reconcile(
     rows by ``bgc_id``; ``tool_runs`` the step's tool runs (an annotator is done when one of its runs is); ``bgc_searchers``
     the done annotators that search BGCs (their BGC rows). ``nomenclature`` is the pinned ENZYME release that names the ECs of
     the EC consensus (P17). ``mibig_below_floor`` (T523) is, by ``bgc_id``, how many MIBiG 5 entries ``reference_homology`` judged and left
-    out below its floor on matched genes: the BGC's analogue counts them (``MibigAnalogue.judged_below_floor``); ``None``: not recorded.
+    out below its floor on matched genes: the BGC's analogue counts them (``MibigAnalogue.judged_below_floor``); ``None``: not recorded. ``funbgcs_below_floor`` (T598) is the same
+    count for the FunBGCs entries (``None``: none left out), and ``funbgcs_derived`` says ``reference_homology`` derived the FunBGCs rows in this run (the third source of the analogue ran).
     Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = res or load_resources()
     values = thresholds()
@@ -3425,10 +3428,18 @@ def reconcile(
                 # T480: the BGC's MIBiG analogue across the two MIBiG sources, from the BGC rows of the annotators that finished
                 mibig_analogue=choose_mibig_analogue(
                     context.values(),
-                    {"knownclusterblast": "context_ingest" in searchers, "reference_homology": "reference_homology" in searchers},
+                    {
+                        "knownclusterblast": "context_ingest" in searchers,
+                        "reference_homology": "reference_homology" in searchers,
+                        "funbgcs_entry": funbgcs_derived and "reference_homology" in searchers,  # T598: made by reference_homology from its own rows and the curated table
+                    },
                     None
                     if mibig_below_floor is None
-                    else {"knownclusterblast": 0, "reference_homology": mibig_below_floor.get(bgc.bgc_id, 0) if "reference_homology" in searchers else 0},
+                    else {
+                        "knownclusterblast": 0,
+                        "reference_homology": mibig_below_floor.get(bgc.bgc_id, 0) if "reference_homology" in searchers else 0,
+                        "funbgcs_entry": (funbgcs_below_floor or {}).get(bgc.bgc_id, 0) if funbgcs_derived and "reference_homology" in searchers else 0,
+                    },
                 ),
                 method=ANNOTATION_RECONCILE_METHOD,
             )

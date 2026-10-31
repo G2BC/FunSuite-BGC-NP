@@ -1355,7 +1355,7 @@ export const GcfNetworkGraph: React.FC<{
 
               {/* The status of the MIBiG hit, and the hit as evidence beneath it (T503); FunBGCeX's entry is the next row */}
               <div className="flex justify-between items-start py-0.5 gap-2">
-                <span className="text-slate-600 dark:text-slate-400 shrink-0">MIBiG reference match:</span>
+                <span className="text-slate-600 dark:text-slate-400 shrink-0">Curated reference match:</span>
                 {drawerBgc && <KnownClusterCell bgc={drawerBgc} report={report} pointToPage={false} showFunbgcs={false} />}
               </div>
 

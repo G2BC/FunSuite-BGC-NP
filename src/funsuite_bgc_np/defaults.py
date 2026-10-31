@@ -333,6 +333,19 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "mibig_entry_min_matched_genes": 2,
         "mibig_entry_min_query_coverage": 0.25,
         "mibig_entry_query_coverage_basis": "core",
+        # BGC-level similarity to the entries of FunBGCs, from the same `ref_hit` rows (T598, curated pack 2026-10-30, board decision 68; PROVISIONAL, the
+        # numbers of T480's MIBiG side written again so T441 / T600 can move each source alone; `bgc_annotate.funbgcs_entry_similarity`). A pair (a BGC
+        # gene, a gene of a FBGC entry) is a `ref_hit` of the `funbgcs` database at identity of at least `funbgcs_entry_min_identity` and query coverage of
+        # at least `funbgcs_entry_min_query_coverage` (the search keeps both coverages at 0.50 or more already); the entry's gene count is the number of
+        # its genes in the curated FunBGCs table of `funsuite setup --tools curated_bgc` (T596). An entry is a row only when the maximum one-to-one matching
+        # pairs at least `funbgcs_entry_min_matched_genes` genes (the same floor, with the same reason, as `mibig_entry_min_matched_genes`), and it may name
+        # the BGC under T479's rule with T479's `mibig_label_*` numbers, its query-coverage floor read on `funbgcs_entry_query_coverage_basis` (`core` like
+        # the MIBiG side, T503). FunBGCeX's own call (identity >= 45 %, alignment >= 50 % of the reference, mean identity x genes hit / genes) is a different
+        # number: it is recorded beside the row, never recomputed. Derived rows are made again on every run, never cached.
+        "funbgcs_entry_min_identity": 0.30,
+        "funbgcs_entry_min_matched_genes": 2,
+        "funbgcs_entry_min_query_coverage": 0.25,
+        "funbgcs_entry_query_coverage_basis": "core",
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,

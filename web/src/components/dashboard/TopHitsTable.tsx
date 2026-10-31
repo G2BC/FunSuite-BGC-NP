@@ -61,7 +61,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Consensus Tier</th>
               <th scope="col" className="pb-3 px-3">BGC Annotate</th>
               {showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}
-              <th scope="col" className="pb-3">MIBiG reference match</th>
+              <th scope="col" className="pb-3">Curated reference match</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>
           </thead>

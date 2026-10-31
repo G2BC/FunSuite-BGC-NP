@@ -106,6 +106,8 @@ from ..step_reports import (
 )
 from . import ko_evidence as ko_ev
 from .export import EXPORTS_DIR_NAME, write_annotation_exports
+from .funbgcs_entry_similarity import summary_derived as funbgcs_rows_derived
+from .funbgcs_entry_similarity import summary_floor_by_bgc as funbgcs_floor_by_bgc
 from .mibig_entry_similarity import below_floor_by_bgc
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
@@ -295,6 +297,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             if bgc.core is None
             else tuple(dict.fromkeys(tag for run in bgc.core.runs for tag in run.genes))
         )
+        funbgcex = bgc.funbgcs_similar_bgc
         bgcs.append(
             BgcInput(
                 bgc.consolidated_id,
@@ -304,6 +307,17 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
                 tuple(tags),
                 core_locus_tags=tuple(dict.fromkeys(gene.locus_tag for gene in bgc.genes if gene.is_core)),
                 core_extent_locus_tags=core_extent,
+                gene_coordinates={gene.locus_tag: (gene.start, gene.end, gene.strand) for gene in bgc.genes},
+                # T598: FunBGCeX's call as the report records it (a part of a split BGC takes the call of the FunBGCeX cluster that holds its anchor, T473)
+                funbgcex_similar_bgc=None
+                if funbgcex is None
+                else {
+                    "accession": funbgcex.accession,
+                    "metabolite": funbgcex.description or None,
+                    "score": funbgcex.similarity,
+                    "method": funbgcex.method,
+                    "shared_with_other_parts_from": (bgc.metadata or {}).get("funbgcs_similar_bgc_from"),
+                },
             )
         )
 
@@ -1296,7 +1310,10 @@ def run_bgc_annotate(
 
     done = any(run.status == "done" for run in runs)
     below_floor = below_floor_by_bgc(summaries.get("reference_homology", {}).get("mibig_entry_similarity"))
-    reconciled = _reconcile(scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say, below_floor)
+    funbgcs_summary = summaries.get("reference_homology", {}).get("funbgcs_entry_similarity")  # T598: the third source of the analogue
+    reconciled = _reconcile(
+        scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say, below_floor, funbgcs_floor_by_bgc(funbgcs_summary), funbgcs_rows_derived(funbgcs_summary)
+    )
     runs.append(reconciled.run)
     if reconciled.warning:
         warnings.append(AnnotationWarning(annotator=RECONCILE_ANNOTATOR, message=reconciled.warning))
@@ -1416,6 +1433,8 @@ def _reconcile(
     bgc_searchers: set[str],
     say: Callable[[str], None],
     mibig_below_floor: Mapping[str, int] | None = None,
+    funbgcs_below_floor: Mapping[str, int] | None = None,
+    funbgcs_derived: bool = False,
 ) -> _Reconciled:
     """Run reconciliation (spec §6, T279) on the rows of the annotators that finished and record its tool run
     (``annotation_reconcile``, ``tool`` ``funsuite``, the package's version, the three resources as its databases;
@@ -1448,6 +1467,8 @@ def _reconcile(
             res=resources_,
             nomenclature=_ec_names(runs, say),
             mibig_below_floor=mibig_below_floor,
+            funbgcs_below_floor=funbgcs_below_floor,
+            funbgcs_derived=funbgcs_derived,
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

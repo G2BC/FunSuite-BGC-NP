@@ -103,7 +103,13 @@ class BgcInput:
     calls, the ``core_genes`` of the BGC table) and ``core_extent_locus_tags`` the genes of its core extent
     (``ConsolidatedBGC.core``, T443 part b: ``()`` for a core that is empty, ``None`` when the report records none, never
     inferred from the genes). Both are read by the BGC-level similarity to MIBiG 5 (T480), not part of the cache
-    fingerprint of the BGC rows (no annotator caches rows that read them)."""
+    fingerprint of the BGC rows (no annotator caches rows that read them).
+
+    **T598** (the BGC-level similarity to FunBGCs, which records its pairs with positions and FunBGCeX's call beside each row; neither is in the
+    fingerprint): ``gene_coordinates`` are the genes' coordinates on the scaffold as the consolidated report records them, by locus tag,
+    ``(start, end, strand)`` (1-based inclusive, strand ``1`` / ``-1`` or ``0`` where the report records none), and ``funbgcex_similar_bgc`` is FunBGCeX's own "Similar
+    BGC" of the BGC as the report records it (``{"accession", "metabolite", "score", "method", "shared_with_other_parts_from"}``; ``None``: the BGC has none), read for
+    comparison only, never recomputed."""
 
     bgc_id: str
     scaffold: str
@@ -112,6 +118,8 @@ class BgcInput:
     locus_tags: tuple[str, ...]
     core_locus_tags: tuple[str, ...] = ()
     core_extent_locus_tags: tuple[str, ...] | None = None
+    gene_coordinates: Mapping[str, tuple[int, int, int | None]] = field(default_factory=dict, hash=False, compare=False)
+    funbgcex_similar_bgc: Mapping[str, Any] | None = field(default=None, hash=False, compare=False)
 
 
 @dataclass(frozen=True)

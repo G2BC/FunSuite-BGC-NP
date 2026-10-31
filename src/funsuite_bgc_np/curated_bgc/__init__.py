@@ -2,8 +2,9 @@
 
 ``funsuite setup --tools curated_bgc`` builds five tables in the asset root ``FUNSUITE_CURATED_BGC_DIR`` (default
 ``third_party/curated_bgc``); this package reads them. Nothing here downloads or builds anything: a missing or changed file is a
-:class:`CuratedBgcNotInstalled` (or a failed pre-flight, :func:`check_curated_bgc_health`) that names the setup command. No pipeline
-step reads the tables yet (T598 and the cards after it do).
+:class:`CuratedBgcNotInstalled` (or a failed pre-flight, :func:`check_curated_bgc_health`) that names the setup command. Since T598
+BGC Annotate's ``reference_homology`` reads ``funbgcs_clusters.jsonl`` (the entries' genes and positions) and so requires the tables in its pre-flight;
+the cards after it read more.
 
 The reader API, all typed (:mod:`funsuite_bgc_np.curated_bgc.records`; formats in ``docs/data_dictionary.md`` section 15)::
 

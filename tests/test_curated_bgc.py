@@ -942,13 +942,24 @@ class TestTheSetupStep:
             cb.bootstrap_curated_bgc()
 
 
-def test_no_pipeline_step_requires_the_tables_yet():
+def test_only_bgc_annotates_reference_homology_requires_and_reads_the_tables():
+    """T598 is the first reader: ``reference_homology`` makes each BGC's similarity to the FunBGCs entries from the curated FunBGCs table, so BGC Annotate's pre-flight
+    verifies the tables when that annotator runs and for no other annotator and no other step (T599 and the cards after it will read more: this list moves with them)."""
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
-    for step in ("bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
+    assert "curated_bgc" in required_tools_for_step("bgc_annotate")
+    assert "curated_bgc" in required_tools_for_step("bgc_annotate", annotators=["reference_homology"])
+    for annotator in ("antismash_harvest", "context_ingest", "eggnog_mapper", "kofamscan", "dbcan", "merops", "tcdb"):
+        assert "curated_bgc" not in required_tools_for_step("bgc_annotate", annotators=[annotator])
+    for step in ("chemical_structure", "chemical_classification", "bioactivity_properties"):
         assert "curated_bgc" not in required_tools_for_step(step)
-    source = "".join(p.read_text(encoding="utf-8") for p in (REPO_ROOT / "src" / "funsuite_bgc_np").rglob("*.py") if "curated_bgc" not in p.parts and p.name != "setup_tools.py" and p.name != "defaults.py")
-    assert "funsuite_bgc_np.curated_bgc" not in source and "from .curated_bgc" not in source and "from ..curated_bgc" not in source
+    readers = sorted(
+        p.relative_to(REPO_ROOT / "src" / "funsuite_bgc_np").as_posix()
+        for p in (REPO_ROOT / "src" / "funsuite_bgc_np").rglob("*.py")
+        if "curated_bgc" not in p.parts and p.name not in ("setup_tools.py", "defaults.py")
+        and any(text in p.read_text(encoding="utf-8") for text in ("funsuite_bgc_np.curated_bgc", "from .curated_bgc", "from ..curated_bgc"))
+    )
+    assert readers == ["bgc_annotate/funbgcs_entry_similarity.py", "bgc_annotate/refhits.py"]
 
 
 # --------------------------------------------------------------------------------------------------------------------

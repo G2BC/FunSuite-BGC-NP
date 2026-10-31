@@ -43,9 +43,11 @@ never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:
 and the label are FunSuite rules.
 
 **The analogue** (``funsuite-heuristic:mibig-analogue``, :func:`choose_analogue`): among the eligible ``mibig_hit`` rows
-(KnownClusterBlast on the installed MIBiG release, 5.0rc1 since T536, 4.0 before and for antiSMASH's own data, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit) and eligible
-``mibig_entry_similarity`` rows (MIBiG 5.0rc1, fungi), the highest one-to-one similarity, then the larger reference, then
-KnownClusterBlast (a final release) before the pre-release, then the accession. It records its source and release.
+(KnownClusterBlast on the installed MIBiG release, 5.0rc1 since T536, 4.0 before and for antiSMASH's own data, all taxa: the rank-1 hit of each tool prediction and the BGC's top hit), the eligible
+``mibig_entry_similarity`` rows (MIBiG 5.0rc1, fungi) and, since T598, the eligible ``funbgcs_entry_similarity`` rows (FunBGCs, made by
+:mod:`~funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity` with the same pure functions of this module), the highest one-to-one similarity, then the larger reference, then
+KnownClusterBlast (a final release), then the MIBiG 5.0rc1 entries (a pre-release), then FunBGCs, then the accession. It records its source and release; the field keeps its
+name, ``mibig_analogue``, and a FunBGCs analogue says ``funbgcs_entry`` as its source.
 """
 
 from __future__ import annotations
@@ -84,6 +86,8 @@ from .annotator import BgcInput, ProteinInput
 ANNOTATOR = "reference_homology"
 FEATURE_TYPE = "mibig_entry_similarity"
 KCB_FEATURE_TYPE = "mibig_hit"
+#: The BGC row of the FunBGCs side (T598, :mod:`~funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity`), a candidate of the analogue like the two above.
+FUNBGCS_FEATURE_TYPE = "funbgcs_entry_similarity"
 REF_HIT = "ref_hit"
 #: The reference database of the ``ref_hit`` rows this reads (:data:`refdb.MIBIG`'s ``key``).
 REFERENCE_DB = refdb.MIBIG.key
@@ -110,14 +114,15 @@ ENTRY_CLASS_NOTE = (
 SOURCE_WORDS = {
     "knownclusterblast": "KnownClusterBlast (the MIBiG release of antiSMASH's KnownClusterBlast data, all taxa)",
     "reference_homology": "reference_homology (MIBiG 5.0rc1, fungal entries)",
+    "funbgcs_entry": "reference_homology (FunBGCs, the entries of the curated FunBGCs table)",
 }
-#: Ties between sources are broken in this order: KnownClusterBlast's release is final, the 5.0rc1 one is a pre-release.
+#: Ties between sources are broken in this order: KnownClusterBlast's release is final, the 5.0rc1 one is a pre-release, FunBGCs is a pinned snapshot.
 SOURCE_ORDER = {name: index for index, name in enumerate(MIBIG_ANALOGUE_SOURCES)}
 ANALOGUE_RULE = (
-    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa) and mibig_entry_similarity rows (reference_homology, "
-    "MIBiG 5.0rc1, fungal entries) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
-    "(a final release) before reference_homology (a pre-release), then the accession. A hit is eligible under T479's rule "
-    "(consolidation.mibig_label). Entries judged and left out below mibig_entry_min_matched_genes are counted in judged_below_floor "
+    "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, "
+    "MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
+    "(a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule "
+    "(consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor "
     "and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim."
 )
 
@@ -254,7 +259,7 @@ def entry_pairs(
     return pairs
 
 
-def _judge(
+def judge_entry(
     entry: str,
     pairs: Mapping[tuple[str, str], Mapping[str, Any]],
     *,
@@ -262,7 +267,8 @@ def _judge(
     bgc: BgcInput,
     rule: EntryRule,
 ) -> tuple[dict[str, Any], dict[str, Any], list[tuple[str, str]]]:
-    """``(metrics, decision, matched pairs)`` of one entry for one BGC: T479's metrics and label over the entry's pairs.
+    """``(metrics, decision, matched pairs)`` of one entry for one BGC: T479's metrics and label over the entry's pairs (the MIBiG side's and, with
+    ``EntryRule``'s numbers of the FunBGCs side, :mod:`~funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity`'s: one function, so the two sources are judged alike).
 
     The pairs of the entry are the hit's recorded gene pairs; the BGC's genes and core genes are the scope's. With the ``core``
     basis the query-coverage floor reads the genes of the core extent (``query_genes_in_bgc`` is then their number and
@@ -296,7 +302,7 @@ def _judge(
     return metrics, decision, one_to_one_matching(pairs)
 
 
-def _entry_relation(taxa: Sequence[Mapping[str, Any]]) -> tuple[str | None, bool | None]:
+def entry_relation(taxa: Sequence[Mapping[str, Any]]) -> tuple[str | None, bool | None]:
     """The relation of one entry's organism to the genome and whether it is non-independent (T437), from the relations of its matched pairs'
     ``ref_hit`` rows (every protein of an entry has the entry's taxon; the own-record tier depends on the pair's identity, so the most specific
     relation of the pairs is the entry's). ``(None, None)``: no pair's relation was assessed."""
@@ -340,7 +346,7 @@ def entry_rows_with_left_out(
     judged: list[tuple[Any, ...]] = []
     left_out: list[dict[str, Any]] = []
     for entry, pairs in by_entry.items():
-        metrics, decision, matched = _judge(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule)
+        metrics, decision, matched = judge_entry(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule)
         if len(matched) < rule.min_matched_genes:
             left_out.append({"entry": entry, "matched_genes": len(matched), "ref_genes_total": metrics["ref_genes_total"]})
             continue
@@ -358,7 +364,7 @@ def entry_rows_with_left_out(
         first = next(iter(pairs.values()))
         info = first["_entry"]
         matched_set = set(matched)
-        relation, non_independent = _entry_relation([pair["_taxon"] for key_, pair in pairs.items() if key_ in matched_set])
+        relation, non_independent = entry_relation([pair["_taxon"] for key_, pair in pairs.items() if key_ in matched_set])
         detail = decision.pop("label_detail", None)
         eligible = decision["label_eligible"]
         qualifiers: dict[str, Any] = {
@@ -500,22 +506,24 @@ def derive_rows(
 # ---------------------------------------------------------------------------------------------------------------------
 
 
-def _release_status(release: str) -> str:
+def release_status(release: str) -> str:
     return "pre-release" if "pre-release" in release else "final"
 
 
-def _whole(value: Any) -> int | None:
+def whole_number(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _candidate(row: AnnotationEvidence) -> tuple[str, MibigAnalogueHit | None] | None:
-    """``(source, hit)`` of a BGC-level row that offers a MIBiG reference: ``hit`` is ``None`` when the row's hit may not name the BGC
-    (``label_eligible`` ``false``, or not recorded), and the whole result is ``None`` for any other row."""
+    """``(source, hit)`` of a BGC-level row that offers a curated reference (a MIBiG entry or, since T598, a FunBGCs entry): ``hit`` is ``None`` when the row's hit
+    may not name the BGC (``label_eligible`` ``false``, or not recorded), and the whole result is ``None`` for any other row."""
     q = row.qualifiers
     if row.feature_type == KCB_FEATURE_TYPE:
         source, accession = "knownclusterblast", str(q.get("accession") or row.feature_id.partition(":")[2] or "")
     elif row.feature_type == FEATURE_TYPE:
         source, accession = "reference_homology", str(q.get("mibig_accession") or row.feature_id.partition(":")[2] or "")
+    elif row.feature_type == FUNBGCS_FEATURE_TYPE:
+        source, accession = "funbgcs_entry", str(q.get("funbgcs_accession") or row.feature_id.partition(":")[2] or "")
     else:
         return None
     if not accession:
@@ -529,10 +537,10 @@ def _candidate(row: AnnotationEvidence) -> tuple[str, MibigAnalogueHit | None] |
         name=row.feature_label,
         source=source,
         release=release,
-        release_status=_release_status(release),
-        similarity_one_to_one=_whole(q.get("similarity_one_to_one")),
-        ref_genes_total=_whole(q.get("ref_genes_total")),
-        ref_genes_matched=_whole(q.get("ref_genes_matched")),
+        release_status=release_status(release),
+        similarity_one_to_one=whole_number(q.get("similarity_one_to_one")),
+        ref_genes_total=whole_number(q.get("ref_genes_total")),
+        ref_genes_matched=whole_number(q.get("ref_genes_matched")),
         label_eligible=label,
         taxon_relation=q.get("taxon_relation") if q.get("taxon_relation") in taxrel.RELATIONS else None,
         non_independent=q.get("non_independent") if isinstance(q.get("non_independent"), bool) else None,
@@ -561,7 +569,7 @@ def below_floor_by_bgc(summary: Mapping[str, Any] | None) -> dict[str, int]:
 def choose_analogue(
     rows: Iterable[AnnotationEvidence], sources_ran: Mapping[str, bool], judged_below_floor: Mapping[str, int] | None = None
 ) -> MibigAnalogue:
-    """A BGC's MIBiG analogue (see the module's text) from its BGC-level rows, and whether each source ran in this run.
+    """A BGC's analogue (see the module's text) from its BGC-level rows, and whether each source ran in this run (a source ``sources_ran`` does not name did not run).
 
     ``judged_below_floor`` is, for each source, how many entries of this BGC it judged and left out below the floor on matched genes
     (T523; ``None``: not recorded, as in a caller that does not know). They are hits that none could name the BGC, so they change no

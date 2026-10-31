@@ -24,6 +24,10 @@ import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
  * by that reference and said so (its source, KnownClusterBlast or the fungal-entry similarity, and its MIBiG release, 5.0rc1 being a
  * pre-release), whatever the top hit says; the top hit is then evidence beside it. Otherwise the BGC says what its top hit says, and the
  * source is KnownClusterBlast. The table cells, the network's drawer and the dashboard's count read the BGC's level.
+ *
+ * SINCE T598 the analogue can also be an entry of FunBGCs (`source` `funbgcs_entry`, `FBGC00189`): the same chooser, a collection of its own. The BGC is then
+ * a curated match named by that entry, and every word that says which reference, which source and which release comes from the record: the source is "FunBGCs
+ * entries (reference_homology)" and the release `FunBGCs 2026-10-02+654b43f`, never KnownClusterBlast or MIBiG (`NamedReference.sourceId`, `curatedMatchSources()`).
  */
 
 export type KnownClusterStatus =
@@ -268,6 +272,8 @@ export function knownCluster(
 /** The reference that names a BGC, and who said so: the consolidation's top hit, or BGC Annotate's analogue (T524). */
 export interface NamedReference {
   via: 'consolidation' | 'bgc_annotate';
+  /** The source that said so, as the record names it (`knownclusterblast`, `reference_homology`, `funbgcs_entry`; the consolidation's top hit is KnownClusterBlast's). A source the helper does not know is printed as recorded. */
+  sourceId: string;
   accession: string;
   /** The compound or product name the reference gives; null where the record has none. Given only to a reference that may name the BGC. */
   name: string | null;
@@ -332,6 +338,7 @@ export function bgcKnownCluster(
       analogue,
       named: {
         via: 'bgc_annotate',
+        sourceId: chosen.source,
         accession: chosen.accession,
         name: chosen.name,
         sourceShort: chosen.sourceShort,
@@ -348,6 +355,7 @@ export function bgcKnownCluster(
     hit.status === 'curated_match' && hit.accession !== null
       ? {
           via: 'consolidation',
+          sourceId: 'knownclusterblast',
           accession: hit.accession,
           name: hit.compound,
           sourceShort: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,
@@ -377,6 +385,22 @@ export function knownClusterCounts(
   };
   for (const bgc of bgcs) counts[bgcKnownCluster(bgc, context).status] += 1;
   return counts;
+}
+
+/**
+ * How many curated matches each source named (T598): the BGCs whose status is `curated_match`, by the source of the reference that names them
+ * (`NamedReference.sourceId`). A source no BGC is named by is absent. The dashboard's tile says how many are named by an entry of FunBGCs.
+ */
+export function curatedMatchSources(
+  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>[],
+  context: MibigSearchContext
+): Record<string, number | undefined> {
+  const bySource: Record<string, number | undefined> = {};
+  for (const bgc of bgcs) {
+    const known = bgcKnownCluster(bgc, context);
+    if (known.status === 'curated_match' && known.named !== null) bySource[known.named.sourceId] = (bySource[known.named.sourceId] ?? 0) + 1;
+  }
+  return bySource;
 }
 
 /**

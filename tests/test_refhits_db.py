@@ -100,7 +100,7 @@ class TestThePins:
 
     def test_the_run_verifies_the_taxonomy_index_since_t437_reads_it(self):
         tools = required_tools_for_step("bgc_annotate", annotators=["reference_homology"])
-        assert tools == ["refhits", "enzyme", "taxdump"]  # enzyme (T489) checks its EC numbers; the taxon relation of each hit (T437) reads the taxonomy index
+        assert tools == ["refhits", "enzyme", "taxdump", "curated_bgc"]  # enzyme (T489) checks its EC numbers; the taxon relation of each hit (T437) reads the taxonomy index; curated_bgc (T598) holds the FunBGCs entries' genes
 
 
 # --------------------------------------------------------------------------------------------------------------------

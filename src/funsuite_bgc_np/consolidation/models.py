@@ -1424,19 +1424,25 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
-#: The two sources of a BGC's MIBiG analogue (T480): KnownClusterBlast on antiSMASH's KnownClusterBlast data (MIBiG 4.0, or 5.0rc1 since T536; all taxa; the ``mibig_hit`` rows of
-#: ``context_ingest``) and FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (the ``mibig_entry_similarity`` rows of
-#: ``reference_homology``).
-MIBIG_ANALOGUE_SOURCES = ("knownclusterblast", "reference_homology")
+#: The sources of a BGC's analogue (``MibigAnalogue``; the field keeps its name, ``mibig_analogue``, as a data-contract name): KnownClusterBlast on antiSMASH's KnownClusterBlast data (MIBiG 4.0, or 5.0rc1 since T536; all taxa; the ``mibig_hit`` rows of
+#: ``context_ingest``), FunSuite's own reference search of MIBiG 5.0rc1's fungal entries (T480: the ``mibig_entry_similarity`` rows of ``reference_homology``) and, since
+#: T598 (curated pack 2026-10-30, board decision 68), of the entries of FunBGCs (the ``funbgcs_entry_similarity`` rows of ``reference_homology``, from the same
+#: ``ref_hit`` rows and the curated FunBGCs table of ``funsuite setup --tools curated_bgc``). **The order is the order of a tie** (``analogue_order``): KnownClusterBlast
+#: (a final release when it reads MIBiG 4.0), then MIBiG 5.0rc1 (a pre-release), then FunBGCs (a pinned snapshot of a collection with no numbered release).
+MIBIG_ANALOGUE_SOURCES = ("knownclusterblast", "reference_homology", "funbgcs_entry")
+#: The two sources of a summary written before T598 (every per-source dict of such a ``MibigAnalogue`` has exactly these keys; it loads unchanged, and says nothing of FunBGCs).
+MIBIG_ANALOGUE_SOURCES_BEFORE_FUNBGCS = ("knownclusterblast", "reference_homology")
 MIBIG_ANALOGUE_STATUSES = ("chosen", "none_eligible", "not_assessed")
 MIBIG_ANALOGUE_KNOWN_CLUSTER = ("curated_match", "weak_similarity")
 
 
 class MibigAnalogueHit(BaseModel):
-    """One MIBiG reference that may name a BGC (T480): an eligible ``mibig_hit`` or ``mibig_entry_similarity`` row of the BGC.
+    """One curated reference that may name a BGC (T480, T598): an eligible ``mibig_hit``, ``mibig_entry_similarity`` or ``funbgcs_entry_similarity`` row of the BGC.
 
-    ``accession`` is the reference as its source writes it (KnownClusterBlast's carries the entry version, ``BGC0000355.5``),
-    ``release`` the MIBiG release of the source (``4.0``; ``5.0rc1 (pre-release)``) and ``release_status`` ``pre-release`` for a
+    ``accession`` is the reference as its source writes it (KnownClusterBlast's carries the entry version, ``BGC0000355.5``; a FunBGCs
+    entry is ``FBGC00426``), ``source`` says which database it is of (``funbgcs_entry`` is FunBGCs, not MIBiG: its ``release`` is FunBGCs' own,
+    ``2026-10-02+654b43f``), ``release`` the release of the source (``4.0``; ``5.0rc1 (pre-release)``; FunBGCs'
+    pinned data) and ``release_status`` ``pre-release`` for a
     release that says so, else ``final``. ``similarity_one_to_one`` is the percentage of the reference's genes a maximum one-to-one
     matching pairs (``funsuite-heuristic:mibig-one-to-one``, whole percent as KnownClusterBlast truncates it), ``ref_genes_total``
     the reference's gene count and ``ref_genes_matched`` the matched genes. ``label_eligible`` is ``true`` or ``"borderline"`` (a
@@ -1448,7 +1454,7 @@ class MibigAnalogueHit(BaseModel):
 
     accession: str
     name: str | None = None
-    source: Literal["knownclusterblast", "reference_homology"]
+    source: Literal["knownclusterblast", "reference_homology", "funbgcs_entry"]
     release: str
     release_status: Literal["final", "pre-release"]
     similarity_one_to_one: int | None = Field(default=None, ge=0, le=100)
@@ -1465,19 +1471,21 @@ class MibigAnalogueHit(BaseModel):
 
 
 class MibigAnalogue(BaseModel):
-    """A BGC's MIBiG analogue across both sources (T480, ``funsuite-heuristic:mibig-analogue``; absent in a summary written before).
+    """A BGC's analogue across the curated reference sources (T480, T598, ``funsuite-heuristic:mibig-analogue``; absent in a summary written before T480).
 
+    The field keeps its name, ``mibig_analogue``: it is a data-contract name, and a reader that knows MIBiG's two sources reads FunBGCs' as another ``source``.
     ``status`` is ``chosen`` (``analogue`` is the eligible hit with the highest one-to-one similarity, then the larger reference,
-    then KnownClusterBlast before ``reference_homology`` and the accession; ``alternatives`` are the other eligible hits in that
-    order), ``none_eligible`` (a source ran, and no hit of any source may name the BGC) or ``not_assessed`` (neither source ran in
+    then KnownClusterBlast before ``reference_homology`` before ``funbgcs_entry`` and the accession; ``alternatives`` are the other eligible hits in that
+    order), ``none_eligible`` (a source ran, and no hit of any source may name the BGC) or ``not_assessed`` (no source ran in
     this run: nothing is said). ``sources`` says, for each source, whether it ran in this BGC Annotate run, ``judged`` how many hits
     of the BGC it wrote and ``eligible`` how many of them may name the BGC. ``judged_below_floor`` (T523, board decision 61) counts,
-    for each source, the hits the source judged and did not write because fewer than ``mibig_entry_min_matched_genes`` genes of the
-    BGC were matched to the entry (only ``reference_homology`` has any); none of them could be eligible, but they were hits, so they
+    for each source, the hits the source judged and did not write because fewer than ``mibig_entry_min_matched_genes`` (``funbgcs_entry_min_matched_genes``
+    for FunBGCs) genes of the BGC were matched to the entry (only the two searches of ``reference_homology`` have any); none of them could be eligible, but they were hits, so they
     count for ``known_cluster``; ``null`` in a summary written before it (not recorded). ``known_cluster`` is ``curated_match`` for a
     chosen analogue, ``weak_similarity`` when hits were judged (written or below the floor) and none may name the BGC, and ``null``
     otherwise: ``no_reference_match`` stays the statement of ``context_ingest``'s summary, which knows whether the MIBiG search
-    ran, and no status is a novelty claim.
+    ran, and no status is a novelty claim. A summary written before T598 has the first two sources only (every per-source dict then has exactly
+    those two keys: it loads unchanged and says nothing of FunBGCs, "not recorded", never "did not run").
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1495,27 +1503,31 @@ class MibigAnalogue(BaseModel):
 
     @model_validator(mode="after")
     def _check_analogue(self) -> MibigAnalogue:
+        allowed = (set(MIBIG_ANALOGUE_SOURCES), set(MIBIG_ANALOGUE_SOURCES_BEFORE_FUNBGCS))
         for name, values in (("sources", self.sources), ("judged", self.judged), ("eligible", self.eligible)):
-            if set(values) != set(MIBIG_ANALOGUE_SOURCES):
-                raise ValueError(f"{name} has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)}")
+            if set(values) not in allowed:
+                raise ValueError(f"{name} has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)} (a summary written before FunBGCs: the first two)")
+        if len({frozenset(self.sources), frozenset(self.judged), frozenset(self.eligible)}) != 1:
+            raise ValueError("sources, judged and eligible name the same sources")
+        names = tuple(self.judged)
         if any(count < 0 for count in (*self.judged.values(), *self.eligible.values())):
             raise ValueError("judged and eligible are counts")
         below = self.judged_below_floor
         if below is not None:
-            if set(below) != set(MIBIG_ANALOGUE_SOURCES):
-                raise ValueError(f"judged_below_floor has one entry for each source: {', '.join(MIBIG_ANALOGUE_SOURCES)}")
+            if set(below) != set(names):
+                raise ValueError(f"judged_below_floor has one entry for each source: {', '.join(names)}")
             if any(count < 0 for count in below.values()):
                 raise ValueError("judged_below_floor is a count")
             if below["knownclusterblast"] != 0:
-                raise ValueError("only reference_homology has hits below a floor on matched genes")
-        if any(self.eligible[name] > self.judged[name] for name in MIBIG_ANALOGUE_SOURCES):
+                raise ValueError("only the searches of reference_homology have hits below a floor on matched genes")
+        if any(self.eligible[name] > self.judged[name] for name in names):
             raise ValueError("a source cannot have more eligible hits than hits judged")
         if (self.status == "chosen") != (self.analogue is not None):
             raise ValueError("a chosen analogue is the hit, and only a chosen analogue has one")
         if self.status != "chosen" and self.alternatives:
             raise ValueError("alternatives are the other eligible hits of a chosen analogue")
         if self.status == "not_assessed" and any(self.sources.values()):
-            raise ValueError("not_assessed means neither source ran")
+            raise ValueError("not_assessed means no source ran")
         if self.status == "none_eligible" and (not any(self.sources.values()) or any(self.eligible.values())):
             raise ValueError("none_eligible means a source ran and none of its hits may name the BGC")
         if self.status == "chosen" and sum(self.eligible.values()) != 1 + len(self.alternatives):

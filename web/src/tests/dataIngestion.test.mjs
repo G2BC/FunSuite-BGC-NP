@@ -2619,7 +2619,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
     // the two sources are the same words in models.py and bgc.ts
     const sources = [...models.match(/MIBIG_ANALOGUE_SOURCES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(sources, ['knownclusterblast', 'reference_homology']);
+    assert.deepStrictEqual(sources, ['knownclusterblast', 'reference_homology', 'funbgcs_entry']); // T598 added the third
     for (const source of sources) assert.ok(types.includes(`'${source}'`), `bgc.ts must name the source ${source}`);
     for (const status of ['chosen', 'none_eligible', 'not_assessed']) {
       assert.ok(types.includes(`'${status}'`) && dictionarySection(dictionary, 'MibigAnalogue').includes(`\`${status}\``), `${status} must be typed and documented`);
@@ -2637,6 +2637,17 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionary.includes('`mibig_entry_min_matched_genes`'), 'the dictionary must name mibig_entry_min_matched_genes');
     assert.match(dictionarySection(dictionary, 'mibig_entry_similarity'), /mibig_entry_min_matched_genes/, 'section 8.J1 must say the floor');
     assert.match(vocab, /\n {2}mibig_entry_similarity:\n {4}scope: \[bgc\]\n[^\n]*\n {4}emitters:\n {6}- \{card: T270, annotator: reference_homology, evidence_class: sequence_similarity\}/);
+    // T598: the FunBGCs side of the same rule, its four numbers in TOOL_DEFAULTS, its feature type in the vocabulary and the dictionary
+    for (const [name, value] of [['funbgcs_entry_min_identity', '0.30'], ['funbgcs_entry_min_matched_genes', '2'], ['funbgcs_entry_min_query_coverage', '0.25'], ['funbgcs_entry_query_coverage_basis', '"core"']]) {
+      assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
+      assert.ok(dictionary.includes(`\`${name}\``), `the dictionary must name ${name}`);
+    }
+    assert.match(vocab, /\n {2}funbgcs_entry_similarity:\n {4}scope: \[bgc\]\n[^\n]*\n {4}emitters:\n {6}- \{card: T270, annotator: reference_homology, evidence_class: sequence_similarity\}/);
+    assert.match(dictionarySection(dictionary, 'funbgcs_entry_similarity'), /funbgcs_entry_min_matched_genes/, 'the dictionary must say the floor of the FunBGCs rows');
+    assert.match(dictionarySection(dictionary, 'funbgcs_entry_similarity'), /pairs_schema/, 'the dictionary must say the shape of the pairs T599 adopts');
+    // a summary written before T598 has two keys per source record: typed as Partial, documented
+    assert.match(types, /sources: Partial<Record<MibigAnalogueSourceName, boolean>>;/);
+    assert.match(dictionarySection(dictionary, 'MibigAnalogue'), /before T598/);
     // the export columns of the annotated BGC table are the ones the dictionary names
     const fields = models.slice(models.indexOf('BGC_ANNOTATION_EXPORT_FIELDS = ('), models.indexOf('def ec_support_words'));
     for (const [, column] of fields.matchAll(/"(annotation_mibig\w*)"/g)) {

@@ -90,8 +90,8 @@ export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; state
 };
 
 /**
- * BGC Annotate's MIBiG analogue of the cluster (T480, drawn since T524): the reference that may name it with its source and MIBiG release (5.0rc1 is
- * a pre-release), the other references that qualify, or why there is none. Similarity of gene content: never an identification, never a novelty claim.
+ * BGC Annotate's analogue of the cluster (T480, drawn since T524; the field is `mibig_analogue`, and since T598 the reference may be a FunBGCs entry): the reference that may name it with its source and release (MIBiG 5.0rc1 is
+ * a pre-release; FunBGCs' is its pinned snapshot), the other references that qualify, or why there is none. Similarity of gene content: never an identification, never a novelty claim.
  */
 export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view }) => (
   <div data-testid="mibig-analogue-block" data-state={view.state} className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
@@ -204,7 +204,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: Anno
     </div>
 
     <div className="space-y-1.5" data-testid="bgc-annotation-mibig-analogue">
-      <Heading>MIBiG analogue</Heading>
+      <Heading>Curated analogue (MIBiG and FunBGCs)</Heading>
       <MibigAnalogueBlock view={summary.mibigAnalogue} />
     </div>
 

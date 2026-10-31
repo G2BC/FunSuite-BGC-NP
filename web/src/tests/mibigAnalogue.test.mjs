@@ -14,16 +14,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { MIBIG_ANALOGUE_SOURCES, MIBIG_ANALOGUE_SOURCE_WORDS, bgcAnnotation, mibigAnalogue, mibigReleaseWords } from '../utils/annotationRecord.ts';
-import { bgcKnownCluster, knownCluster, knownClusterCounts } from '../utils/knownCluster.ts';
+import { MIBIG_ANALOGUE_SOURCES, MIBIG_ANALOGUE_SOURCE_WORDS, analogueReleaseWords, bgcAnnotation, mibigAnalogue, mibigReleaseWords } from '../utils/annotationRecord.ts';
+import { bgcKnownCluster, curatedMatchSources, knownCluster, knownClusterCounts } from '../utils/knownCluster.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const records = JSON.parse(fs.readFileSync(path.join(here, 'mibigAnalogue.records.json'), 'utf-8'));
+// T598: four BGCs of the NC_007199.1 run re-derived on its branch, whose analogue reads the entries of FunBGCs (tests/fixtures/funbgcs_entry/build_web_records.py)
+const funbgcsRecords = JSON.parse(fs.readFileSync(path.join(here, 'funbgcsAnalogue.records.json'), 'utf-8')).records;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const R4 = { search: 'completed', reason: null, release: '4.0' };
 const R5 = { search: 'completed', reason: null, release: '5.0rc1 (pre-release)' };
 const SKIPPED = { search: 'skipped', reason: 'skipped (--skip-mibig-blast)', release: null };
 const bgc = (name) => clone(records[name]);
+const fb = (name) => clone(funbgcsRecords[name]);
 const withoutAnalogue = (name) => {
   const b = bgc(name);
   delete b.annotation.mibig_analogue;
@@ -232,6 +235,84 @@ describe('bgcKnownCluster() joins the top hit and the analogue: what the cell sa
   });
 });
 
+describe('An entry of FunBGCs as the analogue (T598): the source and the release are FunBGCs\', never KnownClusterBlast\'s or MIBiG\'s', () => {
+  it('the three sources the helper words are the three the model names, each in its own words', () => {
+    assert.deepStrictEqual([...MIBIG_ANALOGUE_SOURCES], ['knownclusterblast', 'reference_homology', 'funbgcs_entry']);
+    assert.deepStrictEqual(MIBIG_ANALOGUE_SOURCE_WORDS.funbgcs_entry, { long: "BGC Annotate's similarity to the FunBGCs entries (reference_homology)", short: 'FunBGCs entries (reference_homology)', plain: 'the FunBGCs entries' });
+    for (const source of MIBIG_ANALOGUE_SOURCES) for (const words of Object.values(MIBIG_ANALOGUE_SOURCE_WORDS[source])) assert.ok(words.length > 0);
+  });
+
+  it('the fumisoquin BGC of Af293 is named by FBGC00189: 7 of its 7 genes, the entry of the genome\'s own record, at FunBGCs\' own release', () => {
+    const view = mibigAnalogue(fb('fumisoquin_funbgcs'));
+    assert.strictEqual(view.state, 'chosen');
+    const a = view.analogue;
+    assert.deepStrictEqual(
+      [a.accession, a.source, a.sourceShort, a.releaseWords, a.preRelease, a.oneToOne, a.referenceGenes, a.matchedGenes, a.onFloor, a.sameStrainOrSpecies],
+      ['FBGC00189', 'funbgcs_entry', 'FunBGCs entries (reference_homology)', 'FunBGCs 2026-10-02+654b43f', false, 100, 7, 7, false, true]
+    );
+    assert.match(view.note, /^BGC Annotate names fumisoquin C \(Aspergillus fumigatus Af293\) \(FBGC00189\): 7 of the reference's 7 genes matched one-to-one \(100 %\); BGC Annotate's similarity to the FunBGCs entries \(reference_homology\), FunBGCs 2026-10-02\+654b43f\./);
+    assert.match(view.note, /The entry is of the same strain or species as this genome\./);
+    assert.match(view.note, /This is similarity of gene content, not an identification of the cluster\.$/);
+    assert.doesNotMatch(view.note, /MIBiG|KnownClusterBlast/);
+    noNovelty(view.note);
+  });
+
+  it('makes the BGC a curated match named by the entry, with KnownClusterBlast\'s weak top hit kept beside it as evidence', () => {
+    const known = bgcKnownCluster(fb('fumisoquin_funbgcs'), R5);
+    assert.deepStrictEqual([known.status, known.word], ['curated_match', 'Curated match']);
+    assert.deepStrictEqual(
+      [known.named.via, known.named.sourceId, known.named.accession, known.named.sourceShort, known.named.releaseWords, known.named.oneToOne, known.named.name],
+      ['bgc_annotate', 'funbgcs_entry', 'FBGC00189', 'FunBGCs entries (reference_homology)', 'FunBGCs 2026-10-02+654b43f', 100, 'fumisoquin C (Aspergillus fumigatus Af293)']
+    );
+    assert.deepStrictEqual(known.otherHit, { accession: 'BGC0001621.4', word: 'Weak similarity', mayName: false });
+    assert.match(known.wording, /The consolidation's top KnownClusterBlast hit, BGC0001621\.4, is weak similarity: it may not name this BGC and is kept as evidence\./);
+    noNovelty(known.wording);
+  });
+
+  it('a BGC that KnownClusterBlast names keeps that source; the FunBGCs entry that also qualifies is an alternative in its own words', () => {
+    const view = mibigAnalogue(fb('gliotoxin_kcb_with_funbgcs_alternatives'));
+    assert.strictEqual(view.analogue.source, 'knownclusterblast');
+    const entry = view.alternatives.find((a) => a.source === 'funbgcs_entry');
+    assert.deepStrictEqual([entry.accession, entry.sourceShort, entry.releaseWords, entry.oneToOne, entry.referenceGenes], ['FBGC00058', 'FunBGCs entries (reference_homology)', 'FunBGCs 2026-10-02+654b43f', 100, 12]);
+    assert.match(entry.words, /; BGC Annotate's similarity to the FunBGCs entries \(reference_homology\), FunBGCs 2026-10-02\+654b43f\.$/);
+  });
+
+  it('counts the curated matches by the source that names them', () => {
+    const names = ['fumisoquin_funbgcs', 'gliotoxin_kcb_with_funbgcs_alternatives', 'terpene_part_mibig_with_funbgcs_judged', 'weak_three_sources'];
+    assert.deepStrictEqual(curatedMatchSources(names.map(fb), R5), { funbgcs_entry: 1, knownclusterblast: 1, reference_homology: 1 });
+    assert.deepStrictEqual(curatedMatchSources(names.map((name) => { const b = fb(name); delete b.annotation; return b; }), R5), { knownclusterblast: 1 }); // the consolidation alone: only the hit that may name a BGC
+    assert.deepStrictEqual(curatedMatchSources([], R5), {});
+  });
+
+  it('says "curated references" and names the three sources when none may name the BGC, and the entries below the floor of both searches', () => {
+    const view = mibigAnalogue(fb('weak_three_sources'));
+    assert.strictEqual(view.state, 'none_eligible');
+    assert.deepStrictEqual([view.judged, view.belowFloor], [0, 55]);
+    assert.match(view.note, /^BGC Annotate judged 0 curated references from KnownClusterBlast, the fungal MIBiG entries and the FunBGCs entries against this cluster's genes, and none may name it/);
+    assert.match(view.note, /55 more entries matched too few of the cluster's genes to be judged\.$/);
+    noNovelty(view.note);
+    // the two-source record of a summary written before T598 keeps its words: it says nothing of FunBGCs
+    const before = bgc('weak_4');
+    assert.match(mibigAnalogue(before).note, /^BGC Annotate judged 3 MIBiG references from KnownClusterBlast and the fungal MIBiG entries against/);
+    assert.strictEqual(Object.keys(before.annotation.mibig_analogue.sources).length, 2);
+  });
+
+  it('a summary that names FunBGCs and assessed nothing says none of the three sources ran; an older one says what it said', () => {
+    const none = fb('weak_three_sources');
+    none.annotation.mibig_analogue = { ...none.annotation.mibig_analogue, status: 'not_assessed', sources: { knownclusterblast: false, reference_homology: false, funbgcs_entry: false }, judged: { knownclusterblast: 0, reference_homology: 0, funbgcs_entry: 0 }, eligible: { knownclusterblast: 0, reference_homology: 0, funbgcs_entry: 0 }, judged_below_floor: null, known_cluster: null };
+    assert.strictEqual(mibigAnalogue(none).note, 'BGC Annotate assessed no curated analogue for this cluster: none of KnownClusterBlast, the similarity to the fungal MIBiG entries and the similarity to the FunBGCs entries ran in its run.');
+  });
+
+  it('words a release by its source: FunBGCs\' snapshot is not a MIBiG release, and a MIBiG release is unchanged', () => {
+    assert.strictEqual(analogueReleaseWords('funbgcs_entry', '2026-10-02+654b43f', 'final'), 'FunBGCs 2026-10-02+654b43f');
+    assert.strictEqual(analogueReleaseWords('funbgcs_entry', '2026-10-02+654b43f', 'pre-release'), 'FunBGCs 2026-10-02+654b43f (pre-release)');
+    assert.strictEqual(analogueReleaseWords('funbgcs_entry', null, null), 'FunBGCs (release not recorded)');
+    for (const source of ['knownclusterblast', 'reference_homology', 'future_source', null]) {
+      assert.strictEqual(analogueReleaseWords(source, '5.0rc1 (pre-release)', 'pre-release'), mibigReleaseWords('5.0rc1 (pre-release)', 'pre-release'));
+    }
+  });
+});
+
 describe('The readers can fail: mutated copies of utils/annotationRecord.ts and utils/knownCluster.ts disagree with the checks (T524)', () => {
   const utils = path.join(here, '..', 'utils');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-analogue-'));
@@ -294,7 +375,7 @@ describe('The readers can fail: mutated copies of utils/annotationRecord.ts and 
     ['a naming forgets the entry is of the same strain', 'knownCluster.ts', 'sameStrainOrSpecies: chosen.sameStrainOrSpecies,', 'sameStrainOrSpecies: null,'],
     ['the source of the naming is always KnownClusterBlast', 'knownCluster.ts', 'sourceShort: chosen.sourceShort,\n        sourceLong: chosen.sourceLong,', 'sourceShort: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,\n        sourceLong: chosen.sourceLong,'],
     ['a pre-release is not said where the record says it in the status alone', 'annotationRecord.ts', "releaseStatus === 'pre-release' && !/pre-release/i.test(release) ? `MIBiG ${release} (pre-release)` : `MIBiG ${release}`", '`MIBiG ${release}`'],
-    ['the release a source records is dropped', 'annotationRecord.ts', "const releaseWords = mibigReleaseWords(release, status);", "const releaseWords = 'MIBiG 4.0';"],
+    ['the release a source records is dropped', 'annotationRecord.ts', "const releaseWords = analogueReleaseWords(source, release, status);", "const releaseWords = 'MIBiG 4.0';"],
     ['the same strain or species is not read', 'annotationRecord.ts', "sameStrainOrSpecies: typeof raw.non_independent === 'boolean' ? raw.non_independent : null,", 'sameStrainOrSpecies: null,'],
     ['the alternatives are dropped', 'annotationRecord.ts', "const alternatives = (Array.isArray(raw.alternatives) ? raw.alternatives : [])", "const alternatives = ([] as unknown[])"],
     ['a summary of a run with no annotator has an analogue', 'annotationRecord.ts', 'if (!isObject(summary) || strings(summary.tools_run).length === 0) return null;', 'if (!isObject(summary)) return null;'],
@@ -302,6 +383,11 @@ describe('The readers can fail: mutated copies of utils/annotationRecord.ts and 
     ['the entries below the floor are not counted', 'annotationRecord.ts', "      ? Object.values(raw.judged_below_floor).reduce<number>((sum, n) => sum + (count(n) ?? 0), 0)\n      : null;", '      ? 0\n      : null;'],
     ['a source the helper does not know is called KnownClusterBlast', 'annotationRecord.ts', ': { long: source, short: source, plain: source };', ": { long: 'KnownClusterBlast', short: 'KnownClusterBlast', plain: 'KnownClusterBlast' };"],
     ['the one-to-one share is not read', 'annotationRecord.ts', "const oneToOne = count(raw.similarity_one_to_one);", 'const oneToOne = null as number | null;'],
+    ['a FunBGCs release is worded as a MIBiG release (T598)', 'annotationRecord.ts', "if (source !== 'funbgcs_entry') return mibigReleaseWords(release, releaseStatus);", 'return mibigReleaseWords(release, releaseStatus);'],
+    ['the FunBGCs source is worded as KnownClusterBlast (T598)', 'annotationRecord.ts', "short: 'FunBGCs entries (reference_homology)',", "short: 'KnownClusterBlast',"],
+    ['the source that names a BGC is not kept (T598)', 'knownCluster.ts', 'sourceId: chosen.source,', "sourceId: 'knownclusterblast',"],
+    ['a summary that names FunBGCs is worded as a MIBiG one (T598)', 'annotationRecord.ts', "const kind = namesFunbgcs(raw) ? 'curated' : 'MIBiG';", "const kind = 'MIBiG';"],
+    ['the three sources that ran are listed as two (T598)', 'annotationRecord.ts', "from ${joinWords(ran)}", "from ${ran.join(' and ')}"],
   ];
   const detect = (m) => {
     try {
@@ -322,6 +408,10 @@ describe('The readers can fail: mutated copies of utils/annotationRecord.ts and 
     entries.push(['pre-release by status alone', (() => { const b = bgc('gliotoxin_4'); b.annotation.mibig_analogue.analogue.release = '5.0rc1'; b.annotation.mibig_analogue.analogue.release_status = 'pre-release'; return m.bgcKnownCluster(b, R4).named.releaseWords; })(), 'MIBiG 5.0rc1 (pre-release)']);
     entries.push(['unknown source is as recorded', (() => { const b = bgc('gliotoxin_4'); b.annotation.mibig_analogue.analogue.source = 'future_source'; return m.bgcKnownCluster(b, R4).named.sourceShort; })(), 'future_source']);
     entries.push(['the share is read', m.bgcKnownCluster(bgc('gliotoxin_4'), R4).named.oneToOne, 100]);
+    const funbgcs = m.bgcKnownCluster(fb('fumisoquin_funbgcs'), R5).named;
+    entries.push(['a FunBGCs release is its own', funbgcs.releaseWords, 'FunBGCs 2026-10-02+654b43f']);
+    entries.push(['a FunBGCs source is its own', [funbgcs.sourceShort, funbgcs.sourceId], ['FunBGCs entries (reference_homology)', 'funbgcs_entry']]);
+    entries.push(['a summary that names FunBGCs says curated references', m.bgcKnownCluster(fb('weak_three_sources'), R5).wording.includes('judged 0 curated references from KnownClusterBlast, the fungal MIBiG entries and the FunBGCs entries'), true]);
     for (const [label, got, want] of entries) if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${label}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
     return wrong;
   };

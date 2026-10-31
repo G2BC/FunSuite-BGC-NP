@@ -2,7 +2,7 @@ import React from 'react';
 import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
-import { KNOWN_CLUSTER_NOTE, KNOWN_CLUSTER_WORDS, knownClusterCounts } from '../../utils/knownCluster';
+import { KNOWN_CLUSTER_NOTE, KNOWN_CLUSTER_WORDS, curatedMatchSources, knownClusterCounts } from '../../utils/knownCluster';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
 import { wholeSequenceTileNote } from '../../utils/wholeSequence';
@@ -65,9 +65,14 @@ export const KpiBanner: React.FC = () => {
   const knownCounts = knownClusterCounts(bgcs, mibigSearchContext(report));
   // the count is drawn only when the dataset holds a recorded status for some BGC: "0 curated" of a report that records none would read as a finding
   const statusRecorded = knownCounts.curated_match + knownCounts.weak_similarity + knownCounts.no_reference_match > 0;
-  const statusParts = (['weak_similarity', 'no_reference_match', 'funbgcs_entry_only', 'not_assessed', 'not_recorded'] as const)
-    .filter((status) => knownCounts[status] > 0)
-    .map((status) => `${KNOWN_CLUSTER_WORDS[status]}: ${knownCounts[status]}`);
+  // since T598 a curated match can be named by an entry of FunBGCs, a collection of its own: the tile says how many (the label is "Curated", not "MIBiG")
+  const namedByFunbgcs = curatedMatchSources(bgcs, mibigSearchContext(report)).funbgcs_entry ?? 0;
+  const statusParts = [
+    ...(namedByFunbgcs > 0 ? [`${namedByFunbgcs} named by a FunBGCs entry`] : []),
+    ...(['weak_similarity', 'no_reference_match', 'funbgcs_entry_only', 'not_assessed', 'not_recorded'] as const)
+      .filter((status) => knownCounts[status] > 0)
+      .map((status) => `${KNOWN_CLUSTER_WORDS[status]}: ${knownCounts[status]}`),
+  ];
   // Singletons carry gcf_id null.
   const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter((id) => id != null)).size;
   const bigscape = miningToolState(report, 'bigscape');
@@ -117,7 +122,7 @@ export const KpiBanner: React.FC = () => {
         ]
       : []),
     {
-      label: 'MIBiG Matches & GCFs',
+      label: 'Curated Matches & GCFs',
       value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—',
       subvalue: `${[...statusParts, gcfSummary].join(' · ')}. ${KNOWN_CLUSTER_NOTE}`,
       icon: Compass,
