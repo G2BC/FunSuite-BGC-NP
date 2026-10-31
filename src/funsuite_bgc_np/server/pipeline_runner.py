@@ -177,12 +177,16 @@ from ..step_reports import (
     CHEMICAL_CLASSIFICATION_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    CURATED_VS_PREDICTED_TABLE,
     GENE_PREDICTION_DIR,
     GENE_PREDICTION_REPORT,
     MERGED_DATASET_REPORT,
+    STRUCTURE_OF_RECORD_REPORT,
+    ReportInputError,
     pre_five_step_problem,
 )
 from ..chemical_structure import RIPP_ENGINE, STACHELHAUS_NN_TOOL
+from ..curated_join import StaleJoinError, join_payloads, read_join, run_curated_join
 from ..chemical_classification import ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
 from ..structure_routing import ROUTES_TSV_NAME, route_count_words
@@ -217,6 +221,9 @@ MERGED_DATASET_JSON = MERGED_DATASET_REPORT
 CHEMICAL_STRUCTURE_STACHELHAUS_TSV = CHEMICAL_STRUCTURE_DIR / "stachelhaus_nn_predictions.tsv"
 #: ``funsuite chemical-structure`` writes it beside the report it is given (T235), so the web job passes no path for it.
 CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
+#: The join of Chemical Structure and BGC Annotate and its benchmark (T602), written by the job once both have ended and before Chemical Classification starts.
+STRUCTURE_OF_RECORD_JSON = STRUCTURE_OF_RECORD_REPORT
+CURATED_VS_PREDICTED_TSV = CURATED_VS_PREDICTED_TABLE
 CHEMICAL_STRUCTURE_SVG_DIR = CHEMICAL_STRUCTURE_DIR / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 CHEMICAL_STRUCTURE_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
@@ -858,6 +865,25 @@ def merge_step_reports(
                 _embed_svgs(record, bid, svg_dir, tree, warnings)
                 _embed_hint_svgs(record, tree, warnings)
             bgc_map[bid][bgc_field] = record
+
+    # The join of Chemical Structure and BGC Annotate (T602): the structure of record, the curated structures and the curated substrate calls become fields of each BGC's structure
+    # record in the DATASET (Chemical Structure's own report holds none of them). A join made from other reports than the ones in the tree now is stale and is not merged (a warning:
+    # `funsuite curated-join` writes it again); one that cannot be read is a failure of the merge.
+    if chemical_structure_json_path and Path(chemical_structure_json_path).is_file():
+        join_tree = Path(chemical_structure_json_path).parent.parent
+        if (join_tree / STRUCTURE_OF_RECORD_JSON).is_file():
+            try:
+                joined = read_join(join_tree)
+            except StaleJoinError as err:
+                warnings.append(str(err))
+            except ReportInputError as err:
+                failures.append(f"The join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} exists but cannot be merged into the dataset: {err}")
+            else:
+                if joined is not None:
+                    for bid, payload in join_payloads(joined).items():
+                        record = bgc_map.get(bid, {}).get("structure_prediction")
+                        if isinstance(record, dict):
+                            record.update({key: value for key, value in payload.items() if value is not None})
 
     if statuses:
         metadata = data.get("metadata")
@@ -2635,9 +2661,16 @@ def _run_chemical_steps(
     chamois: bool,
     deeppk: bool,
     stop: ProcessStop,
+    annotate: _AnnotateBranch | None = None,
+    annotate_thread: threading.Thread | None = None,
 ) -> bool:
-    """Chemical Structure, then Chemical Classification, then Bioactivity & Properties: the branch of a web job that runs
-    beside BGC Annotate once BGC Mining has ended (decision 30, T266).
+    """Chemical Structure, then, once BGC Annotate has ended too, the join of the two, then Chemical Classification, then Bioactivity & Properties: the branch
+    of a web job that runs beside BGC Annotate once BGC Mining has ended (decision 30, T266).
+
+    **Steps 4 and 5 wait for BGC Annotate (T602, the user's decision of 2026-10-31, "join after both").** Chemical Structure keeps predicting beside BGC Annotate, unchanged; when its
+    subprocess has ended this branch waits for ``annotate_thread`` (the BGC Annotate branch), then runs the join (``curated_join.run_curated_join``: the structure of record of each BGC and the
+    benchmark, in this server's process, no tool) and only then starts Chemical Classification, so the predicted scaffold of a curated BGC is never sent to an external service. Without
+    ``annotate_thread`` (a caller that has no BGC Annotate branch) nothing is waited for and the join is made from the reports on disk when both exist.
 
     ``True`` when the three steps ran; ``False`` when the job was cancelled: a cancel stops the Chemical Structure
     subprocess at once (T305; its cards say so) and is read at the end of the two steps that run in this server's
@@ -2730,6 +2763,35 @@ def _run_chemical_steps(
 
     if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_STRUCTURE):
         return False
+
+    # -------------------------------------------------------------
+    # THE JOIN, AFTER BOTH (T602): Steps 4 and 5 run on the structure of record, which needs BGC Annotate's curated match
+    # -------------------------------------------------------------
+    if annotate_thread is not None:
+        if annotate_thread.is_alive():
+            job_manager.append_log(
+                job_id,
+                f"Waiting for {step_title(BGC_ANNOTATE)}: {step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} run on the structure of record, "
+                f"which the join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} sets (the user's decision of 2026-10-31).",
+            )
+        annotate_thread.join()
+        # BGC Annotate's failure is the job's (the worker raises its reason); a cancel ends the branch here
+        if _branch_ends_after(job_manager, job_id, stop, BGC_ANNOTATE):
+            return False
+        if annotate is not None and (annotate.error is not None or annotate.stopped):
+            raise _OtherBranchFailed(f"{step_heading(CHEMICAL_CLASSIFICATION)} did not start: {step_title(BGC_ANNOTATE)} did not finish")
+    try:
+        join_report = run_curated_join(sample_out_dir)
+    except ReportInputError as exc:
+        # a report that cannot be joined (BGC Annotate wrote none, or one that breaks its contract): the predictions are the structures of record, said in the job's warnings
+        job_manager.add_warning(job_id, f"No join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)}: {exc}")
+    else:
+        job_manager.append_log(
+            job_id,
+            "Joined Chemical Structure and BGC Annotate (structure of record by BGC: "
+            + ", ".join(f"{basis} {count}" for basis, count in join_report.counts.items())
+            + f"); benchmark of the prediction against the curated structures: {join_report.benchmark.get('rows', 0)} row(s) in {CURATED_VS_PREDICTED_TSV.as_posix()}.",
+        )
 
     # -------------------------------------------------------------
     # CHEMICAL CLASSIFICATION
@@ -3334,6 +3396,8 @@ def run_pipeline_worker(
                 chamois=chamois,
                 deeppk=deeppk,
                 stop=stop,
+                annotate=annotate,
+                annotate_thread=annotate_thread,
             )
         except Exception as err:
             # This branch failed (or was stopped by BGC Annotate's failure): BGC Annotate's process is stopped too, and the

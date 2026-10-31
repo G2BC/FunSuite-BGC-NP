@@ -46,7 +46,8 @@ def test_the_five_steps_in_their_order() -> None:
         ("bgc_mining", "bgc-mining", 1, "BGC Mining", ()),
         ("bgc_annotate", "bgc-annotate", 2, "BGC Annotate", ("bgc_mining",)),
         ("chemical_structure", "chemical-structure", 3, "Chemical Structure", ("bgc_mining",)),
-        ("chemical_classification", "chemical-classification", 4, "Chemical Classification", ("chemical_structure",)),
+        # T602: Step 4 runs on the structure of record, which the join of Steps 2 and 3 sets, so it waits for BOTH (the user's decision of 2026-10-31); deliberate
+        ("chemical_classification", "chemical-classification", 4, "Chemical Classification", ("chemical_structure", "bgc_annotate")),
         ("bioactivity_properties", "bioactivity-properties", 5, "Bioactivity & Properties", ("chemical_classification",)),
     ]
     assert ANALYSIS_STEP_IDS == (BGC_MINING, BGC_ANNOTATE, CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION, BIOACTIVITY_PROPERTIES)

@@ -43,8 +43,7 @@ class PipelineStep:
 
 
 #: Every step, in its order: opt-in Step 0, then the five analysis steps. BGC Annotate (Step 2) and
-#: Chemical Structure (Step 3) both start after BGC Mining and run in parallel; Steps 4 and 5 keep
-#: their inputs. Gene Prediction (Step 0) waits for nothing, and BGC Mining's ``after`` stays ``()``
+#: Chemical Structure (Step 3) both start after BGC Mining and run in parallel; Step 4 waits for both (T602: the join) and Step 5 for Step 4. Gene Prediction (Step 0) waits for nothing, and BGC Mining's ``after`` stays ``()``
 #: because the edge Step 0 -> Step 1 exists only in a run that asks for Step 0 (T552: the Snakemake rule, `funsuite bgc-mining
 #: --from-gene-prediction`).
 STEPS: tuple[PipelineStep, ...] = (
@@ -52,8 +51,10 @@ STEPS: tuple[PipelineStep, ...] = (
     PipelineStep(BGC_MINING, "bgc-mining", 1, "BGC Mining", ()),
     PipelineStep(BGC_ANNOTATE, "bgc-annotate", 2, "BGC Annotate", (BGC_MINING,)),
     PipelineStep(CHEMICAL_STRUCTURE, "chemical-structure", 3, "Chemical Structure", (BGC_MINING,)),
+    # T602: Chemical Classification (and so Bioactivity & Properties) runs on the structure of record, which the join of Chemical Structure and BGC Annotate sets, so it
+    # waits for BOTH (the user's decision of 2026-10-31, "join after both"; `curated_join.py`, `docs/pipeline_five_steps.md` §5.2).
     PipelineStep(
-        CHEMICAL_CLASSIFICATION, "chemical-classification", 4, "Chemical Classification", (CHEMICAL_STRUCTURE,)
+        CHEMICAL_CLASSIFICATION, "chemical-classification", 4, "Chemical Classification", (CHEMICAL_STRUCTURE, BGC_ANNOTATE)
     ),
     PipelineStep(
         BIOACTIVITY_PROPERTIES, "bioactivity-properties", 5, "Bioactivity & Properties", (CHEMICAL_CLASSIFICATION,)

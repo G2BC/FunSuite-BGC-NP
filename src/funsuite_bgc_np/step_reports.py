@@ -97,6 +97,14 @@ def bgc_annotate_evidence_table(annotator: str, *, bgc: bool = False) -> Path:
 #: The Chemical Structure report (``funsuite chemical-structure``).
 CHEMICAL_STRUCTURE_REPORT = CHEMICAL_STRUCTURE_DIR / "chemical_structure.json"
 
+#: The join of Chemical Structure and BGC Annotate (T602, ``funsuite curated-join``, ``docs/pipeline_five_steps.md`` §5.2): the structure of record of each BGC (``curated``,
+#: ``curated_analogue``, ``predicted`` or ``none``), its curated structures and the curated substrate calls. A file of its own, beside Chemical Structure's report, which it never
+#: rewrites; the server's merge puts it into the dataset and Chemical Classification and Bioactivity & Properties read it (never a prediction of a curated BGC to an external service).
+STRUCTURE_OF_RECORD_REPORT = CHEMICAL_STRUCTURE_DIR / "structure_of_record.json"
+
+#: The benchmark the join writes beside it (T602): for every BGC with both a predicted and a curated structure, the formula, the skeleton and the Morgan-2 Tanimoto of the two.
+CURATED_VS_PREDICTED_TABLE = CHEMICAL_STRUCTURE_DIR / "curated_vs_predicted.tsv"
+
 #: The Chemical Classification report (``funsuite chemical-classification``).
 CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR / "chemical_classification.json"
 

@@ -6,6 +6,10 @@
 rule chemical_classification:
     input:
         structures="results/{sample}/chemical_structure/chemical_structure.json",
+        # The join of Chemical Structure and BGC Annotate (T602, the user's decision of 2026-10-31): Step 4 runs on the structure of record, so it
+        # waits for BGC Annotate too, and never sends the predicted scaffold of a curated BGC to ClassyFire. The script passes only `structures`
+        # (the command reads the join beside it).
+        join="results/{sample}/chemical_structure/structure_of_record.json",
         # Read by Step 3 for each BGC's scaffold, span and antiSMASH evidence: they locate the
         # region GenBank BGC-MAC and CHAMOIS read (T102), when either is asked for.
         consolidated="results/{sample}/consolidated/fungi_bgc_consolidated.json",

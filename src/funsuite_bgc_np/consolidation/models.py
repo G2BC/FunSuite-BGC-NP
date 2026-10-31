@@ -3296,6 +3296,146 @@ class AlternativesSearch(BaseModel):
         return self
 
 
+#: T602 (board decision 68 D-C1, D-C2; the architecture decision of the user, 2026-10-31, "join after both"): what the structure of a BGC is, once BGC Annotate's curated
+#: match and Chemical Structure's prediction are both known. ``curated`` (an S1 match: the curated compound set), ``curated_analogue`` (an S2 match: the reference compound, not
+#: claimed identical), ``predicted`` (Chemical Structure's assembled structure) or ``none``. The join (``curated_join.py``, ``funsuite curated-join``) writes it; Chemical Structure's
+#: own report never holds it.
+STRUCTURE_OF_RECORD_BASES = ("curated", "curated_analogue", "predicted", "none")
+
+
+class CuratedStructure(BaseModel):
+    """One curated compound that has a structure, as a structure of record (T602): ``key`` / ``name`` / ``inchikey`` / ``smiles`` / ``formula`` / ``mass`` are T601's compound, ``structure_source``
+    says whose structure it is (``mibig``, ``mibig_retired``, ``pubchem_name``), ``structure_origin`` is ``curated:<structure_source>:<accession>`` (the entry the structure comes with: the
+    compound's source whose database matches ``structure_source``, else its first) and ``sources`` every entry that names the compound. ``record_id`` / ``label`` / ``claim`` are those of the
+    curated match record the compound belongs to. ``structure_conflict`` / ``stereo_discrepancy`` are T597's: another source's structure differs, shown and never resolved silently."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    inchikey: str | None = None
+    smiles: str
+    formula: str | None = None
+    mass: float | None = None
+    structure_source: str
+    structure_origin: str
+    sources: list[str] = Field(default_factory=list)
+    record_id: str
+    label: Literal["S1", "S2"]
+    claim: Literal["curated_compound_set", "curated_analogue"]
+    structure_conflict: bool | None = None
+    stereo_discrepancy: bool | None = None
+
+
+class StructureOfRecord(BaseModel):
+    """The structure of record of one BGC and why (T602): ``basis`` is one of :data:`STRUCTURE_OF_RECORD_BASES`, ``reason`` the sentence that says why (never empty: a basis other than
+    ``curated`` says what the curated match did not give), ``record_id`` / ``label`` / ``claim`` the BGC's best curated match record (``null`` where it has none), ``compound_names`` the
+    compounds of the record's set (all of them, structured or not) and ``compound_keys`` / ``structure_origins`` those that have a structure. For ``predicted`` the structure is Chemical
+    Structure's ``predicted_structure_smiles`` and for ``none`` there is none. ``method`` is ``funsuite-heuristic:structure-of-record`` (the rule is FunSuite's, not a tool's)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    basis: Literal["curated", "curated_analogue", "predicted", "none"]
+    reason: str
+    record_id: str | None = None
+    label: Literal["S1", "S2", "S3", "S4"] | None = None
+    claim: Literal["curated_compound_set", "curated_analogue", "analog_of", "none"] | None = None
+    compound_names: list[str] = Field(default_factory=list)
+    compound_keys: list[str] = Field(default_factory=list)
+    structure_origins: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_basis(self) -> StructureOfRecord:
+        if not self.reason:
+            raise ValueError("a structure of record says why")
+        if self.basis in ("curated", "curated_analogue") and not self.compound_keys:
+            raise ValueError("a curated structure of record names the compounds that have a structure")
+        if self.basis in ("predicted", "none") and (self.compound_keys or self.structure_origins):
+            raise ValueError("only a curated structure of record names curated compounds")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the structure of record is a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+class CuratedSubstrateCall(BaseModel):
+    """A curated A-domain substrate of one predicted A domain (T602 task 4): ``tool`` is ``curated:mibig``, ``score_type`` is ``curated`` (a curated record, no number), ``rank`` is 1 (a curated
+    call is placed before every predictor's), ``module`` the curated module's name, ``substrates`` the substrates MIBiG lists for the domain (name, SMILES, ``proteinogenic``) and ``substrate``
+    the first of them. A call exists only where the curated module architecture matches the paired genes (:class:`CuratedArchitecture`). It is recorded beside the predictor calls and never
+    among them: Chemical Structure's own calls are the benchmark."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    domain_id: str
+    locus_tag: str
+    module: str | None = None
+    substrate: str
+    substrates: list[dict[str, Any]] = Field(default_factory=list)
+    tool: Literal["curated:mibig"] = "curated:mibig"
+    score_type: Literal["curated"] = "curated"
+    rank: int = Field(default=1, ge=1)
+    entry: str
+    evidence_methods: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+
+class CuratedArchitecture(BaseModel):
+    """Whether a record's curated NRPS module architecture matches the predicted A domains (T602 task 4): ``matched`` only when the curated A domains, in module order and each on its mapped gene,
+    are the predicted A domains in number and gene order (a conservative rule: any difference gives no substrate call). ``reason`` says why in words, ``curated_a_domains`` and
+    ``predicted_a_domains`` count the two sides, ``entry`` is the MIBiG accession read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entry: str
+    matched: bool
+    reason: str
+    curated_a_domains: int = Field(ge=0)
+    predicted_a_domains: int = Field(ge=0)
+    method: MethodLabel
+
+
+class StructureOfRecordEntry(BaseModel):
+    """What the join says of one BGC (T602): its :class:`StructureOfRecord`, the :class:`CuratedStructure` list, ``superseded_by_curated`` (Chemical Structure's prediction of the BGC
+    is kept for benchmarking and is not its chemistry: ``true`` exactly when the basis is ``curated`` or ``curated_analogue``), the curated substrate calls and the architecture check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bgc_id: str
+    structure_of_record: StructureOfRecord
+    curated_structures: list[CuratedStructure] = Field(default_factory=list)
+    superseded_by_curated: bool
+    curated_substrate_calls: list[CuratedSubstrateCall] = Field(default_factory=list)
+    curated_architecture: CuratedArchitecture | None = None
+
+    @model_validator(mode="after")
+    def _check_entry(self) -> StructureOfRecordEntry:
+        curated = self.structure_of_record.basis in ("curated", "curated_analogue")
+        if self.superseded_by_curated != curated:
+            raise ValueError("superseded_by_curated is true exactly when the basis is curated or curated_analogue")
+        if curated != bool(self.curated_structures):
+            raise ValueError("curated_structures are listed exactly for a curated basis")
+        return self
+
+
+class StructureOfRecordReport(BaseModel):
+    """``chemical_structure/structure_of_record.json`` (T602): the join of Chemical Structure's report and BGC Annotate's, written by ``funsuite curated-join`` once both have ended. It is
+    a file of its own: Chemical Structure's report is byte for byte what Chemical Structure wrote, and the join never rewrites it. ``structure_report_sha256`` and
+    ``annotate_report_sha256`` are the digests of the two inputs it was made from: a reader refuses the file when either input has changed since (``stale``). ``counts`` is the number of BGCs
+    by basis, ``benchmark`` says what ``curated_vs_predicted.tsv`` holds (rows, the fingerprint used)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str
+    created_at: str
+    structure_report_sha256: str
+    annotate_report_sha256: str
+    entries: list[StructureOfRecordEntry] = Field(default_factory=list)
+    counts: dict[str, int] = Field(default_factory=dict)
+    benchmark: dict[str, Any] = Field(default_factory=dict)
+    rule_version: str
+    method: MethodLabel
+
+
 class TierAStructurePrediction(BaseModel):
     """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
 
@@ -3384,7 +3524,25 @@ class TierAStructurePrediction(BaseModel):
     structure_alternatives: list[StructureAlternative] = Field(default_factory=list)  # other assemblies where predictors disagree (T234); never scored
     alternatives_search: AlternativesSearch | None = None  # the disagreeing domains, the combinations and the cap (T234); None = no assembly to vary
     funbgcex_ripp_calls: list[FunbgcexRippCall] | None = None  # FunBGCeX's own RiPP precursor call where the hunter had no region (T372); None = not read
+    # T602: the join's answer (`curated_join.py`), put into the DATASET by the server's merge and never written by Chemical Structure: the structure of record of the BGC, its curated
+    # structures, whether this prediction is superseded (a benchmark only), the curated substrate calls and the architecture check. None = no join was made (a report as Chemical Structure
+    # wrote it, an older tree): left out of the serialised record, so Chemical Structure's report is byte for byte what it was.
+    structure_of_record: StructureOfRecord | None = None
+    curated_structures: list[CuratedStructure] | None = None
+    superseded_by_curated: bool | None = None
+    curated_substrate_calls: list[CuratedSubstrateCall] | None = None
+    curated_architecture: CuratedArchitecture | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_the_join(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The five T602 fields only when the join was made: Chemical Structure's own report serialises as before."""
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
 
 
 #: The ids FunBGCeX writes in its ``Similar BGC`` column: entries of the FunBGCs database it ships

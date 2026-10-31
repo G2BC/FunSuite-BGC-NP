@@ -635,10 +635,18 @@ class TestStepsThreeToFive:
                 # decision 30: Chemical Structure runs beside BGC Annotate and does not read it at all
                 assert "load_annotation_features" not in text and "bgc_annotate" not in text, name
 
-    def test_no_rule_after_it_takes_its_report_until_the_user_decides_card_t349(self):
+    def test_no_step_rule_takes_its_report_but_through_the_join(self):
+        """Card T349 asked whether Steps 4 and 5 wait for BGC Annotate. The user decided on 2026-10-31 ("join after both", T602): ONE rule, ``curated_join``, takes BGC Annotate's report
+        beside Chemical Structure's, and Chemical Classification waits for the join, never for the report. Chemical Structure's rule has no edge to BGC Annotate (decision 30), and neither
+        has Bioactivity & Properties (it waits for Chemical Classification)."""
+        rules = REPO_ROOT / "workflow" / "rules"
         for rule in ("chemical_structure.smk", "chemical_classification.smk", "bioactivity_properties.smk"):
-            text = (REPO_ROOT / "workflow" / "rules" / rule).read_text(encoding="utf-8")
-            assert "bgc_annotate" not in text, rule
+            assert "bgc_annotate" not in (rules / rule).read_text(encoding="utf-8"), rule
+        join = (rules / "curated_join.smk").read_text(encoding="utf-8")
+        assert 'structures="results/{sample}/chemical_structure/chemical_structure.json"' in join
+        assert 'annotation="results/{sample}/bgc_annotate/bgc_annotate.json"' in join
+        # the new edge is deliberate: Step 4 waits for the join, hence for both steps
+        assert 'join="results/{sample}/chemical_structure/structure_of_record.json"' in (rules / "chemical_classification.smk").read_text(encoding="utf-8")
 
     def test_the_reader_is_documented_with_its_columns(self):
         dictionary = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")

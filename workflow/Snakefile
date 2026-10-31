@@ -18,6 +18,7 @@ include: "rules/gene_prediction.smk"
 include: "rules/bgc_mining.smk"
 include: "rules/bgc_annotate.smk"
 include: "rules/chemical_structure.smk"
+include: "rules/curated_join.smk"
 include: "rules/chemical_classification.smk"
 include: "rules/bioactivity_properties.smk"
 include: "rules/merged_dataset.smk"
@@ -100,6 +101,15 @@ if GENOMES:
         TARGETS.extend(
             expand(
                 "results/{sample}/chemical_structure/chemical_structure.json",
+                sample=GENOMES,
+            )
+        )
+
+    # The join of Chemical Structure and BGC Annotate (T602): the structure of record of each BGC, once both have ended
+    if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
+        TARGETS.extend(
+            expand(
+                "results/{sample}/chemical_structure/structure_of_record.json",
                 sample=GENOMES,
             )
         )
