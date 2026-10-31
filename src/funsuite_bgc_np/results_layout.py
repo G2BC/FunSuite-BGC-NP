@@ -53,6 +53,15 @@ FOLDERS: dict[str, str] = {
 BGC_ANNOTATE_WORK_NAMES: tuple[str, ...] = ("cache", "raw")
 #: f-BGM's staging inside its folder (``fbgm.FBGM_WORKING_NAMES``, kept equal by a test): working data, moved to ``z_work/`` by a run and by a migration.
 FBGM_WORKING_NAMES: tuple[str, ...] = ("seq", "tmp_result", "log.pkl")
+#: FunBGCeX's second copy of the cluster GenBank files (``results/<stem>_results/BGCs/`` is the one the tree keeps): working data (T624).
+FUNBGCEX_WORKING_NAMES: tuple[str, ...] = ("all_clusters",)
+#: The working data of the BGC Mining tools whose folder holds some, by tool.
+TOOL_WORKING_NAMES: dict[str, tuple[str, ...]] = {"fbgm": FBGM_WORKING_NAMES, "funbgcex": FUNBGCEX_WORKING_NAMES}
+#: BGC Mining's name under ``z_work/`` (``fbgm.BGC_MINING_WORK_STEP`` is this value, a test keeps them equal).
+BGC_MINING_WORK_STEP = FOLDERS["bgc_mining"]
+#: The BiG-SCAPE files that are working data (T624), by what a layout-1 tree names them relative to its ``bigscape/`` folder: the database and the full network.
+#: (``bigscape.bigscape_work_names`` finds them in a live tree; a migration moves the same files.)
+BIGSCAPE_WORK_GLOBS: tuple[str, ...] = ("*.db", "output_files/*_full.network")
 #: The directory that holds a step's tool folders in layout 2.
 TOOLS_DIR = "tools"
 
@@ -249,6 +258,21 @@ def stash_in_work(sample_root: Path | str, step: str, tool: str, source: Path) -
     return target
 
 
+def stash_tool_working_data(tool_dir: Path | str, tool: str, names: Iterable[str]) -> dict[str, str]:
+    """Move ``names`` (files or folders of a BGC Mining tool's folder) to ``z_work/c_step1_bgc_mining/<tool>/`` in a layout-2 tree; ``{name: where}`` (relative to the
+    sample) for each moved. A layout-1 tree keeps them where they are (T624): nothing is moved and ``{}`` is returned."""
+    tool_dir = Path(tool_dir)
+    root = sample_root_of(tool_dir)
+    if ResultsLayout(root).version < 2:
+        return {}
+    moved: dict[str, str] = {}
+    for name in names:
+        kept = stash_in_work(root, BGC_MINING_WORK_STEP, tool, tool_dir / name)
+        if kept is not None:
+            moved[name] = kept.relative_to(root).as_posix()
+    return moved
+
+
 def clean_work(sample_root: Path | str) -> int:
     """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
     base = Path(sample_root) / FOLDERS["work"]
@@ -292,6 +316,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _bigscape_work_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
+    """The moves of BiG-SCAPE's working data (its database and full network, T624) out of a layout-1 ``bigscape/`` folder, planned before the folder's own move."""
+    base = root / legacy_dir
+    found = sorted({path for pattern in BIGSCAPE_WORK_GLOBS for path in base.glob(pattern) if path.is_file()})
+    return [Move(path.relative_to(root).as_posix(), PurePosixPath(FOLDERS["work"], BGC_MINING_WORK_STEP, "bigscape", path.name).as_posix(), "work") for path in found]
+
+
 def plan_migration(root: Path | str) -> list[Move]:
     """The moves that take a layout-1 tree to layout 2 (nothing is touched).
 
@@ -318,6 +349,8 @@ def plan_migration(root: Path | str) -> list[Move]:
                 if duplicate and name == second.name:
                     continue
                 relative = PurePosixPath(entry, name)
+                if name == "bigscape" and (mining / name).is_dir():
+                    moves.extend(_bigscape_work_moves(root, relative))
                 moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry == LEGACY_FOLDERS["bgc_annotate"]:
             # BGC Annotate's caches and each tool's raw files are working data: layout 2 keeps them in z_work/ (T623)
@@ -327,15 +360,17 @@ def plan_migration(root: Path | str) -> list[Move]:
                     moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_annotate"], name).as_posix(), "work"))
                 else:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
-        elif entry == "fbgm":
-            # f-bgm.py's staging (a copy of the genome, its intermediates) is working data (T621, T623)
+        elif entry in TOOL_WORKING_NAMES:
+            # f-bgm.py's staging (a copy of the genome, its intermediates) and FunBGCeX's second cluster folder are working data (T621, T623, T624)
             for name in sorted(os.listdir(root / entry)):
                 relative = PurePosixPath(entry, name)
-                if name in FBGM_WORKING_NAMES:
-                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], "fbgm", name).as_posix(), "work"))
+                if name in TOOL_WORKING_NAMES[entry]:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], entry, name).as_posix(), "work"))
                 else:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
+            if entry == "bigscape":
+                moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
     return moves
 
@@ -354,7 +389,7 @@ def migrate_tree(root: Path | str) -> dict:
         target = root / move.target
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(root / move.source), str(target))
-    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], "fbgm"):
+    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], *TOOL_WORKING_NAMES):
         if (root / emptied).is_dir() and not any((root / emptied).iterdir()):
             (root / emptied).rmdir()  # emptied by the moves above: nothing in it is lost
     trashed = [m for m in moves if m.reason == "duplicate"]
@@ -389,6 +424,10 @@ def _step_of(relative: PurePosixPath) -> str | None:
     return None
 
 
+#: The folders a manifest lists by size only (T624): working data a user may empty and the to-remove list; everything else is hashed.
+UNHASHED_FOLDERS: tuple[str, ...] = (FOLDERS["work"], TRASH_DIR)
+
+
 def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None, hash_files: bool = True, files: Iterable[Path] | None = None) -> dict:
     """The manifest of a tree: its layout version, and every file with its step, size and sha256 (``rows`` of a table is not counted yet).
 
@@ -405,7 +444,7 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         except OSError:
             continue
         entry = {"path": relative.as_posix(), "step": _step_of(relative) if layout.version >= 2 else _step_of(_legacy_to_v2(relative)), "size": size}
-        if hash_files and path.is_file():
+        if hash_files and path.is_file() and relative.parts[0] not in UNHASHED_FOLDERS:
             entry["sha256"] = _sha256(path)
         entries.append(entry)
     return {
@@ -413,6 +452,8 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         "sample": root.name,
         "written": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "method": "funsuite-heuristic:results-manifest",
+        "hashed": bool(hash_files),
+        "unhashed_folders": list(UNHASHED_FOLDERS) if hash_files else [],
         "legacy_map": dict(sorted((legacy_map or {}).items())),
         "files": entries,
     }
@@ -445,6 +486,36 @@ def find_duplicates(root: Path | str) -> list[list[str]]:
                 continue
             by_hash.setdefault(_sha256(path), []).append(path.relative_to(root).as_posix())
     return sorted(sorted(group) for group in by_hash.values() if len(group) > 1)
+
+
+def verify_manifest(root: Path | str) -> dict[str, list[str]]:
+    """Compare a tree with its ``results_manifest.json`` (T624): ``missing`` (listed, gone), ``changed`` (size or sha256 differs; ``z_work/`` and ``trash_to_review/`` are listed and never compared) and ``added`` (a file outside
+    ``z_work/`` and ``trash_to_review/`` the manifest does not list). Only an entry with a sha256 is compared by content; a manifest that was written without
+    hashes (``hashed`` false) is compared by size. Raises ``FileNotFoundError`` when the tree has no manifest."""
+    root = Path(root)
+    path = root / MANIFEST_NAME
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} does not exist: run `funsuite results manifest {root}` first")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    missing: list[str] = []
+    changed: list[str] = []
+    listed: set[str] = set()
+    for entry in manifest.get("files", []):
+        relative = entry["path"]
+        listed.add(relative)
+        if PurePosixPath(relative).parts[0] in UNHASHED_FOLDERS:
+            continue  # working data and the to-remove list change on purpose: listed, never compared
+        target = root / relative
+        if not target.is_file():
+            missing.append(relative)
+        elif target.stat().st_size != entry.get("size") or (entry.get("sha256") and _sha256(target) != entry["sha256"]):
+            changed.append(relative)
+    added = sorted(
+        relative
+        for relative in (PurePosixPath(p.relative_to(root).as_posix()) for p in _walk_files(root))
+        if relative.parts[0] not in UNHASHED_FOLDERS and relative.as_posix() not in listed
+    )
+    return {"missing": sorted(missing), "changed": sorted(changed), "added": [a.as_posix() for a in added]}
 
 
 def write_manifest(root: Path | str, manifest: dict) -> Path:
@@ -490,15 +561,13 @@ def write_input_record(sample_root: Path | str, sources: Iterable[Path | str], *
 def refresh_manifest(sample_root: Path | str) -> Path | None:
     """The manifest of a layout-2 tree at the end of a run (``None`` for layout 1: a manifest must never turn a layout-1 tree into layout 2).
 
-    Sizes only (``hashed`` false): a run's caches are gigabytes and ``funsuite results manifest`` hashes when the user asks. ``z_work/`` is listed
-    as the folder it is, file by file, like every folder.
+    Every file outside ``z_work/`` and ``trash_to_review/`` carries its sha256 (T624: a run's gigabytes of caches are working data in ``z_work/``, which is
+    listed by size only), and ``funsuite results manifest --verify`` checks the tree against it.
     """
     root = Path(sample_root)
     if ResultsLayout(root).version != 2 or not root.is_dir():
         return None
-    manifest = build_manifest(root, hash_files=False)
-    manifest["hashed"] = False
-    return write_manifest(root, manifest)
+    return write_manifest(root, build_manifest(root))
 
 
 # ----- Snakemake (T623) ----------------------------------------------------------------------------------------------------------------------

@@ -10,7 +10,7 @@
   label, structure basis and SMILES, classes, headline properties) and, on every BGC CDS, BGC Annotate's ``/fs_*`` qualifiers, ``/product`` with its
   source and the other genes' identity; a ``##FunSuite-Data##`` structured comment records the versions and the step statuses (antiSMASH feature
   keys, D-O3: an analysis GenBank, not an INSDC submission file);
-* ``<sample>.gff3``: the BGCs (the consolidation's ``gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
+* ``<sample>.gff3``: the BGCs (the consolidation's ``biosynthetic_gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across Steps 1-5 (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
@@ -154,7 +155,7 @@ def write_final_genbank_and_gff3(
     for bgc in data.get("bgcs", []):
         for gene in bgc.get("genes") or []:
             membership.setdefault(gene.get("locus_tag"), []).append(bgc.get("consolidated_id"))
-    bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if line.split("\t")[2:3] == ["gene_cluster"]]
+    bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if len(line.split("\t")) > 2 and line.split("\t")[2] in (BGC_GFF3_TYPE, *LEGACY_BGC_GFF3_TYPES)]
     text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
     matches = read_interproscan_matches(ResultsLayout(sample_dir).locate("bgc_annotate/interproscan/interproscan.tsv"))
     domains = read_antismash_domains(ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))

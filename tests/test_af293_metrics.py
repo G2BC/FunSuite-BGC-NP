@@ -228,7 +228,7 @@ class TestDetectorCounts:
         stale_tsv = {"BGC_001": {"tool_count": "3", "tools": "CoreFinder,FunBGCeX,antiSMASH_8"}}
         stale_gff = {"BGC_001": {"ID": "BGC_001", "tools": "CoreFinder,FunBGCeX,antiSMASH_8"}}
         assert len(export_count_problems(bgcs, stale_tsv, stale_gff)) == 3
-        assert export_count_problems(bgcs, {}, {}) == ["BGC_001: no TSV row", "BGC_001: no GFF3 gene_cluster row"]
+        assert export_count_problems(bgcs, {}, {}) == ["BGC_001: no TSV row", "BGC_001: no GFF3 biosynthetic_gene_cluster row"]
 
     def test_readers_of_the_exports(self, tmp_path: Path):
         tsv = tmp_path / "x.tsv"
@@ -237,7 +237,7 @@ class TestDetectorCounts:
         gff = tmp_path / "x.gff3"
         gff.write_text(
             "##gff-version 3\n"
-            "S1\tFungiBGC-Consolidate\tgene_cluster\t1\t9\t.\t+\t.\tID=BGC_001;tools=FunBGCeX,antiSMASH_8;annotators=CoreFinder\n"
+            "S1\tFungiBGC-Consolidate\tbiosynthetic_gene_cluster\t1\t9\t.\t+\t.\tID=BGC_001;tools=FunBGCeX,antiSMASH_8;annotators=CoreFinder\n"
             "S1\tFungiBGC-Consolidate\tCDS\t1\t9\t.\t+\t.\tID=BGC_001_g1;Parent=BGC_001;locus_tag=g1\n",
             encoding="utf-8",
         )
