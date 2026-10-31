@@ -129,6 +129,7 @@ from ..paras import (
     model_method,
     model_tool,
 )
+from ..corefinder import MAX_CDS_PER_INPUT
 from ..paras_driver import MODELS as PARAS_MODELS
 from ..gene_prediction import STRATEGY_TOOLS, check_single_sequence_input
 from ..gene_prediction.hand_off import INPUT_FROM_STEP, file_sha256 as hand_off_file_sha256
@@ -808,7 +809,7 @@ def merge_step_reports(
         except (OSError, ValueError) as err:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
             failures.append(f"{label} report {bgc_annotate_json_path} exists but cannot be merged into the dataset: {err}")
         else:
-            missing_bgcs, missing_genes = _place_annotation(bgc_map, annotate_report)
+            missing_bgcs, missing_genes = _place_annotation(bgc_map, annotate_report, data.get("genes_outside_bgcs"))
             warnings.extend(_not_placed_warnings(missing_bgcs, missing_genes, Path(bgc_annotate_json_path)))
             # T432 (decision 52): how the run ended, per annotator and tool, with the reasons the report records. The summaries above carry
             # none of it, so a failed, a skipped and an opt-in annotator were indistinguishable in the web.
@@ -923,15 +924,27 @@ def secretion_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     return secretion if isinstance(secretion, dict) else None
 
 
-def _place_annotation(bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport) -> tuple[list[str], list[str]]:
+def _place_annotation(
+    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, outside: Any = None
+) -> tuple[list[str], list[str]]:
     """Put each summary of ``report`` in its BGC and gene; return the BGCs and the ``<locus tag> in <bgc id>`` genes the dataset
-    does not hold (their summaries are not placed)."""
+    does not hold (their summaries are not placed). A summary of a gene no BGC lists (``bgc_ids`` empty, T614: with Step 0 every protein Step 0
+    kept is annotated) is put in the gene of ``outside`` (the dataset's ``genes_outside_bgcs``) with its locus tag, and is counted as
+    ``<locus tag> outside every BGC`` when the dataset does not hold it."""
     missing_bgcs = [summary.bgc_id for summary in report.bgcs if summary.bgc_id not in bgc_map]
     for summary in report.bgcs:
         if summary.bgc_id in bgc_map:
             bgc_map[summary.bgc_id]["annotation"] = summary.model_dump(mode="json", exclude=BGC_ANNOTATION_NOT_IN_DATASET)
     missing_genes: list[str] = []
+    outside_genes = [entry for entry in (outside if isinstance(outside, list) else []) if isinstance(entry, dict)]
     for gene in report.genes:
+        if not gene.bgc_ids:
+            outside_targets = [entry for entry in outside_genes if entry.get("locus_tag") == gene.locus_tag]
+            if not outside_targets:
+                missing_genes.append(f"{gene.locus_tag} outside every BGC")
+            for entry in outside_targets:
+                entry["annotation"] = gene.model_dump(mode="json")
+            continue
         for bgc_id in gene.bgc_ids:
             bgc = bgc_map.get(bgc_id)
             if bgc is None:
@@ -962,7 +975,7 @@ def _not_placed_warnings(missing_bgcs: Sequence[str], missing_genes: Sequence[st
 
 
 def attach_bgc_annotation(
-    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, source: Path
+    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, source: Path, outside: Any = None
 ) -> list[str]:
     """Put BGC Annotate's summaries into the dataset (T263, ``docs/bgc_annotate.md`` §2.2): each
     ``BgcAnnotationSummary`` becomes the ``annotation`` of the BGC it names (``bgc_map``: the dataset's BGCs by
@@ -975,7 +988,7 @@ def attach_bgc_annotation(
     run of the sample) is not placed; the one warning returned names how many and the first, and says to re-run
     BGC Annotate. ``[]`` when every summary found its place.
     """
-    missing_bgcs, missing_genes = _place_annotation(bgc_map, report)
+    missing_bgcs, missing_genes = _place_annotation(bgc_map, report, outside)
     return _not_placed_warnings(missing_bgcs, missing_genes, source)
 
 
@@ -1577,6 +1590,10 @@ def job_parameters(
             gcf_min_genomes=GCF_MIN_GENOMES,
         )
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
+    if gene_prediction is not None:
+        # CoreFinder always runs with Step 0 (T614, decided 2026-10-31), over each whole sequence: its inputs are the sequences, not the BGCs, and a sequence with
+        # more than the cap of CDS is skipped with the reason recorded (never split into windows)
+        bgc_mining["corefinder"] = {"run": True, "always_with_step_0": True, "scope": "sequence", "max_cds_per_input": MAX_CDS_PER_INPUT}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
     # ``hitec`` (the job's HIT-EC switch, T471, decision 58; ON unless false) keeps the default-on ec_predictor_hitec annotator
@@ -1839,6 +1856,11 @@ def _recorded_tool_methods(data: Mapping[str, Any]) -> dict[str, list[str]]:
         kept = ((bgc.get("metadata") or {}).get("corefinder_evidence")) if isinstance(bgc, dict) else None
         if isinstance(kept, dict) and kept.get("tool_name") and kept.get("method"):
             methods.setdefault(str(kept["tool_name"]), set()).add(str(kept["method"]))
+    # CoreFinder's run over a whole Step 0 sequence (T614) is recorded once per sequence, not on a BGC
+    sequences = ((data.get("metadata") or {}).get("corefinder") or {}).get("sequences")
+    for run in sequences if isinstance(sequences, list) else []:
+        if isinstance(run, dict) and run.get("status") == "ran" and run.get("method"):
+            methods.setdefault("CoreFinder", set()).add(str(run["method"]))
     bigscape = (data.get("metadata") or {}).get("bigscape")
     if isinstance(bigscape, dict) and bigscape.get("method"):
         methods.setdefault("BiG-SCAPE", set()).add(str(bigscape["method"]))
@@ -2878,6 +2900,9 @@ def run_pipeline_worker(
         # Before anything is written: <results root>/<sample> must stay under the results root.
         job_manager.fail_job(job_id, _invalid_sample_name_message(sample_name))
         return
+    if gene_prediction is not None:
+        # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): whatever the launcher's CoreFinder box said, it labels every protein of the sequence
+        skip_corefinder = False
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
     # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
@@ -3206,7 +3231,19 @@ def run_pipeline_worker(
                 if cf_dir is not None and cf_dir.is_dir()
                 else None
             )
-            if cf_status == "completed":
+            if cf_status == "completed" and cf_meta.get("scope") == "sequence":
+                # with Step 0 CoreFinder read each whole sequence (T614): say what it labelled, in the BGCs and outside every BGC
+                runs = [run for run in cf_meta.get("sequences") or [] if isinstance(run, dict) and run.get("status") == "ran"]
+                job_manager.update_tool_status(
+                    job_id,
+                    "corefinder",
+                    "completed",
+                    f"Labelled {sum(run.get('genes_labelled') or 0 for run in runs)} gene(s) of {len(runs)} sequence(s) "
+                    f"({sum(run.get('genes_labelled_in_bgcs') or 0 for run in runs)} in BGCs, "
+                    f"{sum(run.get('genes_labelled_outside_bgcs') or 0 for run in runs)} outside every BGC)",
+                    str(cf_summary) if cf_summary else "",
+                )
+            elif cf_status == "completed":
                 job_manager.update_tool_status(
                     job_id,
                     "corefinder",

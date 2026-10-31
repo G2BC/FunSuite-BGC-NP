@@ -7,6 +7,7 @@ import type {
   EvidenceLevel,
   GeneFeature,
   IntegrityStatus,
+  OutsideBgcGene,
   SecretionClass,
   SecretionReason,
 } from '../types/bgc';
@@ -1400,10 +1401,19 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
   };
 }
 
+/**
+ * What a gene's summary is read against: a BGC (its `annotation` summary lists the genes and the annotators that searched them) or, with Gene Prediction, the set of the genes no
+ * BGC lists (`outsideBgcGenes`, T614). Only `annotation` is read, as the record it is (`unknown`), and `genes` by `geneColumns`.
+ */
+export interface GeneScope {
+  annotation?: unknown;
+  genes?: readonly Pick<GeneFeature, 'locus_tag' | 'annotation'>[] | null;
+}
+
 /** One gene of `bgc` as the tab, the gene panel and the drawer show it (and `geneColour.ts` `geneRole` reads its role), or why it has no summary. */
 export function geneAnnotation(
   gene: Pick<GeneFeature, 'locus_tag' | 'annotation'>,
-  bgc?: Pick<ConsolidatedBGC, 'annotation'> | null,
+  bgc?: GeneScope | null,
 ): GeneAnnotationView {
   const bgcRaw: unknown = bgc?.annotation;
   if (!isObject(bgcRaw)) return { state: 'not_in_dataset', note: ANNOTATION_NOT_IN_DATASET };
@@ -2248,7 +2258,7 @@ export interface GeneColumnsView {
  * genes counted are those the summary lists; a gene it does not list has no value in any column. `states` (the dataset's record of the run) tells a
  * report written before the secretion class from a run SignalP did not take part in.
  */
-export function geneColumns(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'>, states: AnnotateStatesView = ANNOTATE_STATES_NOT_RECORDED_VIEW): GeneColumnsView {
+export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTATE_STATES_NOT_RECORDED_VIEW): GeneColumnsView {
   const views = (bgc.genes ?? []).map((gene) => geneAnnotation(gene, bgc)).flatMap((view) => (view.state === 'annotated' ? [view.gene] : []));
   const column = (has: (gene: GeneSummaryView) => boolean, notRun?: { annotator: string; every: (gene: GeneSummaryView) => boolean }): GeneColumnState => {
     if (views.some(has)) return { shown: true };
@@ -2341,3 +2351,102 @@ export function bgcLevelStates(states: AnnotateStatesView): { annotator: string;
 /** A BGC whose summary lists no gene: there is nothing to count per role or per evidence level, and the page says so rather than draw empty lists. */
 export const SUMMARY_LISTS_NO_GENE = `${STEP}'s summary of this cluster lists no gene, so there are no genes per role or per evidence level to count.`;
 export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The genes no BGC lists: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept (T614)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The reserved key the server answers the rows behind these genes to (`bgc=outside-bgcs` of `GET /api/results/annotation-evidence`;
+ * `consolidation/models.py` `OUTSIDE_BGCS_KEY`, which `annotationRecord.test.mjs` keeps equal). It is not an id a BGC can have.
+ */
+export const OUTSIDE_BGCS_ID = 'outside-bgcs';
+
+/**
+ * The genes no BGC lists, as a scope the gene table reads like a BGC: `genes` are the dataset's `genes_outside_bgcs` and `annotation` holds, as plain
+ * JSON, what `geneAnnotation` and `geneColumns` read of it, `locus_tags` (the genes that carry a summary of their own) and `tools_run` (the annotators that
+ * searched them, from those summaries: no gene is searched by an annotator its own summary does not list). Nothing is invented: a gene with no summary of
+ * its own is not in `locus_tags`, and says so in the table.
+ */
+export interface OutsideGenesScope extends GeneScope {
+  consolidated_id: typeof OUTSIDE_BGCS_ID;
+  genes: readonly OutsideBgcGene[];
+}
+
+/** What the dataset records of CoreFinder's run over the Gene Prediction sequence (`metadata.corefinder`, T614), in its own words. */
+export type CorefinderSequenceView =
+  | { state: 'not_recorded' }
+  | { state: 'ran'; words: string; labelled: number | null; inBgcs: number | null; outside: number | null }
+  | { state: 'skipped'; reason: string }
+  | { state: 'failed'; reason: string };
+
+export type OutsideGenesView =
+  | { state: 'not_applicable' }
+  | { state: 'not_recorded'; note: string }
+  | { state: 'none'; note: string; corefinder: CorefinderSequenceView }
+  | { state: 'genes'; scope: OutsideGenesScope; count: number; corefinder: CorefinderSequenceView };
+
+/** A Gene Prediction dataset whose BGC Mining report predates the record of the genes outside the BGCs: only the genes of the BGCs were annotated. */
+export const OUTSIDE_GENES_NOT_RECORDED = `The BGC Mining report of this sample does not record the genes outside every BGC (it was written before they were recorded), so ${STEP} annotated only the genes of the BGCs. Run funsuite bgc-mining --from-gene-prediction on the sample again, then ${BGC_ANNOTATE_COMMAND}, to annotate every protein the Gene Prediction step kept.`;
+
+/** Every gene Gene Prediction kept is in a BGC: nothing lies outside. */
+export const OUTSIDE_GENES_NONE = `Every gene the Gene Prediction step kept is in a BGC, so ${STEP} annotated no gene outside one.`;
+
+function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
+  const record = isObject(metadata) ? metadata.corefinder : undefined;
+  if (!isObject(record) || record.scope !== 'sequence') return { state: 'not_recorded' };
+  const status = text(record.status);
+  if (status === 'failed') return { state: 'failed', reason: text(record.error) ?? ANNOTATOR_NO_REASON_RECORDED };
+  if (status === 'skipped') return { state: 'skipped', reason: text(record.reason) ?? ANNOTATOR_NO_REASON_RECORDED };
+  const runs = (Array.isArray(record.sequences) ? record.sequences : []).filter(isObject).filter((run) => run.status === 'ran');
+  if (status !== 'completed' || runs.length === 0) return { state: 'not_recorded' };
+  const sum = (key: string): number | null => (runs.every((run) => count(run[key]) !== null) ? runs.reduce((total, run) => total + (count(run[key]) ?? 0), 0) : null);
+  const labelled = sum('genes_labelled');
+  const inBgcs = sum('genes_labelled_in_bgcs');
+  const outside = sum('genes_labelled_outside_bgcs');
+  const classes = runs.map((run) => text(run.raw_class)).filter((value): value is string => value !== null);
+  return {
+    state: 'ran',
+    labelled,
+    inBgcs,
+    outside,
+    words:
+      `CoreFinder read the whole sequence${runs.length === 1 ? '' : 's'} (every CDS)` +
+      (labelled !== null ? ` and labelled ${labelled} gene${labelled === 1 ? '' : 's'}` : '') +
+      (inBgcs !== null && outside !== null ? ` (${inBgcs} in BGCs, ${outside} outside every BGC)` : '') +
+      (classes.length > 0
+        ? `; its product class of the sequence, ${classes.join(', ')}, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called`
+        : ''),
+  };
+}
+
+/**
+ * The genes of the dataset's Gene Prediction sequence that no BGC lists (`genes_outside_bgcs`), as BGC Annotate's step page shows them, and what the
+ * dataset says of CoreFinder's run over the sequence. `not_applicable`: the dataset's input did not come from Gene Prediction and records no such genes (BGC Annotate
+ * annotates the genes of the BGCs alone), so the page has nothing to say; `not_recorded`: a Gene Prediction dataset whose BGC Mining report predates the record
+ * (never inferred from the BGCs' genes); `none`: every gene is in a BGC; `genes`: the scope the gene table reads.
+ */
+export function outsideBgcGenes(
+  report: { genes_outside_bgcs?: readonly OutsideBgcGene[] | null; metadata?: unknown },
+  /** Whether the dataset's input came from Gene Prediction (`utils/genePrediction.ts` `readsStepZeroOutput`, the one reader of that record: asked by the caller). */
+  fromGenePrediction: boolean,
+): OutsideGenesView {
+  const genes = report.genes_outside_bgcs;
+  if (genes === undefined || genes === null) return fromGenePrediction ? { state: 'not_recorded', note: OUTSIDE_GENES_NOT_RECORDED } : { state: 'not_applicable' };
+  const corefinder = corefinderSequenceView(report.metadata);
+  if (genes.length === 0) return { state: 'none', note: OUTSIDE_GENES_NONE, corefinder };
+  const annotated = genes.filter((gene) => isObject(gene.annotation));
+  const toolsRun = [...new Set(annotated.flatMap((gene) => strings((gene.annotation as unknown as Record<string, unknown>).tools_run)))].sort();
+  const scope: OutsideGenesScope = {
+    consolidated_id: OUTSIDE_BGCS_ID,
+    genes,
+    annotation: { bgc_id: OUTSIDE_BGCS_ID, locus_tags: annotated.map((gene) => gene.locus_tag), tools_run: toolsRun },
+  };
+  return { state: 'genes', scope, count: genes.length, corefinder };
+}
+
+/** CoreFinder's label of a gene (`annotations.corefinder_function`), as recorded; null where CoreFinder labelled none (it did not run, or skipped the sequence). */
+export function geneCorefinderLabel(gene: Pick<GeneFeature, 'annotations'>): string | null {
+  return isObject(gene.annotations) ? text(gene.annotations.corefinder_function) : null;
+}

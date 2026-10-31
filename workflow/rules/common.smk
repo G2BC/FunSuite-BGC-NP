@@ -1252,6 +1252,16 @@ def _check_gene_prediction():
             "'gene_prediction.starfish' is true but Step 0 is not enabled: starfish's gene families run inside Step 0. Set gene_prediction.enabled: true, or "
             "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
         )
+    # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
+    # every protein with CoreFinder's label; it needs no antiSMASH region files (that is the `corefinder_annotation` rule's input, a different run)
+    if GENE_PREDICTION_ENABLED and _opt_in_enabled(
+        (config.get("consolidation") or {}).get("skip_corefinder")
+    ):
+        raise WorkflowError(
+            "'consolidation.skip_corefinder' is true but Step 0 is enabled: CoreFinder always runs with Step 0 (it labels every protein Step 0 kept, which "
+            "BGC Annotate then annotates; a sequence with more than 127 CDS is skipped with the reason recorded). Drop consolidation.skip_corefinder, "
+            "or disable gene_prediction (config/README.md)."
+        )
     size = section.get("max_sequence_bp")
     if size is not None and (
         isinstance(size, bool) or not isinstance(size, int) or size < 1

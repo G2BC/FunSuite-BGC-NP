@@ -1,0 +1,1817 @@
+{
+ "sample_id": "SSB000082.1",
+ "assembly_id": "SSB000082.1",
+ "organism": "Aspergillus jensenii",
+ "taxonomy": [
+  "Eukaryota",
+  "Fungi",
+  "Ascomycota",
+  "Pezizomycotina",
+  "Eurotiomycetes",
+  "Eurotiales",
+  "Aspergillaceae",
+  "Aspergillus"
+ ],
+ "strain": "C4_18042019",
+ "tax_id": "taxon:1220206",
+ "created_at": "2026-10-31T08:00:01.727434+00:00",
+ "tools_detected": [
+  "CoreFinder",
+  "FunBGCeX",
+  "antiSMASH_8",
+  "f-BGM",
+  "icsbgc"
+ ],
+ "total_consolidated_bgcs": 1,
+ "tier_summary": {
+  "High": 0,
+  "Medium": 0,
+  "Low": 1
+ },
+ "class_summary": {
+  "PKS": 1
+ },
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_001_SSB000082.1",
+   "scaffold": "SSB000082.1",
+   "consensus_class": "PKS",
+   "consensus_tier": "Low",
+   "max_start": 318,
+   "max_end": 11685,
+   "organism": "Aspergillus jensenii",
+   "strain": "C4_18042019",
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "genes": [
+    {
+     "locus_tag": "SSB000082.1_g00010",
+     "gene_name": null,
+     "product": null,
+     "start": 318,
+     "end": 2967,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "domains": [],
+     "origins": [
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "PKS",
+       "start": 318,
+       "end": 2967,
+       "score": 0.9,
+       "method": "upstream:f-bgm@unknown",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      }
+     ],
+     "detector_support": {
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "learned"
+      ],
+      "tier_types": [
+       "learned"
+      ],
+      "detectors": [
+       {
+        "tool_name": "f-BGM",
+        "detector_type": "learned",
+        "prediction_ids": [
+         "BGC_1"
+        ],
+        "membership": [
+         "listed",
+         "span"
+        ]
+       }
+      ],
+      "in_core": true,
+      "core_basis": [
+       "backbone_gene"
+      ]
+     },
+     "annotation": {
+      "locus_tag": "SSB000082.1_g00010",
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_SSB000082.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "function_withheld": null,
+      "ec": [],
+      "ec_votes": [
+       {
+        "ec": "EC:4.2.1.1",
+        "depth": 4,
+        "families": [
+         "ORTH"
+        ],
+        "sources": [
+         {
+          "family": "ORTH",
+          "annotator": "kofamscan",
+          "evidence_id": "c6b586cc804bc4212da1",
+          "ec": "EC:4.2.1.1",
+          "note": null
+         }
+        ],
+        "status": "single_family",
+        "reason": null,
+        "enzyme_name": "carbonic anhydrase"
+       }
+      ],
+      "ec_rule_version": "2",
+      "level": "E3",
+      "level_independent": "E3",
+      "integrity": "not_assessed",
+      "integrity_checked": null,
+      "localization": "Nucleus",
+      "tm_count": 0,
+      "localization_top": "Nucleus",
+      "localization_set": "Nucleus",
+      "localization_fraction_read": 1.0,
+      "localization_partial_sequence": false,
+      "gpi_proxy": null,
+      "secretion_class": "not_secreted",
+      "secretion_reasons": [],
+      "flags": [
+       {
+        "flag": "core_ml_only",
+        "reason": "a core gene called by an ML predictor only (P10, P3)",
+        "evidence_ids": [
+         "675dbe952a5002a79804"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "675dbe952a5002a79804",
+       "c10078472f931f15f906",
+       "c6b586cc804bc4212da1",
+       "f1eaebd3b3e25025ad7d"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "contp",
+       "cupp",
+       "dbcan",
+       "ec_predictor_hitec",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "kofamscan",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "gene_name": null,
+      "product": "hypothetical protein",
+      "product_source": "none",
+      "predicted_product": null,
+      "predicted_product_source": null,
+      "predicted_product_evidence_ids": [],
+      "predicted_product_rule_version": null,
+      "predicted_product_inferences": [],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 8 support item(s) in 9 informative row(s) from 16 annotator(s). Integrity not_assessed. Not accepted (one family): EC:4.2.1.1 (ORTH). Flags: core_ml_only.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "SSB000082.1_g00020",
+     "gene_name": null,
+     "product": null,
+     "start": 3307,
+     "end": 4637,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "domains": [],
+     "origins": [
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "PKS",
+       "start": 3307,
+       "end": 4637,
+       "score": 0.9,
+       "method": "upstream:f-bgm@unknown",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "detector_support": {
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "learned"
+      ],
+      "tier_types": [
+       "learned"
+      ],
+      "detectors": [
+       {
+        "tool_name": "f-BGM",
+        "detector_type": "learned",
+        "prediction_ids": [
+         "BGC_1"
+        ],
+        "membership": [
+         "listed",
+         "span"
+        ]
+       }
+      ],
+      "in_core": false,
+      "core_basis": []
+     },
+     "annotation": {
+      "locus_tag": "SSB000082.1_g00020",
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_SSB000082.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "function_withheld": null,
+      "ec": [],
+      "ec_votes": [],
+      "ec_rule_version": "2",
+      "level": "E3",
+      "level_independent": "E3",
+      "integrity": "not_assessed",
+      "integrity_checked": null,
+      "localization": "Cytoplasm; Nucleus",
+      "tm_count": 0,
+      "localization_top": "Cytoplasm",
+      "localization_set": "Cytoplasm; Nucleus",
+      "localization_fraction_read": 1.0,
+      "localization_partial_sequence": false,
+      "gpi_proxy": null,
+      "secretion_class": "not_secreted",
+      "secretion_reasons": [],
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "f817dd30112d188c539c"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "303ef295b60a45a5d799",
+       "386752152af4ca5a3ba3",
+       "3ed981bb635fda491c5f",
+       "5e9d534898a3f516afae",
+       "6671725e53b8ed928753",
+       "7c5ea9c44d0be6154b02",
+       "986a14fb5996a5b6d80a",
+       "f817dd30112d188c539c"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "contp",
+       "cupp",
+       "dbcan",
+       "ec_predictor_hitec",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "kofamscan",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "gene_name": null,
+      "product": "DUF8356 domain-containing protein",
+      "product_source": "funsuite:N6_interpro_name",
+      "predicted_product": "DUF8356 domain-containing protein",
+      "predicted_product_source": "funsuite:N6_interpro_name",
+      "predicted_product_evidence_ids": [
+       "5e9d534898a3f516afae"
+      ],
+      "predicted_product_rule_version": "1",
+      "predicted_product_inferences": [
+       "protein motif:Pfam:PF27622"
+      ],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 13 support item(s) in 13 informative row(s) from 16 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "SSB000082.1_g00030",
+     "gene_name": null,
+     "product": null,
+     "start": 4863,
+     "end": 6033,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "domains": [],
+     "origins": [
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "PKS",
+       "start": 4863,
+       "end": 6033,
+       "score": 0.9,
+       "method": "upstream:f-bgm@unknown",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "detector_support": {
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "learned"
+      ],
+      "tier_types": [
+       "learned"
+      ],
+      "detectors": [
+       {
+        "tool_name": "f-BGM",
+        "detector_type": "learned",
+        "prediction_ids": [
+         "BGC_1"
+        ],
+        "membership": [
+         "listed",
+         "span"
+        ]
+       }
+      ],
+      "in_core": false,
+      "core_basis": []
+     },
+     "annotation": {
+      "locus_tag": "SSB000082.1_g00030",
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_SSB000082.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "function_withheld": null,
+      "ec": [],
+      "ec_votes": [],
+      "ec_rule_version": "2",
+      "level": "E3",
+      "level_independent": "E3",
+      "integrity": "not_assessed",
+      "integrity_checked": null,
+      "localization": "Extracellular",
+      "tm_count": 0,
+      "localization_top": "Extracellular",
+      "localization_set": "Extracellular",
+      "localization_fraction_read": 1.0,
+      "localization_partial_sequence": false,
+      "gpi_proxy": "negative",
+      "secretion_class": "classical",
+      "secretion_reasons": [],
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "24d08dcd2894265a1adc"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "17967c3af59c5a7b9ce9",
+       "1fd6a356de4f9efe9b0c",
+       "24d08dcd2894265a1adc",
+       "2aacdac2057c3c5404d7",
+       "2ec996b2095b6aaf3da1",
+       "39386e8c5e571bdd7d23",
+       "4e2a38482cf49a3207f5",
+       "50e1ac82d6bc7702e802",
+       "7f48311a8fc64e688cbe",
+       "91f0c19d0a3342d23c47",
+       "9c48f994b2101d117025",
+       "9e47b6efa12cc8a6fc1e",
+       "b580500fde1db5360cf5",
+       "b62fc688f7165001e87e",
+       "c5e437d1f985d857ce6d",
+       "d4f3e0a7d68af16d3b2d",
+       "ebd44e476f8b7be751f4",
+       "f481eee171357a5aef1b"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "contp",
+       "cupp",
+       "dbcan",
+       "ec_predictor_hitec",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "kofamscan",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "gene_name": null,
+      "product": "hypothetical protein",
+      "product_source": "none",
+      "predicted_product": null,
+      "predicted_product_source": null,
+      "predicted_product_evidence_ids": [],
+      "predicted_product_rule_version": null,
+      "predicted_product_inferences": [],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 17 support item(s) in 17 informative row(s) from 16 annotator(s). Integrity not_assessed. TC family 9.B.87 rests only on the identity waiver of the coverage floors (identity 33.6 %, query coverage 84.9 %, target coverage 34.1 %) and gives no transport vote, so it is not evidence (P7, card T539): TCDB class 9 is no transport class (an accessory factor or not a transport system). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "SSB000082.1_g00040",
+     "gene_name": null,
+     "product": null,
+     "start": 6679,
+     "end": 7744,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "domains": [],
+     "origins": [
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "PKS",
+       "start": 6679,
+       "end": 7744,
+       "score": 0.9,
+       "method": "upstream:f-bgm@unknown",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "detector_support": {
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "learned"
+      ],
+      "tier_types": [
+       "learned"
+      ],
+      "detectors": [
+       {
+        "tool_name": "f-BGM",
+        "detector_type": "learned",
+        "prediction_ids": [
+         "BGC_1"
+        ],
+        "membership": [
+         "listed",
+         "span"
+        ]
+       }
+      ],
+      "in_core": false,
+      "core_basis": []
+     },
+     "annotation": {
+      "locus_tag": "SSB000082.1_g00040",
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_SSB000082.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "function_withheld": null,
+      "ec": [],
+      "ec_votes": [],
+      "ec_rule_version": "2",
+      "level": "E3",
+      "level_independent": "E3",
+      "integrity": "not_assessed",
+      "integrity_checked": null,
+      "localization": "Extracellular",
+      "tm_count": 0,
+      "localization_top": "Extracellular",
+      "localization_set": "Extracellular",
+      "localization_fraction_read": 1.0,
+      "localization_partial_sequence": false,
+      "gpi_proxy": "negative",
+      "secretion_class": "classical",
+      "secretion_reasons": [],
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "a3e955e4ab4eb0f8adec"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "4297fe87d9b2a6f55b86",
+       "872b178da58fea72df8f",
+       "91b5a031c6cf76b989f1",
+       "a303fc7b86d1bf79440d",
+       "a3e955e4ab4eb0f8adec"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "contp",
+       "cupp",
+       "dbcan",
+       "ec_predictor_hitec",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "kofamscan",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "gene_name": null,
+      "product": "hypothetical protein",
+      "product_source": "none",
+      "predicted_product": null,
+      "predicted_product_source": null,
+      "predicted_product_evidence_ids": [],
+      "predicted_product_rule_version": null,
+      "predicted_product_inferences": [],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 3 support item(s) in 3 informative row(s) from 16 annotator(s). Integrity not_assessed. Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "SSB000082.1_g00050",
+     "gene_name": null,
+     "product": null,
+     "start": 8142,
+     "end": 11685,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "domains": [],
+     "origins": [
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "PKS",
+       "start": 8142,
+       "end": 11685,
+       "score": 0.9,
+       "method": "upstream:f-bgm@unknown",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "detector_support": {
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "learned"
+      ],
+      "tier_types": [
+       "learned"
+      ],
+      "detectors": [
+       {
+        "tool_name": "f-BGM",
+        "detector_type": "learned",
+        "prediction_ids": [
+         "BGC_1"
+        ],
+        "membership": [
+         "listed",
+         "span"
+        ]
+       }
+      ],
+      "in_core": false,
+      "core_basis": []
+     },
+     "annotation": {
+      "locus_tag": "SSB000082.1_g00050",
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_SSB000082.1"
+      ],
+      "role": "other_enzymatic",
+      "protein_class": "carbohydrate_active_enzyme",
+      "subclass": "CBM18",
+      "reaction_class": null,
+      "function_withheld": null,
+      "ec": [
+       "EC:3.2.1.-"
+      ],
+      "ec_votes": [
+       {
+        "ec": "EC:3.2.1.-",
+        "depth": 3,
+        "families": [
+         "ORTH",
+         "ML"
+        ],
+        "sources": [
+         {
+          "family": "ORTH",
+          "annotator": "eggnog_mapper",
+          "evidence_id": "b77c8b51c2a5db890477",
+          "ec": "EC:3.2.1.14",
+          "note": null
+         },
+         {
+          "family": "ORTH",
+          "annotator": "kofamscan",
+          "evidence_id": "1cefeec13e66736fa30a",
+          "ec": "EC:3.2.1.14",
+          "note": null
+         },
+         {
+          "family": "ML",
+          "annotator": "ec_predictor_hitec",
+          "evidence_id": "cf8f14981ef09c7701b6",
+          "ec": "EC:3.2.1.-",
+          "note": null
+         }
+        ],
+        "status": "accepted",
+        "reason": null,
+        "enzyme_name": "Glycosidases, i.e. enzymes hydrolyzing O- and S-glycosyl compounds"
+       },
+       {
+        "ec": "EC:3.2.1.14",
+        "depth": 4,
+        "families": [
+         "ORTH"
+        ],
+        "sources": [
+         {
+          "family": "ORTH",
+          "annotator": "eggnog_mapper",
+          "evidence_id": "b77c8b51c2a5db890477",
+          "ec": "EC:3.2.1.14",
+          "note": null
+         },
+         {
+          "family": "ORTH",
+          "annotator": "kofamscan",
+          "evidence_id": "1cefeec13e66736fa30a",
+          "ec": "EC:3.2.1.14",
+          "note": null
+         }
+        ],
+        "status": "single_family",
+        "reason": null,
+        "enzyme_name": "chitinase"
+       }
+      ],
+      "ec_rule_version": "2",
+      "level": "E3",
+      "level_independent": "E3",
+      "integrity": "not_assessed",
+      "integrity_checked": null,
+      "localization": "Extracellular",
+      "tm_count": 0,
+      "localization_top": "Extracellular",
+      "localization_set": "Extracellular",
+      "localization_fraction_read": 0.888,
+      "localization_partial_sequence": false,
+      "gpi_proxy": "negative",
+      "secretion_class": "classical",
+      "secretion_reasons": [],
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "4096ee1660b797e3c815"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "0620d63247e8d3127658",
+       "1cefeec13e66736fa30a",
+       "4096ee1660b797e3c815",
+       "4af9052924a7b6d68c50",
+       "69e90fe634eb2fc233fd",
+       "b0c0a6b008d5ca275618",
+       "b77c8b51c2a5db890477",
+       "cf8f14981ef09c7701b6",
+       "d90db033a4059c8518f4"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "contp",
+       "cupp",
+       "dbcan",
+       "ec_predictor_hitec",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "kofamscan",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "gene_name": null,
+      "product": "glycoside hydrolase family 18 protein",
+      "product_source": "funsuite:N4_family_name",
+      "predicted_product": "glycoside hydrolase family 18 protein",
+      "predicted_product_source": "funsuite:N4_family_name",
+      "predicted_product_evidence_ids": [
+       "0620d63247e8d3127658",
+       "69e90fe634eb2fc233fd",
+       "b0c0a6b008d5ca275618"
+      ],
+      "predicted_product_rule_version": "1",
+      "predicted_product_inferences": [
+       "profile:CUPP:GH18:55.2",
+       "protein motif:dbCAN:GH18"
+      ],
+      "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CBM18). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 127 support item(s) in 134 informative row(s) from 16 annotator(s). Integrity not_assessed. GO terms: 78 tagged as over-propagated (78 go_bulk_transfer; evidence rows, not product evidence) (card T483). CAZy family GH18 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.14 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "envelope": {
+    "start": 318,
+    "end": 11685,
+    "gene_count": 5,
+    "contig_edge": false
+   },
+   "core": {
+    "method": "funsuite-heuristic:core-extent",
+    "rule_version": "1:k2g2b1",
+    "status": "defined",
+    "reason": null,
+    "start": 318,
+    "end": 2967,
+    "gene_count": 1,
+    "contig_edge": false,
+    "runs": [
+     {
+      "start": 318,
+      "end": 2967,
+      "genes": [
+       "SSB000082.1_g00010"
+      ],
+      "contig_edge": false
+     }
+    ],
+    "backbone_genes": [
+     "SSB000082.1_g00010"
+    ],
+    "boundary_sources": [],
+    "starship_captain_genes": [],
+    "notes": []
+   },
+   "split_from": null,
+   "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+   "anchors": [
+    {
+     "locus_tag": "SSB000082.1_g00010",
+     "basis": "scaffold",
+     "classes": [
+      "PKS_T1_UNRESOLVED"
+     ],
+     "detectors": [
+      "f-BGM"
+     ],
+     "protoclusters": [],
+     "candidates": [],
+     "donors": []
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_1",
+     "raw_class": "PKS",
+     "start": 318,
+     "end": 11685,
+     "score": 0.9,
+     "method": "upstream:f-bgm@unknown",
+     "metadata": {
+      "pep_count": 1,
+      "confidence_score_max": 0.9,
+      "putative_core_enzyme": {
+       "SSB000082.1_g00010": [
+        "PKS"
+       ]
+      },
+      "run_dir": "prediction_result/1790000000",
+      "core_genes": [
+       "SSB000082.1_g00010"
+      ],
+      "all_genes": [
+       "SSB000082.1_g00010",
+       "SSB000082.1_g00020",
+       "SSB000082.1_g00030",
+       "SSB000082.1_g00040",
+       "SSB000082.1_g00050"
+      ]
+     }
+    }
+   ],
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "gcf_id": null,
+   "reference_family": null,
+   "mibig_top_hit": null,
+   "funbgcs_similar_bgc": null,
+   "structure_prediction": {
+    "bgc_id": "BGC_001_SSB000082.1",
+    "consensus_class": "Alkaloid",
+    "tractability_tier": "Bypassed",
+    "status": "Bypassed - Non-tractable assembly line",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "SKIP",
+    "route_reasons": [
+     {
+      "code": "no_core_enzyme",
+      "gate": null,
+      "core": null,
+      "message": "no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)"
+     },
+     {
+      "code": "class_vote_noted",
+      "gate": "G6",
+      "core": null,
+      "message": "CoreFinder named Alkaloid for this region; a product-class vote routes nothing (decision D10)"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {
+     "reason": "no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)",
+     "gene_scope": {
+      "requested": "core",
+      "used": "core",
+      "genes": 0,
+      "core_rule_version": "1:k2g2b1",
+      "core_status": "empty",
+      "reason": "no gene of the BGC has 2 or more detector types (as a tier counts them), no detector calls a core gene of it and no prediction holds one; the whole-sequence BGC of a Step 0 Starship has no detector support (no BGC Mining tool called it), and the core extent needs detector support, so no gene is in a core"
+     },
+     "paras_requested": true
+    }
+   },
+   "chemical_classification": {
+    "bgc_id": "BGC_001_SSB000082.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "SKIP",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "no_core_enzyme",
+     "gate": null,
+     "core": null,
+     "message": "no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)"
+    },
+    "classyfire_kingdom": null,
+    "classyfire_superclass": null,
+    "classyfire_class": null,
+    "classyfire_subclass": null,
+    "npclassifier_pathway": null,
+    "npclassifier_superclass": null,
+    "npclassifier_class": null,
+    "mibig_chemical_class": null,
+    "funsuite_rule_based_class": "Alkaloid",
+    "scaffold_family": null,
+    "bgc_mac_prediction": null,
+    "bgc_mac_probabilities": null,
+    "bgc_mac_top_probability": null,
+    "bgc_mac_role": null,
+    "bgc_mac_correctness_note": null,
+    "chamois": {
+     "method": "upstream:chamois@0.2.2",
+     "genbank_file": "BGC_001_SSB000082.1.gbk",
+     "record_name": "BGC_001_SSB00008",
+     "genes": 17,
+     "information_content": 1.857446634184306,
+     "probability_threshold": 0.5,
+     "classes": [
+      {
+       "chemont_id": "CHEMONTID:0000002",
+       "name": "Organoheterocyclic compounds",
+       "probability": 0.64617119249703
+      },
+      {
+       "chemont_id": "CHEMONTID:0000264",
+       "name": "Organic acids and derivatives",
+       "probability": 0.7893639976869192
+      },
+      {
+       "chemont_id": "CHEMONTID:0000265",
+       "name": "Carboxylic acids and derivatives",
+       "probability": 0.5852418425236795
+      },
+      {
+       "chemont_id": "CHEMONTID:0000278",
+       "name": "Organonitrogen compounds",
+       "probability": 0.792087365869541
+      },
+      {
+       "chemont_id": "CHEMONTID:0000323",
+       "name": "Organooxygen compounds",
+       "probability": 0.958138432780945
+      },
+      {
+       "chemont_id": "CHEMONTID:0001205",
+       "name": "Carboxylic acids",
+       "probability": 0.5759221106900664
+      },
+      {
+       "chemont_id": "CHEMONTID:0001831",
+       "name": "Carbonyl compounds",
+       "probability": 0.6365748304733534
+      },
+      {
+       "chemont_id": "CHEMONTID:0003940",
+       "name": "Organic oxides",
+       "probability": 0.846284707901709
+      },
+      {
+       "chemont_id": "CHEMONTID:0004150",
+       "name": "Hydrocarbon derivatives",
+       "probability": 0.9926500848734142
+      },
+      {
+       "chemont_id": "CHEMONTID:0004557",
+       "name": "Organopnictogen compounds",
+       "probability": 0.6689657862626804
+      },
+      {
+       "chemont_id": "CHEMONTID:0004603",
+       "name": "Organic oxygen compounds",
+       "probability": 0.9714223908288324
+      },
+      {
+       "chemont_id": "CHEMONTID:0004707",
+       "name": "Organic nitrogen compounds",
+       "probability": 0.792087365869541
+      }
+     ]
+    },
+    "confidence": null,
+    "method": "funsuite-heuristic:class-rule",
+    "metadata": {
+     "source": "ChemicalClassifier",
+     "consensus_class": "Alkaloid",
+     "monomer_count": 0,
+     "monomers": [],
+     "chamois_requested": true,
+     "bgc_mac_requested": false,
+     "provenance": {
+      "classyfire": "not_computed",
+      "npclassifier": "not_computed",
+      "scaffold_family": "not_computed",
+      "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+      "bgc_mac": "not_computed",
+      "chamois": "upstream:chamois@0.2.2"
+     },
+     "mibig_chemical_class_reason": "no MIBiG hit",
+     "withheld": {
+      "npclassifier": "route SKIP: no structure is predicted for this route",
+      "classyfire": "route SKIP: no structure is predicted for this route"
+     },
+     "bgc_mac_error": "skipped (BGC-MAC is opt-in: --bgc-mac not given)",
+     "region_genbank_file": "consolidated/clusters/BGC_001_SSB000082.1.gbk"
+    }
+   },
+   "bioactivity_properties": {
+    "bgc_id": "BGC_001_SSB000082.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "SKIP",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "no_core_enzyme",
+     "gate": null,
+     "core": null,
+     "message": "no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {
+     "source": "BioactivityPropertiesPredictor",
+     "chemoinformatics_engine": null,
+     "admet_ai": null,
+     "consensus_class": "Alkaloid",
+     "monomer_count": 0,
+     "deeppk_requested": true,
+     "provenance": {
+      "molecular_weight": "not_computed",
+      "logp": "not_computed",
+      "tpsa": "not_computed",
+      "hbd": "not_computed",
+      "hba": "not_computed",
+      "rotatable_bonds": "not_computed",
+      "qed": "not_computed",
+      "lipinski_violations": "not_computed",
+      "deeppk": "not_computed",
+      "bioactivity_scores": "not_computed",
+      "predicted_targets": "not_computed"
+     },
+     "withheld": {
+      "molecular_weight": "route SKIP: no structure is predicted for this route",
+      "admet_ai": "route SKIP: no structure is predicted for this route",
+      "deeppk": "route SKIP: no structure is predicted for this route"
+     }
+    }
+   },
+   "annotation": {
+    "bgc_id": "BGC_001_SSB000082.1",
+    "locus_tags": [
+     "SSB000082.1_g00010",
+     "SSB000082.1_g00020",
+     "SSB000082.1_g00030",
+     "SSB000082.1_g00040",
+     "SSB000082.1_g00050"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 0,
+     "tailoring": 0,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 0,
+     "regulation": 0,
+     "resistance_immunity": 0,
+     "other_enzymatic": 1,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 4,
+     "unknown": 0
+    },
+    "level_counts": {
+     "E1": 0,
+     "E2": 0,
+     "E3": 5,
+     "E4": 0,
+     "E5": 0
+    },
+    "level_counts_independent": {
+     "E1": 0,
+     "E2": 0,
+     "E3": 5,
+     "E4": 0,
+     "E5": 0
+    },
+    "tailoring_profile": {},
+    "tf_families": [],
+    "tc_families": [],
+    "integrity_fraction": null,
+    "unknown_fraction": 0.8,
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "mibig_analogue": {
+     "status": "none_eligible",
+     "analogue": null,
+     "alternatives": [],
+     "sources": {
+      "knownclusterblast": true,
+      "reference_homology": true,
+      "funbgcs_entry": true
+     },
+     "judged": {
+      "knownclusterblast": 0,
+      "reference_homology": 0,
+      "funbgcs_entry": 0
+     },
+     "judged_below_floor": {
+      "knownclusterblast": 0,
+      "reference_homology": 0,
+      "funbgcs_entry": 0
+     },
+     "eligible": {
+      "knownclusterblast": 0,
+      "reference_homology": 0,
+      "funbgcs_entry": 0
+     },
+     "known_cluster": null,
+     "method": "funsuite-heuristic:mibig-analogue",
+     "rule": "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast (a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule (consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim."
+    },
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "whole_sequence": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "metadata": {
+    "tool_count": 1,
+    "tools": [
+     "f-BGM"
+    ]
+   }
+  }
+ ],
+ "genes_outside_bgcs": [
+  {
+   "locus_tag": "SSB000082.1_g00060",
+   "gene_name": null,
+   "product": null,
+   "start": 12295,
+   "end": 12507,
+   "strand": -1,
+   "function": "other",
+   "is_core": false,
+   "is_tailoring": false,
+   "annotations": {
+    "corefinder_function": "other"
+   },
+   "domains": [],
+   "origins": [],
+   "detector_support": {
+    "method": "funsuite-heuristic:gene-detector-support",
+    "support_types": [],
+    "tier_types": [],
+    "detectors": [],
+    "in_core": null,
+    "core_basis": null
+   },
+   "annotation": {
+    "locus_tag": "SSB000082.1_g00060",
+    "protein_id": null,
+    "bgc_ids": [],
+    "role": "unknown_conserved",
+    "protein_class": null,
+    "subclass": null,
+    "reaction_class": null,
+    "function_withheld": null,
+    "ec": [],
+    "ec_votes": [],
+    "ec_rule_version": "2",
+    "level": "E3",
+    "level_independent": "E3",
+    "integrity": "not_assessed",
+    "integrity_checked": null,
+    "localization": "Nucleus; Cytoplasm",
+    "tm_count": 0,
+    "localization_top": "Nucleus",
+    "localization_set": "Cytoplasm; Nucleus",
+    "localization_fraction_read": 1.0,
+    "localization_partial_sequence": false,
+    "gpi_proxy": null,
+    "secretion_class": "not_secreted",
+    "secretion_reasons": [],
+    "flags": [],
+    "conflicts": [],
+    "evidence_ids": [
+     "0bb202a9d2fe53963e86",
+     "77cb5fe5f1eb4e90f9fc",
+     "f40ac37a7b77e588e992"
+    ],
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "gene_name": null,
+    "product": "hypothetical protein",
+    "product_source": "none",
+    "predicted_product": null,
+    "predicted_product_source": null,
+    "predicted_product_evidence_ids": [],
+    "predicted_product_rule_version": null,
+    "predicted_product_inferences": [],
+    "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 2 support item(s) in 2 informative row(s) from 16 annotator(s). Integrity not_assessed.",
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "scaffold": "SSB000082.1"
+  },
+  {
+   "locus_tag": "SSB000082.1_g00070",
+   "gene_name": null,
+   "product": null,
+   "start": 12556,
+   "end": 13582,
+   "strand": -1,
+   "function": "other",
+   "is_core": false,
+   "is_tailoring": false,
+   "annotations": {
+    "corefinder_function": "other"
+   },
+   "domains": [],
+   "origins": [],
+   "detector_support": {
+    "method": "funsuite-heuristic:gene-detector-support",
+    "support_types": [],
+    "tier_types": [],
+    "detectors": [],
+    "in_core": null,
+    "core_basis": null
+   },
+   "annotation": {
+    "locus_tag": "SSB000082.1_g00070",
+    "protein_id": null,
+    "bgc_ids": [],
+    "role": "unknown_conserved",
+    "protein_class": null,
+    "subclass": null,
+    "reaction_class": null,
+    "function_withheld": null,
+    "ec": [],
+    "ec_votes": [],
+    "ec_rule_version": "2",
+    "level": "E3",
+    "level_independent": "E3",
+    "integrity": "not_assessed",
+    "integrity_checked": null,
+    "localization": "Cytoplasm",
+    "tm_count": 0,
+    "localization_top": "Cytoplasm",
+    "localization_set": "Cytoplasm",
+    "localization_fraction_read": 1.0,
+    "localization_partial_sequence": false,
+    "gpi_proxy": null,
+    "secretion_class": "not_secreted",
+    "secretion_reasons": [],
+    "flags": [],
+    "conflicts": [],
+    "evidence_ids": [
+     "1ca6a24ea77b6e826f58",
+     "326dc34b12b9c0784157",
+     "870edc95a258a3c26999",
+     "c8d2b3e82ccffc09e061",
+     "dfab9d750bd41f3e7b5b"
+    ],
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "gene_name": null,
+    "product": "PRISE-like family protein",
+    "product_source": "funsuite:N6_interpro_name",
+    "predicted_product": "PRISE-like family protein",
+    "predicted_product_source": "funsuite:N6_interpro_name",
+    "predicted_product_evidence_ids": [
+     "c8d2b3e82ccffc09e061"
+    ],
+    "predicted_product_rule_version": "1",
+    "predicted_product_inferences": [
+     "protein motif:InterPro:IPR065456"
+    ],
+    "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 82 support item(s) in 82 informative row(s) from 16 annotator(s). Integrity not_assessed.",
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "scaffold": "SSB000082.1"
+  },
+  {
+   "locus_tag": "SSB000082.1_g00080",
+   "gene_name": null,
+   "product": null,
+   "start": 14066,
+   "end": 14511,
+   "strand": 1,
+   "function": "other",
+   "is_core": false,
+   "is_tailoring": false,
+   "annotations": {
+    "corefinder_function": "other"
+   },
+   "domains": [],
+   "origins": [],
+   "detector_support": {
+    "method": "funsuite-heuristic:gene-detector-support",
+    "support_types": [],
+    "tier_types": [],
+    "detectors": [],
+    "in_core": null,
+    "core_basis": null
+   },
+   "annotation": {
+    "locus_tag": "SSB000082.1_g00080",
+    "protein_id": null,
+    "bgc_ids": [],
+    "role": "unknown_conserved",
+    "protein_class": null,
+    "subclass": null,
+    "reaction_class": null,
+    "function_withheld": null,
+    "ec": [],
+    "ec_votes": [
+     {
+      "ec": "EC:2.7.8.-",
+      "depth": 3,
+      "families": [
+       "ML"
+      ],
+      "sources": [
+       {
+        "family": "ML",
+        "annotator": "ec_predictor_hitec",
+        "evidence_id": "2816da1230d8a1d10b1a",
+        "ec": "EC:2.7.8.-",
+        "note": null
+       }
+      ],
+      "status": "single_family",
+      "reason": null,
+      "enzyme_name": "Transferases for other substituted phosphate groups"
+     }
+    ],
+    "ec_rule_version": "2",
+    "level": "E3",
+    "level_independent": "E3",
+    "integrity": "not_assessed",
+    "integrity_checked": null,
+    "localization": "Cell membrane",
+    "tm_count": 2,
+    "localization_top": "Cell membrane",
+    "localization_set": "Cell membrane",
+    "localization_fraction_read": 1.0,
+    "localization_partial_sequence": false,
+    "gpi_proxy": null,
+    "secretion_class": "not_secreted",
+    "secretion_reasons": [],
+    "flags": [],
+    "conflicts": [],
+    "evidence_ids": [
+     "06292b1dc5e5ae03ecff",
+     "2816da1230d8a1d10b1a",
+     "7c46f6c9409302993d18",
+     "98d443d39dc0b7575a61",
+     "9bc8ab1de25b96a7a002",
+     "a93e3a42123d0ee1fa42"
+    ],
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "gene_name": null,
+    "product": "hypothetical protein",
+    "product_source": "none",
+    "predicted_product": null,
+    "predicted_product_source": null,
+    "predicted_product_evidence_ids": [],
+    "predicted_product_rule_version": null,
+    "predicted_product_inferences": [],
+    "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 2 support item(s) in 2 informative row(s) from 16 annotator(s). Integrity not_assessed. Not accepted (one family): EC:2.7.8.- (ML).",
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "scaffold": "SSB000082.1"
+  }
+ ],
+ "metadata": {
+  "input_from_step": "gene_prediction",
+  "corefinder": {
+   "status": "completed",
+   "reused": false,
+   "reused_from": null,
+   "output_dir": "results/SSB000082.1/consolidated/corefinder",
+   "bgcs_enriched": 1,
+   "scope": "sequence",
+   "sequences": [
+    {
+     "sequence_id": "SSB000082.1",
+     "cds_count": 17,
+     "cap": 127,
+     "status": "ran",
+     "reason": null,
+     "raw_class": "Alkaloid",
+     "mapped_class": "Alkaloid",
+     "core_genes": [],
+     "tailoring_genes": [],
+     "genes_labelled": 17,
+     "genes_labelled_in_bgcs": 5,
+     "genes_labelled_outside_bgcs": 12,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4"
+    }
+   ]
+  },
+  "bgc_annotate": {
+   "status": "annotated",
+   "reconciliation_version": "e2a5b5f6f788d2382da291178e1f8f3b32cf5763bbddad4c03e5f770c1a0b066-bb81a62ab323243c6721c41c976d3dd19f74dfcff4fc3954038ec3d538085758-1.20.0",
+   "tool_runs": [
+    {
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "status": "done",
+     "reason": null,
+     "tool_version": "8.0.4",
+     "keys_searched": 17,
+     "keys_with_rows": 5
+    },
+    {
+     "annotator": "interproscan_ingest",
+     "tool": "InterProScan",
+     "status": "done",
+     "reason": null,
+     "tool_version": "6.0.3.0",
+     "keys_searched": 17,
+     "keys_with_rows": 12
+    },
+    {
+     "annotator": "interproscan_ingest",
+     "tool": "SMIPS",
+     "status": "done",
+     "reason": null,
+     "tool_version": "cfbd7fc",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "interproscan_ingest",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 7
+    },
+    {
+     "annotator": "context_ingest",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 17
+    },
+    {
+     "annotator": "reference_homology",
+     "tool": "DIAMOND",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.2.8",
+     "keys_searched": 17,
+     "keys_with_rows": 4
+    },
+    {
+     "annotator": "eggnog_mapper",
+     "tool": "eggNOG-mapper",
+     "status": "done",
+     "reason": null,
+     "tool_version": "3.0.0-beta6",
+     "keys_searched": 17,
+     "keys_with_rows": 14
+    },
+    {
+     "annotator": "kofamscan",
+     "tool": "kofamscan",
+     "status": "done",
+     "reason": null,
+     "tool_version": "1.3.0",
+     "keys_searched": 17,
+     "keys_with_rows": 12
+    },
+    {
+     "annotator": "dbcan",
+     "tool": "run_dbcan",
+     "status": "done",
+     "reason": null,
+     "tool_version": "5.2.9",
+     "keys_searched": 17,
+     "keys_with_rows": 1
+    },
+    {
+     "annotator": "cupp",
+     "tool": "CUPP",
+     "status": "done",
+     "reason": null,
+     "tool_version": "4.0.0",
+     "keys_searched": 17,
+     "keys_with_rows": 1
+    },
+    {
+     "annotator": "merops",
+     "tool": "DIAMOND",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.2.8",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "tcdb",
+     "tool": "DIAMOND",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.2.8",
+     "keys_searched": 17,
+     "keys_with_rows": 1
+    },
+    {
+     "annotator": "localization",
+     "tool": "SignalP",
+     "status": "done",
+     "reason": null,
+     "tool_version": "6.0i",
+     "keys_searched": 17,
+     "keys_with_rows": 3
+    },
+    {
+     "annotator": "localization",
+     "tool": "DeepTMHMM2",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 4
+    },
+    {
+     "annotator": "localization",
+     "tool": "Phobius",
+     "status": "not_requested",
+     "reason": "Phobius was not part of the InterProScan run: Phobius: not installed (licensed, optional until T306): Phobius 1.01 is licensed by Stockholm University (https://software.sbc.su.se/phobius.html) and FunSuite has no installer for your copy yet (card T306); InterProScan runs without it.",
+     "tool_version": null,
+     "keys_searched": null,
+     "keys_with_rows": null
+    },
+    {
+     "annotator": "localization",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 2
+    },
+    {
+     "annotator": "localization",
+     "tool": "DeepLoc",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.1",
+     "keys_searched": 17,
+     "keys_with_rows": 17
+    },
+    {
+     "annotator": "transcription_factors",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "transcription_factors",
+     "tool": "DIAMOND",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.2.8",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "catalytic_integrity",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "p450",
+     "tool": "InterProScan",
+     "status": "done",
+     "reason": null,
+     "tool_version": "6.0.3.0",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "p450",
+     "tool": "MMseqs2",
+     "status": "done",
+     "reason": null,
+     "tool_version": "18.8cc5c",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "p450",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 0
+    },
+    {
+     "annotator": "ec_predictor_hitec",
+     "tool": "HIT-EC",
+     "status": "done",
+     "reason": null,
+     "tool_version": "2.0.0",
+     "keys_searched": 17,
+     "keys_with_rows": 10
+    },
+    {
+     "annotator": "contp",
+     "tool": "ConTP",
+     "status": "done",
+     "reason": null,
+     "tool_version": "1.0.0",
+     "keys_searched": 17,
+     "keys_with_rows": 1
+    },
+    {
+     "annotator": "annotation_reconcile",
+     "tool": "funsuite",
+     "status": "done",
+     "reason": null,
+     "tool_version": "0.1.0",
+     "keys_searched": 17,
+     "keys_with_rows": 17
+    }
+   ],
+   "not_placed": null
+  },
+  "reconciliation": {
+   "secretion": {
+    "method": "funsuite-heuristic:classical-secretion",
+    "level_hint": "E4",
+    "sets_role": false,
+    "genes_by_class": {
+     "classical": 3,
+     "sp_retained": 0,
+     "topology_not_assessed": 0,
+     "gpi_not_assessed": 0,
+     "deeploc_extracellular_only": 0,
+     "not_secreted": 14
+    },
+    "genes_without_class": 0,
+    "genes_by_reason": {},
+    "gpi_proxy": {
+     "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+     "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'",
+     "minimum_ppv": 0.8,
+     "calibration": {
+      "sha256": "771b1d2742f1a857cedca31c085783ba458dfd7cb1c89c4ad22900d98786c9d1",
+      "deeploc_model": "Fast",
+      "deeploc_version": "2.1",
+      "measured_on": "2026-10-29",
+      "set": "extended",
+      "positives": 36,
+      "negatives": 300,
+      "sensitivity": 0.972222,
+      "ppv": 0.824176
+     },
+     "genes_by_usability": {
+      "used: the measured PPV 0.82 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 3
+     },
+     "readings": {
+      "positive": 0,
+      "negative": 3
+     },
+     "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed"
+    },
+    "localization": {
+     "partial_sequence_min_fraction": 0.5,
+     "partial_sequence_genes": 0,
+     "plastid_only_genes": 0
+    }
+   }
+  }
+ }
+}

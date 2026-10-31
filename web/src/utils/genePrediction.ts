@@ -171,6 +171,16 @@ export function genePredictionSummary(report: Pick<ConsolidatedSampleReport, 'me
 /** Does the dataset hold a Gene Prediction record? The navigation shows the Gene Prediction tab only then. */
 export const hasGenePrediction = (report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): boolean => genePredictionSummary(report) !== null;
 
+/**
+ * Did the dataset's BGC Mining take Gene Prediction's annotated GenBank as its input (`metadata.input_from_step` is `gene_prediction`)? Then BGC Annotate
+ * annotates every protein Gene Prediction kept, the genes of the BGCs and the genes no BGC lists (T614): `utils/annotationRecord.ts` asks this here and reads no part of the
+ * record itself. A dataset with no `metadata` or another input is `false`.
+ */
+export const readsStepZeroOutput = (report: { metadata?: unknown } | null | undefined): boolean => {
+  const metadata = report?.metadata;
+  return isObject(metadata) && metadata.input_from_step === 'gene_prediction';
+};
+
 /** What the job that made the dataset recorded of Gene Prediction (`metadata.parameters.gene_prediction`): asked, not asked, or nothing recorded. */
 export type JobRequest =
   | { state: 'not_recorded' }

@@ -59,6 +59,9 @@ from starfish_step0_testkit import FakeStarfish, Found, starfish_chain  # noqa: 
 from test_bgc_mining_from_gene_prediction import Step0, sha256  # noqa: E402
 from test_gene_prediction_outputs import LABELS  # noqa: E402
 
+# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
+
 SAMPLE = "Sample1"
 
 

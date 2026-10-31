@@ -5,12 +5,14 @@ import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
+import { OutsideGenesSection } from '../components/annotation/OutsideGenesSection';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
-import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, overviewWords } from '../utils/annotationRecord';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords } from '../utils/annotationRecord';
 import { bgcRoute } from '../utils/bgcRoute';
+import { readsStepZeroOutput } from '../utils/genePrediction';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
 
@@ -19,7 +21,8 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * dataset with BGC Annotate's summary of it, each opening the BGC page on its BGC Annotate tab (`#/bgcs/<id>?tab=annotate`, where
  * the genes and the evidence behind each role are). It shows only what the dataset holds: when no cluster has a summary, or the
  * run ran no annotator, it says which, in the words of the BGC page's tab (`utils/annotationRecord.ts`, the one reader of the
- * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. The annotators that
+ * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. With Gene Prediction the genes no BGC lists
+ * are annotated too, and a section below the table lists them (T614, `OutsideGenesSection`). The annotators that
  * failed, the ones the run did not list and the tools of an annotator that ran without them are named once, above the table, with the
  * reason the report records (T432, board decision 52: the dataset's `metadata.bgc_annotate`, read by the same helper).
  */
@@ -31,6 +34,8 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   // how the run ended, per annotator (T432): the dataset's own record, read by the one reader
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
+  // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
+  const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {
@@ -38,6 +43,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
       <div className="space-y-6">
         <OrganismPanel />
         <NoBgcNotice navigate={navigate} nothingTo="annotate or list" />
+        <OutsideGenesSection view={outside} />
       </div>
     );
   }
@@ -96,6 +102,8 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
         )}
       </section>
+
+      <OutsideGenesSection view={outside} />
 
       <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
     </div>

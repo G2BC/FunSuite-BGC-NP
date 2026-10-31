@@ -3899,7 +3899,7 @@ def _run_summary(
     ko_maps = res.ko_document.get("maps") or []
     ko_release = res.ko_document.get("release")
     kegg_release = ko_release.get("kegg") if isinstance(ko_release, Mapping) else None
-    return {
+    summary: dict[str, Any] = {
         "version": version,
         "method": ANNOTATION_RECONCILE_METHOD,
         "resources": {
@@ -3960,6 +3960,26 @@ def _run_summary(
             ),
         },
     }
+    outside = [gene for gene in genes if not gene.bgc_ids]
+    if outside:
+        # With Step 0 BGC Annotate annotates every protein Step 0 kept (T614): ``genes``, ``by_role`` and ``by_level`` above count them all, and this block
+        # tells the genes of the BGCs from the genes no BGC lists; the policies that read a BGC's context (P4's edge, P9's partners, P12's adjacent gene) see
+        # "no BGC" for the second kind and decide it on its own rows.
+        inside = [gene for gene in genes if gene.bgc_ids]
+        summary["scope"] = {
+            "genes_in_bgcs": len(inside),
+            "genes_outside_bgcs": len(outside),
+            "in_bgcs": {
+                "by_role": {role: sum(1 for gene in inside if gene.role == role) for role in vocab.roles},
+                "by_level": {level: sum(1 for gene in inside if gene.level == level) for level in vocab.levels},
+            },
+            "outside_bgcs": {
+                "by_role": {role: sum(1 for gene in outside if gene.role == role) for role in vocab.roles},
+                "by_level": {level: sum(1 for gene in outside if gene.level == level) for level in vocab.levels},
+            },
+            "note": "a gene no BGC lists has no BGC context: no BGC edge, no partner gene of a BGC, no detector vote of a BGC; its role and level rest on its own evidence rows",
+        }
+    return summary
 
 
 def reconciliation_line(report: Any) -> str:

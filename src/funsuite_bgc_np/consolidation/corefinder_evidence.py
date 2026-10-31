@@ -9,9 +9,10 @@ JSON, the TSV, the GFF3, the GenBank and every step after BGC Mining.
 
 The rule (:func:`evidence_only_reason`) is about the BGC, not about the sample or the input: a BGC with **no detecting tool among its
 predictions** keeps CoreFinder's answer as evidence only, whatever put it in the report. Two conditions give it today (the whole-sequence BGC
-carries ``whole_sequence``; any other BGC with no detector prediction is the same case), and a CoreFinder run over a whole Step 0 sequence that
-labels every gene (card T614) is the same rule: the labels reach the genes and BGC Annotate, the product class is recorded as evidence and
-nothing else changes. What is kept (:func:`corefinder_evidence_record`, ``ConsolidatedBGC.metadata["corefinder_evidence"]``):
+carries ``whole_sequence``; any other BGC with no detector prediction is the same case). A CoreFinder run over a whole Step 0 sequence (card T614, the
+user's decision of 2026-10-31) applies the rule **per BGC**: its labels reach every gene; a BGC a detector called takes the sequence's product class as one
+``CoreFinder`` tool prediction (``metadata.scope`` ``whole_sequence``, the sequence's id and span) and, when its detectors said ``Other``, as its class, exactly as a BGC
+of a genome input takes its cluster's answer; a BGC no detector called keeps it as evidence only. What is kept (:func:`corefinder_evidence_record`, ``ConsolidatedBGC.metadata["corefinder_evidence"]``):
 
 * CoreFinder's product class as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``), with the BGC id, the
   CoreFinder input id and span, the core and tailoring genes it named and its ``method`` (``upstream:bgc-finder@<commit>``);
@@ -78,15 +79,18 @@ def corefinder_evidence_record(
     core_genes: Sequence[str],
     tailoring_genes: Sequence[str],
     method: str | None,
+    original_id: str | None = None,
+    span: tuple[int, int] | None = None,
 ) -> CorefinderEvidenceOnly:
-    """The record of CoreFinder's answer for ``bgc`` kept as evidence only; the input id is the BGC's own (its cluster file's name)."""
+    """The record of CoreFinder's answer for ``bgc`` kept as evidence only; the input id and span are the BGC's own (its cluster file's name and span) unless
+    ``original_id`` and ``span`` name another input: with Step 0 CoreFinder reads the whole sequence (T614), and the BGC keeps the sequence's id and span."""
     return CorefinderEvidenceOnly(
         bgc_id=bgc.consolidated_id,
-        original_id=bgc.consolidated_id,
+        original_id=original_id or bgc.consolidated_id,
         raw_class=raw_class,
         mapped_class=mapped_class,
-        start=bgc.max_start,
-        end=bgc.max_end,
+        start=span[0] if span else bgc.max_start,
+        end=span[1] if span else bgc.max_end,
         core_genes=list(core_genes),
         tailoring_genes=list(tailoring_genes),
         method=method,

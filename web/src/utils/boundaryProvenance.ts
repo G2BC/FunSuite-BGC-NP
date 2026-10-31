@@ -10,7 +10,7 @@ import { formatToolDisplayName } from './colorScales.ts';
  * - `not_computed`: the producer recorded `metadata.boundary_method = not_computed`: the span is
  *   the anchor gene alone (an icsBGC anchor-only locus, a SMIPS anchor gene), never a cluster.
  * - `tool_span`: nothing about boundaries was recorded, so the span is the tool's own prediction;
- *   `method` is the evidence's provenance label when one was recorded.
+ *   `method` is the evidence's provenance label when one was recorded. With `scope` (below) the span is the whole sequence the tool read.
  */
 export type BoundaryKind = 'delimited' | 'not_computed' | 'tool_span';
 
@@ -20,9 +20,15 @@ export interface BoundaryProvenance {
   method: string | null;
   /** Why the producer computed no boundary (`metadata.boundary_note`), when it said so. */
   note: string | null;
+  /** Only when the producer recorded `metadata.scope` `whole_sequence` (T614: CoreFinder's answer for a whole Gene Prediction sequence, which a BGC a detector called takes as its
+   * tool prediction): the span is the sequence's and the answer is not a call about this BGC alone. */
+  scope?: typeof COREFINDER_WHOLE_SEQUENCE_SCOPE;
 }
 
 export const BOUNDARY_NOT_COMPUTED = 'not_computed';
+
+/** `ToolEvidence.metadata.scope` of an answer for a whole sequence: `COREFINDER_WHOLE_SEQUENCE_SCOPE` of `consolidation/models.py` (a test keeps the two equal). */
+export const COREFINDER_WHOLE_SEQUENCE_SCOPE = 'whole_sequence';
 
 /** The one sentence every view uses for a span that is an anchor gene (T125). */
 export const ANCHOR_ONLY_TEXT = 'anchor gene only: no cluster boundary computed';
@@ -41,7 +47,13 @@ export function boundaryProvenance(
   if (boundaryMethod !== null) {
     return { kind: 'delimited', method: boundaryMethod, note };
   }
-  return { kind: 'tool_span', method: recorded(evidence.method), note };
+  const wholeSequence = recorded(evidence.metadata?.scope) === COREFINDER_WHOLE_SEQUENCE_SCOPE;
+  return {
+    kind: 'tool_span',
+    method: recorded(evidence.method),
+    note,
+    ...(wholeSequence ? { scope: COREFINDER_WHOLE_SEQUENCE_SCOPE } : {}),
+  };
 }
 
 /**
@@ -52,6 +64,9 @@ export function boundaryProvenance(
 export function boundarySentence(provenance: BoundaryProvenance, toolDisplayName: string): string {
   if (provenance.kind === 'not_computed') return ANCHOR_ONLY_TEXT;
   if (provenance.kind === 'delimited') return `cluster span, borders computed by ${provenance.method}`;
+  if (provenance.scope !== undefined) {
+    return `${toolDisplayName}'s answer for the whole sequence, not for this BGC alone (${provenance.method ?? 'method not recorded'})`;
+  }
   return `${toolDisplayName}'s own predicted span (${provenance.method ?? 'method not recorded'})`;
 }
 

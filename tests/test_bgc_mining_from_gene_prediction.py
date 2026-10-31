@@ -40,6 +40,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gene_prediction_gate_testkit import Genome, orf  # noqa: E402
 from test_gene_prediction_outputs import LABELS, write_inputs  # noqa: E402
 
+# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
+
 SAMPLE = "Sample1"
 
 

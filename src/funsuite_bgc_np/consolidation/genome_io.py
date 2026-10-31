@@ -46,6 +46,7 @@ from Bio.SeqRecord import SeqRecord
 from .corefinder_evidence import bgc_annotator_names
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
 from .models import (
+    COREFINDER_WHOLE_SEQUENCE_SCOPE,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneAnnotation,
@@ -1057,6 +1058,8 @@ def export_consolidated_genbank(
             }
             if p.score is not None:
                 pred_qualifiers["score"] = [f"{p.score:.3f}"]
+            if p.metadata.get("scope") == COREFINDER_WHOLE_SEQUENCE_SCOPE:  # CoreFinder's answer for the whole Step 0 sequence (T614), not for this BGC alone
+                pred_qualifiers["scope"] = [COREFINDER_WHOLE_SEQUENCE_SCOPE]
             pred_feat = SeqFeature(
                 FeatureLocation(p.start - 1, p.end, strand=1),
                 type="cand_cluster",
@@ -1418,6 +1421,46 @@ def export_annotated_bgc_genbanks(
     return result
 
 
+def _translated_cds_features(
+    features: Sequence[SeqFeature], seq: Any, fallback_prefix: str
+) -> tuple[list[SeqFeature], list[str]]:
+    """``(kept features, dropped CDS)`` of a record that is going to be a tool input (CoreFinder, BiG-SCAPE): every CDS carries a ``/locus_tag``
+    (one made from ``gene`` / ``Name`` / ``ID`` or ``<fallback_prefix>_CDS<n>`` when it had none) and a genuine ``/translation`` (the input's, else derived from
+    ``seq``); a CDS with no derivable translation is dropped and named with the reason. The features come back sorted by position.
+    The one rule of :func:`export_cluster_genbanks` and :func:`export_sequence_genbanks`."""
+    kept: list[SeqFeature] = []
+    dropped: list[str] = []
+    cds_count = 0
+    for feat in features:
+        if feat.type != "CDS":
+            kept.append(feat)
+            continue
+        cds_count += 1
+        if "locus_tag" not in feat.qualifiers:
+            tag = (
+                feat.qualifiers.get("gene", [None])[0]
+                or feat.qualifiers.get("Name", [None])[0]
+                or feat.qualifiers.get("ID", [None])[0]
+                or f"{fallback_prefix}_CDS{cds_count:03d}"
+            )
+            feat.qualifiers["locus_tag"] = [str(tag)]
+        tag = str(feat.qualifiers["locus_tag"][0])
+        if feature_has_translation(feat):
+            kept.append(feat)
+            continue
+        if feature_is_pseudo(feat):
+            dropped.append(f"{tag}: {_translation_unavailable_reason(feat)}")
+            continue
+        protein, reason = derive_cds_translation(feat, seq)
+        if protein is None:
+            dropped.append(f"{tag}: {reason}")
+            continue
+        feat.qualifiers["translation"] = [protein]
+        kept.append(feat)
+    kept.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
+    return kept, dropped
+
+
 def export_cluster_genbanks(
     assembly_records: dict[str, SeqRecord],
     bgcs: list[ConsolidatedBGC],
@@ -1493,35 +1536,7 @@ def export_cluster_genbanks(
             if not any(f.type == "CDS" for f in sub_rec.features) and bgc.genes:
                 sub_rec.features.extend(_cds_features_from_genes(bgc, len(sub_rec.seq)))
 
-            kept: list[SeqFeature] = []
-            cds_count = 0
-            for feat in sub_rec.features:
-                if feat.type != "CDS":
-                    kept.append(feat)
-                    continue
-                cds_count += 1
-                if "locus_tag" not in feat.qualifiers:
-                    tag = (
-                        feat.qualifiers.get("gene", [None])[0]
-                        or feat.qualifiers.get("Name", [None])[0]
-                        or feat.qualifiers.get("ID", [None])[0]
-                        or f"{bgc.consolidated_id}_CDS{cds_count:03d}"
-                    )
-                    feat.qualifiers["locus_tag"] = [str(tag)]
-                tag = str(feat.qualifiers["locus_tag"][0])
-                if feature_has_translation(feat):
-                    kept.append(feat)
-                    continue
-                if feature_is_pseudo(feat):
-                    dropped.append(f"{tag}: {_translation_unavailable_reason(feat)}")
-                    continue
-                protein, reason = derive_cds_translation(feat, sub_rec.seq)
-                if protein is None:
-                    dropped.append(f"{tag}: {reason}")
-                    continue
-                feat.qualifiers["translation"] = [protein]
-                kept.append(feat)
-            kept.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
+            kept, dropped = _translated_cds_features(sub_rec.features, sub_rec.seq, bgc.consolidated_id)
             sub_rec.features = kept
             if not any(f.type == "CDS" for f in kept):
                 exclusion = "no CDS feature with a derivable translation"
@@ -1547,6 +1562,71 @@ def export_cluster_genbanks(
             _write_genbank(sub_rec, out_file)
             result.excluded[out_file] = exclusion
 
+    return result
+
+
+#: The directory of the whole-sequence CoreFinder inputs (T614) under the consolidated output directory.
+SEQUENCES_DIR = "sequences"
+
+
+@dataclass
+class SequenceExportResult:
+    """Outcome of :func:`export_sequence_genbanks`: ``files`` maps each GenBank written under ``sequences/`` (CoreFinder's input of a Step 0 sequence) to the
+    id of the record it holds, ``cds_counts`` the CDS each holds (all of them carry ``/locus_tag`` and ``/translation``), ``dropped_cds`` the CDS of a
+    record removed from its file because no translation could be derived, and ``excluded`` the records that cannot be an input, with the reason."""
+
+    files: dict[Path, str] = field(default_factory=dict)
+    cds_counts: dict[str, int] = field(default_factory=dict)
+    dropped_cds: dict[str, list[str]] = field(default_factory=dict)
+    excluded: dict[str, str] = field(default_factory=dict)
+
+
+def sequence_file_stem(record_id: str) -> str:
+    """The file stem of a record's GenBank under ``sequences/``: its id with every character that is not a letter, digit, ``_``, ``.`` or ``-`` made ``_``."""
+    return re.sub(r"[^A-Za-z0-9_.\-]", "_", record_id)
+
+
+def export_sequence_genbanks(assembly_records: Mapping[str, SeqRecord], output_dir: Path) -> SequenceExportResult:
+    """One GenBank per record of the assembly, the whole record, for CoreFinder (T614: with Step 0 CoreFinder's input is the sequence, not a cluster).
+
+    The files are ``<output_dir>/sequences/<record id>.gbk``, tool input exactly as the cluster files are (:func:`export_cluster_genbanks`): the input's gene
+    models with their identity only (:func:`keep_identity_qualifiers`), every CDS with a ``/locus_tag`` and a genuine ``/translation`` (a CDS with none derivable is
+    removed and listed), and the ``*.gbk`` files an earlier export left in ``sequences/`` are removed first. A record with no nucleotide sequence or no CDS with a
+    translation is not written and is listed in ``excluded``. The records are the assembly's own (the id keys carry unversioned aliases: each record once).
+    """
+    sequences_dir = output_dir / SEQUENCES_DIR
+    _remove_stale_cluster_files(sequences_dir)
+    sequences_dir.mkdir(parents=True, exist_ok=True)
+    result = SequenceExportResult()
+    seen: set[int] = set()
+    for rec in assembly_records.values():
+        if id(rec) in seen:
+            continue
+        seen.add(id(rec))
+        if not _sequence_is_defined(rec.seq):
+            result.excluded[rec.id] = f"assembly record '{rec.id}' carries no nucleotide sequence"
+            continue
+        whole = copy.deepcopy(rec)
+        for feat in whole.features:
+            keep_identity_qualifiers(feat)
+        whole.annotations["molecule_type"] = "DNA"
+        kept, dropped = _translated_cds_features(whole.features, whole.seq, whole.id)
+        whole.features = kept
+        cds = sum(1 for feat in kept if feat.type == "CDS")
+        if dropped:
+            result.dropped_cds[rec.id] = dropped
+            comment = "CDS excluded from CoreFinder input (no derivable translation): " + "; ".join(dropped)
+            existing = whole.annotations.get("comment")
+            if isinstance(existing, list):
+                existing = "\n".join(str(x) for x in existing)
+            whole.annotations["comment"] = f"{existing}\n{comment}" if existing else comment
+        if not cds:
+            result.excluded[rec.id] = "no CDS feature with a derivable translation"
+            continue
+        out_file = sequences_dir / f"{sequence_file_stem(rec.id)}.gbk"
+        _write_genbank(whole, out_file)
+        result.files[out_file] = rec.id
+        result.cds_counts[rec.id] = cds
     return result
 
 

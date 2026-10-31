@@ -70,6 +70,7 @@ from .consolidation.core_extent import DEFAULT_GENE_SCOPE
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
 from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
+    MAX_CDS_PER_INPUT,
     annotate_with_corefinder,
     bootstrap_corefinder,
     prepare_corefinder,
@@ -1122,13 +1123,17 @@ def build_parser() -> argparse.ArgumentParser:
         dest="run_corefinder",
         action="store_true",
         default=False,
-        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs.",
+        help=(
+            "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
+            "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
+            "127 CDS is skipped with the reason recorded."
+        ),
     )
     mine_parser.add_argument(
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Step 0).",
     )
     mine_parser.add_argument(
         "--skip-bigscape",
@@ -1872,13 +1877,17 @@ def build_parser() -> argparse.ArgumentParser:
         dest="run_corefinder",
         action="store_true",
         default=False,
-        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs.",
+        help=(
+            "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
+            "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
+            "127 CDS is skipped with the reason recorded."
+        ),
     )
     consolidate_parser.add_argument(
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Step 0).",
     )
     consolidate_parser.add_argument(
         "--skip-bigscape",
@@ -1969,7 +1978,8 @@ def build_parser() -> argparse.ArgumentParser:
     # BGC Annotate (T265, decision 30): the runner every annotator plugs into (docs/bgc_annotate.md)
     annotate_parser = subparsers.add_parser(
         "bgc-annotate",
-        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
+        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs (with Gene Prediction, every protein it kept: "
+        "the genes no BGC lists too) with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
@@ -4322,8 +4332,16 @@ def _main(argv: list[str] | None = None) -> int:
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
-        # CoreFinder is an optional post-consolidation token classifier (not run by default)
+        # CoreFinder is an optional post-consolidation token classifier (not run by default); with --from-gene-prediction it always runs (T614, decided
+        # 2026-10-31): its input is then each whole Step 0 sequence, and it labels every protein BGC Annotate annotates
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
+        if args.from_gene_prediction:
+            if getattr(args, "skip_corefinder", False):
+                parser.error(
+                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
+                    f"{MAX_CDS_PER_INPUT} CDS is skipped with the reason recorded, and every other annotator still annotates every protein)."
+                )
+            run_cf = True
         # Filter out corefinder from initial pre-consolidation tool_names
         tool_names = [t for t in tool_names if t != "corefinder"]
 
@@ -4754,6 +4772,14 @@ def _main(argv: list[str] | None = None) -> int:
             starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Step 0 ran starfish on this input (T569)
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
+        if args.from_gene_prediction:
+            # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): over each whole sequence, labelling every protein BGC Annotate annotates
+            if getattr(args, "skip_corefinder", False):
+                parser.error(
+                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
+                    f"{MAX_CDS_PER_INPUT} CDS is skipped with the reason recorded, and every other annotator still annotates every protein)."
+                )
+            run_cf = True
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
         # when asked), against the database directory it will use, before the first prediction is
         # read: a missing DIAMOND, KnownClusterBlast database, Pfam file or BiG-SCAPE env used to
