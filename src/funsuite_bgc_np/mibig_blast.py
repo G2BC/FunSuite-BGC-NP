@@ -993,7 +993,7 @@ def kcb_pair_record(
 
     ``target_start`` / ``target_end`` are the reference gene's first and last base, **1-based inclusive,
     in the reference cluster's own frame** (the KnownClusterBlast database rebases each reference cluster
-    so that its first gene starts at 1; they are not MIBiG GenBank record coordinates) and
+    to its MIBiG locus, position 1 being the locus start (the first gene starts there in most entries, not all: BGC0003307's starts at 1211); they are not MIBiG GenBank record coordinates) and
     ``target_strand`` is ``1`` / ``-1`` (:func:`reference_strand`). Both producers, this module's DIAMOND
     scoring and the antiSMASH parser, build the pair here so that the two records are the same.
     """

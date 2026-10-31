@@ -9,8 +9,7 @@ pair is (:class:`~funsuite_bgc_np.consolidation.models.CuratedSyntenyPair`, :dat
 **The pair** (``funsuite-curated-synteny-pair/1``): ``source_locus`` (the BGC's gene, by locus tag), ``target_locus`` (the reference gene: for FunBGCs its NCBI protein id, else
 its ``PROT######`` id; for KnownClusterBlast upstream's own locus tag), ``target_name`` (the curated protein name, FunBGCs), ``identity`` (DIAMOND's percent identity, 0 to 100),
 ``target_start`` / ``target_end`` / ``target_strand`` (the reference gene's place, 1-based inclusive, strand ``1`` / ``-1``; ``null`` where there is none) and ``position_basis``
-(where that place comes from: ``genbank``, the entry's own GenBank record; ``kcb_data``, the KnownClusterBlast database, whose frame rebases each reference cluster so that its
-first gene starts at 1; ``proteins_csv_order``, **no position at all, only the gene's order in the entry**, FunBGCs entries FBGC00801 onward; ``mibig_protein_order`` (T615), the same for a MIBiG 5.0rc1 entry, whose genes the curated table lists in order and never places). A pair of FunBGCs adds the
+(where that place comes from: ``genbank``, the entry's own GenBank record; ``kcb_data``, the KnownClusterBlast database, whose frame rebases each reference cluster to its MIBiG locus, position 1 being the locus start (the first gene starts there in most entries, not all: BGC0003307's starts at 1211); ``proteins_csv_order``, **no position at all, only the gene's order in the entry**, FunBGCs entries FBGC00801 onward; ``mibig_protein_order`` (T615), the same for a MIBiG 5.0rc1 entry, whose genes the curated table lists in order and never places). A pair of FunBGCs adds the
 entry's gene order (``target_order``), the symbol (``target_gene``), the database's own id (``target_id``), the NCBI protein id, the place of the BGC's gene in the BGC
 (``query_index``, ``query_start``, ``query_end``, ``query_strand``) and DIAMOND's two coverages and bit score. A KnownClusterBlast pair keeps exactly the fields it was stored
 with (nothing is rewritten): it reads as a pair of this schema with ``position_basis`` ``kcb_data``, which :func:`kcb_pair_view` says.
@@ -52,7 +51,7 @@ POSITION_BASES = CURATED_POSITION_BASES
 #: What each position basis says of a reference gene's place, in the words the data dictionary and the web use.
 POSITION_BASIS_MEANS = {
     POSITION_GENBANK: "the gene's place in the entry's own GenBank record (1-based inclusive)",
-    POSITION_KCB_DATA: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (its first gene starts at 1; 1-based inclusive)",
+    POSITION_KCB_DATA: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (position 1 is the MIBiG locus start, where the first gene starts in most entries, not all; 1-based inclusive)",
     POSITION_PROTEINS_CSV_ORDER: "no position: the entry has no GenBank record, only the order of its genes in FunBGCs' proteins.csv",
     POSITION_MIBIG_PROTEIN_ORDER: (
         "no position: the order of the MIBiG 5.0rc1 entry's proteins in the pinned refhits MIBiG database (MIBiG's own FASTA, or the NCBI record's CDS, in record order); "
