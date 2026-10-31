@@ -19,6 +19,8 @@ try:
 except ImportError:
     pass
 
+from .results_layout import FOLDERS
+from .results_layout import locate as locate_in_tree
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
@@ -2995,6 +2997,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(merge_parser, LOGS_BESIDE_REPORT)
 
+    # The layout of a results tree (T612, board decision 70): the manifest and the move of a finished tree into layout 2
+    results_parser = subparsers.add_parser(
+        "results",
+        help=(
+            "Work on a results tree: `results migrate <sample dir>` moves a finished tree written before T612 into the sortable layout 2 "
+            "(a_input ... h_final_output, results_manifest.json; nothing is deleted, a second copy goes to trash_to_review/), "
+            "`results manifest <sample dir>` writes results_manifest.json. No tool runs."
+        ),
+    )
+    results_parser.add_argument("action", choices=("migrate", "manifest"), help="migrate: move the tree into layout 2; manifest: write results_manifest.json.")
+    results_parser.add_argument("sample_dir", help="A sample results directory (e.g. results/NC_007199.1).")
+    results_parser.add_argument("--dry-run", action="store_true", help="migrate: print the moves and change nothing.")
+
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1, the user's decision of 2026-10-31, "join after both")
     join_parser = subparsers.add_parser(
         "curated-join",
@@ -3686,12 +3701,12 @@ def _resolve_consolidated_input(
     the directory of the step that reads it, ``chemical_structure`` or ``bgc_annotate``)."""
     in_p = Path(raw_input).expanduser().resolve()
     if in_p.is_dir():
-        for candidate in (in_p / BGC_MINING_REPORT, in_p / BGC_MINING_REPORT.name):
+        for candidate in (locate_in_tree(in_p, BGC_MINING_REPORT), in_p / BGC_MINING_REPORT.name):
             if candidate.is_file():
                 return candidate, in_p / step_dir
         parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
     if in_p.is_file():
-        sample_dir = in_p.parent.parent if in_p.parent.name == BGC_MINING_DIR.name else in_p.parent
+        sample_dir = in_p.parent.parent if in_p.parent.name in (BGC_MINING_DIR.name, FOLDERS["bgc_mining"]) else in_p.parent
         return in_p, sample_dir / step_dir
     parser.error(f"Input path does not exist: {in_p}")
     raise AssertionError("unreachable")  # parser.error exits
@@ -5651,6 +5666,24 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.progress(f"Joined report: {sample_dir / STRUCTURE_OF_RECORD_REPORT}", log_file=log)
         reporter.complete_tool(None, 1, 1, label, details=str(sample_dir / STRUCTURE_OF_RECORD_REPORT))
         reporter.close()
+
+    elif args.command == "results":
+        from .results_layout import MANIFEST_NAME, ResultsLayout, build_manifest, migrate_tree, plan_migration, write_manifest
+
+        tree = Path(args.sample_dir).expanduser().resolve()
+        if not tree.is_dir():
+            parser.error(f"Not a directory: {tree}")
+        if args.action == "manifest":
+            path = write_manifest(tree, build_manifest(tree, legacy_map=None))
+            print(f"Wrote {path}")
+        elif args.dry_run or ResultsLayout(tree).version >= 2:
+            moves = plan_migration(tree)
+            print(f"{tree.name}: layout {ResultsLayout(tree).version}; {len(moves)} move(s) planned" + ("" if moves else " (nothing to do)"))
+            for move in moves:
+                print(f"  {move.source} -> {move.target} ({move.reason})")
+        else:
+            manifest = migrate_tree(tree)
+            print(f"{tree.name}: moved into layout 2; {len(manifest['files'])} file(s) in {MANIFEST_NAME}; nothing deleted (second copies are in trash_to_review/).")
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (

@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import csv
 import shutil
+from ..results_layout import locate
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -440,7 +441,7 @@ def load_annotation_features(sample_dir: str | Path) -> AnnotationFeatures:
     here had another name before it).
     """
     sample_dir = Path(sample_dir).expanduser()
-    source = sample_dir / BGC_ANNOTATE_REPORT
+    source = locate(sample_dir, BGC_ANNOTATE_REPORT)
     if not source.is_file():
         return AnnotationFeatures(
             status="not_available",
@@ -458,7 +459,7 @@ def load_annotation_features(sample_dir: str | Path) -> AnnotationFeatures:
             f"{source} cannot be read as a BGC Annotate report: {exc}. Re-run BGC Annotate (funsuite bgc-annotate) on "
             "this sample."
         ) from exc
-    return annotation_features(report, _read_consolidated(sample_dir / BGC_MINING_REPORT), source=source)
+    return annotation_features(report, _read_consolidated(locate(sample_dir, BGC_MINING_REPORT)), source=source)
 
 
 def annotated_consolidated_report(

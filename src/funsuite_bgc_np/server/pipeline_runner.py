@@ -36,6 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
+from ..results_layout import FOLDERS, locate
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
     absent_optional_tools,
@@ -587,7 +588,7 @@ def _embed_svgs(
 
     def recorded(field: str, what: str) -> str | None:
         path = prediction.get(field)
-        return _read_tree_svg(tree / path, tree, what, bgc_id, warnings) if isinstance(path, str) and path else None
+        return _read_tree_svg(locate(tree, path), tree, what, bgc_id, warnings) if isinstance(path, str) and path else None
 
     svg_content = prediction.get("raichu_product_svg_content") or prediction.get("raichu_svg")
     if not svg_content:
@@ -635,7 +636,7 @@ def _embed_hint_svgs(prediction: dict[str, Any], tree: Path, warnings: list[str]
         relative = hint.get("svg")
         if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
             continue
-        drawing = tree / relative
+        drawing = locate(tree, relative)
         if not _svg_inside_tree(drawing, tree) or not _is_file(drawing):
             continue
         try:
@@ -665,7 +666,7 @@ def sample_dir_of(consolidated_json_path: Path) -> Path:
     """The sample directory (``results/<sample>``) a consolidated dataset belongs to: the parent of
     ``consolidated/``, or the directory itself for the legacy flat ``fungi_bgc_consolidated.json``."""
     sample_dir = Path(consolidated_json_path).parent
-    return sample_dir.parent if sample_dir.name == "consolidated" else sample_dir
+    return sample_dir.parent if sample_dir.name in ("consolidated", FOLDERS["bgc_mining"]) else sample_dir
 
 
 def read_consolidated_dataset(consolidated_json_path: Path) -> dict[str, Any]:
@@ -759,32 +760,32 @@ def merge_step_reports(
 
     # Auto-discover Step 2, 3, 4 files from the sample folder if not explicitly provided
     if not chemical_structure_json_path:
-        cand2 = sample_dir / CHEMICAL_STRUCTURE_JSON
+        cand2 = locate(sample_dir, CHEMICAL_STRUCTURE_JSON)
         if cand2.is_file():
             chemical_structure_json_path = cand2
 
     if not chemical_classification_json_path:
-        cand3 = sample_dir / CHEMICAL_CLASSIFICATION_JSON
+        cand3 = locate(sample_dir, CHEMICAL_CLASSIFICATION_JSON)
         if cand3.is_file():
             chemical_classification_json_path = cand3
 
     if not bioactivity_properties_json_path:
-        cand4 = sample_dir / BIOACTIVITY_PROPERTIES_JSON
+        cand4 = locate(sample_dir, BIOACTIVITY_PROPERTIES_JSON)
         if cand4.is_file():
             bioactivity_properties_json_path = cand4
 
     if not bgc_annotate_json_path:
-        cand_annotate = sample_dir / BGC_ANNOTATE_JSON
+        cand_annotate = locate(sample_dir, BGC_ANNOTATE_JSON)
         if cand_annotate.is_file():
             bgc_annotate_json_path = cand_annotate
 
     if not gene_prediction_json_path:
-        cand_gene_prediction = sample_dir / GENE_PREDICTION_JSON
+        cand_gene_prediction = locate(sample_dir, GENE_PREDICTION_JSON)
         if cand_gene_prediction.is_file():
             gene_prediction_json_path = cand_gene_prediction
 
     if not svg_dir:
-        cand_svg = sample_dir / CHEMICAL_STRUCTURE_SVG_DIR
+        cand_svg = locate(sample_dir, CHEMICAL_STRUCTURE_SVG_DIR)
         if cand_svg.is_dir():
             svg_dir = cand_svg
 
@@ -871,7 +872,7 @@ def merge_step_reports(
     # `funsuite curated-join` writes it again); one that cannot be read is a failure of the merge.
     if chemical_structure_json_path and Path(chemical_structure_json_path).is_file():
         join_tree = Path(chemical_structure_json_path).parent.parent
-        if (join_tree / STRUCTURE_OF_RECORD_JSON).is_file():
+        if locate(join_tree, STRUCTURE_OF_RECORD_JSON).is_file():
             try:
                 joined = read_join(join_tree)
             except StaleJoinError as err:

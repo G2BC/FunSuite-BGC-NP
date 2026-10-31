@@ -2769,7 +2769,7 @@ TREE_RULE_MUTANTS = {
     "no tree check": ([('return real.suffix == ".svg" and real.is_relative_to(tree.resolve())', 'return real.suffix == ".svg"')], guard_pointer_to_any_file_outside),
     "the recorded path read as before T248": (
         [(
-            "return _read_tree_svg(tree / path, tree, what, bgc_id, warnings) if isinstance(path, str) and path else None",
+            "return _read_tree_svg(locate(tree, path), tree, what, bgc_id, warnings) if isinstance(path, str) and path else None",
             "return _read_svg(Path(path), what, warnings) if isinstance(path, str) and path and Path(path).is_file() else None",
         )],
         guard_pointer_to_any_file_outside,
@@ -2782,7 +2782,7 @@ TREE_RULE_MUTANTS = {
         guard_link_inside_the_tree_that_leaves_it,
     ),
     "a relative pointer read against the working directory": (
-        [("_read_tree_svg(tree / path, tree,", "_read_tree_svg(Path(path), tree,")],
+        [("_read_tree_svg(locate(tree, path), tree,", "_read_tree_svg(Path(path), tree,")],
         guard_relative_pointer_is_read_against_the_tree_not_the_working_directory,
     ),
     "a refusal says nothing": (

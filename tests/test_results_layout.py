@@ -1,0 +1,119 @@
+"""T612 lane (a): the results-tree layout 2, its resolver and the migration of a layout-1 tree (tiny synthetic trees, no tool runs)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np.base import extract_sample_name
+from funsuite_bgc_np.pipeline_steps import ANALYSIS_STEPS
+from funsuite_bgc_np.results_layout import (
+    FOLDERS,
+    MANIFEST_NAME,
+    ResultsLayout,
+    build_manifest,
+    migrate_tree,
+    plan_migration,
+)
+from funsuite_bgc_np.server.annotation_rows import AnnotationRowsRefused, tree_file
+
+
+def _legacy_tree(tmp_path: Path, name: str = "S1") -> Path:
+    root = tmp_path / name
+    for rel, text in {
+        "consolidated/fungi_bgc_consolidated.json": '{"bgcs": []}',
+        "consolidated/fungi_bgc_consolidated.gbk": "LOCUS x\n",
+        f"consolidated/{name}_consolidated.gbk": "LOCUS x\n",  # the second copy
+        "consolidated/corefinder/x.txt": "c",
+        "bgc_annotate/bgc_annotate.json": "{}",
+        "bgc_annotate/evidence/a.tsv": "h\n",
+        "chemical_structure/chemical_structure.json": "{}",
+        "merged/fungi_bgc_merged.json": "{}",
+        "antismash/region.gbk": "a",
+        "logs/pipeline_execution.log": "l",
+    }.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+def test_folders_sort_in_pipeline_order():
+    names = list(FOLDERS.values())
+    assert names == sorted(names)
+    assert FOLDERS["input"].startswith("a_") and FOLDERS["final"].startswith("h_") and FOLDERS["logs"].startswith("i_") and FOLDERS["work"].startswith("z_")
+    for step in ANALYSIS_STEPS:  # the number in the folder name is the step's own (pipeline_steps stays the one place)
+        assert f"_step{step.number}_" in FOLDERS[step.id], step.id
+    assert "_step0_" in FOLDERS["gene_prediction"]
+
+
+def test_a_layout1_tree_resolves_unchanged(tmp_path):
+    root = _legacy_tree(tmp_path)
+    layout = ResultsLayout(root)
+    assert layout.version == 1
+    assert layout.locate(step_reports.BGC_MINING_REPORT) == root / "consolidated" / "fungi_bgc_consolidated.json"
+    assert layout.tool_dir("bgc_mining", "antismash") == root / "antismash"
+
+
+def test_migration_moves_everything_once_and_deletes_nothing(tmp_path):
+    root = _legacy_tree(tmp_path)
+    before = sorted(p.read_text() for p in root.rglob("*") if p.is_file())
+    plan = plan_migration(root)
+    assert any(m.reason == "duplicate" and m.source.endswith("S1_consolidated.gbk") for m in plan)
+    manifest = migrate_tree(root)
+    layout = ResultsLayout(root)
+    assert layout.version == 2 and manifest["layout_version"] == 2
+    assert (root / "c_step1_bgc_mining" / "bgc_mining.json").is_file()
+    assert (root / "c_step1_bgc_mining" / "tools" / "antismash" / "region.gbk").is_file()
+    assert (root / "c_step1_bgc_mining" / "tools" / "corefinder" / "x.txt").is_file() is False  # corefinder is inside consolidated/
+    assert (root / "c_step1_bgc_mining" / "corefinder" / "x.txt").is_file()
+    assert (root / "h_final_output" / "fungi_bgc_merged.json").is_file()
+    assert (root / "trash_to_review" / "S1_consolidated.gbk").is_file()
+    after = sorted(p.read_text() for p in root.rglob("*") if p.is_file() and p.name not in (MANIFEST_NAME, "README.txt"))
+    assert after == before  # every byte is still there
+    assert not (root / "consolidated").exists() and not (root / "antismash").exists()
+    # the logical names (step_reports constants) now find the moved files
+    assert layout.locate(step_reports.BGC_MINING_REPORT).name == "bgc_mining.json"
+    assert layout.locate(step_reports.BGC_ANNOTATE_REPORT) == root / "d_step2_bgc_annotate" / "bgc_annotate.json"
+    assert layout.legacy_of("c_step1_bgc_mining/bgc_mining.json") == Path("consolidated/fungi_bgc_consolidated.json")
+    assert plan_migration(root) == []
+    assert json.loads((root / MANIFEST_NAME).read_text())["legacy_map"]["c_step1_bgc_mining/bgc_mining.json"] == "consolidated/fungi_bgc_consolidated.json"
+
+
+def test_the_readers_find_a_migrated_tree(tmp_path):
+    root = _legacy_tree(tmp_path)
+    migrate_tree(root)
+    report = step_reports.first_report(root, [step_reports.BGC_ANNOTATE_REPORT], next_command="x")
+    assert report == root / "d_step2_bgc_annotate" / "bgc_annotate.json"
+    assert step_reports.sample_dir_of_report(report) == root
+    assert tree_file(root, step_reports.BGC_ANNOTATE_REPORT, "report") == report
+    assert extract_sample_name(root / "c_step1_bgc_mining" / "tools" / "antismash") == "S1"
+    assert extract_sample_name(root / "c_step1_bgc_mining") == "S1"
+    with pytest.raises(AnnotationRowsRefused):
+        tree_file(root, Path("bioactivity_properties/bioactivity_properties.json"), "report")
+
+
+def test_a_pre_five_step_tree_is_still_refused_under_layout_2(tmp_path):
+    root = tmp_path / "S2"
+    old = root / next(iter(step_reports.PRE_FIVE_STEP_REPORTS.values()))[0]
+    old.parent.mkdir(parents=True)
+    old.write_text("{}")
+    assert step_reports.pre_five_step_problem(root)
+
+
+def test_the_manifest_lists_every_file_with_its_hash(tmp_path):
+    root = _legacy_tree(tmp_path)
+    manifest = build_manifest(root)
+    assert manifest["layout_version"] == 1
+    paths = {f["path"]: f for f in manifest["files"]}
+    assert "consolidated/fungi_bgc_consolidated.json" in paths and len(paths["consolidated/fungi_bgc_consolidated.json"]["sha256"]) == 64
+
+
+def test_migration_refuses_an_existing_target(tmp_path):
+    root = _legacy_tree(tmp_path)
+    (root / "c_step1_bgc_mining").mkdir()
+    assert ResultsLayout(root).version == 2
+    assert plan_migration(root) == []  # already layout 2 (mixed trees are read, not moved)

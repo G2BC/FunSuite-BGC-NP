@@ -1,6 +1,6 @@
 # T612 · Results tree: sortable step folders, one copy of each file, and a complete `h_final_output` (GBK, GFF3, JSON, summary TSVs), with Starship elements and their Pfam/HMM evidence in every final file
 
-**Status:** todo, decided (provisional id T609, registered as T612 on 2026-10-30: T609-T611 were taken; the LAST card of the curated MIBiG/FunBGCs lane, decision 68, after T607: it consolidates every step's output; D-O1 to D-O5 decided by the user on 2026-10-30, "follow recommendations", option A for each: board decision 70)
+**Status:** in progress (branch t612-results-tree-and-final-outputs; lane (a) done as the READ side: layout 2, resolver, manifest, legacy map, `funsuite results migrate|manifest`, readers through the resolver; writers, lanes (b), (c), (d) are in T620)
 
 **Feature:** every step · `step_reports` path constants · CLI, Snakemake, web server · exports · Step 0 → Step 2 Starship evidence
 
@@ -197,3 +197,12 @@ Verify: `python -m pytest -m "not integration" -q`; `ruff check src workflow tes
 - Gremme G, Steinbiss S, Kurtz S (2013) GenomeTools: a comprehensive software library for efficient processing of structured genome annotations. *IEEE/ACM Trans Comput Biol Bioinform*. doi:10.1109/TCBB.2013.68
 - Stein L (2020) Generic Feature Format Version 3 (GFF3), version 1.26. Sequence Ontology specification (github.com/The-Sequence-Ontology/Specifications, `gff3.md`).
 - INSDC Feature Table Definition (insdc.org); feature keys and the `mobile_element_type` vocabulary checked against the current version at implementation.
+
+## Outcome (lane (a), 2026-10-31)
+
+Measured against HEAD `fac70d74`: the writers spell folder names in about 1,170 places of `src/` and `workflow/` (about 160 in the rules), so changing what a run WRITES is its own lane; this session made every path that READS a tree go through one resolver, so both layouts load.
+
+- `results_layout.py`: the layout-2 folder names (`FOLDERS`), `ResultsLayout.locate` (a layout-1 relative path, which is every `step_reports` constant, to the file of the tree; layout 2 first when the tree is one, else unchanged), `plan_migration` / `migrate_tree` (never deletes; a second copy of the consolidated GBK goes to `trash_to_review/`), `build_manifest` / `write_manifest` (`results_manifest.json`, `layout_version`, sha256, `legacy_map`). `docs/results_layout.md`.
+- Readers through it: `step_reports` (`first_report`, `pre_five_step_problem`, `sample_dir_of_report`), `base.extract_sample_name`, `curated_join`, `bgc_annotate.export.load_annotation_features`, `cli` (`_resolve_consolidated_input`, new `funsuite results`), the server (`app.py` sample list and load, `pipeline_runner.merge_step_reports` and the drawings, `annotation_rows`, `annotation_exports`, `gene_prediction_files`).
+- Verified: `tests/test_results_layout.py` (7 tests, synthetic trees); live on COPIES of `results/SSB000082.1` (309 files): the merged dataset served from the layout-1 copy and from the migrated copy is identical (`load_merged_dataset`, no failures).
+- Unverified: the Snakemake rules and the web job still write layout 1; a migrated tree is read, not re-run.

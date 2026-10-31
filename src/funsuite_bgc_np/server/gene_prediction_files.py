@@ -25,6 +25,7 @@ from typing import Any
 from ..consolidation.models import GenePredictionFile, GenePredictionFiles
 from ..gene_prediction.outputs import output_files
 from ..gene_prediction.runner import safe_file_name
+from ..results_layout import locate
 from ..step_reports import GENE_PREDICTION_DIR, GENE_PREDICTION_REPORT
 from .annotation_rows import AnnotationRowsRefused
 
@@ -41,7 +42,7 @@ FILE_ROLES: dict[str, tuple[str, str]] = {
 
 def gene_prediction_dir(sample_dir: Path) -> Path:
     """``<sample>/gene_prediction``."""
-    return sample_dir / GENE_PREDICTION_DIR
+    return locate(sample_dir, GENE_PREDICTION_DIR)
 
 
 def _inside(path: Path, directory: Path) -> bool:
@@ -54,7 +55,7 @@ def _inside(path: Path, directory: Path) -> bool:
 def _sample_id(sample_dir: Path) -> str | None:
     """The sample id Step 0's report names (the stem of its output files), or ``None`` when the report is missing, unreadable or names an id the step would
     not have written as a file name. Only the id is read, so the allow-list never takes a name from a file it has not matched."""
-    report = sample_dir / GENE_PREDICTION_REPORT
+    report = locate(sample_dir, GENE_PREDICTION_REPORT)
     try:
         payload: Any = json.loads(report.read_text(encoding="utf-8"))
     except (OSError, ValueError):
