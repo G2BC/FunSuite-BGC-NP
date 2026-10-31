@@ -2678,8 +2678,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(helper.includes(`export const CURATED_PAIR_SCHEMA = '${schema}';`), 'the web reader reads the schema the model writes');
     assert.ok(dictionary.includes(`\`${schema}\``), 'the dictionary names the schema');
     const bases = [...models.match(/CURATED_POSITION_BASES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(bases, ['genbank', 'proteins_csv_order', 'kcb_data']);
-    assert.match(types, /export type CuratedPositionBasis = 'genbank' \| 'proteins_csv_order' \| 'kcb_data';/);
+    assert.deepStrictEqual(bases, ['genbank', 'proteins_csv_order', 'kcb_data', 'mibig_protein_order']);
+    assert.match(types, /export type CuratedPositionBasis = 'genbank' \| 'proteins_csv_order' \| 'kcb_data' \| 'mibig_protein_order';/);
     for (const basis of bases) assert.ok(dictionarySection(dictionary, 'CuratedSyntenyPair').includes(`\`${basis}\``), `the dictionary says what ${basis} is`);
     // a KnownClusterBlast hit carries the collinearity beside its metrics; its stored pairs keep their own fields
     assert.match(types, /\n {2}collinearity\?: CuratedCollinearity;/);

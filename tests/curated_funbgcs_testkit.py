@@ -16,6 +16,17 @@ from funsuite_bgc_np.curated_bgc import POSITION_PROTEINS_CSV_ORDER, FunbgcsClus
 
 REFS = Path(__file__).parent / "fixtures" / "annotation" / "reference_homology" / "refs" / "funbgcs.refs.tsv"
 FILE = "funbgcs_clusters.jsonl"
+MIBIG_REFS = REFS.parent / "mibig.refs.tsv"
+MIBIG_FILE = "mibig_entries.jsonl"
+
+
+def mibig_records_from_refs(refs: Path = MIBIG_REFS) -> list[dict]:
+    """The MIBiG entries of a ``mibig.refs.tsv`` as the minimal ``mibig_entries.jsonl`` records T615 reads (``accession``, ``proteins`` in the file's order, no gene annotation)."""
+    by_entry: dict[str, list[str]] = {}
+    for line in refs.read_text(encoding="utf-8").splitlines():
+        reference, _, _ = line.partition("\t")
+        by_entry.setdefault(reference.partition(":")[0], []).append(reference)
+    return [{"accession": entry, "proteins": proteins, "gene_annotations": []} for entry, proteins in sorted(by_entry.items())]
 
 
 def clusters_from_refs(refs: Path = REFS) -> dict[str, FunbgcsCluster]:
@@ -46,10 +57,13 @@ def clusters_from_refs(refs: Path = REFS) -> dict[str, FunbgcsCluster]:
 
 
 def write_table(root: Path, clusters: dict[str, FunbgcsCluster] | None = None) -> Path:
-    """Write ``funbgcs_clusters.jsonl`` (one record a line, in id order) in ``root`` and return the root."""
+    """Write ``funbgcs_clusters.jsonl`` and the minimal ``mibig_entries.jsonl`` (T615; one record a line, in id order) in ``root`` and return the root."""
     root.mkdir(parents=True, exist_ok=True)
     clusters = clusters if clusters is not None else clusters_from_refs()
     with (root / FILE).open("w", encoding="utf-8") as handle:
         for entry in sorted(clusters):
             handle.write(json.dumps(clusters[entry].to_dict(), sort_keys=True) + "\n")
+    with (root / MIBIG_FILE).open("w", encoding="utf-8") as handle:
+        for record in mibig_records_from_refs():
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
     return root

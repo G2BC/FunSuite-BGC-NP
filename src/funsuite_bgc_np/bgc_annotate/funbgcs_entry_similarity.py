@@ -56,7 +56,7 @@ from typing import Any
 from .. import __version__ as FUNSUITE_VERSION
 from .. import refhits_db as refdb
 from ..annotation_contract import vocabulary
-from ..consolidation.curated_synteny import COLLINEARITY_METHOD, PAIR_SCHEMA, collinearity
+from ..consolidation.curated_synteny import COLLINEARITY_METHOD, PAIR_SCHEMA
 from ..consolidation.mibig_label import BORDERLINE, ELIGIBILITY_METHOD, known_cluster_status
 from ..consolidation.models import CuratedSyntenyPair, heuristic_method
 from ..curated_bgc import FunbgcsCluster, FunbgcsGene, load_funbgcs_clusters, load_manifest
@@ -68,6 +68,7 @@ from .mibig_entry_similarity import (
     EntryRule,
     entry_relation,
     judge_entry,
+    match_collinearity,  # the one function both curated sources use (T615)
     search_limits,
 )
 from .. import taxon_relation as taxrel
@@ -313,12 +314,6 @@ def pair_record(bgc: BgcInput, entry: str, tag: str, pair: Mapping[str, Any], ge
         bitscore=pair["bitscore"],
     )
     return record.model_dump()
-
-
-def match_collinearity(bgc: BgcInput, pairs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """The collinearity (T599, ``funsuite-heuristic:curated-collinearity``) of one row's pairs against the BGC's genes in the BGC's order."""
-    query_genes = [(tag, (bgc.gene_coordinates.get(tag) or (None, None, None))[2]) for tag in bgc.locus_tags]
-    return collinearity(pairs, query_genes)
 
 
 def unmatched_gene_record(gene: FunbgcsGene) -> dict[str, Any]:

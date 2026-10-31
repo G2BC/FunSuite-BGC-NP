@@ -23,6 +23,8 @@ import {
   funbgcsNotAnnotated,
   funbgcsRowsFailed,
   inlineFunbgcsMatches,
+  inlineMibigEntryMatches,
+  mibigEntryMatchesFromResponse,
 } from '../utils/annotationRecord.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -173,7 +175,7 @@ describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
     assert.strictEqual(byTestId(root, 'synteny-source-switch').length, 0, 'no switch with one reference');
     assert.match(html, /FunBGCs Synteny: /);
     assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12);
-    assert.match(fullText(byTestId(root, 'synteny-no-hit-note')[0]), /No MIBiG hit is recorded for this locus, so the figure is a FunBGCs entry's alone\./);
+    assert.match(fullText(byTestId(root, 'synteny-no-hit-note')[0]), /No MIBiG hit is recorded for this locus, so the figure is a curated entry's alone\./);
   });
 
   it('says the other entries of the BGC are a choice, the best first (BGC_007a matches 22 entries: three are kept in the record)', async () => {
@@ -318,5 +320,75 @@ describe('the FunBGCs matches from the server\'s answer (T599)', () => {
     for (const row of rowsOf(bgc)) row.feature_type = 'mibig_hit';
     const view = inlineFunbgcsMatches(bgc);
     assert.deepStrictEqual(view, { state: 'none', note: FUNBGCS_ROWS_NONE });
+  });
+});
+
+// T615: the MIBiG 5.0rc1 entry as the third reference (the real rows of BGC_007a: the gliotoxin entry BGC0003307, 12 of 12 genes, and BGC0000372)
+const entryRows = JSON.parse(fs.readFileSync(path.join(here, 'curatedSynteny.mibigentry.records.json'), 'utf-8')).rows;
+const withEntries = (shape = 'current') => bgcOf('gliotoxin_both_sources', {
+  mutate: (b) => {
+    const rows = structuredClone(entryRows);
+    if (shape === 'old') {
+      for (const row of Object.values(rows)) {
+        const q = row.qualifiers;
+        delete q.pairs_schema;
+        delete q.collinearity;
+        q.pairs = q.pairs.map((p) => ({ locus_tag: p.source_locus, reference: p.target_id, identity: p.identity / 100 }));
+      }
+    }
+    Object.assign(b.annotation.context_rows, rows);
+  },
+});
+
+describe('the Synteny tab draws a MIBiG 5.0rc1 entry as a third reference (T615)', () => {
+  it('reads the entries best first, with the analogue flag, the order basis and the collinearity', () => {
+    const view = inlineMibigEntryMatches(withEntries());
+    assert.strictEqual(view.state, 'matches');
+    const gliotoxin = view.matches.find((m) => m.accession === 'BGC0003307');
+    assert.strictEqual(gliotoxin.positionBasis, 'mibig_protein_order');
+    assert.strictEqual(gliotoxin.pairs.state, 'pairs');
+    assert.strictEqual(gliotoxin.pairs.pairs.length, 12);
+    assert.ok(gliotoxin.pairs.pairs.every((p) => p.target_start === null && p.target_order >= 1));
+    assert.strictEqual(gliotoxin.collinearityState.view.absTau, 1);
+    assert.strictEqual(gliotoxin.mayName, true);
+    assert.match(gliotoxin.releaseWords, /5\.0rc1 \(pre-release\)/);
+    assert.strictEqual(gliotoxin.isAnalogue, false, 'the analogue of this BGC is the KnownClusterBlast hit');
+  });
+
+  it('shows a three-way switch and draws the entry as a ladder of gene order with the entry numbers on the boxes', async () => {
+    const html = await renderTab(withEntries(), contextOf(), { initialReference: 'mibig_entry' });
+    const root = parseHtml(html);
+    const [switcher] = byTestId(root, 'synteny-source-switch');
+    const buttons = find(switcher, (n) => n.tag === 'button');
+    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-pressed']), ['false', 'true', 'false']);
+    assert.match(html, /MIBiG Entry Synteny: /);
+    assert.doesNotMatch(html, /MIBiG Synteny: |FunBGCs Synteny: /, 'one reference at a time');
+    assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 0, 'no reference gene is drawn at a position: there is none');
+    const texts = svgTexts(root);
+    assert.ok(texts.some((t) => /^12\. /.test(t)) && texts.some((t) => /^1\. /.test(t)), 'the entry order is on the boxes');
+    const caption = byTestId(root, 'synteny-caption')[0];
+    assert.strictEqual(caption.attrs['data-basis'], 'mibig_protein_order');
+    assert.match(fullText(caption), /gene order only: the curated MIBiG table holds no gene position/);
+    assert.match(fullText(byTestId(root, 'synteny-collinearity')[0]), /\|τ\| 1\.00/);
+    assert.strictEqual(byTestId(root, 'mibig-entry-match-chip')[0].attrs['data-may-name'], 'true');
+    assert.match(html, /href="https:\/\/mibig\.secondarymetabolites\.org\/repository\/BGC0003307"/);
+  });
+
+  it('says T480\'s own pair shape is one it does not read, and draws nothing from it', async () => {
+    const html = await renderTab(withEntries('old'), contextOf(), { initialReference: 'mibig_entry' });
+    const root = parseHtml(html);
+    assert.match(html, /No Gene Pairs Recorded/);
+    assert.match(html, /recorded in a shape this page does not read \(an older shape that names no schema; it reads funsuite-curated-synteny-pair\/1\)/);
+    assert.strictEqual(find(root, (n) => n.tag === 'svg' && n.attrs?.role === 'img').length, 0);
+    assert.match(fullText(byTestId(root, 'synteny-collinearity')[0]), /records no collinearity/);
+  });
+
+  it('is not in the switch when the report holds no such row, and the fetched answer reads the same as the inline rows', () => {
+    const plain = bgcOf('gliotoxin_both_sources');
+    assert.strictEqual(inlineMibigEntryMatches(plain).state, 'none');
+    const bgc = withEntries();
+    const body = { bgc_id: bgc.consolidated_id, context_rows: bgc.annotation.context_rows };
+    assert.deepStrictEqual(mibigEntryMatchesFromResponse(body, bgc.consolidated_id, bgc), inlineMibigEntryMatches(bgc));
+    assert.strictEqual(mibigEntryMatchesFromResponse(body, 'BGC_999', bgc).state, 'error');
   });
 });

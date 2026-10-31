@@ -2402,7 +2402,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
 
   it('never links a FunBGCs id to MIBiG, and builds the FunBGCs link in one place', () => {
     const mibigLinks = sources.filter((file) => fs.readFileSync(file, 'utf-8').includes('mibig.secondarymetabolites.org'));
-    assert.deepStrictEqual(mibigLinks.map(rel), ['components/inspector/SyntenyTab.tsx']);
+    assert.deepStrictEqual(mibigLinks.map(rel).sort(), ['components/inspector/MibigEntryParts.tsx', 'components/inspector/SyntenyTab.tsx']); // the second is a MIBiG 5.0rc1 entry's own header (T615), its accession the entry's
     // The MIBiG link takes its accession from the MIBiG hit (knownClusterHit), which excludes FunBGCs ids.
     assert.match(synteny, /const hit = knownClusterHit\(bgc\);/);
     assert.match(synteny, /repository\/\$\{hit\.accession\}/);
@@ -2645,15 +2645,15 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     if (/fetchBgcContextRows|fetch\(/.test(tab)) found.push(`${TAB}: asks the server itself: the FunBGCs rows come from ${HOOK}`);
     if (!/useBgcFunbgcsMatches\(bgc, servedSampleId\)/.test(tab)) found.push(`${TAB}: the FunBGCs matches come from useBgcFunbgcsMatches`);
     // the source switch exists only when the report holds both references, and the figure is one reference at a time
-    if (!/\{hasMibig && hasFunbgcs && \(\s*<SyntenySourceSwitch/.test(tab)) found.push(`${TAB}: the source switch is drawn only when both references exist`);
-    if (!/const reference = pickReference\(mine\?\.source \?\? null, hasMibig, hasFunbgcs\);/.test(tab)) found.push(`${TAB}: the reference drawn is pickReference's`);
+    if (!/\{sources\.length > 1 && \(\s*<SyntenySourceSwitch/.test(tab)) found.push(`${TAB}: the source switch is drawn only when the report holds more than one reference`);
+    if (!/const reference = pickReference\(mine\?\.source \?\? null, hasMibig, hasFunbgcs, hasMibigEntry\);/.test(tab)) found.push(`${TAB}: the reference drawn is pickReference's`);
     if (!/syntenyCaption\(\{ reference, mode: view\.mode, basis: view\.basis, totalPairs, positioned: view\.positioned, recorded: view\.recorded \}\)/.test(tab)) found.push(`${TAB}: the caption is syntenyCaption's, from the reference and the basis`);
     if (!/subtitle=\{syntenyExportSubtitle\(reference, toScale \? 'scale' : 'ladder', view\.basis, similarityWords\)\}/.test(tab)) found.push(`${TAB}: the export's subtitle says what is drawn`);
     if (!/\{referenceBoxLabel\(pair\)\}\s*<\/text>/.test(tab) || !/\{referenceLabel\(pair\)\}\s*<\/text>/.test(tab)) found.push(`${TAB}: the reference boxes carry the curated gene name (referenceBoxLabel, referenceLabel)`);
     if (!/<FunbgcsUnmatchedGenes match=\{match\} \/>/.test(tab)) found.push(`${TAB}: the genes of the entry no pair reaches are listed`);
     if (!/\{reference === 'mibig' && <FunbgcsRowsNote view=\{funbgcsRows\} onRetry=\{retryFunbgcsRows\} \/>\}/.test(tab) || (tab.match(/<FunbgcsRowsNote /g) ?? []).length !== 2) found.push(`${TAB}: the state of the FunBGCs rows (loading, refused, opened from a file, none) is said in both branches`);
     // the helper: gene order is a label, a position is the three recorded fields, and the words say the frame
-    if (!/pair\.position_basis === 'proteins_csv_order' && pair\.target_order !== null/.test(helper)) found.push(`${HELPER}: the order of an order-only entry is a label on the box, nothing else`);
+    if (!/isOrderOnlyBasis\(pair\.position_basis\) && pair\.target_order !== null/.test(helper)) found.push(`${HELPER}: the order of an order-only entry is a label on the box, nothing else`);
     if (!/gene order only: this FunBGCs entry has no GenBank record/.test(helper) || !/The number before each reference gene is its place in the entry/.test(helper)) found.push(`${HELPER}: an entry with no GenBank record is said to be gene order only`);
     if (!/in bases of the entry's own GenBank record in FunBGCs \(1-based; the record of the entry, not a genome\)/.test(helper)) found.push(`${HELPER}: a FunBGCs figure to scale says its frame is the entry's own GenBank record`);
     if (!/export const CURATED_PAIR_SCHEMA = 'funsuite-curated-synteny-pair\/1';/.test(helper) || !/schema !== CURATED_PAIR_SCHEMA/.test(helper)) found.push(`${HELPER}: pairs of another shape are refused and named`);
@@ -2693,8 +2693,8 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     catches({ ...base, [TAB]: base[TAB] + '\nconst y = pair.target_order * 10;' }, 'a reference place made from the order');
     catches({ ...base, 'components/inspector/Other.tsx': 'const c = hit.collinearity;' }, 'a view reading the collinearity record');
     catches({ ...base, 'components/inspector/Other.tsx': 'const c = q.funbgcs_accession;' }, 'a view reading a FunBGCs row');
-    catches(mutated(TAB, '{hasMibig && hasFunbgcs && (', '{true && ('), 'a switch drawn with one reference');
-    catches(mutated(TAB, 'pickReference(mine?.source ?? null, hasMibig, hasFunbgcs)', "mine?.source ?? 'mibig'"), 'the reference drawn chosen by the tab');
+    catches(mutated(TAB, '{sources.length > 1 && (', '{true && ('), 'a switch drawn with one reference');
+    catches(mutated(TAB, 'pickReference(mine?.source ?? null, hasMibig, hasFunbgcs, hasMibigEntry)', "mine?.source ?? 'mibig'"), 'the reference drawn chosen by the tab');
     catches(mutated(TAB, '{syntenyCaption({', '{`${totalPairs} pairs`}{({'), 'a caption of the tab\'s own');
     catches(mutated(TAB, '{referenceBoxLabel(pair)}', '{pair.target_locus}'), 'the box without the curated name');
     catches(mutated(TAB, '<FunbgcsUnmatchedGenes match={match} />', ''), 'the entry\'s genes with no pair unsaid');
@@ -2716,6 +2716,67 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
   it('the mutant of the tab\'s own reading (`hit.synteny_genes`) is caught on its own', () => {
     const src = sourcesNow();
     assert.ok(findings({ ...src, [TAB]: src[TAB] + '\nconst raw = hit.synteny_genes;' }).some((f) => /synteny_genes/.test(f)));
+  });
+});
+
+describe('The Synteny tab draws a MIBiG 5.0rc1 entry as a third reference through the one reader, with gene order and no invented position (T615)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const TAB = 'components/inspector/SyntenyTab.tsx';
+  const ENTRY_PARTS = 'components/inspector/MibigEntryParts.tsx';
+  const HELPER = 'utils/syntenyPairs.ts';
+  const RECORD = 'utils/annotationRecord.ts';
+  const HOOK = 'utils/useBgcFunbgcsMatches.ts';
+  const sourcesNow = () => ({ [TAB]: read(TAB), [ENTRY_PARTS]: read(ENTRY_PARTS), [HELPER]: read(HELPER), [RECORD]: read(RECORD), [HOOK]: read(HOOK), 'components/inspector/SyntenySourceParts.tsx': read('components/inspector/SyntenySourceParts.tsx') });
+
+  function findings(src) {
+    const found = [];
+    const tab = stripComments(src[TAB]);
+    const parts = stripComments(src[ENTRY_PARTS]);
+    const hook = stripComments(src[HOOK]);
+    const helper = stripComments(src[HELPER]);
+    for (const file of [TAB, ENTRY_PARTS, HOOK, HELPER]) {
+      if (/\bmibig_entry_similarity\b/.test(stripComments(src[file]))) found.push(`${file}: names the MIBiG entry row type: only ${RECORD} reads the rows`);
+    }
+    if (!/const hasMibigEntry = mibigEntries\.length > 0;/.test(tab) || !/<MibigEntrySyntenyHeader/.test(tab)) found.push(`${TAB}: the MIBiG entry reference is drawn from the entries the hook gives`);
+    if (!/available=\{sources\}/.test(tab)) found.push(`${TAB}: the switch lists only the references the report holds`);
+    if (!/mibigEntries: mibigEntryRows/.test(tab)) found.push(`${TAB}: the entries come from the hook, not a request of the tab's own`);
+    if (!/mibigEntryMatchesFromResponse\(payload, bgcId, bgc\)/.test(hook) || !/mibigEntries: answer\.entries/.test(hook)) found.push(`${HOOK}: the same request serves the MIBiG entries and a late answer is not shown for them either`);
+    if (!/export const isOrderOnlyBasis/.test(helper) || !/'mibig_protein_order'/.test(helper)) found.push(`${HELPER}: gene order without a position is the order-only basis`);
+    if (!/gene order only: the curated MIBiG table holds no gene position/.test(helper)) found.push(`${HELPER}: a MIBiG entry's figure says it is gene order only`);
+    if (!/an older shape that names no schema/.test(helper)) found.push(`${HELPER}: an older pair shape is named as one with no schema`);
+    const buttons = findOpeningTags(parts, 'button');
+    if (buttons.length !== 0) found.push(`${ENTRY_PARTS}: no button here (the chooser is a labelled select)`);
+    if (!/<label htmlFor="synteny-mibig-entry"/.test(parts) || !/<select\s+id="synteny-mibig-entry"/.test(parts)) found.push(`${ENTRY_PARTS}: the entry chooser has its label`);
+    if (!/rel="noreferrer"/.test(parts) || !/repository\/\$\{match\.accession\}/.test(parts)) found.push(`${ENTRY_PARTS}: the link is the entry's own, opened with rel="noreferrer"`);
+    for (const tag of parts.match(/className="[^"]*"/g) ?? []) {
+      if (/\b(?:bg-white|bg-slate-\d+|border-slate-\d+)\b/.test(tag) && !/dark:/.test(tag)) found.push(`${ENTRY_PARTS}: no dark counterpart in ${tag}`);
+    }
+    if (/(?<!dark:)text-slate-[45]00\b/.test(parts) || /text-\[\d+px\]/.test(parts) || /novel/i.test(parts.replace(/novelty claim/g, ''))) found.push(`${ENTRY_PARTS}: bare low-contrast text, a sub-floor size or a novelty claim`);
+    if (/MIBiG 5\.0rc1|5\.0rc1/.test(parts)) found.push(`${ENTRY_PARTS}: the release is the record's (releaseWords), never written in code`);
+    return found;
+  }
+
+  it('is clean on the sources as they are', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return { ...base, [file]: base[file].replace(from, to) };
+    };
+    const catches = (src, what) => assert.ok(findings(src).length > 0, `the scan must catch: ${what}`);
+    catches(mutated(TAB, 'available={sources}', ''), 'a switch with every button');
+    catches(mutated(TAB, '<MibigEntrySyntenyHeader', '<span'), 'the entry reference without its heading');
+    catches(mutated(HOOK, 'mibigEntries: answer.entries', 'mibigEntries: MIBIG_ENTRY_ROWS_LOADING_VIEW'), 'the entries never shown');
+    catches(mutated(HELPER, 'an older shape that names no schema', 'not recorded'), 'an older shape worded as nothing');
+    catches({ ...base, [HELPER]: base[HELPER].split('gene order only: the curated MIBiG table holds no gene position').join('positions in the entry') }, 'gene order not said');
+    catches(mutated(ENTRY_PARTS, '<label htmlFor="synteny-mibig-entry"', '<span'), 'a chooser without its label');
+    catches(mutated(ENTRY_PARTS, 'rel="noreferrer"', ''), 'a link without rel');
+    catches({ ...base, [TAB]: base[TAB] + "\nconst k = 'mibig_entry_similarity';" }, 'the tab naming the row type');
+    catches({ ...base, [ENTRY_PARTS]: base[ENTRY_PARTS] + "\nconst r = <p>MIBiG 5.0rc1</p>;" }, 'the release written in a view');
   });
 });
 
@@ -15156,6 +15217,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       'components/inspector/MobilomeDeepDive.tsx', // one statement for a state with no captain (see findings)
       'components/inspector/ToolConsensusMatrix.tsx', // see findings
       'components/inspector/SyntenyTab.tsx', // see findings
+      'components/inspector/MibigEntryParts.tsx', // the heading of a MIBiG entry's synteny figure (T615): drawn only for an entry the rows record
       'components/inspector/SyntenySourceParts.tsx', // the Synteny tab's source switch, FunBGCs heading and rows note (T599): each draws only for data, its states are the helper's words
       'components/visualizer/GenomicTrackCanvas.tsx', // Track 2, Track 1 and Track 3 are guarded (see findings)
       'components/visualizer/MiniMap.tsx', // drawn by the track only with genes (see findings)

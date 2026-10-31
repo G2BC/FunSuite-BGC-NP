@@ -225,7 +225,7 @@ class TestTheMap:
         tfbs = hmap.modules[TFBS]
         assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
         assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
-        assert HARVEST_VERSION == "5" and hmap.map_version == "1.2.0"
+        assert HARVEST_VERSION == "6" and hmap.map_version == "1.2.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -409,6 +409,11 @@ class TestTheHarvest:
         assert sester["label_eligible"] is False and sester["label_reason"] == "weak_small_reference"
         assert "reference_below_min_genes" in sester["label_failed"] and sester["known_cluster"] == "weak_similarity"
         assert sester["derived_by"]["eligibility"] == "funsuite-heuristic:mibig-label-eligibility"
+        # T615: every ranked reference carries its collinearity too, over the BGC's own genes (one matched gene: no order to measure)
+        assert sester["derived_by"]["collinearity"] == "funsuite-heuristic:curated-collinearity"
+        assert sester["collinearity"]["method"] == "funsuite-heuristic:curated-collinearity" and sester["collinearity"]["pairs"] == 1
+        assert sester["collinearity"]["kendall_tau"] is None and "at least" in sester["collinearity"]["reason"]
+        assert sester["collinearity"]["query_span_genes"] == 1
         pyripyropene = rows[("BGC_C", "knownclusterblast:BGC0000129.3")]
         assert (pyripyropene["ref_genes_total"], pyripyropene["query_genes_hit"], pyripyropene["query_genes_in_bgc"]) == (9, 2, 2)
         assert pyripyropene["label_eligible"] is False  # 2 of 9 reference genes

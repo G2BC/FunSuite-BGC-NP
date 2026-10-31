@@ -51,7 +51,7 @@ def _line(starts: list[int], **kwargs) -> list[dict]:
 class TestTheSchema:
     def test_the_constants_are_one_set_in_the_model_and_the_module(self):
         assert cs.PAIR_SCHEMA == CURATED_SYNTENY_PAIR_SCHEMA == "funsuite-curated-synteny-pair/1"
-        assert cs.POSITION_BASES == CURATED_POSITION_BASES == ("genbank", "proteins_csv_order", "kcb_data")
+        assert cs.POSITION_BASES == CURATED_POSITION_BASES == ("genbank", "proteins_csv_order", "kcb_data", "mibig_protein_order")
         assert set(cs.POSITION_BASIS_MEANS) == set(CURATED_POSITION_BASES)
         assert set(CuratedCollinearity.model_fields) == set(cs.COLLINEARITY_KEYS)
 

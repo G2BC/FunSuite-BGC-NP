@@ -1,6 +1,6 @@
 # T615 · Synteny for the MIBiG 5.0rc1 entry rows and the ranked KnownClusterBlast references: the one pair schema and the collinearity beyond the top hit
 
-**Status:** todo (split from T599, which gave the MIBiG KnownClusterBlast top hit and the FunBGCs entries the one pair schema, the collinearity and the ladder)
+**Status:** done (t615-mibig-entry-synteny, this commit; unit tier, web tests and build green, live check on a copy of results/NC_007199.1 re-derived from cache and served, headless Chrome at 1280 and 390 px light and dark; positions for the entry genes are NOT available: the curated MIBiG table holds none, so the entry figure is gene order only, card T625)
 
 **Feature:** BGC Annotate (record) · web `SyntenyTab` · curated pack 2026-10-30, lanes Curated and Web
 
@@ -25,3 +25,10 @@ T599 made one pair schema (`funsuite-curated-synteny-pair/1`, `CuratedSyntenyPai
 2. A report whose `mibig_entry_similarity` rows are in T480's shape loads unchanged and the tab says the pairs are in a shape it does not read, as it does for T598's draft.
 
 Verify: unit tier; `npm test`; headless check on the served NC_007199.1 copy re-derived from cache (no tool run).
+
+## Outcome
+
+- `mibig_entry_similarity` pairs are the one pair schema (`pairs_schema`, percent identity, `target_id`, `target_order`, `position_basis` `mibig_protein_order`, a new order-only basis) with a `collinearity` from the same function as FunBGCs (`mibig_entry_similarity.match_collinearity`); the entry order and curated names come from `curated_bgc`'s `mibig_entries.jsonl` (`load_entry_genes`). **The card's premise that the curated table holds gene positions is wrong**: gene annotations carry no location, so pairs have an order and no place (card T625 for positions).
+- `antismash_harvest.judge_kcb` passes the BGC's genes and strands, so every ranked KnownClusterBlast row has its `collinearity` (`HARVEST_VERSION` 6, strands in the scope fingerprint). Live on NC_007199.1: BGC_007a BGC0003307.1 12 pairs, tau -1 (|tau| 1.00).
+- Web: a third reference `mibig_entry` in the source switch (the analogue's entry, else the best row), `MibigEntryParts.tsx`, one hook request for both curated sources, T480-shaped rows say the pairs are in a shape the page does not read. `curated_match` reads both pair shapes.
+- Tests: new unit tests (pairs, order, collinearity, model validator, harvest), `syntenyPairs`/`syntenyRender` cases over real rows of BGC_007a, a `frontendGuidelines` block with 9 mutants.

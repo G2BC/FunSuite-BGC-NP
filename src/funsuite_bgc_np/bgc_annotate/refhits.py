@@ -540,7 +540,12 @@ class ReferenceHomology(Annotator):
             self._funbgcs_summary = {"derived": False, "reason": reason}
             return {}
         derived, summary = entry_similarity.derive_rows(
-            bgcs, context.proteins, rows, entry_similarity.reference_gene_counts(), entry_similarity.EntryRule.from_defaults()
+            bgcs,
+            context.proteins,
+            rows,
+            entry_similarity.reference_gene_counts(),
+            entry_similarity.EntryRule.from_defaults(),
+            entry_similarity.load_entry_genes(),
         )
         self._entry_summary = {"derived": True, **summary}
         curated = funbgcs_similarity.load_curated_funbgcs()
