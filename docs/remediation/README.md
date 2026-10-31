@@ -339,6 +339,18 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **D-O4 A.** `genome_summary.tsv` is one wide row with a fixed column order.
     - **D-O5 A.** A Pfam (gathering cut-off) or starfish HMM `tyr` call with domain coverage >= 0.5 makes the gene's Step 2 role `starship_machinery`, E3 from one source and E2 when both agree, a primary-metabolism KO becoming a recorded contradiction (the floor a provisional `TOOL_DEFAULTS` constant); per-BGC GenBanks are cut from `<sample>.gbk` on request, not stored.
 
+71. **The decisions of 2026-10-31.** **Decided by the user on 2026-10-31.**
+    - **Fast & cheap tests (AGENTS.md, PR #439).** The user: "For tests, use the small amount of data possible. small contigs, small number of proteins. make tests fast and cheap." Unit tests use tiny synthetic records or cut-down excerpts; live checks the smallest real input at <= 4 CPUs reusing cached outputs; never a whole genome or full pipeline unless a card needs it and the user agrees.
+    - **T614: with Step 0 every predicted protein is annotated.** The user: "if execute step 0, all predicted proteins must be annotated in step 2, including corefinder." CoreFinder always runs with Step 0; a sequence over its 127-CDS cap skips it with the reason; decision 5, "Yes, for detector BGCs": under Step 0 a BGC a detector called takes CoreFinder's whole-sequence answer (prediction and class when the detectors said Other), the whole-sequence BGC stays evidence only (T611) (PRs #438, #440).
+    - **T616.** "When execute step 0, always skip big-scape" (PR #443).
+    - **T602-T604: "Join after both".** Chemical Structure keeps predicting beside BGC Annotate; a curated join after both sets each BGC's structure of record; Chemical Classification and Bioactivity & Properties wait for BGC Annotate (a deliberate change to decision 30) (PRs #446-#448).
+    - **T624.** SO release 2026-08-07 is pinned and BGC lines are `biosynthetic_gene_cluster` (SO:0002357) (PR #460).
+    - **T625.** MIBiG entry gene positions are a pinned column of the curated table built at setup from the KnownClusterBlast 5.0 files (PR #461).
+    - **T617.** The re-assembly with curated A-domain substrates runs in the curated join, in the `funsuite-raichu` environment, as a ranked alternative only (PR #462).
+    - **Chromosome-sized check approved** (from cache only) for `funsuite export` on NC_007199.1 (T624).
+    - **Results tree (T612, decision 70).** Fresh runs write layout 2 (T623, PR #456); existing trees are migrated with `funsuite results migrate` before a Snakemake run.
+    - **Open:** T619 (the held-out genomes) needs the PI's truth sets and the user's approval of the compute.
+
 ## Recommended order
 
 **Five steps and BGC Annotate (T249–T291, decisions 30–38, imported 2026-10-19):** the order, the merge trains and the facts the cards rely on are in [`five_steps_and_bgc_annotate.md`](five_steps_and_bgc_annotate.md); the status of each card is in its task file.
