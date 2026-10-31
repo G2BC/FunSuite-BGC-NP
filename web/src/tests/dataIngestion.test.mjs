@@ -1092,7 +1092,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
 
-    for (const entity of ['DeepPKEndpointPrediction', 'DeepPKProfile', 'BioactivityProperties']) {
+    for (const entity of ['DeepPKEndpointPrediction', 'DeepPKProfile', 'BioactivityProperties', 'CuratedCompoundProfile', 'CuratedBioactivityObservation', 'PredictedActivityContradiction', 'CuratedActivityComparison', 'PredictedProfileBenchmark']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(

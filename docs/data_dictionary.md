@@ -1517,6 +1517,7 @@ A curated compound that has a structure, as a structure of record (T602). T601's
 | `record_id`, `label`, `claim` | | | The curated match record it belongs to (`S1` / `curated_compound_set` or `S2` / `curated_analogue`). |
 | `structure_conflict`, `stereo_discrepancy` | `boolean \| null` | No | T597's: another source's structure differs; shown, never resolved silently. |
 | `curated_classes` | `list[string]` | No | MIBiG's own `classes` of the compound (T603), as recorded (the entries that list it, de-duplicated). Chemical Classification records them beside the tools' answers (`curated_class`) and never overwrites them; `[]` = none recorded, or a join made before T603 (rule version 1: the join is made again). |
+| `bioactivities` | `list[CuratedBioactivity]` | No | MIBiG's curated bioactivities of the compound ([§8.E](#e-sub-entity-curatedmatchcompound)'s `CuratedBioactivity`: `name`, `observed`, `references`), carried by the join since T604 (rule version 3) so Bioactivity & Properties lists them beside the predictions without reading BGC Annotate. `[]` = none recorded, or a join made before T604 (the join is made again). |
 
 ### Z2. Sub-Entity: `CuratedSubstrateCall` and `CuratedArchitecture` (`TierAStructurePrediction.curated_substrate_calls`, `.curated_architecture`)
 
@@ -2692,6 +2693,8 @@ In the web (T67), a `null` Bioactivity & Properties value is never drawn as a nu
 | `immunosuppressive_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `predicted_targets` | `list[string]` | No | Always `[]` (`not_computed`) since T11. |
 | `deeppk` | `DeepPKProfile \| null` | No | The Deep-PK web service's answer for the predicted SMILES (T91; see [`DeepPKProfile`](#b-sub-entity-deeppkprofile-bioactivitypropertiesdeeppk)). `null` when Deep-PK was not requested (opt-in: `metadata.deeppk_requested` is `false`), there is no SMILES, the structure is partial (T113: `metadata.withheld.deeppk`, nothing was sent), or the service refused or could not process it, or could not be used at all (unreachable, an HTTP error that persisted, a job past its deadline, an answer of an unknown shape; T433, decision 53): the reason is in `metadata.deeppk_error` and the report is still written. Reports written before T95 have no `deeppk_requested` key: a `null` block then cannot be told apart, and the web says so. Its values never fill the ADMET-AI fields above. |
+| `curated_compounds` | `list[CuratedCompoundProfile] \| null` | No | One profile per curated compound of the BGC (T604, board decision 68 D-C1, D-C6 A: every compound is a record, none is a headline; [§10.F](#f-sub-entity-curatedcompoundprofile-bioactivitypropertiescurated_compounds)), present exactly when the BGC's structure of record is curated (`curated` or `curated_analogue`, [§7.Y](#y-sub-entity-structureofrecord-tierastructurepredictionstructure_of_record)). `null` for any other BGC and in a report written before T604. |
+| `predicted_benchmark` | `PredictedProfileBenchmark \| null` | No | The local properties of the superseded prediction, for the benchmark of the structure engine only ([§10.H](#h-sub-entity-predictedprofilebenchmark-bioactivitypropertiespredicted_benchmark)); present exactly when the BGC's prediction is superseded by a curated structure of record and has a SMILES. For such a BGC `molecular_weight`, the ADMET-AI fields and `deeppk` above are `null` (the prediction's properties are not the BGC's): `metadata.withheld.molecular_weight`, `.admet_ai` and `.deeppk` say so, and nothing is sent to Deep-PK for it. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:admet-ai@<version>` when ADMET-AI predicted the SMILES, else `upstream:pikachu-chem@<version>` when only `molecular_weight` was computed, else `not_computed`. Deep-PK has its own label in `deeppk.method`. |
 | `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `admet_ai` (the raw ADMET-AI row: `method`, `physchem` = the 11 upstream physicochemical columns incl. `stereo_centers` and the PAINS/BRENK/NIH alert counts, `admet` = the 41 TDC endpoint predictions, `drugbank_percentiles`; `null` when ADMET-AI did not predict the SMILES), `consensus_class`, `monomer_count`, `deeppk_requested` (`true` when the run asked for Deep-PK, else `false`: the record alone says "not requested" apart from "requested, no answer for this SMILES"; absent in reports older than T95), `withheld` (T113, T230; `{"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}`, `admet_ai` only when the run did not skip it and `deeppk` only when it was requested: for a partial structure the reason reads `incomplete structure: ...`, for a record with no SMILES on a route that holds none it reads `route <name>: no structure is predicted for this route`), `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `deeppk`, `bioactivity_scores`, `predicted_targets`) and, on failure, `molecular_weight_error` / `admet_ai_error` / `deeppk_error` (since T433 `deeppk_error` is also written, with the error's own message, on every record whose SMILES a failed Deep-PK service left without an answer: the same text as the report's `metadata.deeppk.error` or, for a molecule refused alone, the service's refusal); since T429 `admet_ai_error` is also written, as `skipped (--skip-admet-ai / bioactivity_properties.admet_ai.enabled: false)`, on every record that would have reached ADMET-AI when the run skipped it (a whole structure; the same text as the report's `metadata.admet_ai.reason`), so a view can name the reason for that BGC. |
 
@@ -2731,7 +2734,7 @@ Container for Bioactivity & Properties results (`bioactivity_properties.json`):
 | `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
 | `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
 | `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
-| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `admet_ai` (`enabled`, `version`, `method`, `command`, `input_csv`, `output_csv`, `smiles_submitted`, `smiles_predicted`, `failures` {SMILES: reason}, `withheld` {SMILES: reason} (empty from Bioactivity & Properties, which filters first; the ADMET-AI wrapper's own net for a SMILES with a wildcard atom); or `reason` when skipped / no whole SMILES), `deeppk` (`enabled`: `true` only when the run asked for Deep-PK, `false` otherwise, and then `reason` reads "not requested (opt-in: ...): no SMILES was sent" and nothing else is filled; with `enabled: true`: `endpoint`, `pred_type`, `smiles_submitted`, `smiles_predicted`, `methods`, `jobs` [{`job_id`, `molecules`, `status`, `seconds`, `records` or `message`}], `requests_sent`, `cache_hits`, `failures` [{`stage`, `smiles`, `message`, `job_id`}] and, only when the service failed as a whole (T433: unreachable, a persistent HTTP error, a job past its deadline, an answer of an unknown shape), `error` (its message, once: each `failures` entry of a molecule it left without an answer repeats it, and a later job of the run is `not submitted: the service failed earlier in this run: ...`); or `reason` when there was no SMILES), `raichu_structures_profiled` (records with a whole SMILES), `structures_partial`, `molecular_weights_withheld`, `admet_ai_withheld`, `deeppk_withheld` (T113: records whose structure is partial and which value was not computed or sent; they count partial structures only), `route_counts` (T230: `{route: BGCs}` as the input carried it, `not_recorded` for a report written before the route existed), `route_withheld` (T230: `{"molecular_weight": n, "admet_ai": n, "deeppk": n}`, the BGCs whose value was not computed or sent because their route holds no structure), `molecular_weights_computed`, `admet_ai_profiles`, `deeppk_profiles`, and `not_computed` (the field names this run never filled). |
+| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `admet_ai` (`enabled`, `version`, `method`, `command`, `input_csv`, `output_csv`, `smiles_submitted`, `smiles_predicted`, `failures` {SMILES: reason}, `withheld` {SMILES: reason} (empty from Bioactivity & Properties, which filters first; the ADMET-AI wrapper's own net for a SMILES with a wildcard atom); or `reason` when skipped / no whole SMILES), `deeppk` (`enabled`: `true` only when the run asked for Deep-PK, `false` otherwise, and then `reason` reads "not requested (opt-in: ...): no SMILES was sent" and nothing else is filled; with `enabled: true`: `endpoint`, `pred_type`, `smiles_submitted`, `smiles_predicted`, `methods`, `jobs` [{`job_id`, `molecules`, `status`, `seconds`, `records` or `message`}], `requests_sent`, `cache_hits`, `failures` [{`stage`, `smiles`, `message`, `job_id`}] and, only when the service failed as a whole (T433: unreachable, a persistent HTTP error, a job past its deadline, an answer of an unknown shape), `error` (its message, once: each `failures` entry of a molecule it left without an answer repeats it, and a later job of the run is `not submitted: the service failed earlier in this run: ...`); or `reason` when there was no SMILES), `raichu_structures_profiled` (records with a whole SMILES), `structures_partial`, `molecular_weights_withheld`, `admet_ai_withheld`, `deeppk_withheld` (T113: records whose structure is partial and which value was not computed or sent; they count partial structures only), `route_counts` (T230: `{route: BGCs}` as the input carried it, `not_recorded` for a report written before the route existed), `route_withheld` (T230: `{"molecular_weight": n, "admet_ai": n, "deeppk": n}`, the BGCs whose value was not computed or sent because their route holds no structure), `molecular_weights_computed`, `admet_ai_profiles`, `deeppk_profiles`, `curated_join` (T604: the join read, `rule_version` and `basis_counts`; `null` when the tree has none), `curated_compounds` (T604: `bgcs`, `compounds`, `unique_smiles` sent once, `with_curated_bioactivities`, `contradicting`, `predicted_benchmarks`), and `not_computed` (the field names this run never filled). |
 | `step_status` | `StepStatus \| null` | No | Bioactivity & Properties' status level (T452, [§13](#13-step-status-levels-stepstatus-t452)): `complete`, `degraded` or `failed`, with the tools that lack a result, the counts and the reasons the step recorded. `null` in a report written before T452, which the web reads as "not recorded" and never as `complete`. |
 
 ### E. Tabular Deliverable: `bioactivity_predictions.tsv`
@@ -2759,6 +2762,91 @@ Exported to `<sample_dir>/bioactivity_properties/bioactivity_predictions.tsv` on
 | `structure_completeness` | `string` | `complete` or `partial` (T113: a wildcard atom; every value column is then `N/A` because nothing was computed, the reason is in the JSON record's `metadata.withheld`), or `N/A` (no SMILES, or not assessed). |
 | `structure_route` | `string` | The Chemical Structure record's locus route (T230): `A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW` or `SKIP`, or `N/A` for a report written before the route existed. Where it is not `A_ASSEMBLE` every value column is `N/A` because the route holds no structure (the JSON record's `metadata.withheld` says so). |
 | `structure_source` | `string` | The Chemical Structure record's `structure_source` (T230): `assembled` or `none`, or `N/A` for a report written before T233. |
+
+### F. Sub-Entity: `CuratedCompoundProfile` (`BioactivityProperties.curated_compounds`)
+
+The properties of ONE curated compound (T604). Bioactivity & Properties runs on the structure of record ([§7.Y](#y-sub-entity-structureofrecord-tierastructurepredictionstructure_of_record)): for a BGC whose structure of record is curated it profiles **each curated compound** of the join (`CuratedStructure`, [§7.Z](#z-sub-entity-curatedstructure-tierastructurepredictioncurated_structures)): the PIKAChU mass, the ADMET-AI profile and, when the run asked for Deep-PK, the Deep-PK endpoints. **These are predictions computed on the curated structure** (their `method` and `metadata.provenance` name the tool). **A curated compound is a known, published compound, so its structure may be sent to Deep-PK** (the predicted scaffold of a curated BGC is not: D-C1); a unique SMILES is submitted once whatever the number of BGCs and records that hold it. A structure with a wildcard atom (T113) is listed and nothing is computed or sent for it (`metadata.withheld`). MIBiG's curated bioactivities of the compound are listed beside the predictions whatever the structure.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `key` | `string` | Yes | The compound's key (T601's `compound_key`). |
+| `name` | `string` | Yes | The compound's name. |
+| `smiles` | `string` | Yes | The curated SMILES (the structure of record, [§7.Z](#z-sub-entity-curatedstructure-tierastructurepredictioncurated_structures)). |
+| `structure_origin` | `string` | Yes | `curated:<structure_source>:<accession>`. |
+| `structure_source` | `string` | Yes | `mibig`, `mibig_retired` or `pubchem_name`. |
+| `record_id` | `string` | Yes | The curated match record the compound belongs to. |
+| `label` | `string` | Yes | `S1` or `S2`. |
+| `claim` | `string` | Yes | `curated_compound_set` or `curated_analogue`. |
+| `structure_completeness` | `StructureCompleteness \| null` | No | The T113 flag of the compound's SMILES. |
+| `molecular_weight` | `float \| null` | No | PIKAChU's average mass (`upstream:pikachu-chem@<version>`); `null` for a fragment or a parse failure (`metadata.molecular_weight_error`). |
+| `logp` | `float \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `tpsa` | `float \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `hbd` | `integer \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `hba` | `integer \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `qed` | `float \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `lipinski_violations` | `integer \| null` | No | ADMET-AI's, as in [§10.A](#a-sub-entity-bioactivityproperties); `null` where ADMET-AI gave none (`metadata.admet_ai_error`, `metadata.withheld.admet_ai`). |
+| `deeppk` | `DeepPKProfile \| null` | No | Deep-PK's answer for the compound's SMILES ([§10.B](#b-sub-entity-deeppkprofile-bioactivitypropertiesdeeppk)); `null` when not requested (`metadata.deeppk_requested` false), withheld or without an answer (`metadata.deeppk_error`). |
+| `curated_bioactivities` | `list[CuratedBioactivityObservation]` | No | MIBiG's curated bioactivities of the compound ([§10.G](#g-sub-entity-curatedbioactivityobservation-curatedcompoundprofilecurated_bioactivities)), labelled `observed (curated)`; `[]` = MIBiG records none. An observation is never turned into a score and a score never replaces one. |
+| `contradicts_curated` | `bool \| null` | No | `true` when a predicted Deep-PK endpoint contradicts a curated observation **under an explicit mapping rule** (`TOOL_DEFAULTS["curated_bioactivity"]["contradiction_rules"]`; the rule is data, `funsuite-heuristic:curated-activity-contradiction`), `false` when pairs were compared and none contradicts, `null` when none could be compared: that is not agreement, `activity_comparison.reason` says why. The shipped table is empty: MIBiG's names (Antibacterial, Antifungal, Cytotoxic, Antitumor, Immunosuppressive, Toxic ...) are activities against organisms or cells and Deep-PK's endpoints are pharmacokinetic and organ-toxicity properties of a drug candidate in a human, so no pair measures the same property and none is invented; every compound therefore has `null` until the PI adds a rule. Only Deep-PK endpoints can be mapped (ADMET-AI's are numbers with no label). |
+| `contradictions` | `list[PredictedActivityContradiction]` | No | Each contradicting pair: `curated_name`, `curated_observed`, `source` (`deeppk`), `endpoint`, `predicted` (the service's value), `rule` (the mapping rule in words). |
+| `activity_comparison` | `CuratedActivityComparison \| null` | No | `rules` (rules in force), `compared` (pairs a rule let it compare), `reason` (why none was compared), `method` (`funsuite-heuristic:curated-activity-contradiction`). |
+| `method` | `string \| null` | No | `upstream:admet-ai@<version>` when ADMET-AI profiled it, else PIKAChU's label, else `not_computed`. |
+| `metadata` | `dict[string, any]` | No | `provenance` (one label per value: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations`, `deeppk`), `admet_ai` (the raw ADMET-AI row), `deeppk_requested` and, on failure, `molecular_weight_error` / `admet_ai_error` / `deeppk_error`, and `withheld` as for a record. |
+
+### F2. Sub-Entity: `PredictedActivityContradiction` (`CuratedCompoundProfile.contradictions`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `curated_name` | `string` | Yes | The MIBiG bioactivity name. |
+| `curated_observed` | `bool` | Yes | Whether MIBiG records it as observed (`true`) or tested and not observed (`false`). |
+| `source` | `string` | Yes | `deeppk`. |
+| `endpoint` | `string` | Yes | The Deep-PK endpoint the rule pairs with the observation. |
+| `predicted` | `string` | Yes | Deep-PK's prediction for it. |
+| `rule` | `string` | Yes | The mapping rule in words (`curated name -> source:endpoint (expected when observed: ...)`). |
+
+### F3. Sub-Entity: `CuratedActivityComparison` (`CuratedCompoundProfile.activity_comparison`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `rules` | `integer` | No | The mapping rules in force (`TOOL_DEFAULTS["curated_bioactivity"]["contradiction_rules"]`; 0 as shipped). |
+| `compared` | `integer` | No | The (observation, endpoint) pairs a rule let the step compare. |
+| `reason` | `string \| null` | No | Why none was compared when `compared` is 0 (no rule, no observation, no Deep-PK answer, no pair): never agreement. |
+| `method` | `string` | Yes | `funsuite-heuristic:curated-activity-contradiction`. |
+
+### G. Sub-Entity: `CuratedBioactivityObservation` (`CuratedCompoundProfile.curated_bioactivities`)
+
+A bioactivity MIBiG curated for the compound, as an observation (T604, D-C6 A).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | MIBiG's activity name as its list words it (de-duplicated by name and `observed`, references merged). |
+| `observed` | `bool \| null` | No | `true`: MIBiG records the activity as observed; `false`: tested and not observed; `null`: not stated. |
+| `references` | `list[string]` | No | MIBiG's references for the observation (`doi:...`, `pubmed:...`), as recorded. |
+| `label` | `string` | No | Always `observed (curated)`: a curator's observation, not a prediction and not a FunSuite result. |
+
+### H. Sub-Entity: `PredictedProfileBenchmark` (`BioactivityProperties.predicted_benchmark`)
+
+The properties of the superseded prediction of a curated BGC, computed **locally** (PIKAChU, ADMET-AI) for the benchmark of the structure engine and **never as properties of the cluster** (T604). It is never sent to Deep-PK, an external service.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `smiles` | `string` | Yes | The predicted SMILES. |
+| `structure_completeness` | `StructureCompleteness \| null` | No | Its T113 flag. |
+| `molecular_weight` | `float \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `logp` | `float \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `tpsa` | `float \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `hbd` | `integer \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `hba` | `integer \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `qed` | `float \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `lipinski_violations` | `integer \| null` | No | The local value (as in [§10.A](#a-sub-entity-bioactivityproperties)); `null` where the tool gave none. |
+| `admet_ai` | `dict \| null` | No | The raw ADMET-AI row. |
+| `withheld` | `dict[string, string]` | No | Why the external service was not asked (`deeppk`). |
+| `note` | `string` | Yes | The fixed sentence: "Benchmark only: ...". |
+| `method` | `string \| null` | No | The tool behind the values. |
+
+### I. Tabular Deliverable: `curated_compound_properties.tsv`
+
+Written beside `bioactivity_predictions.tsv` (whose 19 columns are unchanged) when some BGC has curated compounds: one row per curated compound: `bgc_id`, `compound`, `structure_origin`, `smiles`, `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations`, `deeppk_endpoints` (the number of Deep-PK endpoints, `N/A` without an answer), `curated_bioactivities_observed` (`name=observed|tested, not observed|not stated [references]` joined by `; `, `N/A` when MIBiG records none) and `contradicts_curated` (`true`, `false` or `N/A`).
 
 ---
 

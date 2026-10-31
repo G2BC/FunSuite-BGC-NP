@@ -1895,6 +1895,8 @@ export interface CuratedStructure {
   stereo_discrepancy?: boolean | null;
   /** MIBiG's own `classes` of the compound (T603), as recorded; empty = none recorded. */
   curated_classes?: string[];
+  /** MIBiG's curated bioactivities of the compound (T601, carried by the join since T604); empty = none recorded. */
+  bioactivities?: CuratedBioactivity[];
 }
 
 // MIBiG's A-domain substrates for a predicted A domain (`TierAStructurePrediction.curated_substrate_calls`, T602): recorded beside the predictor calls, never among them.
@@ -2213,6 +2215,79 @@ export interface DeepPKProfile {
   response?: RestResponse | null;
 }
 
+// A bioactivity MIBiG curated for a compound, shown beside the predictions (`CuratedCompoundProfile.curated_bioactivities`, T604, D-C6 A): an OBSERVATION, never a prediction;
+// `label` is always `observed (curated)`.
+export interface CuratedBioactivityObservation {
+  name: string;
+  observed?: boolean | null;
+  references?: string[];
+  label?: 'observed (curated)';
+}
+
+// A predicted Deep-PK endpoint that contradicts a curated observation under an explicit mapping rule (T604).
+export interface PredictedActivityContradiction {
+  curated_name: string;
+  curated_observed: boolean;
+  source: 'deeppk';
+  endpoint: string;
+  predicted: string;
+  rule: string;
+}
+
+// What the comparison of a compound's predictions with its curated observations did (T604): `compared` 0 means no rule paired anything and `reason` says why (not agreement).
+export interface CuratedActivityComparison {
+  rules?: number;
+  compared?: number;
+  reason?: string | null;
+  method: MethodLabel;
+}
+
+// The properties of ONE curated compound of a BGC (`BioactivityProperties.curated_compounds`, T604). The values are PREDICTIONS computed on the curated structure (their provenance is in
+// `metadata.provenance`); the observations are MIBiG's. `contradicts_curated` is null when nothing could be compared (never read as "agrees").
+export interface CuratedCompoundProfile {
+  key: string;
+  name: string;
+  smiles: string;
+  structure_origin: string;
+  structure_source: string;
+  record_id: string;
+  label: 'S1' | 'S2';
+  claim: 'curated_compound_set' | 'curated_analogue';
+  structure_completeness?: StructureCompleteness | null;
+  molecular_weight?: number | null;
+  logp?: number | null;
+  tpsa?: number | null;
+  hbd?: number | null;
+  hba?: number | null;
+  qed?: number | null;
+  lipinski_violations?: number | null;
+  deeppk?: DeepPKProfile | null;
+  curated_bioactivities?: CuratedBioactivityObservation[];
+  contradicts_curated?: boolean | null;
+  contradictions?: PredictedActivityContradiction[];
+  activity_comparison?: CuratedActivityComparison | null;
+  method?: MethodLabel | null;
+  metadata?: JsonObject;
+}
+
+// The local properties of the superseded prediction of a curated BGC, for the benchmark of the structure engine only (`BioactivityProperties.predicted_benchmark`, T604): never the BGC's
+// properties and never sent to Deep-PK.
+export interface PredictedProfileBenchmark {
+  smiles: string;
+  structure_completeness?: StructureCompleteness | null;
+  molecular_weight?: number | null;
+  logp?: number | null;
+  tpsa?: number | null;
+  hbd?: number | null;
+  hba?: number | null;
+  qed?: number | null;
+  lipinski_violations?: number | null;
+  admet_ai?: Record<string, unknown> | null;
+  withheld?: Record<string, string>;
+  note: string;
+  method?: MethodLabel | null;
+}
+
 // Bioactivity & Properties record. `molecular_weight` is the PIKAChU average mass of the predicted SMILES
 // (`upstream:pikachu-chem@<version>`); `logp`, `tpsa`, `hbd`, `hba`, `qed` and
 // `lipinski_violations` come from ADMET-AI (`upstream:admet-ai@<version>`, T40) and are null
@@ -2254,6 +2329,9 @@ export interface BioactivityProperties {
   immunosuppressive_score?: number | null;
   predicted_targets?: string[];
   deeppk?: DeepPKProfile | null;
+  // T604 (board decision 68 D-C1, D-C6): one profile per curated compound; the fields above are then null and the prediction's local values are in `predicted_benchmark`.
+  curated_compounds?: CuratedCompoundProfile[] | null;
+  predicted_benchmark?: PredictedProfileBenchmark | null;
   method?: MethodLabel | null;
   metadata?: JsonObject;
 }

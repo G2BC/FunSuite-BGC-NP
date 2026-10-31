@@ -14729,6 +14729,7 @@ describe('A tool that could not run is said in the web, and no result component 
     'components/classification/ChamoisClassesCard.tsx',
     'components/classification/ClassificationFacts.tsx',
     'components/classification/CuratedCompoundClasses.tsx',
+    'components/bioactivity/CuratedCompoundProfiles.tsx',
     'components/bioactivity/BioactivityRadar.tsx',
     'components/bioactivity/PhysicochemicalMetrics.tsx',
     'components/bioactivity/LipinskiAuditCard.tsx',
@@ -16969,7 +16970,8 @@ describe('T603 the classification of the curated compounds', () => {
   function findings(sources) {
     const found = [];
     for (const [file, text] of Object.entries(sources)) {
-      if (file === HELPER || file === 'types/bgc.ts') continue;
+      // T604's profile reader names the same two record fields (`curated_compounds`, `predicted_benchmark`) on a Bioactivity & Properties record: its own scan holds it to its helper
+      if (file === HELPER || file === 'types/bgc.ts' || file === 'utils/curatedProfile.ts') continue;
       if (FIELDS.test(strip(text))) found.push(`${file}: reads a field of the curated classification: ${HELPER} is its one reader`);
     }
     const note = strip(sources[NOTE] ?? '');
@@ -17007,5 +17009,76 @@ describe('T603 the classification of the curated compounds', () => {
     catches(mutated(NOTE, 'role="note"', 'role="alert"'), 'role="note"');
     catches(mutated(NOTE, 'text-cyan-950 dark:text-cyan-100', 'text-cyan-950'), 'dark: pairs');
     catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
+  });
+});
+
+
+// T604: the properties and curated bioactivities of the curated compounds are read in ONE place and drawn only for a record that carries them (board decision 68 D-C1, D-C6).
+describe('T604 the profile of the curated compounds', () => {
+  const webSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const read = (rel) => fs.readFileSync(path.join(webSrc, rel), 'utf-8');
+  const strip = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FIELDS = /\b(?:curated_compounds|predicted_benchmark|curated_bioactivities|contradicts_curated|activity_comparison)\b/;
+  const HELPER = 'utils/curatedProfile.ts';
+  const NOTE = 'components/bioactivity/CuratedCompoundProfiles.tsx';
+  const TAB = 'components/bioactivity/BioactivityTab.tsx';
+
+  const sourcesNow = () => {
+    const out = {};
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrc, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(rel);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) out[rel] = read(rel);
+      }
+    };
+    for (const dir of ['components', 'pages', 'utils', 'services']) walk(dir);
+    return out;
+  };
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, text] of Object.entries(sources)) {
+      // the curated classification (T603) and the structure of record read `curated_compounds` of THEIR records
+      if (file === HELPER || file === 'types/bgc.ts' || file === 'utils/curatedClassification.ts') continue;
+      if (FIELDS.test(strip(text)) && !/utils\/curatedClassification|CuratedCompoundClasses/.test(file)) found.push(`${file}: reads a field of the curated profile: ${HELPER} is its one reader`);
+    }
+    const note = strip(sources[NOTE] ?? '');
+    const tab = strip(sources[TAB] ?? '');
+    if (!tab.includes('<CuratedCompoundProfiles view={curatedProfileView(bp)} />')) found.push('the tab draws the curated compounds of the record on screen');
+    if (!/if \(!view\) return null;/.test(note)) found.push('the note draws nothing without a view');
+    if (!/role="note"/.test(note) || !/data-testid="curated-compound-profiles"/.test(note)) found.push('the note is a role="note" with its test id');
+    if (!/text-cyan-950 dark:text-cyan-100/.test(note) || !/border-cyan-700 dark:border-cyan-500/.test(note)) found.push('the note has its dark: pairs');
+    if (/\bonClick\b|<button|dangerouslySetInnerHTML/.test(note)) found.push('the note is text');
+    if (!/\{view\.benchmark && \(/.test(note) || !/PROFILE_BENCHMARK_HEADING/.test(note)) found.push('the superseded prediction is said as a benchmark, only when the record has one');
+    if (!/OBSERVED_LABEL/.test(note)) found.push('the observations carry their label');
+    return found;
+  }
+
+  const mutated = (file, from, to) => {
+    const sources = sourcesNow();
+    assert.ok(sources[file].includes(from), `the mutant needs ${JSON.stringify(from)} in ${file}`);
+    return { ...sources, [file]: sources[file].replaceAll(from, to) };
+  };
+  const catches = (sources, text) => assert.ok(findings(sources).some((f) => f.includes(text)), `expected a finding that includes "${text}", got ${JSON.stringify(findings(sources))}`);
+
+  it('passes on the source', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('fails when a component reads a field of the curated profile itself', () => {
+    catches({ ...sourcesNow(), 'components/Other.tsx': 'export const f = (b) => b.curated_compounds;' }, 'one reader');
+    catches({ ...sourcesNow(), 'pages/Other.tsx': 'export const f = (c) => c.contradicts_curated;' }, 'one reader');
+    catches({ ...sourcesNow(), 'components/Other.tsx': 'export const f = (c) => c.predicted_benchmark?.molecular_weight;' }, 'one reader');
+  });
+
+  it('fails when the tab stops saying it, or the note stops being a guarded note', () => {
+    catches(mutated(TAB, '<CuratedCompoundProfiles view={curatedProfileView(bp)} />', '<span />'), 'draws the curated compounds');
+    catches(mutated(NOTE, '  if (!view) return null;\n', ''), 'draws nothing without a view');
+    catches(mutated(NOTE, 'role="note"', 'role="alert"'), 'role="note"');
+    catches(mutated(NOTE, 'text-cyan-950 dark:text-cyan-100', 'text-cyan-950'), 'dark: pairs');
+    catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
+    catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
   });
 });

@@ -127,9 +127,15 @@ from .consolidation.models import (
     BioactivityProperties,
     RouteReason,
     BioactivityPropertiesReport,
+    CuratedCompoundProfile,
+    CuratedStructure,
+    DeepPKProfile,
     StructureCompleteness,
     upstream_method,
 )
+from .curated_bioactivity import compare as compare_with_curated
+from .curated_bioactivity import observations as curated_observations
+from .curated_bioactivity import predicted_benchmark
 from .curated_join import EXTERNAL_SERVICE_WITHHELD, ensure_join
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
@@ -205,6 +211,9 @@ BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
     "immunosuppressive_score",
 )
 
+#: The TSV of the curated compounds' properties, beside ``bioactivity_predictions.tsv`` (T604): one row per curated compound.
+CURATED_COMPOUNDS_TSV = "curated_compound_properties.tsv"
+
 #: Directory under the bioactivity output directory that keeps ADMET-AI's raw CSVs.
 ADMET_AI_WORKDIR_NAME = "admet_ai"
 
@@ -216,6 +225,12 @@ ADMET_AI_SKIPPED_REASON = "skipped (--skip-admet-ai / bioactivity_properties.adm
 DEEPPK_NOT_REQUESTED_REASON = (
     "not requested (opt-in: --deeppk / deeppk.enabled: true / the web launcher's Deep-PK box): "
     "no SMILES was sent"
+)
+
+
+#: Why the properties of the predicted scaffold of a curated BGC are not the BGC's own (T604): they are in ``predicted_benchmark`` alone.
+SUPERSEDED_LOCAL_WITHHELD = (
+    "curated structure of record ({basis}): the properties of the predicted scaffold are computed locally for the benchmark only (predicted_benchmark), never as the properties of the BGC (board decision 68)"
 )
 
 
@@ -561,6 +576,30 @@ class BioactivityPropertiesPredictor:
         if deeppk_error:
             metadata["deeppk_error"] = deeppk_error
 
+        benchmark = None
+        if curated_superseded and smiles and smiles.strip():
+            # The prediction of a curated BGC is a benchmark (T604): its local values move out of the BGC's own fields, which are null, and the record says why.
+            benchmark = predicted_benchmark(
+                smiles.strip(),
+                completeness,
+                values={"molecular_weight": mw, **admet_values},
+                admet=metadata["admet_ai"],
+                withheld=withheld,
+                method=method,
+            )
+            reason = SUPERSEDED_LOCAL_WITHHELD.format(basis=curated_superseded)
+            withheld[CONSUMER_MOLECULAR_WEIGHT] = reason
+            if not self.skip_admet_ai:
+                withheld[CONSUMER_ADMET_AI] = reason
+            metadata[WITHHELD_KEY] = withheld
+            metadata["admet_ai"] = None
+            for key in ("molecular_weight_error", "admet_ai_error"):
+                metadata.pop(key, None)
+            for field_name in ("molecular_weight", *PHYSCHEM_FIELDS):
+                provenance[field_name] = METHOD_NOT_COMPUTED
+            mw, admet_values, method = None, {}, METHOD_NOT_COMPUTED
+            metadata["chemoinformatics_engine"] = None
+
         return BioactivityProperties(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
@@ -570,9 +609,84 @@ class BioactivityPropertiesPredictor:
             structure_route_reason=structure_route_reason,
             molecular_weight=mw,
             deeppk=deeppk.profile() if deeppk is not None else None,
+            predicted_benchmark=benchmark,
             method=method,
             metadata=metadata,
             **admet_values,
+        )
+
+    def profile_curated_compound(
+        self,
+        structure: CuratedStructure,
+        *,
+        completeness: StructureCompleteness | None,
+        admet: AdmetAiPrediction | None = None,
+        admet_error: str | None = None,
+        deeppk: DeepPKResult | None = None,
+        deeppk_error: str | None = None,
+    ) -> CuratedCompoundProfile:
+        """The record of ONE curated compound (T604): its predicted properties (PIKAChU mass, ADMET-AI, Deep-PK) with their provenance, MIBiG's curated bioactivities beside them as
+        ``observed (curated)`` and the comparison of the two (:func:`~funsuite_bgc_np.curated_bioactivity.compare`). A fragment (T113) is listed and nothing is computed or sent for it."""
+        smiles = structure.smiles.strip()
+        partial = is_partial(completeness)
+        withheld: dict[str, str] = {}
+        mw: float | None = None
+        mw_error: str | None = None
+        if partial:
+            assert completeness is not None and completeness.reason is not None
+            withheld[CONSUMER_MOLECULAR_WEIGHT] = completeness.reason
+            if not self.skip_admet_ai:
+                withheld[CONSUMER_ADMET_AI] = completeness.reason
+            if self.deeppk_requested:
+                withheld[CONSUMER_DEEPPK] = completeness.reason
+            admet = deeppk = None
+            admet_error = deeppk_error = None
+        else:
+            mw, mw_error = molecular_weight_from_smiles(smiles)
+        if self.skip_admet_ai and admet is None and not admet_error and not partial:
+            admet_error = ADMET_AI_SKIPPED_REASON
+        if deeppk is not None and deeppk.smiles != smiles:
+            raise ValueError(f"{structure.name}: Deep-PK answer is for {deeppk.smiles!r}, not for {smiles!r}")
+        values: dict[str, float | int] = admet.bioactivity_fields() if admet is not None else {}
+        mw_method = pikachu_method_label() if mw is not None else METHOD_NOT_COMPUTED
+        provenance: dict[str, str] = {"molecular_weight": mw_method}
+        for field_name in ADMET_AI_FIELDS:
+            provenance[field_name] = admet.method if (admet is not None and field_name in values) else METHOD_NOT_COMPUTED
+        provenance["deeppk"] = deeppk.method if deeppk is not None else METHOD_NOT_COMPUTED
+        metadata: dict[str, Any] = {
+            "deeppk_requested": self.deeppk_requested or deeppk is not None,
+            "provenance": provenance,
+            "admet_ai": (
+                {"method": admet.method, "physchem": dict(admet.physchem), "admet": dict(admet.admet), "drugbank_percentiles": dict(admet.drugbank_percentiles)} if admet is not None else None
+            ),
+        }
+        for key, value in (("molecular_weight_error", mw_error), ("admet_ai_error", admet_error), ("deeppk_error", deeppk_error)):
+            if value:
+                metadata[key] = value
+        if withheld:
+            metadata[WITHHELD_KEY] = withheld
+        observed = curated_observations(structure.bioactivities)
+        profile = deeppk.profile() if deeppk is not None else None
+        contradicts, contradictions, comparison = compare_with_curated(observed, DeepPKProfile.model_validate(profile) if profile is not None else None)
+        return CuratedCompoundProfile(
+            key=structure.key,
+            name=structure.name,
+            smiles=smiles,
+            structure_origin=structure.structure_origin,
+            structure_source=structure.structure_source,
+            record_id=structure.record_id,
+            label=structure.label,
+            claim=structure.claim,
+            structure_completeness=completeness,
+            molecular_weight=mw,
+            deeppk=profile,
+            curated_bioactivities=observed,
+            contradicts_curated=contradicts,
+            contradictions=contradictions,
+            activity_comparison=comparison,
+            method=admet.method if admet is not None else mw_method,
+            metadata=metadata,
+            **values,
         )
 
     @staticmethod
@@ -653,9 +767,16 @@ class BioactivityPropertiesPredictor:
                 sum(1 for r in records if is_partial(r["structure_completeness"])),
             )
 
+        # The curated compounds of the BGCs whose structure of record is curated (T604): each is profiled on its own, its unique SMILES joining the runs below once.
+        curated_flags: dict[str, StructureCompleteness | None] = {}
+        for entry in join_of.values():
+            for structure in entry.curated_structures:
+                curated_flags[structure.smiles.strip()] = completeness_from_record(None, structure.smiles)
+        curated_whole = [smi for smi, flag in curated_flags.items() if reaches_compound_tools(smi, flag)]
+
         # ADMET-AI: one admet_predict run over the unique SMILES of the sample (T40).
         smiles_list = unique_smiles(
-            r["smiles"] for r in records if reaches_compound_tools(r["smiles"], r["structure_completeness"])
+            [r["smiles"] for r in records if reaches_compound_tools(r["smiles"], r["structure_completeness"])] + curated_whole
         )
         admet_run: AdmetAiRun | None = None
         admet_meta: dict[str, Any] = {
@@ -698,11 +819,16 @@ class BioactivityPropertiesPredictor:
         # or a malformed answer are recorded per molecule (and the last once in metadata.deeppk.error),
         # never filled and never fatal: ADMET-AI and PIKAChU values are still written.
         deeppk_smiles = unique_smiles(
-            r["smiles"]
-            for r in records
-            if reaches_compound_tools(r["smiles"], r["structure_completeness"]) and r["bgc_id"] not in superseded
+            [
+                r["smiles"]
+                for r in records
+                if reaches_compound_tools(r["smiles"], r["structure_completeness"]) and r["bgc_id"] not in superseded
+            ]
+            + curated_whole
         )
-        if self.deeppk_requested and superseded and len(deeppk_smiles) < len(smiles_list):
+        if self.deeppk_requested and superseded and any(
+            reaches_compound_tools(r["smiles"], r["structure_completeness"]) and r["bgc_id"] in superseded for r in records
+        ):
             log.info(
                 "%d BGC(s) have a curated structure of record: their predicted scaffold is not sent to Deep-PK (board decision 68 D-C1)",
                 len(superseded),
@@ -779,12 +905,29 @@ class BioactivityPropertiesPredictor:
                 )
             )
             if of_record is not None:
-                # What the join said of this BGC (T602): carried, not judged (profiling the curated structures is T604's)
+                # What the join said of this BGC (T602) and its consequence for the profile (T604, board decision 68: one record per curated compound)
                 predictions[-1].metadata["structure_of_record"] = {
                     "basis": of_record.structure_of_record.basis,
                     "record_id": of_record.structure_of_record.record_id,
                     "superseded_by_curated": of_record.superseded_by_curated,
                 }
+                if of_record.curated_structures:
+                    compounds = []
+                    for cs in of_record.curated_structures:
+                        key = cs.smiles.strip()
+                        flag = curated_flags[key]
+                        whole = reaches_compound_tools(key, flag)
+                        compounds.append(
+                            self.profile_curated_compound(
+                                cs,
+                                completeness=flag,
+                                admet=admet_run.results.get(key) if (admet_run is not None and whole) else None,
+                                admet_error=admet_run.failures.get(key) if (admet_run is not None and whole) else None,
+                                deeppk=deeppk_results.get(key) if whole else None,
+                                deeppk_error=deeppk_failures.get(key) if whole else None,
+                            )
+                        )
+                    predictions[-1].curated_compounds = compounds
 
         route_counts: dict[str, int] = {}
         for record in records:
@@ -835,6 +978,15 @@ class BioactivityPropertiesPredictor:
                 "route_withheld": count_route_withheld(
                     (p.metadata.get(WITHHELD_KEY) for p in predictions), BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS
                 ),
+                "curated_join": {"rule_version": join.rule_version, "basis_counts": join.counts} if join is not None else None,
+                "curated_compounds": {
+                    "bgcs": sum(1 for p in predictions if p.curated_compounds),
+                    "compounds": sum(len(p.curated_compounds or []) for p in predictions),
+                    "unique_smiles": len(curated_whole),
+                    "with_curated_bioactivities": sum(1 for p in predictions for c in p.curated_compounds or [] if c.curated_bioactivities),
+                    "contradicting": sum(1 for p in predictions for c in p.curated_compounds or [] if c.contradicts_curated),
+                    "predicted_benchmarks": sum(1 for p in predictions if p.predicted_benchmark is not None),
+                },
                 "molecular_weights_computed": with_mw,
                 "admet_ai_profiles": with_admet,
                 "deeppk_profiles": with_deeppk,
@@ -857,8 +1009,44 @@ class BioactivityPropertiesPredictor:
         # Write TSV report
         self.export_tsv(predictions, out_tsv)
         log.info("Saved Step 4 bioactivity TSV to: %s", out_tsv)
+        if any(p.curated_compounds for p in predictions):
+            compounds_tsv = self.export_curated_tsv(predictions, out_tsv.with_name(CURATED_COMPOUNDS_TSV))
+            log.info("Saved the curated compounds' properties (one row per compound) to: %s", compounds_tsv)
 
         return report
+
+    @staticmethod
+    def export_curated_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:
+        """One row per curated compound (T604): its predicted properties (``N/A`` where no tool gave one), then MIBiG's curated bioactivities as ``name=observed|tested, not observed [refs]`` (the
+        label of the column says they are observations) and ``contradicts_curated`` (``N/A``: nothing could be compared)."""
+        tsv_path.parent.mkdir(parents=True, exist_ok=True)
+        headers = [
+            "bgc_id", "compound", "structure_origin", "smiles", "molecular_weight", "logp", "tpsa", "hbd", "hba", "qed", "lipinski_violations",
+            "deeppk_endpoints", "curated_bioactivities_observed", "contradicts_curated",
+        ]
+
+        def number(value: float | int | None, digits: int) -> str:
+            return "N/A" if value is None else (f"{value:.{digits}f}" if isinstance(value, float) else str(value))
+
+        def observed_text(c: CuratedCompoundProfile) -> str:
+            if not c.curated_bioactivities:
+                return "N/A"
+            return "; ".join(
+                f"{o.name}={'observed' if o.observed else 'tested, not observed' if o.observed is False else 'not stated'}" + (f" [{', '.join(o.references)}]" if o.references else "")
+                for o in c.curated_bioactivities
+            )
+
+        with open(tsv_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f, delimiter="\t")
+            writer.writerow(headers)
+            for p in predictions:
+                for c in p.curated_compounds or []:
+                    writer.writerow([
+                        p.bgc_id, c.name, c.structure_origin, c.smiles, number(c.molecular_weight, 2), number(c.logp, 2), number(c.tpsa, 1), number(c.hbd, 0), number(c.hba, 0),
+                        number(c.qed, 2), number(c.lipinski_violations, 0), len(c.deeppk.endpoints) if c.deeppk is not None else "N/A", observed_text(c),
+                        "N/A" if c.contradicts_curated is None else str(c.contradicts_curated).lower(),
+                    ])
+        return tsv_path
 
     @staticmethod
     def export_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:

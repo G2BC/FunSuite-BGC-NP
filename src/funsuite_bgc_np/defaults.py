@@ -637,7 +637,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # modules); the benchmark's fingerprint is `TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]` / `["compound_morgan_bits"]` (one fingerprint for every structure comparison). A constant of
     # the code (see FIXED_SECTIONS: no flag, no config key).
     "curated_join": {
-        "rule_version": "2",  # 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor
+        "rule_version": "3",  # 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor; 3 (T604): and its curated bioactivities
+    },
+    # T604 (board decision 68 D-C6 A): Step 5 shows MIBiG's curated bioactivities of each curated compound as observations beside its predicted properties and flags a predicted
+    # activity that contradicts one. `contradiction_rules` is the whole mapping between a MIBiG bioactivity name and a Deep-PK endpoint, each rule
+    # {"curated_name": <MIBiG name, case-insensitive>, "source": "deeppk", "endpoint": <Deep-PK endpoint name>, "expected_when_observed": [<predictions that agree with an observed activity>]}:
+    # an observed activity whose endpoint is predicted outside the list contradicts it, a tested-and-absent one (observed false) whose endpoint is predicted inside it contradicts it. It is EMPTY:
+    # MIBiG's names (Antibacterial, Antifungal, Cytotoxic, Antitumor, Immunosuppressive, Toxic ...) are activities against organisms or cells and Deep-PK's endpoints are pharmacokinetic and
+    # organ-toxicity properties of a drug candidate in a human; no pair measures the same property, and FunSuite invents none. The PI adds a rule here when one is justified; `rule_version`
+    # moves with it.
+    "curated_bioactivity": {
+        "rule_version": "1",
+        "contradiction_rules": [],
     },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
@@ -884,6 +895,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "curated_bgc",
         "curated_match",
         "curated_join",
+        "curated_bioactivity",
         "gene_prediction",
     }
 )
