@@ -3646,7 +3646,8 @@ class TierAStructurePrediction(BaseModel):
     superseded_by_curated: bool | None = None
     curated_substrate_calls: list[CuratedSubstrateCall] | None = None
     curated_architecture: CuratedArchitecture | None = None
-    curated_reassembly: CuratedReassembly | None = None  # T617: the structure re-assembled with the curated substrates (a ranked alternative, never the headline)
+    # T617: the structure re-assembled with the curated substrates (a ranked alternative, never the headline)
+    curated_reassembly: CuratedReassembly | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")

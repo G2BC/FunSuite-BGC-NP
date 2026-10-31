@@ -3715,7 +3715,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const join = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'curated_join.py'), 'utf-8');
     // StructureOfRecordEntry and StructureOfRecordReport are the join's own files (never in the dataset's records): documented, not typed in bgc.ts
-    for (const entity of ['StructureOfRecord', 'CuratedStructure', 'CuratedSubstrateCall', 'CuratedArchitecture']) {
+    for (const entity of ['StructureOfRecord', 'CuratedStructure', 'CuratedSubstrateCall', 'CuratedArchitecture', 'CuratedReassembly', 'CuratedReassemblyChoice']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       // T618: `svg_content` of a curated structure is the one field the web server adds (the text of the drawing), never written by the join
@@ -3733,7 +3733,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     for (const field of pydanticFields(models, 'MibigClassOfRecord')) assert.ok(donor.includes(`\`${field}\``), `data dictionary must document MibigClassOfRecord.${field}`);
     assert.ok(pydanticFields(models, 'StructureOfRecordEntry').includes('mibig_class'));
     // the five fields of the structure record: optional, null by default, typed, documented, and left out of the serialised record
-    const fields = ['structure_of_record', 'curated_structures', 'superseded_by_curated', 'curated_substrate_calls', 'curated_architecture'];
+    const fields = ['structure_of_record', 'curated_structures', 'superseded_by_curated', 'curated_substrate_calls', 'curated_architecture', 'curated_reassembly'];
     const record = pydanticFields(models, 'TierAStructurePrediction');
     for (const field of fields) {
       assert.ok(record.includes(field), `models.py TierAStructurePrediction.${field}`);
@@ -3741,7 +3741,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
       assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`| \`${field}\` |`), `the dictionary documents ${field}`);
       assert.match(models, new RegExp(`\\n {4}${field}: [^\\n]*= None\\n`), `${field} is null by default (an older report loads)`);
     }
-    assert.ok(models.includes('for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture"):'), 'Chemical Structure\'s report leaves the five fields out');
+    assert.ok(models.includes('for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture", "curated_reassembly"):'), 'Chemical Structure\'s report leaves the six fields out');
     // the bases are one list
     const bases = /STRUCTURE_OF_RECORD_BASES = \(([^)]*)\)/.exec(models)[1].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean);
     assert.deepStrictEqual(bases, ['curated', 'curated_analogue', 'predicted', 'none']);

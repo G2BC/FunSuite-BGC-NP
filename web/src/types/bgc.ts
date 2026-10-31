@@ -1935,6 +1935,38 @@ export interface CuratedArchitecture {
   method: MethodLabel;
 }
 
+// One A domain of a curated re-assembly (`CuratedReassembly.choices`, T617): MIBiG's own word for the substrate, what RAIChU is told for it, and whether RAIChU can draw it.
+export interface CuratedReassemblyChoice {
+  domain_id: string;
+  locus_tag: string;
+  module?: string | null;
+  substrate: string;
+  smiles?: string | null;
+  raichu_substrate?: string | null;
+  drawable: boolean;
+  reason?: string | null;
+  headline_substrate?: string | null;
+}
+
+// The structure re-assembled with the curated A-domain substrates by RAIChU, in the curated join (`TierAStructurePrediction.curated_reassembly`, T617): a ranked alternative, never the headline, never scored.
+export interface CuratedReassembly {
+  entry: string;
+  status: 'assembled' | 'not_assembled' | 'not_requested';
+  rank: number;
+  score_type: 'curated';
+  choices: CuratedReassemblyChoice[];
+  undrawable: string[];
+  smiles?: string | null;
+  cyclic_smiles?: string[];
+  structure_completeness?: StructureCompleteness | null;
+  same_as_headline?: boolean | null;
+  reason?: string | null;
+  error?: string | null;
+  structure_method?: MethodLabel | null;
+  withheld?: Record<string, string>;
+  method: MethodLabel;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -1974,6 +2006,8 @@ export interface TierAStructurePrediction {
   /** MIBiG's A-domain substrates where the curated module architecture matches (T602). */
   curated_substrate_calls?: CuratedSubstrateCall[] | null;
   curated_architecture?: CuratedArchitecture | null;
+  /** The structure re-assembled with the curated substrates (T617): a ranked alternative, null/absent when none was due. Not read by any view yet. */
+  curated_reassembly?: CuratedReassembly | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

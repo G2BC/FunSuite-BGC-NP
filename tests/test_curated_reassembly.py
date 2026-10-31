@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from test_curated_join import _prediction, _s1
+from test_curated_join import _prediction
 
 from funsuite_bgc_np import curated_join as cj
 from funsuite_bgc_np import curated_reassembly as cr
