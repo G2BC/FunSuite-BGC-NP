@@ -2824,7 +2824,7 @@ class TestCaptainFactsInTheExports:
         path = tmp_path / "x.gff3"
         ConsolidationEngine()._export_gff3(report, path)
         lines = path.read_text(encoding="utf-8").splitlines()
-        return [line.split("\t") for line in lines if "\tgene_cluster\t" in line]
+        return [line.split("\t") for line in lines if "\tbiosynthetic_gene_cluster\t" in line]
 
     @staticmethod
     def _attributes(column9: str) -> dict[str, str]:
@@ -3034,7 +3034,7 @@ class TestMibigKnownClusterInTheExports:
     def test_the_gff3_attribute_follows_mibig_hit_on_the_cluster_line(self, tmp_path):
         path = tmp_path / "x.gff3"
         ConsolidationEngine()._export_gff3(self._four(), path)
-        lines = [line.split("\t")[8] for line in path.read_text(encoding="utf-8").splitlines() if "\tgene_cluster\t" in line]
+        lines = [line.split("\t")[8] for line in path.read_text(encoding="utf-8").splitlines() if "\tbiosynthetic_gene_cluster\t" in line]
         attrs = [dict(pair.split("=", 1) for pair in line.split(";")) for line in lines]
         assert [(a.get("mibig_hit"), a.get("mibig_known_cluster")) for a in attrs] == [
             ("BGC0000355.5", "curated_match"), ("BGC0002162.3", "weak_similarity"), ("BGC0001067.5", None), (None, None),

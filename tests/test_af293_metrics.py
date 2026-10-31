@@ -237,7 +237,7 @@ class TestDetectorCounts:
         gff = tmp_path / "x.gff3"
         gff.write_text(
             "##gff-version 3\n"
-            "S1\tFungiBGC-Consolidate\tgene_cluster\t1\t9\t.\t+\t.\tID=BGC_001;tools=FunBGCeX,antiSMASH_8;annotators=CoreFinder\n"
+            "S1\tFungiBGC-Consolidate\tbiosynthetic_gene_cluster\t1\t9\t.\t+\t.\tID=BGC_001;tools=FunBGCeX,antiSMASH_8;annotators=CoreFinder\n"
             "S1\tFungiBGC-Consolidate\tCDS\t1\t9\t.\t+\t.\tID=BGC_001_g1;Parent=BGC_001;locus_tag=g1\n",
             encoding="utf-8",
         )

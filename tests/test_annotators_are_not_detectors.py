@@ -74,7 +74,7 @@ def test_every_export_counts_the_two_detectors_and_not_corefinder(tmp_path: Path
     # GFF3: tools without CoreFinder, CoreFinder in its own attribute
     gff3 = tmp_path / "c.gff3"
     write_consolidated_gff3(report, gff3)
-    cluster_line = next(ln for ln in gff3.read_text().splitlines() if "\tgene_cluster\t" in ln)
+    cluster_line = next(ln for ln in gff3.read_text().splitlines() if "\tbiosynthetic_gene_cluster\t" in ln)
     attrs = dict(a.split("=", 1) for a in cluster_line.split("\t")[8].split(";"))
     assert attrs["tools"] == "antiSMASH_8,f-BGM"
     assert attrs["annotators"] == "CoreFinder"
