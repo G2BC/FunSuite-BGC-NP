@@ -1338,6 +1338,11 @@ def run_starfish(
         "warnings": warnings,
         "log": str(command_log),
     }
+    # ``geneFinder/metaeukData/`` holds the files ``annotate`` copies to ``<ome>_tyr.fas`` / ``.gff`` (MetaEuk's input, nothing reads it again: the next run clears
+    # ``geneFinder/``): working data, moved to z_work/ in a layout-2 tree (T626).
+    from .results_layout import stash_tool_copies
+
+    manifest["working_data"] = stash_tool_copies(out_dir, "starfish")
     (out_dir / STARFISH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     _progress(f"{captains} candidate captain(s); manifest {out_dir / STARFISH_MANIFEST}")
 

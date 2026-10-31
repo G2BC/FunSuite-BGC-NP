@@ -273,6 +273,51 @@ def stash_tool_working_data(tool_dir: Path | str, tool: str, names: Iterable[str
     return moved
 
 
+def tool_copy_paths(tool: str, tool_dir: Path | str) -> list[PurePosixPath]:
+    """The files and folders inside a BGC Mining tool's folder that are byte-for-byte copies of another file of the same folder (T626), relative to ``tool_dir``.
+
+    * ``funbgcex``: ``results/<stem>_results/BGCs.csv``, which upstream merges into ``allBGCs.csv`` (the file the parser reads): a copy only for a
+      one-genome run, so it is listed only when its bytes equal ``allBGCs.csv``'s;
+    * ``starfish``: ``geneFinder/metaeukData/``, MetaEuk's input for ``annotate`` ("MetaEuk already ran"), whose ``<ome>.fas`` / ``<ome>.gff`` are the
+      ``<ome>_tyr.fas`` / ``<ome>_tyr.gff`` ``annotate`` writes beside it, with MetaEuk's other scratch files (``*.headersMap.tsv``, ``codon/``): the whole folder is
+      listed when at least one of its files has an identical sibling in ``geneFinder/`` (the copy that makes it working data); none does, it stays.
+
+    A tool whose upstream report needs both copies keeps them (antiSMASH's per-gene ``fimo/`` tables, FunBGCeX's ``data/`` against
+    ``results/<stem>_results/HTMLs/{js,img,css}``: each viewer reads its own relative path) and is not listed.
+    """
+    tool_dir = Path(tool_dir)
+    found: list[PurePosixPath] = []
+    if tool == "funbgcex":
+        summary = tool_dir / "allBGCs.csv"
+        if summary.is_file():
+            digest = _sha256(summary)
+            for candidate in sorted((tool_dir / "results").glob("*/BGCs.csv")):
+                if candidate.is_file() and _sha256(candidate) == digest:
+                    found.append(PurePosixPath(candidate.relative_to(tool_dir).as_posix()))
+    elif tool == "starfish":
+        finder = tool_dir / "geneFinder"
+        staged = finder / "metaeukData"
+        if staged.is_dir():
+            siblings = {_sha256(p) for p in finder.iterdir() if p.is_file()}
+            if any(_sha256(p) in siblings for p in _walk_files(staged)):
+                found.append(PurePosixPath("geneFinder", "metaeukData"))
+    return found
+
+
+def stash_tool_copies(tool_dir: Path | str, tool: str) -> dict[str, str]:
+    """Move what :func:`tool_copy_paths` lists to ``z_work/c_step1_bgc_mining/<tool>/`` in a layout-2 tree; ``{path in the tool folder: where}`` (a layout-1 tree keeps them, ``{}``)."""
+    tool_dir = Path(tool_dir)
+    root = sample_root_of(tool_dir)
+    if ResultsLayout(root).version < 2:
+        return {}
+    moved: dict[str, str] = {}
+    for relative in tool_copy_paths(tool, tool_dir):
+        kept = stash_in_work(root, BGC_MINING_WORK_STEP, tool, tool_dir / Path(*relative.parts))
+        if kept is not None:
+            moved[relative.as_posix()] = kept.relative_to(root).as_posix()
+    return moved
+
+
 def clean_work(sample_root: Path | str) -> int:
     """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
     base = Path(sample_root) / FOLDERS["work"]
@@ -368,11 +413,26 @@ def plan_migration(root: Path | str) -> list[Move]:
                     moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], entry, name).as_posix(), "work"))
                 else:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
+            moves.extend(_copy_work_moves(root, entry))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
             if entry == "bigscape":
                 moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
+            moves.extend(_copy_work_moves(root, entry))
     return moves
+
+
+def _copy_work_moves(root: Path, entry: str) -> list[Move]:
+    """The moves of :func:`tool_copy_paths` for a legacy tool folder, applied AFTER the folder's own move (their source is where the folder lands, T626)."""
+    moved_to = _legacy_to_v2(PurePosixPath(entry))
+    return [
+        Move(
+            PurePosixPath(moved_to, relative).as_posix(),
+            PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], entry, relative.name).as_posix(),
+            "work",
+        )
+        for relative in tool_copy_paths(entry, root / entry)
+    ]
 
 
 def migrate_tree(root: Path | str) -> dict:
@@ -470,7 +530,7 @@ def find_duplicates(root: Path | str) -> list[list[str]]:
     """Groups of paths (relative, sorted) under the sample's ``a_``-``i_`` folders whose non-empty files share a sha256 (T620, T612 b4).
 
     ``z_work/`` and ``trash_to_review/`` are not looked at (working data and the user's to-remove list), a zero-byte file and a header-only
-    table are exempt: the two are "nothing to store twice". Each group is a second copy that one-copy-of-each-file says should not exist.
+    table are exempt: the two are "nothing to store twice", and so is a symbolic link (f-BGM's ``putative_BGC.csv`` at the sample root points into its run folder: one stored file, T626). Each group is a second copy that one-copy-of-each-file says should not exist.
     """
     root = Path(root)
     by_hash: dict[str, list[str]] = {}
@@ -480,7 +540,7 @@ def find_duplicates(root: Path | str) -> list[list[str]]:
             continue
         for path in _walk_files(base):
             try:
-                if path.stat().st_size == 0 or _is_header_only_table(path):
+                if path.is_symlink() or path.stat().st_size == 0 or _is_header_only_table(path):
                     continue
             except OSError:
                 continue
