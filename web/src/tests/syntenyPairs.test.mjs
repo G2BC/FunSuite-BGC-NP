@@ -15,6 +15,7 @@ import {
   identityLabel,
   mibigPairs,
   noPairsWords,
+  pickReference,
   referenceBoxLabel,
   referenceDescription,
   referenceLabel,
@@ -390,7 +391,7 @@ describe('the collinearity of a match, in the record\'s words (T599)', () => {
     assert.strictEqual(state.state, 'recorded');
     assert.strictEqual(
       state.view.summary,
-      '|τ| 1.00 (the reference lies the other way round) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair',
+      '|τ| 1.00 (the whole reference lies the other way round) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair',
     );
     assert.strictEqual(state.view.methodWords, 'FunSuite heuristic: curated collinearity');
     assert.deepStrictEqual([state.view.absTau, state.view.tau, state.view.reversed, state.view.largestBlock], [1, -1, true, 12]);
@@ -468,5 +469,22 @@ describe('the words under the figure say which frame the positions are in (T599)
     assert.match(syntenyExportSubtitle('funbgcs', 'ladder', 'proteins_csv_order', 'One-to-one similarity: 50%'), /gene order only: this entry has no GenBank record, pairs in the order of the BGC's genes, not to scale/);
     assert.match(syntenyExportSubtitle('funbgcs', 'ladder', null, 'x'), /pairs in the order of the BGC's genes, not to scale/);
     assert.match(syntenyExportSubtitle('funbgcs', 'scale', 'genbank', 'x'), /own scale, matched genes only; query scale differs/);
+  });
+});
+
+describe('which reference the figure draws (T599)', () => {
+  it('follows the person\'s choice where the report holds that reference, else the MIBiG hit, else the FunBGCs entry', () => {
+    assert.strictEqual(pickReference(null, true, true), 'mibig');
+    assert.strictEqual(pickReference('funbgcs', true, true), 'funbgcs');
+    assert.strictEqual(pickReference('mibig', true, true), 'mibig');
+    assert.strictEqual(pickReference(null, false, true), 'funbgcs');
+    assert.strictEqual(pickReference(null, true, false), 'mibig');
+    assert.strictEqual(pickReference(null, false, false), null);
+  });
+
+  it('does not follow a choice for a reference the report does not hold', () => {
+    assert.strictEqual(pickReference('funbgcs', true, false), 'mibig');
+    assert.strictEqual(pickReference('mibig', false, true), 'funbgcs');
+    assert.strictEqual(pickReference('funbgcs', false, false), null);
   });
 });

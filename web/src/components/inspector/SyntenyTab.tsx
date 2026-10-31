@@ -12,13 +12,15 @@ import {
   POSITION_BASIS_WORDS,
   SYNTENY_REFERENCES,
   arrowPoints,
-  collinearityView,
   identityLabel,
+  mibigCollinearity,
   mibigPairs,
   noPairsWords,
+  pickReference,
   referenceBoxLabel,
   referenceDescription,
   referenceLabel,
+  referencePlaceWords,
   referencePosition,
   referenceTicks,
   referenceView,
@@ -66,7 +68,7 @@ const fmtPosition = (n: number) => n.toLocaleString('en-US');
 const longest = (items: string[]) => items.reduce((m, s) => Math.max(m, s.length), 0);
 const boxWidth = (chars: number, extra: number) => Math.max(96, Math.min(300, Math.ceil(chars * CHAR_W) + extra));
 
-export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
+export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: SyntenyReferenceKind }> = ({ bgc, initialReference }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const { report, servedSampleId } = useBgcData();
   // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
@@ -83,13 +85,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   // fetched like the BGC Annotate tab's (`useBgcFunbgcsMatches`); the figure compares the BGC with one reference at a time.
   const { matches: funbgcsRows, retry: retryFunbgcsRows } = useBgcFunbgcsMatches(bgc, servedSampleId);
   const entries = funbgcsRows.state === 'matches' ? funbgcsRows.matches : [];
-  const [picked, setPicked] = useState<{ bgcId: string; source: SyntenyReferenceKind | null; entry: string | null } | null>(null);
+  const [picked, setPicked] = useState<{ bgcId: string; source: SyntenyReferenceKind | null; entry: string | null } | null>(
+    initialReference ? { bgcId: bgc.consolidated_id, source: initialReference, entry: null } : null,
+  );
   const mine = picked !== null && picked.bgcId === bgc.consolidated_id ? picked : null;
   const hasMibig = hit !== null;
   const hasFunbgcs = entries.length > 0;
-  const chosen = mine?.source ?? null;
-  const reference: SyntenyReferenceKind | null =
-    chosen === 'funbgcs' && hasFunbgcs ? 'funbgcs' : chosen === 'mibig' && hasMibig ? 'mibig' : hasMibig ? 'mibig' : hasFunbgcs ? 'funbgcs' : null;
+  const reference = pickReference(mine?.source ?? null, hasMibig, hasFunbgcs);
   const match = reference === 'funbgcs' ? entries.find((entry) => entry.accession === mine?.entry) ?? entries[0] ?? null : null;
 
   // The pairs of the reference drawn, each tied to its query gene by locus tag only (T159): a pair whose query gene is not in this BGC is `unplaced`,
@@ -235,7 +237,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         ]}
       />
     ) : null;
-  const collinearity = reference === 'mibig' ? collinearityView(hit?.collinearity) : (match?.collinearity ?? null);
+  const collinearity = reference === 'mibig' ? mibigCollinearity(hit) : (match?.collinearityState ?? null);
 
   return (
     <div className="space-y-4">
@@ -402,7 +404,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
               return (
                 <g key={order}>
-                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${referenceDescription(pair)} of ${referenceName} ${accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in ${frameWords}` : pair.position_basis === 'proteins_csv_order' ? `the reference gene is number ${pair.target_order ?? 'unknown'} of the entry: gene order only, no position` : 'the reference position is not recorded'}`}</title>
+                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${referenceDescription(pair)} of ${referenceName} ${accession} at ${idLabel} identity; ${referencePlaceWords(pair, position ? positionText(pair) : null, frameWords)}`}</title>
                   <text
                     x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
                     fontSize={FONT_SIZE}

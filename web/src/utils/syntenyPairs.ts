@@ -135,7 +135,7 @@ export interface CollinearityView {
   /** |Kendall tau| of the BGC's gene order against the reference's, or null when it was not measured (`reason` says why). */
   absTau: number | null;
   tau: number | null;
-  /** The whole reference lies the other way round: the same cluster stored on the other strand, not a rearrangement. */
+  /** The sign of tau is negative: the reference runs the other way round. Said in `summary` only for one collinear block (the same cluster stored on the other strand, not a rearrangement). */
   reversed: boolean;
   inversions: number | null;
   blocks: number | null;
@@ -179,7 +179,8 @@ export const collinearityView = (raw: unknown): CollinearityState => {
   const reversed = record.reference_direction === 'reverse';
   const parts: string[] = [];
   if (absTau !== null) {
-    parts.push(`|τ| ${absTau.toFixed(2)}${reversed ? ' (the reference lies the other way round)' : ''}`);
+    // the direction is said only for ONE collinear block: the sign of a tau near zero is noise, a single block that runs backwards is one cluster stored the other way round
+    parts.push(`|τ| ${absTau.toFixed(2)}${reversed && blocks === 1 ? ' (the whole reference lies the other way round)' : ''}`);
     if (blocks !== null && blockSizes !== null) {
       parts.push(blocks === 1 ? `1 collinear block of ${plural(blockSizes[0] ?? 0, 'pair', 'pairs')}` : `${blocks} collinear blocks (${blockSizes.join(', ')} pairs)`);
     }
@@ -392,6 +393,16 @@ export const SYNTENY_REFERENCES: Readonly<Record<SyntenyReferenceKind, { name: s
   },
 };
 
+/**
+ * Which reference the figure draws: the one the person chose where the report holds it, else the MIBiG hit when there is one (it is in the dataset and needs no
+ * request), else the FunBGCs entry; `null` when the report holds neither. A choice for a reference the report does not hold (another BGC's) is not followed.
+ */
+export const pickReference = (chosen: SyntenyReferenceKind | null, hasMibig: boolean, hasFunbgcs: boolean): SyntenyReferenceKind | null => {
+  if (chosen === 'funbgcs' && hasFunbgcs) return 'funbgcs';
+  if (chosen === 'mibig' && hasMibig) return 'mibig';
+  return hasMibig ? 'mibig' : hasFunbgcs ? 'funbgcs' : null;
+};
+
 export interface SyntenyCaptionInput {
   reference: SyntenyReferenceKind;
   mode: 'scale' | 'ladder';
@@ -447,3 +458,17 @@ export const noPairsWords = (view: CuratedPairsView, accession: string): string 
   view.state === 'unknown_schema'
     ? `The pairs of ${accession} are recorded in a shape this page does not read (${view.schema}; it reads ${CURATED_PAIR_SCHEMA}), so nothing is drawn from them. Run BGC Annotate again on this sample to record them in the current shape.`
     : `This report holds no gene pairs for ${accession}, so there is nothing to draw.`;
+
+/** A KnownClusterBlast hit's collinearity (`MibigHit.collinearity`, written by the consolidation), in words; `not_recorded` for a report written before T599 or no hit. */
+export const mibigCollinearity = (hit: Pick<MibigHit, 'collinearity'> | null | undefined): CollinearityState => collinearityView(hit?.collinearity);
+
+/**
+ * What one pair says of where its reference gene is, in a tooltip or an accessible name: the position text the caller formatted (`text`, from `referencePosition`) in the frame it
+ * is in, the gene's number in the entry where the entry has an order and no position, else that the position is not recorded. Never a position the report does not hold.
+ */
+export const referencePlaceWords = (pair: SyntenyPair, text: string | null, frame: string): string =>
+  text !== null
+    ? `the reference gene is at ${text} in ${frame}`
+    : pair.position_basis === 'proteins_csv_order'
+      ? `the reference gene is number ${pair.target_order ?? 'unknown'} of the entry: gene order only, no position`
+      : 'the reference position is not recorded';

@@ -2604,6 +2604,118 @@ describe('The MIBiG synteny tab draws only the pairs and positions the report re
   });
 });
 
+describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the one pair reader, and invents no position (T599)', () => {
+  // `utils/syntenyPairs.ts` is the ONE reader of both references' pairs (`mibigPairs`: a KnownClusterBlast hit's `synteny_genes` as pairs of the schema, `curatedPairs`: a
+  // FunBGCs row's) and of the collinearity record (`collinearityView`, `mibigCollinearity`); `utils/annotationRecord.ts` reads the FunBGCs rows (BGC-level rows fetched from the server,
+  // `utils/useBgcFunbgcsMatches.ts`). The tab draws a ladder from them with the MIBiG figure's geometry, a source switch when both exist, the position basis in the caption and
+  // the curated gene names on the reference boxes; an entry with no GenBank record is a ladder of gene order and says "gene order only".
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const TAB = 'components/inspector/SyntenyTab.tsx';
+  const PARTS = 'components/inspector/SyntenySourceParts.tsx';
+  const HELPER = 'utils/syntenyPairs.ts';
+  const RECORD = 'utils/annotationRecord.ts';
+  const HOOK = 'utils/useBgcFunbgcsMatches.ts';
+  const sourcesNow = () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !path.relative(webSrcDir, file).startsWith('tests'));
+    return Object.fromEntries(files.map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]));
+  };
+
+  function findings(src) {
+    const found = [];
+    const tab = stripComments(src[TAB] ?? '');
+    const parts = stripComments(src[PARTS] ?? '');
+    const helper = stripComments(src[HELPER] ?? '');
+    for (const [file, code] of Object.entries(src)) {
+      if (file === 'types/bgc.ts') continue;
+      const body = stripComments(code);
+      // the pairs of a KnownClusterBlast hit and the collinearity record are read in the pair reader alone; the FunBGCs row's own fields in the record reader
+      if (file !== HELPER && /\.synteny_genes\b/.test(body)) found.push(`${file}: reads a hit's synteny_genes: only ${HELPER} does (mibigPairs)`);
+      if (file !== HELPER && file !== RECORD && /\.collinearity\b/.test(body)) found.push(`${file}: reads a collinearity record: only ${HELPER} (mibigCollinearity) and ${RECORD} (a FunBGCs row's) do`);
+      if (file !== RECORD && /\b(?:pairs_schema|ref_genes_unmatched|entry_position_basis|funbgcex_call_is_this_entry|funbgcs_accession)\b/.test(body)) found.push(`${file}: reads a field of a FunBGCs row: only ${RECORD} does`);
+      if (file !== RECORD && file !== 'types/bgc.ts' && /\bfunbgcs_entry_similarity\b/.test(body)) found.push(`${file}: names the FunBGCs row type: only ${RECORD} reads the rows`);
+      if (/novel/i.test(body.replace(/novelty claim/g, '')) && [TAB, PARTS, HELPER, HOOK].includes(file)) found.push(`${file}: calls a match novel`);
+    }
+    // the tab: no reference position is made from an order, a name or a count; the x of a reference gene is referenceX's alone
+    if (/target_(?:start|end|order)\b/.test(tab)) found.push(`${TAB}: reads a reference position or order itself: referencePosition / referenceView / referenceBoxLabel do`);
+    if ((tab.match(/referenceX\(/g) ?? []).length !== 1) found.push(`${TAB}: one call computes a reference x`);
+    if (/fetchBgcContextRows|fetch\(/.test(tab)) found.push(`${TAB}: asks the server itself: the FunBGCs rows come from ${HOOK}`);
+    if (!/useBgcFunbgcsMatches\(bgc, servedSampleId\)/.test(tab)) found.push(`${TAB}: the FunBGCs matches come from useBgcFunbgcsMatches`);
+    // the source switch exists only when the report holds both references, and the figure is one reference at a time
+    if (!/\{hasMibig && hasFunbgcs && \(\s*<SyntenySourceSwitch/.test(tab)) found.push(`${TAB}: the source switch is drawn only when both references exist`);
+    if (!/const reference = pickReference\(mine\?\.source \?\? null, hasMibig, hasFunbgcs\);/.test(tab)) found.push(`${TAB}: the reference drawn is pickReference's`);
+    if (!/syntenyCaption\(\{ reference, mode: view\.mode, basis: view\.basis, totalPairs, positioned: view\.positioned, recorded: view\.recorded \}\)/.test(tab)) found.push(`${TAB}: the caption is syntenyCaption's, from the reference and the basis`);
+    if (!/subtitle=\{syntenyExportSubtitle\(reference, toScale \? 'scale' : 'ladder', view\.basis, similarityWords\)\}/.test(tab)) found.push(`${TAB}: the export's subtitle says what is drawn`);
+    if (!/\{referenceBoxLabel\(pair\)\}\s*<\/text>/.test(tab) || !/\{referenceLabel\(pair\)\}\s*<\/text>/.test(tab)) found.push(`${TAB}: the reference boxes carry the curated gene name (referenceBoxLabel, referenceLabel)`);
+    if (!/<FunbgcsUnmatchedGenes match=\{match\} \/>/.test(tab)) found.push(`${TAB}: the genes of the entry no pair reaches are listed`);
+    if (!/\{reference === 'mibig' && <FunbgcsRowsNote view=\{funbgcsRows\} onRetry=\{retryFunbgcsRows\} \/>\}/.test(tab) || (tab.match(/<FunbgcsRowsNote /g) ?? []).length !== 2) found.push(`${TAB}: the state of the FunBGCs rows (loading, refused, opened from a file, none) is said in both branches`);
+    // the helper: gene order is a label, a position is the three recorded fields, and the words say the frame
+    if (!/pair\.position_basis === 'proteins_csv_order' && pair\.target_order !== null/.test(helper)) found.push(`${HELPER}: the order of an order-only entry is a label on the box, nothing else`);
+    if (!/gene order only: this FunBGCs entry has no GenBank record/.test(helper) || !/The number before each reference gene is its place in the entry/.test(helper)) found.push(`${HELPER}: an entry with no GenBank record is said to be gene order only`);
+    if (!/in bases of the entry's own GenBank record in FunBGCs \(1-based; the record of the entry, not a genome\)/.test(helper)) found.push(`${HELPER}: a FunBGCs figure to scale says its frame is the entry's own GenBank record`);
+    if (!/export const CURATED_PAIR_SCHEMA = 'funsuite-curated-synteny-pair\/1';/.test(helper) || !/schema !== CURATED_PAIR_SCHEMA/.test(helper)) found.push(`${HELPER}: pairs of another shape are refused and named`);
+    if (!/reversed && blocks === 1/.test(helper)) found.push(`${HELPER}: the direction of the reference is said for one collinear block only`);
+    // the parts: a real switch, a labelled chooser, an alert for a refusal, the focus kept for the retry, dual-theme classes
+    const buttons = findOpeningTags(parts, 'button');
+    if (buttons.length < 2 || buttons.some((b) => !/type="button"/.test(b.attributes))) found.push(`${PARTS}: every button declares type="button"`);
+    if (!/aria-pressed=\{isSelected\}/.test(parts) || !/role="group" aria-label="Reference of the synteny figure"/.test(parts)) found.push(`${PARTS}: the switch is a labelled group of pressed buttons`);
+    if (!/<label htmlFor="synteny-funbgcs-entry"/.test(parts) || !/<select\s+id="synteny-funbgcs-entry"/.test(parts)) found.push(`${PARTS}: the entry chooser has its label`);
+    if (!/role=\{view\.state === 'error' \? 'alert' : 'status'\}/.test(parts) || !/noteRef\.current\?\.focus\(\)/.test(parts) || !/tabIndex=\{-1\}/.test(parts)) found.push(`${PARTS}: a refusal is an alert and the retry keeps the focus on the note`);
+    if (!/rel="noreferrer"/.test(parts) || !/funbgcsEntryUrl\(match\.accession\)/.test(parts)) found.push(`${PARTS}: the entry's link is funbgcsEntryUrl's, opened with rel="noreferrer"`);
+    if (/MIBiG Entry|mibig\.secondarymetabolites/.test(parts)) found.push(`${PARTS}: a FunBGCs entry is never linked as a MIBiG entry`);
+    for (const tag of parts.match(/className="[^"]*"/g) ?? []) {
+      if (/\b(?:bg-white|bg-slate-\d+|border-slate-\d+)\b/.test(tag) && !/dark:/.test(tag)) found.push(`${PARTS}: no dark counterpart in ${tag}`);
+    }
+    if (/(?<!dark:)text-slate-[45]00\b/.test(parts) || /text-\[\d+px\]/.test(parts)) found.push(`${PARTS}: bare low-contrast text or a sub-floor size`);
+    // the hook: one request through services/api.ts, nothing asked for a cluster BGC Annotate did not summarise, a late answer is not shown
+    const hook = stripComments(src[HOOK] ?? '');
+    if (!/fetchBgcContextRows\(servedSampleId, bgcId, controller\.signal\)/.test(hook) || !/return \(\) => controller\.abort\(\);/.test(hook)) found.push(`${HOOK}: the request goes through services/api.ts and is cancelled when the BGC is left`);
+    if (!/funbgcsNotAnnotated\(bgc\) \?\? inlineFunbgcsMatches\(bgc\)/.test(hook) || !/answer\.bgc === bgc && answer\.sample === servedSampleId && answer\.attempt === attempt/.test(hook)) found.push(`${HOOK}: no request for a cluster with no summary, and an answer of another BGC, sample or attempt is not shown`);
+    return found;
+  }
+
+  it('is clean on the sources as they are', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return { ...base, [file]: base[file].replace(from, to) };
+    };
+    const catches = (src, what) => assert.ok(findings(src).length > 0, `the scan must catch: ${what}`);
+    catches({ ...base, [TAB]: base[TAB] + '\nconst raw = hit.synteny_genes;' }, 'the tab reading the pairs itself');
+    catches({ ...base, [TAB]: base[TAB] + '\nconst x = pair.target_start;' }, 'the tab reading a reference position itself');
+    catches({ ...base, [TAB]: base[TAB] + '\nconst y = pair.target_order * 10;' }, 'a reference place made from the order');
+    catches({ ...base, 'components/inspector/Other.tsx': 'const c = hit.collinearity;' }, 'a view reading the collinearity record');
+    catches({ ...base, 'components/inspector/Other.tsx': 'const c = q.funbgcs_accession;' }, 'a view reading a FunBGCs row');
+    catches(mutated(TAB, '{hasMibig && hasFunbgcs && (', '{true && ('), 'a switch drawn with one reference');
+    catches(mutated(TAB, 'pickReference(mine?.source ?? null, hasMibig, hasFunbgcs)', "mine?.source ?? 'mibig'"), 'the reference drawn chosen by the tab');
+    catches(mutated(TAB, '{syntenyCaption({', '{`${totalPairs} pairs`}{({'), 'a caption of the tab\'s own');
+    catches(mutated(TAB, '{referenceBoxLabel(pair)}', '{pair.target_locus}'), 'the box without the curated name');
+    catches(mutated(TAB, '<FunbgcsUnmatchedGenes match={match} />', ''), 'the entry\'s genes with no pair unsaid');
+    catches(mutated(TAB, '{reference === \'mibig\' && <FunbgcsRowsNote', '{false && <FunbgcsRowsNote'), 'the state of the rows unsaid beside the MIBiG figure');
+    catches(mutated(HELPER, "gene order only: this FunBGCs entry has no GenBank record", 'positions in the entry'), 'gene order not said');
+    catches(mutated(HELPER, "in bases of the entry's own GenBank record in FunBGCs (1-based; the record of the entry, not a genome)", 'in bases of the reference cluster'), 'the wrong frame');
+    catches(mutated(HELPER, 'schema !== CURATED_PAIR_SCHEMA', 'false'), 'a shape that is not read being drawn');
+    catches(mutated(HELPER, 'reversed && blocks === 1', 'reversed'), 'a direction said of a tau near zero');
+    catches(mutated(PARTS, 'type="button"\n          aria-pressed', 'aria-pressed'), 'a button with no type');
+    catches(mutated(PARTS, '<label htmlFor="synteny-funbgcs-entry"', '<span'), 'a chooser without its label');
+    catches(mutated(PARTS, 'noteRef.current?.focus();', ''), 'the focus lost on the retry');
+    catches(mutated(PARTS, "role={view.state === 'error' ? 'alert' : 'status'}", 'role="status"'), 'a refusal that is not an alert');
+    catches(mutated(PARTS, 'rel="noreferrer"', ''), 'a link without rel');
+    catches({ ...base, [PARTS]: base[PARTS] + '\n// x\nconst v = <a href="https://mibig.secondarymetabolites.org/repository/FBGC00058">MIBiG Entry</a>;' }, 'a FunBGCs entry linked as MIBiG');
+    catches(mutated(HOOK, 'funbgcsNotAnnotated(bgc) ?? inlineFunbgcsMatches(bgc)', 'inlineFunbgcsMatches(bgc)'), 'a request for a cluster with no summary');
+    catches(mutated(HOOK, 'return () => controller.abort();', ''), 'a request kept when the BGC is left');
+  });
+
+  it('the mutant of the tab\'s own reading (`hit.synteny_genes`) is caught on its own', () => {
+    const src = sourcesNow();
+    assert.ok(findings({ ...src, [TAB]: src[TAB] + '\nconst raw = hit.synteny_genes;' }).some((f) => /synteny_genes/.test(f)));
+  });
+});
+
 describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, never scored (T113)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const reason = 'incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound';

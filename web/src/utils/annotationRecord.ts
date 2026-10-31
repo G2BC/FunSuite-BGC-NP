@@ -923,7 +923,8 @@ export interface FunbgcsMatchView {
   /** FunBGCeX's own call for the cluster is this entry; null when FunBGCeX called nothing. */
   funbgcexCallIsThisEntry: boolean | null;
   pairs: CuratedPairsView;
-  collinearity: CollinearityState;
+  /** How well the pairs keep the BGC's gene order, in words (`collinearityView`), or not recorded. */
+  collinearityState: CollinearityState;
   unmatched: FunbgcsUnmatchedGene[];
 }
 
@@ -982,7 +983,7 @@ function funbgcsMatchView(row: unknown, analogue: MibigAnalogueView | null): Fun
     isAnalogue: analogue !== null && analogue.state === 'chosen' && analogue.analogue.source === 'funbgcs_entry' && analogue.analogue.accession === accession,
     funbgcexCallIsThisEntry: typeof q.funbgcex_call_is_this_entry === 'boolean' ? q.funbgcex_call_is_this_entry : null,
     pairs: curatedPairs(q.pairs_schema, q.pairs),
-    collinearity: collinearityView(q.collinearity),
+    collinearityState: collinearityView(q.collinearity),
     unmatched: unmatchedGenes(q.ref_genes_unmatched),
   };
 }
