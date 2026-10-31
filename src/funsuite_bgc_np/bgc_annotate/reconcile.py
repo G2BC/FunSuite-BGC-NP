@@ -2052,6 +2052,12 @@ def call_protein(
                 e2_rows.append(row)
                 evidence.update(r.evidence_id for r in integrity_rows if r.feature_id.split(":", 1)[0] in pfams)
 
+    # T621 (board decision 70, D-O5): the Starship captain role is E3 from one source (a Pfam captain-family call or starfish's YR profile) and E2 when both agree
+    # on the gene (two independent searches of the same family: the one-source rows keep E3 in the evidence table).
+    _captain_rows = [row for row in informing if row.feature_type == res.policy("P5")["feature_type"]]
+    if {row.qualifiers.get("captain_source") for row in _captain_rows} >= {"starfish", "pfam"}:
+        for row in _captain_rows:
+            levels[row.evidence_id] = "E2"
     level = _stronger(*(levels[row.evidence_id] for row in informing)) if informing else "E5"
     level_rows = [row for row in informing if levels[row.evidence_id] == level] if informing else []
     # A class's level may have risen (E2): read the matches' levels again from the rows' confirmed levels. An ``all``
@@ -3376,6 +3382,17 @@ def reconcile(
             if unsupported:
                 reason += "; uncorroborated eggNOG KO: " + "; ".join(f"{row.feature_id} ({_ko_reason(call, row)})" for row in unsupported)
             flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, reason)
+            if role == res.policy("P5")["role"]:
+                # T621 (D-O5): a captain-family gene with a primary-metabolism KO is a recorded contradiction, never a housekeeping call on its own
+                captain_evidence = [row for row in rows if row.feature_type == res.policy("P5")["feature_type"]]
+                call.conflicts.append(
+                    _conflict(
+                        "P5",
+                        [*captain_evidence, *ko_rows],
+                        f"the Starship captain-family call gives starship_machinery; the primary-metabolism KEGG ortholog {orthologs} points the other way: both are kept, "
+                        "the role stays the captain's (P5, T621)",
+                    )
+                )
             if is_edge and role == res.policy("P5")["role"]:
                 p4_words = f"P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:

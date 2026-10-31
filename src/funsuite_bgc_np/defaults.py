@@ -136,6 +136,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # grouped by MMseqs2 at each identity of `p450_project_group_identities` with both coverages >=
     # `p450_project_group_min_coverage` (the card's 40 % and 55 %, 80 %).
     "bgc_annotate": {
+        # T621 (board decision 70, D-O5): a Starship captain-family gene (Pfam gathering cut-off or starfish's YR profile) whose protein covers at least this share of the
+        # family model gets the role starship_machinery. PROVISIONAL (T441 calibrates); recorded on the rows it gives.
+        "starship_min_domain_coverage": 0.5,
         "tf_known_ortholog_min_identity": 0.40,
         "tf_known_ortholog_min_coverage": 0.60,
         # T484 (annotation pack of 2026-10-28, comparison row B24): whether a DNA-binding family whose list entries are all

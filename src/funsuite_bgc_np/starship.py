@@ -204,3 +204,23 @@ def gff3_lines(block: dict[str, Any], record_id: str, record_length: int) -> lis
                 f"ID=pfam_{number}_{hit_number};Name={hit['name']};Dbxref=Pfam:{hit['accession'].split('.')[0]};locus_tag={candidate['locus_tag']};i_evalue={hit['i_evalue']};frame={hit['frame']}"
             )
     return lines
+
+
+def candidate_records(sample_dir: Path) -> list[dict[str, Any]]:
+    """The ``StarshipCaptainCandidate`` records of a sample with a Step 0 report (``[]`` without one): what the consolidation writes beside ``starfish_captains``."""
+    path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
+    if not path.is_file():
+        return []
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    scan = report.get("pfam_scan") or {}
+    out = []
+    for c in captain_candidates(report, _pfam_hits(sample_dir)):
+        out.append({
+            "locus_tag": c["locus_tag"], "start": c["start"], "end": c["end"], "strand": c["strand"], "source": c["source"], "label": c["label"],
+            "profile": c.get("profile"), "domain_coverage": c.get("domain_coverage"), "split_across_frames": c["split_across_frames"],
+            "pfam_release": scan.get("release"), "method": scan.get("method"), "pfam_hits": c["pfam_hits"],
+        })
+    return out

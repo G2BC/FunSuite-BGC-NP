@@ -639,7 +639,7 @@ class TestStarfish:
         # decision 36: the captain gene and its family, and nothing of an element, its cargo or the sketch neighbourhood
         assert set(row["qualifiers"]) == {
             "captain_gene", "contig", "start", "end", "strand", "coord_source", "gene_origin", "captain_family", "scope",
-            "boundary_method", "policy", "locus_tags", "db_version_source",
+            "boundary_method", "policy", "locus_tags", "db_version_source", "captain_source",
         }
         assert row["qualifiers"]["boundary_method"] == "not_computed" and row["qualifiers"]["policy"].startswith("P5")
         summary = _summary(result)["sources"]["starfish"]
@@ -666,6 +666,24 @@ class TestStarfish:
             words[from_step] = row["qualifiers"]["coord_source"]
         assert words[True] == "Step 0 gene model"
         assert words[False].startswith("starfish (metaeuk's gene model, renamed to the input gene it overlaps)")
+
+    @pytest.mark.parametrize("coverage,rows_expected", [(0.82, 1), (0.30, 0), (None, 0)])
+    def test_a_step_0_pfam_captain_candidate_gives_a_row_only_at_the_coverage_floor(self, tmp_path, coverage, rows_expected):
+        """T621 (decision 70, D-O5): a Pfam captain-family call is a starship_captain row (captain_source pfam, E3) when its domain coverage reaches the floor."""
+        report = _report()
+        gene = report["bgcs"][0]["genes"][0]
+        report["starship_captain_candidates"] = [{
+            "locus_tag": gene["locus_tag"], "start": gene["start"], "end": gene["end"], "strand": 1, "source": "step0_family_domain",
+            "label": "captain-family domain (Pfam DUF3435), not a captain call", "profile": "DUF3435", "domain_coverage": coverage,
+            "split_across_frames": True, "pfam_release": "38.2", "method": "upstream:pyhmmer@0.11.0",
+            "pfam_hits": [{"accession": "PF11917.14", "name": "DUF3435", "frame": "+1", "start": 1, "end": 30, "bit_score": 31.0, "i_evalue": "1e-5", "c_evalue": "1e-5"}],
+        }]
+        sample = _tree(tmp_path, report)
+        _run(sample)
+        rows = [r for r in _table(sample) if r["feature_type"] == "starship_captain" and r["qualifiers"].get("captain_source") == "pfam"]
+        assert len(rows) == rows_expected
+        if rows:
+            assert rows[0]["level_hint"] == "E3" and rows[0]["qualifiers"]["domain_coverage_floor"] == 0.5
 
 
 class TestAbsentSources:

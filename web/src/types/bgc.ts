@@ -2390,6 +2390,25 @@ export interface ConsolidatedBGC {
 }
 
 /**
+ * A `tyr`-family gene of a Gene Prediction sequence with its Pfam / starfish evidence (T621): a captain candidate, never a captain call. The Step 2 role
+ * `starship_machinery` reads it. Coordinates are 1-based inclusive.
+ */
+export interface StarshipCaptainCandidate {
+  locus_tag: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  source: 'step0_family_domain' | 'starfish' | 'both';
+  label: string;
+  profile?: string | null;
+  domain_coverage?: number | null;
+  split_across_frames: boolean;
+  pfam_release?: string | null;
+  method?: string | null;
+  pfam_hits: Record<string, unknown>[];
+}
+
+/**
  * Candidate Starship captain from a single-genome starfish run (T31, T77): a tyrosine-recombinase
  * gene confirmed by the starfish YR profiles, with its `sketch` neighbourhood. Not an element:
  * `boundaries` is always null. Every value is upstream's (`method: upstream:starfish@<version>`).
@@ -3428,6 +3447,8 @@ export interface ConsolidatedSampleReport {
   genes_outside_bgcs?: OutsideBgcGene[] | null;
   /** Candidate captains of the starfish run; absent in reports written before T77. */
   starfish_captains?: StarfishCaptain[];
+  /** The `tyr`-family genes of a Gene Prediction sequence with their Pfam / starfish evidence (T621); absent or `[]` for any other input and in reports written before it. */
+  starship_captain_candidates?: StarshipCaptainCandidate[];
   species?: string;
   strain?: string;
   organism?: string;
