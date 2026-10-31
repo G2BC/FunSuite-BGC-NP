@@ -3706,4 +3706,43 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     walk(path.join(webDir, 'src'));
     assert.deepStrictEqual(offenders, []);
   });
+  // T602 (board decision 68 D-C1, D-C2; the user's decision of 2026-10-31, "join after both"): the structure of record. Six new entities in the three places, the five fields of the
+  // structure record optional and null by default and left out of the serialised record (Chemical Structure's own report is unchanged), the join written by one module, the
+  // bases of the web's words equal to the model's, and the web reading the fields in one place.
+  it('should type, document and keep out of Chemical Structure\'s own report the structure of record (T602)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const join = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'curated_join.py'), 'utf-8');
+    // StructureOfRecordEntry and StructureOfRecordReport are the join's own files (never in the dataset's records): documented, not typed in bgc.ts
+    for (const entity of ['StructureOfRecord', 'CuratedStructure', 'CuratedSubstrateCall', 'CuratedArchitecture']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary ${entity} must document ${field}`);
+    }
+    for (const entity of ['StructureOfRecordEntry', 'StructureOfRecordReport']) {
+      const section = dictionarySection(dictionary, 'StructureOfRecordReport');
+      for (const field of pydanticFields(models, entity)) assert.ok(section.includes(`\`${field}\``), `data dictionary must document ${entity}.${field}`);
+    }
+    // the five fields of the structure record: optional, null by default, typed, documented, and left out of the serialised record
+    const fields = ['structure_of_record', 'curated_structures', 'superseded_by_curated', 'curated_substrate_calls', 'curated_architecture'];
+    const record = pydanticFields(models, 'TierAStructurePrediction');
+    for (const field of fields) {
+      assert.ok(record.includes(field), `models.py TierAStructurePrediction.${field}`);
+      assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes(field), `bgc.ts TierAStructurePrediction.${field}`);
+      assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`| \`${field}\` |`), `the dictionary documents ${field}`);
+      assert.match(models, new RegExp(`\\n {4}${field}: [^\\n]*= None\\n`), `${field} is null by default (an older report loads)`);
+    }
+    assert.ok(models.includes('for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture"):'), 'Chemical Structure\'s report leaves the five fields out');
+    // the bases are one list
+    const bases = /STRUCTURE_OF_RECORD_BASES = \(([^)]*)\)/.exec(models)[1].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean);
+    assert.deepStrictEqual(bases, ['curated', 'curated_analogue', 'predicted', 'none']);
+    assert.match(types, /export type StructureOfRecordBasis = 'curated' \| 'curated_analogue' \| 'predicted' \| 'none';/);
+    // the join is one module; Chemical Structure never reads BGC Annotate (it does not import the join) and the join never rewrites Chemical Structure's report
+    const structureStep = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
+    assert.ok(!/curated_join|structure_of_record/.test(structureStep), 'Chemical Structure does not read BGC Annotate and does not know the join');
+    assert.ok(!/write_text\([^)]*structure_path|open\([^)]*structure_path[^)]*"w"/.test(join), 'the join never writes Chemical Structure\'s report');
+  });
 });

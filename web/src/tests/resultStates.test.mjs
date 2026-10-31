@@ -1371,3 +1371,41 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     }
   });
 });
+
+describe('the Chemical Structure tab says what the structure of record is (T602)', () => {
+  const tab = (bgc) => render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc, selectedDomainId: null, onSelectDomain: () => {} }, null);
+  const joined = (bgc, structure_of_record, extra = {}) => ({ ...bgc, structure_prediction: { ...bgc.structure_prediction, structure_of_record, ...extra } });
+  const CURATED = {
+    basis: 'curated',
+    reason: 'The best curated match is S1 (same_cluster): the structure of record is the curated compound set of the same cluster (D-C1); Chemical Structure\'s prediction is kept as a benchmark.',
+    compound_names: ['gliotoxin'],
+    compound_keys: ['gliotoxin'],
+    structure_origins: ['curated:mibig:BGC0003307'],
+    method: 'funsuite-heuristic:structure-of-record',
+  };
+  const GLIOTOXIN = { key: 'gliotoxin', name: 'gliotoxin', smiles: 'CN1C(=O)[C@]23CC4=CC=C[C@H](O)[C@@H]4N2C(=O)[C@@]1(CO)SS3', formula: 'C13H14N2O4S2', structure_source: 'mibig', structure_origin: 'curated:mibig:BGC0003307', record_id: 'BGC0003307+FBGC00058', label: 'S1', claim: 'curated_compound_set' };
+
+  it('draws nothing of it for a record with no join, exactly as before', async () => {
+    const html = await tab(sBgc('mapok', GLIOTOXIN_LIKE));
+    assert.doesNotMatch(html, /structure-of-record/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says the prediction is a benchmark, and where the curated structure comes from, when the structure of record is curated', async () => {
+    const html = await tab(joined(sBgc('mapok', GLIOTOXIN_LIKE), CURATED, { curated_structures: [GLIOTOXIN], superseded_by_curated: true }));
+    const text = fullText(parseHtml(html));
+    assert.match(text, /Structure of record: Curated compound set of the same cluster \(S1\)/);
+    assert.ok(text.includes(CURATED.reason), 'the reason is the join\'s, unchanged');
+    assert.match(text, /it is not the chemistry of this cluster/);
+    assert.match(text, /gliotoxin \(C13H14N2O4S2\), curated:mibig:BGC0003307/);
+    assert.ok(html.indexOf('data-testid="structure-of-record"') < html.indexOf('chemical-structure-viewer') || !html.includes('chemical-structure-viewer'), 'said above the structure card');
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says only the basis and the reason, no benchmark sentence, when the structure of record is the prediction', async () => {
+    const predicted = { basis: 'predicted', reason: 'The curated match found no reference that pairs two genes of this BGC. The structure of record is Chemical Structure\'s prediction.', method: CURATED.method };
+    const text = fullText(parseHtml(await tab(joined(sBgc('mapok', GLIOTOXIN_LIKE), predicted, { curated_structures: [], superseded_by_curated: false }))));
+    assert.match(text, /Structure of record: Chemical Structure's prediction/);
+    assert.doesNotMatch(text, /not the chemistry of this cluster/);
+  });
+});

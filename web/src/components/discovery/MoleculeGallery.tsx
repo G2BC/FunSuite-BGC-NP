@@ -9,6 +9,7 @@ import { showsStereoFreeClass } from '../../utils/classyfireMatch';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
 import { isPartialStructure } from '../../utils/structureCompleteness';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
+import { structureOfRecordView } from '../../utils/structureOfRecord';
 import { structureToolState } from '../../utils/toolStates';
 
 interface MoleculeGalleryProps {
@@ -120,6 +121,15 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {/* T602: the structure of record of this cluster is curated; the structure drawn is the Chemical Structure step's prediction, kept as a benchmark */}
+                    {structureOfRecordView(sp)?.superseded && (
+                      <span
+                        className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-700 dark:border-cyan-500 text-caption font-bold text-cyan-900 dark:text-cyan-200"
+                        data-testid="gallery-benchmark-badge"
+                      >
+                        Benchmark prediction
+                      </span>
+                    )}
                     {partial && (
                       <span
                         className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-caption font-bold text-amber-800 dark:text-amber-300"

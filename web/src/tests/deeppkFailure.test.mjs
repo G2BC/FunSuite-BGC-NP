@@ -41,7 +41,7 @@ function serverProblems(runnerSource, stepSource) {
   const problems = [];
   if (/except\s+DeepPKError/.test(runnerSource)) problems.push('the runner catches DeepPKError: it would stop the step');
   if (/import[^\n]*DeepPKError/.test(runnerSource)) problems.push('the runner imports DeepPKError');
-  if (!/predict_many\(smiles_list, record_service_errors=True\)/.test(stepSource)) problems.push('the step does not ask Deep-PK to record its failure');
+  if (!/predict_many\(deeppk_smiles, record_service_errors=True\)/.test(stepSource)) problems.push('the step does not ask Deep-PK to record its failure');
   if (!/deeppk_meta\["error"\] = client\.service_error/.test(stepSource)) problems.push('the step does not record metadata.deeppk.error');
   const status = runnerSource.slice(runnerSource.indexOf('def _report_deeppk_status'), runnerSource.indexOf('def _report_chamois_status'));
   if (!/error = str\(info\.get\("error"\) or ""\)\.strip\(\)/.test(status) || !/"deeppk",\s*"failed"/.test(status)) {

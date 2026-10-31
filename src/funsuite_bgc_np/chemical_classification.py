@@ -1423,7 +1423,7 @@ class ChemicalClassifier:
                 "curated_join": {
                     "made": join is not None,
                     "basis_counts": dict(join.counts) if join is not None else None,
-                    "predicted_not_sent_to_classyfire": len(superseded),
+                    "predicted_not_sent_to_classyfire": sum(1 for r in records if r["bgc_id"] in superseded and reaches_compound_tools(r.get("smiles"), r["structure_completeness"])),
                 },
                 "route_withheld": count_route_withheld(
                     (c.metadata.get(WITHHELD_KEY) for c in classifications), CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS

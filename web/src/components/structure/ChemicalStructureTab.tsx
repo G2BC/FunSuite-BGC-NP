@@ -2,6 +2,7 @@ import React from 'react';
 import type { ADomainFeature, ConsolidatedBGC } from '../../types/bgc';
 import { cyclizationCell, rippCardShown } from '../../utils/chemicalStructureRecord';
 import { firstDrawableCalls } from '../../utils/firstDrawableCall';
+import { structureOfRecordView } from '../../utils/structureOfRecord';
 import { bgcToolStates } from '../../utils/toolStates';
 import { ToolStatesList } from '../common/ToolStateNote';
 import { AssemblyRibbon } from './AssemblyRibbon';
@@ -10,6 +11,7 @@ import { CatalyticDomainTable } from './CatalyticDomainTable';
 import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';
 import { ChemicalStructureViewer } from './ChemicalStructureViewer';
 import { RippPrecursorViewer } from './RippPrecursorViewer';
+import { StructureOfRecordNote } from './StructureOfRecordNote';
 
 /**
  * The Chemical Structure tab of one cluster (T430, decision 52: "when a tool is not able to run, this information must be shown in the web
@@ -48,6 +50,9 @@ export const ChemicalStructureTab: React.FC<ChemicalStructureTabProps> = ({ bgc,
   const domains = prediction.a_domains ?? [];
   return (
     <div className="space-y-6" data-testid="chemical-structure-tab">
+      {/* T602: what the structure of this cluster is (the join of Chemical Structure and BGC Annotate); nothing for a record with no join */}
+      <StructureOfRecordNote view={structureOfRecordView(prediction)} />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className={beside ? 'lg:col-span-7' : 'lg:col-span-12'}>
           <ChemicalStructureViewer prediction={prediction} bgcId={bgc.consolidated_id} />

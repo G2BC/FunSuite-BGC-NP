@@ -3006,9 +3006,9 @@ HINT_SOURCE = "antismash.modules.nrps_pks.region_predictions"
 class AnalogHit(BaseModel):
     """The closest characterised cluster of a BGC, by name only (``TierAStructurePrediction.analog_hit``, T229, decision D4).
 
-    A separate object, never a structure: no pipeline step reads a MIBiG structure (the compound table of ``funsuite setup --tools curated_bgc``, T597, holds them and nothing reads it yet) and FunBGCs holds none, so
-    an analog hit is a reference cluster's accession, compound **name** and similarity, nothing more. ``structure`` is
-    always ``None`` (a later card may add one). Two sources, told apart by the accession and never by the field they
+    A separate object, never a structure: Chemical Structure reads no curated table and never BGC Annotate (decision 30) and FunBGCs holds no structure, so an analog hit is a reference cluster's
+    accession, compound **name** and similarity, nothing more. ``structure`` is always ``None``: the curated compounds of a reliable match and their structures (T597 to T601, BGC Annotate's)
+    reach the record through the join of the two steps (T602: ``TierAStructurePrediction.structure_of_record`` and ``curated_structures``), never through this object. Two sources, told apart by the accession and never by the field they
     were stored in (a report written before T134 holds a FunBGCs entry in ``ConsolidatedBGC.mibig_top_hit``,
     :func:`is_funbgcs_accession`):
 

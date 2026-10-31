@@ -193,8 +193,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
    still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
-   no row. No step calls it yet: Step 3 must not, and Steps 4 and 5 have no DAG edge to Step 2, so a call there would
-   depend on the order the jobs ran in (card T349 asks the user for the edge).
+   no row. No step calls it: Step 3 must not (decision 30). Steps 4 and 5 now wait for Step 2, through the join of Steps 2 and 3 (T602, the user's decision of 2026-10-31: the edge card T349 asked for, `docs/pipeline_five_steps.md` §5.2); the join reads BGC Annotate's report and not this reader.
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
    run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
    `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.

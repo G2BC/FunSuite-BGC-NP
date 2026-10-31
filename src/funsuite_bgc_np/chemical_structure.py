@@ -56,7 +56,9 @@ hint_smiles`` (collinearity assumed, wildcard atoms counted on the structure PIK
 :func:`~funsuite_bgc_np.structure_routing.analog_hits` records the MIBiG KnownClusterBlast top hit and FunBGCeX's
 Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the route
 decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
-this module is given them. Once every record is made, ``process_sample`` draws each distinct hint SMILES once with
+this module is given them. This module reads no curated table and never BGC Annotate (decision 30); the curated compounds of a reliable match, with their
+structures, are BGC Annotate's and meet this step's prediction only in the join that runs after both (T602, ``curated_join.py``: the structure of record,
+with this prediction kept as a benchmark), which never rewrites this step's report. Once every record is made, ``process_sample`` draws each distinct hint SMILES once with
 PIKAChU's ``svg_from_smiles`` (T245, :mod:`funsuite_bgc_np.structure_drawing`) into ``chemical_structure/hints/`` beside the
 report and records the file on the hint (``svg``, relative to the results tree): a picture for the Step 2 tab, which
 decides nothing.

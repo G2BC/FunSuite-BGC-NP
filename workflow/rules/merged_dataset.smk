@@ -21,7 +21,8 @@ def get_merged_dataset_reports(wildcards):
     reports = [f"{sample}/bgc_annotate/bgc_annotate.json"]
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
         reports.append(f"{sample}/chemical_structure/chemical_structure.json")
-        reports.append(f"{sample}/chemical_structure/structure_of_record.json")  # the join (T602): the merge puts it into the dataset
+        # the join (T602): the merge puts it into the dataset
+        reports.append(f"{sample}/chemical_structure/structure_of_record.json")
     if "chemical_classification" in CHEMICAL_CLASSIFICATION_TOOLS:
         reports.append(f"{sample}/chemical_classification/chemical_classification.json")
     if "bioactivity_properties" in BIOACTIVITY_PROPERTIES_TOOLS:
