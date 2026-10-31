@@ -2701,9 +2701,11 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
-    for (const entity of ['CuratedReferenceGene', 'CuratedMatchTaxon', 'CuratedMatchBackbone', 'CuratedMatchSourceRecord', 'CuratedMatchCompound', 'CuratedMatchRecord', 'CuratedMatchBrief', 'CuratedMatchLookup', 'CuratedMatch']) {
+    for (const entity of ['CuratedReferenceGene', 'CuratedMatchTaxon', 'CuratedMatchBackbone', 'CuratedMatchSourceRecord', 'CuratedMatchCompound', 'CuratedMatchRecord', 'CuratedMatchBrief', 'CuratedMatchLookup', 'CuratedMatch',
+      // T601: the curated facts behind a match
+      'CuratedEvidenceItem', 'CuratedBioactivity', 'CuratedMappedGene', 'CuratedModuleDomain', 'CuratedModule', 'CuratedBiosynthesis', 'CuratedGeneFunction', 'CuratedLocusEvidence', 'CuratedSourceFacts', 'CuratedMatchFacts']) {
       const fields = pydanticFields(models, entity);
-      assert.ok(fields.length >= 5, `${entity} has its fields`);
+      assert.ok(fields.length >= 3, `${entity} has its fields`);
       assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
       const section = dictionarySection(dictionary, entity);
       for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
@@ -2728,9 +2730,27 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "1",/);
     assert.ok(dictionary.includes('`TOOL_DEFAULTS["curated_match"]`') && dictionary.includes('`resources/curated_match/reference_gene_roles.yaml`'));
     // the export columns the annotated BGC table gains are documented
-    for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster']) {
+    for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster', 'annotation_curated_compounds']) {
       assert.ok(models.includes(`"${column}",`) && dictionary.includes(`\`${column}\``), `${column} is exported and documented`);
     }
+  });
+
+  // T601: the curated facts behind a match are exported as a table, one row per BGC x compound, and as three attributes of a BGC's GFF3 line
+  it('should document the curated compound table and the GFF3 attributes of a curated match (T601)', () => {
+    const exportPy = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'export.py'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const columns = [...exportPy.match(/CURATED_COMPOUND_COLUMNS: tuple\[str, \.\.\.\] = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.ok(columns.length >= 20 && columns.includes('inchikey') && columns.includes('smiles') && columns.includes('references'));
+    assert.ok(dictionary.includes('`exports/fungi_bgc_curated_compounds.tsv`'), 'the dictionary names the table');
+    for (const column of columns) assert.ok(dictionary.includes(`\`${column}\``), `the dictionary names the column ${column}`);
+    for (const attribute of ['curated_match', 'curated_match_label', 'curated_compounds']) {
+      assert.ok(models.includes(`("${attribute}", "annotation_`), `models.py writes the GFF3 attribute ${attribute}`);
+      assert.ok(dictionary.includes(`\`${attribute}\``), `the dictionary names the GFF3 attribute ${attribute}`);
+    }
+    // an S4 record stores no compound and no fact: the contract refuses it and the dictionary says so
+    assert.match(models, /an S4 record stores no compound and no curated fact/);
+    assert.match(dictionarySection(dictionary, 'CuratedMatchCompound'), /an S4 record no compound/);
   });
 
   it('should read MIBiG hit scores through the shared helper, never the raw field', () => {
