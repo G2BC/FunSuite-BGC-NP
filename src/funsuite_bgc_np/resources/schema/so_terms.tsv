@@ -1,0 +1,13 @@
+# Sequence Ontology terms the final GFF3 writes, checked against SO release v3.1
+# source: https://raw.githubusercontent.com/The-Sequence-Ontology/SO-Ontologies/v3.1/releases/so-xp.owl/so.obo (data-version so-xp/releases/2015-11-24/so-xp.owl, sha256 c10313d4027cb24f9e5b2f2593db73f242b9b8d5e94de1c4d588e107cf2c0cee)
+# ids read from that file on 2026-10-31; not in v3.1: gene_cluster
+name	id
+CDS	SO:0000316
+direct_repeat	SO:0000314
+exon	SO:0000147
+gene	SO:0000704
+inverted_repeat	SO:0000294
+mRNA	SO:0000234
+protein_hmm_match	SO:0001831
+protein_match	SO:0000349
+repeat_region	SO:0000657
