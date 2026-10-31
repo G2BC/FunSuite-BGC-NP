@@ -4,6 +4,7 @@ import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/knownCluster';
+import { passesCuratedFacets } from '../utils/curatedChemistry';
 import { responseErrorMessage } from '../services/api';
 import { withServedSample } from '../utils/sampleKey';
 
@@ -60,6 +61,13 @@ interface BgcContextType {
   setClassFilter: (c: string) => void;
   tierFilter: string;
   setTierFilter: (t: string) => void;
+  // The curated-chemistry facets (T606): the curated match label, the database that gave it and the basis of the structure of record
+  curatedLabelFilter: string;
+  setCuratedLabelFilter: (v: string) => void;
+  curatedSourceFilter: string;
+  setCuratedSourceFilter: (v: string) => void;
+  structureBasisFilter: string;
+  setStructureBasisFilter: (v: string) => void;
   minSimilarity: number;
   setMinSimilarity: (val: number) => void;
   resetFilters: () => void;
@@ -108,6 +116,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [scaffoldFilter, setScaffoldFilter] = useState('All');
   const [classFilter, setClassFilter] = useState('All');
   const [tierFilter, setTierFilter] = useState('All');
+  const [curatedLabelFilter, setCuratedLabelFilter] = useState('All');
+  const [curatedSourceFilter, setCuratedSourceFilter] = useState('All');
+  const [structureBasisFilter, setStructureBasisFilter] = useState('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
   // Initial load: Fetch available genuine samples from the backend.
@@ -324,6 +335,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setScaffoldFilter('All');
     setClassFilter('All');
     setTierFilter('All');
+    setCuratedLabelFilter('All');
+    setCuratedSourceFilter('All');
+    setStructureBasisFilter('All');
     setMinSimilarity(0);
   };
 
@@ -365,6 +379,11 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return false;
       }
 
+      // Curated-chemistry facets (T606): label, source and structure basis, each as the dataset records it
+      if (!passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)) {
+        return false;
+      }
+
       // MIBiG hit score filter (KnownClusterBlast similarity; a FunBGCs entry is not a MIBiG hit, T134)
       if (minSimilarity > 0) {
         const sim = mibigHitScore(knownClusterHit(b)) ?? 0;
@@ -373,7 +392,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       return true;
     });
-  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, minSimilarity]);
+  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, minSimilarity]);
 
   return (
     <BgcDataContext.Provider
@@ -402,6 +421,12 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setClassFilter,
         tierFilter,
         setTierFilter,
+        curatedLabelFilter,
+        setCuratedLabelFilter,
+        curatedSourceFilter,
+        setCuratedSourceFilter,
+        structureBasisFilter,
+        setStructureBasisFilter,
         minSimilarity,
         setMinSimilarity,
         resetFilters,

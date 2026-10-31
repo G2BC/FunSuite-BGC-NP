@@ -3,10 +3,9 @@ import { Info } from 'lucide-react';
 import { SUPERSEDED_WORDS, type StructureOfRecordView } from '../../utils/structureOfRecord';
 
 /**
- * What the structure of this cluster is (T602): the basis the join of Chemical Structure and BGC Annotate gave it, why, the curated compounds with the
- * origin of each structure (as text: the drawing of a curated structure is T606's), the curated A-domain substrates, and, when the structure of record
- * is curated, that the predicted structure below is a benchmark and not the chemistry of the cluster (SUPERSEDED_WORDS). Every fact is the join's (read by
- * `utils/structureOfRecord.ts` alone, T125): the page words only the connecting sentences. Drawn by `ChemicalStructureTab` above the structure card, and only for
+ * What the structure of this cluster is (T602): the basis the join of Chemical Structure and BGC Annotate gave it, why, the curated A-domain substrates and, when the
+ * structure of record is curated, that the predicted structure below is a benchmark and not the chemistry of the cluster (SUPERSEDED_WORDS). Every fact is the join's (read by
+ * `utils/structureOfRecord.ts` alone, T125): the page words only the connecting sentences. The curated compounds themselves are the curated-chemistry panel's (T606). Drawn by `ChemicalStructureTab` above the structure card, and only for
  * a record that carries a structure of record; a tree with no join renders as it did before.
  */
 export const StructureOfRecordNote: React.FC<{ view: StructureOfRecordView | null }> = ({ view }) => {
@@ -33,19 +32,6 @@ export const StructureOfRecordNote: React.FC<{ view: StructureOfRecordView | nul
           )}
         </div>
       </div>
-
-      {view.structures.length > 0 && (
-        <ul className="space-y-1 pl-6" aria-label="Curated structures">
-          {view.structures.map((structure) => (
-            <li key={`${structure.name}-${structure.origin}`} className="[overflow-wrap:anywhere]">
-              <span className="font-semibold">{structure.name}</span>
-              {structure.formula ? ` (${structure.formula})` : ''}, {structure.origin}
-              {structure.conflict ? ', another source records a different structure' : ''}.{' '}
-              <span className="font-mono">{structure.smiles}</span>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {view.substrates.length > 0 && (
         <ul className="space-y-1 pl-6" aria-label="Curated A-domain substrates">

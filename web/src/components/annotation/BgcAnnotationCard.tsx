@@ -113,7 +113,7 @@ export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view
 /**
  * BGC Annotate's curated match of the cluster (T600: S1 `same_cluster` to S4 `weak`, the consolidated record of each locus with both databases' accounts): the label and what it may claim,
  * the entries, each database's own label, taxon relation, coverage, backbone, missing genes with their roles and the gene order, and the notes that change no label. A cluster that was not
- * searched says why and never "no match"; one searched with no record is not a claim of novelty. Similarity to a curated reference, never an identification. The curated-chemistry panel is T606's.
+ * searched says why and never "no match"; one searched with no record is not a claim of novelty. Similarity to a curated reference, never an identification. The curated-chemistry panel (T606) is drawn on the Chemical Structure tab and reuses this block.
  */
 const SourceAccount: React.FC<{ source: CuratedSourceView }> = ({ source }) => (
   <li data-testid="curated-match-source" data-source={source.source} data-label={source.label} className="space-y-0.5 rounded-lg border border-slate-300 dark:border-slate-600 p-2">
