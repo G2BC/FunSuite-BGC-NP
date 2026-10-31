@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .final_gff3 import gene_lines, read_interproscan_matches
+from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
 from .starship import genbank_features as starship_genbank_features
@@ -157,7 +157,8 @@ def write_final_genbank_and_gff3(
     bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if line.split("\t")[2:3] == ["gene_cluster"]]
     text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
     matches = read_interproscan_matches(ResultsLayout(sample_dir).locate("bgc_annotate/interproscan/interproscan.tsv"))
-    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches))
+    domains = read_antismash_domains(ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
+    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches, domains))
     if block is not None:
         for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
             text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq), str(record.seq)))
