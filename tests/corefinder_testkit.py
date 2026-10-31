@@ -30,10 +30,14 @@ class CorefinderStandIn:
 
 def fake_corefinder_assets(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Managed CoreFinder asset layout (source, classifier, ESM-2 snapshot) under ``root``, and the package check passed."""
-    from funsuite_bgc_np.corefinder import ESM_FILES, esm_snapshot_dir
+    from funsuite_bgc_np.corefinder import COREFINDER_RUNTIME_MODULES, ESM_FILES, esm_snapshot_dir
 
     monkeypatch.setattr("funsuite_bgc_np.corefinder.verify_corefinder_dependencies", lambda: None)
     monkeypatch.setattr("funsuite_bgc_np.corefinder.corefinder_assets_dir", lambda: root)
+    # the command's pre-flight (``setup_tools.check_tool_health("corefinder")``) asks the same questions of the host: the stand-in answers them too
+    monkeypatch.setattr("funsuite_bgc_np.setup_tools.corefinder_package_status", lambda: dict.fromkeys(COREFINDER_RUNTIME_MODULES, True))
+    monkeypatch.setattr("funsuite_bgc_np.setup_tools.transformers_pin_error", lambda: None)
+    monkeypatch.setattr("funsuite_bgc_np.setup_tools.corefinder_assets_dir", lambda: root)
     (root / "source").mkdir(parents=True, exist_ok=True)
     (root / "source" / "main.py").touch()
     classifier = root / "model" / "corefinder_model"
