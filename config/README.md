@@ -58,6 +58,8 @@ The sheet is read and checked when the workflow is parsed, so `snakemake -n` rep
 
 A sample named as a target on the command line that the sheet does not list (`snakemake results/<sample>/antismash`) reads its input from `data/genomes/<sample>`; Snakemake reports it as a missing input when that folder does not exist.
 
+**The results tree is layout 2 (T623).** The rules write `results/<sample>/` in layout 2 (`c_step1_bgc_mining/tools/antismash`, `c_step1_bgc_mining/bgc_mining.json`, `d_step2_bgc_annotate/...`, `h_final_output/<sample>.json`; `docs/results_layout.md`), so a target named by hand is the layout-2 path, for example `snakemake results/<sample>/c_step1_bgc_mining/tools/antismash`. A sample whose `results/<sample>/` is still a layout-1 tree (`antismash/`, `consolidated/` ...) stops the workflow when it is parsed, naming `funsuite results migrate results/<sample>`; nothing is moved or deleted for you.
+
 ### Where a run writes: the directory Snakemake runs in (`dirs:` removed, T378)
 
 The workflow writes `results/<sample>/` and `logs/<sample>/` in the directory Snakemake runs in (the `onstart` block makes `results/`, `logs/` and `tmp/` there), and Snakemake keeps its own state in `.snakemake/` beside them. No key of this file moves them. The `dirs:` section that `config.yaml` used to carry (`genomes`, `results`, `logs`, `tmp`) was read by nothing (T367 measured every reader): `dirs.results: /scratch/run1` was accepted and the run still wrote `results/` of the working directory. Since T378 (decision 43) the section is removed, and a config that still has it, whatever it holds, stops when it is parsed (`snakemake -n` included), before the check of unknown keys:

@@ -138,3 +138,49 @@ def test_a_migration_moves_the_working_data_to_z_work_and_leaves_no_duplicate(tm
     assert (tree / FOLDERS["bgc_mining"] / "tools" / "fbgm" / "putative_BGC.csv").is_file()
     assert (tree / FOLDERS["bgc_annotate"] / "bgc_annotate.json").is_file() and not (tree / "bgc_annotate").exists() and not (tree / "fbgm").exists()
     assert find_duplicates(tree) == []
+
+
+def test_a_web_job_reads_the_layout_2_tree_bgc_mining_wrote(tmp_path, monkeypatch) -> None:
+    """The web job asks the tree for BGC Mining's report and the CoreFinder run, so a layout-2 tree (`c_step1_bgc_mining/bgc_mining.json`) is read, not a layout-1 path."""
+    from funsuite_bgc_np.server import pipeline_runner
+    from funsuite_bgc_np.server.job_manager import JobManager
+
+    monkeypatch.chdir(tmp_path)
+    out_root = tmp_path / "results"
+    step = out_root / "S1" / FOLDERS["bgc_mining"]
+    own = step / "corefinder"
+
+    def fake_discover(genomes, **kwargs):
+        own.mkdir(parents=True)
+        (own / "S1_corefinder_summary.tsv").write_text("sample\\n", encoding="utf-8")
+        metadata = {"corefinder": {"status": "completed", "reused": False, "reused_from": None, "output_dir": str(own), "bgcs_enriched": 2}}
+        (step / "bgc_mining.json").write_text(json.dumps({"metadata": metadata}), encoding="utf-8")
+
+    def preflight(jm, jid, rep, step_id, tools, **kwargs):
+        if step_id == "chemical_structure":
+            raise RuntimeError("stopped before Step 3")
+
+    monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
+    monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
+    jm = JobManager()
+    jm.create_job("j-l2", "S1", str(tmp_path), str(out_root))
+    pipeline_runner.run_pipeline_worker("j-l2", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, paras=False, job_manager=jm)
+    job = jm.get_job("j-l2")
+    assert job.status == "failed" and "stopped before Step 3" in job.error_message, job.error_message
+    assert job.tools["corefinder"].output_artifact == str(own / "S1_corefinder_summary.tsv")
+    assert not (out_root / "S1" / "consolidated").exists() and not (out_root / "S1" / "logs").exists(), "no layout-1 folder beside layout 2"
+    assert any((out_root / "S1" / FOLDERS["logs"]).glob("run-*")), "the run logs of a fresh job are in i_logs/"
+
+
+def test_the_workflow_paths_follow_the_fresh_layout_and_a_layout_1_sample_is_refused(tmp_path: Path) -> None:
+    from funsuite_bgc_np.results_layout import layout1_samples, snakemake_path
+
+    assert snakemake_path("results/{sample}/consolidated/fungi_bgc_consolidated.json") == "results/{sample}/c_step1_bgc_mining/bgc_mining.json"
+    assert snakemake_path("results/s/antismash") == "results/s/c_step1_bgc_mining/tools/antismash"
+    assert snakemake_path("results/s/merged/fungi_bgc_merged.json") == "results/s/h_final_output/fungi_bgc_merged.json"
+    assert snakemake_path("results/s/gene_prediction") == "results/s/b_step0_gene_prediction"
+    assert snakemake_path("results/s") == "results/s" and snakemake_path("logs/s/x.log") == "logs/s/x.log"
+    (tmp_path / "old" / "consolidated").mkdir(parents=True)
+    (tmp_path / "new" / FOLDERS["bgc_mining"]).mkdir(parents=True)
+    (tmp_path / "empty").mkdir()
+    assert layout1_samples(tmp_path, ["old", "new", "empty", "absent"]) == ["old"]
