@@ -35,7 +35,7 @@ from .base import (
     resolve_tool_output_dir,
     sample_root_dir,
 )
-from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout
+from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout, refresh_manifest
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .pipeline_steps import BGC_MINING
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
@@ -1344,6 +1344,7 @@ def discover_bgcs(
                     if reporter:
                         reporter.warn(f"Consolidation failed for sample {s_name}: {exc}")
                     failures.append((s_name, exc))
+                refresh_manifest(sample_root)  # the end of BGC Mining: the tree's manifest (a layout-2 tree only)
 
         if failures:
             raise RuntimeError(

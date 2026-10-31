@@ -430,3 +430,51 @@ def write_manifest(root: Path | str, manifest: dict) -> Path:
     path = Path(root) / MANIFEST_NAME
     path.write_text(json.dumps(manifest, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     return path
+
+
+# ----- a run's own records in layout 2 (T623) ----------------------------------------------------------------------------------------------
+
+
+INPUT_RECORD_NAME = "input_record.json"
+
+
+def write_input_record(sample_root: Path | str, sources: Iterable[Path | str], *, entry: str, input_from_step: dict | None = None) -> Path | None:
+    """``a_input/input_record.json``: what the run was given (a layout-2 tree only; ``None`` for layout 1).
+
+    Names, sizes and sha256 of the ``sources`` files (the path is a pointer to where the file was, never read back), the step that wrote the
+    first one when it is another step's output (``input_from_step``), and the entry point (``bgc_mining``, ``web``, ``snakemake``). The file is
+    written once per content: a run that gives the same record rewrites nothing, one that gives another replaces it. No input file is copied
+    (one copy of each file: the input is the user's).
+    """
+    root = Path(sample_root)
+    if ResultsLayout(root).version != 2:
+        return None
+    files = []
+    for source in sources:
+        path = Path(source).expanduser()
+        if path.is_file():
+            files.append({"name": path.name, "path": str(path.resolve()), "size": path.stat().st_size, "sha256": _sha256(path)})
+    record = {"sample": root.name, "entry": entry, "input_from_step": input_from_step, "files": files, "method": "funsuite-heuristic:input-record"}
+    target = root / FOLDERS["input"] / INPUT_RECORD_NAME
+    try:
+        if json.loads(target.read_text(encoding="utf-8")) == record:
+            return target
+    except (OSError, ValueError):
+        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
+def refresh_manifest(sample_root: Path | str) -> Path | None:
+    """The manifest of a layout-2 tree at the end of a run (``None`` for layout 1: a manifest must never turn a layout-1 tree into layout 2).
+
+    Sizes only (``hashed`` false): a run's caches are gigabytes and ``funsuite results manifest`` hashes when the user asks. ``z_work/`` is listed
+    as the folder it is, file by file, like every folder.
+    """
+    root = Path(sample_root)
+    if ResultsLayout(root).version != 2 or not root.is_dir():
+        return None
+    manifest = build_manifest(root, hash_files=False)
+    manifest["hashed"] = False
+    return write_manifest(root, manifest)

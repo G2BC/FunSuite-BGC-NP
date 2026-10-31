@@ -30,7 +30,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
-from ..results_layout import FOLDERS, TOOLS_DIR, ResultsLayout, write_path
+from ..results_layout import FOLDERS, TOOLS_DIR, ResultsLayout, write_input_record, write_path
 from .core_extent import core_extent_metadata
 from .detector_support import gene_support_metadata
 from ..step_status import mining_status
@@ -801,6 +801,7 @@ class ConsolidationEngine:
             gff_path=gff_path,
         )
         assembly_recs, _orig_name, was_synthesized = load_or_synthesize_genome_records(sources)
+        write_input_record(sample_dir, [p for p in (sources.gbk_path, sources.fasta_path, sources.gff_path) if p], entry="bgc_mining", input_from_step=dict(input_from_step) if input_from_step else None)
         # The record ids, not the dictionary's keys: those also hold each record's unversioned
         # lookup alias, which would make ``NC_007198`` a "known" scaffold next to ``NC_007198.1``
         # and split one locus into two BGCs (T107).

@@ -16,7 +16,7 @@ from funsuite_bgc_np.base import tool_output_path
 from funsuite_bgc_np.consolidation import consolidate_sample
 from funsuite_bgc_np.mining import run_antismash
 from funsuite_bgc_np.reporting import resolve_log_root
-from funsuite_bgc_np.results_layout import FOLDERS, MANIFEST_NAME, ResultsLayout, migrate_tree, sample_root_of
+from funsuite_bgc_np.results_layout import FOLDERS, MANIFEST_NAME, ResultsLayout, migrate_tree, refresh_manifest, sample_root_of, write_input_record
 import test_consolidation
 
 pytestmark = pytest.mark.layout2
@@ -80,3 +80,23 @@ def test_the_consolidation_reads_and_writes_a_layout_2_tree(tmp_path: Path) -> N
     written = sorted(p.name for p in (tree / FOLDERS["bgc_mining"]).glob("bgc_mining.*"))
     assert {"bgc_mining.json", "bgc_mining.tsv", "bgc_mining.gff3"} <= set(written)
     assert not (tree / "consolidated").exists(), "no layout-1 folder beside layout 2"
+
+
+def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_path: Path) -> None:
+    genome = tmp_path / "g.gbk"
+    genome.write_text("LOCUS x\n", encoding="utf-8")
+    fresh = tmp_path / "fresh"
+    record = write_input_record(fresh, [genome], entry="bgc_mining")
+    assert record == fresh / FOLDERS["input"] / "input_record.json"
+    data = json.loads(record.read_text(encoding="utf-8"))
+    assert data["files"][0]["name"] == "g.gbk" and len(data["files"][0]["sha256"]) == 64 and data["entry"] == "bgc_mining"
+    assert refresh_manifest(fresh) == fresh / MANIFEST_NAME
+    manifest = json.loads((fresh / MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["layout_version"] == 2 and manifest["hashed"] is False
+    assert any(f["path"] == f"{FOLDERS['input']}/input_record.json" for f in manifest["files"])
+
+    legacy = tmp_path / "legacy"
+    (legacy / "consolidated").mkdir(parents=True)
+    assert write_input_record(legacy, [genome], entry="bgc_mining") is None
+    assert refresh_manifest(legacy) is None
+    assert not (legacy / MANIFEST_NAME).exists() and not (legacy / FOLDERS["input"]).exists(), "a manifest never turns a layout-1 tree into layout 2"

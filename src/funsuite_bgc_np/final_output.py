@@ -34,7 +34,7 @@ from typing import Any
 
 from . import __version__
 from .final_gff3 import gene_lines, read_interproscan_matches
-from .results_layout import FOLDERS, ResultsLayout
+from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
 from .starship import genbank_features as starship_genbank_features
 from .starship import gff3_lines as starship_gff3_lines
@@ -391,6 +391,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         writer.writerow(("file", "role", "bytes", "sha256"))
         for entry in [*written, {"name": f"{sample}.json", "role": "json", "bytes": (out / f"{sample}.json").stat().st_size, "sha256": _sha256(out / f"{sample}.json")}]:
             writer.writerow((entry["name"], entry["role"], entry["bytes"], entry["sha256"]))
+    refresh_manifest(sample_dir)  # the end of a run: the tree's own manifest (a layout-2 tree only)
     return final_report
 
 
