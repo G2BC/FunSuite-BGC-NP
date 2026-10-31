@@ -356,6 +356,8 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **"Disrupted" = a confirmed lesion in the gene or in one of its introns** (Step 0's called frameshift or stop), beside `truncated` (too little of the profile covered) and `remnant` (domain hits with no gene).
     - **Every captain is named, none is the primary**; a Step 0 predicted captain's product is `Starship captain <family> (tyrosine recombinase)`, e.g. `Starship captain prometheusFam (tyrosine recombinase)`.
     - **A degraded captain keeps the same name**; its state goes in a note and in the components table.
+    - **The other five families' genes are named too**, `Starship <FAMILY> (<function>)`: `Starship DUF3723 (DUF3723 domain protein)`, `Starship FRE (ferric reductase)`, `Starship MYB (Myb DNA-binding protein)`, `Starship NLR (NACHT/HET domain protein)`, `Starship PLP (patatin-like phospholipase)`.
+    - **All six families' genes get the role `starship_machinery`** (changes decision 36, which gave it to the captain alone).
 
 ## Recommended order
 
