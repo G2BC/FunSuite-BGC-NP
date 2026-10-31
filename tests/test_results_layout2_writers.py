@@ -100,3 +100,41 @@ def test_the_input_record_and_the_manifest_are_written_for_layout_2_only(tmp_pat
     assert write_input_record(legacy, [genome], entry="bgc_mining") is None
     assert refresh_manifest(legacy) is None
     assert not (legacy / MANIFEST_NAME).exists() and not (legacy / FOLDERS["input"]).exists(), "a manifest never turns a layout-1 tree into layout 2"
+
+
+def test_bgc_annotate_keeps_its_caches_and_raw_files_in_z_work_in_layout_2(tmp_path: Path) -> None:
+    from funsuite_bgc_np.bgc_annotate.runner import working_base
+
+    sample = tmp_path / "S1"
+    step = sample / FOLDERS["bgc_annotate"]
+    assert working_base(step) == sample / FOLDERS["work"] / FOLDERS["bgc_annotate"]
+    legacy = tmp_path / "S2"
+    (legacy / "consolidated").mkdir(parents=True)
+    assert working_base(legacy / "bgc_annotate") == legacy / "bgc_annotate", "a layout-1 tree keeps `cache/` and `raw/` in the step directory"
+    assert working_base(tmp_path / "somewhere" / "else") == tmp_path / "somewhere" / "else"
+
+
+def test_a_migration_moves_the_working_data_to_z_work_and_leaves_no_duplicate(tmp_path: Path) -> None:
+    from funsuite_bgc_np.fbgm import FBGM_WORKING_NAMES
+    from funsuite_bgc_np.results_layout import BGC_ANNOTATE_WORK_NAMES, FBGM_WORKING_NAMES as LAYOUT_FBGM_NAMES, find_duplicates
+
+    assert LAYOUT_FBGM_NAMES == FBGM_WORKING_NAMES
+    tree = tmp_path / "S1"
+    (tree / "bgc_annotate" / "cache" / "x").mkdir(parents=True)
+    (tree / "bgc_annotate" / "cache" / "x" / "chunk.json").write_text("{}", encoding="utf-8")
+    (tree / "bgc_annotate" / "raw" / "x").mkdir(parents=True)
+    (tree / "bgc_annotate" / "raw" / "x" / "out.tsv").write_text("a\\nb\\n", encoding="utf-8")
+    (tree / "bgc_annotate" / "interproscan").mkdir()
+    (tree / "bgc_annotate" / "interproscan" / "out.tsv").write_text("a\\nb\\n", encoding="utf-8")
+    (tree / "bgc_annotate" / "bgc_annotate.json").write_text("{}", encoding="utf-8")
+    (tree / "fbgm" / "seq" / "1").mkdir(parents=True)
+    (tree / "fbgm" / "seq" / "1" / "contig.fasta").write_text(">c\\nACGT\\n", encoding="utf-8")
+    (tree / "fbgm" / "putative_BGC.csv").write_text("a\\n", encoding="utf-8")
+    migrate_tree(tree)
+    assert BGC_ANNOTATE_WORK_NAMES == ("cache", "raw")
+    work = tree / FOLDERS["work"]
+    assert (work / FOLDERS["bgc_annotate"] / "cache" / "x" / "chunk.json").is_file() and (work / FOLDERS["bgc_annotate"] / "raw" / "x" / "out.tsv").is_file()
+    assert (work / FOLDERS["bgc_mining"] / "fbgm" / "seq" / "1" / "contig.fasta").is_file()
+    assert (tree / FOLDERS["bgc_mining"] / "tools" / "fbgm" / "putative_BGC.csv").is_file()
+    assert (tree / FOLDERS["bgc_annotate"] / "bgc_annotate.json").is_file() and not (tree / "bgc_annotate").exists() and not (tree / "fbgm").exists()
+    assert find_duplicates(tree) == []

@@ -49,6 +49,10 @@ FOLDERS: dict[str, str] = {
     "logs": "i_logs",
     "work": "z_work",
 }
+#: BGC Annotate's folders that are working data: layout 2 keeps them in ``z_work/d_step2_bgc_annotate/`` (T623).
+BGC_ANNOTATE_WORK_NAMES: tuple[str, ...] = ("cache", "raw")
+#: f-BGM's staging inside its folder (``fbgm.FBGM_WORKING_NAMES``, kept equal by a test): working data, moved to ``z_work/`` by a run and by a migration.
+FBGM_WORKING_NAMES: tuple[str, ...] = ("seq", "tmp_result", "log.pkl")
 #: The directory that holds a step's tool folders in layout 2.
 TOOLS_DIR = "tools"
 
@@ -315,6 +319,22 @@ def plan_migration(root: Path | str) -> list[Move]:
                     continue
                 relative = PurePosixPath(entry, name)
                 moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
+        elif entry == LEGACY_FOLDERS["bgc_annotate"]:
+            # BGC Annotate's caches and each tool's raw files are working data: layout 2 keeps them in z_work/ (T623)
+            for name in sorted(os.listdir(root / entry)):
+                relative = PurePosixPath(entry, name)
+                if name in BGC_ANNOTATE_WORK_NAMES:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_annotate"], name).as_posix(), "work"))
+                else:
+                    moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
+        elif entry == "fbgm":
+            # f-bgm.py's staging (a copy of the genome, its intermediates) is working data (T621, T623)
+            for name in sorted(os.listdir(root / entry)):
+                relative = PurePosixPath(entry, name)
+                if name in FBGM_WORKING_NAMES:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], "fbgm", name).as_posix(), "work"))
+                else:
+                    moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
     return moves
@@ -334,8 +354,9 @@ def migrate_tree(root: Path | str) -> dict:
         target = root / move.target
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(root / move.source), str(target))
-    if (root / LEGACY_FOLDERS["bgc_mining"]).is_dir() and not any((root / LEGACY_FOLDERS["bgc_mining"]).iterdir()):
-        (root / LEGACY_FOLDERS["bgc_mining"]).rmdir()  # emptied by the moves above: nothing in it is lost
+    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], "fbgm"):
+        if (root / emptied).is_dir() and not any((root / emptied).iterdir()):
+            (root / emptied).rmdir()  # emptied by the moves above: nothing in it is lost
     trashed = [m for m in moves if m.reason == "duplicate"]
     if trashed:
         (root / TRASH_DIR / "README.txt").write_text(
@@ -343,7 +364,7 @@ def migrate_tree(root: Path | str) -> dict:
             + "".join(f"{m.source} -> {m.target}\n" for m in trashed),
             encoding="utf-8",
         )
-    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason == "layout"})
+    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")})
     write_manifest(root, manifest)
     return manifest
 
