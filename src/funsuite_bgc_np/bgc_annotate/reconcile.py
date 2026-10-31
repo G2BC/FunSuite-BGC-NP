@@ -2147,7 +2147,8 @@ def call_protein(
     role_source: str
     if captain_rows:
         role = str(p5["role"])
-        role_source = f"the Starship captain row {captain_rows[0].feature_id} (P5)"
+        first = captain_rows[0]
+        role_source = f"the Starship {'captain' if first.feature_type == p5['feature_type'] else 'family-gene'} row {first.feature_id} (P5)"
         # every role-giving vote of another role it takes precedence over: references, core calls and classes
         overridden = [vote for vote in votes if vote.role != role and vote.kind != "class"] + [
             Vote("class", match.klass.role, match.level, match.rows, f"the class {match.klass.label}")

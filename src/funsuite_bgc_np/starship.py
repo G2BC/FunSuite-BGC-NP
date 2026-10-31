@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .consolidation.genome_io import gff3_attribute_value
 from .results_layout import ResultsLayout
 from .starship_format import COMPONENT_COLUMNS as STEP0_COMPONENT_COLUMNS
 from .starship_format import row_of
@@ -198,6 +199,23 @@ def starship_block(sample_dir: Path, data: dict[str, Any], starbase_comment: dic
     }
 
 
+def remnant_components(block: dict[str, Any]) -> list[dict[str, Any]]:
+    """The components of the block that are remnants (T628): family hits and no kept gene. They are written to the final GenBank and GFF3 as uncurated domain features, never as genes."""
+    return [item for item in block.get("components") or [] if item.get("state") == "remnant"]
+
+
+def _family_label(family: str) -> str:
+    """The family's name in a feature (``standard_name``): the labels of starfish's six families (``starfish_families.STARFISH_FAMILIES``; a test keeps the two equal)."""
+    return FAMILY_LABELS.get(family, family)
+
+
+#: The six families' labels, as ``gene_prediction/starfish_families.py`` names them (kept here so that this module imports no Step 0 tool).
+FAMILY_LABELS = {
+    "tyr": "tyrosine recombinase (YR, Starship captain)", "duf3723": "DUF3723", "fre": "ferric reductase (FRE)", "myb": "Myb DNA-binding", "nlr": "NLR (NACHT, HET)",
+    "plp": "patatin-like phospholipase (PLP)",
+}
+
+
 def _span(item: dict[str, Any]) -> str:
     return f"{item.get('start')}-{item.get('end')}{'+' if item.get('strand') == 1 else '-'}"
 
@@ -338,6 +356,15 @@ def genbank_features(block: dict[str, Any], record_id: str, record_length: int, 
                 "note": [f"Starship {'direct repeat' if repeat['kind'] == 'direct' else 'terminal inverted repeat'} ({repeat['side']}stream), {repeat['sequence']}, as recorded in Starbase boundary row {repeat['row']}; placed by an exact match in the record's own sequence"],
             },
         ))
+    for item in remnant_components(block):
+        # a remnant (family hits and no kept gene) is T570's uncurated-domain feature with its state (T628): a misc_feature, never a gene (no CDS, no locus tag)
+        features.append(SeqFeature(
+            FeatureLocation(item["start"] - 1, item["end"], strand=1 if item["strand"] == 1 else -1), type="misc_feature",
+            qualifiers={
+                "standard_name": [_family_label(item["family"])], "starship_component": [f"{item['family']}:{item['component_id']}"], "starship_component_state": ["remnant"],
+                "note": [f"Starship component {item['family']} ({item['component_id']}) is a remnant, uncurated: " + "; ".join(item.get("state_reasons") or [])],
+            },
+        ))
     for candidate in block.get("captain_candidates") or []:
         for hit in candidate["pfam_hits"]:
             features.append(SeqFeature(
@@ -362,6 +389,14 @@ def gff3_lines(block: dict[str, Any], record_id: str, record_length: int, sequen
         lines.append(
             f"{record_id}\tFunSuite\t{term}\t{repeat['start']}\t{repeat['end']}\t.\t{repeat['strand']}\t.\t"
             f"ID=starship_repeat_{number};Name={repeat['side']}stream_{'DR' if repeat['kind'] == 'direct' else 'TIR'};Ontology_term={so_id};sequence={repeat['sequence']};starbase_row={repeat['row']}"
+        )
+    for item in remnant_components(block):
+        profile = (item.get("profiles") or [{}])[0].get("name") or item["family"]
+        note = f"Starship component {item['family']} ({item['component_id']}) is a remnant, uncurated: " + "; ".join(item.get("state_reasons") or [])
+        lines.append(
+            f"{record_id}\tFunSuite\tprotein_hmm_match\t{item['start']}\t{item['end']}\t.\t{'+' if item['strand'] == 1 else '-'}\t.\t"
+            f"ID=starship_component_{item['component_id']};Name={gff3_attribute_value(str(profile))};starship_component={item['family']}:{item['component_id']};starship_component_state=remnant;status=uncurated;"
+            f"Note={gff3_attribute_value(note)}"
         )
     for number, candidate in enumerate(block.get("captain_candidates") or [], 1):
         for hit_number, hit in enumerate(candidate["pfam_hits"], 1):

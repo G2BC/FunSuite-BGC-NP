@@ -1250,14 +1250,15 @@ def _gene_prediction_starfish():
     """Whether Step 0 runs starfish: always, with Step 0 enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder
     always runs with Step 0). Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
     (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the consolidation reads Step 0's run instead (`--from-gene-prediction`). `gene_prediction.starfish: false`
-    beside `enabled: true` is refused when the workflow is parsed (`_check_gene_prediction`)."""
+    beside `enabled: true` is refused when the workflow is parsed (`_check_gene_prediction`).
+    """
     return GENE_PREDICTION_ENABLED
 
 
 GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
 
 #: The BGC Mining tools the config asks for, as the tokens `funsuite bgc-mining --tools` takes (T627): `tools.bgc_mining` without the
-#: consolidation's own entries (`consolidate`, `corefinder`, `mibig_blast`, `bigscape`) and, with `gene_prediction.starfish`, without starfish (Step 0
+#: consolidation's own entries (`consolidate`, `corefinder`, `mibig_blast`, `bigscape`) and, with `gene_prediction.enabled`, without starfish (Step 0
 #: ran it, T569). `funsuite consolidate --asked-tools` records them, so the three entry points write the same `detectors_asked`.
 ASKED_MINING_TOOLS = [
     tool
@@ -1288,7 +1289,11 @@ def _check_gene_prediction():
             "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
         )
     # starfish always runs with Step 0 (T628, board decision 72, D1): the Starship components of every Step 0 sequence come from it, and BGC Mining then skips starfish
-    if GENE_PREDICTION_ENABLED and section.get("starfish") is not None and not _opt_in_enabled(section.get("starfish")):
+    if (
+        GENE_PREDICTION_ENABLED
+        and section.get("starfish") is not None
+        and not _opt_in_enabled(section.get("starfish"))
+    ):
         raise WorkflowError(
             "'gene_prediction.starfish' is false but Step 0 is enabled: starfish's six gene families always run with Step 0 (they give the Starship components of the sequence, and "
             "BGC Mining then skips starfish and reads that run). Drop gene_prediction.starfish (it is implied by gene_prediction.enabled), or disable gene_prediction (config/README.md)."
@@ -1435,7 +1440,7 @@ def get_primary_mining_dirs(wildcards):
     deps = [
         L(f"results/{wildcards.sample}/{t}")
         for t in BGC_MINING_MINING_TOOLS
-        # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run
+        # starfish ran in Step 0 (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Step 0's run
         if t in tools and not (t == "starfish" and GENE_PREDICTION_STARFISH)
     ]
     if not deps:

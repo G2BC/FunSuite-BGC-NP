@@ -44,7 +44,7 @@ class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
         if cfg.get("max_sequence_bp") is not None:
             cmd += ["--max-sequence-bp", str(cfg["max_sequence_bp"])]
         if cfg.get("starfish"):
-            cmd.append("--starfish")  # starfish's six gene families and the captain calls on Step 0's genes (T569); BGC Mining then skips starfish
+            cmd.append("--starfish")  # accepted and a no-op since T628 (Step 0 always runs starfish's six gene families and the captain calls on its genes); BGC Mining then skips starfish
         run_step_command(
             cmd,
             name=type(self).__name__,

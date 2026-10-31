@@ -134,6 +134,11 @@ def test_gene_lines_give_every_gene_its_mrna_exons_and_phased_cds():
     minus = [r for r in rows[6:] if r[2] == "CDS"]
     assert [(r[3], r[4], r[6]) for r in minus] == [("261", "300", "-"), ("200", "250", "-")]  # transcription order on the minus strand
     assert phases([(1, 31, 1), (50, 80, 1)]) == [0, 2] and phases([(1, 30, 1)], codon_start=2) == [1]
+    # T628: a gene that is a Starship component says its family and state on its gene line and the first CDS line; the note of a degraded one only on the CDS
+    said = {"g1": {"starship_component": "tyr:SC001", "starship_component_state": "disrupted", "starship_component_note": "Starship component tyr (SC001) is disrupted: x"}}
+    rows = [line.split("\t") for line in gene_lines(record, {"g1": ["BGC_1"]}, starship=said)]
+    assert "starship_component=tyr:SC001;starship_component_state=disrupted" in rows[0][8] and "starship_component_note" not in rows[0][8]
+    assert "starship_component_note=Starship component tyr (SC001) is disrupted" in rows[4][8] and "starship_component" not in rows[5][8] and "starship_component" not in rows[6][8]
 
 
 def test_the_final_json_is_valid_against_the_whole_schema_and_the_validator_catches_a_broken_block(tmp_path):

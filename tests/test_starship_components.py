@@ -357,3 +357,18 @@ class TestFinishStepRecordsTheComponents:
         from funsuite_bgc_np.gene_prediction.report import gene_prediction_summary
 
         assert gene_prediction_summary(report).starship_components_error.startswith("the Starship components could not be built")
+
+
+class TestAnOlderReportLoadsUnchanged:
+    def test_a_step_0_report_written_before_t628_loads_and_records_no_components(self):
+        import json
+
+        from funsuite_bgc_np.consolidation.models import GenePredictionReport
+        from funsuite_bgc_np.gene_prediction.report import gene_prediction_summary
+
+        golden = json.loads((Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json").read_text(encoding="utf-8"))
+        older = {key: value for key, value in golden["complete"].items() if key != "starship_components"}  # the golden holds each report under its own key
+        report = GenePredictionReport.model_validate(older)
+        assert report.starship_components is None  # "not recorded", never []
+        summary = gene_prediction_summary(report)
+        assert summary.starship_components is None and summary.starship_components_error is None

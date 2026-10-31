@@ -428,7 +428,7 @@ def run_combined_strategy(
     alignments = list(miniprot.alignments) if miniprot_ok else []
     classes = dict(miniprot.classes) if miniprot_ok else {}
 
-    # 2b. starfish's gene families (T569; opt-in, `--starfish`): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
+    # 2b. starfish's gene families (T569; always run since T628, `--starfish` is a no-op): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
     # (the step is degraded: starfish is never required); `finish_step` makes the captain calls once the genes are final.
     starfish: StarfishFamiliesResult | None = starfish_stage() if starfish_stage is not None else None
 
