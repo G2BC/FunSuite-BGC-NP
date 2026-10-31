@@ -3,6 +3,7 @@ import type {
   AnnotationFlagName,
   AnnotationRole,
   ConsolidatedBGC,
+  CuratedMatchLabel,
   CuratedPositionBasis,
   EvidenceClass,
   EvidenceLevel,
@@ -233,7 +234,7 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
  * The annotators of `annotation_vocab.yaml` that write evidence, in its order (reconciliation, the last entry, writes none).
  * `cupp` (T339) is opt-in: a run that did not ask for it lists it among the annotators not run. `ec_predictor_hitec` (T471) is
  * a default annotator a run can turn off (`--no-hitec`): a report written before it lists it among the annotators not recorded. `contp` (T540)
- * is the same (`--no-contp`).
+ * is the same (`--no-contp`). `curated_match` (T600) is a default annotator with no switch: a report written before it lists it among the annotators not recorded.
  */
 export const ANNOTATORS: readonly string[] = [
   'antismash_harvest',
@@ -252,6 +253,7 @@ export const ANNOTATORS: readonly string[] = [
   'p450',
   'ec_predictor_hitec',
   'contp',
+  'curated_match',
 ];
 
 /** The one component that writes the summaries (`reconciliation: true` in the vocabulary). */
@@ -583,6 +585,8 @@ export interface BgcSummaryView {
   inlineContextRows: ContextRowsView | null;
   /** BGC Annotate's MIBiG analogue of the cluster (T524): `mibigAnalogue()`'s view of this same summary. */
   mibigAnalogue: MibigAnalogueView;
+  /** BGC Annotate's curated match of the cluster (T600): `curatedMatch()`'s view of this same summary. */
+  curatedMatch: CuratedMatchView;
 }
 
 export type BgcAnnotationView =
@@ -876,6 +880,298 @@ export function mibigAnalogue(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null):
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The BGC's curated match, S1 to S4 (T600: `curated_match` and `curated_match_lookup` of the summary; data dictionary §8.E3 to §8.E11)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What each label of a curated match says and may claim (`CURATED_MATCH_LABEL_NAMES` and the claims of `bgc_annotate/curated_match.py`; `annotationRecord.test.mjs` compares them with the module):
+ * S1 `same_cluster`, S2 `orthologous_cluster`, S3 `related_partial`, S4 `weak`. A label is a claim about similarity to a curated reference, never an identification and never a novelty claim.
+ */
+export const CURATED_LABEL_WORDS: Readonly<Record<CuratedMatchLabel, { name: string; word: string; claim: string }>> = {
+  S1: { name: 'same_cluster', word: 'Same cluster', claim: "the reference's compound set is this cluster's curated chemistry" },
+  S2: { name: 'orthologous_cluster', word: 'Orthologous cluster', claim: "the reference's compound is a curated analogue (not claimed identical)" },
+  S3: { name: 'related_partial', word: 'Related, partial', claim: "only the reference's name and class are given, as an analog" },
+  S4: { name: 'weak', word: 'Weak', claim: 'nothing is propagated' },
+};
+
+/** The notes of a record that change no label (`CuratedMatchRecord.flags`), in the producer's order of meaning; a flag the helper does not know is printed as recorded. */
+export const CURATED_FLAG_WORDS: Readonly<Record<string, string>> = {
+  compound_name_disagreement: "the two databases name different compounds for this locus (a family name against a compound, as a rule)",
+  supercluster_reference: 'a FunBGCs entry that holds more than one cluster: judged on the part of it this cluster matches, at most S3',
+  non_independent: "the reference is of this genome's strain or species (it counts, and is flagged)",
+  collinearity_low: 'the matched genes do not keep the gene order of the reference',
+  collinearity_not_assessed: 'no gene order could be judged for the deciding entry (fewer than three positioned pairs, or the database has no positions)',
+  taxon_not_assessed: "the entry's organism has no NCBI taxid in the pinned taxonomy, or the genome records no taxon: no S1 or S2 is possible",
+  non_deciding_entry_listed: 'an entry of this locus is retired or pending in MIBiG: listed, never deciding',
+  retired_entry_corroborates: 'a retired MIBiG entry names a compound of this locus: corroboration only',
+  no_deciding_source: 'no entry of this locus is active in the curated table: nothing decides a label',
+};
+
+/** The checks a source may miss for a better label (`CuratedMatchSourceRecord.label_failed`); one the helper does not know is printed as recorded. */
+export const CURATED_CHECK_WORDS: Readonly<Record<string, string>> = {
+  taxon_relation: "the entry's organism is not of the genome's strain or species (S1) or genus (S2)",
+  reference_coverage: 'too few of the reference genes are matched',
+  mean_identity: 'the matched genes are less than 95 % identical on average',
+  backbone_missing: 'a backbone gene of the reference is missing',
+  tailoring_missing: 'a tailoring (or unknown-role) gene of the reference is missing',
+  collinearity: 'the matched genes do not keep the gene order of the reference',
+  backbone_identity: 'the backbone gene is too different',
+  backbone_not_matched: 'no backbone gene is matched',
+  reference_genes_below_minimum: 'the reference has fewer than three genes',
+  reference_gene_list_incomplete: "the reference's gene list is not the entry's",
+  backbone_identity_and_reference_coverage: 'neither the backbone identity nor the coverage reaches 50 %',
+};
+
+export const CURATED_MATCH_NOT_RECORDED =
+  "This cluster's summary records no curated match (it was written before BGC Annotate decided one): nothing is said of it.";
+
+/** One database's account of a match (`CuratedMatchSourceRecord`) in words; every value is the record's, nothing is computed. */
+export interface CuratedSourceView {
+  source: string;
+  /** `MIBiG 5.0rc1 (pre-release)` or `FunBGCs 2026-10-02+654b43f`. */
+  databaseWords: string;
+  accession: string;
+  entryLabel: string | null;
+  label: string;
+  labelWord: string;
+  entryStatus: string;
+  decides: boolean;
+  notDecidingReason: string | null;
+  taxonWords: string;
+  /** The matched reference genes of the genes judged, and the mean identity. */
+  matchWords: string;
+  backboneWords: string;
+  /** The missing genes by role, `2 tailoring, 1 transport`, or null when none is missing. */
+  missingWords: string | null;
+  missing: { reference: string; name: string | null; role: string; searchable: boolean }[];
+  orderWords: string;
+  /** Why this source's own label is not a better one: the recorded checks, in words. */
+  whyNotBetter: string[];
+  supercluster: string | null;
+  unpairedGenes: string[];
+}
+
+export interface CuratedRecordView {
+  recordId: string;
+  mibig: string | null;
+  funbgcs: string | null;
+  label: CuratedMatchLabel;
+  labelWord: string;
+  labelName: string;
+  /** `Both databases agree`, `MIBiG gives it`, `FunBGCs gives it`, or nothing decides. */
+  labelSourceWords: string;
+  claimWords: string;
+  propagates: string[];
+  sources: CuratedSourceView[];
+  compounds: { name: string; inchikey: string | null; structureSource: string }[];
+  flags: { id: string; words: string }[];
+  /** The deciding entry is of the genome's strain or species (T437); null: not assessed. */
+  sameStrainOrSpecies: boolean | null;
+  /** The source whose entry gave the label (FunBGCs only when it alone did; `both` is MIBiG's, listed first), its database and release in words, and its one-to-one coverage (0 to 1). */
+  deciderSource: string | null;
+  releaseWords: string;
+  coverage: number | null;
+  /** One sentence: the label, the entries, the claim. */
+  words: string;
+}
+
+export type CuratedMatchView =
+  | { state: 'not_recorded'; note: string }
+  | { state: 'not_searched'; note: string; reason: string }
+  | { state: 'no_record'; note: string; knownCluster: 'weak_similarity' | 'no_reference_match' | null; entriesBelowFloor: number }
+  | {
+      state: 'matched';
+      label: CuratedMatchLabel;
+      labelWord: string;
+      knownCluster: 'curated_match' | 'weak_similarity' | 'no_reference_match' | null;
+      best: CuratedRecordView;
+      others: { recordId: string; label: CuratedMatchLabel; names: string[]; coverage: number | null }[];
+      countsByLabel: { label: CuratedMatchLabel; count: number }[];
+      weakNotListed: number;
+      ruleVersion: string;
+      note: string;
+    };
+
+const percent = (value: number | null): string | null => (value === null ? null : `${Math.round(value * 100)} %`);
+const CURATED_LABELS: readonly CuratedMatchLabel[] = ['S1', 'S2', 'S3', 'S4'];
+const isCuratedLabel = (value: unknown): value is CuratedMatchLabel => typeof value === 'string' && (CURATED_LABELS as readonly string[]).includes(value);
+
+function databaseWords(source: string, release: string | null): string {
+  const name = source === 'funbgcs' ? 'FunBGCs' : source === 'mibig' ? 'MIBiG' : source;
+  return release === null ? `${name} (release not recorded)` : `${name} ${release}`;
+}
+
+function curatedSourceView(raw: unknown): CuratedSourceView | null {
+  if (!isObject(raw)) return null;
+  const source = text(raw.source);
+  const accession = text(raw.accession);
+  const label = raw.label;
+  if (source === null || accession === null || !isCuratedLabel(label)) return null;
+  const taxon = isObject(raw.taxon) ? raw.taxon : {};
+  const relation = text(taxon.relation_name) ?? text(taxon.relation) ?? 'not recorded';
+  const taxonName = text(taxon.name);
+  const taxonWords = `${taxonName !== null ? `${taxonName}: ` : ''}${relation.replaceAll('_', ' ')}${text(taxon.basis) !== null ? ` (${String(taxon.basis).replaceAll('_', ' ')})` : ''}`;
+  const total = count(raw.reference_genes);
+  const matched = count(raw.reference_genes_matched);
+  const identity = count(raw.mean_identity);
+  const coverage = count(raw.reference_coverage);
+  const matchWords =
+    matched !== null && total !== null
+      ? `${matched} of ${total} reference genes matched one-to-one${percent(coverage) !== null ? ` (${percent(coverage)})` : ''}${identity !== null ? `, mean identity ${percent(identity)}` : ''}`
+      : 'no match numbers recorded';
+  const backbone = isObject(raw.backbone) ? raw.backbone : {};
+  const basis = text(backbone.basis);
+  const bbMatched = count(backbone.matched);
+  const bbGenes = count(backbone.reference_genes);
+  const bbMissing = count(backbone.missing);
+  const bbIdentity = count(backbone.identity_min);
+  const backboneWords =
+    basis === null
+      ? 'backbone not recorded'
+      : basis === 'none'
+        ? 'no backbone gene is matched'
+        : `${basis === 'reference_role' ? `${bbMatched ?? 0} of the reference's ${bbGenes ?? 0} backbone genes matched` : `a gene the BGC Mining tools call core is matched (the reference records no backbone gene)`}${bbMissing !== null && bbMissing > 0 ? `, ${bbMissing} missing` : ''}${bbIdentity !== null ? `, identity ${percent(bbIdentity)} at the lowest` : ''}`;
+  const missing = (Array.isArray(raw.missing_genes) ? raw.missing_genes : [])
+    .filter(isObject)
+    .map((gene) => ({ reference: text(gene.reference) ?? '', name: text(gene.name), role: text(gene.role) ?? 'unknown', searchable: gene.searchable !== false }));
+  const byRole = isObject(raw.missing_by_role) ? Object.entries(raw.missing_by_role).filter(([, n]) => (count(n) ?? 0) > 0) : [];
+  const collinearity = isObject(raw.collinearity) ? raw.collinearity : null;
+  const tau = collinearity === null ? null : count(collinearity.kendall_tau_abs);
+  const orderWords =
+    collinearity === null
+      ? 'no gene order available for this source'
+      : tau === null
+        ? `no gene order judged${text(collinearity.reason) !== null ? ` (${text(collinearity.reason)})` : ''}`
+        : `gene order kept: |Kendall tau| ${tau.toFixed(2)}${count(collinearity.collinear_blocks) !== null ? ` in ${count(collinearity.collinear_blocks)} block${count(collinearity.collinear_blocks) === 1 ? '' : 's'}` : ''}`;
+  const failed = isObject(raw.label_failed) ? raw.label_failed : {};
+  const next = label === 'S4' ? 'S3' : CURATED_LABELS[CURATED_LABELS.indexOf(label) - 1];
+  const checks = label === 'S1' ? [] : strings(failed[next] ?? []);
+  const supercluster = isObject(raw.supercluster) ? raw.supercluster : null;
+  const status = text(raw.entry_status) ?? 'not_in_table';
+  return {
+    source,
+    databaseWords: databaseWords(source, text(raw.release)),
+    accession,
+    entryLabel: text(raw.entry_label),
+    label,
+    labelWord: CURATED_LABEL_WORDS[label].word,
+    entryStatus: status,
+    decides: raw.decides === true,
+    notDecidingReason: text(raw.not_deciding_reason),
+    taxonWords,
+    matchWords,
+    backboneWords,
+    missingWords: byRole.length === 0 ? null : byRole.map(([role, n]) => `${n} ${role}`).join(', '),
+    missing,
+    orderWords,
+    whyNotBetter: checks.map((check) => CURATED_CHECK_WORDS[check] ?? check),
+    supercluster:
+      supercluster === null
+        ? null
+        : text(supercluster.reason) === 'crosswalk_overlaps_several_mibig_entries'
+          ? `a supercluster: the crosswalk puts it at the locus of ${strings(supercluster.mibig_entries).join(' and ')}; judged on the genes this cluster matches, at most S3`
+          : 'a supercluster: its name joins several compounds; judged on the genes this cluster matches, at most S3',
+    unpairedGenes: strings(raw.query_genes_unpaired),
+  };
+}
+
+function curatedRecordView(raw: unknown): CuratedRecordView | null {
+  if (!isObject(raw)) return null;
+  const label = raw.label;
+  const recordId = text(raw.record_id);
+  if (!isCuratedLabel(label) || recordId === null) return null;
+  const sources = (Array.isArray(raw.source_records) ? raw.source_records : []).map(curatedSourceView).filter((v): v is CuratedSourceView => v !== null);
+  const sourceLabel = text(raw.label_source);
+  const labelSourceWords =
+    sourceLabel === 'both'
+      ? 'both databases give it'
+      : sourceLabel === 'mibig'
+        ? 'MIBiG gives it'
+        : sourceLabel === 'funbgcs'
+          ? 'FunBGCs gives it'
+          : 'no entry of this locus decides (retired or pending entries never decide)';
+  const compounds = (Array.isArray(raw.compounds) ? raw.compounds : [])
+    .filter(isObject)
+    .map((c) => ({ name: text(c.name) ?? '', inchikey: text(c.inchikey), structureSource: text(c.structure_source) ?? 'none' }));
+  const flags = strings(raw.flags).map((id) => ({ id, words: CURATED_FLAG_WORDS[id] ?? id }));
+  const mibig = text(raw.mibig);
+  const funbgcs = text(raw.funbgcs);
+  const entries = [mibig, funbgcs].filter((v): v is string => v !== null).join(' and ');
+  const claim = CURATED_LABEL_WORDS[label].claim;
+  const decider = (sourceLabel === 'funbgcs' ? sources.find((v) => v.source === 'funbgcs') : sources.find((v) => v.decides)) ?? null;
+  const deciderRaw = (Array.isArray(raw.source_records) ? raw.source_records : []).find((r) => isObject(r) && decider !== null && r.accession === decider.accession);
+  return {
+    deciderSource: decider?.source ?? null,
+    releaseWords: decider?.databaseWords ?? 'release not recorded',
+    coverage: isObject(deciderRaw) ? count(deciderRaw.reference_coverage) : null,
+    recordId,
+    mibig,
+    funbgcs,
+    label,
+    labelWord: CURATED_LABEL_WORDS[label].word,
+    labelName: CURATED_LABEL_WORDS[label].name,
+    labelSourceWords,
+    claimWords: claim,
+    propagates: strings(raw.propagates),
+    sources,
+    compounds,
+    flags,
+    sameStrainOrSpecies: typeof raw.non_independent === 'boolean' ? raw.non_independent : null,
+    words: `${label} ${CURATED_LABEL_WORDS[label].name.replaceAll('_', ' ')} to ${entries}: ${labelSourceWords}; ${claim}.`,
+  };
+}
+
+/**
+ * BGC Annotate's curated match of a cluster (T600: `ConsolidatedBGC.annotation.curated_match` and `curated_match_lookup`; data dictionary §8.E3 to §8.E11): the ONE reader of both fields.
+ * `null` when the dataset holds no BGC Annotate summary of the cluster, or one of a run with no annotator. Otherwise `not_recorded` (a summary written before the card: nothing is said),
+ * `not_searched` (the lookup did not happen: its recorded reason, never "no match"), `no_record` (searched, and no entry paired two of the cluster's genes) or `matched` (the best record
+ * whole, the others in brief). The label is a claim about similarity to a curated reference, never an identification and never a novelty claim; `knownCluster` is the producer's, following the label.
+ */
+export function curatedMatch(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): CuratedMatchView | null {
+  const summary: unknown = bgc?.annotation;
+  if (!isObject(summary) || strings(summary.tools_run).length === 0) return null;
+  const lookup = summary.curated_match_lookup;
+  if (!isObject(lookup)) return { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED };
+  if (lookup.state !== 'searched') {
+    const reason = text(lookup.reason) ?? 'The record gives no reason.';
+    return { state: 'not_searched', reason, note: `BGC Annotate did not look for curated matches for this cluster: ${reason}` };
+  }
+  const raw = summary.curated_match;
+  const below = count(lookup.entries_below_floor) ?? 0;
+  if (!isObject(raw)) return { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED };
+  const known = raw.known_cluster === 'curated_match' || raw.known_cluster === 'weak_similarity' || raw.known_cluster === 'no_reference_match' ? raw.known_cluster : null;
+  const label = raw.label;
+  if (!isCuratedLabel(label)) {
+    const belowWords = below > 0 ? ` ${below} ${below === 1 ? 'entry matched' : 'entries matched'} too few of the cluster's genes to be judged.` : '';
+    return {
+      state: 'no_record',
+      knownCluster: known === 'curated_match' ? null : known,
+      entriesBelowFloor: below,
+      note: `BGC Annotate judged the entries of MIBiG 5.0rc1 and FunBGCs against this cluster's genes and none paired two of them.${belowWords} This is not a claim of novelty.`,
+    };
+  }
+  const best = curatedRecordView(raw.best);
+  if (best === null) return { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED };
+  const others = (Array.isArray(raw.others) ? raw.others : [])
+    .filter(isObject)
+    .map((o) => ({ recordId: text(o.record_id) ?? '', label: isCuratedLabel(o.label) ? o.label : ('S4' as CuratedMatchLabel), names: strings(o.names), coverage: count(o.reference_coverage) }));
+  const byLabel = isObject(raw.records_by_label) ? raw.records_by_label : {};
+  const weakNotListed = count(raw.weak_not_listed) ?? 0;
+  return {
+    state: 'matched',
+    label,
+    labelWord: CURATED_LABEL_WORDS[label].word,
+    knownCluster: known,
+    best,
+    others,
+    countsByLabel: CURATED_LABELS.map((l) => ({ label: l, count: count(byLabel[l]) ?? 0 })),
+    weakNotListed,
+    ruleVersion: text(raw.rule_version) ?? 'not recorded',
+    note: `BGC Annotate's curated match of this cluster is ${best.words} This is similarity to a curated reference and a label of what it may claim, not an identification of the cluster.`,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The BGC's matches to the entries of FunBGCs (the `funbgcs_entry_similarity` rows of T598, their pairs and collinearity of T599)
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -1076,6 +1372,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       method,
       inlineContextRows: inlineContextRows(bgc),
       mibigAnalogue: mibigAnalogue(bgc) ?? { state: 'not_recorded', note: MIBIG_ANALOGUE_NOT_RECORDED },
+      curatedMatch: curatedMatch(bgc) ?? { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED },
     },
   };
 }

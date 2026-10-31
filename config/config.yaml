@@ -110,7 +110,9 @@ containers:
 # it off), `contp` (T540, the user's answers of 2026-10-29: ConTP 1.0.0, under a NON-COMMERCIAL licence (NOTICE), on the same proteins: the
 # nearest TC prototype and the substrates of each, a vote of the role transport when the protein lies within 0.55 of a prototype (a FunSuite
 # rule, provisional); it never sets a level; it needs no BGC Mining tool, the env, the files and ESM-2 650M `funsuite setup --tools contp`
-# installs; `bgc_annotate.contp.enabled: false` below turns it off); card T279 adds reconciliation. The opt-in `cupp` (T339:
+# installs; `bgc_annotate.contp.enabled: false` below turns it off) and `curated_match` (T600, board decision 68: what a BGC's match to a curated reference may claim, S1 `same_cluster`
+# to S4 `weak`, one consolidated record per locus of MIBiG 5.0rc1 and FunBGCs, from the BGC rows of `reference_homology` and `context_ingest` and the tables
+# `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out); card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
 # (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory.
@@ -154,6 +156,7 @@ tools:
     - "p450"
     - "ec_predictor_hitec"
     - "contp"
+    - "curated_match"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

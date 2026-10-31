@@ -368,6 +368,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
 | `mibig_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one fungal entry of MIBiG 5.0rc1 (a pre-release; T480, decision 58 U4; vocabulary 1.10.0), made by `reference_homology` from its own `ref_hit` rows of the `mibig` database: the pairs, the one-to-one similarity and the label eligibility of §17 item 13, hinted **E4** like `mibig_hit` (`funsuite-heuristic:mibig-entry-coverage`); similarity, never an identification or a novelty claim |
 | `funbgcs_entry_similarity` (**BGC**) | T270 | sequence_similarity | a BGC's gene-level hits to one entry of FunBGCs (T598, curated pack 2026-10-30, board decision 68; vocabulary 1.20.0), made by `reference_homology` from its own `ref_hit` rows of the `funbgcs` database and the curated FunBGCs table of `funsuite setup --tools curated_bgc` (T596): the pairs with the entry's own positions, the one-to-one similarity over the entry's genes, the genes it did not pair and the label eligibility of §17 item 16, hinted **E4** like `mibig_entry_similarity` (`funsuite-heuristic:funbgcs-entry-coverage`); FunBGCeX's own call is recorded beside it, never recomputed; similarity, never an identification or a novelty claim |
+| `curated_match` (**BGC**) | T600 | sequence_similarity | the consolidated record of one locus a BGC matches in MIBiG 5.0rc1 and FunBGCs, with its label S1 `same_cluster` to S4 `weak` and both databases' accounts (T600, curated pack 2026-10-30, board decisions 56 and 68; vocabulary 1.21.0; `funsuite-heuristic:curated-match`, E4): a FunSuite rule over the `mibig_entry_similarity` and `funbgcs_entry_similarity` rows and the curated tables, similarity and a label of what it may claim, never an identification and never a novelty claim (§31) |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -1147,6 +1148,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
+| `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
@@ -5995,6 +5997,72 @@ can only *unlock* a role that a class of the class map or a characterized refere
    a probability, and the cut-off is a heuristic whose false calls on soluble TCDB-adjacent proteins (an eIF4A helicase at 0.25) are
    harmless only because the vote cannot create a role and a segment is still required where a TM source assessed the protein. Not done: the
    launcher box (T541), CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
+
+## 31. The curated-match decision (`curated_match`, T600, board decisions 56 and 68)
+
+The annotator `curated_match` (`src/funsuite_bgc_np/bgc_annotate/curated_match.py`; the constants `TOOL_DEFAULTS["curated_match"]`, the gene-role data
+`resources/curated_match/reference_gene_roles.yaml`) says **what a BGC's match to a curated reference may claim**. `reference_homology` already says how well
+a BGC matches each entry of the two curated databases (§17 items 13 and 16: the `mibig_entry_similarity` rows of MIBiG 5.0rc1, a pre-release, and the
+`funbgcs_entry_similarity` rows of FunBGCs, with the order of the pairs, T599); decision 56 fixed four labels for a match (S1 to S4) and the 2026-10-30
+measurements of the curated pack corrected four details of them, which is this rule. It is **default**, has **no switch** (name the annotators to leave it out) and
+**runs no tool and searches no protein**: it is a lookup over the BGC rows of the annotators before it (the shape of `context_ingest`, §13), derived on every run and
+never cached (a new constant, a new gene-role rule or a new curated table changes the labels and costs no search). It is an annotator of its own, not a third
+derived feature type of `reference_homology`, because it reads `context_ingest`'s `mibig_hit` rows too (`Annotator.reads_bgc_rows`, T600: the runner hands an
+annotator the BGC rows and the summary of the annotators it names that finished in the same step run), has its own tool run (so a lookup that did not happen is said
+with its recorded reason: decision 52) and is the one place the labels are decided. Its pre-flight is `curated_bgc` (the tables) and `taxdump` (the taxon
+relation); its feature type `curated_match` (vocabulary 1.21.0) is E4, `funsuite-heuristic:curated-match`: similarity and a label, never an identification and
+never a novelty claim.
+
+1. **The labels** (every number in `TOOL_DEFAULTS["curated_match"]`, PROVISIONAL until T607 measures them under leave-own-species-out; `rule_version` is on every record):
+   - **S1 `same_cluster`**: the reference's organism is of the genome's strain or species (T437's R0 to R2, **by NCBI taxid**: FunBGCs' "Neosartorya fischeri NRRL 181"
+     is *Aspergillus fischeri*, so a name decides nothing; an entry with no taxid, or one the pinned taxonomy does not resolve, is `not_assessed` and cannot be S1 or S2);
+     the one-to-one matching covers at least 0.90 of the reference's genes at a mean identity of at least 0.95; no backbone gene and no tailoring gene of the reference is
+     missing (an `unknown`-role gene counts as tailoring: not knowing what a gene does is never a reason to let its absence pass); over at least three positioned pairs
+     (T599, `curated_collinearity_min_pairs`) the match keeps the gene order, |Kendall tau| of at least 0.80 (the case of FBGC00592, which T479's rule calls eligible and whose
+     tau is 0.17 over five blocks); the reference has at least `mibig_label_min_ref_genes` (3, T479's number, read and never retyped) genes and the match pairs a backbone gene.
+     A missing transporter or regulator does not cost the label.
+   - **S2 `orthologous_cluster`**: up to the same genus (R0 to R3), coverage at least 0.80, a backbone identity (the lowest of the matched backbone genes) of at least 0.80,
+     no missing backbone gene, at most one missing tailoring gene. What it may claim is `s2_claim`: `curated_analogue` (the reference compound replaces predictions, not
+     claimed identical, missing and extra genes listed: board decision 68 D-C2) or `analog_of` (the reversion D-C2 names if T607 measures an S2 precision under 0.80);
+     one constant.
+   - **S3 `related_partial`**: the backbone is matched and its identity reaches 0.50 or the coverage reaches 0.50 (decision 56: "0.50 or more on either measure"); name, class
+     and `analog_of` only. A missing backbone gene (with another backbone gene matched) caps the label here.
+   - **S4 `weak`**: listed, nothing propagated: every other match, a reference of fewer than three genes, a match that pairs no backbone gene.
+2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: proposed`, the PI reviews it): a missing reference gene costs what its role says.
+   The role is MIBiG's own function category where the entry has one (`Scaffold biosynthesis` backbone; `Tailoring`, `Precursor biosynthesis`, `Activation / processing`
+   tailoring; `Regulation`; `Transport`; 66 of the 452 active fungal entries), else the genes MIBiG names in the biosynthesis section (a gene of a module, a synthase of a
+   terpene class: backbone), else a keyword rule on the curated protein name (FunBGCs' protein names are descriptive, "nonribosomal peptide synthetase GliP"; MIBiG's are
+   mostly gene symbols, "GliP", which say nothing: `unknown`). Each rule lists examples and counter-examples a test runs. Each missing gene is listed with its role, the basis
+   of the role and whether any search could have matched it (a protein with an internal stop cannot: it is listed and never counted missing). Where the reference records no
+   backbone gene at all, the genes the BGC Mining tools call core and a pair reaches stand in (`backbone.basis` `query_core_gene`), and a match that pairs none is S4.
+3. **Locus evidence and quality are recorded, never decide** (D-C7). MIBiG's `quality` is `questionable` for 451 of 451 fungal entries (a gate on it would block every fungal
+   transfer) and 276 of 451 record no locus-evidence method, among them pyripyropene A, helvolic acid, fumigaclavine C and trypacidin; Af293's active gliotoxin entry BGC0003307
+   records only "gene expression correlated with compound production". Each source record keeps them (`curated`), the web shows them, no label reads them.
+   **A retired entry never decides** (D-C3): it is a compound and structure dictionary and corroboration, never the only basis of a label. A source whose entry the curated table
+   does not hold as `active` has `decides: false` with the reason (the retirement reasons MIBiG records); a compound a retired entry names is listed in the record's merged compound
+   set (`retired_entry_corroborates`). The crosswalk (T596) covers active entries only (the retired entries' proteins are T609's), so no retired entry reaches a match today.
+4. **Superclusters.** FBGC00287 is one 21-gene fumagillin and pseurotin entry; after T443c each Af293 part misses the other pathway's backbone, so a whole-entry rule would label
+   both parts S4, while MIBiG keeps BGC0001067 and BGC0001037 apart. A FunBGCs entry the crosswalk shows at the locus of at least two MIBiG entries
+   (`supercluster_min_mibig_partners`; relations `same_locus` and `overlapping_locus`), or one no MIBiG entry covers whose name joins several compounds (T597's `slash_separated`
+   and `several_compounds` rules), is a **supercluster reference**: the finer MIBiG entries decide, and the entry is judged on the **contiguous sub-span** of its genes that the BGC
+   matches (the other pathway's genes lie outside it and are not missing), with a label of at most `supercluster_max_label` (S3) and the flag `supercluster_reference`.
+5. **One consolidated record per locus** (`CuratedMatchRecord`, data dictionary §8.E5 to §8.E10). A MIBiG entry and the FunBGCs entry the crosswalk puts at its locus (`same_locus`
+   or `overlapping_locus`; the FunBGCs entry attaches to the MIBiG entry among the BGC's own that shares most genes with it, so no entry is in two records) are ONE record with
+   both `source_records`: they are not two independent votes (the databases share literature, and f-BGM was trained on FunBGCs). The record's label is the better of the DECIDING
+   sources' labels and both are kept (`source_labels`, `label_source`); the compound sets are merged by InChIKey (T597; no structure is stored, T601's), and a difference between the
+   sources' compound names is the flag `compound_name_disagreement` (31 of 197 same-locus pairs on 2026-10-30, mostly FunBGCs family names; `name_agreement` `agree`,
+   `substring`, `differ`). The KnownClusterBlast hit of the same MIBiG entry (`context_ingest`'s `mibig_hit` row) corroborates it and gives its pairs' order (T599's `collinearity`, or
+   made from the hit's pairs); a MIBiG entry with no such hit has no gene order to judge, said in the record (`collinearity_basis` `not_available`; the MIBiG entry rows' positions are
+   card T615).
+6. **What reaches the report.** One BGC row per record (`evidence/curated_match.bgc.tsv`: every S1 to S3 record and the best `s4_listed_max` (3) S4 records of the BGC, the rest counted
+   in `weak_not_listed`), and reconciliation writes on each BGC's summary `curated_match_lookup` (decision 52: `searched` or `not_searched` with the recorded reason; a BGC that was not
+   searched has NO statement, never `no_reference_match`) and `curated_match` (the label, the best record whole, the others in brief) and **`known_cluster` follows the label**
+   (T503: S1 and S2 `curated_match`, S3 and S4 `weak_similarity`, a BGC searched with no record and no hit `no_reference_match`: never a novelty claim). `mibig_analogue` (T480, T598) is
+   unchanged beside it. The annotated BGC table gains `annotation_curated_match`, `annotation_curated_match_label` and `annotation_curated_match_known_cluster`. A gene no BGC lists
+   (T614) has no curated match: a match is a BGC's. The web words it through `utils/annotationRecord.ts` `curatedMatch()` and `utils/knownCluster.ts` (the status follows the label);
+   the curated-chemistry panel is T606's.
+7. **Unverified.** Every number is provisional until T607. The labels of the 21 characterised Af293 clusters (card acceptance 1) were re-derived on this host only for NC_007199.1
+   (the card's Outcome has the table); the whole genome needs a current split tree with kept reference rows, which the host does not hold.
 
 ## Status level (T452)
 

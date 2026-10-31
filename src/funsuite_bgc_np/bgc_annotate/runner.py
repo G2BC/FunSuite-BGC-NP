@@ -1270,7 +1270,10 @@ def run_bgc_annotate(
     # later annotator reads (T278, ``Annotator.reads_rows``), by annotator and sequence key.
     made: dict[str, Path] = {}
     read_rows = {name for annotator in annotators for name in annotator.reads_rows}
+    read_bgc_rows = {name for annotator in annotators for name in annotator.reads_bgc_rows}  # T600
     finished_rows: dict[str, Mapping[str, list[dict[str, Any]]]] = {}
+    finished_bgc_rows: dict[str, dict[str, list[AnnotationEvidence]]] = {}
+    finished_summaries: dict[str, Mapping[str, Any]] = {}
     runs: list[AnnotationToolRun] = []
     warnings: list[AnnotationWarning] = []
     caches: dict[str, Any] = {}
@@ -1290,8 +1293,12 @@ def run_bgc_annotate(
         if product is not None:
             _remove(product)  # a run left by an earlier step run is never read
         handed = {name: finished_rows[name] for name in annotator.reads_rows if name in finished_rows}
+        handed_bgc = {name: finished_bgc_rows[name] for name in annotator.reads_bgc_rows if name in finished_bgc_rows}
+        handed_summaries = {name: finished_summaries[name] for name in annotator.reads_bgc_rows if name in finished_summaries}
         asked = dict((annotator_options or {}).get(annotator.name) or {})
-        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, options=asked)).run(cpus)
+        outcome = _AnnotatorRun(
+            annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, bgc_rows=handed_bgc, summaries=handed_summaries, options=asked)
+        ).run(cpus)
         if outcome.failure is None and product is not None:
             if product.is_dir():
                 made[str(annotator.provides_run)] = product
@@ -1308,6 +1315,12 @@ def run_bgc_annotate(
             continue
         if annotator.name in read_rows:
             finished_rows[annotator.name] = outcome.rows_by_key
+        if annotator.name in read_bgc_rows:
+            grouped: dict[str, list[AnnotationEvidence]] = {}
+            for row in outcome.bgc_rows or []:
+                grouped.setdefault(str(row.bgc_id), []).append(row)
+            finished_bgc_rows[annotator.name] = grouped
+            finished_summaries[annotator.name] = dict(outcome.summary or {})
         for row in outcome.gene_rows:
             rows_by_key.setdefault(str(row.seq_key), {}).setdefault(row.evidence_id, row)
         if outcome.bgc_rows is not None:

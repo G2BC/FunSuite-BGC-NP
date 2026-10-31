@@ -223,6 +223,11 @@ class AnnotatorContext:
     runs: Mapping[str, Path] = field(default_factory=dict)
     chunk_dirs: tuple[Path, ...] = ()
     rows: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] = field(default_factory=dict)
+    #: The BGC rows (:class:`~funsuite_bgc_np.consolidation.models.AnnotationEvidence`) and the summaries of the annotators named in ``Annotator.reads_bgc_rows`` that finished earlier in
+    #: this step run, by annotator and ``bgc_id`` (T600: ``curated_match`` decides from the entry rows of ``reference_homology`` and the ``mibig_hit`` rows of ``context_ingest``); an
+    #: annotator that did not finish is not a key, so "did not run" and "ran and found nothing" stay apart.
+    bgc_rows: Mapping[str, Mapping[str, Sequence[Any]]] = field(default_factory=dict)
+    summaries: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     #: The genome's taxon as the consolidated report records it (``tax_id``, ``organism``, ``strain``; T437): what ``reference_homology``
     #: resolves to give each reference hit its taxon relation. Empty: nothing is recorded (an annotator that does not read it ignores it).
     sample_taxon: Mapping[str, Any] = field(default_factory=dict)
@@ -278,6 +283,9 @@ class Annotator(ABC):
     provides_run: ClassVar[str | None] = None
     reads_runs: ClassVar[tuple[str, ...]] = ()
     reads_rows: ClassVar[tuple[str, ...]] = ()
+    #: T600: annotators earlier in the vocabulary's order whose BGC-level rows and summary of the same step run it reads when they finished (optional, like ``reads_rows``; the runner hands
+    #: them over in ``AnnotatorContext.bgc_rows`` and ``summaries``, by annotator and ``bgc_id``): the curated-match decision is made from rows other annotators wrote.
+    reads_bgc_rows: ClassVar[tuple[str, ...]] = ()
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
@@ -359,6 +367,11 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
             raise ValueError(f"annotator {name} reads the rows of {read!r}, which is no annotator that writes evidence")
         if order.index(read) >= order.index(name):
             raise ValueError(f"annotator {name} reads the rows of {read}, which runs after it in the vocabulary's order")
+    for read in getattr(cls, "reads_bgc_rows", ()) or ():
+        if read not in vocab.annotators or read in vocab.reconciliation_annotators:
+            raise ValueError(f"annotator {name} reads the BGC rows of {read!r}, which is no annotator that writes evidence")
+        if order.index(read) >= order.index(name):
+            raise ValueError(f"annotator {name} reads the BGC rows of {read}, which runs after it in the vocabulary's order")
     if getattr(cls, "derives_bgc_rows", False) and getattr(cls, "bgc_rows", False):
         raise ValueError(f"annotator {name} both searches the BGCs (bgc_rows) and derives BGC rows from its gene rows (derives_bgc_rows, T480)")
     ec_fields = getattr(cls, "ec_fields", {}) or {}

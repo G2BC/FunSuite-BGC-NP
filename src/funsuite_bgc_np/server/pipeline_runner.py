@@ -45,6 +45,7 @@ from ..bgc_annotate.annotator import (
 )
 from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
+from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -1733,6 +1734,14 @@ def job_parameters(
             else {}
         ),
     }
+    if "curated_match" in annotators:
+        # The curated-match decision (T600, board decision 68): the rule's version (its numbers are a constant of the code, provisional until T607, and the report's own summary records them) and the
+        # gene-role table's version; the curated tables it reads are the ones `funsuite setup --tools curated_bgc` installed (the run's own record names their sha256).
+        bgc_annotate["curated_match"] = {
+            "rule_version": defaults("curated_match")["rule_version"],
+            "gene_roles_version": curated_gene_roles_version(),
+            "constants": "TOOL_DEFAULTS['curated_match'] (src/funsuite_bgc_np/defaults.py); the numbers of the run are in metadata.annotator_summaries.curated_match.rule of the BGC Annotate report",
+        }
     if "merops" in annotators:
         # MEROPS (T273): the release and the pinned library searched, and the DIAMOND options of every search (a constant of
         # the code, copied from the table: the card's --sensitive --evalue 1e-5 --max-target-seqs 5 --max-hsps 1).

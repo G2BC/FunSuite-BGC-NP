@@ -1,0 +1,313 @@
+"""BGC Annotate: the ``curated_match`` annotator in the runner, and reconciliation's use of its rows (T600; ``docs/bgc_annotate.md`` §31, decision 52).
+
+Stand-ins only (no installation, no tool): a ``reference_homology`` that writes the ``funbgcs_entry_similarity`` rows of a tiny synthetic curated world
+(``tests/curated_match_testkit.py``), a ``context_ingest`` that writes none, the real ``curated_match`` over a synthetic catalog and a fake taxonomy. They check what the
+runner hands an annotator that reads BGC rows (``reads_bgc_rows``: the rows and the summary of the annotators that FINISHED in the step run), what a BGC's summary says when
+the lookup happened (``searched``, the label, ``known_cluster`` following it), when it did not (``not_searched`` with the recorded reason, never ``no_reference_match``) and what an
+older report holds (nothing).
+"""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import curated_match_testkit as kit
+from funsuite_bgc_np.annotation_contract import vocabulary
+from funsuite_bgc_np.bgc_annotate import ANNOTATORS, Annotator, AnnotatorContext, AnnotatorDescription, register_annotator
+from funsuite_bgc_np.bgc_annotate import curated_match as cm
+from funsuite_bgc_np.bgc_annotate import curated_match_annotator as cma
+from funsuite_bgc_np.consolidation.models import BgcAnnotationSummary, bgc_annotation_export_facts
+from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+# the runner's helpers (a synthetic results tree, the BGC ids, a run and the report read back)
+from test_annotation_runner import BGC_1, BGC_2, _report, _run, _write_tree
+
+
+@pytest.fixture
+def sample(tmp_path: Path) -> Path:
+    return _write_tree(tmp_path)
+
+
+@pytest.fixture
+def registry():
+    """The annotator registry, emptied for the test and restored after it (as ``test_annotation_runner.py``'s): the stand-ins and the real ``curated_match`` are the annotators."""
+    saved = dict(ANNOTATORS)
+    ANNOTATORS.clear()
+    yield ANNOTATORS
+    ANNOTATORS.clear()
+    ANNOTATORS.update(saved)
+
+CATALOG = kit.catalog(
+    mibig=[kit.mibig_entry("BGC9000001", [kit.PKS, kit.OMT, kit.OMT])],
+    funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.PKS, kit.OMT, kit.OMT])],
+    crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", shared=3, funbgcs_genes=3, mibig_genes=3)],
+    compounds=[kit.compound("testoxin", inchikey="AAAAAAAAAAAAAA-BBBBBBBBBB-N", sources=["mibig:BGC9000001", "funbgcs:FBGC90001"])],
+)
+TAGS_1 = ("TST_0001", "TST_0002", "TST_0003")
+
+
+class _Genome:
+    resolved = True
+    name = "Aspergillus testus"
+    taxid = 1000
+    reason = None
+
+
+class _FakeRelationContext:
+    sample = _Genome()
+
+    def record(self) -> dict[str, Any]:
+        return {"genome_taxon": {"taxid": 1000}}
+
+
+class _FakeTaxonomy:
+    def close(self) -> None:
+        pass
+
+
+@pytest.fixture
+def fake_world(monkeypatch: pytest.MonkeyPatch):
+    """The real ``curated_match`` annotator over a synthetic catalog and a fake taxonomy."""
+    monkeypatch.setattr(cma, "load_catalog", lambda *a, **k: CATALOG)
+    monkeypatch.setattr(cma.Taxonomy, "open_installed", classmethod(lambda cls: _FakeTaxonomy()))
+    monkeypatch.setattr(cma.taxrel.RelationContext, "build", classmethod(lambda cls, taxonomy, sample, *a, **k: _FakeRelationContext()))
+    monkeypatch.setattr(cma, "TaxonomyRelations", lambda context: kit.FixedRelations())
+
+
+def _funbgcs_row_fields(tags: tuple[str, ...]) -> dict[str, Any]:
+    row = kit.funbgcs_row("FBGC90001", [(tag, index, 0.99) for index, tag in enumerate(tags, start=1)], 3)
+    return {
+        "tool": "funsuite",
+        "tool_version": "0.1.0",
+        "method": "funsuite-heuristic:funbgcs-entry-coverage",
+        "db_name": "funbgcs",
+        "db_version": kit.RELEASE_FUNBGCS,
+        "feature_type": "funbgcs_entry_similarity",
+        "feature_id": "funbgcs:FBGC90001",
+        "feature_label": row["feature_label"],
+        "score": 100.0,
+        "score_kind": "funbgcs_entry_one_to_one_percent",
+        "evidence_class": "sequence_similarity",
+        "level_hint": "E4",
+        "qualifiers": row["qualifiers"],
+    }
+
+
+class StandInReferenceHomology(Annotator):
+    """``reference_homology``'s id: one ``funbgcs_entry_similarity`` BGC row for the first BGC (derived like the real one's, so it is never cached) and the summary the real
+    one writes (``derived`` for each entry source)."""
+
+    name = "reference_homology"
+    tool = "standin"
+    derives_bgc_rows = True
+    fail = False
+    derived = True
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        if self.fail:
+            raise RuntimeError("the stand-in reference_homology fails")
+        return AnnotatorDescription(tool_version="1.0", version_source="live")
+
+    def annotate(self, proteins, workdir, context):
+        return {p.seq_key: [] for p in proteins}
+
+    def derive_bgc_rows(self, rows, bgcs, context):
+        return {bgc.bgc_id: ([_funbgcs_row_fields(TAGS_1)] if bgc.bgc_id == BGC_1 else []) for bgc in bgcs}
+
+    def finish(self, description, rows, context):
+        flag = {"derived": self.derived}
+        from dataclasses import replace
+
+        return replace(description, summary={"mibig_entry_similarity": dict(flag), "funbgcs_entry_similarity": dict(flag)})
+
+
+class StandInContextIngest(Annotator):
+    """``context_ingest``'s id: it writes no BGC row (``bgc_rows``): it only ran."""
+
+    name = "context_ingest"
+    tool = "standin"
+    bgc_rows = True
+
+    def describe(self, context):
+        return AnnotatorDescription(tool_version="1.0", version_source="live")
+
+    def annotate(self, proteins, workdir, context):
+        return {p.seq_key: [] for p in proteins}
+
+    def annotate_bgcs(self, bgcs, workdir, context):
+        return {}
+
+
+def _provide(registry: dict, **provider: Any) -> list[Annotator]:
+    reference = type("Reference", (StandInReferenceHomology,), dict(provider))
+    registry[reference.name] = reference
+    registry[StandInContextIngest.name] = StandInContextIngest
+    registry[cma.CuratedMatchAnnotator.name] = cma.CuratedMatchAnnotator
+    return [StandInContextIngest(), reference(), cma.CuratedMatchAnnotator()]
+
+
+class TestTheAnnotatorIsBuilt:
+    def test_it_is_a_default_annotator_that_reads_bgc_rows_runs_no_tool_and_needs_the_tables(self) -> None:
+        from funsuite_bgc_np.bgc_annotate import default_annotator_names
+
+        cls = ANNOTATORS["curated_match"]
+        assert "curated_match" in default_annotator_names() and list(ANNOTATORS)[-1] == "curated_match"
+        assert cls.reads_bgc_rows == ("reference_homology", "context_ingest") and cls.derives_bgc_rows is True and cls.tool == "funsuite"
+        assert required_tools_for_step("bgc_annotate", annotators=["curated_match"]) == ["taxdump", "curated_bgc"]
+        vocab = vocabulary()
+        assert vocab.version == "1.21.0" and "curated_match" in vocab.annotators
+        assert vocab.feature_types["curated_match"].scopes == ("bgc",)
+
+    def test_an_annotator_cannot_read_the_bgc_rows_of_one_that_runs_after_it_or_of_reconciliation(self, registry) -> None:
+        late = type("Late", (StandInContextIngest,), {"name": "reference_homology", "reads_bgc_rows": ("contp",)})
+        with pytest.raises(ValueError, match="reads the BGC rows of contp, which runs after it"):
+            register_annotator(late)
+        odd = type("Odd", (StandInContextIngest,), {"name": "contp", "reads_bgc_rows": ("annotation_reconcile",)})
+        with pytest.raises(ValueError, match="no annotator that writes evidence"):
+            register_annotator(odd)
+
+
+class TestTheLookupInTheRunner:
+    def test_a_searched_bgc_has_the_label_the_record_and_a_known_cluster_that_follows_it(self, sample: Path, registry, fake_world) -> None:
+        report = _run(sample, _provide(registry))
+        summaries = {bgc.bgc_id: bgc for bgc in report.bgcs}
+        first = summaries[BGC_1]
+        assert first.curated_match_lookup.state == "searched" and first.curated_match_lookup.inputs == {"mibig": True, "funbgcs": True, "knownclusterblast": True}
+        assert first.curated_match.label == "S1" and first.curated_match.known_cluster == "curated_match"
+        assert first.curated_match.best.record_id == "FBGC90001" and first.curated_match.best.source_labels == {"mibig": None, "funbgcs": "S1"}
+        assert first.curated_match.best.compounds[0].name == "testoxin" and first.curated_match.rule_version == "1"
+        # a BGC that no entry matched was searched too: no record, and no claim of novelty
+        second = summaries[BGC_2]
+        assert second.curated_match_lookup.state == "searched" and second.curated_match.label is None and second.curated_match.known_cluster == "no_reference_match"
+        # the tool run is the annotator's own, with the databases it read
+        runs = {run.annotator: run for run in report.tool_runs}
+        assert runs["curated_match"].status == "done" and runs["curated_match"].tool == "funsuite"
+        assert {database.name for database in runs["curated_match"].databases} == {"curated_bgc/mibig_entries.jsonl", "curated_bgc/funbgcs_clusters.jsonl", "curated_bgc/crosswalk.tsv", "curated_bgc/compounds.tsv"}
+        # the report's summary of the annotator and its evidence table
+        summary = report.metadata["annotator_summaries"]["curated_match"]
+        assert summary["records_by_label"] == {"S1": 1, "S2": 0, "S3": 0, "S4": 0} and summary["rule"]["rule_version"] == "1"
+        assert summary["inputs"] == {"reference_homology": True, "context_ingest": True, "mibig": True, "funbgcs": True}
+        table = sample / "bgc_annotate" / "evidence" / "curated_match.bgc.tsv"
+        with table.open(encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        assert [(r["bgc_id"], r["feature_type"], r["feature_id"], r["method"], r["level_hint"]) for r in rows] == [(BGC_1, "curated_match", "curated_match:FBGC90001", "funsuite-heuristic:curated-match", "E4")]
+        assert not (sample / "bgc_annotate" / "evidence" / "curated_match.tsv").exists() or (sample / "bgc_annotate" / "evidence" / "curated_match.tsv").read_text().count("\n") == 1  # no gene row
+
+    def test_the_summary_survives_the_report_and_the_exports_carry_the_label(self, sample: Path, registry, fake_world) -> None:
+        _run(sample, _provide(registry))
+        report = _report(sample)  # read back from disk: the contract validates
+        first = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1)
+        assert isinstance(first, BgcAnnotationSummary) and first.curated_match.best.label == "S1"
+        facts = bgc_annotation_export_facts(first)
+        assert facts["annotation_curated_match"] == "FBGC90001" and facts["annotation_curated_match_label"] == "S1" and facts["annotation_curated_match_known_cluster"] == "curated_match"
+        second = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_2)
+        facts = bgc_annotation_export_facts(second)
+        assert "annotation_curated_match" not in facts and facts["annotation_curated_match_known_cluster"] == "no_reference_match"
+
+    def test_the_rows_are_derived_on_every_run_and_never_cached(self, sample: Path, registry, fake_world) -> None:
+        _run(sample, _provide(registry))
+        table = sample / "bgc_annotate" / "evidence" / "curated_match.bgc.tsv"
+        first = table.read_text(encoding="utf-8")
+        report = _run(sample, _provide(registry))  # the second run is served from the caches of the protein chunks, and the rows are made again
+        assert table.read_text(encoding="utf-8") == first
+        assert {run.annotator: run.status for run in report.tool_runs}["curated_match"] == "done"
+
+    def test_the_hand_over_gives_only_what_finished_in_this_step_run(self, sample: Path, registry, fake_world) -> None:
+        handed: list[tuple[set[str], set[str]]] = []
+        original = cma.CuratedMatchAnnotator.derive_bgc_rows
+
+        def spy(self, rows, bgcs, context):
+            handed.append((set(context.bgc_rows), set(context.summaries)))
+            return original(self, rows, bgcs, context)
+
+        cma.CuratedMatchAnnotator.derive_bgc_rows = spy  # type: ignore[method-assign]
+        try:
+            _run(sample, _provide(registry))
+            assert handed[-1] == ({"reference_homology", "context_ingest"}, {"reference_homology", "context_ingest"})
+            # alone (the earlier run's tables are not read), or after a provider that failed, it is handed nothing of it
+            registry["curated_match"] = cma.CuratedMatchAnnotator
+            _run(sample, [cma.CuratedMatchAnnotator()])
+            assert handed[-1] == (set(), set())
+            failing = _provide(registry, fail=True)
+            _run(sample, failing)
+            assert handed[-1] == ({"context_ingest"}, {"context_ingest"})
+        finally:
+            cma.CuratedMatchAnnotator.derive_bgc_rows = original  # type: ignore[method-assign]
+
+
+class TestNotSearchedIsNeverNoMatch:
+    def test_without_reference_homology_nothing_was_searched_and_no_curated_match_is_said(self, sample: Path, registry, fake_world) -> None:
+        registry["curated_match"] = cma.CuratedMatchAnnotator
+        report = _run(sample, [cma.CuratedMatchAnnotator()])
+        for bgc in report.bgcs:
+            assert bgc.curated_match_lookup.state == "not_searched" and bgc.curated_match is None
+            assert "made no MIBiG or FunBGCs entry rows" in bgc.curated_match_lookup.reason and bgc.curated_match_lookup.inputs == {"mibig": False, "funbgcs": False, "knownclusterblast": False}
+        assert bgc_annotation_export_facts(report.bgcs[0]).get("annotation_curated_match_known_cluster") is None
+
+    def test_a_failed_provider_leaves_the_lookup_unsearched_with_the_decision_still_run(self, sample: Path, registry, fake_world) -> None:
+        report = _run(sample, _provide(registry, fail=True))
+        assert {run.annotator: run.status for run in report.tool_runs}["reference_homology"] == "failed"
+        for bgc in report.bgcs:
+            assert bgc.curated_match_lookup.state == "not_searched" and bgc.curated_match is None and bgc.curated_match_lookup.inputs["knownclusterblast"] is True
+
+    def test_the_funbgcs_rows_not_derived_are_a_source_that_did_not_run(self, sample: Path, registry, fake_world) -> None:
+        report = _run(sample, _provide(registry, derived=False))
+        first = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1)
+        assert first.curated_match_lookup.inputs == {"mibig": True, "funbgcs": False, "knownclusterblast": True}
+        assert "MIBiG 5.0rc1" in first.curated_match_lookup.reason and "FunBGCs" not in first.curated_match_lookup.reason
+
+    def test_a_annotator_that_was_not_asked_for_is_a_recorded_state_and_says_nothing_of_the_bgc(self, sample: Path, registry, fake_world) -> None:
+        registry["curated_match"] = cma.CuratedMatchAnnotator
+        reference = type("Reference", (StandInReferenceHomology,), {})
+        registry[reference.name] = reference
+        report = _run(sample, [reference()])  # curated_match is built and not in the run: a not_requested tool run
+        runs = {run.annotator: run for run in report.tool_runs}
+        assert runs["curated_match"].status == "not_requested"
+        for bgc in report.bgcs:
+            assert bgc.curated_match_lookup.state == "not_searched" and bgc.curated_match is None and "did not run" in bgc.curated_match_lookup.reason
+
+    def test_a_report_written_before_the_card_has_no_tool_run_and_so_says_nothing(self) -> None:
+        from funsuite_bgc_np.bgc_annotate.curated_match import reconcile_curated_match
+
+        assert reconcile_curated_match([], run=None, inputs={}, entries_judged=0, below_floor=0, hits_judged=False) == (None, None)
+
+    def test_a_summary_with_a_match_and_no_searched_lookup_is_refused(self) -> None:
+        summary = _report_summary_dict()
+        summary["curated_match_lookup"] = {**summary["curated_match_lookup"], "state": "not_searched"}
+        with pytest.raises(ValueError, match="searched"):
+            BgcAnnotationSummary.model_validate(summary)
+
+
+def _report_summary_dict() -> dict[str, Any]:
+    records = cm.decide_bgc(
+        kit.bgc(),
+        [kit.mibig_row("BGC9000001", kit.all_pairs(6), 6)],
+        catalog=kit.catalog(mibig=[kit.mibig_entry("BGC9000001", kit.SIX)]),
+        rule=cm.MatchRule.from_defaults(),
+        relations=kit.FixedRelations(),
+    )
+    lookup = cm.lookup_of(searched=True, reason="r", inputs={"mibig": True})
+    summary = cm.summary_of(records, cm.MatchRule.from_defaults(), lookup=lookup)
+    from funsuite_bgc_np.annotation_contract import vocabulary as vocab
+
+    roles = {role: 0 for role in vocab().roles}
+    levels = {level: 0 for level in vocab().levels}
+    return {
+        "bgc_id": "BGC_001",
+        "locus_tags": [],
+        "role_counts": roles,
+        "level_counts": levels,
+        "tailoring_profile": {},
+        "tf_families": [],
+        "tc_families": [],
+        "integrity_fraction": None,
+        "unknown_fraction": None,
+        "tools_run": [],
+        "curated_match_lookup": lookup.model_dump(),
+        "curated_match": summary.model_dump(),
+        "method": "funsuite-heuristic:annotation-reconcile",
+    }

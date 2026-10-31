@@ -1,0 +1,170 @@
+"""BGC Annotate (Step 2): the ``curated_match`` annotator (T600, spec ``docs/bgc_annotate.md`` §31): the curated-match decision S1 to S4 as an annotator of the step.
+
+The decision itself is :mod:`funsuite_bgc_np.bgc_annotate.curated_match` (pure, imported by reconciliation too); this module is the annotator that runs it on every BGC of the scope
+and registers it, so that importing the decision (reconciliation does) never registers an annotator out of the vocabulary's order.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import Any
+
+from .. import __version__ as FUNSUITE_VERSION
+from .. import taxon_relation as taxrel
+from ..annotation_contract import vocabulary
+from ..consolidation.models import AnnotationDatabase
+from ..curated_bgc import TOOL as CURATED_BGC_TOOL
+from ..taxonomy import TOOL as TAXONOMY_TOOL
+from ..taxonomy import Taxonomy
+from .annotator import Annotator, AnnotatorContext, AnnotatorDescription, BgcInput, ProteinInput, RowsBySubject, register_annotator
+from .curated_match import (
+    ANNOTATOR,
+    CURATED_MATCH_LABELS,
+    FEATURE_TYPE,
+    INPUT_ANNOTATORS,
+    MatchRule,
+    ReferenceCatalog,
+    TaxonomyRelations,
+    decide_bgc,
+    listed_records,
+    listing_of,
+    load_catalog,
+    row_of,
+)
+
+
+@register_annotator
+class CuratedMatchAnnotator(Annotator):
+    """``curated_match`` (T600, spec §31): the curated-match decision, S1 to S4, from the BGC rows of ``reference_homology`` and ``context_ingest``.
+
+    It runs no tool and searches no protein: it reads the BGC-level rows of the two annotators earlier in the step run (``reads_bgc_rows``) and the curated tables of ``funsuite setup --tools
+    curated_bgc``, and writes one BGC row for each consolidated record of a locus (the S1 to S3 records and the best few S4 ones: :func:`listed_records`). **It is derived on every run and
+    never cached** (``derives_bgc_rows``): a new constant, a new gene-role rule or a new curated table changes the labels and costs no search. The shape follows ``context_ingest``'s (a lookup:
+    one chunk, no tool) and ``reference_homology``'s derived BGC rows (T480, T598); it is an annotator of its own, not a third derived feature type of ``reference_homology``, because it reads
+    ``context_ingest``'s rows too, has its own tool run (so decision 52's states reach the web: a lookup that did not run is said with the recorded reason) and is the one place the labels
+    are decided."""
+
+    name = ANNOTATOR
+    tool = "funsuite"
+    #: The pinned taxonomy that gives each entry's taxid its relation to the genome (T437) and the curated tables (T596, T597); the pre-flight fails upfront naming the setup command.
+    required_tools = (TAXONOMY_TOOL, CURATED_BGC_TOOL)
+    reads_bgc_rows = INPUT_ANNOTATORS
+    chunk_size = 1_000_000  # a lookup: every protein in one chunk, and no row of a protein
+    cpus_per_chunk = 1
+    derives_bgc_rows = True
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._catalog: ReferenceCatalog | None = None
+        self._rule = MatchRule.from_defaults()
+        self._relations: taxrel.RelationContext | None = None
+        self._taxonomy: Taxonomy | None = None
+        self._summary: dict[str, Any] = {}
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        rule = MatchRule.from_defaults()
+        catalog = load_catalog()
+        taxonomy = Taxonomy.open_installed()
+        relations = taxrel.RelationContext.build(taxonomy, context.sample_taxon)
+        with self._lock:
+            if self._taxonomy is not None:
+                self._taxonomy.close()
+            self._taxonomy, self._relations, self._catalog, self._rule = taxonomy, relations, catalog, rule
+        genome = relations.sample
+        context.log(
+            f"{ANNOTATOR}: curated tables of builder {catalog.provenance.get('builder_version')} ({len(catalog.mibig)} MIBiG entries, {len(catalog.funbgcs)} FunBGCs entries, "
+            f"{len(catalog.crosswalk)} crosswalk rows); rule version {rule.rule_version}, gene roles {catalog.roles.version}; genome taxon "
+            + (f"{genome.name} (taxid {genome.taxid})" if genome.resolved else f"not assessed ({genome.reason})")
+        )
+        sha = dict(catalog.provenance.get("sha256") or {})
+        databases = tuple(
+            AnnotationDatabase(
+                name=f"curated_bgc/{name}",
+                version=f"builder {catalog.provenance.get('builder_version')}",
+                sha256=sha.get(name) if isinstance(sha.get(name), str) and len(str(sha.get(name))) == 64 else None,
+                version_source="pinned",
+            )
+            for name in ("mibig_entries.jsonl", "funbgcs_clusters.jsonl", "crosswalk.tsv", "compounds.tsv")
+        )
+        return AnnotatorDescription(
+            tool_version=FUNSUITE_VERSION,
+            version_source="live",
+            databases=databases,
+            parameters={
+                "rule": rule.as_record(),
+                "gene_roles": catalog.roles.record(),
+                "name_rules": {"version": catalog.names.version, "sha256": catalog.names.sha256},
+                "curated_tables": dict(catalog.provenance),
+                "genome_taxon": relations.record(),
+            },
+            command=(),
+            inputs=(),
+        )
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Any, context: AnnotatorContext) -> RowsBySubject:
+        return {protein.seq_key: [] for protein in proteins}  # no protein is searched: the decision is the BGC rows'
+
+    def derive_bgc_rows(self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext) -> RowsBySubject:
+        with self._lock:
+            catalog, relations, rule = self._catalog, self._relations, self._rule
+        assert catalog is not None and relations is not None, "derive_bgc_rows() before describe()"
+        evidence_class = next(e.evidence_class for e in vocabulary().feature_types[FEATURE_TYPE].emitters if e.annotator == ANNOTATOR)
+        taxa = TaxonomyRelations(relations)
+        ran = {name: name in context.bgc_rows for name in INPUT_ANNOTATORS}
+        entry_sources = _entry_sources(context.summaries.get("reference_homology") if ran["reference_homology"] else None)
+        out: dict[str, list[dict[str, Any]]] = {}
+        by_bgc: dict[str, dict[str, Any]] = {}
+        for bgc in bgcs:
+            inputs = [row for name in INPUT_ANNOTATORS for row in context.bgc_rows.get(name, {}).get(bgc.bgc_id, ())]
+            records = decide_bgc(bgc, inputs, catalog=catalog, rule=rule, relations=taxa)
+            kept, _ = listed_records(records, rule)
+            listing = listing_of(records, rule)
+            out[bgc.bgc_id] = [row_of(record, listing, evidence_class=evidence_class) for record in kept]
+            by_bgc[bgc.bgc_id] = {"records_by_label": listing["records_by_label"], "best": records[0].record_id if records else None, "label": records[0].label if records else None}
+        with self._lock:
+            self._summary = {
+                "rule": rule.as_record(),
+                "gene_roles": catalog.roles.record(),
+                "curated_tables": dict(catalog.provenance),
+                "inputs": {"reference_homology": ran["reference_homology"], "context_ingest": ran["context_ingest"], **entry_sources},
+                "bgcs": len(bgcs),
+                "bgcs_with_a_record": sum(1 for item in by_bgc.values() if item["best"]),
+                "records": sum(sum(item["records_by_label"].values()) for item in by_bgc.values()),
+                "records_by_label": {label: sum(item["records_by_label"][label] for item in by_bgc.values()) for label in CURATED_MATCH_LABELS},
+                "best_label_by_bgc": {bgc_id: item["label"] for bgc_id, item in sorted(by_bgc.items())},
+                "genes_outside_bgcs": (
+                    "a gene that no BGC lists has no locus to match: no curated match is made for it (T614: BGC Annotate annotates it, a curated match is a BGC's)"
+                ),
+                "note": (
+                    "A record is a BGC's match to one locus of the curated databases and the label of what it may claim (S1 same_cluster, S2 orthologous_cluster, S3 related_partial, "
+                    "S4 weak): similarity and a label, never an identification and never a novelty claim. MIBiG's quality and locus evidence are recorded and never change a label "
+                    "(board decision 68 D-C7); a retired entry never decides one (D-C3)."
+                ),
+            }
+        return out
+
+    def finish(self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext) -> AnnotatorDescription:
+        with self._lock:
+            summary = dict(self._summary)
+        records = summary.get("records_by_label") or {}
+        context.log(
+            f"{ANNOTATOR}: {summary.get('records', 0)} record(s) for {summary.get('bgcs_with_a_record', 0)} of {summary.get('bgcs', 0)} BGC(s): "
+            + ", ".join(f"{label} {records.get(label, 0)}" for label in CURATED_MATCH_LABELS)
+        )
+        return replace(description, summary=summary)
+
+
+def _entry_sources(summary: Mapping[str, Any] | None) -> dict[str, bool]:
+    """Whether ``reference_homology`` derived the MIBiG entry rows and the FunBGCs entry rows in this step run (its summary's ``derived``): ``{"mibig": ..., "funbgcs": ...}``."""
+    if not isinstance(summary, Mapping):
+        return {"mibig": False, "funbgcs": False}
+    mibig, funbgcs = summary.get("mibig_entry_similarity"), summary.get("funbgcs_entry_similarity")
+    return {
+        "mibig": bool(isinstance(mibig, Mapping) and mibig.get("derived") is True),
+        "funbgcs": bool(isinstance(funbgcs, Mapping) and funbgcs.get("derived") is True),
+    }
+
+
+__all__ = ["CuratedMatchAnnotator"]

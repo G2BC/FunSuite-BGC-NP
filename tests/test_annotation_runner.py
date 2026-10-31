@@ -251,6 +251,7 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "curated_match",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
         assert opt_in_annotator_names() == ["cupp"]
@@ -273,6 +274,7 @@ class TestNoAnnotator:
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["tcdb"]) == ["tcdb"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["curated_match"]) == ["taxdump", "curated_bgc"]  # T600: the taxon relation of each entry and the curated tables
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
         # context_ingest needs no BGC Mining tool (every run has its consolidated report), nor do the InterProScan annotators
         # since decision 41 (T316): interproscan_ingest runs InterProScan itself
@@ -293,6 +295,7 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "curated_match",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
@@ -1663,6 +1666,7 @@ class TestTheWorkflow:
                     "p450",
                     "ec_predictor_hitec",
                     "contp",
+                    "curated_match",
                 ],
             ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
@@ -1741,6 +1745,7 @@ class TestTheWorkflow:
                 "p450",
                 "ec_predictor_hitec",
                 "contp",
+                "curated_match",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]

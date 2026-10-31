@@ -46,6 +46,7 @@ from typing import Any, Protocol
 
 import yaml
 
+from .. import __version__ as FUNSUITE_VERSION
 from .. import taxon_relation as taxrel
 from ..consolidation.curated_synteny import COLLINEARITY_METHOD, collinearity as make_collinearity, kcb_pair_view, min_pairs
 from ..consolidation.models import (
@@ -70,7 +71,6 @@ from ..curated_bgc import (
     CuratedCompound,
     FunbgcsCluster,
     MibigEntry,
-    compound_key,
     crosswalk_partners,
     load_compounds,
     load_crosswalk,
@@ -359,6 +359,11 @@ class RoleRules:
             "sha256": self.sha256,
             "name_rules": [rule.id for rule in self.name_rules],
         }
+
+
+def gene_roles_version() -> str:
+    """The version of the gene-role table (``resources/curated_match/reference_gene_roles.yaml``), for the job's parameter record."""
+    return RoleRules.load().version
 
 
 def _bare_protein(protein_id: str) -> str:
@@ -1080,7 +1085,7 @@ def consolidate(judged: Sequence[Judged], catalog: ReferenceCatalog, rule: Match
     mibig = {j.record.accession: j for j in judged if j.record.source == "mibig"}
     funbgcs = {j.record.accession: j for j in judged if j.record.source == "funbgcs"}
     attached: dict[str, tuple[str, CrosswalkRow]] = {}
-    for fbgc, item in sorted(funbgcs.items()):
+    for fbgc in sorted(funbgcs):
         options = [row for row in catalog.locus_partners_of_funbgcs(fbgc) if row.mibig_entry in mibig]
         if options:
             best = sorted(options, key=lambda row: (-row.shared_genes, -row.fraction_of_mibig, row.mibig_entry))[0]
@@ -1242,8 +1247,20 @@ def lookup_of(
     return CuratedMatchLookup(state="searched" if searched else "not_searched", reason=reason, inputs=dict(inputs), entries_judged=entries_judged, entries_below_floor=entries_below_floor)
 
 
-def summary_of(records: Sequence[CuratedMatchRecord], rule: MatchRule, *, lookup: CuratedMatchLookup, evidence_ids: Mapping[str, str] | None = None) -> CuratedMatch:
-    """The BGC's :class:`~funsuite_bgc_np.consolidation.models.CuratedMatch` from its records (best first) and its lookup."""
+def summary_of(
+    records: Sequence[CuratedMatchRecord],
+    rule: MatchRule,
+    *,
+    lookup: CuratedMatchLookup,
+    hits_judged: bool = False,
+    evidence_ids: Mapping[str, str] | None = None,
+    listing: Mapping[str, Any] | None = None,
+) -> CuratedMatch:
+    """The BGC's :class:`~funsuite_bgc_np.consolidation.models.CuratedMatch` from its records (best first) and its lookup.
+
+    ``hits_judged``: a hit was judged and may not name the BGC (below a floor, or an ineligible KnownClusterBlast hit): a BGC with no record is then ``weak_similarity``, not
+    ``no_reference_match``. ``listing`` is the BGC's whole list as its rows record it (the records counted by label and the S4 records left out of the rows); without it the records
+    given are the whole list."""
     kept, weak_left_out = listed_records(records, rule)
     best = records[0] if records else None
     ids = evidence_ids or {}
@@ -1260,23 +1277,129 @@ def summary_of(records: Sequence[CuratedMatchRecord], rule: MatchRule, *, lookup
             evidence_id=ids.get(record.record_id),
         )
 
-    by_label = {label: sum(1 for r in records if r.label == label) for label in CURATED_MATCH_LABELS}
+    if listing is not None:
+        by_label = {label: int((listing.get("records_by_label") or {}).get(label, 0)) for label in CURATED_MATCH_LABELS}
+        weak_left_out = int(listing.get("weak_not_listed") or 0)
+    else:
+        by_label = {label: sum(1 for r in records if r.label == label) for label in CURATED_MATCH_LABELS}
     searched = lookup.state == "searched"
     return CuratedMatch(
         label=best.label if best else None,
         label_name=best.label_name if best else None,
-        known_cluster=known_cluster_of(best.label if best else None, searched=searched, hits_judged=lookup.entries_below_floor > 0),
+        known_cluster=known_cluster_of(best.label if best else None, searched=searched, hits_judged=hits_judged),
         best=best,
         others=[brief(r) for r in kept if best is not None and r.record_id != best.record_id],
         records_by_label=by_label,
         weak_not_listed=weak_left_out,
-        rule_version=rule.rule_version,
+        rule_version=best.rule_version if best is not None else rule.rule_version,
         method=MATCH_METHOD,
     )
 
 
+def records_of_rows(rows: Iterable[Any]) -> tuple[list[CuratedMatchRecord], dict[str, str], Mapping[str, Any] | None]:
+    """``(records best first, evidence id by record id, the BGC's listing)`` of a BGC's ``curated_match`` rows (the rows :func:`row_of` writes)."""
+    records: list[CuratedMatchRecord] = []
+    ids: dict[str, str] = {}
+    listing: Mapping[str, Any] | None = None
+    for row in rows:
+        if _get(row, "feature_type") != FEATURE_TYPE:
+            continue
+        q = _get(row, "qualifiers") or {}
+        record = CuratedMatchRecord.model_validate(q["record"])
+        records.append(record)
+        ids[record.record_id] = str(_get(row, "evidence_id"))
+        listing = q.get("listing") if isinstance(q.get("listing"), Mapping) else listing
+    records.sort(key=_record_order)
+    return records, ids, listing
+
+
+def reconcile_curated_match(
+    rows: Iterable[Any],
+    *,
+    run: tuple[str, str | None] | None,
+    inputs: Mapping[str, bool],
+    entries_judged: int,
+    below_floor: int,
+    hits_judged: bool,
+    rule: MatchRule | None = None,
+) -> tuple[CuratedMatchLookup | None, CuratedMatch | None]:
+    """A BGC's ``(curated_match_lookup, curated_match)`` for its summary (T600, decision 52): ``run`` is the status and reason of the annotator's tool run (``None``: the report has none,
+    as one written before the card, and nothing is said: ``(None, None)``), ``inputs`` which inputs ran (``mibig`` and ``funbgcs``: ``reference_homology``'s entry rows; ``knownclusterblast``: ``context_ingest``'s rows), ``below_floor`` how many
+    hits the two entry searches judged and left below their floor, ``hits_judged`` whether any hit was judged that may not name the BGC.
+
+    A BGC is **searched** when the annotator finished and at least one of the two entry sources ran; otherwise it is ``not_searched`` with the reason, and the summary has NO curated match:
+    never ``no_reference_match`` for a lookup that did not happen."""
+    rule = rule or MatchRule.from_defaults()
+    if run is None:
+        return None, None
+    status, reason = run
+    if status != "done":
+        why = f"the curated_match annotator {'failed' if status == 'failed' else 'did not run'}: {reason or 'no reason recorded'}"
+        return lookup_of(searched=False, reason=why, inputs=inputs), None
+    if not (inputs.get("mibig") or inputs.get("funbgcs")):
+        why = "reference_homology made no MIBiG or FunBGCs entry rows in this run (it failed, was not requested or ran in benchmark mode): there is nothing to match against"
+        return lookup_of(searched=False, reason=why, inputs=inputs), None
+    sources = [name for name, label in (("MIBiG 5.0rc1", "mibig"), ("FunBGCs", "funbgcs")) if inputs.get(label)]
+    lookup = lookup_of(
+        searched=True,
+        reason=f"the entries of {' and '.join(sources)} were judged from reference_homology's rows (rule version {rule.rule_version})",
+        inputs=inputs,
+        entries_judged=entries_judged,
+        entries_below_floor=below_floor,
+    )
+    records, ids, listing = records_of_rows(rows)
+    return lookup, summary_of(records, rule, lookup=lookup, hits_judged=hits_judged or below_floor > 0, evidence_ids=ids, listing=listing)
+
+
+
+#: The annotators whose BGC rows the decision reads (``Annotator.reads_bgc_rows``): ``reference_homology`` (the MIBiG and FunBGCs entry rows) and ``context_ingest`` (the KnownClusterBlast
+#: ``mibig_hit`` rows). Each is optional: an input that did not run in the step run is said in the lookup, never read from an earlier run.
+INPUT_ANNOTATORS = ("reference_homology", "context_ingest")
+
+
+def listing_of(records: Sequence[CuratedMatchRecord], rule: MatchRule) -> dict[str, Any]:
+    """What a BGC's rows say of the BGC's whole list of records (repeated in the qualifiers of each row, so a reader of one row knows the others): every record counted by label and
+    the S4 records left out of the rows."""
+    kept, weak_left_out = listed_records(records, rule)
+    return {
+        "records": len(records),
+        "records_by_label": {label: sum(1 for r in records if r.label == label) for label in CURATED_MATCH_LABELS},
+        "rows": len(kept),
+        "weak_not_listed": weak_left_out,
+        "s4_listed_max": rule.s4_listed_max,
+    }
+
+
+def row_of(record: CuratedMatchRecord, listing: Mapping[str, Any], *, evidence_class: str) -> dict[str, Any]:
+    """The BGC-level row (the fields of ``annotator.ROW_FIELDS``) of one record: the record whole in ``qualifiers.record`` and the BGC's ``listing``."""
+    decider = _best_decider(record.source_records) or record.source_records[0]
+    names = [c.name for c in record.compounds][:4]
+    percent = round(100 * decider.reference_coverage) if decider.reference_coverage is not None else None
+    releases = "; ".join(f"{'MIBiG' if r.source == 'mibig' else 'FunBGCs'} {r.release}" for r in record.source_records if r.release)
+    return {
+        "tool": "funsuite",
+        "tool_version": FUNSUITE_VERSION,
+        "method": MATCH_METHOD,
+        "db_name": "curated_bgc",
+        "db_version": releases or "not recorded",
+        "feature_type": FEATURE_TYPE,
+        "feature_id": f"{FEATURE_TYPE}:{record.record_id}",
+        "feature_label": f"{', '.join(names) if names else record.record_id} ({record.label} {record.label_name})",
+        "score": float(percent) if percent is not None else None,
+        "score_kind": SCORE_KIND if percent is not None else None,
+        "evidence_class": evidence_class,
+        "level_hint": LEVEL_HINT,
+        "qualifiers": {"record": record.model_dump(mode="json"), "listing": dict(listing)},
+    }
+
+
 __all__ = [
     "ANNOTATOR",
+    "INPUT_ANNOTATORS",
+    "listing_of",
+    "reconcile_curated_match",
+    "records_of_rows",
+    "row_of",
     "FEATURE_TYPE",
     "COLLINEARITY_METHOD",
     "CuratedMatchError",
@@ -1295,6 +1418,7 @@ __all__ = [
     "decide_bgc",
     "entry_candidates",
     "funbgcs_gene_roles",
+    "gene_roles_version",
     "judge_source",
     "kcb_hits",
     "known_cluster_of",

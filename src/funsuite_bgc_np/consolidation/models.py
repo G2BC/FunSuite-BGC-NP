@@ -2146,8 +2146,8 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
 GENE_ANNOTATION_NOTE_PREFIX = "BGC Annotate: "
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
 #: and per level (every role and level, ``0`` for none), the two fractions, the tailoring profile, the TF and TC
-#: families, the MIBiG analogue (accession, source, release, one-to-one similarity; T480) and its ``known_cluster`` status,
-#: and the method.
+#: families, the MIBiG analogue (accession, source, release, one-to-one similarity; T480) and its ``known_cluster`` status, the curated
+#: match (T600: the best record's id, its label S1 to S4 and the ``known_cluster`` status that follows the label), and the method.
 BGC_ANNOTATION_EXPORT_FIELDS = (
     *(f"annotation_role_{role}" for role in ANNOTATION_ROLES),
     *(f"annotation_level_{level}" for level in EVIDENCE_LEVELS),
@@ -2161,6 +2161,9 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_mibig_analogue_release",
     "annotation_mibig_analogue_similarity",
     "annotation_mibig_known_cluster",
+    "annotation_curated_match",
+    "annotation_curated_match_label",
+    "annotation_curated_match_known_cluster",
     "annotation_method",
 )
 
@@ -2282,6 +2285,14 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
             facts["annotation_mibig_analogue_similarity"] = str(analogue.analogue.similarity_one_to_one)
     if analogue is not None and analogue.known_cluster is not None:
         facts["annotation_mibig_known_cluster"] = analogue.known_cluster
+    # T600: the curated match (S1 to S4), left empty for a BGC that was not searched, has no record and for a summary written before the card
+    curated = summary.curated_match
+    if curated is not None:
+        if curated.best is not None:
+            facts["annotation_curated_match"] = curated.best.record_id
+            facts["annotation_curated_match_label"] = curated.best.label
+        if curated.known_cluster is not None:
+            facts["annotation_curated_match_known_cluster"] = curated.known_cluster
     facts["annotation_method"] = summary.method
     return facts
 

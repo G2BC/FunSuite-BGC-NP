@@ -1,5 +1,5 @@
 import type { ConsolidatedBGC, MibigHit } from '../types/bgc';
-import { mibigAnalogue, mibigReleaseWords, MIBIG_ANALOGUE_SOURCE_WORDS, type MibigAnalogueView } from './annotationRecord.ts';
+import { curatedMatch, mibigAnalogue, mibigReleaseWords, CURATED_LABEL_WORDS, MIBIG_ANALOGUE_SOURCE_WORDS, type MibigAnalogueView } from './annotationRecord.ts';
 import { funbgcsEntryOf, mibigHitOf } from './funbgcs.ts';
 import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
 
@@ -315,6 +315,40 @@ const bareAccession = (accession: string): string => accession.split('.')[0];
  * novelty claim: absence of a match is never evidence of novelty.
  */
 export function bgcKnownCluster(
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>,
+  context: MibigSearchContext
+): BgcKnownClusterView {
+  const view = bgcKnownClusterBeforeTheLabel(bgc, context);
+  // T600: where BGC Annotate looked for curated matches (`curated_match_lookup` searched), the status FOLLOWS ITS LABEL: S1 and S2 are a curated match, S3 and S4 weak similarity, a cluster
+  // with no record no reference match (never a novelty claim). The consolidation's top hit and the T480/T598 analogue stay beside it as evidence, unchanged.
+  const curated = curatedMatch(bgc);
+  if ((curated?.state === 'matched' || curated?.state === 'no_record') && curated.knownCluster !== null) {
+    const status: KnownClusterStatus = curated.knownCluster;
+    if (curated.state === 'no_record') {
+      return { ...view, status, word: KNOWN_CLUSTER_WORDS[status], wording: `${curated.note}`, named: null, otherHit: view.otherHit };
+    }
+    const best = curated.best;
+    const named: NamedReference | null =
+      status === 'curated_match'
+        ? {
+            via: 'bgc_annotate',
+            sourceId: best.deciderSource === 'funbgcs' ? 'funbgcs_entry' : 'reference_homology',
+            accession: best.mibig ?? best.funbgcs ?? best.recordId,
+            name: best.compounds.length > 0 ? best.compounds.map((c) => c.name).join(', ') : null,
+            sourceShort: `${best.label} ${CURATED_LABEL_WORDS[best.label].name.replaceAll('_', ' ')}`,
+            sourceLong: `BGC Annotate's curated match: ${best.label} ${CURATED_LABEL_WORDS[best.label].name.replaceAll('_', ' ')}`,
+            releaseWords: best.releaseWords,
+            oneToOne: best.coverage === null ? null : Math.round(best.coverage * 100),
+            sameStrainOrSpecies: best.sameStrainOrSpecies,
+            words: curated.note,
+          }
+        : null;
+    return { ...view, status, word: KNOWN_CLUSTER_WORDS[status], wording: curated.note, named };
+  }
+  return view;
+}
+
+function bgcKnownClusterBeforeTheLabel(
   bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>,
   context: MibigSearchContext
 ): BgcKnownClusterView {
