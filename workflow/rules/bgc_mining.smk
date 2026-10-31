@@ -11,7 +11,7 @@ rule antismash_mining:
     input:
         get_mining_input,
     output:
-        directory("results/{sample}/antismash"),
+        directory(L("results/{sample}/antismash")),
     log:
         "logs/{sample}/antismash.log",
     conda:
@@ -31,7 +31,7 @@ rule fbgm_mining:
     input:
         get_mining_input,
     output:
-        directory("results/{sample}/fbgm"),
+        directory(L("results/{sample}/fbgm")),
     log:
         "logs/{sample}/fbgm.log",
     conda:
@@ -51,7 +51,7 @@ rule funbgcex_mining:
     input:
         get_mining_input,
     output:
-        directory("results/{sample}/funbgcex"),
+        directory(L("results/{sample}/funbgcex")),
     log:
         "logs/{sample}/funbgcex.log",
     conda:
@@ -73,7 +73,7 @@ rule icsbgc_mining:
         antismash=get_antismash_cassis_input,
         cassis=get_standalone_cassis_input,
     output:
-        directory("results/{sample}/icsbgc"),
+        directory(L("results/{sample}/icsbgc")),
     log:
         "logs/{sample}/icsbgc.log",
     conda:
@@ -94,7 +94,7 @@ rule cassis_mining:
         get_mining_input,
         antismash=get_antismash_cassis_input,
     output:
-        directory("results/{sample}/cassis"),
+        directory(L("results/{sample}/cassis")),
     log:
         "logs/{sample}/cassis.log",
     conda:
@@ -114,7 +114,7 @@ rule starfish_mining:
     input:
         get_mining_input,
     output:
-        directory("results/{sample}/starfish"),
+        directory(L("results/{sample}/starfish")),
     log:
         "logs/{sample}/starfish.log",
     conda:
@@ -136,7 +136,7 @@ rule corefinder_annotation:
     input:
         get_primary_mining_dirs,
     output:
-        directory("results/{sample}/corefinder"),
+        directory(L("results/{sample}/corefinder")),
     log:
         "logs/{sample}/corefinder.log",
     conda:
@@ -156,7 +156,7 @@ rule mibig_blast:
     input:
         get_primary_mining_dirs,
     output:
-        directory("results/{sample}/mibig_blast"),
+        directory(L("results/{sample}/mibig_blast")),
     log:
         "logs/{sample}/mibig_blast.log",
     conda:
@@ -176,7 +176,7 @@ rule bigscape_clustering:
     input:
         get_primary_mining_dirs,
     output:
-        directory("results/{sample}/bigscape"),
+        directory(L("results/{sample}/bigscape")),
     log:
         "logs/{sample}/bigscape.log",
     conda:
@@ -201,7 +201,7 @@ rule bgc_consolidation:
         gene_prediction=get_gene_prediction_dir,
         sample_input=get_gene_prediction_sample_input,
     output:
-        "results/{sample}/consolidated/fungi_bgc_consolidated.json",
+        L("results/{sample}/consolidated/fungi_bgc_consolidated.json"),
     log:
         "logs/{sample}/consolidation.log",
     conda:

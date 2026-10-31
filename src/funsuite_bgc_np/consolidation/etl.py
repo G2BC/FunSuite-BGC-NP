@@ -782,7 +782,7 @@ class ConsolidationEngine:
             target_out = write_path(sample_dir, "consolidated")
         else:
             out_p = Path(output_dir).expanduser().resolve()
-            target_out = out_p if out_p.name == "consolidated" else out_p / "consolidated"
+            target_out = out_p if out_p.name in ("consolidated", FOLDERS["bgc_mining"]) else write_path(out_p, "consolidated")
 
         target_out.mkdir(parents=True, exist_ok=True)
 
@@ -1109,11 +1109,11 @@ class ConsolidationEngine:
                 reporter.record(log_file, f"BGC Mining {report.step_status.level}: {report.step_status.summary}")
 
         # 5. Load / Serialize: JSON, TSV, GFF3, and GenBank outputs
-        # The file names follow the tree's layout (T623: ``bgc_mining.<ext>`` in layout 2) when the folder is the sample's own.
+        # The file names follow the folder: `bgc_mining.<ext>` in layout 2's `c_step1_bgc_mining/` (T623), `fungi_bgc_consolidated.<ext>` in `consolidated/`.
+        stem = "bgc_mining" if target_out.name == FOLDERS["bgc_mining"] else "fungi_bgc_consolidated"
+
         def mining_file(extension: str) -> Path:
-            if output_dir is None:
-                return write_path(sample_dir, f"consolidated/fungi_bgc_consolidated.{extension}")
-            return target_out / f"fungi_bgc_consolidated.{extension}"
+            return target_out / f"{stem}.{extension}"
 
         self._export_json(report, mining_file("json"))
         self._export_tsv(report, mining_file("tsv"))

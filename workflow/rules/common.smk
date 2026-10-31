@@ -342,6 +342,31 @@ BGC_MINING_MINING_TOOLS = [
     "starfish",
 ]
 BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+
+from funsuite_bgc_np.results_layout import layout1_samples, snakemake_path
+
+# The layout of the results tree (T623): every path of the workflow below `results/<sample>/` is written as its layout-1 relative path
+# and `L()` gives the one a fresh run writes (layout 2: `c_step1_bgc_mining/tools/antismash`, `h_final_output/...`), so the targets, the
+# rule outputs and the inputs functions are one spelling in one layout. A rule never writes into a layout-1 tree (`_check_results_layout`).
+L = snakemake_path
+
+
+def _check_results_layout():
+    """The rules write layout 2 (T623, `L()` above): a sample whose tree under `results/` is a layout-1 tree (`antismash/`, `consolidated/` ...)
+    would get a second, layout-2 tree beside it and a mixed tree is never made, so the workflow stops when it is parsed and names the command that
+    converts the tree (nothing is moved or deleted here)."""
+    if L("results/x/consolidated") == "results/x/consolidated":
+        return  # the layout a fresh run writes is layout 1
+    old = layout1_samples("results", GENOMES)
+    if old:
+        raise WorkflowError(
+            "These samples hold a layout-1 results tree, and the rules write layout 2: "
+            + ", ".join(f"results/{name}" for name in old)
+            + ". Convert each with `funsuite results migrate results/<sample>` (nothing is deleted: second copies go to trash_to_review/) "
+            "or run the workflow with another --directory."
+        )
+
+
 # BiG-SCAPE is the one of them that gene_prediction.enabled leaves out (T616, below: `get_sample_mining_dirs`, the Snakefile's targets and onstart gate).
 #: Rules that accept a `container:` directive (get_container above), keyed by their `tools.bgc_mining`
 #: name: the keys of the `containers:` section (CONFIG_SECTION_KEYS below).
@@ -1104,7 +1129,7 @@ def get_bgc_annotate_bgc_mining_inputs(wildcards):
             for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
         }
     )
-    return [f"results/{wildcards.sample}/{tool}" for tool in tools]
+    return [L(f"results/{wildcards.sample}/{tool}") for tool in tools]
 
 
 def _check_bgc_annotate():
@@ -1320,7 +1345,7 @@ def get_mining_input(wildcards):
     is given the GenBank itself by name (`--from-gene-prediction`), never found (T552).
     """
     if GENE_PREDICTION_ENABLED:
-        return f"results/{wildcards.sample}/gene_prediction"
+        return L(f"results/{wildcards.sample}/gene_prediction")
     return get_genome_input(wildcards)
 
 
@@ -1329,7 +1354,7 @@ def get_gene_prediction_dir(wildcards):
     script then passes `--from-gene-prediction`. An empty list adds no input, so a job of a run without Step 0 is what it was.
     """
     if GENE_PREDICTION_ENABLED:
-        return [f"results/{wildcards.sample}/gene_prediction"]
+        return [L(f"results/{wildcards.sample}/gene_prediction")]
     return []
 
 
@@ -1372,7 +1397,7 @@ def get_antismash_cassis_input(wildcards):
     wait for antismash_mining.
     """
     if "antismash" in _active_bgc_mining_tools():
-        return [f"results/{wildcards.sample}/antismash"]
+        return [L(f"results/{wildcards.sample}/antismash")]
     return []
 
 
@@ -1385,7 +1410,7 @@ def get_standalone_cassis_input(wildcards):
     if "cassis" in _active_bgc_mining_tools() and not config.get("icsbgc", {}).get(
         "skip_cassis"
     ):
-        return [f"results/{wildcards.sample}/cassis"]
+        return [L(f"results/{wildcards.sample}/cassis")]
     return []
 
 
@@ -1396,13 +1421,13 @@ def get_primary_mining_dirs(wildcards):
     """
     tools = _active_bgc_mining_tools()
     deps = [
-        f"results/{wildcards.sample}/{t}"
+        L(f"results/{wildcards.sample}/{t}")
         for t in BGC_MINING_MINING_TOOLS
         # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run
         if t in tools and not (t == "starfish" and GENE_PREDICTION_STARFISH)
     ]
     if not deps:
-        deps.append(f"results/{wildcards.sample}/antismash")
+        deps.append(L(f"results/{wildcards.sample}/antismash"))
     return deps
 
 
@@ -1414,7 +1439,7 @@ def get_sample_mining_dirs(wildcards):
     tools = _active_bgc_mining_tools()
     deps = get_primary_mining_dirs(wildcards)
     deps.extend(
-        f"results/{wildcards.sample}/{t}"
+        L(f"results/{wildcards.sample}/{t}")
         for t in BGC_MINING_ANNOTATION_TOOLS
         # With Step 0 (gene_prediction.enabled) BiG-SCAPE is never run (T616, decided 2026-10-31): the consolidation records it as skipped
         # (`--from-gene-prediction`), so no `bigscape_clustering` job is planned, whatever tools.bgc_mining lists (as for starfish, T569)

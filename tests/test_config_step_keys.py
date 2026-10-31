@@ -97,6 +97,7 @@ def _targets(config: dict) -> list[str]:
     text = SNAKEFILE.read_text(encoding="utf-8")
     block = text[text.index("ENABLED_TOOLS = ") : text.index("rule all:")]
     from funsuite_bgc_np.bgc_annotate import annotators_for_bgc_mining
+    from funsuite_bgc_np.results_layout import snakemake_path
 
     tools = config.get("tools") or {}
     namespace = {
@@ -106,6 +107,7 @@ def _targets(config: dict) -> list[str]:
         if "bgc_annotate" in tools
         else annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"])),
         "GENOMES": ["s"],
+        "L": snakemake_path,  # common.smk's `L` (T623): the layout of a path of the workflow
         # common.smk's switch of Step 0 (T552): the targets of a config without `gene_prediction.enabled` are what they were
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         # and its starfish switch (T569): starfish ran in Step 0, so BGC Mining plans no starfish job

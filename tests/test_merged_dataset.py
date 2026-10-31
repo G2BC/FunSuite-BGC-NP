@@ -172,8 +172,8 @@ class TestTheCommand:
 class TestTheRule:
     def test_the_rule_declares_the_reports_and_the_merged_dataset_and_never_the_consolidated_report_as_an_output(self):
         text = RULE.read_text(encoding="utf-8")
-        assert 'consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json"' in text
-        assert f'merged_json="results/{{sample}}/{MERGED.as_posix()}"' in text
+        assert 'consolidated_json=L("results/{sample}/consolidated/fungi_bgc_consolidated.json")' in text
+        assert f'merged_json=L("results/{{sample}}/{MERGED.as_posix()}")' in text
         assert 'conda:\n        "funsuite-bgc-np"' in text and "../scripts/run_merged_dataset.py" in text
         # the rule waits for the report of every step the run makes
         for report in (
@@ -188,7 +188,7 @@ class TestTheRule:
         # it is a target of every sample, and the rule's file is included
         snakefile = SNAKEFILE.read_text(encoding="utf-8")
         assert 'include: "rules/merged_dataset.smk"' in snakefile
-        assert 'expand("results/{sample}/merged/fungi_bgc_merged.json", sample=GENOMES)' in snakefile
+        assert 'expand(L("results/{sample}/merged/fungi_bgc_merged.json"), sample=GENOMES)' in snakefile
 
     def test_only_the_consolidation_writes_the_consolidated_report(self):
         """Two rules writing one file are one file written twice; a rule that rewrote it after the steps made Snakemake plan

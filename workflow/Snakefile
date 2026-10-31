@@ -25,6 +25,9 @@ include: "rules/merged_dataset.smk"
 include: "rules/final_output.smk"
 
 
+_check_results_layout()  # the rules write layout 2: a sample with a layout-1 tree is refused here (T623)
+
+
 # Enabled tools configuration per step, keyed by the step's name (T250; common.smk refuses any
 # other key of `tools:`). A step after BGC Mining runs when its list holds the step's own name,
 # except BGC Annotate, which runs on every sample: its list names its annotators (T265), and an
@@ -60,48 +63,48 @@ if GENOMES:
     # Step 0, Gene Prediction (T552, opt-in): its directory, so a run with `tools.bgc_mining: []` still runs it. BGC Mining's jobs
     # read it whenever they run (`get_mining_input`). Nothing is added unless gene_prediction.enabled is true.
     if GENE_PREDICTION_ENABLED:
-        TARGETS.extend(expand("results/{sample}/gene_prediction", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/gene_prediction"), sample=GENOMES))
 
     # BGC Mining
     if "antismash" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/antismash", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/antismash"), sample=GENOMES))
     if "corefinder" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/corefinder", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/corefinder"), sample=GENOMES))
     if "fbgm" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/fbgm", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/fbgm"), sample=GENOMES))
     if "funbgcex" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/funbgcex", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/funbgcex"), sample=GENOMES))
     if "cassis" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/cassis", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/cassis"), sample=GENOMES))
     if "icsbgc" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/icsbgc", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/icsbgc"), sample=GENOMES))
     # starfish ran in Step 0 (gene_prediction.starfish, T569): BGC Mining skips it and the consolidation reads Step 0's run.
     if "starfish" in BGC_MINING_TOOLS and not GENE_PREDICTION_STARFISH:
-        TARGETS.extend(expand("results/{sample}/starfish", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/starfish"), sample=GENOMES))
     if "mibig_blast" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/mibig_blast", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/mibig_blast"), sample=GENOMES))
     # With Step 0 BiG-SCAPE is never run (gene_prediction.enabled, T616, decided 2026-10-31): the consolidation records it as skipped, whatever
     # tools.bgc_mining lists, so no `bigscape_clustering` job is planned and the gate below does not verify it
     if "bigscape" in BGC_MINING_TOOLS and not GENE_PREDICTION_ENABLED:
-        TARGETS.extend(expand("results/{sample}/bigscape", sample=GENOMES))
+        TARGETS.extend(expand(L("results/{sample}/bigscape"), sample=GENOMES))
     if "consolidate" in BGC_MINING_TOOLS or "consolidation" in BGC_MINING_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/consolidated/fungi_bgc_consolidated.json",
+                L("results/{sample}/consolidated/fungi_bgc_consolidated.json"),
                 sample=GENOMES,
             )
         )
 
     # BGC Annotate: every sample (T265); it starts after BGC Mining, beside Chemical Structure
     TARGETS.extend(
-        expand("results/{sample}/bgc_annotate/bgc_annotate.json", sample=GENOMES)
+        expand(L("results/{sample}/bgc_annotate/bgc_annotate.json"), sample=GENOMES)
     )
 
     # Chemical Structure
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/chemical_structure/chemical_structure.json",
+                L("results/{sample}/chemical_structure/chemical_structure.json"),
                 sample=GENOMES,
             )
         )
@@ -110,7 +113,7 @@ if GENOMES:
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/chemical_structure/structure_of_record.json",
+                L("results/{sample}/chemical_structure/structure_of_record.json"),
                 sample=GENOMES,
             )
         )
@@ -119,7 +122,9 @@ if GENOMES:
     if "chemical_classification" in CHEMICAL_CLASSIFICATION_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/chemical_classification/chemical_classification.json",
+                L(
+                    "results/{sample}/chemical_classification/chemical_classification.json"
+                ),
                 sample=GENOMES,
             )
         )
@@ -128,19 +133,21 @@ if GENOMES:
     if "bioactivity_properties" in BIOACTIVITY_PROPERTIES_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/bioactivity_properties/bioactivity_properties.json",
+                L(
+                    "results/{sample}/bioactivity_properties/bioactivity_properties.json"
+                ),
                 sample=GENOMES,
             )
         )
 
     # The merged dataset: BGC Mining's report with the later steps' results merged in, every sample, written last (T368)
     TARGETS.extend(
-        expand("results/{sample}/merged/fungi_bgc_merged.json", sample=GENOMES)
+        expand(L("results/{sample}/merged/fungi_bgc_merged.json"), sample=GENOMES)
     )
 
     # The final output: the deliverables of each sample, built from the merged dataset (T620)
     TARGETS.extend(
-        expand("results/{sample}/h_final_output/{sample}.json", sample=GENOMES)
+        expand(L("results/{sample}/h_final_output/{sample}.json"), sample=GENOMES)
     )
 
 

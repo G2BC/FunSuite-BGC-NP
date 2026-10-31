@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter, config_options
+from .base import ToolAdapter, config_options, sample_root_of
 
 
 class AntiSmashAdapter(ToolAdapter):
@@ -33,7 +33,7 @@ class AntiSmashAdapter(ToolAdapter):
             "antismash",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *self.cpus_options(threads),
             *config_options(cfg, {"annotation_profile": "--annotation-profile"}),
         ]

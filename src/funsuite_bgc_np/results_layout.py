@@ -31,7 +31,7 @@ from pathlib import Path, PurePosixPath
 
 LAYOUT_VERSION = 2
 #: The layout of a tree that holds nothing yet: every writer asks :class:`ResultsLayout`, so a fresh run is one layout from its first file to its last (T623).
-FRESH_TREE_LAYOUT = 1
+FRESH_TREE_LAYOUT = 2
 MANIFEST_NAME = "results_manifest.json"
 #: Where a migration puts what layout 2 does not keep (a second copy of a file): the user removes it.
 TRASH_DIR = "trash_to_review"
@@ -478,3 +478,26 @@ def refresh_manifest(sample_root: Path | str) -> Path | None:
     manifest = build_manifest(root, hash_files=False)
     manifest["hashed"] = False
     return write_manifest(root, manifest)
+
+
+# ----- Snakemake (T623) ----------------------------------------------------------------------------------------------------------------------
+
+
+def snakemake_path(path: str) -> str:
+    """A path of the workflow, ``results/<sample>/<layout-1 relative path>``, in the layout a fresh run writes (:data:`FRESH_TREE_LAYOUT`).
+
+    ``results/{sample}/consolidated/fungi_bgc_consolidated.json`` is ``results/{sample}/c_step1_bgc_mining/bgc_mining.json`` in layout 2; a path
+    with no part below the sample, and a path outside ``results/``, are returned unchanged. Wildcards are text here, so the one function serves
+    a rule's pattern and an evaluated f-string. The rules never write a layout-1 tree after the switch: :func:`layout1_samples` refuses one
+    when the workflow is parsed.
+    """
+    parts = PurePosixPath(path).parts
+    if FRESH_TREE_LAYOUT != 2 or len(parts) < 3 or parts[0] != "results":
+        return path
+    return PurePosixPath(*parts[:2], *_legacy_to_v2(PurePosixPath(*parts[2:])).parts).as_posix()
+
+
+def layout1_samples(results_dir: Path | str, samples: Iterable[str]) -> list[str]:
+    """The samples of ``results_dir`` whose tree is a layout-1 tree (``funsuite results migrate`` converts it): the rules, which write layout 2, refuse them."""
+    root = Path(results_dir)
+    return [name for name in samples if (root / name).is_dir() and ResultsLayout(root / name).version == 1]

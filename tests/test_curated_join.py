@@ -389,10 +389,10 @@ class TestTheOrderOfTheSteps:
     def test_the_snakemake_join_rule_has_an_edge_from_both_and_step_4_waits_for_it(self) -> None:
         rules = REPO_ROOT / "workflow" / "rules"
         join = (rules / "curated_join.smk").read_text(encoding="utf-8")
-        assert 'structures="results/{sample}/chemical_structure/chemical_structure.json"' in join and 'annotation="results/{sample}/bgc_annotate/bgc_annotate.json"' in join
-        assert f'join_json="results/{{sample}}/{step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix()}"' in join
+        assert 'structures=L("results/{sample}/chemical_structure/chemical_structure.json")' in join and 'annotation=L("results/{sample}/bgc_annotate/bgc_annotate.json")' in join
+        assert f'join_json=L("results/{{sample}}/{step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix()}")' in join
         classification = (rules / "chemical_classification.smk").read_text(encoding="utf-8")
-        assert f'join="results/{{sample}}/{step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix()}"' in classification
+        assert f'join=L("results/{{sample}}/{step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix()}")' in classification
         assert "bgc_annotate" not in (rules / "chemical_structure.smk").read_text(encoding="utf-8"), "Chemical Structure has no edge to BGC Annotate (decision 30)"
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
         assert 'include: "rules/curated_join.smk"' in snakefile and "structure_of_record.json" in snakefile

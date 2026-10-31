@@ -118,11 +118,12 @@ class ConsensusMiningStrategy(MiningStrategy):
             cmd, name="ConsensusMiningStrategy", timeout_key="consolidation", config=cfg, log_file=log_file
         )
 
-        consolidated_json = output_dir / "fungi_bgc_consolidated.json"
+        # layout 2 names the folder `c_step1_bgc_mining` and the report `bgc_mining.json` (T623); the adapters never import the package
+        consolidated_json = output_dir / ("bgc_mining.json" if output_dir.name == "c_step1_bgc_mining" else "fungi_bgc_consolidated.json")
         if not consolidated_json.is_file():
             raise FileNotFoundError(
                 f"'funsuite consolidate' finished but wrote no {consolidated_json}: pass the "
-                "sample's 'consolidated' directory as output_dir (the command writes into "
+                "sample's 'consolidated' (layout 2: 'c_step1_bgc_mining') directory as output_dir (the command writes into "
                 "<output-dir>/consolidated unless the directory is already named that)."
             )
         return consolidated_json

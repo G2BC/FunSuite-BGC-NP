@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, sample_root_of
 
 
 class CassisAdapter(ToolAdapter):
@@ -40,7 +40,7 @@ class CassisAdapter(ToolAdapter):
             "cassis",
             str(input_path),
             "--output-dir",
-            str(output_dir.parent),
+            str(sample_root_of(output_dir)),
             *self.cpus_options(threads),
         ]
 

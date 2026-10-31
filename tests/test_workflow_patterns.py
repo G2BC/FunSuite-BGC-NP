@@ -841,7 +841,7 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
         _smk, block = self.rules["chemical_structure"]
-        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/chemical_structure/[^"]+)"', block, re.MULTILINE))
+        declared = dict(re.findall(r'^\s+(\w+)=L\(\s*"(results/\{sample\}/chemical_structure/[^"]+)"\s*\)', block, re.MULTILINE))
         self.assertEqual(
             declared,
             {
@@ -1291,7 +1291,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
                 FileNotFoundError
             ) as ctx:
                 StrategyFactory.get_mining_strategy("consensus").mine(sample_dir=out.parent, output_dir=out)
-        self.assertIn("'consolidated' directory", str(ctx.exception))
+        self.assertIn("'consolidated' (layout 2: 'c_step1_bgc_mining') directory", str(ctx.exception))
 
     def test_a_failing_command_raises(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(subprocess.CalledProcessError):
@@ -2167,7 +2167,7 @@ class TestSampleSheetDryRun(unittest.TestCase):
                 f"No sample sheet at {missing}: processing every genome folder under data/genomes/: gen_a",
                 output,
             )
-            self.assertIn("results/gen_a/antismash", output)
+            self.assertIn("results/gen_a/c_step1_bgc_mining/tools/antismash", output)  # a fresh run writes layout 2 (T623)
 
             good = directory / "good.tsv"
             good.write_text(f"sample_id\tpath\ngen_a\t{genome}\n", encoding="utf-8")
@@ -3475,7 +3475,7 @@ class TestMibigBlastWiring(unittest.TestCase):
     def test_rule_passes_the_config_key_and_onstart_exports_it_for_the_gate(self):
         block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["mibig_blast"]
         self.assertIn('database_dir=config.get("mibig_blast", {}).get("database_dir", "")', block)
-        self.assertIn('directory("results/{sample}/mibig_blast")', block)
+        self.assertIn('directory(L("results/{sample}/mibig_blast"))', block)
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
         onstart = snakefile[snakefile.index("onstart:") :]
         self.assertIn('(config.get("mibig_blast") or {}).get("database_dir")', onstart)
@@ -3686,7 +3686,7 @@ class TestCassisOncePerAnchorWiring(unittest.TestCase):
         common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
         function = common[common.index("def get_antismash_cassis_input") :].split("\ndef ", 1)[0]
         self.assertIn('if "antismash" in _active_bgc_mining_tools():', function)
-        self.assertIn('return [f"results/{wildcards.sample}/antismash"]', function)
+        self.assertIn('return [L(f"results/{wildcards.sample}/antismash")]', function)
 
     def _rule_script_config(self, inputs, names):
         import run_mining_tool
@@ -3746,7 +3746,7 @@ class TestCassisOncePerAnchorWiring(unittest.TestCase):
         self.assertIn('"cassis" in _active_bgc_mining_tools()', function)
         self.assertIn('config.get("icsbgc", {}).get(', function)
         self.assertIn('"skip_cassis"', function)
-        self.assertIn('return [f"results/{wildcards.sample}/cassis"]', function)
+        self.assertIn('return [L(f"results/{wildcards.sample}/cassis")]', function)
 
     def test_the_rule_script_sets_standalone_cassis_dir_from_the_declared_input_only(self):
         kwargs = self._rule_script_config(

@@ -1693,13 +1693,13 @@ class TestTheWorkflow:
 
     def test_the_rule_reads_the_consolidated_report_and_declares_the_report(self):
         text = RULE.read_text(encoding="utf-8")
-        assert 'consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json"' in text
-        assert f'report_json="results/{{sample}}/{step_reports.BGC_ANNOTATE_REPORT.as_posix()}"' in text
+        assert 'consolidated_json=L("results/{sample}/consolidated/fungi_bgc_consolidated.json")' in text
+        assert f'report_json=L("results/{{sample}}/{step_reports.BGC_ANNOTATE_REPORT.as_posix()}")' in text
         assert 'rule_cpus("bgc_annotate")' in text and "../scripts/run_bgc_annotate.py" in text
         assert "chemical_structure" not in text.split("rule bgc_annotate:")[1]  # no edge to Chemical Structure
         snakefile = SNAKEFILE.read_text(encoding="utf-8")
         assert 'include: "rules/bgc_annotate.smk"' in snakefile
-        assert 'expand("results/{sample}/bgc_annotate/bgc_annotate.json", sample=GENOMES)' in snakefile
+        assert 'expand(L("results/{sample}/bgc_annotate/bgc_annotate.json"), sample=GENOMES)' in snakefile
         assert '"bgc_annotate": bgc_annotate_gate,' in snakefile
 
     def test_the_rule_script_is_dual_mode_and_passes_the_time_limit(self):

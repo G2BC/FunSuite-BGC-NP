@@ -5,13 +5,17 @@
 
 rule chemical_structure:
     input:
-        consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
+        consolidated_json=L("results/{sample}/consolidated/fungi_bgc_consolidated.json"),
     output:
-        predictions_json="results/{sample}/chemical_structure/chemical_structure.json",
-        predictions_tsv="results/{sample}/chemical_structure/stachelhaus_nn_predictions.tsv",
+        predictions_json=L(
+            "results/{sample}/chemical_structure/chemical_structure.json"
+        ),
+        predictions_tsv=L(
+            "results/{sample}/chemical_structure/stachelhaus_nn_predictions.tsv"
+        ),
         # One locus row per BGC and one core row per core enzyme, with the structure route (T235). `funsuite chemical-structure` writes it
         # beside `predictions_json` (no option names it), so the script checks that the two paths agree.
-        routes_tsv="results/{sample}/chemical_structure/structure_routes.tsv",
+        routes_tsv=L("results/{sample}/chemical_structure/structure_routes.tsv"),
     log:
         "logs/{sample}/structure_prediction.log",
     conda:

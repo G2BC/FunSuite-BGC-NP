@@ -17,7 +17,7 @@
 
 rule bgc_annotate:
     input:
-        consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
+        consolidated_json=L("results/{sample}/consolidated/fungi_bgc_consolidated.json"),
         # The BGC Mining outputs the listed annotators read (T267: results/{sample}/antismash for
         # antismash_harvest); the script does not pass them, each annotator finds its own under the sample.
         # No InterProScan run: interproscan_ingest makes it in this job (decision 41).
@@ -27,7 +27,7 @@ rule bgc_annotate:
         # InterProScan run of the BGC proteins (interproscan/) and the exports (exports/, T280) are written beside
         # it; only the report is declared, so the cache outlives a rerun of the job and only new proteins are
         # searched again.
-        report_json="results/{sample}/bgc_annotate/bgc_annotate.json",
+        report_json=L("results/{sample}/bgc_annotate/bgc_annotate.json"),
     log:
         "logs/{sample}/bgc_annotate.log",
     conda:

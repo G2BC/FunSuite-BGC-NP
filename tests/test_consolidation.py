@@ -3940,7 +3940,7 @@ BGC_MINING_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / 
 def _bgc_mining_rule_outputs() -> set[str]:
     """The ``results/{sample}/<name>`` directories the Step 1 rules declare as their output."""
     text = BGC_MINING_RULES.read_text(encoding="utf-8")
-    return set(re.findall(r'directory\("results/\{sample\}/([^"/]+)"\)', text))
+    return set(re.findall(r'directory\(L\("results/\{sample\}/([^"/]+)"\)\)', text))
 
 
 def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
