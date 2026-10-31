@@ -45,6 +45,7 @@ from .consolidation.models import (
     CuratedMatchRecord,
     CuratedStructure,
     CuratedSubstrateCall,
+    MibigClassOfRecord,
     StructureOfRecord,
     StructureOfRecordEntry,
     StructureOfRecordReport,
@@ -60,6 +61,7 @@ from .step_reports import (
 )
 
 METHOD = "funsuite-heuristic:structure-of-record"
+CLASS_METHOD = "funsuite-heuristic:mibig-biosynthesis-class"
 SUBSTRATE_METHOD = "funsuite-heuristic:curated-module-substrates"
 ARCHITECTURE_METHOD = "funsuite-heuristic:curated-module-architecture"
 
@@ -156,6 +158,7 @@ def curated_structures_of(records: Iterable[CuratedMatchRecord], label: str) -> 
                         claim=record.claim,  # type: ignore[arg-type]
                         structure_conflict=compound.structure_conflict,
                         stereo_discrepancy=compound.stereo_discrepancy,
+                        curated_classes=list(compound.classes),
                     )
                 )
     return structures, names
@@ -236,6 +239,56 @@ def decide_structure_of_record(
         structures,
         best,
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The class of the curated donor (T603)
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def class_label(entry: dict[str, Any]) -> str | None:
+    """``class:subclass`` (``class`` alone where MIBiG records no subclass) of one ``biosynthesis.classes`` item, as MIBiG wrote it; ``None`` for an item with no class."""
+    name = str(entry.get("class") or "").strip()
+    if not name:
+        return None
+    sub = str(entry.get("subclass") or "").strip()
+    return f"{name}:{sub}" if sub else name
+
+
+def mibig_class_of_record(summary: BgcAnnotationSummary | None) -> MibigClassOfRecord:
+    """The ``mibig_chemical_class`` of a BGC (T603, board decision 68): the ``biosynthesis.classes`` of the MIBiG entry of its best curated match record, when that record is S1 or S2.
+
+    Empty, with the reason, when BGC Annotate holds no summary or looked nothing up, the match found no record, the best record is S3 or S4 (it is not the same cluster), the record has no MIBiG entry
+    (FunBGCs only: FunBGCs records no class) or the entry records none. KnownClusterBlast's ``cluster_type`` is never used here (Chemical Classification keeps it as ``kcb_cluster_type``)."""
+
+    def none(reason: str, record: CuratedMatchRecord | None = None) -> MibigClassOfRecord:
+        return MibigClassOfRecord(
+            reason=reason, label=record.label if record is not None else None, record_id=record.record_id if record is not None else None, method=CLASS_METHOD
+        )
+
+    if summary is None:
+        return none("BGC Annotate holds no summary of this BGC, so no curated donor is known.")
+    lookup = summary.curated_match_lookup
+    if lookup is None:
+        return none("BGC Annotate recorded no curated-match lookup for this BGC (a report written before it).")
+    if lookup.state != "searched":
+        return none(f"The curated match was not looked up for this BGC: {lookup.reason}.")
+    match = summary.curated_match
+    if match is None or match.label is None or match.best is None:
+        return none("The curated match found no reference that pairs two genes of this BGC.")
+    records = _records_of(summary)
+    best = next((r for r in records if r.record_id == match.best.record_id), match.best)
+    if best.label not in ("S1", "S2"):
+        return none(f"The best curated match is {best.label} ({best.label_name}): only an S1 or S2 donor gives MIBiG's class (decision 68), so the class is left empty.", best)
+    if best.mibig is None:
+        return none("The curated donor has no MIBiG entry (FunBGCs only), and FunBGCs records no biosynthetic class.", best)
+    bio = best.facts.biosynthesis if best.facts is not None else None
+    if bio is None:
+        return none(f"The curated record of {best.mibig} stores no biosynthesis section.", best)
+    labels = list(dict.fromkeys(label for label in (class_label(c) for c in bio.classes) if label))
+    if not labels:
+        return none(f"The MIBiG entry {bio.entry} records no biosynthesis class.", best)
+    return MibigClassOfRecord(classes=labels, entry=bio.entry, label=best.label, record_id=best.record_id, method=CLASS_METHOD)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -349,6 +402,7 @@ def build_join(
                 superseded_by_curated=of_record.basis in ("curated", "curated_analogue"),
                 curated_substrate_calls=calls,
                 curated_architecture=architecture,
+                mibig_class=mibig_class_of_record(summaries.get(prediction.bgc_id)),
             )
         )
     counts = {basis: sum(1 for e in entries if e.structure_of_record.basis == basis) for basis in ("curated", "curated_analogue", "predicted", "none")}
@@ -507,6 +561,11 @@ def read_join(sample_dir: Path, *, check: bool = True) -> StructureOfRecordRepor
     except (OSError, ValueError) as exc:
         raise ReportInputError(f"Cannot read {path} as a structure-of-record report: {exc}") from exc
     if check:
+        if report.rule_version != str(TOOL_DEFAULTS["curated_join"]["rule_version"]):
+            raise StaleJoinError(
+                f"{path} was made by rule version {report.rule_version} of the join, the current one is {TOOL_DEFAULTS['curated_join']['rule_version']}: "
+                f"run `funsuite curated-join {sample_dir}` again."
+            )
         for name, recorded, relative in (
             ("Chemical Structure", report.structure_report_sha256, CHEMICAL_STRUCTURE_REPORT),
             ("BGC Annotate", report.annotate_report_sha256, BGC_ANNOTATE_REPORT),
@@ -598,6 +657,8 @@ __all__: Sequence[str] = (
     "curated_substrate_calls",
     "decide_structure_of_record",
     "join_payloads",
+    "class_label",
+    "mibig_class_of_record",
     "read_join",
     "run_curated_join",
     "structure_of_record_by_bgc",

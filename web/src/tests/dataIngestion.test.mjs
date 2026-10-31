@@ -1119,7 +1119,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
 
-    for (const entity of ['ChamoisClass', 'ChamoisPrediction', 'ChemicalClassification']) {
+    for (const entity of ['ChamoisClass', 'ChamoisPrediction', 'ChemicalClassification', 'CuratedCompoundClassification', 'CuratedClassSet', 'PredictedBenchmark']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(
@@ -1514,8 +1514,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
-    // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last column
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*\]/);
+    // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) follows; T603 appends the kcb class, the curated class set and the disagreement
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*"kcb_cluster_type",\s*"curated_class_set",\s*"class_disagreement",\s*\]/);
     assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
@@ -3726,6 +3726,10 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
       const section = dictionarySection(dictionary, 'StructureOfRecordReport');
       for (const field of pydanticFields(models, entity)) assert.ok(section.includes(`\`${field}\``), `data dictionary must document ${entity}.${field}`);
     }
+    // T603: the donor's MIBiG class is the join's own record, documented (§7.Z3) and carried by the entry
+    const donor = dictionarySection(dictionary, 'MibigClassOfRecord');
+    for (const field of pydanticFields(models, 'MibigClassOfRecord')) assert.ok(donor.includes(`\`${field}\``), `data dictionary must document MibigClassOfRecord.${field}`);
+    assert.ok(pydanticFields(models, 'StructureOfRecordEntry').includes('mibig_class'));
     // the five fields of the structure record: optional, null by default, typed, documented, and left out of the serialised record
     const fields = ['structure_of_record', 'curated_structures', 'superseded_by_curated', 'curated_substrate_calls', 'curated_architecture'];
     const record = pydanticFields(models, 'TierAStructurePrediction');

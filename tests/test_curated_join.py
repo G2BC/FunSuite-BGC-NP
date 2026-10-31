@@ -190,7 +190,7 @@ class TestTheBenchmark:
         assert chosen is not None
         entry = StructureOfRecordEntry(bgc_id="BGC_001", structure_of_record=of_record, curated_structures=structures, superseded_by_curated=True)
         report = StructureOfRecordReport(
-            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="1", method=cj.METHOD
+            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="2", method=cj.METHOD
         )
         return report, ChemicalStructureReport(sample_id="S1", created_at="t", predictions=[prediction])
 
@@ -256,7 +256,7 @@ def write_join_tree(sample_dir: Path, curated: dict[str, str], *, smiles: str | 
         structure_report_sha256=cj.file_sha256(structure_path),
         annotate_report_sha256=cj.file_sha256(annotate_path),
         entries=entries,
-        rule_version="1",
+        rule_version="2",
         method=cj.METHOD,
     )
     (sample_dir / step_reports.STRUCTURE_OF_RECORD_REPORT).write_text(report.model_dump_json(indent=2), encoding="utf-8")
@@ -288,7 +288,7 @@ class TestTheFiles:
 
         def fake_run(sample_dir: Path, **_k: Any) -> StructureOfRecordReport:
             made.append(sample_dir)
-            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="1", method=cj.METHOD)
+            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="2", method=cj.METHOD)
 
         monkeypatch.setattr(cj, "run_curated_join", fake_run)
         assert cj.ensure_join(sample) is not None and made == [], "a fresh join is read, never made again"

@@ -637,7 +637,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # modules); the benchmark's fingerprint is `TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]` / `["compound_morgan_bits"]` (one fingerprint for every structure comparison). A constant of
     # the code (see FIXED_SECTIONS: no flag, no config key).
     "curated_join": {
-        "rule_version": "1",
+        "rule_version": "2",  # 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor
     },
     # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
     # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,

@@ -354,6 +354,8 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     cf = Tally("classyfire", "ClassyFire")
     mac = Tally("bgc_mac", "BGC-MAC")
     chamois = Tally("chamois", "CHAMOIS")
+    npc_c = Tally("npclassifier_curated", "NP-Classifier (curated compounds)", note="Counts curated compounds, not BGCs (T603).")
+    cf_c = Tally("classyfire_curated", "ClassyFire (curated compounds)", note="Counts curated compounds, not BGCs (T603).")
     cf_responses: list[Mapping[str, Any] | None] = []
     cf_stereo_free = 0
     chamois_not_requested = 0
@@ -376,6 +378,16 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
             mac.add_answered()
         else:
             _absent_service(mac, meta, "bgc_mac", withheld_key=None)
+        for compound in cc.curated_compounds or []:
+            # a curated compound (T603) is asked of both services on its own: its own tallies, counted in compounds
+            for tally, service, labels in (
+                (npc_c, "npclassifier", (compound.npclassifier_pathway, compound.npclassifier_superclass, compound.npclassifier_class)),
+                (cf_c, "classyfire", (compound.classyfire_kingdom, compound.classyfire_superclass, compound.classyfire_class, compound.classyfire_subclass)),
+            ):
+                if _has_text(*labels):
+                    tally.add_answered()
+                else:
+                    _absent_service(tally, compound.metadata, service, withheld_key=service)
         if cc.chamois is not None:
             chamois.add_answered()
         else:
@@ -395,7 +407,8 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     unrecorded = sum(1 for response in cf_responses if response is None)
     if cf.rest is not None and unrecorded:
         cf.note = f"{unrecorded} of {len(cf_responses)} answer(s) come from a cache entry written before the response hash was recorded."
-    return build_status([tally.entry() for tally in (npc, cf, mac, chamois)])
+    curated = [tally.entry() for tally in (npc_c, cf_c) if tally.answered or tally.missing or tally.not_asked]
+    return build_status([tally.entry() for tally in (npc, cf, mac, chamois)] + curated)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
