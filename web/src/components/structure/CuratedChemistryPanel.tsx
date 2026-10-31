@@ -2,14 +2,16 @@ import React, { useState } from 'react';
 import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
+import { NO_EVIDENCE_WORDS } from '../../utils/structureOfRecord';
 import { CuratedMatchBlock } from '../annotation/BgcAnnotationCard';
+import { CuratedDrawing } from './CuratedDrawing';
 
 /**
  * The curated chemistry of a cluster (T606, board decision 68, decision 56's wording): the curated match (its label and why, both databases' accounts, the metrics and the
  * missing genes), the compound set (one card per compound: structure as text with its source, formula, conflicts, MIBiG's classes, the classification and property steps' answers,
  * MIBiG's curated bioactivities as observations) and, when the structure of record is curated, the switch between the curated compounds (shown first) and the predicted
  * chemistry, which stays visible for review under "Predicted (superseded)". Every fact is read by `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES
- * text with its origin (the server draws nothing for it), never as injected markup. Drawn only for a cluster whose dataset records a curated match or a structure of record.
+ * text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element, never injected markup) and the evidence methods that establish it. Drawn only for a cluster whose dataset records a curated match or a structure of record.
  */
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="space-y-1.5">
@@ -55,6 +57,7 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
         {structure.name}
         {structure.formula ? <span className="font-normal"> ({structure.formula})</span> : null}
       </p>
+      <CuratedDrawing structure={structure} />
       <p>
         <span className="font-semibold">Structure:</span> <code className="font-mono break-all">{structure.smiles}</code>
       </p>
@@ -70,6 +73,29 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
       )}
       {structure.conflict && <p>Another source records a different structure for this compound; it is shown, never resolved silently.</p>}
       {structure.stereoDiscrepancy && <p>The sources differ in stereochemistry only.</p>}
+      <div data-testid="curated-evidence">
+        <p className="font-semibold">Evidence for the structure:</p>
+        {structure.evidence.length === 0 ? (
+          <p>{NO_EVIDENCE_WORDS}</p>
+        ) : (
+          <ul className="list-disc pl-5">
+            {structure.evidence.map((item, index) => (
+              <li key={`${item.method ?? ''}-${index}`}>
+                {item.method ?? 'Method not stated'}
+                {item.details ? `: ${item.details}` : ''}
+                {item.references.length > 0 ? (
+                  <>
+                    {' '}
+                    (<References references={item.references} />)
+                  </>
+                ) : (
+                  ', no reference recorded'
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {structure.sources.length > 0 && <p>Named by: {structure.sources.join(', ')}.</p>}
       {structure.curatedClasses.length > 0 && (
         <p>

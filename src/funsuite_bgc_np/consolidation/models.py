@@ -3358,6 +3358,10 @@ class CuratedStructure(BaseModel):
     stereo_discrepancy: bool | None = None
     curated_classes: list[str] = Field(default_factory=list)  # MIBiG's own ``classes`` of the compound (T603), as recorded; ``[]`` = none recorded (or a join made before T603)
     bioactivities: list[CuratedBioactivity] = Field(default_factory=list)  # MIBiG's curated bioactivities of the compound (T601, carried by the join since T604); ``[]`` = none recorded
+    evidence: list[CuratedEvidenceItem] = Field(default_factory=list)  # the methods that establish the structure (T601: NMR, mass spectrometry, X-ray ...), carried by the join since T618; ``[]`` = none recorded
+    svg: str | None = None  # PIKAChU's drawing of ``smiles`` beside the join (``chemical_structure/curated_structures/<hash>.svg``), relative to the results tree (T618); ``None``: not drawn (``svg_error``) or a join made before T618
+    svg_method: MethodLabel | None = None  # ``upstream:pikachu-chem@<version>``: who drew it; ``None`` with ``svg``
+    svg_error: str | None = None  # why no drawing was made (a wildcard atom, T113; a SMILES PIKAChU cannot parse or draw; PIKAChU not importable); ``None`` when drawn
 
 
 class StructureOfRecord(BaseModel):

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { BASIS_WORDS, SUPERSEDED_WORDS, structureOfRecordView } from '../utils/structureOfRecord.ts';
+import { BASIS_WORDS, CURATED_DRAWING_NOT_RECORDED, SUPERSEDED_WORDS, curatedDrawingCaption, curatedDrawingName, structureOfRecordView } from '../utils/structureOfRecord.ts';
 
 // T602: `utils/structureOfRecord.ts` is the one place the pages learn what the structure of a cluster IS (the join of Chemical Structure and BGC Annotate,
 // board decision 68 D-C1 and D-C2). Hand-written records, the contract's list of bases, the one-reader rule and mutants of the module.
@@ -55,8 +55,22 @@ describe('the structure of record (T602)', () => {
     assert.strictEqual(view.reason, CURATED.reason, 'the reason is the join\'s, unchanged');
     assert.strictEqual(view.superseded, true);
     assert.deepStrictEqual(view.compoundNames, ['gliotoxin']);
-    assert.deepStrictEqual(view.structures, [{ key: 'gliotoxin', name: 'gliotoxin', smiles: STRUCTURE.smiles, formula: 'C13H14N2O4S2', origin: 'curated:mibig:BGC0003307', structureSource: 'mibig', conflict: false, stereoDiscrepancy: false, sources: [], curatedClasses: [], bioactivities: [] }]);
+    assert.deepStrictEqual(view.structures, [{ key: 'gliotoxin', name: 'gliotoxin', smiles: STRUCTURE.smiles, formula: 'C13H14N2O4S2', origin: 'curated:mibig:BGC0003307', structureSource: 'mibig', conflict: false, stereoDiscrepancy: false, sources: [], curatedClasses: [], bioactivities: [], evidence: [], drawing: { state: 'not_recorded' } }]);
     assert.match(SUPERSEDED_WORDS, /not the chemistry of this cluster/);
+  });
+
+  it('reads the drawing and the evidence methods of a curated structure as recorded (T618)', () => {
+    const views = (extra) => structureOfRecordView(record({ curated_structures: [{ ...STRUCTURE, ...extra }] })).structures[0];
+    assert.deepStrictEqual(views({ svg: 'chemical_structure/curated_structures/a.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: '<svg><line/></svg>' }).drawing, { state: 'drawn', markup: '<svg><line/></svg>', method: 'upstream:pikachu-chem@1.1.6' });
+    assert.deepStrictEqual(views({ svg: 'chemical_structure/curated_structures/a.svg' }).drawing, { state: 'not_embedded', file: 'chemical_structure/curated_structures/a.svg' });
+    assert.deepStrictEqual(views({ svg: null, svg_error: 'the SMILES has a wildcard atom' }).drawing, { state: 'not_drawn', reason: 'the SMILES has a wildcard atom' });
+    assert.deepStrictEqual(views({ svg_content: '   ' }).drawing, { state: 'not_recorded' }, 'a blank file is no drawing');
+    assert.match(CURATED_DRAWING_NOT_RECORDED, /funsuite curated-join/);
+    assert.match(curatedDrawingName('gliotoxin', 'CCO'), /gliotoxin.*CCO/);
+    assert.match(curatedDrawingCaption('upstream:pikachu-chem@1.1.6'), /PIKAChU.*pikachu-chem@1\.1\.6.*FunSuite draws nothing/);
+    const evidence = [{ method: 'NMR', details: '1H and 13C', references: ['doi:10.1/x'] }, { method: null, details: null }];
+    assert.deepStrictEqual(views({ evidence }).evidence, [{ method: 'NMR', details: '1H and 13C', references: ['doi:10.1/x'] }, { method: null, details: null, references: [] }]);
+    assert.deepStrictEqual(views({}).evidence, [], 'none recorded stays empty, never an invented method');
   });
 
   it('does not call a prediction superseded unless the record says so and the basis is curated', () => {
@@ -107,6 +121,9 @@ describe('the structure of record (T602)', () => {
         ['a predicted basis lists curated structures', "structures: curated ? (prediction.curated_structures ?? []).map(structureView) : []", 'structures: (prediction.curated_structures ?? []).map(structureView)'],
         ['the origin is not carried', 'origin: structure.structure_origin', "origin: ''"],
         ['the conflict is dropped', 'conflict: structure.structure_conflict === true', 'conflict: false'],
+        ['an embedded drawing is ignored', "if (typeof structure.svg_content === 'string' && structure.svg_content.trim())", 'if (false)'],
+        ['a recorded reason is dropped', 'if (structure.svg_error) return', 'if (false) return'],
+        ['the evidence is not carried', 'evidence: (structure.evidence ?? []).map', 'evidence: [].map'],
       ];
       for (const [label, from, to] of mutants) {
         assert.ok(source.includes(from), `the mutant "${label}" must match the module`);
@@ -120,6 +137,9 @@ describe('the structure of record (T602)', () => {
           () => assert.deepStrictEqual(mutated.structureOfRecordView(record({ structure_of_record: { basis: 'predicted', reason: 'r', method: CURATED.method }, superseded_by_curated: true })).structures, []),
           () => assert.strictEqual(mutated.structureOfRecordView(record()).structures[0].origin, 'curated:mibig:BGC0003307'),
           () => assert.strictEqual(mutated.structureOfRecordView(record({ curated_structures: [{ ...STRUCTURE, structure_conflict: true }] })).structures[0].conflict, true),
+          () => assert.strictEqual(mutated.structureOfRecordView(record({ curated_structures: [{ ...STRUCTURE, svg_content: '<svg/>' }] })).structures[0].drawing.state, 'drawn'),
+          () => assert.strictEqual(mutated.structureOfRecordView(record({ curated_structures: [{ ...STRUCTURE, svg_error: 'why' }] })).structures[0].drawing.state, 'not_drawn'),
+          () => assert.strictEqual(mutated.structureOfRecordView(record({ curated_structures: [{ ...STRUCTURE, evidence: [{ method: 'NMR' }] }] })).structures[0].evidence.length, 1),
         ];
         assert.throws(() => outcomes.forEach((check) => check()), `the battery must notice: ${label}`);
       }
