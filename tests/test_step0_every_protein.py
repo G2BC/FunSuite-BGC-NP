@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
@@ -33,6 +34,7 @@ from funsuite_bgc_np.consolidation.genome_io import SEQUENCES_DIR
 from funsuite_bgc_np.consolidation.models import (
     AnnotationEvidence,
     BgcAnnotateReport,
+    COREFINDER_WHOLE_SEQUENCE_SCOPE,
     ConsolidatedSampleReport,
     CorefinderMetadata,
     OutsideBgcGene,
@@ -99,16 +101,43 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         assert source.parent.name == SEQUENCES_DIR and source.name == f"{step_record_id()}.gbk" and names == [in_bgc, outside]
         assert not (step.sample_dir / "consolidated" / "clusters").exists()  # no cluster is exported with Step 0
 
-    def test_its_product_class_is_the_sequence_s_evidence_and_never_a_tool_prediction_or_a_class(self, tmp_path, corefinder_stand_in):
+    def test_a_bgc_a_detector_called_takes_the_sequence_s_class_as_a_tool_prediction_that_says_so(self, tmp_path, corefinder_stand_in):
+        """The user's decision of 2026-10-31 ("Yes, for detector BGCs"): the BGC takes CoreFinder's whole-sequence answer as a genome input's BGC takes its cluster's."""
         corefinder_stand_in.product = "Terpene"
-        step, _, _ = two_gene_sample(tmp_path)
+        step, in_bgc, _ = two_gene_sample(tmp_path)
         report = consolidated(step, asked_tools=["fbgm"])
         (bgc,) = report.bgcs
-        assert [p.tool_name for p in bgc.tool_predictions] == ["f-BGM"] and bgc.consensus_class != "Terpene"
-        assert COREFINDER_EVIDENCE_KEY not in bgc.metadata  # this BGC is not the sequence: the class is not its own
+        assert [p.tool_name for p in bgc.tool_predictions] == ["f-BGM", "CoreFinder"] and bgc.consensus_class == "PKS"  # f-BGM named a class: kept
+        prediction = bgc.tool_predictions[1]
+        sequence_length = len(SeqIO.read(step.genbank, "genbank").seq)
+        # it is the answer for the whole sequence: its id, its span (the span CoreFinder read, never the BGC's) and the scope in the metadata
+        assert (prediction.original_id, prediction.raw_class, prediction.start, prediction.end) == (step_record_id(), "Terpene", 1, sequence_length)
+        assert prediction.metadata == {
+            "core_genes": [in_bgc], "tailoring_genes": [], "scope": COREFINDER_WHOLE_SEQUENCE_SCOPE, "sequence_id": step_record_id(),
+            "sequence_length": sequence_length, "class_replaced": False,
+        }
+        assert COREFINDER_EVIDENCE_KEY not in bgc.metadata and "CoreFinder" in report.tools_detected
         meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
         assert meta.sequences is not None and (meta.sequences[0].raw_class, meta.sequences[0].mapped_class) == ("Terpene", "Terpene")
-        assert "CoreFinder" in report.tools_detected
+
+    def test_a_bgc_whose_detectors_said_other_takes_the_class(self, tmp_path, corefinder_stand_in):
+        corefinder_stand_in.product = "Terpene"
+        step = Step0(tmp_path)
+        write_fbgm_call(step, labels=())
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        assert bgc.consensus_class == "Terpene" and bgc.tool_predictions[1].metadata["class_replaced"] is True
+
+    def test_the_prediction_is_exported_with_the_span_of_the_sequence_and_its_scope(self, tmp_path, corefinder_stand_in):
+        corefinder_stand_in.product = "Terpene"
+        step, _, _ = two_gene_sample(tmp_path)
+        consolidated(step, asked_tools=["fbgm"])
+        record = SeqIO.read(step.sample_dir / "consolidated" / "fungi_bgc_consolidated.gbk", "genbank")
+        (feature,) = [f for f in record.features if f.type == "cand_cluster" and f.qualifiers["tool_name"] == ["CoreFinder"]]
+        assert (int(feature.location.start) + 1, int(feature.location.end)) == (1, len(record.seq))
+        assert feature.qualifiers["scope"] == [COREFINDER_WHOLE_SEQUENCE_SCOPE] and feature.qualifiers["original_id"] == [step_record_id()]
+        assert feature.qualifiers["detection_class"] == ["Terpene"]
+        (other,) = [f for f in record.features if f.type == "cand_cluster" and f.qualifiers["tool_name"] != ["CoreFinder"]]
+        assert "scope" not in other.qualifiers  # a detector's own prediction says nothing of a scope
 
     def test_the_whole_sequence_bgc_keeps_its_evidence_record_with_the_sequence_as_input(self, tmp_path, corefinder_stand_in):
         corefinder_stand_in.product = "Alkaloid"
@@ -223,7 +252,8 @@ class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
         described = scope.description()
         assert (described["input_from_step"], described["genes"], described["genes_in_bgcs"], described["genes_outside_bgcs"]) == ("gene_prediction", 2, 1, 1)
 
-    def test_every_protein_has_a_gene_annotation_and_corefinders_label_as_evidence(self, tmp_path):
+    def test_every_protein_has_a_gene_annotation_and_corefinders_label_as_evidence(self, tmp_path, corefinder_stand_in):
+        corefinder_stand_in.product = "Alkaloid"
         step, in_bgc, outside = two_gene_sample(tmp_path)
         consolidated(step, asked_tools=["fbgm"])
         report = annotate(step)
@@ -239,8 +269,23 @@ class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
         # the BGC's summary counts its own genes alone
         (bgc,) = report.bgcs
         assert bgc.locus_tags == [in_bgc]
-        # the one BGC-level product class of CoreFinder is not made for a BGC that is not the sequence
-        assert not any(row.feature_type == "corefinder_product_class" for row in bgc.context_rows.values())
+        # a BGC a detector called has CoreFinder's product class of the sequence as a row of its own, whose source says whose answer it is
+        (product_row,) = [row for row in bgc.context_rows.values() if row.feature_type == "corefinder_product_class"]
+        source = product_row.qualifiers["sources"][0]
+        assert (product_row.feature_id, source["corefinder_input"], source["scope"]) == ("Alkaloid", step_record_id(), "whole_sequence")
+        assert "evidence_only" not in source  # a prediction of the BGC, not evidence only
+        in_bgc_source = json.loads(rows[in_bgc]["qualifiers"])["sources"][0]
+        assert in_bgc_source["scope"] == "whole_sequence" and in_bgc_source["corefinder_input"] == step_record_id()
+
+    def test_the_whole_sequence_bgc_keeps_the_class_as_evidence_only_and_the_row_says_it_is_the_sequence_s(self, tmp_path, corefinder_stand_in):
+        corefinder_stand_in.product = "Alkaloid"
+        step = Step0(tmp_path)
+        (bgc,) = consolidated(step).bgcs
+        assert bgc.whole_sequence is not None and bgc.tool_predictions == [] and bgc.consensus_class == "Other"  # T611, unchanged
+        (annotated,) = annotate(step).bgcs
+        (row,) = [r for r in annotated.context_rows.values() if r.feature_type == "corefinder_product_class"]
+        source = row.qualifiers["sources"][0]
+        assert (row.feature_id, source["corefinder_input"], source["scope"], source["evidence_only"]) == ("Alkaloid", step_record_id(), "whole_sequence", True)
 
     def test_the_report_counts_the_genes_of_the_bgcs_and_the_others_apart(self, tmp_path):
         step, _, _ = two_gene_sample(tmp_path)
@@ -463,3 +508,64 @@ class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
         assert report.step_status is not None and report.step_status.level == "degraded"
         tool = next(item for item in report.step_status.tools if item.tool == "corefinder")
         assert tool.state == "failed" and "never splits" in tool.reasons[0].reason and "CoreFinder is not run" not in tool.reasons[0].reason
+
+
+class TestTheSequencesClassIsNoVoteOnOneLocus:
+    """Gate G6 of the structure routing reads CoreFinder's class as a vote on the locus: the class of a whole Step 0 sequence, which holds loci of other classes, is none."""
+
+    @staticmethod
+    def entry(raw_class: str, scope: str | None):
+        from funsuite_bgc_np.consolidation.models import ToolEvidence
+
+        return ToolEvidence(
+            tool_name="CoreFinder", original_id="x", raw_class=raw_class, start=1, end=10, metadata={"scope": scope} if scope else {}
+        )
+
+    def test_a_whole_sequence_entry_votes_nothing_and_a_genome_input_s_entry_votes_as_it_did(self):
+        from funsuite_bgc_np.structure_routing import conflicting_votes, corefinder_votes
+
+        assert corefinder_votes([self.entry("Polyketide", COREFINDER_WHOLE_SEQUENCE_SCOPE)]) == []
+        assert corefinder_votes([self.entry("Polyketide", None)]) == ["Polyketide"]
+        assert corefinder_votes([self.entry("Polyketide", COREFINDER_WHOLE_SEQUENCE_SCOPE), self.entry("Terpene", None)]) == ["Terpene"]
+        # the vote that would have sent an NRPS locus to REVIEW
+        assert conflicting_votes(["Polyketide"], ["NRPS_MODULAR"]) == ["Polyketide"]
+
+    def test_the_routing_inputs_of_a_step_0_bgc_carry_no_whole_sequence_vote(self, tmp_path, corefinder_stand_in):
+        from funsuite_bgc_np.structure_routing import corefinder_votes
+
+        corefinder_stand_in.product = "Terpene"
+        step, _, _ = two_gene_sample(tmp_path)
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        assert any(p.tool_name == "CoreFinder" for p in bgc.tool_predictions) and corefinder_votes(bgc.tool_predictions) == []
+
+
+class TestOneRuleNamesTheClassForBothRuns:
+    @staticmethod
+    def bgc(consensus_class: str = "Other", **metadata):
+        from funsuite_bgc_np.consolidation.models import ConsolidatedBGC, MobilomeContext
+
+        return ConsolidatedBGC(
+            consolidated_id="BGC_001_x", scaffold="x", consensus_class=consensus_class, consensus_tier="Low", max_start=1, max_end=500,
+            mobilome=MobilomeContext(), metadata=metadata,
+        )
+
+    def test_a_class_replaces_other_and_never_a_class_a_detector_named(self):
+        from funsuite_bgc_np.consolidation.etl import corefinder_names_the_class
+
+        assert corefinder_names_the_class(bgc := self.bgc(), "Terpene") and bgc.consensus_class == "Terpene"
+        assert not corefinder_names_the_class(bgc := self.bgc("PKS"), "Terpene") and bgc.consensus_class == "PKS"
+        for product in ("Other", "other", ""):
+            assert not corefinder_names_the_class(bgc := self.bgc(), product) and bgc.consensus_class == "Other"
+
+    def test_a_part_of_a_split_bgc_keeps_its_class_basis_true_and_says_whose_answer_it_took(self):
+        from funsuite_bgc_np.consolidation.etl import corefinder_names_the_class
+
+        part = self.bgc(class_basis={"method": "funsuite-heuristic:anchor-classes", "anchors": {"g1": ["TERPENE_SYNTHASE"]}})
+        assert corefinder_names_the_class(part, "Terpene", {"corefinder_scope": COREFINDER_WHOLE_SEQUENCE_SCOPE, "corefinder_sequence": "x"})
+        assert part.metadata["class_basis"] == {
+            "method": "funsuite-heuristic:anchor-classes", "anchors": {"g1": ["TERPENE_SYNTHASE"]}, "anchor_class": "Other", "replaced_by": "CoreFinder",
+            "corefinder_scope": "whole_sequence", "corefinder_sequence": "x",
+        }
+        whole = self.bgc()  # a BGC that is no part has no class_basis and gets none
+        corefinder_names_the_class(whole, "Terpene")
+        assert "class_basis" not in whole.metadata

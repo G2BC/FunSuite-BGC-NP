@@ -28,6 +28,7 @@ from funsuite_bgc_np.consolidation.corefinder_evidence import (
 )
 from funsuite_bgc_np.consolidation.models import (
     COREFINDER_EVIDENCE_ONLY_METHOD,
+    COREFINDER_WHOLE_SEQUENCE_SCOPE,
     WHOLE_STARSHIP_BGC_METHOD,
     ConsolidatedSampleReport,
     CorefinderEvidenceOnly,
@@ -145,8 +146,9 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
         assert f"{step_record_id()}_g00010" in (out / "fungi_bgc_consolidated.gbk").read_text(encoding="utf-8")
 
 
-def write_fbgm_call(step: Step0) -> None:
-    """An f-BGM run whose CSV calls one BGC over the first gene (the real parser reads it: the report then has a BGC a detector called)."""
+def write_fbgm_call(step: Step0, labels: tuple[str, ...] = ("PKS",)) -> None:
+    """An f-BGM run whose CSV calls one BGC over the first gene (the real parser reads it: the report then has a BGC a detector called). ``labels`` are the
+    core-enzyme labels f-BGM gives the gene, which are the BGC's class: none (``()``) makes it ``Other``, the class a detector says when it names none."""
     import csv
 
     from funsuite_bgc_np.consolidation.parsers.fbgm import FBGM_CSV_COLUMNS
@@ -157,7 +159,8 @@ def write_fbgm_call(step: Step0) -> None:
     with (run / "putative_BGC.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(FBGM_CSV_COLUMNS)
-        writer.writerow(["BGC_1", step_record_id(), "100", "900", "1", f"['{tag}']", f"{{'{tag}': ['PKS']}}", "{}", "0.9", "0.9"])
+        core = f"{{'{tag}': {list(labels)!r}}}" if labels else "{}"
+        writer.writerow(["BGC_1", step_record_id(), "100", "900", "1", f"['{tag}']", core, "{}", "0.9", "0.9"])
 
 
 class TestTheRuleKeepsEveryOtherCaseAsItWas:
@@ -401,17 +404,43 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert report.genes_outside_bgcs is None
         assert evidence_only_reason(bgc) is None and bgc_annotator_names(bgc) == ["CoreFinder"]
 
-    def test_a_bgc_a_detector_called_gets_no_corefinder_prediction_when_the_input_came_from_step_0(self, tmp_path, monkeypatch):
-        """With Step 0 CoreFinder's input is the whole sequence, so its product class is the sequence's, never a BGC's (T614): no tool prediction, no class change."""
+    def test_a_bgc_a_detector_called_takes_corefinders_whole_sequence_answer_when_the_input_came_from_step_0(self, tmp_path, monkeypatch):
+        """With Step 0 CoreFinder's input is the whole sequence, and a BGC a detector called takes its answer as a tool prediction, as a genome input's BGC takes its
+        cluster's (T614, the user's decision of 2026-10-31): the entry says it is the sequence's, not the BGC's."""
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)
         write_fbgm_call(step)
         report = consolidated(step, asked_tools=["fbgm"])
         (bgc,) = report.bgcs
         assert bgc.whole_sequence is None and COREFINDER_EVIDENCE_KEY not in bgc.metadata
-        assert [p.tool_name for p in bgc.tool_predictions] == ["f-BGM"] and bgc.consensus_class != "Terpene"
+        assert [p.tool_name for p in bgc.tool_predictions] == ["f-BGM", "CoreFinder"] and bgc.consensus_class != "Terpene"  # f-BGM named PKS: kept
+        prediction = bgc.tool_predictions[1]
+        assert (prediction.original_id, prediction.raw_class, prediction.start) == (step_record_id(), "Terpene", 1) and prediction.end > bgc.max_end
+        assert prediction.metadata["scope"] == COREFINDER_WHOLE_SEQUENCE_SCOPE and prediction.metadata["sequence_id"] == step_record_id()
+        assert prediction.metadata["sequence_length"] == prediction.end and prediction.metadata["class_replaced"] is False
         meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
         assert meta.scope == "sequence" and meta.sequences is not None and meta.sequences[0].mapped_class == "Terpene"
+        assert bgc.metadata["tool_count"] == 1 and bgc.metadata["tools"] == ["f-BGM"] and "CoreFinder" in report.tools_detected  # an annotator is never counted as a detector
+
+    def test_a_bgc_whose_detectors_said_other_takes_the_class_as_a_genome_input_s_bgc_does(self, tmp_path, monkeypatch):
+        _mock_corefinder(monkeypatch, tmp_path, "Terpene")
+        step = Step0(tmp_path)
+        write_fbgm_call(step, labels=())
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        assert bgc.consensus_class == "Terpene" and bgc.tool_predictions[1].metadata["class_replaced"] is True
+        # the same BGC on a genome input (one cluster, one answer) takes the same class by the same rule
+        genome_step = Step0(tmp_path / "genome")
+        write_fbgm_call(genome_step, labels=())
+        _mock_corefinder(monkeypatch, tmp_path / "genome", "Terpene")
+        (on_genome,) = consolidated(genome_step, input_from_step=None, asked_tools=["fbgm"], run_corefinder=True).bgcs
+        assert on_genome.consensus_class == bgc.consensus_class and "scope" not in on_genome.tool_predictions[1].metadata
+
+    def test_a_class_of_other_names_no_class_but_is_still_the_bgcs_prediction(self, tmp_path, monkeypatch):
+        _mock_corefinder(monkeypatch, tmp_path, "Other")
+        step = Step0(tmp_path)
+        write_fbgm_call(step, labels=())
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        assert bgc.consensus_class == "Other" and bgc.tool_predictions[1].raw_class == "Other" and bgc.tool_predictions[1].metadata["class_replaced"] is False
 
 
 class TestTheRuleIsAboutTheBgc:

@@ -2006,7 +2006,8 @@ export interface CorefinderMetadata {
 /**
  * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.F): `ran`, or `skipped` with the reason (a
  * sequence with more than `cap` CDS, 127, is never split into windows). A `ran` sequence records CoreFinder's product class of the sequence
- * (`raw_class`, `mapped_class`), evidence only: it is the sequence's, adds no tool prediction and changes no BGC's class.
+ * (`raw_class`, `mapped_class`): it is the sequence's. A BGC a detector called takes it as one `CoreFinder` entry of its `tool_predictions` (`metadata.scope`
+ * `whole_sequence`, the sequence's id and span) that names the BGC's class when its detectors said `Other`; a BGC no detector called keeps it as evidence only.
  */
 export interface CorefinderSequenceRun {
   sequence_id: string;

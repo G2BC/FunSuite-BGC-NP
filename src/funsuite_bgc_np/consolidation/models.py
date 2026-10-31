@@ -3434,13 +3434,21 @@ class MibigBlastMetadata(BaseModel):
         return self
 
 
+#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for a whole Gene Prediction (Step 0) sequence, not for the BGC alone (T614, the user's
+#: decision of 2026-10-31): ``original_id`` is then the sequence's id and the span is the sequence's. A genome input's entry (one cluster, one answer) has no ``scope``.
+#: ``web/src/utils/boundaryProvenance.ts`` ``COREFINDER_WHOLE_SEQUENCE_SCOPE`` is the same string, and G6 of the structure routing reads no vote from such an entry.
+COREFINDER_WHOLE_SEQUENCE_SCOPE = "whole_sequence"
+
+
 class CorefinderSequenceRun(BaseModel):
     """One Gene Prediction (Step 0) sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
 
     With Step 0 CoreFinder's input is the whole sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped``;
     a sequence with more than ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **skipped with ``reason``** and is
     never split into windows. A ``ran`` sequence records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class
-    it maps to (``mapped_class``), **evidence only**: it is a property of the whole sequence, adds no tool prediction and changes no BGC's class (T611).
+    it maps to (``mapped_class``): it is a property of the whole sequence. Each BGC a detector called on the sequence takes it, exactly as a BGC of a genome input takes
+    its cluster's answer (the user's decision of 2026-10-31): one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope`` :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE`,
+    the sequence's id and span) that names the BGC's class when its detectors said ``Other``; a BGC no detector called keeps it as evidence only (T611).
     ``genes_labelled`` counts the genes CoreFinder labelled, ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
     consolidated BGC lists the gene; ``core_genes`` / ``tailoring_genes`` are the locus tags it labelled ``biosynthetic`` / ``biosynthetic-additional``.
     """

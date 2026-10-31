@@ -14,7 +14,8 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
   consolidation's own CoreFinder run of the BGC (``funsuite consolidate --run-corefinder``, ``bgc-mining``, a web job);
   ML, E4 (P3); ``biosynthetic`` is an independent core vote (P10). With Step 0 CoreFinder reads the whole sequence (T614): its labels of the genes of the
   BGCs and of the genes no BGC lists (``genes_outside_bgcs``, ``source.scope`` ``sequence``) are read the same way, and the sequence's product class gives
-  a ``corefinder_product_class`` row only to the whole-sequence BGC, which is the sequence;
+  a ``corefinder_product_class`` row to each BGC on it, whose source says ``scope`` ``whole_sequence`` (a BGC a detector called has it as a tool
+  prediction, the BGC no detector called as its evidence record);
 * ``miner_core_call``: the core genes the report records for a miner no other annotator reads (f-BGM's
   ``putative_core_enzyme``, E4: f-BGM's core-enzyme model; icsbgc's PF05141 anchor and co-anchors, E3; FunBGCeX's
   per-protein core calls, ``core_genes`` with their classes in ``core_labels`` (T327), E3: its own core-enzyme profiles
@@ -58,6 +59,7 @@ from typing import Any
 from .. import __version__ as FUNSUITE_VERSION
 from ..annotation_contract import vocabulary
 from ..consolidation.models import (
+    COREFINDER_WHOLE_SEQUENCE_SCOPE,
     METHOD_LABEL_PATTERN,
     AnnotationDatabase,
     ConsolidatedBGC,
@@ -383,23 +385,21 @@ class _Reader:
             for (region, product, method), tags in inputs.items():
                 self._product(bgc, product, method, {"via": VIA_COREFINDER_RULE, "corefinder_input": region,
                                                      "genes_labelled_in_this_bgc": len(tags)}, products)
-            # Consolidation's own CoreFinder run of the BGC (--run-corefinder): a tool prediction and gene annotations, or, for a BGC no
-            # detector called (the whole-sequence BGC of a Step 0 input, T611), the record that keeps CoreFinder's answer as evidence only
-            # (``ConsolidatedBGC.metadata["corefinder_evidence"]``): the labels of its genes and its product class are read the same way.
-            runs = [(prediction.original_id, prediction.raw_class, prediction.method, False, True)
+            # Consolidation's own CoreFinder run of the BGC (--run-corefinder, or, with Step 0, over the whole sequence the BGC lies on, T614): a tool
+            # prediction and gene annotations, or, for a BGC no detector called (the whole-sequence BGC of a Step 0 input, T611), the record that keeps
+            # CoreFinder's answer as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``): the labels of its genes and its product class are
+            # read the same way. A prediction that says ``scope`` ``whole_sequence`` (and the record of a BGC on a sequence CoreFinder ran on) is the class of the
+            # sequence, and the rows say so.
+            runs = [(prediction.original_id, prediction.raw_class, prediction.method, False, prediction.metadata.get("scope"))
                     for prediction in bgc.tool_predictions if prediction.tool_name == COREFINDER]
             kept = corefinder_evidence_of(bgc)
             if kept is not None:
-                runs.append((kept.original_id, kept.raw_class, kept.method, True, True))
-            if not runs and bgc.scaffold in sequences:
-                # CoreFinder read the whole Step 0 sequence the BGC lies on (T614): its labels of the BGC's genes are read, but its product class is the
-                # sequence's, not this BGC's, so no ``corefinder_product_class`` row is made (the whole-sequence BGC, which is the sequence, keeps its record above)
-                run = sequences[bgc.scaffold]
-                runs.append((run.sequence_id, run.raw_class or "", run.method, True, False))
-            for original_id, product, method, evidence_only, with_product in runs:
+                of_sequence = sequences.get(bgc.scaffold)
+                runs.append((kept.original_id, kept.raw_class, kept.method, True,
+                             COREFINDER_WHOLE_SEQUENCE_SCOPE if of_sequence is not None and of_sequence.sequence_id == kept.original_id else None))
+            for original_id, product, method, evidence_only, scope in runs:
                 if method is None or split_method(method) is None:
-                    if with_product:
-                        self._skip_no_method("corefinder_product_class", bgc.consolidated_id)
+                    self._skip_no_method("corefinder_product_class", bgc.consolidated_id)
                     self._skip_no_method("corefinder_gene_role", bgc.consolidated_id)
                     continue
                 labelled = 0
@@ -410,16 +410,17 @@ class _Reader:
                     fact = _Fact("corefinder_gene_role", label, method, LEVELS["corefinder_gene_role"],
                                  sources=[{"via": VIA_COREFINDER_CONSOLIDATION, "bgc": bgc.consolidated_id,
                                            "corefinder_input": original_id, "product": product,
+                                           **({"scope": scope} if scope else {}),
                                            **({"evidence_only": True} if evidence_only else {})}])
                     if self._gene(bgc, tag, fact):
                         labels.setdefault(label, set()).add(tag)
                         routes[VIA_COREFINDER_CONSOLIDATION] = routes.get(VIA_COREFINDER_CONSOLIDATION, 0) + 1
                         labelled += 1
-                if with_product:
-                    self._product(bgc, product, method, {"via": VIA_COREFINDER_CONSOLIDATION,
-                                                         "corefinder_input": original_id,
-                                                         "genes_labelled_in_this_bgc": labelled,
-                                                         **({"evidence_only": True} if evidence_only else {})}, products)
+                self._product(bgc, product, method, {"via": VIA_COREFINDER_CONSOLIDATION,
+                                                     "corefinder_input": original_id,
+                                                     "genes_labelled_in_this_bgc": labelled,
+                                                     **({"scope": scope} if scope else {}),
+                                                     **({"evidence_only": True} if evidence_only else {})}, products)
         # The genes of a Step 0 sequence no BGC lists (T614): CoreFinder labelled them with the others
         outside_labelled: set[str] = set()
         for gene in self.report.genes_outside_bgcs or []:

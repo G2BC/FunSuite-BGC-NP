@@ -121,7 +121,14 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       </div>
                     ) : (
                       <div className="space-y-1 min-w-[12rem]">
-                        <span className="text-slate-700 dark:text-slate-300">Tool&apos;s own span</span>
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {boundary.scope !== undefined ? 'Whole sequence' : "Tool's own span"}
+                        </span>
+                        {boundary.scope !== undefined && (
+                          <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
+                            The tool read the whole sequence: its answer is not a call about this BGC alone.
+                          </p>
+                        )}
                         <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">
                           {boundary.method ?? 'method not recorded'}
                         </p>

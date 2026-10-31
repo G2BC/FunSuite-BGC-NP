@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as record from '../utils/annotationRecord.ts';
+import { COREFINDER_WHOLE_SEQUENCE_SCOPE, boundaryProvenance, boundarySentence } from '../utils/boundaryProvenance.ts';
 import { COREFINDER_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
 import { readsStepZeroOutput } from '../utils/genePrediction.ts';
 
@@ -99,7 +100,7 @@ describe('The genes no BGC lists are read in one place (T614)', () => {
     assert.strictEqual(done.state, 'ran');
     assert.deepStrictEqual([done.labelled, done.inBgcs, done.outside], [69, 1, 68]);
     assert.match(done.words, /labelled 69 genes \(1 in BGCs, 68 outside every BGC\)/);
-    assert.match(done.words, /Alkaloid, is evidence only and names no BGC/);
+    assert.match(done.words, /Alkaloid, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called/);
     const reason = 'CoreFinder was not run on sequence S: it has 130 CDS, above the 127-CDS cap';
     assert.deepStrictEqual(one({ status: 'skipped', scope: 'sequence', reason, sequences: [] }), { state: 'skipped', reason });
     assert.deepStrictEqual(one({ status: 'failed', scope: 'sequence', error: 'exit 1' }), { state: 'failed', reason: 'exit 1' });
@@ -115,6 +116,37 @@ describe('The genes no BGC lists are read in one place (T614)', () => {
     assert.strictEqual(record.geneCorefinderLabel(second), 'other');
     assert.strictEqual(record.geneCorefinderLabel({ annotations: {} }), null);
     assert.strictEqual(record.geneCorefinderLabel({}), null);
+  });
+});
+
+describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool prediction is worded (T614, the user's decision of 2026-10-31)", () => {
+  it('keeps the scope string the consolidation writes', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    assert.match(models, new RegExp(`^COREFINDER_WHOLE_SEQUENCE_SCOPE = "${COREFINDER_WHOLE_SEQUENCE_SCOPE}"$`, 'm'));
+  });
+
+  it('words a whole-sequence prediction as the sequence\'s, not the BGC\'s, and every other span as before', () => {
+    const whole = boundaryProvenance({ method: 'upstream:bgc-finder@873bd128', metadata: { scope: 'whole_sequence', sequence_id: 'SSB000082.1' } });
+    assert.deepStrictEqual(whole, { kind: 'tool_span', method: 'upstream:bgc-finder@873bd128', note: null, scope: 'whole_sequence' });
+    assert.strictEqual(
+      boundarySentence(whole, 'CoreFinder'),
+      "CoreFinder's answer for the whole sequence, not for this BGC alone (upstream:bgc-finder@873bd128)",
+    );
+    // a genome input's CoreFinder entry (one cluster, one answer) and an unknown scope keep today's words and shape
+    for (const metadata of [{}, { scope: 'cluster' }, { scope: '' }]) {
+      const own = boundaryProvenance({ method: 'upstream:bgc-finder@873bd128', metadata });
+      assert.deepStrictEqual(own, { kind: 'tool_span', method: 'upstream:bgc-finder@873bd128', note: null });
+      assert.strictEqual(boundarySentence(own, 'CoreFinder'), "CoreFinder's own predicted span (upstream:bgc-finder@873bd128)");
+    }
+    // a delimited or anchor-only span is never reworded by a scope
+    assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: 'not_computed', scope: 'whole_sequence' } }).kind, 'not_computed');
+    assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: 'upstream:cassis@aacb854', scope: 'whole_sequence' } }).scope, undefined);
+  });
+
+  it('draws it in the consensus matrix as a whole-sequence span with its own sentence', () => {
+    const matrix = fs.readFileSync(path.join(webDir, 'src', 'components', 'inspector', 'ToolConsensusMatrix.tsx'), 'utf-8');
+    assert.match(matrix, /boundary\.scope !== undefined \? 'Whole sequence' : "Tool's own span"/);
+    assert.match(matrix, /The tool read the whole sequence: its answer is not a call about this BGC alone\./);
   });
 });
 

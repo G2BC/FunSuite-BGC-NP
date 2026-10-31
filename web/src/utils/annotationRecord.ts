@@ -2415,7 +2415,9 @@ function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
       `CoreFinder read the whole sequence${runs.length === 1 ? '' : 's'} (every CDS)` +
       (labelled !== null ? ` and labelled ${labelled} gene${labelled === 1 ? '' : 's'}` : '') +
       (inBgcs !== null && outside !== null ? ` (${inBgcs} in BGCs, ${outside} outside every BGC)` : '') +
-      (classes.length > 0 ? `; its product class of the sequence, ${classes.join(', ')}, is evidence only and names no BGC` : ''),
+      (classes.length > 0
+        ? `; its product class of the sequence, ${classes.join(', ')}, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called`
+        : ''),
   };
 }
 

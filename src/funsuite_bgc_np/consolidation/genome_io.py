@@ -46,6 +46,7 @@ from Bio.SeqRecord import SeqRecord
 from .corefinder_evidence import bgc_annotator_names
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
 from .models import (
+    COREFINDER_WHOLE_SEQUENCE_SCOPE,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneAnnotation,
@@ -1057,6 +1058,8 @@ def export_consolidated_genbank(
             }
             if p.score is not None:
                 pred_qualifiers["score"] = [f"{p.score:.3f}"]
+            if p.metadata.get("scope") == COREFINDER_WHOLE_SEQUENCE_SCOPE:  # CoreFinder's answer for the whole Step 0 sequence (T614), not for this BGC alone
+                pred_qualifiers["scope"] = [COREFINDER_WHOLE_SEQUENCE_SCOPE]
             pred_feat = SeqFeature(
                 FeatureLocation(p.start - 1, p.end, strand=1),
                 type="cand_cluster",
