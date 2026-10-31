@@ -46,6 +46,13 @@ from .genome_io import (
 from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster, mibig_label_rule_metadata
 from .split import split_rule_metadata
+from .corefinder_evidence import (
+    COREFINDER_EVIDENCE_KEY,
+    bgc_annotator_names,
+    corefinder_evidence_record,
+    evidence_only_bgc_ids,
+    evidence_only_reason,
+)
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -57,7 +64,6 @@ from .models import (
     MibigBlastMetadata,
     StarfishCaptain,
     ToolEvidence,
-    annotator_tool_names,
     bgc_annotation_export_facts,
     captain_export_facts,
     core_export_facts,
@@ -277,6 +283,12 @@ def _in_bgc_gene_order(tags: Iterable[str], bgc: ConsolidatedBGC) -> list[str]:
     return ordered + sorted(wanted.difference(ordered), key=str)
 
 
+def _evidence_only_count(report: ConsolidatedSampleReport) -> dict[str, int]:
+    """``{"bgcs_evidence_only": n}`` when CoreFinder's answer for ``n`` BGCs no detector called was kept as evidence only (T611), else ``{}``."""
+    kept = len(evidence_only_bgc_ids(report.bgcs))
+    return {"bgcs_evidence_only": kept} if kept else {}
+
+
 def _record_corefinder_failure(
     report: ConsolidatedSampleReport,
     cf_dir: Path,
@@ -436,7 +448,7 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 f"tools={tools_str}",
             ]
             # CoreFinder, BiG-SCAPE and the MIBiG search annotate the BGC; they are not in ``tools`` (T447)
-            annotators = annotator_tool_names(ev.tool_name for ev in b.tool_predictions)
+            annotators = bgc_annotator_names(b)
             if annotators:
                 attrs.append(f"annotators={','.join(annotators)}")
             if b.organism or report.organism:
@@ -1499,7 +1511,8 @@ class ConsolidationEngine:
         fallback). A failure of the upstream run itself (or of its output contract) and a summary
         the run wrote that cannot be read (:class:`CoreFinderSummaryError`, T114: truncated or
         corrupt) are recorded as ``failed`` with the message, and the consolidated output is
-        written without CoreFinder evidence.
+        written without CoreFinder evidence. ``bgcs_evidence_only`` (only when above 0) counts the
+        BGCs no detector called, whose CoreFinder answer is kept as evidence only (T611).
 
         ``stages`` (what :meth:`consolidate_sample` passes) is told when the CoreFinder run starts,
         after the checks that can end the stage without running it (nothing to classify, a reusable run),
@@ -1584,6 +1597,7 @@ class ConsolidationEngine:
                 "reused_from": str(candidate),
                 "output_dir": str(candidate),
                 "bgcs_enriched": enriched,
+                **_evidence_only_count(report),
             }
             return
 
@@ -1637,6 +1651,7 @@ class ConsolidationEngine:
             "reused_from": None,
             "output_dir": str(cf_dir),
             "bgcs_enriched": enriched,
+            **_evidence_only_count(report),
         }
         stages.complete(STAGE_COREFINDER)
 
@@ -1649,7 +1664,10 @@ class ConsolidationEngine:
     ) -> int:
         """Merge CoreFinder annotations into an existing ConsolidatedSampleReport.
 
-        Adds CoreFinder as ToolEvidence for matching BGCs, and records CoreFinder's label of each
+        Adds CoreFinder as ToolEvidence for matching BGCs **a detector called**; for a BGC no detector called (the whole-sequence
+        BGC of a Step 0 input, :func:`~funsuite_bgc_np.consolidation.corefinder_evidence.evidence_only_reason`, T611) its answer is
+        kept as evidence only, ``metadata["corefinder_evidence"]``: no ``tool_predictions`` entry, no change of class or tier. For every
+        matching BGC it records CoreFinder's label of each
         gene it names: ``is_tailoring`` for a tailoring call, ``annotations`` (``corefinder_role``,
         ``corefinder_function``), and the gene kind in ``is_core`` / ``function`` by the merger's rule,
         :func:`~funsuite_bgc_np.consolidation.merger.gene_kind_after_label` (a core call is
@@ -1776,11 +1794,27 @@ class ConsolidationEngine:
                     if isinstance(g, dict) and g.get("locus_tag")
                 }
 
+                # A BGC no detector called (the whole-sequence BGC of a Step 0 input, T589) keeps CoreFinder's answer as evidence only (T611):
+                # no tool prediction, no class, no tier; its labels of the genes below reach the genes as for any BGC.
+                evidence_only = evidence_only_reason(bgc)
                 existing_ev = next(
                     (p for p in bgc.tool_predictions if p.tool_name.lower() == "corefinder"),
                     None,
                 )
-                if existing_ev:
+                if evidence_only is not None:
+                    from .ontology import standardize_product_class
+
+                    bgc.tool_predictions[:] = [p for p in bgc.tool_predictions if p.tool_name.lower() != "corefinder"]
+                    bgc.metadata[COREFINDER_EVIDENCE_KEY] = corefinder_evidence_record(
+                        bgc,
+                        reason=evidence_only,
+                        raw_class=cf_product,
+                        mapped_class=standardize_product_class(cf_product) if cf_product else "Other",
+                        core_genes=core_genes,
+                        tailoring_genes=tailoring_genes,
+                        method=method_label,
+                    ).model_dump(mode="json")
+                elif existing_ev:
                     existing_ev.raw_class = cf_product
                     existing_ev.metadata["core_genes"] = core_genes
                     existing_ev.metadata["tailoring_genes"] = tailoring_genes
@@ -1828,7 +1862,7 @@ class ConsolidationEngine:
                         label_kind=gene_func_map.get(lt),
                     )
 
-                if bgc.consensus_class == "Other" and cf_product and cf_product.lower() != "other":
+                if evidence_only is None and bgc.consensus_class == "Other" and cf_product and cf_product.lower() != "other":
                     from .ontology import standardize_product_class
 
                     mapped_cls = standardize_product_class(cf_product)
@@ -1847,6 +1881,13 @@ class ConsolidationEngine:
                 f"Integrated CoreFinder results across {enriched_count} consolidated BGC(s)",
                 log_file=log_file,
             )
+            kept = evidence_only_bgc_ids(report.bgcs)
+            if kept:
+                reporter.progress(
+                    f"CoreFinder's product class of {len(kept)} BGC(s) that no BGC Mining detector called ({', '.join(kept)}) is kept as evidence only: "
+                    "no tool prediction and no class change; its labels of their genes are kept",
+                    log_file=log_file,
+                )
 
         return enriched_count
 

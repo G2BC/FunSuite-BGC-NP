@@ -3548,3 +3548,45 @@ describe('the whole-sequence BGC is the same in models.py, bgc.ts and the data d
     assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`1`: the revision of the rule/);
   });
 });
+
+// T611 (the user's bug report on SSB000082.1): CoreFinder's answer for a BGC no BGC Mining detector called is evidence only. The record sits in the BGC's free-form
+// `metadata`, so it is typed and documented in the three places like the other records, and no view reads it.
+describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and the data dictionary (T611)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const rule = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'corefinder_evidence.py'), 'utf-8');
+
+  it('declares the same fields of CorefinderEvidenceOnly and documents exactly those', () => {
+    const fields = pydanticFields(models, 'CorefinderEvidenceOnly');
+    assert.deepStrictEqual(fields, [
+      'tool_name', 'role', 'bgc_id', 'original_id', 'raw_class', 'mapped_class', 'start', 'end', 'core_genes', 'tailoring_genes', 'method', 'rule', 'rule_version', 'reason',
+    ]);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'CorefinderEvidenceOnly')].sort(), [...fields].sort(), 'bgc.ts must declare exactly the models.py fields');
+    const documented = [...dictionarySection(dictionary, 'CorefinderEvidenceOnly').matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+    assert.deepStrictEqual([...documented].sort(), [...fields].sort(), 'the data dictionary must document exactly the models.py fields');
+  });
+
+  it('keeps the count in the report record, the key of the BGC metadata and the rule version in one place each', () => {
+    assert.match(models, /bgcs_evidence_only: int \| None = None/);
+    assert.match(types, /bgcs_evidence_only\?: number \| null;/);
+    assert.match(rule, /\nCOREFINDER_EVIDENCE_KEY = "corefinder_evidence"\n/);
+    assert.match(rule, /\nEVIDENCE_ONLY_RULE_VERSION = "1"\n/);
+    assert.match(models, /COREFINDER_EVIDENCE_ONLY_METHOD = heuristic_method\("corefinder-evidence-only"\)/);
+    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('`corefinder_evidence`'));
+    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('stays `[]` and CoreFinder\'s answer is `metadata.corefinder_evidence`'));
+  });
+
+  it('is read by no view: the web reads CoreFinder through the tool states only', () => {
+    const offenders = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (entry.name !== 'tests') walk(full); continue; }
+        if (/\.(ts|tsx)$/.test(entry.name) && fs.readFileSync(full, 'utf-8').includes('corefinder_evidence') && entry.name !== 'bgc.ts' && entry.name !== 'toolStates.ts') offenders.push(full);
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(offenders, []);
+  });
+});

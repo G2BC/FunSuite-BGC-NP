@@ -384,6 +384,51 @@ class TestCoreFinder:
         assert stripped in _summary(result)["sources"]["not_written_without_a_method"]["corefinder_gene_role"]
         assert any("without a method" in w.message for w in result.bgc_annotate_warnings)
 
+    def test_an_evidence_only_answer_is_read_like_a_prediction_and_says_so(self, tmp_path):
+        """T611: for a BGC no detector called, consolidation keeps CoreFinder's answer as ``metadata.corefinder_evidence`` and no tool
+        prediction. The labels of its genes and its product class give the same rows as the prediction did, their source marked
+        ``evidence_only``; the BGCs it did not touch are read exactly as before."""
+        target = "BGC_007_NC_007199.1"
+        kept_report = _report()
+        bgc = next(b for b in kept_report["bgcs"] if b["consolidated_id"] == target)
+        (prediction,) = [p for p in bgc["tool_predictions"] if p["tool_name"] == "CoreFinder"]
+        bgc["tool_predictions"] = [p for p in bgc["tool_predictions"] if p["tool_name"] != "CoreFinder"]
+        bgc["metadata"]["corefinder_evidence"] = {
+            "tool_name": "CoreFinder", "role": "evidence_only", "bgc_id": target, "original_id": prediction["original_id"],
+            "raw_class": prediction["raw_class"], "mapped_class": "NRPS", "start": prediction["start"], "end": prediction["end"],
+            "core_genes": prediction["metadata"]["core_genes"], "tailoring_genes": prediction["metadata"]["tailoring_genes"],
+            "method": prediction["method"], "rule": "funsuite-heuristic:corefinder-evidence-only", "rule_version": "1", "reason": "no detector called it",
+        }
+        before, after = tmp_path / "before", tmp_path / "after"
+        base_sample, kept_sample = _tree(before), _tree(after, kept_report)
+        assert _run_of(_run(base_sample)).status == "done" and _run_of(_run(kept_sample)).status == "done"
+
+        tags_of = {b["consolidated_id"]: {g["locus_tag"] for g in b["genes"]} for b in _report()["bgcs"]}
+
+        def rows(sample: Path, bgc_level: bool, feature_type: str, bgc_id: str):
+            if bgc_level:
+                return [r for r in _table(sample, bgc=True) if r["feature_type"] == feature_type and r["bgc_id"] == bgc_id]
+            return [r for r in _table(sample) if r["feature_type"] == feature_type and r["locus_tag"] in tags_of[bgc_id]]
+
+        def without_flag(row: dict[str, Any]) -> dict[str, Any]:
+            row = copy.deepcopy(row)
+            for source in row["qualifiers"]["sources"]:
+                source.pop("evidence_only", None)
+            row.pop("evidence_id", None)
+            return row
+
+        genes_before, genes_after = rows(base_sample, False, "corefinder_gene_role", target), rows(kept_sample, False, "corefinder_gene_role", target)
+        assert genes_before and len(genes_before) == len(genes_after)
+        assert [without_flag(r) for r in genes_before] == [without_flag(r) for r in genes_after]
+        (product,) = rows(kept_sample, True, "corefinder_product_class", target)
+        assert product["feature_id"] == "NRP" and product["method"] == prediction["method"] and product["level_hint"] == "E4"
+        assert all(s.get("evidence_only") is True for r in [product, *genes_after] for s in r["qualifiers"]["sources"] if s["via"] == "consolidation --run-corefinder")
+        assert without_flag(product) == without_flag(rows(base_sample, True, "corefinder_product_class", target)[0])
+        for other in ("BGC_002_NC_007199.1", "BGC_008_NC_007199.1"):  # the untouched BGCs are read exactly as before, flag and all
+            assert rows(base_sample, False, "corefinder_gene_role", other) == rows(kept_sample, False, "corefinder_gene_role", other)
+            assert rows(base_sample, True, "corefinder_product_class", other) == rows(kept_sample, True, "corefinder_product_class", other)
+        assert not any(s.get("evidence_only") for r in rows(base_sample, True, "corefinder_product_class", target) for s in r["qualifiers"]["sources"])
+
 
 class TestCoreCalls:
     def test_f_bgm_core_enzymes_are_e4_core_calls_with_its_method(self, fixture_run):

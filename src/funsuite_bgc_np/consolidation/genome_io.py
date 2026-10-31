@@ -43,12 +43,12 @@ from Bio.Seq import Seq, UndefinedSequenceError
 from Bio.SeqFeature import AfterPosition, BeforePosition, CompoundLocation, ExactPosition, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from .corefinder_evidence import bgc_annotator_names
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
 from .models import (
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneAnnotation,
-    annotator_tool_names,
     captain_export_facts,
     detector_tool_names,
     gene_annotation_export_facts,
@@ -999,7 +999,7 @@ def export_consolidated_genbank(
             continue
 
         tools_list = detector_tool_names(ev.tool_name for ev in bgc.tool_predictions)
-        annotators_list = annotator_tool_names(ev.tool_name for ev in bgc.tool_predictions)
+        annotators_list = bgc_annotator_names(bgc)
         tools_str = ", ".join(tools_list)
 
         # Region Feature

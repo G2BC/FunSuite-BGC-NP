@@ -1828,13 +1828,17 @@ def _bigscape_card_text(meta: Mapping[str, Any]) -> str:
 
 def _recorded_tool_methods(data: Mapping[str, Any]) -> dict[str, list[str]]:
     """The ``method`` labels the dataset already carries, by tool: those of the Step 1 evidence
-    (``bgcs[].tool_predictions[]``) and BiG-SCAPE's. Copied, never composed: a tool whose evidence
+    (``bgcs[].tool_predictions[]``), CoreFinder's evidence-only record (T611) and BiG-SCAPE's. Copied, never composed: a tool whose evidence
     has no label (antiSMASH's) is absent."""
     methods: dict[str, set[str]] = {}
     for bgc in data.get("bgcs") or []:
         for evidence in (bgc.get("tool_predictions") or []) if isinstance(bgc, dict) else []:
             if isinstance(evidence, dict) and evidence.get("tool_name") and evidence.get("method"):
                 methods.setdefault(str(evidence["tool_name"]), set()).add(str(evidence["method"]))
+        # CoreFinder's answer for a BGC no detector called is kept as evidence only, not as a tool prediction (T611)
+        kept = ((bgc.get("metadata") or {}).get("corefinder_evidence")) if isinstance(bgc, dict) else None
+        if isinstance(kept, dict) and kept.get("tool_name") and kept.get("method"):
+            methods.setdefault(str(kept["tool_name"]), set()).add(str(kept["method"]))
     bigscape = (data.get("metadata") or {}).get("bigscape")
     if isinstance(bigscape, dict) and bigscape.get("method"):
         methods.setdefault("BiG-SCAPE", set()).add(str(bigscape["method"]))
