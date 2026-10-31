@@ -53,6 +53,15 @@ FOLDERS: dict[str, str] = {
 BGC_ANNOTATE_WORK_NAMES: tuple[str, ...] = ("cache", "raw")
 #: f-BGM's staging inside its folder (``fbgm.FBGM_WORKING_NAMES``, kept equal by a test): working data, moved to ``z_work/`` by a run and by a migration.
 FBGM_WORKING_NAMES: tuple[str, ...] = ("seq", "tmp_result", "log.pkl")
+#: FunBGCeX's second copy of the cluster GenBank files (``results/<stem>_results/BGCs/`` is the one the tree keeps): working data (T624).
+FUNBGCEX_WORKING_NAMES: tuple[str, ...] = ("all_clusters",)
+#: The working data of the BGC Mining tools whose folder holds some, by tool.
+TOOL_WORKING_NAMES: dict[str, tuple[str, ...]] = {"fbgm": FBGM_WORKING_NAMES, "funbgcex": FUNBGCEX_WORKING_NAMES}
+#: BGC Mining's name under ``z_work/`` (``fbgm.BGC_MINING_WORK_STEP`` is this value, a test keeps them equal).
+BGC_MINING_WORK_STEP = FOLDERS["bgc_mining"]
+#: The BiG-SCAPE files that are working data (T624), by what a layout-1 tree names them relative to its ``bigscape/`` folder: the database and the full network.
+#: (``bigscape.bigscape_work_names`` finds them in a live tree; a migration moves the same files.)
+BIGSCAPE_WORK_GLOBS: tuple[str, ...] = ("*.db", "output_files/*_full.network")
 #: The directory that holds a step's tool folders in layout 2.
 TOOLS_DIR = "tools"
 
@@ -249,6 +258,21 @@ def stash_in_work(sample_root: Path | str, step: str, tool: str, source: Path) -
     return target
 
 
+def stash_tool_working_data(tool_dir: Path | str, tool: str, names: Iterable[str]) -> dict[str, str]:
+    """Move ``names`` (files or folders of a BGC Mining tool's folder) to ``z_work/c_step1_bgc_mining/<tool>/`` in a layout-2 tree; ``{name: where}`` (relative to the
+    sample) for each moved. A layout-1 tree keeps them where they are (T624): nothing is moved and ``{}`` is returned."""
+    tool_dir = Path(tool_dir)
+    root = sample_root_of(tool_dir)
+    if ResultsLayout(root).version < 2:
+        return {}
+    moved: dict[str, str] = {}
+    for name in names:
+        kept = stash_in_work(root, BGC_MINING_WORK_STEP, tool, tool_dir / name)
+        if kept is not None:
+            moved[name] = kept.relative_to(root).as_posix()
+    return moved
+
+
 def clean_work(sample_root: Path | str) -> int:
     """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
     base = Path(sample_root) / FOLDERS["work"]
@@ -292,6 +316,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _bigscape_work_moves(root: Path, legacy_dir: PurePosixPath) -> list[Move]:
+    """The moves of BiG-SCAPE's working data (its database and full network, T624) out of a layout-1 ``bigscape/`` folder, planned before the folder's own move."""
+    base = root / legacy_dir
+    found = sorted({path for pattern in BIGSCAPE_WORK_GLOBS for path in base.glob(pattern) if path.is_file()})
+    return [Move(path.relative_to(root).as_posix(), PurePosixPath(FOLDERS["work"], BGC_MINING_WORK_STEP, "bigscape", path.name).as_posix(), "work") for path in found]
+
+
 def plan_migration(root: Path | str) -> list[Move]:
     """The moves that take a layout-1 tree to layout 2 (nothing is touched).
 
@@ -318,6 +349,8 @@ def plan_migration(root: Path | str) -> list[Move]:
                 if duplicate and name == second.name:
                     continue
                 relative = PurePosixPath(entry, name)
+                if name == "bigscape" and (mining / name).is_dir():
+                    moves.extend(_bigscape_work_moves(root, relative))
                 moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry == LEGACY_FOLDERS["bgc_annotate"]:
             # BGC Annotate's caches and each tool's raw files are working data: layout 2 keeps them in z_work/ (T623)
@@ -327,15 +360,17 @@ def plan_migration(root: Path | str) -> list[Move]:
                     moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_annotate"], name).as_posix(), "work"))
                 else:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
-        elif entry == "fbgm":
-            # f-bgm.py's staging (a copy of the genome, its intermediates) is working data (T621, T623)
+        elif entry in TOOL_WORKING_NAMES:
+            # f-bgm.py's staging (a copy of the genome, its intermediates) and FunBGCeX's second cluster folder are working data (T621, T623, T624)
             for name in sorted(os.listdir(root / entry)):
                 relative = PurePosixPath(entry, name)
-                if name in FBGM_WORKING_NAMES:
-                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], "fbgm", name).as_posix(), "work"))
+                if name in TOOL_WORKING_NAMES[entry]:
+                    moves.append(Move(relative.as_posix(), PurePosixPath(FOLDERS["work"], FOLDERS["bgc_mining"], entry, name).as_posix(), "work"))
                 else:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
+            if entry == "bigscape":
+                moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
             moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
     return moves
 
@@ -354,7 +389,7 @@ def migrate_tree(root: Path | str) -> dict:
         target = root / move.target
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(root / move.source), str(target))
-    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], "fbgm"):
+    for emptied in (LEGACY_FOLDERS["bgc_mining"], LEGACY_FOLDERS["bgc_annotate"], *TOOL_WORKING_NAMES):
         if (root / emptied).is_dir() and not any((root / emptied).iterdir()):
             (root / emptied).rmdir()  # emptied by the moves above: nothing in it is lost
     trashed = [m for m in moves if m.reason == "duplicate"]

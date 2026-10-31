@@ -204,3 +204,81 @@ def test_the_workflow_paths_follow_the_fresh_layout_and_a_layout_1_sample_is_ref
     (tmp_path / "new" / FOLDERS["bgc_mining"]).mkdir(parents=True)
     (tmp_path / "empty").mkdir()
     assert layout1_samples(tmp_path, ["old", "new", "empty", "absent"]) == ["old"]
+
+
+def test_bigscapes_database_and_full_network_are_working_data_in_layout_2(tmp_path: Path) -> None:
+    """T624: a finished run's database and ``*_full.network`` go to z_work/; the run is still seen as finished there, and a migration moves the same files."""
+    from funsuite_bgc_np.bigscape import (
+        bigscape_run_completed,
+        find_bigscape_db,
+        restore_bigscape_database,
+        stash_bigscape_working_files,
+    )
+    from funsuite_bgc_np.results_layout import BGC_MINING_WORK_STEP, FOLDERS as LAYOUT_FOLDERS
+
+    import sqlite3
+
+    assert BGC_MINING_WORK_STEP == LAYOUT_FOLDERS["bgc_mining"]
+
+    def make_run(output: Path) -> None:
+        (output / "output_files" / "funsuite_2026_c0.3" / "NRPS").mkdir(parents=True)
+        (output / "output_files" / "funsuite_2026_c0.3" / "NRPS" / "NRPS_c0.30.network").write_text("a\tb\t0.1\n", encoding="utf-8")
+        (output / "output_files" / "funsuite_2026_full.network").write_text("a\tb\t0.1\n", encoding="utf-8")
+        connection = sqlite3.connect(output / f"{output.name}.db")
+        connection.execute("CREATE TABLE run (id INTEGER, label TEXT, end_time TEXT)")
+        connection.execute("INSERT INTO run VALUES (1, 'funsuite_2026', '2026-10-31')")
+        connection.commit()
+        connection.close()
+
+    tree = tmp_path / "S"
+    output = tree / FOLDERS["bgc_mining"] / "bigscape"
+    make_run(output)
+    moved = stash_bigscape_working_files(output)
+    work = tree / FOLDERS["work"] / FOLDERS["bgc_mining"] / "bigscape"
+    assert sorted(p.name for p in moved) == ["bigscape.db", "funsuite_2026_full.network"] and (work / "bigscape.db").is_file()
+    assert (output / "output_files" / "funsuite_2026_c0.3" / "NRPS" / "NRPS_c0.30.network").is_file(), "the per-bin network FunSuite reads stays"
+    assert find_bigscape_db(output) == work / "bigscape.db" and bigscape_run_completed(output, "funsuite_2026")
+    restore_bigscape_database(output)  # BiG-SCAPE runs again in the folder: one shared database
+    assert (output / "bigscape.db").is_file() and not (work / "bigscape.db").exists() and find_bigscape_db(output) == output / "bigscape.db"
+
+    other = tmp_path / "elsewhere" / "bigscape"  # not in a layout-2 tree: nothing moves
+    make_run(other)
+    assert stash_bigscape_working_files(other) == [] and (other / "bigscape.db").is_file()
+
+    # a layout-1 tree migrated: the same files go to z_work/, the rest of consolidated/bigscape/ is the folder's move
+    legacy = tmp_path / "L"
+    make_run(legacy / "consolidated" / "bigscape")
+    (legacy / "consolidated" / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+    make_run(legacy / "bigscape")
+    manifest = migrate_tree(legacy)
+    target = legacy / FOLDERS["work"] / FOLDERS["bgc_mining"] / "bigscape"
+    assert (target / "bigscape.db").is_file() and (target / "funsuite_2026_full.network").is_file()
+    assert (legacy / FOLDERS["bgc_mining"] / "bigscape" / "output_files" / "funsuite_2026_c0.3" / "NRPS" / "NRPS_c0.30.network").is_file()
+    assert not (legacy / "consolidated").exists() and not (legacy / "bigscape").exists()
+    assert not any(p.name.endswith("_full.network") or p.suffix == ".db" for p in (legacy / FOLDERS["bgc_mining"]).rglob("*") if p.is_file())
+    assert any(path.startswith(FOLDERS["work"] + "/") for path in manifest["legacy_map"])
+
+
+def test_funbgcexs_second_cluster_folder_is_working_data_in_layout_2_only(tmp_path: Path) -> None:
+    from funsuite_bgc_np.results_layout import FUNBGCEX_WORKING_NAMES, stash_tool_working_data
+
+    assert FUNBGCEX_WORKING_NAMES == ("all_clusters",)
+    layout2 = tmp_path / "S"
+    tool = layout2 / FOLDERS["bgc_mining"] / "tools" / "funbgcex"
+    for base in (tool / "all_clusters" / "G_BGCs", tool / "results" / "S_results" / "BGCs"):
+        base.mkdir(parents=True)
+        (base / "BGC1.gbk").write_text("LOCUS x\n", encoding="utf-8")
+    assert stash_tool_working_data(tool, "funbgcex", FUNBGCEX_WORKING_NAMES) == {"all_clusters": f"{FOLDERS['work']}/{FOLDERS['bgc_mining']}/funbgcex/all_clusters"}
+    assert not (tool / "all_clusters").exists() and (tool / "results" / "S_results" / "BGCs" / "BGC1.gbk").is_file()
+    from funsuite_bgc_np.results_layout import find_duplicates
+
+    assert find_duplicates(layout2) == []
+
+    legacy = tmp_path / "L"
+    (legacy / "funbgcex" / "all_clusters").mkdir(parents=True)
+    (legacy / "consolidated").mkdir()
+    assert stash_tool_working_data(legacy / "funbgcex", "funbgcex", FUNBGCEX_WORKING_NAMES) == {}
+    assert (legacy / "funbgcex" / "all_clusters").is_dir() and not (legacy / FOLDERS["work"]).exists()
+    migrate_tree(legacy)
+    assert (legacy / FOLDERS["work"] / FOLDERS["bgc_mining"] / "funbgcex" / "all_clusters").is_dir()
+    assert not (legacy / FOLDERS["bgc_mining"] / "tools" / "funbgcex" / "all_clusters").exists()

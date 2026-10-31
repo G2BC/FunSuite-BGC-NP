@@ -55,7 +55,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .base import NON_MINING_RESULT_DIRS, declared_directories
-from .results_layout import outside_mining_tools
+from .results_layout import BGC_MINING_WORK_STEP, FOLDERS, TOOLS_DIR, outside_mining_tools, stash_in_work, work_dir
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
@@ -976,11 +976,65 @@ def stage_predicted_bgcs(
     return result
 
 
+def bigscape_sample_root(bs_dir: str | Path) -> Path | None:
+    """The sample directory of a layout-2 tree that holds ``bs_dir`` (its BiG-SCAPE output folder); ``None`` for any other place (nothing is moved there).
+
+    Two places write BiG-SCAPE's output in layout 2: the consolidation's ``c_step1_bgc_mining/bigscape/`` and the standalone command's
+    ``c_step1_bgc_mining/tools/bigscape/``.
+    """
+    p = Path(bs_dir).expanduser().resolve()
+    if p.parent.name == FOLDERS["bgc_mining"]:
+        return p.parent.parent
+    if p.parent.name == TOOLS_DIR and p.parent.parent.name == FOLDERS["bgc_mining"]:
+        return p.parent.parent.parent
+    return None
+
+
+def bigscape_work_names(bs_dir: Path) -> list[Path]:
+    """The files of a BiG-SCAPE output folder that are working data (T624): the SQLite database and each run's ``<label>_full.network``.
+
+    Nothing reads the full network (the edges FunSuite keeps are the per-bin ``<bin>_c<cutoff>.network`` files of the run's cutoff folder) and the
+    database is read only to see whether a run finished, which :func:`find_bigscape_db` does in ``z_work/`` too.
+    """
+    found = [bs_dir / f"{bs_dir.name}.db"]
+    found.extend(sorted((bs_dir / "output_files").glob("*_full.network")))
+    return [path for path in found if path.is_file()]
+
+
+def stash_bigscape_working_files(bs_dir: str | Path) -> list[Path]:
+    """Move the working data of a finished run to ``z_work/c_step1_bgc_mining/bigscape/`` (layout 2 only); the files moved."""
+    p = Path(bs_dir).expanduser().resolve()
+    root = bigscape_sample_root(p)
+    if root is None:
+        return []
+    return [moved for path in bigscape_work_names(p) if (moved := stash_in_work(root, BGC_MINING_WORK_STEP, "bigscape", path))]
+
+
+def restore_bigscape_database(bs_dir: str | Path) -> None:
+    """Put the database back beside its output before BiG-SCAPE runs in the folder again, so its runs keep one shared database."""
+    p = Path(bs_dir).expanduser().resolve()
+    root = bigscape_sample_root(p)
+    if root is None:
+        return
+    stashed = work_dir(root, BGC_MINING_WORK_STEP, "bigscape") / f"{p.name}.db"
+    target = p / stashed.name
+    if stashed.is_file() and not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(stashed), str(target))
+
+
 def find_bigscape_db(bs_dir: str | Path) -> Path | None:
-    """The SQLite database BiG-SCAPE 2 writes by default: ``<dir>/<dir name>.db``."""
+    """The SQLite database BiG-SCAPE 2 writes by default: ``<dir>/<dir name>.db``, or the copy a finished run left in ``z_work/`` (layout 2, T624)."""
     p = Path(bs_dir).expanduser().resolve()
     db = p / f"{p.name}.db"
-    return db if db.is_file() else None
+    if db.is_file():
+        return db
+    root = bigscape_sample_root(p)
+    if root is not None:
+        stashed = work_dir(root, BGC_MINING_WORK_STEP, "bigscape") / db.name
+        if stashed.is_file():
+            return stashed
+    return None
 
 
 def run_cutoff_dir(output_dir: Path, run_label: str, cutoff: float) -> Path:
@@ -1472,6 +1526,7 @@ def run_bigscape(
             log_file=log_file,
         )
 
+    restore_bigscape_database(out_p)
     earlier_runs = set(find_run_labels(out_p, cutoff, label))
     limit = time_limit or TimeLimit.start("bigscape", timeout_min, tool=f"BiG-SCAPE {version}")
     # The caller's PYTHONHASHSEED is replaced, not honoured: reuse assumes this value (T111).
@@ -1493,6 +1548,7 @@ def run_bigscape(
     run_label = new_runs[-1]
     if not bigscape_run_completed(out_p, run_label):
         raise RuntimeError(f"BiG-SCAPE run {run_label} is not recorded as finished in {out_p.name}.db.")
+    stash_bigscape_working_files(out_p)  # layout 2: the database and the full network are working data (T624)
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(

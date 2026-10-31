@@ -75,6 +75,8 @@ FUNBGCEX_RUN_ENTRIES = (
     f"{FUNBGCEX_STAGE_DIR}.log",
     FUNBGCEX_MANIFEST_NAME,
 )
+#: The folder of a run that is a second copy of ``results/<stem>_results/BGCs/`` (T624): working data.
+FUNBGCEX_TOOL_DIR_NAME = "funbgcex"
 #: Databases the pinned wheel ships under ``funbgcex/data`` and the run modes read.
 FUNBGCEX_DATA_FILES = (
     "proteins.csv",
@@ -594,6 +596,11 @@ def run_funbgcex(
         "command": command,
         "bgc_count": bgc_count,
     }
+    # ``all_clusters/`` holds a second copy of each BGC GenBank file that ``results/<stem>_results/BGCs/`` holds (upstream pools the clusters of every genome in it; a run
+    # here has one genome): working data, moved to z_work/ in a layout-2 tree (T624). The parser reads allBGCs.csv and ``results/*/CSVs/*_analysis.csv``, never it.
+    from .results_layout import FUNBGCEX_WORKING_NAMES, stash_tool_working_data
+
+    manifest["working_data"] = stash_tool_working_data(sample_out, FUNBGCEX_TOOL_DIR_NAME, FUNBGCEX_WORKING_NAMES)
     (sample_out / FUNBGCEX_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
