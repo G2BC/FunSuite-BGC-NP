@@ -455,7 +455,7 @@ export const syntenyCaption = (input: SyntenyCaptionInput): string => {
   }
   if (reference === 'mibig_entry') {
     if (mode === 'scale') {
-      return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the entry. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
+      return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself (counted from the start of its locus in the KnownClusterBlast data of MIBiG 5.0rc1, a pre-release; not coordinates of the MIBiG record), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the entry. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
     }
     if (basis === 'mibig_protein_order') {
       return `${pairs}, ${listed}, gene order only: the curated MIBiG table holds no gene position for this entry, so its genes have an order in the entry and no position, and nothing is drawn to scale. The number before each reference gene is its place in the entry. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`;

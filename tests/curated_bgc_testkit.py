@@ -267,6 +267,24 @@ def refhits_for_the_synthetic_world(root: Path, repository: dict[str, Path]) -> 
     )
 
 
+def kcb_for_the_synthetic_world(antismash_root: Path) -> Path:
+    """A KnownClusterBlast 5.0 build (T625) for the synthetic MIBiG entries, in the real header format: BGC0003307's three genes lie in the REVERSE of the order ``refhits`` lists them (PC first by position)
+    and carry locus tags where refhits has protein ids (so the genes are tied by sequence); BGC0000355 has no record."""
+    directory = antismash_root / "knownclusterblast" / "5.0"
+    directory.mkdir(parents=True)
+    genes = [("PC", "SYN_0003", 11, 1000, "+", PC), ("PB", "SYN_0002", 1501, 2500, "-", PB), ("PA", "SYN_0001", 3001, 4000, "+", PA)]
+    text = "".join(f">BGC0003307.1|c1|{a}-{b}|{strand}|{locus}|{name}|{locus}\n{sequence}\n" for name, locus, a, b, strand, sequence in genes)
+    (directory / "proteins.fasta").write_text(text, encoding="utf-8")
+    manifest = {
+        "release_label": "5.0rc1 (pre-release)",
+        "database_version": "5.0",
+        "builder_version": "1",
+        "files": {"proteins.fasta": {"size": len(text), "sha256": hashlib.sha256(text.encode()).hexdigest()}},
+    }
+    (directory / "funsuite_kcb_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return directory
+
+
 def copy_fetch(urls: dict[str, Path]):
     """A ``fetch(url, target)`` that copies the file ``urls`` names for the URL (what a download returns: its size and sha256)."""
 
