@@ -1010,7 +1010,7 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
   const taxon = isObject(raw.taxon) ? raw.taxon : {};
   const relation = text(taxon.relation_name) ?? text(taxon.relation) ?? 'not recorded';
   const taxonName = text(taxon.name);
-  const taxonWords = `${taxonName !== null ? `${taxonName}: ` : ''}${relation.replaceAll('_', ' ')}${text(taxon.basis) !== null ? ` (${String(taxon.basis).replaceAll('_', ' ')})` : ''}`;
+  const taxonWords = `${taxonName !== null ? `${taxonName}: ` : ''}${relation.replace(/_/g, ' ')}${text(taxon.basis) !== null ? ` (${String(taxon.basis).replace(/_/g, ' ')})` : ''}`;
   const total = count(raw.reference_genes);
   const matched = count(raw.reference_genes_matched);
   const identity = count(raw.mean_identity);
@@ -1117,7 +1117,7 @@ function curatedRecordView(raw: unknown): CuratedRecordView | null {
     compounds,
     flags,
     sameStrainOrSpecies: typeof raw.non_independent === 'boolean' ? raw.non_independent : null,
-    words: `${label} ${CURATED_LABEL_WORDS[label].name.replaceAll('_', ' ')} to ${entries}: ${labelSourceWords}; ${claim}.`,
+    words: `${label} ${CURATED_LABEL_WORDS[label].name.replace(/_/g, ' ')} to ${entries}: ${labelSourceWords}; ${claim}.`,
   };
 }
 
@@ -1147,7 +1147,7 @@ export function curatedMatch(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): 
       state: 'no_record',
       knownCluster: known === 'curated_match' ? null : known,
       entriesBelowFloor: below,
-      note: `BGC Annotate judged the entries of MIBiG 5.0rc1 and FunBGCs against this cluster's genes and none paired two of them.${belowWords} This is not a claim of novelty.`,
+      note: `BGC Annotate judged the entries of MIBiG and FunBGCs against this cluster's genes and none paired two of them.${belowWords} This is not a novelty claim.`,
     };
   }
   const best = curatedRecordView(raw.best);
@@ -2073,10 +2073,10 @@ export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp'];
 
 /**
  * The annotators that write BGC-level evidence rows (`bgc_rows = True` or `derives_bgc_rows = True` in `bgc_annotate/`; `reference_homology` since
- * T480, whose `mibig_entry_similarity` rows are made from its own gene rows): the vocabulary's feature types of BGC scope are theirs alone
+ * T480, whose `mibig_entry_similarity` rows are made from its own gene rows; `curated_match` since T600, whose records are made from the BGC rows of the two before it): the vocabulary's feature types of BGC scope are theirs alone
  * (`annotateStates.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
  */
-export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest', 'reference_homology'];
+export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest', 'reference_homology', 'curated_match'];
 
 /** The words of a tool run's status, and of an annotator rolled up from its tool runs. */
 export const TOOL_RUN_WORDS = { done: 'Ran', failed: 'Failed', not_requested: 'Not requested' } as const;
