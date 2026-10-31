@@ -7,7 +7,7 @@ import { ruleWords } from './firstDrawableCall.ts';
  * Two sources write pairs, and this file is the ONE reader of both. `MibigHit.synteny_genes` holds what KnownClusterBlast scored, in scoring
  * order: `source_locus` (the query CDS), `target_locus` (the reference locus tag) and `identity` (DIAMOND percent identity). Since T164 a pair
  * also holds the position upstream gives its reference gene, `target_start` / `target_end` / `target_strand`: 1-based inclusive, in the REFERENCE
- * CLUSTER's own frame (the database rebases each reference cluster so that its first gene starts at 1), not in MIBiG record coordinates and not
+ * CLUSTER's own frame (the database rebases each reference cluster to its MIBiG locus, position 1 being the locus start (the first gene starts there in most entries, not all: BGC0003307's starts at 1211)), not in MIBiG record coordinates and not
  * on the scale of the query BGC. A report written before T164 has none of them, and a view then draws the pairs and the query gene's own
  * coordinates, never where the reference gene sits. Since T599 the rows of FunBGCs (`funbgcs_entry_similarity`, `qualifiers.pairs`) record the
  * same pair, `funsuite-curated-synteny-pair/1` (`CuratedSyntenyPair`), with the curated name of the reference gene and `position_basis` (`genbank`:
@@ -51,7 +51,7 @@ export const POSITION_BASIS_WORDS: Readonly<Record<CuratedPositionBasis, { short
   },
   kcb_data: {
     short: "positions in the reference cluster's own frame",
-    means: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (its first gene starts at 1; 1-based inclusive)",
+    means: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (position 1 is the MIBiG locus start, where the first gene starts in most entries, not all; 1-based inclusive)",
   },
   proteins_csv_order: {
     short: 'gene order only',
