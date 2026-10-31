@@ -117,8 +117,9 @@ const MODES: ReadonlyArray<{ id: 'curated' | 'predicted'; label: string }> = [
   { id: 'predicted', label: PREDICTED_TAB_LABEL },
 ];
 
-export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null; predicted: React.ReactNode }> = ({ view, predicted }) => {
-  const [mode, setMode] = useState<'curated' | 'predicted'>('curated');
+/** `initialMode` is the first thing shown (the page never passes it: the curated compounds come first; the render tests start on the other pane). */
+export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null; predicted: React.ReactNode; initialMode?: 'curated' | 'predicted' }> = ({ view, predicted, initialMode = 'curated' }) => {
+  const [mode, setMode] = useState<'curated' | 'predicted'>(initialMode);
   if (!view) return <>{predicted}</>;
   const showCurated = view.hasCurated && mode === 'curated';
   return (

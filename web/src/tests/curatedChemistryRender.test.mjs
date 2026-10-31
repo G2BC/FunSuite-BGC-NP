@@ -1,0 +1,218 @@
+// T606: the curated-chemistry panel and the Explorer's curated facets, RENDERED (Vite's `ssrLoadModule` and `react-dom/server`, as `resultStates.test.mjs` does) over the real,
+// cut-down records of `curatedChemistry.records.json` (see `curatedChemistry.test.mjs`) and records derived from them (S2, a retired-entry structure, an entry with no gene
+// order). Only the BgcDataContext is stood in for. Nothing is clicked (a server render runs no event): the switch's second pane is reached through the panel's `initialMode`.
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(here, '..', '..');
+const records = JSON.parse(fs.readFileSync(path.join(here, 'curatedChemistry.records.json'), 'utf-8')).records;
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const bgc = (name) => clone(records[name]);
+const GLIOTOXIN = 'BGC_007a_NC_007199.1';
+const FUMISOQUIN = 'BGC_003_NC_007199.1';
+const FUMIQUINAZOLINES = 'BGC_008_NC_007199.1';
+const TERPENE_S3 = 'BGC_007b_NC_007199.1';
+const NO_MATCH = 'BGC_001_NC_007199.1';
+
+let vite;
+let load;
+before(async () => {
+  const stub = {
+    name: 'bgc-context-stub',
+    enforce: 'pre',
+    resolveId(source) {
+      if (/\/context\/BgcDataContext$/.test(source)) return '\0bgc-context-stub';
+      return null;
+    },
+    load(id) {
+      if (id !== '\0bgc-context-stub') return null;
+      return `export const useBgcData = () => globalThis.__bgcTestContext;
+export const EMPTY_REPORT = {};
+export const BgcDataProvider = ({ children }) => children;`;
+    },
+  };
+  vite = await createServer({
+    root: webRoot,
+    configFile: false,
+    plugins: [stub],
+    appType: 'custom',
+    logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+    esbuild: { jsx: 'automatic' },
+    css: { postcss: { plugins: [] } },
+  });
+  load = (file) => vite.ssrLoadModule(`/src/${file}`);
+});
+after(async () => {
+  await vite?.close();
+});
+
+const render = async (file, name, props, context) => {
+  const mod = await load(file);
+  globalThis.__bgcTestContext = context;
+  return renderToStaticMarkup(React.createElement(mod[name], props));
+};
+const tab = (b) => render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: b, selectedDomainId: null, onSelectDomain: () => {} }, null);
+const panel = async (b, initialMode) => {
+  const { curatedChemistryView } = await load('utils/curatedChemistry.ts');
+  return render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', { view: curatedChemistryView(b), predicted: React.createElement('div', { 'data-testid': 'stand-in-predicted' }, 'predicted pane'), initialMode }, null);
+};
+const textOf = (html) => fullText(parseHtml(html));
+const count = (html, needle) => html.split(needle).length - 1;
+const clean = (html) => {
+  assert.deepStrictEqual(emptyComponents(html), []);
+  assert.doesNotMatch(html, /undefined|NaN|\[object|null</);
+};
+
+describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () => {
+  it('S1 from two databases: the headline, why (both accounts, metrics), the compound card and the switch, the curated pane first', async () => {
+    const html = await tab(bgc(GLIOTOXIN));
+    const text = textOf(html);
+    assert.match(html, /data-testid="curated-chemistry-panel"/);
+    assert.match(text, /Known compound \(curated match\): BGC0003307 and FBGC00058/);
+    assert.strictEqual(count(html, 'data-testid="curated-match-source"'), 2, 'both databases give an account');
+    assert.match(text, /12 of 12 reference genes matched one-to-one \(100 %\)/);
+    assert.match(text, /gene order kept: \|Kendall tau\| 1\.00/);
+    assert.match(text, /MIBiG 5\.0rc1 \(pre-release\)/);
+    assert.strictEqual(count(html, 'data-testid="curated-compound-card"'), 1);
+    assert.match(text, /gliotoxin \(C13H14N2O4S2\)/);
+    assert.match(text, /Structure: CN1C\(=O\)/);
+    assert.match(text, /curated:mibig:BGC0003307: the structure of the compound in its active MIBiG entry/);
+    assert.match(text, /The sources differ in stereochemistry only/);
+    assert.match(text, /Curated bioactivities \(observed \(curated\)\)/);
+    assert.match(html, /aria-pressed="true"[^>]*>Curated compounds \(1\)/);
+    assert.match(html, /aria-pressed="false"[^>]*>Predicted \(superseded\)/);
+    assert.doesNotMatch(html, /data-testid="predicted-chemistry"/, 'the predicted chemistry waits behind its switch');
+    assert.ok(html.indexOf('structure-of-record') < html.indexOf('curated-chemistry-panel'), 'the basis is said first, then the compounds');
+    clean(html);
+  });
+
+  it('a name-resolved structure carries its flag, and a FunBGCs-only match says the order it kept', async () => {
+    const html = await tab(bgc(FUMISOQUIN));
+    const text = textOf(html);
+    assert.match(html, /data-structure-source="pubchem_name"/);
+    assert.match(html, /data-testid="curated-source-warning"/);
+    assert.match(text, /resolved from the compound name, not read from a curated structure file/);
+    assert.match(text, /Known compound \(curated match\): FBGC00189/);
+    assert.match(text, /FunBGCs [^ ]+: S1 same cluster/);
+    assert.doesNotMatch(text, /Curated bioactivities/, 'MIBiG records none for it: nothing is listed');
+    clean(html);
+  });
+
+  it('a compound set of three has three cards and names no headline compound', async () => {
+    const html = await tab(bgc(FUMIQUINAZOLINES));
+    assert.strictEqual(count(html, 'data-testid="curated-compound-card"'), 3);
+    assert.match(html, /Curated compounds \(3\)/);
+    clean(html);
+  });
+
+  it('an S2 record is an expected analogue, and says the compound is not claimed identical', async () => {
+    const b = bgc(GLIOTOXIN);
+    b.annotation.curated_match.label = 'S2';
+    b.annotation.curated_match.best.label = 'S2';
+    b.structure_prediction.structure_of_record.basis = 'curated_analogue';
+    const text = textOf(await tab(b));
+    assert.match(text, /Expected analogue \(curated match, not claimed identical\): BGC0003307 and FBGC00058/);
+    assert.doesNotMatch(text, /Known compound \(curated match\)/);
+  });
+
+  it('a structure from a retired entry says it corroborates only', async () => {
+    const b = bgc(GLIOTOXIN);
+    b.structure_prediction.curated_structures[0].structure_source = 'mibig_retired';
+    const html = await tab(b);
+    assert.match(textOf(html), /retired MIBiG entry: it corroborates the compound and is not a deciding structure/);
+    assert.match(html, /data-structure-source="mibig_retired"/);
+  });
+
+  it('an entry with no gene order says so in the record\'s words, never an order it did not measure', async () => {
+    const b = bgc(FUMISOQUIN);
+    b.annotation.curated_match.best.source_records[0].collinearity = { kendall_tau_abs: null, reason: 'this FunBGCs entry has no GenBank record: gene order only (proteins_csv_order)' };
+    const text = textOf(await tab(b));
+    assert.match(text, /Order: no gene order judged \(this FunBGCs entry has no GenBank record: gene order only/);
+    assert.doesNotMatch(text, /Kendall tau\| 1\.00/);
+  });
+
+  it('S3 and a lookup with no record say what they are, draw no switch and keep the predicted chemistry on the page', async () => {
+    for (const [name, words] of [[TERPENE_S3, /Related cluster, partial \(name and class only, as an analog\)/], [NO_MATCH, /No qualifying curated match \(absence is not evidence of novelty\)/]]) {
+      const html = await tab(bgc(name));
+      assert.match(textOf(html), words);
+      assert.doesNotMatch(html, /curated-chemistry-switch/);
+      assert.doesNotMatch(html, /data-testid="curated-compound-card"/);
+      assert.match(html, /data-testid="predicted-chemistry"/);
+      clean(html);
+    }
+  });
+
+  it('draws nothing of it for a report written before the cards, exactly as before', async () => {
+    const b = bgc(GLIOTOXIN);
+    delete b.structure_prediction.structure_of_record;
+    delete b.structure_prediction.curated_structures;
+    delete b.annotation.curated_match;
+    delete b.annotation.curated_match_lookup;
+    const html = await tab(b);
+    assert.doesNotMatch(html, /curated-chemistry-panel|curated-chemistry-switch/);
+    assert.doesNotMatch(html, /Curated chemistry/);
+  });
+});
+
+describe('the switch between curated and predicted chemistry (T606)', () => {
+  it('shows the curated compounds first and the predicted chemistry, kept for review, behind "Predicted (superseded)"', async () => {
+    const first = await panel(bgc(GLIOTOXIN));
+    assert.match(first, /data-testid="curated-compound-card"/);
+    assert.doesNotMatch(first, /stand-in-predicted/);
+    const second = await panel(bgc(GLIOTOXIN), 'predicted');
+    assert.match(second, /stand-in-predicted/);
+    assert.doesNotMatch(second, /data-testid="curated-compound-card"/);
+    assert.match(second, /aria-pressed="true"[^>]*>Predicted \(superseded\)/);
+    assert.match(textOf(second), /Known compound \(curated match\)/, 'the match stays above both panes');
+    clean(second);
+  });
+
+  it('a record with no curated view renders the predicted chemistry alone', async () => {
+    const html = await panel({ consolidated_id: 'B', genes: [] });
+    assert.strictEqual(html, '<div data-testid="stand-in-predicted">predicted pane</div>');
+  });
+});
+
+describe('the Explorer facets (T606)', () => {
+  const filters = (bgcs, extra = {}) =>
+    render('components/explorer/FacetedFilters.tsx', 'FacetedFilters', {}, {
+      report: { sample_id: 'S', bgcs },
+      searchQuery: '', setSearchQuery: () => {},
+      scaffoldFilter: 'All', setScaffoldFilter: () => {},
+      classFilter: 'All', setClassFilter: () => {},
+      tierFilter: 'All', setTierFilter: () => {},
+      curatedLabelFilter: 'All', setCuratedLabelFilter: () => {},
+      curatedSourceFilter: 'All', setCuratedSourceFilter: () => {},
+      structureBasisFilter: 'All', setStructureBasisFilter: () => {},
+      minSimilarity: 0, setMinSimilarity: () => {},
+      resetFilters: () => {},
+      filteredBgcs: bgcs,
+      ...extra,
+    });
+
+  it('draws three labelled selects with the values the dataset has', async () => {
+    const html = await filters(Object.keys(records).map(bgc));
+    assert.match(html, /data-testid="curated-facets"/);
+    for (const label of ['Filter by curated match label', 'Filter by curated match source', 'Filter by structure basis']) assert.match(html, new RegExp(`aria-label="${label}"`));
+    const text = textOf(html);
+    for (const words of ['S1 known compound', 'S3 related, partial', 'No qualifying match', 'FunBGCs', 'Both agree', 'Curated compound set \\(S1\\)']) assert.match(text, new RegExp(words));
+    assert.doesNotMatch(text, /Not recorded/);
+  });
+
+  it('draws no facet for a dataset that records nothing curated, and marks the filter active when one is set', async () => {
+    const bare = Object.keys(records).map(bgc).map((b) => ({ consolidated_id: b.consolidated_id, scaffold: 's', consensus_class: 'NRPS', consensus_tier: 'High', genes: [] }));
+    assert.doesNotMatch(await filters(bare), /curated-facets/);
+    assert.match(await filters(Object.keys(records).map(bgc), { curatedLabelFilter: 'S1' }), /Reset Filters/);
+  });
+});

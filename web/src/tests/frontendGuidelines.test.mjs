@@ -8502,11 +8502,11 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
     const TAB_PROPS = 'selectedDomainId={selectedDomainId} onSelectDomain={selectDomain}';
     only(pageFindings(mutate(page, TAB_PROPS, 'onSelectDomain={selectDomain}')), '<ChemicalStructureTab> must get selectedDomainId');
     only(pageFindings(mutate(page, TAB_PROPS, 'selectedDomainId={selectedDomainId}')), '<ChemicalStructureTab> has no onSelectDomain');
-    const RIBBON_PROPS = '          domains={domains}\n          selectedDomainId={selectedDomainId}\n          onSelectDomain={onSelectDomain}\n          release=';
-    const TABLE_PROPS = '        <CatalyticDomainTable\n          domains={domains}\n          selectedDomainId={selectedDomainId}\n          onSelectDomain={onSelectDomain}\n';
-    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('          selectedDomainId={selectedDomainId}\n', ''))), '<AssemblyRibbon> must get selectedDomainId');
-    only(tabFindings(mutate(tab, TABLE_PROPS, TABLE_PROPS.replace('          selectedDomainId={selectedDomainId}\n', ''))), '<CatalyticDomainTable> must get selectedDomainId');
-    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('          onSelectDomain={onSelectDomain}\n', ''))), '<AssemblyRibbon> has no onSelectDomain');
+    const RIBBON_PROPS = '                domains={domains}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={onSelectDomain}\n                release=';
+    const TABLE_PROPS = '              <CatalyticDomainTable\n                domains={domains}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={onSelectDomain}\n';
+    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<AssemblyRibbon> must get selectedDomainId');
+    only(tabFindings(mutate(tab, TABLE_PROPS, TABLE_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<CatalyticDomainTable> must get selectedDomainId');
+    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('                onSelectDomain={onSelectDomain}\n', ''))), '<AssemblyRibbon> has no onSelectDomain');
     only(tabFindings(mutate(tab, TABLE_PROPS, TABLE_PROPS.replace('onSelectDomain={onSelectDomain}', 'onSelectDomain={() => undefined}'))), 'same handler');
     only(pageFindings(mutate(page, '[currentBgc?.consolidated_id]);', '[]);')), 'must run when the BGC changes');
     only(pageFindings(mutate(page, 'const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);', 'const selectedDomainId = null; const setSelectedDomainId = (_: string) => undefined;')), 'no `const [selectedDomainId');
@@ -11524,9 +11524,9 @@ describe('The BGC page says when a module of the structure took the first drawab
     some(mutated('page', "import { firstDrawableCalls } from '../../utils/firstDrawableCall';", ''), 'imports firstDrawableCalls');
     some(mutated('page', 'const firstDrawable = firstDrawableCalls(prediction);', 'const firstDrawable = new Map();'), 'reads the notes once');
     some(mutated('page', '  const firstDrawable = firstDrawableCalls(prediction);\n', ''), 'reads the notes once');
-    some(mutated('page', '          release={cyclizationCell(prediction)?.text ?? null}\n          firstDrawable={firstDrawable}\n', '          release={cyclizationCell(prediction)?.text ?? null}\n'), '<AssemblyRibbon> must get firstDrawable');
-    some(mutated('page', '          onSelectDomain={onSelectDomain}\n          firstDrawable={firstDrawable}\n        />\n      )}\n\n      {list}', '          onSelectDomain={onSelectDomain}\n        />\n      )}\n\n      {list}'), '<CatalyticDomainTable> must get firstDrawable');
-    some(mutated('page', '          onSelectDomain={onSelectDomain}\n          firstDrawable={firstDrawable}\n        />\n      )}\n\n      {list}', '          onSelectDomain={onSelectDomain}\n          firstDrawable={new Map()}\n        />\n      )}\n\n      {list}'), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '                release={cyclizationCell(prediction)?.text ?? null}\n                firstDrawable={firstDrawable}\n', '                release={cyclizationCell(prediction)?.text ?? null}\n'), '<AssemblyRibbon> must get firstDrawable');
+    some(mutated('page', '                onSelectDomain={onSelectDomain}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>', '                onSelectDomain={onSelectDomain}\n              />\n            )}\n          </div>'), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '                onSelectDomain={onSelectDomain}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>', '                onSelectDomain={onSelectDomain}\n                firstDrawable={new Map()}\n              />\n            )}\n          </div>'), '<CatalyticDomainTable> must get firstDrawable');
     // the ribbon
     some(mutated('ribbon', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'AssemblyRibbon: firstDrawable must be a required prop');
     some(mutated('ribbon', 'noteFor(firstDrawable, domain.domain_id, monomer)', 'noteFor(firstDrawable, domain.domain_id)'), 'the monomer it prints');
@@ -14898,6 +14898,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/ChemicalStructureRoutingPanel.tsx': 'if (!prediction || recordedRoute(prediction) === null) return null;',
     'components/structure/CoreRouteTable.tsx': 'if (!prediction || !evidence) return null;',
     'components/structure/StructureOfRecordNote.tsx': 'if (!view) return null;',
+    'components/structure/CuratedChemistryPanel.tsx': 'if (!view) return <>{predicted}</>;',
   };
   /** The components of those folders that are not result cards: the tab's composition, and the two that state a tool's state in place of a count. */
   const NOT_RESULT_CARDS = new Set([
@@ -17082,3 +17083,80 @@ describe('T604 the profile of the curated compounds', () => {
     catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
   });
 });
+
+describe('The curated-chemistry panel, its switch and the Explorer facets (T606)', () => {
+  const rd = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const PANEL = 'components/structure/CuratedChemistryPanel.tsx';
+  const TAB = 'components/structure/ChemicalStructureTab.tsx';
+  const UTIL = 'utils/curatedChemistry.ts';
+  const CONTEXT = 'context/BgcDataContext.tsx';
+  const FILTERS = 'components/explorer/FacetedFilters.tsx';
+
+  function findings(src) {
+    const found = [];
+    const panel = src[PANEL];
+    // the switch: a labelled group of two real buttons that say which one is pressed, in the pair of the Synteny source switch
+    if (!/role="group" aria-label="Chemistry shown"/.test(panel)) found.push('the switch is a labelled role="group"');
+    if (!/<button[\s\S]{0,200}type="button"[\s\S]{0,200}aria-pressed=\{isSelected\}/.test(panel)) found.push('each switch button is a type="button" with aria-pressed');
+    if (!/focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(panel)) found.push('the switch buttons carry the focus ring pair');
+    if (!/border-cyan-700 dark:border-cyan-500/.test(panel)) found.push('the pressed button has the 3:1 border pair');
+    if (!panel.includes('CURATED_TAB_LABEL') || !panel.includes('PREDICTED_TAB_LABEL')) found.push('the two panes are named by the helper\'s labels (Curated compounds, Predicted (superseded))');
+    // the curated pane is first, the predicted chemistry stays reachable
+    if (!panel.includes("useState<'curated' | 'predicted'>(initialMode)") || !panel.includes("initialMode = 'curated'")) found.push('the curated pane is the first one shown');
+    if (!panel.includes("(!view.hasCurated || mode === 'predicted') && ")) found.push('the predicted chemistry is shown alone when there is no curated compound, and on its switch otherwise');
+    // the facts come from the helper; a curated structure is text, never markup
+    if (/dangerouslySetInnerHTML|innerHTML|<img|<svg|structureImageSrc/.test(panel)) found.push('a curated structure is shown as text (the server draws none), never as markup or an image');
+    if (!panel.includes('<code className="font-mono break-all">{structure.smiles}</code>')) found.push('the SMILES is text that breaks anywhere');
+    if (!panel.includes('<CuratedMatchBlock view={view.match} />')) found.push('the match block is the annotation card\'s, not a copy');
+    for (const raw of ['structure_of_record', 'curated_structures', 'curated_match', 'curated_compounds', 'structure_source', 'label_eligible']) if (panel.includes(raw)) found.push(`the panel reads ${raw} itself: the helper is the one reader`);
+    if (!panel.includes('rel="noopener noreferrer"') || !panel.includes('target="_blank"')) found.push('a reference link opens safely');
+    if (!panel.includes('data-testid="curated-source-warning"')) found.push('a retired or name-resolved structure is flagged');
+    // nothing claims novelty
+    if (/\bnovel\b/i.test(src[UTIL].replace(/absence is not evidence of novelty/g, '')) || /\bnovel\b/i.test(panel)) found.push('no novelty claim');
+    // the tab hands the predicted chemistry to the panel and draws the panel once
+    const tab = src[TAB];
+    if (!/<CuratedChemistryPanel\s+key=\{bgc\.consolidated_id\}\s+view=\{curatedChemistryView\(bgc\)\}\s+predicted=\{/.test(tab)) found.push('the tab draws the panel for the cluster with the predicted chemistry as its predicted pane');
+    if (!tab.includes('<StructureOfRecordNote view={structureOfRecordView(prediction)} />')) found.push('the structure-of-record note stays above the panel');
+    // the Explorer: three facets, in the context, in the filter, in the control
+    const ctx = src[CONTEXT];
+    if (!ctx.includes('passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)')) found.push('the context filters on the three curated facets');
+    for (const set of ['setCuratedLabelFilter', 'setCuratedSourceFilter', 'setStructureBasisFilter']) if (!ctx.includes(`${set}('All')`)) found.push(`resetFilters resets ${set}`);
+    const filters = src[FILTERS];
+    if (!filters.includes('curatedFacetOptions(bgcs)') || !filters.includes('.filter((facet) => facet.options.length > 0)')) found.push('a facet nothing records is not drawn (T431)');
+    for (const label of ['Filter by curated match label', 'Filter by curated match source', 'Filter by structure basis']) if (!filters.includes(`label: '${label}'`) || !filters.includes('aria-label={facet.label}')) found.push(`the select "${label}" is labelled`);
+    if (!/curatedLabelFilter !== 'All' \|\|\s+curatedSourceFilter !== 'All' \|\|\s+structureBasisFilter !== 'All' \|\|/.test(filters)) found.push('the reset button knows the curated facets');
+    return found;
+  }
+  const FILES = [PANEL, TAB, UTIL, CONTEXT, FILTERS];
+  const now = () => Object.fromEntries(FILES.map((f) => [f, rd(f)]));
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(now()), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutate = (file, from, to) => {
+      const sources = now();
+      assert.ok(sources[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      sources[file] = sources[file].replace(from, to);
+      return findings(sources);
+    };
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(mutate(PANEL, 'aria-pressed={isSelected}', ''), 'aria-pressed');
+    caught(mutate(PANEL, 'role="group" aria-label="Chemistry shown"', ''), 'labelled role="group"');
+    caught(mutate(PANEL, "(!view.hasCurated || mode === 'predicted') && ", ''), 'predicted chemistry is shown alone');
+    caught(mutate(PANEL, "initialMode = 'curated'", "initialMode = 'predicted'"), 'curated pane is the first');
+    caught(mutate(PANEL, '<code className="font-mono break-all">{structure.smiles}</code>', '<img alt="" src={structure.smiles} />'), 'shown as text');
+    caught(mutate(PANEL, '<CuratedMatchBlock view={view.match} />', '<p>match</p>'), 'annotation card');
+    caught(mutate(PANEL, '{structure.origin}: {card.sourceWords}', '{structure.structure_source}'), 'reads structure_source itself');
+    caught(mutate(PANEL, 'rel="noopener noreferrer"', ''), 'opens safely');
+    caught(mutate(PANEL, 'data-testid="curated-source-warning"', ''), 'flagged');
+    caught(mutate(PANEL, 'Curated chemistry\n', 'A novel cluster\n'), 'no novelty claim');
+    caught(mutate(TAB, 'predicted={', 'other={'), 'predicted chemistry as its predicted pane');
+    caught(mutate(CONTEXT, 'passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)', 'true'), 'filters on the three curated facets');
+    caught(mutate(CONTEXT, "setStructureBasisFilter('All');", ''), 'resets setStructureBasisFilter');
+    caught(mutate(FILTERS, '.filter((facet) => facet.options.length > 0)', ''), 'not drawn');
+    caught(mutate(FILTERS, "label: 'Filter by structure basis'", "label: 'Filter'"), 'Filter by structure basis');
+  });
+});
+
