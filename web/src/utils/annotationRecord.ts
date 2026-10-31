@@ -963,7 +963,9 @@ export interface CuratedRecordView {
   claimWords: string;
   propagates: string[];
   sources: CuratedSourceView[];
-  compounds: { name: string; inchikey: string | null; structureSource: string }[];
+  compounds: { key: string | null; name: string; inchikey: string | null; structureSource: string; sources: string[] }[];
+  /** Which database gave the label (`both`: the two agree; `none`: no entry of the locus decides), as recorded. */
+  labelSource: 'mibig' | 'funbgcs' | 'both' | 'none';
   flags: { id: string; words: string }[];
   /** The deciding entry is of the genome's strain or species (T437); null: not assessed. */
   sameStrainOrSpecies: boolean | null;
@@ -1092,7 +1094,7 @@ function curatedRecordView(raw: unknown): CuratedRecordView | null {
           : 'no entry of this locus decides (retired or pending entries never decide)';
   const compounds = (Array.isArray(raw.compounds) ? raw.compounds : [])
     .filter(isObject)
-    .map((c) => ({ name: text(c.name) ?? '', inchikey: text(c.inchikey), structureSource: text(c.structure_source) ?? 'none' }));
+    .map((c) => ({ key: text(c.key), name: text(c.name) ?? '', inchikey: text(c.inchikey), structureSource: text(c.structure_source) ?? 'none', sources: strings(c.sources) }));
   const flags = strings(raw.flags).map((id) => ({ id, words: CURATED_FLAG_WORDS[id] ?? id }));
   const mibig = text(raw.mibig);
   const funbgcs = text(raw.funbgcs);
@@ -1111,6 +1113,7 @@ function curatedRecordView(raw: unknown): CuratedRecordView | null {
     labelWord: CURATED_LABEL_WORDS[label].word,
     labelName: CURATED_LABEL_WORDS[label].name,
     labelSourceWords,
+    labelSource: sourceLabel === 'both' || sourceLabel === 'mibig' || sourceLabel === 'funbgcs' ? sourceLabel : 'none',
     claimWords: claim,
     propagates: strings(raw.propagates),
     sources,

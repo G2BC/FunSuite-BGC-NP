@@ -1397,7 +1397,8 @@ describe('the Chemical Structure tab says what the structure of record is (T602)
     assert.match(text, /Structure of record: Curated compound set of the same cluster \(S1\)/);
     assert.ok(text.includes(CURATED.reason), 'the reason is the join\'s, unchanged');
     assert.match(text, /it is not the chemistry of this cluster/);
-    assert.match(text, /gliotoxin \(C13H14N2O4S2\), curated:mibig:BGC0003307/);
+    assert.match(text, /gliotoxin \(C13H14N2O4S2\)/);
+    assert.match(text, /curated:mibig:BGC0003307: the structure of the compound in its active MIBiG entry/); // the compound set is the curated-chemistry panel's (T606)
     assert.ok(html.indexOf('data-testid="structure-of-record"') < html.indexOf('chemical-structure-viewer') || !html.includes('chemical-structure-viewer'), 'said above the structure card');
     assert.deepStrictEqual(emptyComponents(html), []);
   });

@@ -11,8 +11,8 @@ import type { CuratedArchitecture, CuratedStructure, CuratedSubstrateCall, Struc
  * This file is the ONE reader of `structure_of_record`, `curated_structures`, `superseded_by_curated`, `curated_substrate_calls` and
  * `curated_architecture` (`frontendGuidelines.test.mjs`): no component reads them. Nothing is inferred (T125): a record with no
  * `structure_of_record` (a report as Chemical Structure wrote it, a tree whose steps have not both ended) gives no view and the page renders exactly as
- * before; the reason, the compound names, the origins and the architecture sentence are the join's, unchanged. The page draws no curated structure
- * yet (T606): a curated SMILES is shown as text with its origin.
+ * before; the reason, the compound names, the origins and the architecture sentence are the join's, unchanged. T606: a curated SMILES is shown as text with its origin and structure source
+ * (no drawing: the server draws nothing for a curated structure).
  *
  * Pure: types only are imported, so `structureOfRecord.test.mjs` runs it without a browser.
  */
@@ -31,12 +31,29 @@ export const SUPERSEDED_WORDS =
 
 /** One curated compound as the page lists it. */
 export interface CuratedStructureView {
+  key: string;
   name: string;
   smiles: string;
   formula: string | null;
   origin: string;
+  /** Whose structure it is, as recorded (`mibig`, `mibig_retired`, `pubchem_name`; one the page does not know is printed as recorded). */
+  structureSource: string;
   conflict: boolean;
+  stereoDiscrepancy: boolean;
+  /** Every entry that names the compound, as recorded (`mibig:BGC0003307`). */
+  sources: string[];
+  /** MIBiG's own classes of the compound, as recorded. */
+  curatedClasses: string[];
+  /** MIBiG's curated bioactivities of the compound the join carries (T604). */
+  bioactivities: Array<{ name: string; observed: boolean | null; references: string[] }>;
 }
+
+/** What each structure source says about the structure (`structure_source` of a curated structure; decision 68 D-C3 and D-C4). A source the page does not know is printed as recorded. */
+export const STRUCTURE_SOURCE_WORDS: Readonly<Record<string, string>> = {
+  mibig: "the structure of the compound in its active MIBiG entry",
+  mibig_retired: 'the structure of a retired MIBiG entry: corroboration only, not a deciding structure',
+  pubchem_name: "resolved from the compound's name through PubChem at setup (a compound only FunBGCs names; unique skeletons only): check it against the literature",
+};
 
 /** One curated substrate call as the page lists it. */
 export interface CuratedSubstrateView {
@@ -67,11 +84,17 @@ const BASES: readonly StructureOfRecordBasis[] = ['curated', 'curated_analogue',
 
 function structureView(structure: CuratedStructure): CuratedStructureView {
   return {
+    key: structure.key,
     name: structure.name,
     smiles: structure.smiles,
     formula: structure.formula ?? null,
     origin: structure.structure_origin,
+    structureSource: structure.structure_source,
     conflict: structure.structure_conflict === true,
+    stereoDiscrepancy: structure.stereo_discrepancy === true,
+    sources: [...(structure.sources ?? [])],
+    curatedClasses: [...(structure.curated_classes ?? [])],
+    bioactivities: (structure.bioactivities ?? []).map((b) => ({ name: b.name, observed: b.observed, references: [...(b.references ?? [])] })),
   };
 }
 

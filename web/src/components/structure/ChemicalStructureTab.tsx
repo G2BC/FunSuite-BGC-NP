@@ -2,12 +2,14 @@ import React from 'react';
 import type { ADomainFeature, ConsolidatedBGC } from '../../types/bgc';
 import { cyclizationCell, rippCardShown } from '../../utils/chemicalStructureRecord';
 import { firstDrawableCalls } from '../../utils/firstDrawableCall';
+import { curatedChemistryView } from '../../utils/curatedChemistry';
 import { structureOfRecordView } from '../../utils/structureOfRecord';
 import { bgcToolStates } from '../../utils/toolStates';
 import { ToolStatesList } from '../common/ToolStateNote';
 import { AssemblyRibbon } from './AssemblyRibbon';
 import { BgcMapScorecard } from './BgcMapScorecard';
 import { CatalyticDomainTable } from './CatalyticDomainTable';
+import { CuratedChemistryPanel } from './CuratedChemistryPanel';
 import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';
 import { ChemicalStructureViewer } from './ChemicalStructureViewer';
 import { RippPrecursorViewer } from './RippPrecursorViewer';
@@ -53,40 +55,49 @@ export const ChemicalStructureTab: React.FC<ChemicalStructureTabProps> = ({ bgc,
       {/* T602: what the structure of this cluster is (the join of Chemical Structure and BGC Annotate); nothing for a record with no join */}
       <StructureOfRecordNote view={structureOfRecordView(prediction)} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className={beside ? 'lg:col-span-7' : 'lg:col-span-12'}>
-          <ChemicalStructureViewer prediction={prediction} bgcId={bgc.consolidated_id} />
-        </div>
-        {beside && (
-          <div className="lg:col-span-5 space-y-6">
-            {showScore && <BgcMapScorecard score={score} />}
-            {showRipp && <RippPrecursorViewer prediction={prediction} />}
+      {/* T606: the curated match and compound set first; the predicted chemistry (everything below) sits behind "Predicted (superseded)" when the structure of record is curated */}
+      <CuratedChemistryPanel
+        key={bgc.consolidated_id}
+        view={curatedChemistryView(bgc)}
+        predicted={
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className={beside ? 'lg:col-span-7' : 'lg:col-span-12'}>
+                <ChemicalStructureViewer prediction={prediction} bgcId={bgc.consolidated_id} />
+              </div>
+              {beside && (
+                <div className="lg:col-span-5 space-y-6">
+                  {showScore && <BgcMapScorecard score={score} />}
+                  {showRipp && <RippPrecursorViewer prediction={prediction} />}
+                </div>
+              )}
+            </div>
+
+            {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
+            <ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} />
+
+            {monomers.length > 0 && (
+              <AssemblyRibbon
+                monomers={monomers}
+                domains={domains}
+                selectedDomainId={selectedDomainId}
+                onSelectDomain={onSelectDomain}
+                release={cyclizationCell(prediction)?.text ?? null}
+                firstDrawable={firstDrawable}
+              />
+            )}
+
+            {domains.length > 0 && (
+              <CatalyticDomainTable
+                domains={domains}
+                selectedDomainId={selectedDomainId}
+                onSelectDomain={onSelectDomain}
+                firstDrawable={firstDrawable}
+              />
+            )}
           </div>
-        )}
-      </div>
-
-      {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
-      <ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} />
-
-      {monomers.length > 0 && (
-        <AssemblyRibbon
-          monomers={monomers}
-          domains={domains}
-          selectedDomainId={selectedDomainId}
-          onSelectDomain={onSelectDomain}
-          release={cyclizationCell(prediction)?.text ?? null}
-          firstDrawable={firstDrawable}
-        />
-      )}
-
-      {domains.length > 0 && (
-        <CatalyticDomainTable
-          domains={domains}
-          selectedDomainId={selectedDomainId}
-          onSelectDomain={onSelectDomain}
-          firstDrawable={firstDrawable}
-        />
-      )}
+        }
+      />
 
       {list}
     </div>

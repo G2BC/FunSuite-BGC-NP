@@ -3,6 +3,7 @@ import { Search, Filter, RotateCcw } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { mibigHitScore } from '../../utils/mibigScore';
 import { knownClusterHit } from '../../utils/knownCluster';
+import { BASIS_FACET_WORDS, LABEL_FACET_WORDS, SOURCE_FACET_WORDS, curatedFacetOptions } from '../../utils/curatedChemistry';
 
 export const FacetedFilters: React.FC = () => {
   const {
@@ -15,6 +16,12 @@ export const FacetedFilters: React.FC = () => {
     setClassFilter,
     tierFilter,
     setTierFilter,
+    curatedLabelFilter,
+    setCuratedLabelFilter,
+    curatedSourceFilter,
+    setCuratedSourceFilter,
+    structureBasisFilter,
+    setStructureBasisFilter,
     minSimilarity,
     setMinSimilarity,
     resetFilters,
@@ -32,11 +39,22 @@ export const FacetedFilters: React.FC = () => {
   // Classes list
   const classes = Array.from(new Set(bgcs.map((b) => b.consensus_class))).sort();
 
+  // The curated-chemistry facets (T606) list the values some cluster has; a facet no cluster records a value for is not drawn (T431)
+  const facets = curatedFacetOptions(bgcs);
+  const curatedSelects = [
+    { id: 'label', label: 'Filter by curated match label', all: 'All curated labels', value: curatedLabelFilter, set: setCuratedLabelFilter, options: facets.labels.map((v) => [v, LABEL_FACET_WORDS[v]] as const) },
+    { id: 'source', label: 'Filter by curated match source', all: 'All curated sources', value: curatedSourceFilter, set: setCuratedSourceFilter, options: facets.sources.map((v) => [v, SOURCE_FACET_WORDS[v]] as const) },
+    { id: 'basis', label: 'Filter by structure basis', all: 'All structure bases', value: structureBasisFilter, set: setStructureBasisFilter, options: facets.bases.map((v) => [v, BASIS_FACET_WORDS[v]] as const) },
+  ].filter((facet) => facet.options.length > 0);
+
   const isFiltered =
     searchQuery !== '' ||
     scaffoldFilter !== 'All' ||
     classFilter !== 'All' ||
     tierFilter !== 'All' ||
+    curatedLabelFilter !== 'All' ||
+    curatedSourceFilter !== 'All' ||
+    structureBasisFilter !== 'All' ||
     minSimilarity > 0;
 
   return (
@@ -129,6 +147,29 @@ export const FacetedFilters: React.FC = () => {
           </select>
         </div>
       </div>
+
+      {/* Curated-chemistry facets (T606): the curated match label, the database that gave it and the basis of the structure of record */}
+      {curatedSelects.length > 0 && (
+        <div data-testid="curated-facets" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {curatedSelects.map((facet) => (
+            <div key={facet.id}>
+              <select
+                value={facet.value}
+                onChange={(e) => facet.set(e.target.value)}
+                aria-label={facet.label}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-sm font-medium"
+              >
+                <option value="All">{facet.all}</option>
+                {facet.options.map(([value, words]) => (
+                  <option key={value} value={value}>
+                    {words}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Row 2: MIBiG Similarity Slider, only when a BGC carries a hit score (T431) */}
       {hasHitScores ? (
