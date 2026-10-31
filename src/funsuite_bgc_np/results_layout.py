@@ -319,6 +319,47 @@ def stash_tool_copies(tool_dir: Path | str, tool: str) -> dict[str, str]:
     return moved
 
 
+#: Where Step 0's starfish copies go under ``z_work/<step 0>/`` (T627).
+STEP0_STARFISH_WORK_TOOL = "starfish"
+
+
+def step0_starfish_copy_paths(starfish_dir: Path | str) -> list[PurePosixPath]:
+    """The ``metaeukData/`` folders of Step 0's starfish run (``<step 0>/starfish/``) that hold a second copy (T627), relative to ``starfish_dir``.
+
+    Phase 1 runs one ``starfish annotate`` for each family in its own directory (``geneFinder/`` for YR, ``families/<family>/`` for the others), and each leaves
+    ``metaeukData/<ome>.fas`` / ``.gff`` (MetaEuk's input, "MetaEuk already ran") next to the identical ``<ome>_<family>.fas`` / ``.gff`` it copies them to
+    (as Step 1's ``geneFinder/`` does, :func:`tool_copy_paths`). A folder is listed when at least one of its files has an identical sibling in its run
+    directory; a folder none of whose files does is not (a reader may need it).
+    """
+    starfish_dir = Path(starfish_dir)
+    found: list[PurePosixPath] = []
+    for run in [starfish_dir / "geneFinder", *sorted((starfish_dir / "families").glob("*"))]:
+        staged = run / "metaeukData"
+        if not staged.is_dir():
+            continue
+        siblings = {_sha256(p) for p in run.iterdir() if p.is_file()}
+        if any(_sha256(p) in siblings for p in _walk_files(staged)):
+            found.append(PurePosixPath(staged.relative_to(starfish_dir).as_posix()))
+    return found
+
+
+def stash_step0_starfish_copies(starfish_dir: Path | str) -> dict[str, str]:
+    """Move what :func:`step0_starfish_copy_paths` lists to ``z_work/b_step0_gene_prediction/starfish/<run>/`` in a layout-2 tree; ``{path in the starfish folder: where}``
+    (relative to the sample; a layout-1 tree and a folder that is not a step's own keep them, ``{}``)."""
+    starfish_dir = Path(starfish_dir)
+    step_dir = starfish_dir.parent
+    root = step_dir.parent
+    if step_dir.name != FOLDERS["gene_prediction"] or ResultsLayout(root).version < 2:
+        return {}
+    moved: dict[str, str] = {}
+    for relative in step0_starfish_copy_paths(starfish_dir):
+        run = "/".join(relative.parts[:-1])  # geneFinder, families/<family>
+        kept = stash_in_work(root, FOLDERS["gene_prediction"], f"{STEP0_STARFISH_WORK_TOOL}/{run}", starfish_dir / Path(*relative.parts))
+        if kept is not None:
+            moved[relative.as_posix()] = kept.relative_to(root).as_posix()
+    return moved
+
+
 def clean_work(sample_root: Path | str) -> int:
     """Empty ``z_work/`` (the folder stays out of the tree): the number of files removed. Nothing outside ``z_work/`` is touched."""
     base = Path(sample_root) / FOLDERS["work"]
@@ -436,6 +477,11 @@ def plan_migration(root: Path | str) -> list[Move]:
                     moves.append(Move(relative.as_posix(), _legacy_to_v2(relative).as_posix(), "layout"))
             moves.extend(_copy_work_moves(root, entry))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
+            if entry == LEGACY_FOLDERS["gene_prediction"]:
+                # Step 0's starfish copies are planned from the layout-1 folder and move AFTER the folder (their source is where it lands)
+                moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
+                moves.extend(_step0_starfish_work_moves(root, entry))
+                continue
             if entry == "bigscape":
                 moves.extend(_bigscape_work_moves(root, PurePosixPath(entry)))
             if entry == "antismash":
@@ -455,6 +501,19 @@ def _copy_work_moves(root: Path, entry: str) -> list[Move]:
             "work",
         )
         for relative in tool_copy_paths(entry, root / entry)
+    ]
+
+
+def _step0_starfish_work_moves(root: Path, entry: str) -> list[Move]:
+    """The moves of :func:`step0_starfish_copy_paths` for a legacy ``gene_prediction/`` folder, applied AFTER the folder's own move (T627)."""
+    moved_to = _legacy_to_v2(PurePosixPath(entry))
+    return [
+        Move(
+            PurePosixPath(moved_to, "starfish", relative).as_posix(),
+            PurePosixPath(FOLDERS["work"], FOLDERS["gene_prediction"], STEP0_STARFISH_WORK_TOOL, *relative.parts[:-1], relative.name).as_posix(),
+            "work",
+        )
+        for relative in step0_starfish_copy_paths(root / entry / "starfish")
     ]
 
 

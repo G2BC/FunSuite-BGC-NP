@@ -381,3 +381,46 @@ def test_a_symbolic_link_is_not_a_second_stored_copy(tmp_path: Path) -> None:
     (tool / "prediction_result" / "1" / "putative_BGC.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (tool / "putative_BGC.csv").symlink_to("prediction_result/1/putative_BGC.csv")
     assert find_duplicates(tmp_path / "S") == []
+
+
+def test_step0_starfishs_per_family_metaeuk_data_is_working_data_in_layout_2_only(tmp_path: Path) -> None:
+    """T627: each ``starfish annotate`` of Step 0 (``geneFinder/`` for YR, ``families/<family>/``) leaves ``metaeukData/<ome>.fas`` beside the identical
+    ``<ome>_<family>.fas``: working data, moved to ``z_work/b_step0_gene_prediction/starfish/<run>/`` by a run (layout 2) and by a migration; a run whose
+    folder has no twin keeps it, and a layout-1 tree keeps everything."""
+    from funsuite_bgc_np.results_layout import find_duplicates, stash_step0_starfish_copies, step0_starfish_copy_paths
+
+    def build(step_dir: Path, *, nlr_twin: bool = True) -> Path:
+        starfish = step_dir / "starfish"
+        for run, tag in (("geneFinder", "tyr"), ("families/nlr", "nlr"), ("families/myb", "myb")):
+            folder = starfish / run
+            (folder / "metaeukData" / "codon").mkdir(parents=True)
+            (folder / f"S_{tag}.fas").write_text(f">{tag}\nMK\n", encoding="utf-8")
+            twin = tag != "nlr" or nlr_twin
+            (folder / "metaeukData" / "S.fas").write_text(f">{tag}\nMK\n" if twin else f">{tag}\nMR\n", encoding="utf-8")
+            (folder / "metaeukData" / "codon" / "S.codon.fas").write_text(">c\nATG\n", encoding="utf-8")
+        return starfish
+
+    layout2 = tmp_path / "S"
+    starfish = build(layout2 / FOLDERS["gene_prediction"])
+    (layout2 / FOLDERS["bgc_mining"]).mkdir()
+    work = f"{FOLDERS['work']}/{FOLDERS['gene_prediction']}/starfish"
+    assert [p.as_posix() for p in step0_starfish_copy_paths(starfish)] == ["geneFinder/metaeukData", "families/myb/metaeukData", "families/nlr/metaeukData"]
+    assert stash_step0_starfish_copies(starfish) == {
+        "geneFinder/metaeukData": f"{work}/geneFinder/metaeukData",
+        "families/myb/metaeukData": f"{work}/families/myb/metaeukData",
+        "families/nlr/metaeukData": f"{work}/families/nlr/metaeukData",
+    }
+    assert (layout2 / work / "families" / "nlr" / "metaeukData" / "codon" / "S.codon.fas").is_file() and not (starfish / "families" / "nlr" / "metaeukData").exists()
+    assert (starfish / "families" / "nlr" / "S_nlr.fas").is_file() and find_duplicates(layout2) == []
+
+    different = build(tmp_path / "D" / FOLDERS["gene_prediction"], nlr_twin=False)
+    assert [p.as_posix() for p in step0_starfish_copy_paths(different)] == ["geneFinder/metaeukData", "families/myb/metaeukData"]
+
+    legacy = tmp_path / "L"
+    old = build(legacy / "gene_prediction")
+    (legacy / "consolidated").mkdir()
+    assert stash_step0_starfish_copies(old) == {} and (old / "families" / "nlr" / "metaeukData").is_dir()  # layout 1 keeps them
+    migrate_tree(legacy)
+    assert (legacy / work / "families" / "myb" / "metaeukData" / "S.fas").is_file() and (legacy / work / "geneFinder" / "metaeukData" / "S.fas").is_file()
+    assert not (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "metaeukData").exists()
+    assert (legacy / FOLDERS["gene_prediction"] / "starfish" / "families" / "nlr" / "S_nlr.fas").is_file() and find_duplicates(legacy) == []
