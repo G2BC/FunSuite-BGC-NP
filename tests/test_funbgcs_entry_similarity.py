@@ -29,6 +29,8 @@ from funsuite_bgc_np.consolidation.models import (
     MIBIG_ANALOGUE_SOURCES,
     AnnotationEvidence,
     BgcAnnotationSummary,
+    CuratedCollinearity,
+    CuratedSyntenyPair,
     MibigAnalogue,
     bgc_annotation_export_facts,
 )
@@ -439,7 +441,7 @@ class TestTheGenesTheEntryHasThatNoPairReaches:
         qa, qb = _only(out["BGC_044a"]), _only(out["BGC_044b"])
         assert (qa["ref_genes_matched"], qb["ref_genes_matched"], qa["ref_genes_total"], qb["ref_genes_total"]) == (4, 4, 8, 8)
         assert [g["reference_order"] for g in qa["ref_genes_unmatched"]] == [5, 6, 7, 8] and [g["reference_order"] for g in qb["ref_genes_unmatched"]] == [1, 2, 3, 4]
-        assert {p["locus_tag"] for p in qa["pairs"]} == {"g1", "g2", "g3", "g4"} and qa["similarity_one_to_one"] == 50 and qa["label_eligible"] == "borderline"
+        assert {p["source_locus"] for p in qa["pairs"]} == {"g1", "g2", "g3", "g4"} and qa["similarity_one_to_one"] == 50 and qa["label_eligible"] == "borderline"
         assert summary["rows"] == 2
 
 
@@ -452,19 +454,40 @@ class TestThePairsCarryPositionsForTheSyntenyCard:
         assert q["pairs_schema"] == fes.PAIRS_SCHEMA
         first, second = q["pairs"]
         assert first == {
-            "locus_tag": "g2", "query_index": 2, "query_start": 501, "query_end": 900, "query_strand": -1,
-            "reference": "PROT0000101", "reference_entry": "FBGC00001", "reference_order": 1, "reference_start": 1, "reference_end": 900,
-            "reference_strand": 1, "reference_gene": "g1", "reference_ncbi_protein_id": "XP_000001.1", "reference_name": "hit PROT0000101",
-            "identity": 0.8, "q_coverage": 0.9, "t_coverage": 0.9, "bitscore": 321.0,
+            "source_locus": "g2", "target_locus": "XP_000001.1", "target_name": "protein FBGC00001 1", "identity": 80.0, "target_start": 1, "target_end": 900,
+            "target_strand": 1, "position_basis": "genbank", "target_order": 1, "target_gene": "g1", "target_id": "PROT0000101", "target_ncbi_protein_id": "XP_000001.1",
+            "query_index": 2, "query_start": 501, "query_end": 900, "query_strand": -1, "q_coverage": 90.0, "t_coverage": 90.0, "bitscore": 321.0,
         }
-        assert (second["locus_tag"], second["query_index"], second["reference_order"], second["reference_start"], second["reference_strand"]) == ("g4", 4, 3, 2001, 1)
+        assert (second["source_locus"], second["query_index"], second["target_order"], second["target_start"], second["target_strand"]) == ("g4", 4, 3, 2001, 1)
 
     def test_an_entry_with_no_genbank_record_has_an_order_and_no_position(self):
         curated = _curated(_cluster("FBGC00805", 4, positions=False))
         rows = _rows([("g1", "FBGC00805", 1), ("g2", "FBGC00805", 2)])
         q = _only(fes.entry_rows(_bgc(), _tag_to_key(), rows, curated, RULE))
         assert q["entry_position_basis"] == POSITION_PROTEINS_CSV_ORDER and q["entry_taxid_genbank"] is None
-        assert {(p["reference_order"], p["reference_start"], p["reference_end"], p["reference_strand"]) for p in q["pairs"]} == {(1, None, None, None), (2, None, None, None)}
+        assert {(p["target_order"], p["target_start"], p["target_end"], p["target_strand"], p["position_basis"]) for p in q["pairs"]} == {
+            (1, None, None, None, POSITION_PROTEINS_CSV_ORDER),
+            (2, None, None, None, POSITION_PROTEINS_CSV_ORDER),
+        }
+
+    def test_an_order_only_entry_is_ordered_by_its_gene_order_and_says_so(self):
+        """FBGC00801 onward have no GenBank record: the pairs carry the order and no position, and the collinearity reads the order."""
+        curated = _curated(_cluster("FBGC00805", 4, positions=False))
+        rows = _rows([("g1", "FBGC00805", 1), ("g2", "FBGC00805", 2), ("g3", "FBGC00805", 4)])
+        q = _only(fes.entry_rows(_bgc(), _tag_to_key(), rows, curated, RULE))
+        assert {p["position_basis"] for p in q["pairs"]} == {POSITION_PROTEINS_CSV_ORDER} and [p["target_order"] for p in q["pairs"]] == [1, 2, 4]
+        assert q["collinearity"]["reference_order_basis"] == "target_order" and q["collinearity"]["kendall_tau"] == 1.0 and q["collinearity"]["pairs_positioned"] == 3
+
+    def test_the_pair_names_the_gene_by_its_ncbi_id_else_its_prot_id_and_keeps_the_curated_name(self):
+        curated = _curated(_cluster("FBGC00001", 4))
+        rows = _rows([("g1", "FBGC00001", 1), ("g2", "FBGC00001", 2)])
+        q = _only(fes.entry_rows(_bgc(), _tag_to_key(), rows, curated, RULE))
+        first = q["pairs"][0]
+        assert first["target_locus"] == first["target_ncbi_protein_id"] == "XP_000001.1" and first["target_id"] == "PROT0000101" and first["target_name"] == "protein FBGC00001 1"
+        gene = next(iter(curated.clusters["FBGC00001"].genes))
+        without_ncbi = dataclasses.replace(gene, ncbi_protein_id=None)
+        record = fes.pair_record(_bgc(), "FBGC00001", "g1", {"reference": gene.prot_id, "reference_name": "x", "identity": 0.5, "q_coverage": 0.6, "t_coverage": 0.7, "bitscore": 1.0}, without_ncbi)
+        assert record["target_locus"] == gene.prot_id and record["target_ncbi_protein_id"] is None and record["identity"] == 50.0 and record["q_coverage"] == 60.0
 
     def test_a_scope_with_no_coordinates_gives_no_query_positions_never_a_guess(self):
         curated = _curated(_cluster("FBGC00001", 4))
@@ -729,7 +752,8 @@ class TestTheRunner:
         assert summary["rule"]["funbgcs_entry_query_coverage_basis"] == "core" and summary["search_limits"]["max_target_seqs"] == 25
         assert summary["curated_tables"] == {"manifest": None}  # the test's synthetic table has no manifest: recorded as such, not invented
         for row in rows:  # every pair is a pair of the row's own BGC, with the entry's gene and place
-            assert all(p["reference_entry"] == row["qualifiers"]["funbgcs_accession"] and p["reference_order"] for p in row["qualifiers"]["pairs"])
+            assert all(p["target_order"] and p["target_id"] and p["position_basis"] for p in row["qualifiers"]["pairs"])
+            assert row["qualifiers"]["pairs_schema"] == fes.PAIRS_SCHEMA and row["qualifiers"]["collinearity"]["pairs"] == len(row["qualifiers"]["pairs"])
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
         again = _run(sample)
         assert fixture_search.calls == searched and again.metadata["annotator_summaries"]["reference_homology"]["funbgcs_entry_similarity"]["rows"] == len(rows)
@@ -745,7 +769,7 @@ class TestTheRunner:
         _run(sample)
         after = _bgc_table(sample)
         assert fixture_search.calls == searched and len(after) > len(before) > 0
-        assert any(p["identity"] < 0.30 for row in after for p in row["qualifiers"]["pairs"]) and all(p["identity"] >= 0.20 for row in after for p in row["qualifiers"]["pairs"])
+        assert any(p["identity"] < 30 for row in after for p in row["qualifiers"]["pairs"]) and all(p["identity"] >= 20 for row in after for p in row["qualifiers"]["pairs"])
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "funbgcs_entry_min_identity", 0.30)
         # a curated table that holds more genes of each entry changes the denominator of every row, again with no search
         from curated_funbgcs_testkit import clusters_from_refs, write_table
@@ -976,7 +1000,7 @@ class TestAcceptanceOnNc007199:
         comparison = {c["bgc_id"].split("_NC_")[0]: c for c in real["summary"]["funbgcex_comparison"]["bgcs"]}["BGC_007b"]
         assert comparison["same_entry"] is False and comparison["funbgcex_entry_row"] is None
         mean_identity = sum(p["identity"] for p in best["pairs"]) / len(best["pairs"])
-        assert round(mean_identity, 2) == 0.81  # the card's 0.81
+        assert round(mean_identity / 100, 2) == 0.81  # the card's 0.81 (identity is a percent in the pair schema)
 
     def test_the_two_gene_entry_is_a_row_and_no_label(self, real):
         best = _best(real, "BGC_007b")
@@ -1003,19 +1027,49 @@ class TestAcceptanceOnNc007199:
         q = _entry(real, bgc, entry)
         assert (q["ref_genes_matched"], q["ref_genes_total"], q["similarity_one_to_one"]) == (genes, genes, 100)
         assert q["label_eligible"] is True and q["known_cluster"] == "curated_match" and q["rank"] == 1 and q["funbgcex_call_is_this_entry"] is True
-        assert round(sum(p["identity"] for p in q["pairs"]) / len(q["pairs"]), 3) == mean_identity
+        assert round(sum(p["identity"] for p in q["pairs"]) / len(q["pairs"]) / 100, 3) == mean_identity
         assert q["ref_genes_unmatched"] == []
 
     @pytest.mark.parametrize(("bgc", "entry"), [("BGC_003", "FBGC00189"), ("BGC_007a", "FBGC00058"), ("BGC_008", "FBGC00343"), ("BGC_009", "FBGC00001")])
     def test_the_pairs_are_collinear_on_the_funbgcs_positions(self, real, bgc, entry):
         """The pairs carry both sides' places: Kendall's tau of the BGC's gene order against the entry's gene order is 1 in absolute value (the card's |tau| = 1.0)."""
         pairs = sorted(_entry(real, bgc, entry)["pairs"], key=lambda p: p["query_index"])
-        order = [p["reference_order"] for p in pairs]
+        order = [p["target_order"] for p in pairs]
         concordant = sum((b - a) > 0 for i, a in enumerate(order) for b in order[i + 1 :])
         discordant = sum((b - a) < 0 for i, a in enumerate(order) for b in order[i + 1 :])
         total = concordant + discordant
         assert total > 0 and abs(concordant - discordant) / total == 1.0
-        assert all(p["reference_start"] is not None and p["query_start"] is not None for p in pairs)  # both sides' positions are recorded
+        assert all(p["target_start"] is not None and p["query_start"] is not None for p in pairs)  # both sides' positions are recorded
+
+    @pytest.mark.parametrize(
+        ("bgc", "entry", "genes"), [("BGC_003", "FBGC00189", 7), ("BGC_007a", "FBGC00058", 12), ("BGC_008", "FBGC00343", 5), ("BGC_009", "FBGC00001", 9)]
+    )
+    def test_the_collinearity_of_each_strong_match_is_one_block_with_abs_tau_one(self, real, bgc, entry, genes):
+        """T599 acceptance 1 (FunBGCs side): BGC_007a's FBGC00058 has 12 pairs and |tau| = 1.0; the other three strong calls are as collinear."""
+        q = _entry(real, bgc, entry)
+        c = q["collinearity"]
+        assert c["method"] == "funsuite-heuristic:curated-collinearity" and (c["pairs"], c["pairs_positioned"]) == (genes, genes)
+        assert c["kendall_tau_abs"] == 1.0 and c["inversions"] == 0 and c["collinear_blocks"] == 1 and c["block_sizes"] == [genes] and c["reference_order_basis"] == "target_start"
+        assert q["entry_position_basis"] == POSITION_GENBANK and {p["position_basis"] for p in q["pairs"]} == {POSITION_GENBANK}
+        assert [p["query_index"] for p in q["pairs"]] == sorted(p["query_index"] for p in q["pairs"])  # the pairs are listed in the BGC's order
+        for pair in q["pairs"]:
+            CuratedSyntenyPair(**pair)
+        CuratedCollinearity(**c)
+
+    def test_a_match_of_two_genes_has_no_order_metric_and_says_so(self, real):
+        q = _best(real, "BGC_007b")
+        assert q["funbgcs_accession"] == "FBGC00426" and q["collinearity"]["pairs"] == 2 and q["collinearity"]["kendall_tau"] is None and "at least 3" in q["collinearity"]["reason"]
+
+    def test_every_row_of_the_real_run_validates_against_the_schema(self, real):
+        for rows in real["out"].values():
+            for row in rows:
+                q = row["qualifiers"]
+                assert q["pairs_schema"] == "funsuite-curated-synteny-pair/1" and q["pairs_method"].startswith("upstream:diamond@")
+                assert q["derived_by"]["collinearity"] == "funsuite-heuristic:curated-collinearity"
+                for pair in q["pairs"]:
+                    CuratedSyntenyPair(**pair)
+                CuratedCollinearity(**q["collinearity"])
+                assert q["collinearity"]["pairs"] == len(q["pairs"]) == q["ref_genes_matched"]
 
     def test_every_best_row_is_funbgcexs_entry_but_one(self, real):
         comparison = real["summary"]["funbgcex_comparison"]

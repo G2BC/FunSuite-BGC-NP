@@ -1,16 +1,31 @@
 // T159: the MIBiG synteny tab ties each KnownClusterBlast pair to a gene of the BGC by locus tag, or says it cannot.
 // T164: and draws the reference gene only where the report records its position, to a scale of its own.
+// T599: and reads the pairs of FunBGCs entries (the one pair schema, with a position basis), their collinearity and the words under the figure.
 // The fixtures here are synthetic and live only in this test: nothing of them is bundled in the app.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
 import {
+  COLLINEARITY_NOT_RECORDED,
+  CURATED_PAIR_SCHEMA,
+  POSITION_BASIS_WORDS,
   arrowPoints,
+  collinearityView,
+  curatedPairs,
   identityLabel,
+  mibigPairs,
+  noPairsWords,
+  pickReference,
+  referenceBoxLabel,
+  referenceDescription,
+  referenceLabel,
   referencePosition,
   referenceTicks,
   referenceView,
   referenceX,
+  sharedPositionBasis,
+  syntenyCaption,
+  syntenyExportSubtitle,
   syntenyLadder,
 } from '../utils/syntenyPairs.ts';
 
@@ -142,13 +157,13 @@ describe('the reference side is drawn to scale only when every pair has a positi
 
   it('keeps the ladder for a report with no position at all (every report written before T164)', () => {
     const pairs = [pair('G1', 'R1'), pair('G2', 'R2')];
-    assert.deepStrictEqual(referenceView(pairs, syntenyLadder(GENES, pairs).placed), { mode: 'ladder', recorded: 2, positioned: 0 });
+    assert.deepStrictEqual(referenceView(pairs, syntenyLadder(GENES, pairs).placed), { mode: 'ladder', recorded: 2, positioned: 0, basis: null });
   });
 
   it('keeps the whole hit as a ladder when only some pairs have a position, never a half-placed figure', () => {
     const pairs = [located('G1', 'R1', 1, 100), pair('G2', 'R2'), located('G3', 'R3', 300, 400)];
     const view = referenceView(pairs, syntenyLadder(GENES, pairs).placed);
-    assert.deepStrictEqual(view, { mode: 'ladder', recorded: 3, positioned: 2 });
+    assert.deepStrictEqual(view, { mode: 'ladder', recorded: 3, positioned: 2, basis: null });
     // an unplaced pair without a position (its query gene is not in the BGC) also keeps the ladder: the hit is one figure
     const partial = [located('G1', 'R1', 1, 100), pair('NOT_HERE', 'R2')];
     assert.strictEqual(referenceView(partial, syntenyLadder(GENES, partial).placed).mode, 'ladder');
@@ -221,5 +236,255 @@ describe('the gene arrow polygon (T164)', () => {
 
   it('keeps a short gene an arrow: the head is never more than 60 % of it', () => {
     assert.strictEqual(arrowPoints(10, 15, 0, 20, 1, 9), '10,0 12,0 15,10 12,20 10,20');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T599: one pair schema for MIBiG and FunBGCs
+// ---------------------------------------------------------------------------------------------------------------------
+
+// A pair of a FunBGCs row (`funsuite-curated-synteny-pair/1`), the shape `CuratedSyntenyPair.model_dump()` writes: the curated symbol and name, the place in the entry's own GenBank record.
+const funbgcsPair = (source_locus, order, start, end, strand, extra = {}) => ({
+  source_locus,
+  target_locus: `XP_${order}.1`,
+  target_name: `curated protein ${order}`,
+  identity: 97.5,
+  target_start: start,
+  target_end: end,
+  target_strand: strand,
+  position_basis: start === null ? 'proteins_csv_order' : 'genbank',
+  target_order: order,
+  target_gene: `gli${order}`,
+  target_id: `PROT00000${order}`,
+  target_ncbi_protein_id: `XP_${order}.1`,
+  query_index: order,
+  q_coverage: 99,
+  t_coverage: 98,
+  bitscore: 500,
+  ...extra,
+});
+const GENES5 = ['A', 'B', 'C', 'D', 'E'].map((tag, i) => gene(tag, i * 1000 + 1, i * 1000 + 900));
+
+describe('a KnownClusterBlast pair is read as a pair of the one schema (T599)', () => {
+  it('adds the position basis `kcb_data` to a copy and leaves the stored pair as it was', () => {
+    const stored = [located('G1', 'R1', 1, 1802, -1, 99), pair('G2', 'R2')];
+    const before = JSON.stringify(stored);
+    const view = mibigPairs({ synteny_genes: stored });
+    assert.strictEqual(JSON.stringify(stored), before, 'the report\'s pairs are not changed');
+    assert.deepStrictEqual(view.map((p) => p.position_basis), ['kcb_data', 'kcb_data']);
+    assert.deepStrictEqual([view[0].source_locus, view[0].target_locus, view[0].identity, view[0].target_start, view[0].target_end, view[0].target_strand], ['G1', 'R1', 99, 1, 1802, -1]);
+    assert.notStrictEqual(view[0], stored[0], 'a new object');
+    assert.deepStrictEqual(mibigPairs(null), []);
+    assert.deepStrictEqual(mibigPairs({}), []);
+  });
+
+  it('draws a MIBiG hit and a FunBGCs entry with the same reader: the same positions give the same scale', () => {
+    const kcb = mibigPairs({ synteny_genes: [located('A', 'R1', 100, 400, 1), located('B', 'R2', 600, 900, -1)] });
+    const funbgcs = [funbgcsPair('A', 1, 100, 400, 1), funbgcsPair('B', 2, 600, 900, -1)];
+    const a = referenceView(kcb, syntenyLadder(GENES5, kcb).placed);
+    const b = referenceView(funbgcs, syntenyLadder(GENES5, funbgcs).placed);
+    assert.deepStrictEqual([a.mode, b.mode], ['scale', 'scale']);
+    assert.deepStrictEqual(a.scale, b.scale);
+    assert.deepStrictEqual([a.basis, b.basis], ['kcb_data', 'genbank']);
+  });
+});
+
+describe('the pairs of a FunBGCs row (T599)', () => {
+  it('reads every field of a pair of the schema and nothing else', () => {
+    const raw = [funbgcsPair('A', 1, 101, 500, 1), funbgcsPair('C', 3, 900, 1500, -1)];
+    const view = curatedPairs(CURATED_PAIR_SCHEMA, raw);
+    assert.strictEqual(view.state, 'pairs');
+    assert.strictEqual(view.skipped, 0);
+    assert.deepStrictEqual(view.pairs.map((p) => [p.source_locus, p.target_locus, p.target_gene, p.target_order, p.target_start, p.target_end, p.target_strand, p.position_basis, p.query_index]), [
+      ['A', 'XP_1.1', 'gli1', 1, 101, 500, 1, 'genbank', 1],
+      ['C', 'XP_3.1', 'gli3', 3, 900, 1500, -1, 'genbank', 3],
+    ]);
+    assert.strictEqual(view.pairs[0].target_name, 'curated protein 1');
+    assert.strictEqual(view.pairs[0].target_id, 'PROT000001');
+  });
+
+  it('draws a FunBGCs entry with a GenBank record to scale, the reference genes at their recorded places', () => {
+    const view = curatedPairs(CURATED_PAIR_SCHEMA, [funbgcsPair('A', 1, 1, 400, 1), funbgcsPair('B', 2, 601, 1000, 1), funbgcsPair('C', 3, 1201, 2000, -1)]);
+    const reference = referenceView(view.pairs, syntenyLadder(GENES5, view.pairs).placed);
+    assert.strictEqual(reference.mode, 'scale');
+    assert.deepStrictEqual(reference.scale, { lo: 1, hi: 2000, span: 2000 });
+  });
+
+  it('keeps the ladder, never a position, for an entry with no GenBank record (gene order only)', () => {
+    const raw = [funbgcsPair('A', 5, null, null, null), funbgcsPair('B', 6, null, null, null), funbgcsPair('C', 8, null, null, null)];
+    const view = curatedPairs(CURATED_PAIR_SCHEMA, raw);
+    assert.strictEqual(view.state, 'pairs');
+    assert.ok(view.pairs.every((p) => referencePosition(p) === null), 'no position is derived from the order');
+    const reference = referenceView(view.pairs, syntenyLadder(GENES5, view.pairs).placed);
+    assert.deepStrictEqual(reference, { mode: 'ladder', recorded: 3, positioned: 0, basis: 'proteins_csv_order' });
+    assert.deepStrictEqual(view.pairs.map(referenceBoxLabel), ['5. gli5', '6. gli6', '8. gli8'], 'the box says the order it rests on');
+  });
+
+  it('refuses a shape it does not know, and says which', () => {
+    const draft = curatedPairs('funsuite-curated-synteny-pair/0-t598-draft', [{ locus_tag: 'A', reference: 'PROT1' }]);
+    assert.deepStrictEqual(draft, { state: 'unknown_schema', schema: 'funsuite-curated-synteny-pair/0-t598-draft' });
+    assert.deepStrictEqual(curatedPairs(undefined, []), { state: 'unknown_schema', schema: 'not recorded' });
+    assert.match(noPairsWords(draft, 'FBGC00058'), /0-t598-draft.*it reads funsuite-curated-synteny-pair\/1/);
+  });
+
+  it('reads no pair out of a recorded entry that is not one, and counts it', () => {
+    const view = curatedPairs(CURATED_PAIR_SCHEMA, [funbgcsPair('A', 1, 1, 100, 1), null, 7, { source_locus: 'B' }, { target_locus: 'x' }, { source_locus: '', target_locus: 'y' }]);
+    assert.strictEqual(view.state, 'pairs');
+    assert.strictEqual(view.pairs.length, 1);
+    assert.strictEqual(view.skipped, 5);
+    assert.deepStrictEqual(curatedPairs(CURATED_PAIR_SCHEMA, []), { state: 'none' });
+    assert.deepStrictEqual(curatedPairs(CURATED_PAIR_SCHEMA, 'not a list'), { state: 'none' });
+    assert.match(noPairsWords({ state: 'none' }, 'FBGC00058'), /holds no gene pairs for FBGC00058/);
+  });
+
+  it('never defaults a field that is not what the schema says: a bad number, strand or basis is null', () => {
+    const [p] = curatedPairs(CURATED_PAIR_SCHEMA, [
+      { source_locus: 'A', target_locus: 'x', identity: 140, target_start: 0, target_end: 2.5, target_strand: 0, position_basis: 'somewhere', target_order: -1, query_index: 'a' },
+    ]).pairs;
+    assert.deepStrictEqual([p.identity, p.target_start, p.target_end, p.target_strand, p.position_basis, p.target_order, p.query_index], [null, null, null, null, null, null, null]);
+    assert.strictEqual(referencePosition(p), null);
+  });
+
+  it('names the reference gene by its curated symbol, else its curated name, else its locus tag', () => {
+    const base = { source_locus: 'A', target_locus: 'AAW03310.1' };
+    assert.strictEqual(referenceLabel(base), 'AAW03310.1', 'a KnownClusterBlast pair has only the locus tag');
+    assert.strictEqual(referenceLabel({ ...base, target_name: 'NRPS GliP' }), 'NRPS GliP');
+    assert.strictEqual(referenceLabel({ ...base, target_name: 'NRPS GliP', target_gene: 'gliP' }), 'gliP');
+    assert.strictEqual(referenceBoxLabel({ ...base, target_gene: 'gliP', target_order: 4, position_basis: 'genbank' }), 'gliP', 'the order is shown only where it is all there is');
+    assert.strictEqual(referenceDescription({ ...base, target_gene: 'gliP', target_name: 'NRPS GliP', target_id: 'PROT000123' }), 'gliP, NRPS GliP (AAW03310.1, PROT000123)');
+    assert.strictEqual(referenceDescription(base), 'AAW03310.1');
+    assert.strictEqual(referenceDescription({ ...base, target_name: 'gliP', target_gene: 'gliP' }), 'gliP (AAW03310.1)', 'a name equal to the symbol is said once');
+  });
+
+  it('names the basis the pairs share, and none when they mix', () => {
+    assert.strictEqual(sharedPositionBasis([funbgcsPair('A', 1, 1, 9, 1), funbgcsPair('B', 2, 20, 29, 1)]), 'genbank');
+    assert.strictEqual(sharedPositionBasis([funbgcsPair('A', 1, 1, 9, 1), funbgcsPair('B', 2, null, null, null)]), null);
+    assert.strictEqual(sharedPositionBasis([]), null);
+    assert.strictEqual(sharedPositionBasis([pair('A', 'x')]), null, 'a pair that names no basis names none');
+    assert.deepStrictEqual(Object.keys(POSITION_BASIS_WORDS).sort(), ['genbank', 'kcb_data', 'proteins_csv_order']);
+  });
+});
+
+describe('the collinearity of a match, in the record\'s words (T599)', () => {
+  const record = (extra = {}) => ({
+    method: 'funsuite-heuristic:curated-collinearity',
+    rule_version: '1',
+    min_pairs: 3,
+    pairs: 12,
+    pairs_positioned: 12,
+    reference_order_basis: 'target_start',
+    kendall_tau: -1,
+    kendall_tau_abs: 1,
+    reference_direction: 'reverse',
+    inversions: 0,
+    collinear_blocks: 1,
+    largest_block_pairs: 12,
+    block_sizes: [12],
+    query_extra_genes: 0,
+    query_span_genes: 12,
+    reason: null,
+    ...extra,
+  });
+
+  it('words the gliotoxin cluster of NC_007199.1: |tau| 1.00, the reference the other way round, one block of 12, no inversion, no extra gene', () => {
+    const state = collinearityView(record());
+    assert.strictEqual(state.state, 'recorded');
+    assert.strictEqual(
+      state.view.summary,
+      '|τ| 1.00 (the whole reference lies the other way round) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair',
+    );
+    assert.strictEqual(state.view.methodWords, 'FunSuite heuristic: curated collinearity');
+    assert.deepStrictEqual([state.view.absTau, state.view.tau, state.view.reversed, state.view.largestBlock], [1, -1, true, 12]);
+  });
+
+  it('words scattered hits with several blocks and singular nouns', () => {
+    const state = collinearityView(record({ kendall_tau: 0.2, kendall_tau_abs: 0.2, reference_direction: 'same', inversions: 1, collinear_blocks: 3, block_sizes: [2, 2, 1], query_extra_genes: 1 }));
+    assert.strictEqual(state.view.summary, '|τ| 0.20 · 3 collinear blocks (2, 2, 1 pairs) · 1 inversion · 1 BGC gene inside the matched span with no pair');
+    assert.strictEqual(state.view.reversed, false);
+  });
+
+  it('says the order was not measured, with the record\'s reason, and still gives the genes with no pair', () => {
+    const reason = '2 of the 2 pairs have a place in the BGC and a place in the reference; the order metrics need at least 3';
+    const state = collinearityView(record({ pairs: 2, pairs_positioned: 2, kendall_tau: null, kendall_tau_abs: null, reference_direction: null, inversions: null, collinear_blocks: null, largest_block_pairs: null, block_sizes: null, reason, query_extra_genes: 0 }));
+    assert.strictEqual(state.state, 'recorded');
+    assert.strictEqual(state.view.absTau, null);
+    assert.strictEqual(state.view.summary, `order not measured: ${reason} · 0 BGC genes inside the matched span with no pair`);
+    const noExtra = collinearityView(record({ kendall_tau: null, kendall_tau_abs: null, reason: null, query_extra_genes: null }));
+    assert.strictEqual(noExtra.view.summary, 'order not measured');
+  });
+
+  it('is not recorded when the report holds none, or holds something that is not the record', () => {
+    for (const raw of [undefined, null, 'x', 3, [], {}, { pairs: 'a', pairs_positioned: 1 }, { pairs: 1 }]) {
+      assert.deepStrictEqual(collinearityView(raw), { state: 'not_recorded', note: COLLINEARITY_NOT_RECORDED }, JSON.stringify(raw));
+    }
+    assert.match(COLLINEARITY_NOT_RECORDED, /records no collinearity for this match/);
+  });
+
+  it('prints a rule it does not know as recorded and a bad number as none', () => {
+    const state = collinearityView(record({ method: 'upstream:somebody@1', kendall_tau_abs: 'high', block_sizes: ['a'], inversions: -1 }));
+    assert.strictEqual(state.view.methodWords, 'upstream:somebody@1');
+    assert.strictEqual(state.view.absTau, null);
+    assert.strictEqual(state.view.blockSizes, null);
+    assert.strictEqual(state.view.inversions, null);
+  });
+});
+
+describe('the words under the figure say which frame the positions are in (T599)', () => {
+  const input = (extra) => ({ reference: 'mibig', mode: 'scale', basis: 'kcb_data', totalPairs: 12, positioned: 12, recorded: 12, ...extra });
+
+  it('keeps T164\'s words for a KnownClusterBlast hit', () => {
+    const scale = syntenyCaption(input());
+    assert.match(scale, /^12 KnownClusterBlast gene pairs, listed in scoring order \(the numbers\)\./);
+    assert.match(scale, /in bases of the reference cluster itself \(counted from its first gene; not coordinates of the MIBiG record\)/);
+    assert.match(scale, /on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster/);
+    assert.match(scale, /a different scale, so distances cannot be compared between the two sides/);
+    assert.match(syntenyCaption(input({ mode: 'ladder', positioned: 0 })), /listed in scoring order \(the numbers\) and not to scale: reference positions are not recorded\./);
+    assert.match(syntenyCaption(input({ mode: 'ladder', positioned: 2, recorded: 3, totalPairs: 3 })), /reference positions are recorded for only 2 of the 3 pairs, so no reference gene is placed/);
+    assert.match(syntenyCaption(input({ totalPairs: 1 })), /^1 KnownClusterBlast gene pair,/);
+  });
+
+  it('says a FunBGCs entry with a record is in the entry\'s own GenBank record, on a scale of its own', () => {
+    const text = syntenyCaption(input({ reference: 'funbgcs', basis: 'genbank' }));
+    assert.match(text, /^12 FunBGCs gene pairs, listed in the order of this BGC's genes \(the numbers\)\./);
+    assert.match(text, /in bases of the entry's own GenBank record in FunBGCs \(1-based; the record of the entry, not a genome\), on a scale of their own/);
+    assert.match(text, /not the rest of the entry/);
+    assert.doesNotMatch(text, /MIBiG|KnownClusterBlast/);
+  });
+
+  it('says "gene order only" for an entry with no GenBank record, and draws nothing to scale', () => {
+    const text = syntenyCaption(input({ reference: 'funbgcs', mode: 'ladder', basis: 'proteins_csv_order', positioned: 0, totalPairs: 3, recorded: 3 }));
+    assert.match(text, /gene order only: this FunBGCs entry has no GenBank record, so its genes have an order in the entry and no position, and nothing is drawn to scale/);
+    assert.match(text, /The number before each reference gene is its place in the entry/);
+    assert.doesNotMatch(text, /scoring order|MIBiG|reference positions are not recorded/);
+    assert.match(POSITION_BASIS_WORDS.proteins_csv_order.short, /^gene order only$/);
+  });
+
+  it('says why a FunBGCs ladder is one when the basis is a record with some positions missing', () => {
+    assert.match(syntenyCaption(input({ reference: 'funbgcs', mode: 'ladder', basis: null, positioned: 1, recorded: 3, totalPairs: 3 })), /recorded for only 1 of the 3 pairs, so no reference gene is placed/);
+  });
+
+  it('words the export\'s subtitle by what is drawn', () => {
+    assert.strictEqual(syntenyExportSubtitle('mibig', 'scale', 'kcb_data', 'KnownClusterBlast similarity: 100%'), 'KnownClusterBlast similarity: 100% • reference genes at recorded positions, own scale, matched genes only; query scale differs');
+    assert.strictEqual(syntenyExportSubtitle('mibig', 'ladder', null, 'KnownClusterBlast similarity: 100%'), 'KnownClusterBlast similarity: 100% • reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale');
+    assert.match(syntenyExportSubtitle('funbgcs', 'ladder', 'proteins_csv_order', 'One-to-one similarity: 50%'), /gene order only: this entry has no GenBank record, pairs in the order of the BGC's genes, not to scale/);
+    assert.match(syntenyExportSubtitle('funbgcs', 'ladder', null, 'x'), /pairs in the order of the BGC's genes, not to scale/);
+    assert.match(syntenyExportSubtitle('funbgcs', 'scale', 'genbank', 'x'), /own scale, matched genes only; query scale differs/);
+  });
+});
+
+describe('which reference the figure draws (T599)', () => {
+  it('follows the person\'s choice where the report holds that reference, else the MIBiG hit, else the FunBGCs entry', () => {
+    assert.strictEqual(pickReference(null, true, true), 'mibig');
+    assert.strictEqual(pickReference('funbgcs', true, true), 'funbgcs');
+    assert.strictEqual(pickReference('mibig', true, true), 'mibig');
+    assert.strictEqual(pickReference(null, false, true), 'funbgcs');
+    assert.strictEqual(pickReference(null, true, false), 'mibig');
+    assert.strictEqual(pickReference(null, false, false), null);
+  });
+
+  it('does not follow a choice for a reference the report does not hold', () => {
+    assert.strictEqual(pickReference('funbgcs', true, false), 'mibig');
+    assert.strictEqual(pickReference('mibig', false, true), 'funbgcs');
+    assert.strictEqual(pickReference('funbgcs', false, false), null);
   });
 });

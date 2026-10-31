@@ -1,26 +1,214 @@
-import type { GeneFeature, MibigHit } from '../types/bgc';
+import type { CuratedCollinearity, CuratedPositionBasis, CuratedSyntenyPair, GeneFeature, MibigHit } from '../types/bgc';
+import { ruleWords } from './firstDrawableCall.ts';
 
 /**
- * The gene pairs of the MIBiG synteny tab (T159, T164).
+ * The gene pairs of the synteny tab (T159, T164, T599).
  *
- * `MibigHit.synteny_genes` holds what KnownClusterBlast scored, in scoring order: `source_locus` (the
- * query CDS), `target_locus` (the reference locus tag) and `identity` (DIAMOND percent identity). Since T164
- * a pair also holds the position upstream gives its reference gene, `target_start` / `target_end` /
- * `target_strand`: 1-based inclusive, in the REFERENCE CLUSTER's own frame (the database rebases each
- * reference cluster so that its first gene starts at 1), not in MIBiG record coordinates and not on the
- * scale of the query BGC. A report written before T164 has none of them, and a view then draws the pairs
- * and the query gene's own coordinates, never where the reference gene sits.
+ * Two sources write pairs, and this file is the ONE reader of both. `MibigHit.synteny_genes` holds what KnownClusterBlast scored, in scoring
+ * order: `source_locus` (the query CDS), `target_locus` (the reference locus tag) and `identity` (DIAMOND percent identity). Since T164 a pair
+ * also holds the position upstream gives its reference gene, `target_start` / `target_end` / `target_strand`: 1-based inclusive, in the REFERENCE
+ * CLUSTER's own frame (the database rebases each reference cluster so that its first gene starts at 1), not in MIBiG record coordinates and not
+ * on the scale of the query BGC. A report written before T164 has none of them, and a view then draws the pairs and the query gene's own
+ * coordinates, never where the reference gene sits. Since T599 the rows of FunBGCs (`funbgcs_entry_similarity`, `qualifiers.pairs`) record the
+ * same pair, `funsuite-curated-synteny-pair/1` (`CuratedSyntenyPair`), with the curated name of the reference gene and `position_basis` (`genbank`:
+ * the entry's own GenBank record; `proteins_csv_order`: NO position, only the gene's order in the entry). A KnownClusterBlast pair reads as a pair
+ * of that schema with `position_basis` `kcb_data` (`mibigPairs`), its stored fields untouched.
  *
  * A pair belongs to a gene of this BGC only through its locus tag. A pair whose `source_locus` is not the
  * locus tag of any gene of the BGC is `unplaced`: it is named as such and never matched to another gene
  * (no positional fallback, T159). `order` is the 1-based place of the pair in the report's own list.
  *
  * A reference gene is drawn only where the report records it: `referenceX` is a function of `target_start`,
- * `target_end` and the scale of the drawn pairs, of nothing else (a scan in `frontendGuidelines.test.mjs`
- * holds it to that). A hit is drawn to scale only when EVERY pair of the report has a complete position
- * (`referenceView`); with one missing, the whole hit keeps the ladder, never a half-drawn picture.
+ * `target_end` and the scale of the drawn pairs, of nothing else (a scan in `frontendGuidelines.test.mjs` holds it to that). A hit is drawn to
+ * scale only when EVERY pair of the report has a complete position (`referenceView`); with one missing, the whole hit keeps the ladder, never a
+ * half-drawn picture. A FunBGCs entry that has no position at all (`proteins_csv_order`) is drawn as a ladder and says it is gene order only.
  */
-export type SyntenyPair = NonNullable<MibigHit['synteny_genes']>[number];
+export type SyntenyPair = Omit<CuratedSyntenyPair, 'target_strand' | 'query_strand'> & {
+  target_strand?: number | null;
+  query_strand?: number | null;
+};
+
+/** The shape of a FunBGCs row's `pairs` this reader knows (`CURATED_SYNTENY_PAIR_SCHEMA` of `models.py`). */
+export const CURATED_PAIR_SCHEMA = 'funsuite-curated-synteny-pair/1';
+
+/** A KnownClusterBlast hit's pairs read as pairs of the one schema (`position_basis` `kcb_data`): new objects, the stored pairs are never changed. */
+export const mibigPairs = (hit: Pick<MibigHit, 'synteny_genes'> | null | undefined): SyntenyPair[] =>
+  (hit?.synteny_genes ?? []).map((pair) => ({ ...pair, position_basis: 'kcb_data' }));
+
+const BASES: readonly CuratedPositionBasis[] = ['genbank', 'proteins_csv_order', 'kcb_data'];
+
+/**
+ * What each position basis says of the reference genes' places, in the words the figure's caption and the export use (`POSITION_BASIS_MEANS` of
+ * `consolidation/curated_synteny.py`). `order_only` is the basis that has no position at all.
+ */
+export const POSITION_BASIS_WORDS: Readonly<Record<CuratedPositionBasis, { short: string; means: string }>> = {
+  genbank: {
+    short: "positions in the entry's own GenBank record",
+    means: "the gene's place in the entry's own GenBank record in FunBGCs (1-based inclusive; the record of the entry, not a genome)",
+  },
+  kcb_data: {
+    short: "positions in the reference cluster's own frame",
+    means: "the gene's place in the KnownClusterBlast database, in the reference cluster's own frame (its first gene starts at 1; 1-based inclusive)",
+  },
+  proteins_csv_order: {
+    short: 'gene order only',
+    means: "no position: this FunBGCs entry has no GenBank record, only the order of its genes in FunBGCs' proteins.csv",
+  },
+};
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null);
+const real = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** One recorded pair of a FunBGCs row, read strictly: a field that is not what the schema says is `null` and never defaulted; a pair with no locus tag on either side is not a pair (`null`). */
+function readPair(raw: unknown): SyntenyPair | null {
+  if (!isRecord(raw)) return null;
+  const source = text(raw.source_locus);
+  const target = text(raw.target_locus);
+  if (source === null || target === null) return null;
+  const identity = real(raw.identity);
+  const basis = BASES.includes(raw.position_basis as CuratedPositionBasis) ? (raw.position_basis as CuratedPositionBasis) : null;
+  const strand = (value: unknown): 1 | -1 | null => (value === 1 || value === -1 ? value : null);
+  return {
+    source_locus: source,
+    target_locus: target,
+    target_name: text(raw.target_name),
+    identity: identity !== null && identity >= 0 && identity <= 100 ? identity : null,
+    target_start: whole(raw.target_start),
+    target_end: whole(raw.target_end),
+    target_strand: strand(raw.target_strand),
+    position_basis: basis,
+    target_order: whole(raw.target_order),
+    target_gene: text(raw.target_gene),
+    target_id: text(raw.target_id),
+    target_ncbi_protein_id: text(raw.target_ncbi_protein_id),
+    query_index: whole(raw.query_index),
+  };
+}
+
+/**
+ * The pairs of a FunBGCs row as the page can draw them: `pairs` (the schema's, in the order recorded), `none` (the row records no pair) or `unknown_schema` (the row
+ * names a shape of its pairs this reader does not know, for instance T598's draft: nothing is drawn from it, and the shape is said as recorded). `skipped` counts
+ * recorded entries that are not pairs of the schema.
+ */
+export type CuratedPairsView =
+  | { state: 'pairs'; pairs: SyntenyPair[]; skipped: number }
+  | { state: 'none' }
+  | { state: 'unknown_schema'; schema: string };
+
+export const curatedPairs = (schema: unknown, raw: unknown): CuratedPairsView => {
+  if (schema !== CURATED_PAIR_SCHEMA) return { state: 'unknown_schema', schema: text(schema) ?? 'not recorded' };
+  const list = Array.isArray(raw) ? raw : [];
+  const pairs = list.map(readPair).filter((pair): pair is SyntenyPair => pair !== null);
+  return pairs.length === 0 ? { state: 'none' } : { state: 'pairs', pairs, skipped: list.length - pairs.length };
+};
+
+/** The position basis the pairs share (`null` when they hold none or hold two: a figure then says nothing of a basis it cannot name). */
+export const sharedPositionBasis = (pairs: readonly SyntenyPair[]): CuratedPositionBasis | null => {
+  const bases = new Set(pairs.map((pair) => pair.position_basis ?? null));
+  return bases.size === 1 ? ([...bases][0] ?? null) : null;
+};
+
+/** The name a reference gene carries on its box: the curated symbol, else the curated protein name, else the reference's locus tag (a KnownClusterBlast pair has only the last). */
+export const referenceLabel = (pair: SyntenyPair): string => pair.target_gene ?? pair.target_name ?? pair.target_locus;
+
+/** The same name with the gene's place in its entry first where the entry has only an order (`7. gliP`), so a ladder of an order-only entry shows the order it rests on. */
+export const referenceBoxLabel = (pair: SyntenyPair): string =>
+  pair.position_basis === 'proteins_csv_order' && pair.target_order !== null && pair.target_order !== undefined ? `${pair.target_order}. ${referenceLabel(pair)}` : referenceLabel(pair);
+
+/** What a pair says of its reference gene in a tooltip or an accessible name: the curated name, the id the reference gives it and, where there is one, its place in the entry. */
+export const referenceDescription = (pair: SyntenyPair): string => {
+  const named = pair.target_gene ?? null;
+  const protein = pair.target_name ?? null;
+  const id = pair.target_id && pair.target_id !== pair.target_locus ? `${pair.target_locus}, ${pair.target_id}` : pair.target_locus;
+  const what = [named, protein].filter((part, index, all): part is string => part !== null && all.indexOf(part) === index).join(', ');
+  return what === '' ? id : `${what} (${id})`;
+};
+
+/** How well a match's pairs keep the BGC's gene order, as the page words it (`collinearityView`). Every number is the record's. */
+export interface CollinearityView {
+  /** `FunSuite heuristic: curated collinearity`, the rule that made it, in words. */
+  methodWords: string | null;
+  pairs: number;
+  positioned: number;
+  /** |Kendall tau| of the BGC's gene order against the reference's, or null when it was not measured (`reason` says why). */
+  absTau: number | null;
+  tau: number | null;
+  /** The sign of tau is negative: the reference runs the other way round. Said in `summary` only for one collinear block (the same cluster stored on the other strand, not a rearrangement). */
+  reversed: boolean;
+  inversions: number | null;
+  blocks: number | null;
+  blockSizes: number[] | null;
+  largestBlock: number | null;
+  /** BGC genes between the first and the last paired one that have no pair. */
+  extraGenes: number | null;
+  spanGenes: number | null;
+  reason: string | null;
+  /** The record's own numbers in one line, for the page and the export. */
+  summary: string;
+}
+
+export type CollinearityState = { state: 'not_recorded'; note: string } | { state: 'recorded'; view: CollinearityView };
+
+export const COLLINEARITY_NOT_RECORDED =
+  'This report records no collinearity for this match (it was written before the card that made it): nothing is said of how well the genes keep their order.';
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The collinearity record of a match (`MibigHit.collinearity`, or `qualifiers.collinearity` of a FunBGCs row; data dictionary §5.C) in words, or `not_recorded`
+ * when the record is absent or is not that object. The ONE reader of it. `|tau|` is the headline: 1.00 is the same genes in the same order whichever strand the
+ * reference is stored on; a low value with many blocks is scattered best hits. It is similarity of gene order, never a claim of orthology.
+ */
+export const collinearityView = (raw: unknown): CollinearityState => {
+  if (!isRecord(raw)) return { state: 'not_recorded', note: COLLINEARITY_NOT_RECORDED };
+  const record = raw as unknown as Partial<CuratedCollinearity>;
+  const pairs = whole(record.pairs) ?? (record.pairs === 0 ? 0 : null);
+  const positioned = whole(record.pairs_positioned) ?? (record.pairs_positioned === 0 ? 0 : null);
+  if (pairs === null || positioned === null) return { state: 'not_recorded', note: COLLINEARITY_NOT_RECORDED };
+  const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null);
+  const tau = real(record.kendall_tau);
+  const absTau = real(record.kendall_tau_abs);
+  const blockSizes = Array.isArray(record.block_sizes) && record.block_sizes.every((n) => whole(n) !== null) ? (record.block_sizes as number[]) : null;
+  const inversions = count(record.inversions);
+  const blocks = count(record.collinear_blocks);
+  const extraGenes = count(record.query_extra_genes);
+  const spanGenes = count(record.query_span_genes);
+  const reason = text(record.reason);
+  const reversed = record.reference_direction === 'reverse';
+  const parts: string[] = [];
+  if (absTau !== null) {
+    // the direction is said only for ONE collinear block: the sign of a tau near zero is noise, a single block that runs backwards is one cluster stored the other way round
+    parts.push(`|τ| ${absTau.toFixed(2)}${reversed && blocks === 1 ? ' (the whole reference lies the other way round)' : ''}`);
+    if (blocks !== null && blockSizes !== null) {
+      parts.push(blocks === 1 ? `1 collinear block of ${plural(blockSizes[0] ?? 0, 'pair', 'pairs')}` : `${blocks} collinear blocks (${blockSizes.join(', ')} pairs)`);
+    }
+    if (inversions !== null) parts.push(plural(inversions, 'inversion', 'inversions'));
+  } else {
+    parts.push(`order not measured${reason ? `: ${reason}` : ''}`);
+  }
+  if (extraGenes !== null) parts.push(`${plural(extraGenes, 'BGC gene', 'BGC genes')} inside the matched span with no pair`);
+  return {
+    state: 'recorded',
+    view: {
+      methodWords: ruleWords(record.method),
+      pairs,
+      positioned,
+      absTau,
+      tau,
+      reversed,
+      inversions,
+      blocks,
+      blockSizes,
+      largestBlock: count(record.largest_block_pairs),
+      extraGenes,
+      spanGenes,
+      reason,
+      summary: parts.join(' · '),
+    },
+  };
+};
 
 export interface PlacedPair {
   order: number;
@@ -92,8 +280,8 @@ export interface ReferenceScale {
 }
 
 export type ReferenceView =
-  | { mode: 'scale'; scale: ReferenceScale; recorded: number; positioned: number }
-  | { mode: 'ladder'; recorded: number; positioned: number };
+  | { mode: 'scale'; scale: ReferenceScale; recorded: number; positioned: number; basis: CuratedPositionBasis | null }
+  | { mode: 'ladder'; recorded: number; positioned: number; basis: CuratedPositionBasis | null };
 
 /**
  * How the reference side of the tab is drawn. `scale` only when the report records a complete position for
@@ -109,8 +297,9 @@ export const referenceView = (
 ): ReferenceView => {
   const all = pairs ?? [];
   const positioned = all.filter((pair) => referencePosition(pair) !== null).length;
+  const basis = sharedPositionBasis(all);
   if (all.length === 0 || positioned !== all.length || placed.length === 0) {
-    return { mode: 'ladder', recorded: all.length, positioned };
+    return { mode: 'ladder', recorded: all.length, positioned, basis };
   }
   let lo = Infinity;
   let hi = -Infinity;
@@ -121,7 +310,7 @@ export const referenceView = (
       hi = Math.max(hi, position.end);
     }
   }
-  return { mode: 'scale', scale: { lo, hi, span: hi - lo + 1 }, recorded: all.length, positioned };
+  return { mode: 'scale', scale: { lo, hi, span: hi - lo + 1 }, recorded: all.length, positioned, basis };
 };
 
 /**
@@ -184,3 +373,102 @@ export const arrowPoints = (
   if (strand === -1) return `${x1 + head},${top} ${x2},${top} ${x2},${bottom} ${x1 + head},${bottom} ${x1},${middle}`;
   return `${x1},${top} ${x2},${top} ${x2},${bottom} ${x1},${bottom}`;
 };
+
+/** The two references the figure can compare a BGC with: the KnownClusterBlast hit (MIBiG) and an entry of FunBGCs matched by BGC Annotate (T599). */
+export type SyntenyReferenceKind = 'mibig' | 'funbgcs';
+
+/** What each reference is called in the figure's words, how its pairs are ordered and which frame their positions are in. */
+export const SYNTENY_REFERENCES: Readonly<Record<SyntenyReferenceKind, { name: string; pairsName: string; orderWords: string; frameShort: string }>> = {
+  mibig: {
+    name: 'MIBiG',
+    pairsName: 'KnownClusterBlast gene',
+    orderWords: 'scoring order',
+    frameShort: "the reference cluster's own frame",
+  },
+  funbgcs: {
+    name: 'FunBGCs',
+    pairsName: 'FunBGCs gene',
+    orderWords: "the order of this BGC's genes",
+    frameShort: "the entry's own GenBank record",
+  },
+};
+
+/**
+ * Which reference the figure draws: the one the person chose where the report holds it, else the MIBiG hit when there is one (it is in the dataset and needs no
+ * request), else the FunBGCs entry; `null` when the report holds neither. A choice for a reference the report does not hold (another BGC's) is not followed.
+ */
+export const pickReference = (chosen: SyntenyReferenceKind | null, hasMibig: boolean, hasFunbgcs: boolean): SyntenyReferenceKind | null => {
+  if (chosen === 'funbgcs' && hasFunbgcs) return 'funbgcs';
+  if (chosen === 'mibig' && hasMibig) return 'mibig';
+  return hasMibig ? 'mibig' : hasFunbgcs ? 'funbgcs' : null;
+};
+
+export interface SyntenyCaptionInput {
+  reference: SyntenyReferenceKind;
+  mode: 'scale' | 'ladder';
+  basis: CuratedPositionBasis | null;
+  /** Every pair the report records for the match, drawn or not. */
+  totalPairs: number;
+  /** The pairs that have a complete reference position, and the pairs recorded (`ReferenceView.positioned` / `recorded`). */
+  positioned: number;
+  recorded: number;
+}
+
+/**
+ * The sentence under the figure: what is drawn, in which frame, and what is not (T164's words for a KnownClusterBlast hit, kept as they were; T599's for a
+ * FunBGCs entry: the entry's own GenBank record, or gene order only where the entry has no record). A ladder says why it is one: no position is recorded for
+ * the pairs, only for some of them, or the entry has no position at all. Never a position or a distance the report does not hold.
+ */
+export const syntenyCaption = (input: SyntenyCaptionInput): string => {
+  const { reference, mode, basis, totalPairs, positioned, recorded } = input;
+  const pairs = `${totalPairs} ${SYNTENY_REFERENCES[reference].pairsName} ${totalPairs === 1 ? 'pair' : 'pairs'}`;
+  const listed = `listed in ${SYNTENY_REFERENCES[reference].orderWords} (the numbers)`;
+  const identity = 'The percentage is DIAMOND identity.';
+  if (reference === 'mibig') {
+    if (mode === 'scale') {
+      return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself (counted from its first gene; not coordinates of the MIBiG record), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
+    }
+    return `${pairs}, ${listed} and not to scale: ${positioned === 0 ? 'reference positions are not recorded' : `reference positions are recorded for only ${positioned} of the ${recorded} pairs, so no reference gene is placed`}. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`;
+  }
+  if (mode === 'scale') {
+    return `${pairs}, ${listed}. The reference genes are drawn at the positions recorded for them, in bases of the entry's own GenBank record in FunBGCs (1-based; the record of the entry, not a genome), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the entry. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. ${identity}`;
+  }
+  if (basis === 'proteins_csv_order') {
+    return `${pairs}, ${listed}, gene order only: this FunBGCs entry has no GenBank record, so its genes have an order in the entry and no position, and nothing is drawn to scale. The number before each reference gene is its place in the entry. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`;
+  }
+  return `${pairs}, ${listed} and not to scale: ${positioned === 0 ? 'reference positions are not recorded' : `reference positions are recorded for only ${positioned} of the ${recorded} pairs, so no reference gene is placed`}. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`;
+};
+
+/** The subtitle of the exported figure: the reference, what is drawn, and the match's similarity as the producer states it. */
+export const syntenyExportSubtitle = (
+  reference: SyntenyReferenceKind,
+  mode: 'scale' | 'ladder',
+  basis: CuratedPositionBasis | null,
+  similarity: string,
+): string => {
+  if (mode === 'scale') return `${similarity} • reference genes at recorded positions, own scale, matched genes only; query scale differs`;
+  if (reference === 'funbgcs' && basis === 'proteins_csv_order') return `${similarity} • gene order only: this entry has no GenBank record, pairs in the order of the BGC's genes, not to scale`;
+  return reference === 'mibig'
+    ? `${similarity} • reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale`
+    : `${similarity} • reference positions not recorded: pairs in the order of the BGC's genes, not to scale`;
+};
+
+/** What the figure says when a FunBGCs entry's row holds no pair it can draw: the row records none, or records them in a shape this reader does not know (nothing is drawn from it). */
+export const noPairsWords = (view: CuratedPairsView, accession: string): string =>
+  view.state === 'unknown_schema'
+    ? `The pairs of ${accession} are recorded in a shape this page does not read (${view.schema}; it reads ${CURATED_PAIR_SCHEMA}), so nothing is drawn from them. Run BGC Annotate again on this sample to record them in the current shape.`
+    : `This report holds no gene pairs for ${accession}, so there is nothing to draw.`;
+
+/** A KnownClusterBlast hit's collinearity (`MibigHit.collinearity`, written by the consolidation), in words; `not_recorded` for a report written before T599 or no hit. */
+export const mibigCollinearity = (hit: Pick<MibigHit, 'collinearity'> | null | undefined): CollinearityState => collinearityView(hit?.collinearity);
+
+/**
+ * What one pair says of where its reference gene is, in a tooltip or an accessible name: the position text the caller formatted (`text`, from `referencePosition`) in the frame it
+ * is in, the gene's number in the entry where the entry has an order and no position, else that the position is not recorded. Never a position the report does not hold.
+ */
+export const referencePlaceWords = (pair: SyntenyPair, text: string | null, frame: string): string =>
+  text !== null
+    ? `the reference gene is at ${text} in ${frame}`
+    : pair.position_basis === 'proteins_csv_order'
+      ? `the reference gene is number ${pair.target_order ?? 'unknown'} of the entry: gene order only, no position`
+      : 'the reference position is not recorded';

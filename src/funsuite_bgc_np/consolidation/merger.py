@@ -192,19 +192,22 @@ def judge_mibig_hits(
     """
     rule = LabelRule.from_defaults()
     bgc_genes = {gene.locus_tag for gene in genes}
+    query_genes = [(gene.locus_tag, gene.strand) for gene in genes]  # the BGC's order, for the collinearity of each hit (T599)
     firsts: list[dict[str, Any]] = []
     for prediction, evidence in zip(predictions, evidences, strict=True):
         first = prediction.mibig_top_hit
         if not first:
             continue
         core = set(prediction.core_genes or [])
-        judged_first = annotate_hit(first, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
+        judged_first = annotate_hit(
+            first, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule, query_genes=query_genes
+        )
         kept = prediction.metadata.get("mibig_hits")
         later = [hit for hit in kept[1:] if isinstance(hit, dict)] if isinstance(kept, list) else []
         evidence.metadata["mibig_hits"] = [
             judged_first,
             *(
-                annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
+                annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule, query_genes=query_genes)
                 for hit in later
             ),
         ]
@@ -257,12 +260,13 @@ def judge_part_mibig_hits(
     """
     rule = LabelRule.from_defaults()
     bgc_genes = {gene.locus_tag for gene in genes}
+    query_genes = [(gene.locus_tag, gene.strand) for gene in genes]  # the part's order, for the collinearity of each hit (T599)
     judged_all: list[dict[str, Any]] = []
     for prediction, evidence in zip(predictions, evidences, strict=True):
         core = set(prediction.core_genes or [])
         judged: list[dict[str, Any]] = []
         for hit in part_ranked_hits(prediction):
-            one = annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule)
+            one = annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, core_extent_genes=core_extent_genes, rule=rule, query_genes=query_genes)
             if not one.get("query_genes_hit"):
                 continue  # no pair lies on a gene of the part (every one is on another part, or none is recorded): it is no hit of this part
             judged.append(_cut_to_genes(one, bgc_genes))

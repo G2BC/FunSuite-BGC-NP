@@ -1542,13 +1542,14 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   const source = fs.readFileSync(path.join(here, '..', 'utils', 'annotationRecord.ts'), 'utf-8');
   const steps = pathToFileURL(path.join(here, '..', 'utils', 'steps.ts')).href;
   const geneProductWords = pathToFileURL(path.join(here, '..', 'utils', 'geneProduct.ts')).href;
+  const syntenyPairsModule = pathToFileURL(path.join(here, '..', 'utils', 'syntenyPairs.ts')).href;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotation-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/annotationRecord.ts no longer has this shape)`);
     const file = path.join(dir, `mutant-${n++}.ts`);
-    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`).replace("from './geneProduct.ts'", `from '${geneProductWords}'`));
+    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`).replace("from './geneProduct.ts'", `from '${geneProductWords}'`).replace("from './syntenyPairs.ts'", `from '${syntenyPairsModule}'`));
     return import(pathToFileURL(file).href);
   };
 

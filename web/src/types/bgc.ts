@@ -866,6 +866,72 @@ export interface MobilomeContext {
 }
 
 /**
+ * Where a reference gene's place comes from (`CuratedSyntenyPair.position_basis`, T599; `CURATED_POSITION_BASES` of `models.py`): the entry's own GenBank
+ * record (`genbank`), the KnownClusterBlast database, whose frame rebases each reference cluster so that its first gene starts at 1 (`kcb_data`), or no place
+ * at all, only the gene's order in the entry (`proteins_csv_order`: FunBGCs entries FBGC00801 onward, which have no GenBank record).
+ */
+export type CuratedPositionBasis = 'genbank' | 'proteins_csv_order' | 'kcb_data';
+
+/**
+ * One pair of a curated match: a gene of the BGC and the reference gene it matches (T599, `funsuite-curated-synteny-pair/1`; `CuratedSyntenyPair` of
+ * `models.py`, data dictionary §5.B). FunBGCs rows (`funbgcs_entry_similarity`, `qualifiers.pairs`) write every field they know; a KnownClusterBlast pair
+ * (`MibigHit.synteny_genes`) keeps the fields it was stored with and reads as a pair of this shape with `position_basis` `kcb_data` (`mibigPairs()` of
+ * `utils/syntenyPairs`, the one reader). `identity`, `q_coverage` and `t_coverage` are percents (0 to 100). `target_start` / `target_end` (1-based inclusive) and
+ * `target_strand` are `null` where the entry has no place for the gene (`proteins_csv_order`: only `target_order` is known).
+ */
+export interface CuratedSyntenyPair {
+  source_locus: string;
+  target_locus: string;
+  target_name?: string | null;
+  identity?: number | null;
+  target_start?: number | null;
+  target_end?: number | null;
+  target_strand?: 1 | -1 | null;
+  position_basis?: CuratedPositionBasis | null;
+  /** The reference gene's 1-based place in its entry (FunBGCs). */
+  target_order?: number | null;
+  /** The reference gene's symbol (FunBGCs, the GenBank record's `/gene`). */
+  target_gene?: string | null;
+  /** The reference database's own id of the gene (FunBGCs: `PROT######`). */
+  target_id?: string | null;
+  target_ncbi_protein_id?: string | null;
+  /** The BGC gene's 1-based place in the BGC and its coordinates on the scaffold (FunBGCs rows). */
+  query_index?: number | null;
+  query_start?: number | null;
+  query_end?: number | null;
+  query_strand?: 1 | -1 | 0 | null;
+  q_coverage?: number | null;
+  t_coverage?: number | null;
+  bitscore?: number | null;
+}
+
+/**
+ * How well a curated match's pairs keep the gene order of the BGC (T599, `funsuite-heuristic:curated-collinearity`; `CuratedCollinearity` of `models.py`,
+ * data dictionary §5.C): written on `MibigHit.collinearity` (BGC Mining) and on `qualifiers.collinearity` of a FunBGCs row (BGC Annotate). The order metrics are
+ * `null` under `min_pairs` positioned pairs, with `reason`; `query_extra_genes` needs no reference place. Similarity of gene order, never a claim of orthology.
+ */
+export interface CuratedCollinearity {
+  method: MethodLabel;
+  rule_version: string;
+  min_pairs: number;
+  pairs: number;
+  pairs_positioned: number;
+  reference_order_basis?: 'target_start' | 'target_order' | null;
+  /** Tau-b of the BGC's gene order against the reference's, -1 to 1; its absolute value is what tells an orthologous cluster from scattered best hits. */
+  kendall_tau?: number | null;
+  kendall_tau_abs?: number | null;
+  /** `reverse`: the whole reference lies the other way round (stored on the other strand). */
+  reference_direction?: 'same' | 'reverse' | null;
+  inversions?: number | null;
+  collinear_blocks?: number | null;
+  largest_block_pairs?: number | null;
+  block_sizes?: number[] | null;
+  query_extra_genes?: number | null;
+  query_span_genes?: number | null;
+  reason?: string | null;
+}
+
+/**
  * FunBGCeX's own "Similar BGC" of a BGC (`ConsolidatedBGC.funbgcs_similar_bgc`, T134): an entry of
  * the FunBGCs database FunBGCeX ships (`FBGC#####` for a cluster, `FPROT#####` for a protein), the
  * three `allBGCs.csv` columns `Similar BGC`, `Metabolite from similar BGC` and `Similarity score`.
@@ -1001,7 +1067,13 @@ export interface MibigHit {
   label_detail?: string;
   /** `curated_match` | `weak_similarity`; never a claim that a BGC is novel. */
   known_cluster?: 'curated_match' | 'weak_similarity' | null;
-  derived_by?: { coverage: string; one_to_one: string; eligibility: string };
+  /**
+   * T599 (data dictionary §5.C): how well this hit's one-to-one matched pairs keep the BGC's gene order (`funsuite-heuristic:curated-collinearity`), written
+   * by the consolidation beside the metrics above. Absent from a report written before T599: "not recorded", never inferred. Read through
+   * `utils/syntenyPairs` (`collinearityView`), the one reader.
+   */
+  collinearity?: CuratedCollinearity;
+  derived_by?: { coverage: string; one_to_one: string; eligibility: string; collinearity?: string };
   /**
    * Legacy, written before T41 by the retired FunSuite gene-overlap heuristic
    * (`method: funsuite-heuristic:mibig-synteny`); no longer produced. Never a

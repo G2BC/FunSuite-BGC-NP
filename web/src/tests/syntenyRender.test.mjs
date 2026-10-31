@@ -1,0 +1,322 @@
+// T599: the Synteny tab draws a FunBGCs ladder with the MIBiG figure's geometry, a source switch when both references exist, the position basis in the
+// caption and the curated gene names on the reference boxes. This test RENDERS the real tab (Vite's `ssrLoadModule`, `react-dom/server`, as `resultStates.test.mjs`
+// does) over the real records of Af293 chromosome 6 (`curatedSynteny.records.json`, built by `tests/fixtures/curated_synteny/build_web_records.py` from the
+// NC_007199.1 tree re-derived on this branch: BGC_007a gliotoxin with a KnownClusterBlast hit and FunBGCs entries, BGC_003, BGC_007b) and over two derived cases no real
+// tree holds: an entry with no GenBank record (gene order only) and a row in T598's draft shape. The FunBGCs rows are read from the dataset itself (the inline
+// `context_rows` of a dataset written before T350, which the same reader serves) because a server-side render runs no effect; the fetch is tested on the reader
+// (`funbgcsMatchesFromResponse`) with the body the endpoint serves. Only the BgcDataContext is stood in for.
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { parseHtml, fullText } from './htmlReader.mjs';
+import {
+  FUNBGCS_ROWS_FAILED,
+  FUNBGCS_ROWS_LOADING,
+  FUNBGCS_ROWS_NONE,
+  funbgcsMatchesFromResponse,
+  funbgcsNotAnnotated,
+  funbgcsRowsFailed,
+  inlineFunbgcsMatches,
+} from '../utils/annotationRecord.ts';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(here, '..', '..');
+const records = JSON.parse(fs.readFileSync(path.join(here, 'curatedSynteny.records.json'), 'utf-8')).records;
+
+let vite;
+let load;
+before(async () => {
+  const stub = {
+    name: 'bgc-context-stub',
+    enforce: 'pre',
+    resolveId(source) {
+      if (/\/context\/BgcDataContext$/.test(source)) return '\0bgc-context-stub';
+      return null;
+    },
+    load(id) {
+      if (id !== '\0bgc-context-stub') return null;
+      return `export const useBgcData = () => globalThis.__bgcTestContext;
+export const EMPTY_REPORT = {};
+export const BgcDataProvider = ({ children }) => children;`;
+    },
+  };
+  vite = await createServer({
+    root: webRoot,
+    configFile: false,
+    plugins: [stub],
+    appType: 'custom',
+    logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+    esbuild: { jsx: 'automatic' },
+    css: { postcss: { plugins: [] } },
+  });
+  load = (file) => vite.ssrLoadModule(`/src/${file}`);
+});
+after(async () => {
+  await vite?.close();
+});
+
+const report = { sample_id: 'NC_007199.1', organism: 'Aspergillus fumigatus Af293', taxonomy: [], bgcs: [], tools_detected: [], metadata: {} };
+const contextOf = (servedSampleId = 'NC_007199.1') => ({ report, servedSampleId, availableSamples: [], isLoading: false, setSelectedBgcId: () => {}, loadSampleById: () => {} });
+
+/** The BGC as the dataset holds it: with its BGC-level rows inline (a dataset opened from a file) unless `withRows` is false (then the page asks the server). */
+const bgcOf = (name, { withRows = true, mutate } = {}) => {
+  const r = records[name];
+  const bgc = {
+    consolidated_id: r.consolidated_id,
+    consensus_class: r.consensus_class,
+    genes: r.genes.map((g) => ({ ...g, function: g.function ?? 'other', is_core: g.is_core ?? false })),
+    mibig_top_hit: r.mibig_top_hit,
+    funbgcs_similar_bgc: r.funbgcs_similar_bgc,
+    annotation: { ...structuredClone(r.annotation), ...(withRows ? { context_rows: structuredClone(r.context_rows_response.context_rows) } : {}) },
+  };
+  if (mutate) mutate(bgc);
+  return bgc;
+};
+const rowsOf = (bgc) => Object.values(bgc.annotation.context_rows);
+
+const renderTab = async (bgc, context = contextOf(), props = {}) => {
+  const mod = await load('components/inspector/SyntenyTab.tsx');
+  globalThis.__bgcTestContext = context;
+  return renderToStaticMarkup(React.createElement(mod.SyntenyTab, { bgc, ...props }));
+};
+const find = (node, predicate, found = []) => {
+  if (predicate(node)) found.push(node);
+  for (const child of node.children ?? []) find(child, predicate, found);
+  return found;
+};
+const byTestId = (root, id) => find(root, (n) => n.attrs?.['data-testid'] === id);
+const polygons = (root) => find(root, (n) => n.tag === 'polygon');
+const svgTexts = (root) => find(root, (n) => n.tag === 'text').map((n) => fullText(n).trim());
+
+describe('the real records of Af293 chromosome 6 carry the schema and the collinearity (the card\'s acceptance 1)', () => {
+  it('BGC_007a has a KnownClusterBlast hit and a FunBGCs entry, 12 pairs each, |tau| 1.0 for both', () => {
+    const bgc = bgcOf('gliotoxin_both_sources');
+    const hit = bgc.mibig_top_hit;
+    assert.strictEqual(hit.accession, 'BGC0003307.1');
+    assert.strictEqual(hit.synteny_genes.length, 12);
+    assert.strictEqual(hit.collinearity.kendall_tau_abs, 1);
+    assert.strictEqual(hit.collinearity.pairs, 12);
+    const view = inlineFunbgcsMatches(bgc);
+    assert.strictEqual(view.state, 'matches');
+    const first = view.matches[0];
+    assert.strictEqual(first.accession, 'FBGC00058');
+    assert.strictEqual(first.pairs.state, 'pairs');
+    assert.strictEqual(first.pairs.pairs.length, 12);
+    assert.strictEqual(first.collinearityState.view.absTau, 1);
+    assert.strictEqual(first.positionBasis, 'genbank');
+    assert.strictEqual(first.mayName, true);
+    assert.strictEqual(first.funbgcexCallIsThisEntry, true);
+  });
+});
+
+describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
+  it('shows the MIBiG ladder first, with a switch between the two references and the collinearity of the hit', async () => {
+    const html = await renderTab(bgcOf('gliotoxin_both_sources'));
+    const root = parseHtml(html);
+    const [switcher] = byTestId(root, 'synteny-source-switch');
+    assert.ok(switcher, 'a source switch when both references exist');
+    const buttons = find(switcher, (n) => n.tag === 'button');
+    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-pressed']), ['true', 'false']);
+    assert.deepStrictEqual(buttons.map((b) => b.attrs.type), ['button', 'button']);
+    assert.match(fullText(buttons[0]), /MIBiG/);
+    assert.match(fullText(buttons[1]), /FunBGCs/);
+    assert.match(html, /MIBiG Synteny: /);
+    assert.doesNotMatch(html, /FunBGCs Synteny: /, 'one reference at a time');
+    const [collinearity] = byTestId(root, 'synteny-collinearity');
+    assert.match(fullText(collinearity), /\|τ\| 1\.00 \(the whole reference lies the other way round\) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair/);
+    assert.match(fullText(collinearity), /FunSuite heuristic: curated collinearity/);
+    assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12, 'twelve reference genes drawn at their recorded places');
+    const [caption] = byTestId(root, 'synteny-caption');
+    assert.strictEqual(caption.attrs['data-basis'], 'kcb_data');
+    assert.match(fullText(caption), /^12 KnownClusterBlast gene pairs, listed in scoring order \(the numbers\)\./);
+  });
+
+  it('draws the FunBGCs entry with the same geometry once it is chosen (the switch\'s second button pressed): 12 reference genes at the GenBank record\'s places, the entry\'s own gene names', async () => {
+    const html = await renderTab(bgcOf('gliotoxin_both_sources'), contextOf(), { initialReference: 'funbgcs' });
+    const root = parseHtml(html);
+    const [switcher] = byTestId(root, 'synteny-source-switch');
+    assert.deepStrictEqual(find(switcher, (n) => n.tag === 'button').map((b) => b.attrs['aria-pressed']), ['false', 'true']);
+    assert.doesNotMatch(html, /MIBiG Synteny: /, 'one reference at a time');
+    assert.doesNotMatch(html, /No MIBiG hit is recorded/, 'the MIBiG hit exists: nothing is said of its absence');
+    assert.match(html, /FunBGCs Synteny: /);
+    assert.match(html, /FBGC00058/);
+    const chip = byTestId(root, 'funbgcs-match-chip')[0];
+    assert.strictEqual(chip.attrs['data-may-name'], 'true');
+    assert.match(fullText(chip), /Curated match: this entry may name the cluster/);
+    assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12);
+    const caption = fullText(byTestId(root, 'synteny-caption')[0]);
+    assert.match(caption, /^12 FunBGCs gene pairs, listed in the order of this BGC's genes \(the numbers\)\./);
+    assert.match(caption, /in bases of the entry's own GenBank record in FunBGCs \(1-based; the record of the entry, not a genome\), on a scale of their own/);
+    assert.doesNotMatch(caption, /MIBiG|KnownClusterBlast/);
+    assert.strictEqual(byTestId(root, 'synteny-caption')[0].attrs['data-basis'], 'genbank');
+    // the curated gene names are on the figure, in the entry's order of the BGC
+    const texts = svgTexts(root);
+    const names = records.gliotoxin_both_sources.context_rows_response.context_rows;
+    const first = Object.values(names).find((row) => row.qualifiers.funbgcs_accession === 'FBGC00058').qualifiers.pairs;
+    for (const pair of first) assert.ok(texts.includes(pair.target_gene ?? pair.target_name ?? pair.target_locus), `the reference gene ${pair.target_locus} is named ${pair.target_gene ?? pair.target_name}`);
+    const [collinearity] = byTestId(root, 'synteny-collinearity');
+    assert.match(fullText(collinearity), /\|τ\| 1\.00/);
+  });
+
+  it('draws the FunBGCs ladder alone, and says the MIBiG hit is absent, when the BGC has no hit', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { mutate: (b) => { b.mibig_top_hit = null; } });
+    const html = await renderTab(bgc);
+    const root = parseHtml(html);
+    assert.strictEqual(byTestId(root, 'synteny-source-switch').length, 0, 'no switch with one reference');
+    assert.match(html, /FunBGCs Synteny: /);
+    assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12);
+    assert.match(fullText(byTestId(root, 'synteny-no-hit-note')[0]), /No MIBiG hit is recorded for this locus, so the figure is a FunBGCs entry's alone\./);
+  });
+
+  it('says the other entries of the BGC are a choice, the best first (BGC_007a matches 22 entries: three are kept in the record)', async () => {
+    const root = parseHtml(await renderTab(bgcOf('gliotoxin_both_sources'), contextOf(), { initialReference: 'funbgcs' }));
+    const select = find(root, (n) => n.tag === 'select')[0];
+    assert.ok(select, 'an entry chooser when the BGC matches several entries');
+    assert.strictEqual(select.attrs.id, 'synteny-funbgcs-entry');
+    const label = find(root, (n) => n.tag === 'label' && n.attrs.for === 'synteny-funbgcs-entry');
+    assert.strictEqual(label.length, 1, 'the chooser has its label');
+    const options = find(select, (n) => n.tag === 'option').map((o) => fullText(o));
+    assert.strictEqual(options.length, 3);
+    assert.match(options[0], /^FBGC00058 · .+ · 12 of 12 genes$/);
+    assert.match(fullText(root), /3 entries matched, best first/);
+  });
+});
+
+describe('an entry with no GenBank record is a ladder of gene order and says so (the card\'s acceptance 2)', () => {
+  /** A real row made order-only the way the producer writes one for FBGC00801 onward: no place, the basis `proteins_csv_order`, the gene's order in the entry. */
+  const orderOnly = (bgc) => {
+    for (const row of rowsOf(bgc)) {
+      const q = row.qualifiers;
+      if (q.funbgcs_accession !== 'FBGC00058') continue;
+      q.entry_position_basis = 'proteins_csv_order';
+      q.pairs = q.pairs.map((p) => ({ ...p, target_start: null, target_end: null, target_strand: null, position_basis: 'proteins_csv_order' }));
+    }
+  };
+
+  it('draws no reference position, prints the entry\'s gene order and the words "gene order only"', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { mutate: (b) => { b.mibig_top_hit = null; orderOnly(b); } });
+    const html = await renderTab(bgc);
+    const root = parseHtml(html);
+    assert.strictEqual(byTestId(root, 'synteny-caption')[0].attrs['data-basis'], 'proteins_csv_order');
+    const caption = fullText(byTestId(root, 'synteny-caption')[0]);
+    assert.match(caption, /gene order only: this FunBGCs entry has no GenBank record, so its genes have an order in the entry and no position, and nothing is drawn to scale/);
+    assert.match(caption, /The number before each reference gene is its place in the entry/);
+    assert.match(html, /gene order only/);
+    // a ladder: boxes (rects), no reference lane, no ruler
+    assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 0, 'no reference arrow: nothing has a position to draw it at');
+    const rects = find(root, (n) => n.tag === 'rect' && n.attrs.fill === '#8b5cf6');
+    assert.strictEqual(rects.length, 12);
+    const texts = svgTexts(root);
+    const pairs = Object.values(records.gliotoxin_both_sources.context_rows_response.context_rows).find((row) => row.qualifiers.funbgcs_accession === 'FBGC00058').qualifiers.pairs;
+    for (const pair of pairs) assert.ok(texts.includes(`${pair.target_order}. ${pair.target_gene ?? pair.target_name ?? pair.target_locus}`), `box of ${pair.target_locus} says its place in the entry`);
+    assert.strictEqual(find(root, (n) => n.tag === 'g' && n.attrs['aria-hidden'] === 'true').length, 0, 'no ruler: there is no reference position to put a tick at');
+    assert.strictEqual(find(root, (n) => n.tag === 'line' && 'stroke-dasharray' in n.attrs).length, 0, 'no connector to a position on a reference lane');
+    // the collinearity still reads the order
+    assert.match(fullText(byTestId(root, 'synteny-collinearity')[0]), /\|τ\| 1\.00/);
+    const [chip] = byTestId(root, 'synteny-source-switch');
+    assert.strictEqual(chip, undefined);
+  });
+});
+
+describe('a match the report does not let the tab draw says why (T599)', () => {
+  it('draws a two-gene match with no order metric and says the order was not measured', async () => {
+    const html = await renderTab(bgcOf('terpene_part_two_genes'));
+    const root = parseHtml(html);
+    assert.match(fullText(byTestId(root, 'synteny-collinearity')[0]), /order not measured: 2 of the 2 pairs have a place in the BGC and a place in the reference; the order metrics need at least 3 · 0 BGC genes inside the matched span with no pair/);
+    assert.match(html, /FunBGCs Synteny: /);
+    assert.match(fullText(byTestId(root, 'funbgcs-match-chip')[0]), /Weak similarity: this entry may not name the cluster \(evidence only\)/);
+  });
+
+  it('draws nothing from pairs in T598\'s draft shape, and names the shape', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', {
+      mutate: (b) => {
+        b.mibig_top_hit = null;
+        for (const row of rowsOf(b)) {
+          row.qualifiers.pairs_schema = 'funsuite-curated-synteny-pair/0-t598-draft';
+          row.qualifiers.pairs = row.qualifiers.pairs.map((p) => ({ locus_tag: p.source_locus, reference: p.target_id }));
+        }
+      },
+    });
+    const html = await renderTab(bgc);
+    const root = parseHtml(html);
+    assert.match(html, /No Gene Pairs Recorded/);
+    assert.match(html, /funsuite-curated-synteny-pair\/0-t598-draft/);
+    assert.doesNotMatch(html, /<polygon[^>]*fill="#8b5cf6"/);
+    assert.strictEqual(find(root, (n) => n.attrs?.role === 'img').length, 0, 'no figure');
+  });
+
+  it('says a collinearity the report does not record is not recorded', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { mutate: (b) => { delete b.mibig_top_hit.collinearity; } });
+    const root = parseHtml(await renderTab(bgc));
+    const [line] = byTestId(root, 'synteny-collinearity');
+    assert.strictEqual(line.attrs['data-state'], 'not_recorded');
+    assert.match(fullText(line), /records no collinearity for this match/);
+  });
+
+  it('asks the server for the FunBGCs rows of a served dataset, and says so while they are on their way', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
+    const html = await renderTab(bgc);
+    const root = parseHtml(html);
+    const [note] = byTestId(root, 'funbgcs-rows-note');
+    assert.strictEqual(note.attrs['data-state'], 'loading');
+    assert.match(fullText(note), new RegExp(FUNBGCS_ROWS_LOADING.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.strictEqual(byTestId(root, 'synteny-source-switch').length, 0, 'no switch before the second reference is known');
+    assert.match(html, /MIBiG Synteny: /, 'the MIBiG figure is drawn meanwhile');
+  });
+
+  it('says a dataset opened from a file cannot ask, and a cluster with no summary asks for nothing', async () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
+    const fromFile = await renderTab(bgc, contextOf(null));
+    assert.strictEqual(parseHtml(fromFile) && byTestId(parseHtml(fromFile), 'funbgcs-rows-note')[0].attrs['data-state'], 'not_served');
+    const noSummary = bgcOf('gliotoxin_both_sources', { withRows: false, mutate: (b) => { b.annotation = null; } });
+    const html = await renderTab(noSummary);
+    assert.strictEqual(byTestId(parseHtml(html), 'funbgcs-rows-note').length, 0, 'no FunBGCs line for a cluster BGC Annotate did not summarise');
+    assert.strictEqual(funbgcsNotAnnotated(noSummary).state, 'not_annotated');
+  });
+});
+
+describe('the FunBGCs matches from the server\'s answer (T599)', () => {
+  const answer = (name) => records[name].context_rows_response;
+
+  it('reads the body of GET /api/results/annotation-context as the same matches the dataset would carry', () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
+    const fetched = funbgcsMatchesFromResponse(answer('gliotoxin_both_sources'), 'BGC_007a_NC_007199.1', bgc);
+    const inline = inlineFunbgcsMatches(bgcOf('gliotoxin_both_sources'));
+    assert.deepStrictEqual(fetched, inline);
+    assert.deepStrictEqual(fetched.matches.map((m) => [m.accession, m.rank, m.pairs.pairs.length]), [['FBGC00058', 1, 12], ['FBGC00592', 2, 9], ['FBGC00398', 3, 10]]);
+  });
+
+  it('says an eligible entry whose genes keep no order is not collinear: FBGC00592, |tau| 0.17 in 5 blocks (the case the collinearity is for)', () => {
+    const bgc = bgcOf('gliotoxin_both_sources');
+    const scattered = inlineFunbgcsMatches(bgc).matches.find((m) => m.accession === 'FBGC00592');
+    assert.strictEqual(scattered.mayName, true);
+    assert.ok(scattered.collinearityState.view.absTau < 0.2 && scattered.collinearityState.view.blocks >= 4);
+    assert.strictEqual(scattered.collinearityState.view.summary, '|τ| 0.17 · 5 collinear blocks (2, 2, 1, 3, 1 pairs) · 15 inversions · 2 BGC genes inside the matched span with no pair');
+    assert.strictEqual(scattered.collinearityState.view.reversed, true);
+    assert.doesNotMatch(scattered.collinearityState.view.summary, /other way round/, 'the sign of a tau near zero is not said as a direction');
+  });
+
+  it('refuses an answer for another BGC or that is not the body, with the server\'s words', () => {
+    const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
+    assert.strictEqual(funbgcsMatchesFromResponse(answer('gliotoxin_both_sources'), 'BGC_999', bgc).state, 'error');
+    assert.match(funbgcsMatchesFromResponse(answer('gliotoxin_both_sources'), 'BGC_999', bgc).note, /is for BGC BGC_007a_NC_007199\.1, not BGC_999/);
+    assert.match(funbgcsMatchesFromResponse({ nothing: true }, 'x', bgc).note, /its answer holds no object of evidence rows/);
+    assert.strictEqual(funbgcsRowsFailed('HTTP 404').note, `${FUNBGCS_ROWS_FAILED} HTTP 404`);
+    assert.strictEqual(funbgcsRowsFailed('').note, FUNBGCS_ROWS_FAILED.replace(/:$/, '.'));
+  });
+
+  it('says none for a cluster whose rows hold no FunBGCs entry, and never a row of another feature type', () => {
+    const bgc = bgcOf('gliotoxin_both_sources');
+    for (const row of rowsOf(bgc)) row.feature_type = 'mibig_hit';
+    const view = inlineFunbgcsMatches(bgc);
+    assert.deepStrictEqual(view, { state: 'none', note: FUNBGCS_ROWS_NONE });
+  });
+});

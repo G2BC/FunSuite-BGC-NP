@@ -2658,6 +2658,43 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.doesNotMatch(analogue.replace(/never (?:an identification or )?a novelty claim/g, ''), /novel/i);
   });
 
+  // T599 (curated pack 2026-10-30): one synteny pair for the MIBiG hit and the FunBGCs rows, and the collinearity of a match, typed and documented in all three places
+  it('should type and document the synteny pair of a curated match and its collinearity (T599)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'syntenyPairs.ts'), 'utf-8');
+    for (const entity of ['CuratedSyntenyPair', 'CuratedCollinearity']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 8, `${entity} has its fields`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary ${entity} must document ${field}`);
+    }
+    // the shape and the bases are the same words in the model, the web reader and the dictionary
+    const schema = models.match(/CURATED_SYNTENY_PAIR_SCHEMA = "([^"]+)"/)[1];
+    assert.strictEqual(schema, 'funsuite-curated-synteny-pair/1');
+    assert.ok(helper.includes(`export const CURATED_PAIR_SCHEMA = '${schema}';`), 'the web reader reads the schema the model writes');
+    assert.ok(dictionary.includes(`\`${schema}\``), 'the dictionary names the schema');
+    const bases = [...models.match(/CURATED_POSITION_BASES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(bases, ['genbank', 'proteins_csv_order', 'kcb_data']);
+    assert.match(types, /export type CuratedPositionBasis = 'genbank' \| 'proteins_csv_order' \| 'kcb_data';/);
+    for (const basis of bases) assert.ok(dictionarySection(dictionary, 'CuratedSyntenyPair').includes(`\`${basis}\``), `the dictionary says what ${basis} is`);
+    // a KnownClusterBlast hit carries the collinearity beside its metrics; its stored pairs keep their own fields
+    assert.match(types, /\n {2}collinearity\?: CuratedCollinearity;/);
+    assert.match(types, /derived_by\?: \{ coverage: string; one_to_one: string; eligibility: string; collinearity\?: string \};/);
+    assert.match(dictionarySection(dictionary, 'MibigHit'), /\| `collinearity` \|/);
+    // the one number of the rule is a TOOL_DEFAULTS number and is named in the dictionary and the job parameters
+    assert.match(defaults, /"curated_collinearity_min_pairs": 3,/);
+    assert.ok(dictionary.includes('`curated_collinearity_min_pairs`'));
+    // the FunBGCs row documents its pairs in the one schema and its collinearity
+    const row = dictionarySection(dictionary, 'funbgcs_entry_similarity');
+    assert.match(row, /funsuite-curated-synteny-pair\/1/);
+    assert.match(row, /collinearity/);
+    assert.doesNotMatch(row.replace(/0-t598-draft/g, ''), /T599 defines the final shape/);
+  });
+
   it('should read MIBiG hit scores through the shared helper, never the raw field', () => {
     const srcDir = path.join(webDir, 'src');
     const offenders = [];

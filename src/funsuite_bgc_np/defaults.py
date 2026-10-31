@@ -346,6 +346,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "funbgcs_entry_min_matched_genes": 2,
         "funbgcs_entry_min_query_coverage": 0.25,
         "funbgcs_entry_query_coverage_basis": "core",
+        # The collinearity of a curated match (T599, curated pack 2026-10-30, `funsuite-heuristic:curated-collinearity`, `consolidation/curated_synteny.py`): the order metrics
+        # of a match (Kendall tau of the BGC order against the reference order, inversions, collinear blocks) are made only over at least this many pairs that have a place
+        # in the BGC and a place in the reference (the card's "null below 3 pairs": two pairs give a tau of -1, 0 or 1 whatever they are). A number of the definition, not a
+        # threshold of a decision: nothing is judged or filtered with it.
+        "curated_collinearity_min_pairs": 3,
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,

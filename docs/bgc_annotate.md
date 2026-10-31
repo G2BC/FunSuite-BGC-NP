@@ -3201,9 +3201,14 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     - **Floor and eligibility**: an entry is a row only when the matching pairs at least `funbgcs_entry_min_matched_genes` (2) genes of the BGC (the entries left out are counted in
       `floor`, as item 13 does, and in `MibigAnalogue.judged_below_floor`); eligibility is T479's rule with its `mibig_label_*` numbers, the query-coverage floor read over the genes of the BGC's
       core extent (`funbgcs_entry_query_coverage_basis`, `core`, T503). FunBGCs records no class: the RiPP adaptation is not applied (`entry_class` `null`).
-    - **Pairs with positions, for T599**: each row's `pairs` carry the BGC's gene (`locus_tag`, `query_index`, `query_start`/`end`/`strand`) and the entry's gene (`reference` the `PROT` id,
-      `reference_order`, `reference_start`/`end`/`strand`, `reference_gene`, `reference_ncbi_protein_id`) with DIAMOND's numbers, in the shape `funsuite-curated-synteny-pair/0-t598-draft`: **T599 defines the synteny
-      pair for both databases and adopts or renames this one**; nothing else reads it.
+    - **Pairs and collinearity (T599)**: each row's `pairs` are the matched pairs in the synteny pair schema both curated databases share (`funsuite-curated-synteny-pair/1`, data dictionary §5.B;
+      T598 recorded a draft, `0-t598-draft`): the BGC's gene (`source_locus`, `query_index`, `query_start`/`end`/`strand`) and the entry's gene (`target_locus`, its NCBI protein id else its `PROT` id;
+      `target_id`, `target_name` the curated protein name, `target_gene` the symbol, `target_order` its place in the entry) with its place in the entry's own GenBank record (`target_start`/`end`/`strand`,
+      `position_basis` `genbank`; **no position and `proteins_csv_order` for the 72 entries FBGC00801 onward, which have no record: gene order only**) and DIAMOND's identity and coverages as percents,
+      in the order of the BGC's genes. `collinearity` (`funsuite-heuristic:curated-collinearity`, §5.C, `consolidation/curated_synteny.py`) says how well those pairs keep that order: |Kendall tau|
+      (tau-b, over the pairs that have a place on both sides, null below 3), the inversions, the collinear blocks (maximal runs that keep one direction in the entry and one relative orientation)
+      and the BGC's genes inside the matched span with no pair. The same record is written by the consolidation on each judged KnownClusterBlast hit (`MibigHit.collinearity`), whose stored
+      `synteny_genes` read as pairs of the schema with `position_basis` `kcb_data` and are never rewritten. The web's Synteny tab draws both references with the same geometry.
     - **FunBGCeX's call is recorded, not recomputed**: each row carries `funbgcex_similar_bgc` (the BGC's own call as the consolidated report records it, with the FunBGCeX cluster a part of
       a split BGC shared it from) and `funbgcex_call_is_this_entry`; the summary's `funbgcex_comparison` lists, per BGC, FunBGCeX's call, the best row, whether they are one entry and, when
       FunBGCeX's entry has no row, why (below the floor, or no pair reaches it). Step 1's output is unchanged.

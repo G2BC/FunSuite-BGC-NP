@@ -38,6 +38,7 @@ from fractions import Fraction
 from typing import Any
 
 from ..defaults import TOOL_DEFAULTS
+from .curated_synteny import COLLINEARITY_METHOD, collinearity
 
 #: The version of the rule below; it changes with the rule, never with a number (the numbers are in ``TOOL_DEFAULTS``).
 #: 2 (T503): the query-coverage floor is judged on the core extent of the BGC (``mibig_label_query_coverage_basis``).
@@ -365,6 +366,26 @@ def known_cluster_status(label_eligible: Any) -> str | None:
     return None
 
 
+def hit_collinearity(hit: Mapping[str, Any], query_genes: Sequence[tuple[str, Any]]) -> dict[str, Any]:
+    """The collinearity (T599, ``funsuite-heuristic:curated-collinearity``) of one KnownClusterBlast hit for one BGC: its pairs on genes of the BGC, reduced to the maximum one-to-one
+    matching :func:`kcb_metrics` judges (so a gene is in the order once), against the BGC's genes ``query_genes`` ``(locus tag, strand)`` in the BGC's order. The pairs are the
+    hit's own ``synteny_genes``; their reference place is upstream's (``position_basis`` ``kcb_data``), absent in a report written before T164 (the order metrics are then ``null``)."""
+    genes = {tag for tag, _ in query_genes}
+    kept = [
+        pair
+        for pair in hit.get("synteny_genes") or []
+        if isinstance(pair, Mapping) and pair.get("source_locus") in genes and pair.get("target_locus")
+    ]
+    matched = set(one_to_one_matching((str(pair["source_locus"]), str(pair["target_locus"])) for pair in kept))
+    pairs: list[Mapping[str, Any]] = []
+    for pair in kept:
+        key = (str(pair["source_locus"]), str(pair["target_locus"]))
+        if key in matched:
+            matched.discard(key)  # a pair recorded twice counts once
+            pairs.append(pair)
+    return collinearity(pairs, query_genes)
+
+
 def annotate_hit(
     hit: Mapping[str, Any],
     *,
@@ -372,13 +393,15 @@ def annotate_hit(
     core_genes: Collection[str] | None,
     core_extent_genes: Collection[str] | None = None,
     rule: LabelRule | None = None,
+    query_genes: Sequence[tuple[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A copy of ``hit`` with the metrics, the one-to-one similarity and the eligibility written beside antiSMASH's own fields.
 
     Nothing of the hit is changed or removed (``similarity``, ``score`` and ``method`` stay upstream's); the keys added are
     :data:`METRIC_KEYS` and :data:`LABEL_KEYS`, with the methods that made them in ``derived_by``. The query-coverage floor
     is judged on the basis the rule names (``rule.query_coverage_basis``) over ``core_extent_genes`` (the core extent of the
-    BGC, ``None`` when it records none) or ``bgc_genes``.
+    BGC, ``None`` when it records none) or ``bgc_genes``. With ``query_genes`` (the BGC's genes ``(locus tag, strand)`` in the BGC's order, T599) the hit also gets
+    ``collinearity`` (:func:`hit_collinearity`, ``funsuite-heuristic:curated-collinearity``, also named in ``derived_by``); without them it has none ("not recorded").
     """
     rule = rule or LabelRule.from_defaults()
     metrics = kcb_metrics(
@@ -401,6 +424,9 @@ def annotate_hit(
         "one_to_one": ONE_TO_ONE_METHOD,
         "eligibility": ELIGIBILITY_METHOD,
     }
+    if query_genes is not None:
+        out["collinearity"] = hit_collinearity(hit, query_genes)
+        out["derived_by"]["collinearity"] = COLLINEARITY_METHOD
     return out
 
 

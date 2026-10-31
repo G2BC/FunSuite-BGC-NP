@@ -3,6 +3,7 @@ import type {
   AnnotationFlagName,
   AnnotationRole,
   ConsolidatedBGC,
+  CuratedPositionBasis,
   EvidenceClass,
   EvidenceLevel,
   GeneFeature,
@@ -12,6 +13,7 @@ import type {
   SecretionReason,
 } from '../types/bgc';
 import { NO_PRODUCT_RECORDED } from './geneProduct.ts';
+import { collinearityView, curatedPairs, type CollinearityState, type CuratedPairsView } from './syntenyPairs.ts';
 import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
 
 /**
@@ -871,6 +873,150 @@ export function mibigAnalogue(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null):
     alternatives,
     note: `BGC Annotate names ${chosen.words}${floor}${strain}${also} This is similarity of gene content, not an identification of the cluster.`,
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The BGC's matches to the entries of FunBGCs (the `funbgcs_entry_similarity` rows of T598, their pairs and collinearity of T599)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What the page says of the FunBGCs rows before the server has answered, when it refused, and when the dataset was opened from a file (the BGC-level rows are fetched, T350). */
+export const FUNBGCS_ROWS_LOADING = "Loading this cluster's FunBGCs entries from the server.";
+export const FUNBGCS_ROWS_FAILED = "The server did not give this cluster's FunBGCs entries:";
+export const FUNBGCS_ROWS_NOT_SERVED =
+  "This dataset was opened from a file, so there is no sample on the server to ask for this cluster's FunBGCs entries: they are the funbgcs_entry_similarity rows of bgc_annotate/evidence/reference_homology.bgc.tsv in the sample's results.";
+/** The cluster has a summary and its BGC-level rows hold no FunBGCs entry. */
+export const FUNBGCS_ROWS_NONE = `${STEP} recorded no match to an entry of FunBGCs for this cluster (an entry is a match only when at least two of the cluster's genes are matched to its genes one to one).`;
+/** The words of what a FunBGCs match says of whether it may name the cluster (`label_eligible`; the rule is T479's, `KNOWN_CLUSTER_WORDS` of `knownCluster.ts` word the statuses). */
+export const FUNBGCS_MATCH_ELIGIBILITY_WORDS = {
+  true: 'Curated match: this entry may name the cluster',
+  borderline: "Curated match, exactly at the rule's one-to-one floor: this entry may name the cluster",
+  false: 'Weak similarity: this entry may not name the cluster (evidence only)',
+  null: 'Not assessable under the rule: nothing is said of whether it may name the cluster',
+} as const;
+
+/** One gene of a FunBGCs entry that no pair reaches (`ref_genes_unmatched`): where the entry holds a second pathway, the genes of the other pathway are listed here. */
+export interface FunbgcsUnmatchedGene {
+  order: number | null;
+  label: string;
+  searchable: boolean | null;
+}
+
+/** One entry of FunBGCs a BGC matches, as the synteny tab draws it: every value is the row's own (T598), its pairs and collinearity the schema's (T599). */
+export interface FunbgcsMatchView {
+  evidenceId: string;
+  accession: string;
+  metabolite: string | null;
+  organism: string | null;
+  /** `FunBGCs 2026-10-02+654b43f`: FunBGCs' pinned snapshot, never worded as MIBiG. */
+  releaseWords: string;
+  rank: number | null;
+  /** How the entry's genes are placed: `genbank` (the entry's own record) or `proteins_csv_order` (gene order only). */
+  positionBasis: CuratedPositionBasis | null;
+  matchedGenes: number | null;
+  referenceGenes: number | null;
+  oneToOne: number | null;
+  /** Whether the rule says it may name the cluster: true (also at the floor), false, or null (not assessable or not recorded). */
+  mayName: boolean | null;
+  eligibilityWords: string;
+  /** BGC Annotate names this entry as the cluster's analogue (`mibig_analogue`). */
+  isAnalogue: boolean;
+  /** FunBGCeX's own call for the cluster is this entry; null when FunBGCeX called nothing. */
+  funbgcexCallIsThisEntry: boolean | null;
+  pairs: CuratedPairsView;
+  /** How well the pairs keep the BGC's gene order, in words (`collinearityView`), or not recorded. */
+  collinearityState: CollinearityState;
+  unmatched: FunbgcsUnmatchedGene[];
+}
+
+/** The BGC's FunBGCs matches as the page can show them now (the rows are fetched, like the BGC-level rows they are: `useBgcFunbgcsMatches`). */
+export type FunbgcsMatchesView =
+  | { state: 'loading'; note: string }
+  | { state: 'error'; note: string }
+  | { state: 'not_served'; note: string }
+  | { state: 'not_annotated'; note: string }
+  | { state: 'none'; note: string }
+  | { state: 'matches'; matches: FunbgcsMatchView[] };
+
+export const FUNBGCS_ROWS_LOADING_VIEW: FunbgcsMatchesView = { state: 'loading', note: FUNBGCS_ROWS_LOADING };
+export const FUNBGCS_ROWS_NOT_SERVED_VIEW: FunbgcsMatchesView = { state: 'not_served', note: FUNBGCS_ROWS_NOT_SERVED };
+
+export function funbgcsRowsFailed(reason: string): FunbgcsMatchesView {
+  const why = reason.trim();
+  return { state: 'error', note: why === '' ? FUNBGCS_ROWS_FAILED.replace(/:$/, '.') : `${FUNBGCS_ROWS_FAILED} ${why}` };
+}
+
+const BASIS_OF_ENTRY: readonly CuratedPositionBasis[] = ['genbank', 'proteins_csv_order'];
+const FUNBGCS_FEATURE_TYPE = 'funbgcs_entry_similarity';
+
+function unmatchedGenes(raw: unknown): FunbgcsUnmatchedGene[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isObject).map((gene) => ({
+    order: count(gene.reference_order),
+    label: text(gene.reference_gene) ?? text(gene.reference_name) ?? text(gene.reference) ?? 'unnamed gene',
+    searchable: typeof gene.searchable === 'boolean' ? gene.searchable : null,
+  }));
+}
+
+function funbgcsMatchView(row: unknown, analogue: MibigAnalogueView | null): FunbgcsMatchView | null {
+  if (!isObject(row) || row.feature_type !== FUNBGCS_FEATURE_TYPE || !isObject(row.qualifiers)) return null;
+  const q = row.qualifiers;
+  const accession = text(q.funbgcs_accession);
+  const evidenceId = text(row.evidence_id);
+  if (accession === null || evidenceId === null) return null;
+  const release = text(q.funbgcs_release);
+  const label = q.label_eligible;
+  const mayName = label === true || label === 'borderline' ? true : label === false ? false : null;
+  const words = FUNBGCS_MATCH_ELIGIBILITY_WORDS[label === 'borderline' ? 'borderline' : label === true ? 'true' : label === false ? 'false' : 'null'];
+  return {
+    evidenceId,
+    accession,
+    metabolite: text(q.metabolite) ?? text(q.representative_metabolite),
+    organism: text(q.entry_organism),
+    releaseWords: analogueReleaseWords('funbgcs_entry', release, text(q.funbgcs_release_status)),
+    rank: count(q.rank),
+    positionBasis: BASIS_OF_ENTRY.find((basis) => basis === q.entry_position_basis) ?? null,
+    matchedGenes: count(q.ref_genes_matched),
+    referenceGenes: count(q.ref_genes_total),
+    oneToOne: count(q.similarity_one_to_one),
+    mayName,
+    eligibilityWords: words,
+    isAnalogue: analogue !== null && analogue.state === 'chosen' && analogue.analogue.source === 'funbgcs_entry' && analogue.analogue.accession === accession,
+    funbgcexCallIsThisEntry: typeof q.funbgcex_call_is_this_entry === 'boolean' ? q.funbgcex_call_is_this_entry : null,
+    pairs: curatedPairs(q.pairs_schema, q.pairs),
+    collinearityState: collinearityView(q.collinearity),
+    unmatched: unmatchedGenes(q.ref_genes_unmatched),
+  };
+}
+
+/** The FunBGCs matches among a BGC's BGC-level rows, best first (the row's `rank`, then its accession), or `none`. */
+function funbgcsMatchesOf(rows: Record<string, unknown>, bgc: Pick<ConsolidatedBGC, 'annotation'>): FunbgcsMatchesView {
+  const analogue = mibigAnalogue(bgc);
+  const matches = Object.values(rows)
+    .map((row) => funbgcsMatchView(row, analogue))
+    .filter((match): match is FunbgcsMatchView => match !== null)
+    .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) || a.accession.localeCompare(b.accession));
+  return matches.length === 0 ? { state: 'none', note: FUNBGCS_ROWS_NONE } : { state: 'matches', matches };
+}
+
+/** The cluster has no BGC Annotate summary, or one of a run with no annotator: there are no BGC-level rows to read, and the page asks for none. */
+export function funbgcsNotAnnotated(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'> | null): FunbgcsMatchesView | null {
+  const view = bgcAnnotation(bgc);
+  if (view.state === 'annotated') return null;
+  return { state: 'not_annotated', note: view.note };
+}
+
+/** The FunBGCs matches a dataset itself carries on a BGC's summary (a dataset written before T350 and opened from a file), or `null`: the page asks the server (`useBgcFunbgcsMatches`). */
+export function inlineFunbgcsMatches(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): FunbgcsMatchesView | null {
+  const summary: unknown = bgc?.annotation;
+  if (!isObject(summary) || !('context_rows' in summary)) return null;
+  return isObject(summary.context_rows) && bgc ? funbgcsMatchesOf(summary.context_rows, bgc) : null;
+}
+
+/** The server's answer to `GET /api/results/annotation-context` for `bgcId` as FunBGCs matches: an answer that is not that body, or is for another BGC, is an error, never matches. */
+export function funbgcsMatchesFromResponse(payload: unknown, bgcId: string, bgc: Pick<ConsolidatedBGC, 'annotation'>): FunbgcsMatchesView {
+  if (!isObject(payload) || !isObject(payload.context_rows)) return funbgcsRowsFailed('its answer holds no object of evidence rows.');
+  if (payload.bgc_id !== bgcId) return funbgcsRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
+  return funbgcsMatchesOf(payload.context_rows, bgc);
 }
 
 /** The BGC's summary as the tab shows it, or why it has none. */
