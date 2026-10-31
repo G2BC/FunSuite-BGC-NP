@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChemicalClassification } from '../../types/bgc';
+import { mibigClassEntry, mibigClassLabel } from '../../utils/curatedClassification';
 
 /**
  * The two values of the Chemical Classification record that are not a tool's taxonomy and that have a value (T429): the class of the BGC
@@ -10,8 +11,8 @@ export const ClassificationFacts: React.FC<{ classification?: ChemicalClassifica
   const facts: Array<{ label: string; value: string; tone: string }> = [];
   if (classification?.mibig_chemical_class) {
     facts.push({
-      label: 'MIBiG Biosynthetic Class (KnownClusterBlast)',
-      value: classification.mibig_chemical_class,
+      label: mibigClassLabel(classification),
+      value: mibigClassEntry(classification) ? `${classification.mibig_chemical_class} (${mibigClassEntry(classification)})` : classification.mibig_chemical_class,
       tone: 'text-cyan-700 dark:text-cyan-400',
     });
   }

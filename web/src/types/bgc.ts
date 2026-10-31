@@ -1893,6 +1893,8 @@ export interface CuratedStructure {
   claim: 'curated_compound_set' | 'curated_analogue';
   structure_conflict?: boolean | null;
   stereo_discrepancy?: boolean | null;
+  /** MIBiG's own `classes` of the compound (T603), as recorded; empty = none recorded. */
+  curated_classes?: string[];
 }
 
 // MIBiG's A-domain substrates for a predicted A domain (`TierAStructurePrediction.curated_substrate_calls`, T602): recorded beside the predictor calls, never among them.
@@ -2067,6 +2069,55 @@ export interface ClassyFireMatchKeys {
   matched_on?: ClassyFireMatchedOn | null;
 }
 
+// The classification of ONE curated compound of a BGC (`ChemicalClassification.curated_compounds`, T603, board decision 68 D-C5: every compound is a record, none a headline). The
+// tools' answers sit beside MIBiG's own `curated_classes`, never over them; a field is null where its tool gave no answer (`metadata.npclassifier_error` / `classyfire_error` / `withheld` say why).
+export interface CuratedCompoundClassification {
+  key: string;
+  name: string;
+  smiles: string;
+  structure_origin: string;
+  structure_source: string;
+  record_id: string;
+  label: 'S1' | 'S2';
+  claim: 'curated_compound_set' | 'curated_analogue';
+  curated_classes?: string[];
+  structure_completeness?: StructureCompleteness | null;
+  npclassifier_pathway?: string | null;
+  npclassifier_superclass?: string | null;
+  npclassifier_class?: string | null;
+  classyfire_kingdom?: string | null;
+  classyfire_superclass?: string | null;
+  classyfire_class?: string | null;
+  classyfire_subclass?: string | null;
+  funsuite_rule_based_class?: string | null;
+  method: MethodLabel;
+  metadata?: Record<string, unknown>;
+}
+
+// The BGC's class as the SET of its curated compounds' classes (`ChemicalClassification.class_set`, T603): no single headline, `class_disagreement` when two compounds differ in a vocabulary.
+export interface CuratedClassSet {
+  basis: 'curated' | 'curated_analogue';
+  compounds: number;
+  classes?: Record<string, string[]>;
+  compounds_answered?: Record<string, number>;
+  class_disagreement?: boolean;
+  disagreement_in?: string[];
+  method: MethodLabel;
+}
+
+// The superseded prediction's classes, for the benchmark of the structure engine only (`ChemicalClassification.predicted_benchmark`, T603): never the class of the BGC.
+export interface PredictedBenchmark {
+  smiles: string;
+  structure_completeness?: StructureCompleteness | null;
+  npclassifier_pathway?: string | null;
+  npclassifier_superclass?: string | null;
+  npclassifier_class?: string | null;
+  npclassifier?: Record<string, unknown> | null;
+  withheld?: Record<string, string>;
+  note: string;
+  method: MethodLabel;
+}
+
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
@@ -2103,6 +2154,14 @@ export interface ChemicalClassification {
   // class. null when there is no hit, the hit carries no class (FunBGCeX) or the Chemical Classification step could not read
   // it; `metadata.mibig_chemical_class_reason` says which.
   mibig_chemical_class?: string | null;
+  // T603 (board decision 68): for a joined run `mibig_chemical_class` is MIBiG's `class:subclass` of the S1/S2 donor ("; "-joined; null with the reason in `metadata.mibig_chemical_class_reason` for an S3/S4
+  // or FunBGCs-only donor; `metadata.mibig_chemical_class_source` says `mibig_biosynthesis_classes` or, for a run with no join, `kcb_cluster_type`), and KnownClusterBlast's own `cluster_type` of the top hit
+  // stays `kcb_cluster_type`, as evidence. A BGC whose structure of record is curated has one record per curated compound (`curated_compounds`), their class set and `class_disagreement` (`class_set`), and
+  // the superseded prediction's classes only in `predicted_benchmark`; all four are null/absent in a report written before T603 or for a BGC with no curated compound.
+  kcb_cluster_type?: string | null;
+  curated_compounds?: CuratedCompoundClassification[] | null;
+  class_set?: CuratedClassSet | null;
+  predicted_benchmark?: PredictedBenchmark | null;
   funsuite_rule_based_class?: string | null;
   scaffold_family?: string | null;
   confidence?: number | null;

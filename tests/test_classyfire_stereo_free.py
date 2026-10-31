@@ -350,7 +350,7 @@ class TestChemicalClassificationOverTheRealAnswers:
         with open(sample / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             rows = {r["bgc_id"]: r for r in reader}
-            assert reader.fieldnames[-1] == "classyfire_matched_on"
+            assert reader.fieldnames[-4] == "classyfire_matched_on"  # T603 appends three columns after it
         assert {r["classyfire_matched_on"] for r in rows.values()} == {"stereo_free_inchikey"}
         assert rows["BGC_015_NC_007196.1"]["classyfire_class"] == "Carboxylic acids and derivatives"
 

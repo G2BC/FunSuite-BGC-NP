@@ -44,7 +44,15 @@ a usage error, exit status 2; T136):
   ``metadata.chamois_warnings``, is logged at WARNING level and is written into the record it
   concerns as ``metadata.chamois_error``, so a view can tell "not requested" from "requested,
   no answer for this BGC".
-* ``mibig_chemical_class``: the ``cluster_type`` of the Step 1 MIBiG top hit, copied verbatim
+* ``curated_compounds`` / ``class_set`` / ``predicted_benchmark`` / ``kcb_cluster_type`` and the ``mibig_chemical_class`` of a joined run
+  (T603, board decision 68 D-C1 and D-C5; :mod:`~funsuite_bgc_np.curated_classification`, ``docs/chemical_classification.md``): for a BGC whose
+  structure of record is curated this step classifies EACH curated compound (NP-Classifier, local; ClassyFire, which may be sent a curated
+  compound: it is a known, published compound; the rule class), beside MIBiG's own classes of it; the BGC's class is the SET of those
+  (``class_set``, ``class_disagreement`` when they differ); the superseded prediction's classes are in ``predicted_benchmark`` alone;
+  ``mibig_chemical_class`` is MIBiG's ``class:subclass`` of the S1/S2 donor (empty, with the reason, for an S3/S4 or FunBGCs-only donor)
+  and KnownClusterBlast's ``cluster_type`` is ``kcb_cluster_type``. A run with no join keeps the T106 meaning below, said by
+  ``metadata.mibig_chemical_class_source``.
+* ``mibig_chemical_class`` of a run with no join: the ``cluster_type`` of the Step 1 MIBiG top hit, copied verbatim
   (T106). It is MIBiG's *biosynthetic* class as KnownClusterBlast's ``clusters.txt`` writes it
   (``PKS``, ``NRPS:Type I``, ``terpene``, ``ribosomal:RiPP``, ...), not a ChemOnt or
   NPClassifier class, and no table maps it to one, so nothing is mapped or inferred. ``None``
@@ -203,6 +211,7 @@ from .structure_completeness import (
     flag_as_written,
     is_partial,
 )
+from .curated_classification import class_set_of, compound_record, predicted_benchmark
 from .curated_join import EXTERNAL_SERVICE_WITHHELD, ensure_join
 from .step_status import classification_status
 from .tool_scope import (
@@ -214,6 +223,11 @@ from .tool_scope import (
 )
 
 logger = logging.getLogger(f"funsuite.{CHEMICAL_CLASSIFICATION}")
+
+#: Why NP-Classifier's answer for the predicted scaffold of a curated BGC is not the BGC's class (T603): it is kept in ``predicted_benchmark`` alone.
+BENCHMARK_ONLY_WITHHELD = (
+    "curated structure of record ({basis}): the predicted scaffold is classified locally for the benchmark only (predicted_benchmark), never as the class of the BGC (board decision 68)"
+)
 
 #: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
 CLASS_RULE_METHOD = heuristic_method("class-rule")
@@ -1135,6 +1149,14 @@ class ChemicalClassifier:
         # curated keeps its predicted scaffold as a benchmark: NP-Classifier (local) still reads it, and it is never sent to ClassyFire, an external service.
         join = ensure_join(sample_dir, log=log)
         join_of = {e.bgc_id: e for e in join.entries} if join is not None else {}
+        # The curated compounds (T603, decision 68 D-C5): each is classified on its own. A curated compound is a known, published compound, so it MAY go to ClassyFire (the predicted scaffold of a
+        # curated BGC may not); a fragment (a wildcard atom, T113) is listed and never scored.
+        curated_flags: dict[str, StructureCompleteness | None] = {}
+        for entry in join_of.values():
+            for cs in entry.curated_structures:
+                if cs.smiles not in curated_flags:
+                    curated_flags[cs.smiles] = completeness_from_record(None, cs.smiles) if not (skip_npclassifier and skip_classyfire) else None
+        curated_whole = [smi for smi, flag in curated_flags.items() if reaches_compound_tools(smi, flag)]
 
         # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and
         # CHAMOIS read the same file.
@@ -1206,15 +1228,23 @@ class ChemicalClassifier:
         superseded = {bgc_id for bgc_id, entry in join_of.items() if entry.superseded_by_curated}
         classyfire_smiles = list(
             dict.fromkeys(
-                r["smiles"]
-                for r in records
-                if reaches_compound_tools(r.get("smiles"), r["structure_completeness"]) and r["bgc_id"] not in superseded
+                [
+                    *(
+                        r["smiles"]
+                        for r in records
+                        if reaches_compound_tools(r.get("smiles"), r["structure_completeness"]) and r["bgc_id"] not in superseded
+                    ),
+                    *curated_whole,
+                ]
             )
         )
-        if superseded and len(classyfire_smiles) < len(unique_smiles):
+        # NP-Classifier is local: it also reads the superseded predictions (the benchmark) and the curated compounds
+        unique_smiles = list(dict.fromkeys([*unique_smiles, *curated_whole]))
+        if superseded:
             log.info(
-                "%d BGC(s) have a curated structure of record: their predicted scaffold is classified locally (NP-Classifier) and is not sent to ClassyFire (board decision 68 D-C1)",
-                len(superseded),
+                "%d BGC(s) have a curated structure of record: their predicted scaffold is classified locally (NP-Classifier) for the benchmark only and is not sent to ClassyFire (board decision 68 D-C1); "
+                "%d curated compound(s) with a whole structure are classified (a curated compound is a known, published compound: it may be sent to ClassyFire)",
+                len(superseded), len(curated_whole),
             )
         if skip_npclassifier:
             log.info("NPClassifier skipped (--skip-npclassifier); npclassifier_* fields stay null")
@@ -1304,13 +1334,17 @@ class ChemicalClassifier:
             curated_superseded = compound_input and rec["bgc_id"] in superseded
             if curated_superseded and not skip_classyfire:
                 withheld[CONSUMER_CLASSYFIRE] = EXTERNAL_SERVICE_WITHHELD.format(basis=join_of[rec["bgc_id"]].structure_of_record.basis)
-            np_result = np_results.get(smiles.strip()) if compound_input else None
+            if curated_superseded and not skip_npclassifier:
+                withheld[CONSUMER_NPCLASSIFIER] = BENCHMARK_ONLY_WITHHELD.format(basis=join_of[rec["bgc_id"]].structure_of_record.basis)
+            # The local answer for a superseded prediction is the benchmark's, never the BGC's class (T603)
+            benchmark_np = np_results.get(smiles.strip()) if curated_superseded else None
+            np_result = np_results.get(smiles.strip()) if compound_input and not curated_superseded else None
             cf_result = cf_results.get(smiles.strip()) if compound_input and not curated_superseded else None
             # Why a record has no answer from a service (T141); a withheld structure, partial or of a route
             # that holds none, keeps its reason in `withheld` alone.
             np_error, _ = service_miss(
                 smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier,
-                withheld=partial or bool(route_reason), answered=np_result is not None, warnings_of=np_warning_of,
+                withheld=partial or bool(route_reason) or curated_superseded, answered=np_result is not None, warnings_of=np_warning_of,
             )
             cf_error, cf_status = service_miss(
                 smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire,
@@ -1363,13 +1397,48 @@ class ChemicalClassifier:
                 # rounding; say so in the record.
                 classification.metadata["bgc_mac_esm_batching"] = mac_esm_batching[index]
             of_record = join_of.get(rec["bgc_id"])
+            hit = rec.get("mibig_hit")
+            kcb = hit.get("cluster_type") if isinstance(hit, dict) else None
+            classification.kcb_cluster_type = kcb.strip() if isinstance(kcb, str) and kcb.strip() else None
+            classification.metadata["mibig_chemical_class_source"] = "kcb_cluster_type" if classification.mibig_chemical_class else None
             if of_record is not None:
-                # What the join said of this BGC (T602): carried, not judged (the curated structures are T603's to classify)
+                # What the join said of this BGC (T602) and its consequences for the class (T603, board decision 68)
                 classification.metadata["structure_of_record"] = {
                     "basis": of_record.structure_of_record.basis,
                     "record_id": of_record.structure_of_record.record_id,
                     "superseded_by_curated": of_record.superseded_by_curated,
                 }
+                donor = of_record.mibig_class
+                if donor is not None:
+                    # `mibig_chemical_class` is MIBiG's class of the S1/S2 donor; KnownClusterBlast's own cluster_type stays `kcb_cluster_type`
+                    classification.mibig_chemical_class = "; ".join(donor.classes) or None
+                    classification.metadata.pop("mibig_chemical_class_reason", None)
+                    classification.metadata["mibig_chemical_class_source"] = "mibig_biosynthesis_classes" if donor.classes else None
+                    if donor.classes:
+                        classification.metadata["mibig_chemical_class_entry"] = donor.entry
+                    else:
+                        classification.metadata["mibig_chemical_class_reason"] = donor.reason
+                if of_record.curated_structures:
+                    compounds = []
+                    for cs in of_record.curated_structures:
+                        flag = curated_flags.get(cs.smiles)
+                        cwhole = reaches_compound_tools(cs.smiles, flag)
+                        cwithheld: dict[str, str] = {}
+                        if not cwhole and flag is not None and flag.reason:
+                            cwithheld = {service: flag.reason for service in CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS if not skipped[service]}
+                        c_np, c_cf = np_results.get(cs.smiles) if cwhole else None, cf_results.get(cs.smiles) if cwhole else None
+                        np_err, _ = service_miss(cs.smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier, withheld=not cwhole, answered=c_np is not None, warnings_of=np_warning_of)
+                        cf_err, cf_stat = service_miss(cs.smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire, withheld=not cwhole, answered=c_cf is not None, warnings_of=cf_warning_of)
+                        compounds.append(
+                            compound_record(
+                                cs, completeness=flag, np_result=c_np, cf_result=c_cf, rule_class=classification.funsuite_rule_based_class,
+                                withheld=cwithheld, np_error=np_err, cf_error=cf_err, cf_http_status=cf_stat,
+                            )
+                        )
+                    classification.curated_compounds = compounds
+                    classification.class_set = class_set_of(of_record.structure_of_record.basis, compounds)
+                if of_record.superseded_by_curated and smiles and smiles.strip():
+                    classification.predicted_benchmark = predicted_benchmark(smiles.strip(), completeness, benchmark_np, withheld)
             classifications.append(classification)
 
         # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.
@@ -1424,6 +1493,15 @@ class ChemicalClassifier:
                     "made": join is not None,
                     "basis_counts": dict(join.counts) if join is not None else None,
                     "predicted_not_sent_to_classyfire": sum(1 for r in records if r["bgc_id"] in superseded and reaches_compound_tools(r.get("smiles"), r["structure_completeness"])),
+                },
+                # The curated compounds classified (T603): BGCs with curated compounds, compounds, and how many each tool answered
+                "curated_compounds": {
+                    "bgcs": sum(1 for c in classifications if c.curated_compounds),
+                    "compounds": sum(len(c.curated_compounds or []) for c in classifications),
+                    "npclassifier_answered": sum(1 for c in classifications for k in (c.curated_compounds or []) if k.metadata.get("npclassifier")),
+                    "classyfire_answered": sum(1 for c in classifications for k in (c.curated_compounds or []) if k.metadata.get("classyfire")),
+                    "class_disagreement": sum(1 for c in classifications if c.class_set is not None and c.class_set.class_disagreement),
+                    "predicted_benchmarks": sum(1 for c in classifications if c.predicted_benchmark is not None),
                 },
                 "route_withheld": count_route_withheld(
                     (c.metadata.get(WITHHELD_KEY) for c in classifications), CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS
@@ -1514,7 +1592,9 @@ class ChemicalClassifier:
         ``bgc_mac_role`` (T455) are BGC-MAC's secondary-opinion fields (``N/A`` when BGC-MAC was not run: it is opt-in). The last column,
         ``classyfire_matched_on`` (T462), says how ClassyFire's answer was matched: ``exact_inchikey`` or ``stereo_free_inchikey`` (the
         ``classyfire_*`` labels are then the class of the compound without stereochemistry), and ``N/A`` when ClassyFire gave no answer
-        for the BGC or the record does not say (never inferred).
+        for the BGC or the record does not say (never inferred). The last three columns (T603) are ``kcb_cluster_type`` (KnownClusterBlast's own class of the MIBiG top hit, evidence),
+        ``curated_class_set`` (the set of the curated compounds' classes, ``<vocabulary>=<label>|<label>`` ``; ``-joined) and ``class_disagreement`` (``true`` when two compounds differ), each ``N/A``
+        for a BGC with no curated compound. ``mibig_chemical_class`` is MIBiG's ``class:subclass`` of the S1/S2 donor when the run was joined.
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1541,6 +1621,9 @@ class ChemicalClassifier:
             "bgc_mac_top_probability",
             "bgc_mac_role",
             "classyfire_matched_on",
+            "kcb_cluster_type",
+            "curated_class_set",
+            "class_disagreement",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1574,5 +1657,12 @@ class ChemicalClassifier:
                     f"{c.bgc_mac_top_probability:.4f}" if c.bgc_mac_top_probability is not None else "N/A",
                     c.bgc_mac_role or "N/A",
                     (c.metadata.get("classyfire") or {}).get("matched_on") or "N/A",
+                    c.kcb_cluster_type or "N/A",
+                    (
+                        "; ".join(f"{vocab}={'|'.join(labels)}" for vocab, labels in c.class_set.classes.items()) or "N/A"
+                        if c.class_set is not None
+                        else "N/A"
+                    ),
+                    str(c.class_set.class_disagreement).lower() if c.class_set is not None else "N/A",
                 ])
         return tsv_path

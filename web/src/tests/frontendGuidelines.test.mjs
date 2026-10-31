@@ -2163,7 +2163,10 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
 
   it('labels the value a biosynthetic class, never a ChemOnt or "secondary metabolite" category', () => {
     const facts = read('components/classification/ClassificationFacts.tsx');
-    assert.match(facts, /MIBiG Biosynthetic Class \(KnownClusterBlast\)/);
+    // T603: the label follows where the class comes from (curatedClassification.ts mibigClassLabel); an older report keeps the KnownClusterBlast label
+    assert.match(facts, /mibigClassLabel\(classification\)/);
+    assert.match(read('utils/curatedClassification.ts'), /MIBiG Biosynthetic Class \(KnownClusterBlast\)/);
+    assert.match(read('utils/curatedClassification.ts'), /MIBiG Biosynthetic Class \(curated donor entry\)/);
     assert.match(discovery, /MIBiG-hit Biosynthetic Class/);
     assert.doesNotMatch(facts + tree, /MIBiG Secondary Metabolite Category/);
   });
@@ -14725,6 +14728,7 @@ describe('A tool that could not run is said in the web, and no result component 
     'components/classification/ChemotaxonomyTree.tsx',
     'components/classification/ChamoisClassesCard.tsx',
     'components/classification/ClassificationFacts.tsx',
+    'components/classification/CuratedCompoundClasses.tsx',
     'components/bioactivity/BioactivityRadar.tsx',
     'components/bioactivity/PhysicochemicalMetrics.tsx',
     'components/bioactivity/LipinskiAuditCard.tsx',
@@ -16934,5 +16938,74 @@ describe('The structure of record is read in one place, worded from the join, an
     catches(mutated(GALLERY, 'Benchmark prediction', 'Structure'), 'marks a prediction the structure of record supersedes');
     catches(mutated(GALLERY, 'structureOfRecordView(sp)?.superseded', 'false'), 'marks a prediction the structure of record supersedes');
     catches(mutated(HELPER, 'not claimed identical', 'identical'), 'analogue, not claimed identical');
+  });
+});
+
+
+// T603: the classes of the curated compounds are read in ONE place and drawn only for a record that carries them (board decision 68 D-C5).
+describe('T603 the classification of the curated compounds', () => {
+  const webSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const read = (rel) => fs.readFileSync(path.join(webSrc, rel), 'utf-8');
+  const strip = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FIELDS = /\b(?:curated_compounds|class_set|predicted_benchmark|kcb_cluster_type|mibig_chemical_class_source|mibig_chemical_class_entry)\b/;
+  const HELPER = 'utils/curatedClassification.ts';
+  const NOTE = 'components/classification/CuratedCompoundClasses.tsx';
+  const TAB = 'components/classification/ClassificationTab.tsx';
+
+  const sourcesNow = () => {
+    const out = {};
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrc, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(rel);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) out[rel] = read(rel);
+      }
+    };
+    for (const dir of ['components', 'pages', 'utils', 'services']) walk(dir);
+    return out;
+  };
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, text] of Object.entries(sources)) {
+      if (file === HELPER || file === 'types/bgc.ts') continue;
+      if (FIELDS.test(strip(text))) found.push(`${file}: reads a field of the curated classification: ${HELPER} is its one reader`);
+    }
+    const note = strip(sources[NOTE] ?? '');
+    const tab = strip(sources[TAB] ?? '');
+    if (!tab.includes('<CuratedCompoundClasses view={curatedClassificationView(cc)} />')) found.push('the tab draws the curated compounds of the record on screen');
+    else if (tab.indexOf('<CuratedCompoundClasses') > tab.indexOf('<ChemotaxonomyTree')) found.push('the curated compounds are said above the tree');
+    if (!/if \(!view\) return null;/.test(note)) found.push('the note draws nothing without a view');
+    if (!/role="note"/.test(note) || !/data-testid="curated-compound-classes"/.test(note)) found.push('the note is a role="note" with its test id');
+    if (!/text-cyan-950 dark:text-cyan-100/.test(note) || !/border-cyan-700 dark:border-cyan-500/.test(note)) found.push('the note has its dark: pairs');
+    if (/\bonClick\b|<button|dangerouslySetInnerHTML/.test(note)) found.push('the note is text');
+    if (!/\{view\.benchmark && \(/.test(note) || !/BENCHMARK_HEADING/.test(note)) found.push('the superseded prediction is said as a benchmark, only when the record has one');
+    return found;
+  }
+
+  const mutated = (file, from, to) => {
+    const sources = sourcesNow();
+    assert.ok(sources[file].includes(from), `the mutant needs ${JSON.stringify(from)} in ${file}`);
+    return { ...sources, [file]: sources[file].replaceAll(from, to) };
+  };
+  const catches = (sources, text) => assert.ok(findings(sources).some((f) => f.includes(text)), `expected a finding that includes "${text}", got ${JSON.stringify(findings(sources))}`);
+
+  it('passes on the source', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('fails when a component reads a field of the curated classification itself', () => {
+    catches({ ...sourcesNow(), 'components/Other.tsx': 'export const f = (c) => c.class_set;' }, 'one reader');
+    catches({ ...sourcesNow(), 'pages/Other.tsx': "export const f = (c) => c.metadata.mibig_chemical_class_source;" }, 'one reader');
+    catches({ ...sourcesNow(), 'components/Other.tsx': 'export const f = (c) => c.predicted_benchmark?.npclassifier_pathway;' }, 'one reader');
+  });
+
+  it('fails when the tab stops saying it, says it after the tree, or the note stops being a guarded note', () => {
+    catches(mutated(TAB, '<CuratedCompoundClasses view={curatedClassificationView(cc)} />', '<span />'), 'draws the curated compounds');
+    catches(mutated(NOTE, '  if (!view) return null;\n', ''), 'draws nothing without a view');
+    catches(mutated(NOTE, 'role="note"', 'role="alert"'), 'role="note"');
+    catches(mutated(NOTE, 'text-cyan-950 dark:text-cyan-100', 'text-cyan-950'), 'dark: pairs');
+    catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
   });
 });

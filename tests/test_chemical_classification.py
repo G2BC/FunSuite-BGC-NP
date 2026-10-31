@@ -2952,7 +2952,8 @@ class TestStructureRouteInChemicalClassification:
             # BGC-MAC's secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last
             # column; BGC-MAC's are N/A for a run that did not ask for it.
             assert reader.fieldnames == [
-                *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on"
+                *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on",
+                "kcb_cluster_type", "curated_class_set", "class_disagreement",
             ]
         assert {(r["bgc_mac_top_probability"], r["bgc_mac_role"]) for r in rows.values()} == {("N/A", "N/A")}
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
@@ -3326,11 +3327,12 @@ class TestStep4RunsOnTheStructureOfRecord:
         assert report.metadata["curated_join"] == {"made": True, "basis_counts": {}, "predicted_not_sent_to_classyfire": 1}
         assert report.metadata["classyfire_unique_smiles"] == 1
 
-    def test_nothing_is_sent_when_every_prediction_is_superseded(self, tmp_path: Path) -> None:
+    def test_when_every_prediction_is_superseded_only_the_curated_compounds_are_sent(self, tmp_path: Path) -> None:
+        # the predictions ("CCN", "CCO") are never sent; the curated compound (a known, published compound: testoxin, "CCO") is (T603)
         sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "curated_analogue"})
         classyfire = _RecordingClassyFire(tmp_path)
         ChemicalClassifier().process_sample(sample, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=classyfire)
-        assert classyfire.asked == []
+        assert classyfire.asked == [["CCO"]]
 
     def test_a_tree_with_no_join_sends_every_structure_as_before(self, tmp_path: Path) -> None:
         sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "predicted"})

@@ -5,6 +5,8 @@ import { ToolStatesList } from '../common/ToolStateNote';
 import { ChemotaxonomyTree } from './ChemotaxonomyTree';
 import { ChamoisClassesCard } from './ChamoisClassesCard';
 import { ClassificationFacts } from './ClassificationFacts';
+import { CuratedCompoundClasses } from './CuratedCompoundClasses';
+import { curatedClassificationView } from '../../utils/curatedClassification';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure } from '../../utils/structureCompleteness';
 import { bgcToolStates } from '../../utils/toolStates';
 
@@ -23,6 +25,8 @@ export const ClassificationTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =
   return (
     <div className="space-y-6" data-testid="classification-tab">
       {partial && <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.chemicalClassification} />}
+      {/* the curated compounds of a cluster whose structure of record is curated (T603): one row each, the class set, the benchmark */}
+      <CuratedCompoundClasses view={curatedClassificationView(cc)} />
       {showTree && <ChemotaxonomyTree classification={cc} consensusClass={bgc.consensus_class} />}
       {/* CHAMOIS (T101, local, opt-in): ChemOnt classes from the genes, apart from ClassyFire's labels; only when it answered */}
       <ChamoisClassesCard classification={cc} />

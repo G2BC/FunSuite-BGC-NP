@@ -3325,6 +3325,7 @@ class CuratedStructure(BaseModel):
     claim: Literal["curated_compound_set", "curated_analogue"]
     structure_conflict: bool | None = None
     stereo_discrepancy: bool | None = None
+    curated_classes: list[str] = Field(default_factory=list)  # MIBiG's own ``classes`` of the compound (T603), as recorded; ``[]`` = none recorded (or a join made before T603)
 
 
 class StructureOfRecord(BaseModel):
@@ -3394,6 +3395,32 @@ class CuratedArchitecture(BaseModel):
     method: MethodLabel
 
 
+class MibigClassOfRecord(BaseModel):
+    """The biosynthetic class MIBiG gives the BGC's curated donor (T603, board decision 68): ``classes`` are the ``class:subclass`` strings of ``biosynthesis.classes`` of the MIBiG entry of the BGC's best
+    curated match record when that record is S1 or S2 (``entry`` is that entry's accession, ``label`` the record's label). ``classes`` is empty, with the ``reason``, when the best record is S3 or S4, has no
+    MIBiG entry (FunBGCs only) or the entry records no class: nothing is inferred from KnownClusterBlast's ``cluster_type``, which Chemical Classification keeps as ``kcb_cluster_type``.
+    ``method`` is ``funsuite-heuristic:mibig-biosynthesis-class`` (a retrieval of what the entry records)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    classes: list[str] = Field(default_factory=list)
+    entry: str | None = None
+    label: Literal["S1", "S2", "S3", "S4"] | None = None
+    record_id: str | None = None
+    reason: str | None = None
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_class(self) -> MibigClassOfRecord:
+        if not self.classes and not self.reason:
+            raise ValueError("an empty MIBiG class says why")
+        if self.classes and not self.entry:
+            raise ValueError("a MIBiG class names the entry it is read from")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the MIBiG class is a FunSuite retrieval: its method is funsuite-heuristic")
+        return self
+
+
 class StructureOfRecordEntry(BaseModel):
     """What the join says of one BGC (T602): its :class:`StructureOfRecord`, the :class:`CuratedStructure` list, ``superseded_by_curated`` (Chemical Structure's prediction of the BGC
     is kept for benchmarking and is not its chemistry: ``true`` exactly when the basis is ``curated`` or ``curated_analogue``), the curated substrate calls and the architecture check."""
@@ -3406,6 +3433,7 @@ class StructureOfRecordEntry(BaseModel):
     superseded_by_curated: bool
     curated_substrate_calls: list[CuratedSubstrateCall] = Field(default_factory=list)
     curated_architecture: CuratedArchitecture | None = None
+    mibig_class: MibigClassOfRecord | None = None  # the class of the S1/S2 donor (T603); None = a join made before T603
 
     @model_validator(mode="after")
     def _check_entry(self) -> StructureOfRecordEntry:
@@ -4591,6 +4619,81 @@ class ChamoisPrediction(BaseModel):
     classes: list[ChamoisClass] = Field(default_factory=list)
 
 
+class CuratedCompoundClassification(BaseModel):
+    """The classification of ONE curated compound of a BGC (T603, board decision 68 D-C5: every compound is a record, none is a headline).
+
+    ``key`` / ``name`` / ``smiles`` / ``structure_source`` / ``structure_origin`` / ``record_id`` / ``label`` / ``claim`` are the join's :class:`CuratedStructure`; ``curated_classes`` are MIBiG's own
+    ``classes`` of the compound, recorded beside the tools' answers and never overwritten by them (``curated_class``). The ``npclassifier_*`` fields are NP-Classifier's answer (run locally), the
+    ``classyfire_*`` fields ClassyFire's (T462: an entity without stereochemistry may answer a stereo SMILES, ``metadata.classyfire.matched_on`` says so), each ``None`` where the tool gave no
+    answer (``metadata`` says why: ``npclassifier_error`` / ``classyfire_error``, ``withheld`` for a fragment). A curated compound is a known, published compound, so its structure may be sent to
+    ClassyFire (the predicted scaffold of a curated BGC may not: D-C1). ``funsuite_rule_based_class`` is the BGC's backbone rule class (the rule reads the BGC's consensus class, not a structure), repeated
+    here so a compound record is read alone; ``method`` is ``funsuite-heuristic:curated-compound-classification``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str
+    name: str
+    smiles: str
+    structure_origin: str
+    structure_source: str
+    record_id: str
+    label: Literal["S1", "S2"]
+    claim: Literal["curated_compound_set", "curated_analogue"]
+    curated_classes: list[str] = Field(default_factory=list)
+    structure_completeness: StructureCompleteness | None = None
+    npclassifier_pathway: str | None = None
+    npclassifier_superclass: str | None = None
+    npclassifier_class: str | None = None
+    classyfire_kingdom: str | None = None
+    classyfire_superclass: str | None = None
+    classyfire_class: str | None = None
+    classyfire_subclass: str | None = None
+    funsuite_rule_based_class: str | None = None
+    method: MethodLabel
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class CuratedClassSet(BaseModel):
+    """The class of a BGC whose structure of record is curated (T603, decision 68 D-C5 A): the SET of its compounds' classes, no single headline. ``classes`` maps each vocabulary
+    (``npclassifier_pathway``, ``npclassifier_class``, ``classyfire_class``, ``curated_class``) to the sorted distinct labels over the compounds that have an answer in it; ``compounds_answered`` counts those
+    compounds per vocabulary; ``class_disagreement`` is true when, in some vocabulary, two answering compounds have different label sets, and ``disagreement_in`` names those vocabularies. A vocabulary no
+    compound answers is absent from ``classes``. ``method`` is ``funsuite-heuristic:curated-class-set``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    basis: Literal["curated", "curated_analogue"]
+    compounds: int
+    classes: dict[str, list[str]] = Field(default_factory=dict)
+    compounds_answered: dict[str, int] = Field(default_factory=dict)
+    class_disagreement: bool = False
+    disagreement_in: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+
+class PredictedBenchmark(BaseModel):
+    """What the tools say of the superseded prediction of a curated BGC (T603, task 4): the predicted scaffold Chemical Structure made, classified locally (NP-Classifier) for the benchmark of the
+    structure engine and never as the BGC's class. ``classyfire`` is ``None`` because the scaffold is never sent to an external service (D-C1; ``withheld`` says so). ``note`` is the fixed sentence
+    ``PREDICTED_BENCHMARK_NOTE`` (a benchmark, not the chemistry of the cluster)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    smiles: str
+    structure_completeness: StructureCompleteness | None = None
+    npclassifier_pathway: str | None = None
+    npclassifier_superclass: str | None = None
+    npclassifier_class: str | None = None
+    npclassifier: dict[str, Any] | None = None
+    withheld: dict[str, str] = Field(default_factory=dict)
+    note: str
+    method: MethodLabel
+
+
+#: The sentence of :class:`PredictedBenchmark` (T603).
+PREDICTED_BENCHMARK_NOTE = (
+    "Benchmark only: the prediction of Chemical Structure for a BGC whose structure of record is curated. Its class is not the class of the BGC; it is kept to compare the structure engine with the curated compounds."
+)
+
+
 class ChemicalClassification(BaseModel):
     """Step 3: per-BGC class labels (BGC-MAC, CHAMOIS, MIBiG hit, FunSuite rule) and taxonomy slots.
 
@@ -4660,7 +4763,11 @@ class ChemicalClassification(BaseModel):
     npclassifier_pathway: str | None = None
     npclassifier_superclass: str | None = None
     npclassifier_class: str | None = None
-    mibig_chemical_class: str | None = None  # Step 1 MIBiG top hit's cluster_type (biosynthetic class), verbatim; never inferred
+    mibig_chemical_class: str | None = None  # T603: the ``class:subclass`` of the S1/S2 donor's MIBiG biosynthesis.classes ("; "-joined) when the run was joined; before T603 (and a run with no join): the KCB top hit's cluster_type, verbatim. metadata.mibig_chemical_class_source says which
+    kcb_cluster_type: str | None = None  # T603: KnownClusterBlast's own cluster_type of the MIBiG top hit, kept as evidence; None = no hit, none recorded, or a report written before T603
+    curated_compounds: list[CuratedCompoundClassification] | None = None  # T603: one record per curated compound (structure of record curated); None = not curated or a report written before T603
+    class_set: CuratedClassSet | None = None  # T603: the BGC's class as the set of its curated compounds' classes; None = no curated compounds
+    predicted_benchmark: PredictedBenchmark | None = None  # T603: the superseded prediction's classes, for the benchmark only; None = the prediction is not superseded
     funsuite_rule_based_class: str | None = None  # Consensus-class string rule (funsuite-heuristic:class-rule)
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
