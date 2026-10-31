@@ -40,6 +40,7 @@ with contextlib.suppress(ImportError, ValueError):
 from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
+from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from ..defaults import available_cpus
 from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, GENE_PREDICTION, step_title
 from ..setup_envs import env_variables_warning
@@ -1031,6 +1032,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             # BiG-SCAPE always executes after consensus unless explicitly skipped
             skip_bigscape = False
 
+        # A request for BiG-SCAPE is `run_bigscape` true or `bigscape` among the tools; `skip_bigscape: false` is the default and no request. With Step 0
+        # BiG-SCAPE is never run (T616, decided 2026-10-31), so a request is refused once the Step 0 box is known, below.
+        bigscape_requested = "bigscape" in tool_set or ("run_bigscape" in data and bool(data["run_bigscape"]))
+
         skip_mibig_blast = bool(data.get("skip_mibig_blast", False))
 
         # Filter out post-consensus/consolidation tools from mining tools string
@@ -1155,6 +1160,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             gene_prediction = parse_gene_prediction_request(data, self._launcher_inputs_dir(input_path.name), sample_name)
         except GenePredictionRefused as err:
             self.send_error_json(str(err), status=400)
+            return
+        if gene_prediction is not None and bigscape_requested:
+            # BiG-SCAPE is never run with Step 0, the mirror of CoreFinder always running with it (T616): the job would record it skipped, so a request for it is refused
+            self.send_error_json(BIGSCAPE_STEP_0_REFUSAL, status=400)
             return
 
         job_id = launch_pipeline_async(

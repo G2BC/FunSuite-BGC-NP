@@ -160,7 +160,6 @@ export function fastaWithoutGff(files: readonly string[]): boolean {
   return has(['.fasta', '.fna', '.fa']) && !has(['.gff', '.gff3']) && !has(['.gbk', '.gbff', '.gb', '.genbank']);
 }
 
-/** The sentence under the box when the staged genome is a FASTA alone. */
 /**
  * What the launcher says of the CoreFinder box while the Gene Prediction box is ticked (T614, decided 2026-10-31): CoreFinder always runs with Gene Prediction, so the
  * box is ticked and cannot be unticked. Its input is then the whole sequence (not the BGCs) and it labels every protein BGC Annotate annotates; the 127-CDS cap of
@@ -168,6 +167,14 @@ export function fastaWithoutGff(files: readonly string[]): boolean {
  */
 export const COREFINDER_WITH_STEP_0_NOTE = `Always on with ${TITLE}: CoreFinder reads the whole sequence (every CDS) and labels every protein that BGC Annotate then annotates. A sequence with more than 127 CDS is skipped, with the reason recorded; it is never split.`;
 
+/**
+ * What the launcher says of BiG-SCAPE while the Gene Prediction box is ticked (T616, decided 2026-10-31: BGC Mining always skips BiG-SCAPE for a Gene Prediction input). The launcher has no
+ * BiG-SCAPE box (it runs after every discovery), so the one line that says it runs automatically says instead that a Gene Prediction input never runs it: BGC Mining skips
+ * it, and the report records `metadata.bigscape` as skipped with the producer's reason, which the GCF Network page and the BGC Explorer word unchanged.
+ */
+export const BIGSCAPE_WITH_STEP_0_NOTE = `Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input, and the results say it was skipped.`;
+
+/** The sentence under the box when the staged genome is a FASTA alone. */
 export const FASTA_ALONE_NOTE = `This genome is a FASTA with no GFF3: BGC Mining needs gene models and reads a FASTA only with one. Tick ${TITLE} to predict them (one record, up to the size limit).`;
 
 // ---------------------------------------------------------------------------------------------------------------------

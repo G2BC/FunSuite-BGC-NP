@@ -61,6 +61,7 @@ from ..cassis import (
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.core_extent import DEFAULT_GENE_SCOPE, core_rule_version
+from ..consolidation.etl import BIGSCAPE_STEP_0_REASON
 from ..consolidation.split import split_rule_version
 from ..consolidation.models import (
     BGC_ANNOTATION_NOT_IN_DATASET,
@@ -230,6 +231,9 @@ MINING_CARDS = ("antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc")
 #: What the MIBiG search's card says when the job skips the search (`skip_mibig_blast`), and (with the
 #: reason appended) when the consolidation had no candidate BGC to search, so the stage never started.
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
+#: What the BiG-SCAPE card says when the job skips it (`skip_bigscape`), and with Step 0, where BGC Mining always skips it (T616): the consolidation's own reason.
+BIGSCAPE_SKIPPED = "BiG-SCAPE clustering skipped"
+BIGSCAPE_SKIPPED_WITH_STEP_0 = BIGSCAPE_STEP_0_REASON
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
 PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (turned off with the launcher's box; predictor_calls hold the other predictors only)"
@@ -1579,16 +1583,21 @@ def job_parameters(
             min_query_hits_multi_gene_reference=KCB_MIN_QUERY_HITS,
             min_query_protein_length=MIN_QUERY_PROTEIN_LENGTH,
         )
-    bgc_mining["bigscape"] = {"run": not skip_bigscape}
-    if not skip_bigscape:
-        bgc_mining["bigscape"].update(
-            defaults("bigscape"),
-            hash_seed=BIGSCAPE_HASH_SEED,
-            numpy_seed=BIGSCAPE_NUMPY_SEED,
-            # T451, decision 56: a web job is one genome; it compares with the pinned MIBiG set and reports no gcf_id
-            mibig_version=MIBIG_VERSION,
-            gcf_min_genomes=GCF_MIN_GENOMES,
-        )
+    if gene_prediction is not None:
+        # BiG-SCAPE is never run with Step 0 (T616, decided 2026-10-31: "when execute step 0, always skip big-scape"), whatever its own choice said: the record names the rule,
+        # and the consolidation's metadata.bigscape says the same
+        bgc_mining["bigscape"] = {"run": False, "skipped_with_step_0": True, "reason": BIGSCAPE_STEP_0_REASON}
+    else:
+        bgc_mining["bigscape"] = {"run": not skip_bigscape}
+        if not skip_bigscape:
+            bgc_mining["bigscape"].update(
+                defaults("bigscape"),
+                hash_seed=BIGSCAPE_HASH_SEED,
+                numpy_seed=BIGSCAPE_NUMPY_SEED,
+                # T451, decision 56: a web job is one genome; it compares with the pinned MIBiG set and reports no gcf_id
+                mibig_version=MIBIG_VERSION,
+                gcf_min_genomes=GCF_MIN_GENOMES,
+            )
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
     if gene_prediction is not None:
         # CoreFinder always runs with Step 0 (T614, decided 2026-10-31), over each whole sequence: its inputs are the sequences, not the BGCs, and a sequence with
@@ -2414,7 +2423,9 @@ def _mark_cards_that_will_not_run(
     if skip_mibig_blast:
         job_manager.update_tool_status(job_id, "mibig_blast", "bypassed", MIBIG_SEARCH_SKIPPED)
     if skip_bigscape:
-        job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
+        job_manager.update_tool_status(
+            job_id, "bigscape", "bypassed", BIGSCAPE_SKIPPED_WITH_STEP_0 if gene_prediction is not None else BIGSCAPE_SKIPPED
+        )
     if skip_corefinder:
         job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
     if not chamois:
@@ -2903,6 +2914,8 @@ def run_pipeline_worker(
     if gene_prediction is not None:
         # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): whatever the launcher's CoreFinder box said, it labels every protein of the sequence
         skip_corefinder = False
+        # ... and BiG-SCAPE never does (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule
+        skip_bigscape = True
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
     # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
@@ -2986,6 +2999,7 @@ def run_pipeline_worker(
                 skip_mibig_blast=skip_mibig_blast,
                 skip_bigscape=skip_bigscape,
                 run_corefinder=not skip_corefinder,
+                from_gene_prediction=gene_prediction is not None,
             ),
         ]
         if gene_prediction is not None:
@@ -3192,7 +3206,9 @@ def run_pipeline_worker(
             candidates=consolidated_meta.get("total_raw_predictions"),
         )
         if skip_bigscape:
-            job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
+            job_manager.update_tool_status(
+                job_id, "bigscape", "bypassed", BIGSCAPE_SKIPPED_WITH_STEP_0 if gene_prediction is not None else BIGSCAPE_SKIPPED
+            )
         else:
             # Consolidation records the run in metadata.bigscape (a BiG-SCAPE failure fails
             # the consolidation itself); the artifact is that run's cutoff directory.

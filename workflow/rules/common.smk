@@ -342,6 +342,7 @@ BGC_MINING_MINING_TOOLS = [
     "starfish",
 ]
 BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+# BiG-SCAPE is the one of them that gene_prediction.enabled leaves out (T616, below: `get_sample_mining_dirs`, the Snakefile's targets and onstart gate).
 #: Rules that accept a `container:` directive (get_container above), keyed by their `tools.bgc_mining`
 #: name: the keys of the `containers:` section (CONFIG_SECTION_KEYS below).
 CONTAINERIZED_TOOLS = ("starfish",)
@@ -1412,6 +1413,8 @@ def get_sample_mining_dirs(wildcards):
     deps.extend(
         f"results/{wildcards.sample}/{t}"
         for t in BGC_MINING_ANNOTATION_TOOLS
-        if t in tools
+        # With Step 0 (gene_prediction.enabled) BiG-SCAPE is never run (T616, decided 2026-10-31): the consolidation records it as skipped
+        # (`--from-gene-prediction`), so no `bigscape_clustering` job is planned, whatever tools.bgc_mining lists (as for starfish, T569)
+        if t in tools and not (t == "bigscape" and GENE_PREDICTION_ENABLED)
     )
     return deps

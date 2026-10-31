@@ -26,6 +26,7 @@ from funsuite_bgc_np.consolidation.corefinder_evidence import (
     evidence_only_bgc_ids,
     evidence_only_reason,
 )
+from funsuite_bgc_np.consolidation.etl import BIGSCAPE_STEP_0_REASON
 from funsuite_bgc_np.consolidation.models import (
     COREFINDER_EVIDENCE_ONLY_METHOD,
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
@@ -121,17 +122,17 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
         assert all(not gene.origins for gene in report.bgcs[0].genes)
         assert report.metadata["gene_support"]["detector_types"] == {}
 
-    def test_the_search_and_clustering_say_they_did_not_see_it(self, tmp_path):
+    def test_the_search_says_it_did_not_see_it_and_bigscape_is_never_run_with_step_0(self, tmp_path):
         step = Step0(tmp_path)
         report = consolidate_sample(
             sample_dir=step.sample_dir, assembly_path=step.genbank, input_from_step=STEP_0,
             run_mibig_blast=True, skip_mibig_blast=False, run_bigscape=True, skip_bigscape=False,
         )
         assert report.total_consolidated_bgcs == 1
-        for key in ("mibig_blast", "bigscape"):
-            record = report.metadata[key]
-            assert record["status"] == "skipped"
-            assert "no candidate BGCs" in record["reason"] and "not a prediction" in record["reason"]
+        record = report.metadata["mibig_blast"]
+        assert record["status"] == "skipped" and "no candidate BGCs" in record["reason"] and "not a prediction" in record["reason"]
+        # BiG-SCAPE is never run on a Step 0 input (T616, decided 2026-10-31): its record names that rule, not the missing candidates
+        assert report.metadata["bigscape"] == {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON}
 
     def test_the_outputs_carry_it_as_a_bgc(self, tmp_path):
         step = Step0(tmp_path)

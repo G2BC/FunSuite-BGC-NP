@@ -3445,7 +3445,8 @@ class BigscapeMetadata(BaseModel):
     below-cutoff ``edges``; ``status: "skipped"`` carries only a ``reason``. A BiG-SCAPE failure
     fails the consolidation, so there is no ``failed`` status. Since T431 ``--skip-bigscape`` is
     recorded too (``skipped`` with the reason); the key is absent only in a report written before
-    T48, or before T431 for a skipped run.
+    T48, or before T431 for a skipped run. An input that came from Step 0 is always ``skipped`` since T616
+    (``etl.BIGSCAPE_STEP_0_REASON``: BGC Mining never runs BiG-SCAPE on Gene Prediction's output).
     """
 
     model_config = ConfigDict(extra="ignore")

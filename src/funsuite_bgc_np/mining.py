@@ -1106,6 +1106,10 @@ def discover_bgcs(
     input than the genome given is refused before any tool runs (:func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`, naming ``funsuite gene-prediction``). The consolidated report
     records it as ``metadata.input_from_step``. The sample keeps the name of the genome given.
 
+    With ``from_gene_prediction`` BiG-SCAPE is never run (T616, decided 2026-10-31: "when execute step 0, always skip big-scape"): the consolidation records
+    ``metadata.bigscape`` as ``skipped`` with the rule's reason, and asking for BiG-SCAPE (``run_bigscape=True``, or ``bigscape`` in ``tools``) is a
+    ``ValueError`` naming the rule, as skipping CoreFinder is (T614). ``skip_bigscape`` is accepted, as the default every caller passes.
+
     ``kwargs`` holds every Step 1 tool's options and the consolidation's at once; each tool
     picks its own (``BaseTool.run_options``) and the consolidation the ones
     ``consolidate_sample`` names. A key that none of them takes is a ``TypeError`` raised
@@ -1118,6 +1122,7 @@ def discover_bgcs(
     check_bgc_mining_options(kwargs)
 
     corefinder_requested = False
+    bigscape_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
         # "all" means every Step 1 tool: refuse to run a silently shorter list.
         if unavailable:
@@ -1144,6 +1149,7 @@ def discover_bgcs(
             raw_requested = [t for t in raw_requested if t != "corefinder"]
 
         # Filter out post-consensus and consolidation tools that are not candidate mining tools
+        bigscape_requested = any(t.lower() == "bigscape" for t in raw_requested)
         non_mining_tools = {"bigscape", "consensus", "consolidate", "consolidation", "mibig_blast"}
         raw_requested = [t for t in raw_requested if t.lower() not in non_mining_tools]
 
@@ -1157,11 +1163,18 @@ def discover_bgcs(
     # The consolidation's options, resolved once for every genome: each switch from either of
     # its spellings, so consolidate_sample gets each keyword exactly once (T104; `funsuite
     # mine` passed both run_corefinder and skip_corefinder, and the second one reached it twice).
-    from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+    from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL, CONSOLIDATE_SAMPLE_OPTIONS
 
     consolidation_options = dict(kwargs)
     run_mibig = _consolidation_switch(consolidation_options, "mibig_blast", True)
+    bigscape_requested = bigscape_requested or bool(consolidation_options.get("run_bigscape"))
     run_bs = _consolidation_switch(consolidation_options, "bigscape", True)
+    if from_gene_prediction:
+        # BiG-SCAPE is never run on Step 0's output (T616, decided 2026-10-31); asking for it is refused naming the rule. skip_bigscape=False is no request:
+        # every caller passes it as the default, and the consolidation records the skip itself (BIGSCAPE_STEP_0_REASON).
+        if bigscape_requested:
+            raise ValueError(f"discover_bgcs(): {BIGSCAPE_STEP_0_REFUSAL}")
+        run_bs = False
     # CoreFinder is optional, not run by default unless explicitly requested; with Step 0 it always runs (T614, decided 2026-10-31), over each whole sequence.
     if from_gene_prediction and (consolidation_options.get("skip_corefinder") or consolidation_options.get("run_corefinder") is False):
         raise ValueError(
