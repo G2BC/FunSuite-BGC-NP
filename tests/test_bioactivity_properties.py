@@ -1602,22 +1602,155 @@ class TestStep5RunsOnTheStructureOfRecord:
         sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "predicted"})
         deeppk = _RecordingDeepPK(tmp_path)
         report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
-        assert deeppk.asked == [[PHE_SMILES]], "only the predicted BGC's structure leaves the machine"
+        assert deeppk.asked == [[PHE_SMILES, "CCO"]], "the predicted BGC's structure and the curated compound leave the machine; the superseded scaffold never does"
         curated, predicted = report.predictions
-        assert curated.molecular_weight == 146.15 and curated.qed is not None, "the benchmark scaffold is profiled locally"
+        assert curated.molecular_weight is None and curated.qed is None, "the superseded scaffold's values are not the BGC's (T604)"
+        assert curated.predicted_benchmark is not None and curated.predicted_benchmark.molecular_weight == 146.15 and curated.predicted_benchmark.qed is not None, "profiled locally, benchmark only"
         assert curated.deeppk is None and "never sent to an external service" in curated.metadata["withheld"]["deeppk"]
         assert "deeppk_error" not in curated.metadata and "deeppk" not in predicted.metadata.get("withheld", {})
         assert curated.metadata["structure_of_record"] == {"basis": "curated", "record_id": "R1", "superseded_by_curated": True}
-        assert report.metadata["deeppk"]["smiles_submitted"] == 1
+        assert report.metadata["deeppk"]["smiles_submitted"] == 2
 
     def test_nothing_is_sent_when_every_prediction_is_superseded_and_no_join_changes_nothing(self, tmp_path: Path, fake_admet_predict) -> None:
         sample = self._sample(tmp_path, {"BGC_A": "curated", "BGC_B": "curated_analogue"})
         deeppk = _RecordingDeepPK(tmp_path)
-        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
-        assert deeppk.asked == [] and "curated structure of record" in report.metadata["deeppk"]["reason"]
+        BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
+        assert deeppk.asked == [["CCO"]], "only the curated compound (one SMILES for both BGCs) is sent"
         bare = self._sample(tmp_path / "bare", {"BGC_A": "curated", "BGC_B": "predicted"})
         (bare / "chemical_structure" / "structure_of_record.json").unlink()
         (bare / "bgc_annotate" / "bgc_annotate.json").unlink()
         again = _RecordingDeepPK(tmp_path)
         BioactivityPropertiesPredictor(deeppk=True, deeppk_client=again).process_sample(bare)
         assert again.asked == [[GLY_ALA_SMILES, PHE_SMILES]]
+
+
+def _curated_structure(smiles: str, *, name: str = "testoxin", bioactivities: list[tuple[str, bool | None, list[str]]] | None = None):
+    from funsuite_bgc_np.consolidation.models import CuratedBioactivity, CuratedStructure
+
+    return CuratedStructure(
+        key=name, name=name, smiles=smiles, structure_source="mibig", structure_origin="curated:mibig:BGC9000001", sources=["mibig:BGC9000001"], record_id="R1", label="S1", claim="curated_compound_set",
+        bioactivities=[CuratedBioactivity(name=n, observed=o, references=r) for n, o, r in (bioactivities or [])],
+    )
+
+
+class _StubDeepPK(_RecordingDeepPK):
+    """Deep-PK from a recorded answer shape: every asked SMILES gets one toxicity endpoint, no network."""
+
+    def predict_many(self, smiles_iterable, **_options):
+        from funsuite_bgc_np.deeppk import DeepPKEndpoint, DeepPKResult
+
+        asked = list(smiles_iterable)
+        self.asked.append(asked)
+        endpoint = DeepPKEndpoint(category="Toxicity", name="Hepatotoxicity", task="classification", prediction="Safe", probability=0.9, interpretation="low risk")
+        results = {
+            s: DeepPKResult(smiles=s, submitted_smiles=s, endpoints=(endpoint,), pred_type="toxicity", endpoint_url="https://example.invalid", job_id="j1", retrieved_at="2026-10-31T00:00:00+00:00")
+            for s in asked
+        }
+        return results, []
+
+
+class TestStep5ProfilesTheCuratedCompounds:
+    """T604 (board decision 68 D-C1, D-C6 A): one record per curated compound, curated bioactivities as observations, the superseded prediction a local benchmark."""
+
+    def _sample(self, tmp_path: Path, structures: dict[str, list]) -> Path:
+        from test_curated_join import write_join_tree
+
+        bases = {"BGC_A": "curated", "BGC_B": "predicted"}
+        sample = write_join_tree(tmp_path / "S1", bases, smiles={"BGC_A": GLY_ALA_SMILES, "BGC_B": PHE_SMILES}, structures=structures)
+        _write_chemical_classification(
+            sample, [{"bgc_id": b, "predicted_structure_smiles": GLY_ALA_SMILES if b == "BGC_A" else PHE_SMILES, "metadata": {"consensus_class": "NRPS"}} for b in bases]
+        )
+        return sample
+
+    def test_each_compound_is_profiled_once_and_the_prediction_is_only_a_benchmark(self, tmp_path: Path, fake_admet_predict) -> None:
+        structures = {"BGC_A": [_curated_structure(PHE_SMILES, bioactivities=[("Antibacterial", True, ["doi:10.1/x"]), ("Antifungal", False, [])])]}
+        sample = self._sample(tmp_path, structures)
+        deeppk = _StubDeepPK(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
+        assert deeppk.asked == [[PHE_SMILES]], "the curated compound and the other BGC's prediction are the same SMILES: sent once; the superseded scaffold is never sent"
+        assert len(fake_admet_predict) == 1
+        a, b = report.predictions
+        assert a.molecular_weight is None and a.logp is None and a.deeppk is None and a.predicted_benchmark is not None
+        assert a.predicted_benchmark.smiles == GLY_ALA_SMILES and a.predicted_benchmark.molecular_weight == 146.15 and a.predicted_benchmark.logp == pytest.approx(-1.47, abs=0.01)
+        assert "never as the properties of the BGC" in a.metadata["withheld"]["molecular_weight"] and "never sent" in a.metadata["withheld"]["deeppk"]
+        assert a.metadata["provenance"]["molecular_weight"] == "not_computed"
+        (compound,) = a.curated_compounds
+        assert compound.structure_origin == "curated:mibig:BGC9000001" and compound.molecular_weight == 165.19 and compound.qed == pytest.approx(0.55)
+        assert compound.method == ADMET_METHOD and compound.metadata["provenance"]["qed"] == ADMET_METHOD
+        assert compound.deeppk is not None and compound.deeppk.method.startswith("upstream:deep-pk@")
+        assert [(o.name, o.observed, o.references, o.label) for o in compound.curated_bioactivities] == [
+            ("Antibacterial", True, ["doi:10.1/x"], "observed (curated)"),
+            ("Antifungal", False, [], "observed (curated)"),
+        ]
+        assert compound.contradicts_curated is None and "no rule maps" in compound.activity_comparison.reason
+        assert b.curated_compounds is None and b.predicted_benchmark is None and b.molecular_weight == 165.19 and b.deeppk is not None
+        assert report.metadata["curated_compounds"] == {"bgcs": 1, "compounds": 1, "unique_smiles": 1, "with_curated_bioactivities": 1, "contradicting": 0, "predicted_benchmarks": 1}
+        assert report.step_status is not None and report.step_status.level == "complete"
+        labels = {t.label: t for t in report.step_status.tools}
+        assert labels["PIKAChU (curated compounds)"].answered == 1 and labels["Deep-PK (curated compounds)"].answered == 1
+
+    def test_a_fragment_compound_is_listed_and_nothing_is_computed_or_sent(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": [_curated_structure(FRAGMENT_SMILES, bioactivities=[("Cytotoxic", True, [])])]})
+        deeppk = _StubDeepPK(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample)
+        assert deeppk.asked == [[PHE_SMILES]]
+        (compound,) = report.predictions[0].curated_compounds
+        assert compound.molecular_weight is None and compound.deeppk is None and compound.structure_completeness.status == "partial"
+        assert set(compound.metadata["withheld"]) == {"molecular_weight", "admet_ai", "deeppk"}
+        assert [o.name for o in compound.curated_bioactivities] == ["Cytotoxic"], "the observations are listed whatever the structure"
+
+    def test_a_run_without_deeppk_still_lists_the_observations_and_says_the_service_was_not_asked(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample = self._sample(tmp_path, {"BGC_A": [_curated_structure(PHE_SMILES, bioactivities=[("Antifungal", True, ["pmid:1"])])]})
+        report = BioactivityPropertiesPredictor(deeppk=False).process_sample(sample)
+        (compound,) = report.predictions[0].curated_compounds
+        assert compound.deeppk is None and compound.metadata["deeppk_requested"] is False
+        assert compound.activity_comparison.reason is not None and compound.curated_bioactivities[0].references == ["pmid:1"]
+        tsv = (sample / "bioactivity_properties" / "curated_compound_properties.tsv").read_text().splitlines()
+        assert tsv[0].split("\t")[:3] == ["bgc_id", "compound", "structure_origin"]
+        assert "Antifungal=observed [pmid:1]" in tsv[1] and tsv[1].endswith("N/A")
+
+    def test_a_report_written_before_t604_loads(self) -> None:
+        from funsuite_bgc_np.consolidation.models import BioactivityPropertiesReport
+
+        old = {"sample_id": "S", "created_at": "t", "predictions": [{"bgc_id": "B", "molecular_weight": 1.0, "metadata": {}}]}
+        (p,) = BioactivityPropertiesReport.model_validate(old).predictions
+        assert p.curated_compounds is None and p.predicted_benchmark is None
+
+
+class TestContradictionsAreExplicitRulesOnly:
+    def _profile(self, prediction: str):
+        from funsuite_bgc_np.consolidation.models import DeepPKProfile
+
+        return DeepPKProfile.model_validate(
+            {"method": "upstream:deep-pk@2026-10-31", "submitted_smiles": "C", "pred_type": "toxicity", "job_id": "j", "retrieved_at": "t",
+             "endpoints": [{"category": "Toxicity", "name": "Hepatotoxicity", "task": "classification", "prediction": prediction}]}
+        )
+
+    def test_the_shipped_table_is_empty_so_nothing_is_compared(self) -> None:
+        from funsuite_bgc_np.consolidation.models import CuratedBioactivity
+        from funsuite_bgc_np.curated_bioactivity import compare, observations
+
+        contradicts, found, comparison = compare(observations([CuratedBioactivity(name="Toxic", observed=True)]), self._profile("Safe"))
+        assert contradicts is None and found == [] and comparison.rules == 0 and comparison.compared == 0
+
+    @pytest.mark.parametrize(("observed", "predicted", "expected"), [(True, "Safe", True), (True, "Toxic", False), (False, "Toxic", True), (False, "Safe", False)])
+    def test_a_rule_decides_which_pair_contradicts(self, monkeypatch, observed: bool, predicted: str, expected: bool) -> None:
+        from funsuite_bgc_np.consolidation.models import CuratedBioactivity
+        from funsuite_bgc_np.curated_bioactivity import compare, observations
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        rule = {"curated_name": "toxic", "source": "deeppk", "endpoint": "hepatotoxicity", "expected_when_observed": ["Toxic"]}
+        monkeypatch.setitem(TOOL_DEFAULTS["curated_bioactivity"], "contradiction_rules", [rule])
+        contradicts, found, comparison = compare(observations([CuratedBioactivity(name="Toxic", observed=observed), CuratedBioactivity(name="Antifungal", observed=True)]), self._profile(predicted))
+        assert contradicts is expected and comparison.compared == 1 and len(found) == int(expected)
+        if expected:
+            assert found[0].curated_name == "Toxic" and found[0].predicted == predicted and "toxic ->" in found[0].rule
+
+    def test_an_unknown_observed_flag_is_never_compared(self, monkeypatch) -> None:
+        from funsuite_bgc_np.consolidation.models import CuratedBioactivity
+        from funsuite_bgc_np.curated_bioactivity import compare, observations
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["curated_bioactivity"], "contradiction_rules", [{"curated_name": "Toxic", "source": "deeppk", "endpoint": "Hepatotoxicity", "expected_when_observed": ["Toxic"]}])
+        contradicts, _, comparison = compare(observations([CuratedBioactivity(name="Toxic", observed=None)]), self._profile("Safe"))
+        assert contradicts is None and "no rule pairs" in comparison.reason

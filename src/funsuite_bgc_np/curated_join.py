@@ -159,6 +159,7 @@ def curated_structures_of(records: Iterable[CuratedMatchRecord], label: str) -> 
                         structure_conflict=compound.structure_conflict,
                         stereo_discrepancy=compound.stereo_discrepancy,
                         curated_classes=list(compound.classes),
+                        bioactivities=[b.model_copy(deep=True) for b in compound.bioactivities],
                     )
                 )
     return structures, names

@@ -450,11 +450,41 @@ def bioactivity_status(report: BioactivityPropertiesReport) -> StepStatus:
                 deeppk.add_missing(None)
     if deeppk_not_requested and not (deeppk.answered or deeppk.missing):
         deeppk.add_not_asked(_text((report.metadata.get("deeppk") or {}).get("reason")))
+    # the curated compounds of a curated BGC (T604) are asked of the same tools on their own: their tallies count compounds, not BGCs
+    note = "Counts curated compounds, not BGCs (T604)."
+    mw_c = Tally("pikachu_curated", "PIKAChU (curated compounds)", note=note)
+    admet_c = Tally("admet_ai_curated", "ADMET-AI (curated compounds)", note=note)
+    deeppk_c = Tally("deeppk_curated", "Deep-PK (curated compounds)", note=note)
+    for bp in report.predictions:
+        for compound in bp.curated_compounds or []:
+            meta = compound.metadata
+            if _is_number(compound.molecular_weight):
+                mw_c.add_answered()
+            else:
+                _absent_service(mw_c, meta, "molecular_weight", withheld_key="molecular_weight")
+            if any(_is_number(value) for value in (compound.logp, compound.tpsa, compound.hbd, compound.hba, compound.qed, compound.lipinski_violations)):
+                admet_c.add_answered()
+            else:
+                _absent_service(admet_c, meta, "admet_ai", withheld_key="admet_ai")
+            if compound.deeppk is not None:
+                deeppk_c.add_answered()
+                deeppk_responses.append(compound.deeppk.response.model_dump() if compound.deeppk.response is not None else None)
+            elif _withheld(meta, "deeppk"):
+                continue
+            else:
+                message, status = _service_error(meta, "deeppk")
+                if message is not None:
+                    deeppk_c.add_missing(message, status)
+                elif meta.get("deeppk_requested") is False:
+                    deeppk_c.add_not_asked(_text((report.metadata.get("deeppk") or {}).get("reason")))
+                else:
+                    deeppk_c.add_missing(None)
     deeppk.rest = rest_summary("Deep-PK", deeppk_responses)
     unrecorded = sum(1 for response in deeppk_responses if response is None)
     if deeppk.rest is not None and unrecorded:
         deeppk.note = f"{unrecorded} of {len(deeppk_responses)} answer(s) come from a cache entry written before the response hash was recorded."
-    return build_status([tally.entry() for tally in (mw, admet, deeppk)])
+    curated = [tally.entry() for tally in (mw_c, admet_c, deeppk_c) if tally.answered or tally.missing or tally.not_asked]
+    return build_status([tally.entry() for tally in (mw, admet, deeppk)] + curated)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

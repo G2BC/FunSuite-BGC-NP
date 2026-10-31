@@ -3326,6 +3326,7 @@ class CuratedStructure(BaseModel):
     structure_conflict: bool | None = None
     stereo_discrepancy: bool | None = None
     curated_classes: list[str] = Field(default_factory=list)  # MIBiG's own ``classes`` of the compound (T603), as recorded; ``[]`` = none recorded (or a join made before T603)
+    bioactivities: list[CuratedBioactivity] = Field(default_factory=list)  # MIBiG's curated bioactivities of the compound (T601, carried by the join since T604); ``[]`` = none recorded
 
 
 class StructureOfRecord(BaseModel):
@@ -4833,6 +4834,111 @@ class DeepPKProfile(BaseModel):
     response: RestResponse | None = None  # the provenance of the answer, with its response hash (T452); None = written before it
 
 
+#: The label of every curated bioactivity of a compound profile (T604): MIBiG's own curation, an observation, never a prediction.
+CURATED_OBSERVATION_LABEL = "observed (curated)"
+
+#: The sentence of :class:`PredictedProfileBenchmark` (T604).
+PREDICTED_PROFILE_BENCHMARK_NOTE = (
+    "Benchmark only: the properties of the structure Chemical Structure predicted for a BGC whose structure of record is curated, computed locally and never sent to an external service. "
+    "They are not the properties of the compounds of the cluster; those are in curated_compounds."
+)
+
+
+class CuratedBioactivityObservation(BaseModel):
+    """A bioactivity MIBiG curated for a compound, shown beside the predictions (T604, board decision 68 D-C6 A): ``name`` as MIBiG's list words it, ``observed`` false for a tested and absent
+    activity, ``references`` MIBiG's. ``label`` is always :data:`CURATED_OBSERVATION_LABEL`: it is an observation recorded by a curator, not a prediction and not FunSuite's result."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str
+    observed: bool | None = None
+    references: list[str] = Field(default_factory=list)
+    label: Literal["observed (curated)"] = CURATED_OBSERVATION_LABEL
+
+
+class PredictedActivityContradiction(BaseModel):
+    """One predicted endpoint that contradicts one curated observation (T604): ``rule`` is the entry of ``TOOL_DEFAULTS["curated_bioactivity"]["contradiction_rules"]`` that maps the two (the
+    mapping is data, ``funsuite-heuristic:curated-activity-contradiction``), ``predicted`` the service's value."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    curated_name: str
+    curated_observed: bool
+    source: Literal["deeppk"]
+    endpoint: str
+    predicted: str
+    rule: str
+
+
+class CuratedActivityComparison(BaseModel):
+    """What the comparison of a compound's predictions with its curated observations did (T604): ``rules`` the mapping rules in force, ``compared`` the (observation, endpoint) pairs a rule
+    let it compare and ``reason`` why none was compared when ``compared`` is 0 (no rule maps a MIBiG bioactivity name to a Deep-PK endpoint: none is invented)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    rules: int = 0
+    compared: int = 0
+    reason: str | None = None
+    method: MethodLabel
+
+
+class CuratedCompoundProfile(BaseModel):
+    """The properties of ONE curated compound of a BGC (T604, board decision 68 D-C1 and D-C6: every compound is a record, none is a headline).
+
+    ``key`` / ``name`` / ``smiles`` / ``structure_source`` / ``structure_origin`` / ``record_id`` / ``label`` / ``claim`` are the join's :class:`CuratedStructure`. ``molecular_weight`` (PIKAChU),
+    ``logp`` ... ``lipinski_violations`` (ADMET-AI) and ``deeppk`` (Deep-PK, opt-in; a curated compound is a known, published compound, so its structure may be sent) are PREDICTIONS computed on
+    the curated structure, with the provenance of the tool in ``metadata.provenance``; ``curated_bioactivities`` are MIBiG's own observations, labelled ``observed (curated)``, listed whether or
+    not any prediction exists. ``contradicts_curated`` is ``true`` when a predicted endpoint contradicts an observation under a mapping rule, ``false`` when pairs were compared and none
+    contradicts, and ``null`` when none could be compared (``activity_comparison`` says why: that is not agreement)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str
+    name: str
+    smiles: str
+    structure_origin: str
+    structure_source: str
+    record_id: str
+    label: Literal["S1", "S2"]
+    claim: Literal["curated_compound_set", "curated_analogue"]
+    structure_completeness: StructureCompleteness | None = None
+    molecular_weight: float | None = None
+    logp: float | None = None
+    tpsa: float | None = None
+    hbd: int | None = None
+    hba: int | None = None
+    qed: float | None = None
+    lipinski_violations: int | None = None
+    deeppk: DeepPKProfile | None = None
+    curated_bioactivities: list[CuratedBioactivityObservation] = Field(default_factory=list)
+    contradicts_curated: bool | None = None
+    contradictions: list[PredictedActivityContradiction] = Field(default_factory=list)
+    activity_comparison: CuratedActivityComparison | None = None
+    method: MethodLabel | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class PredictedProfileBenchmark(BaseModel):
+    """The properties of the superseded prediction of a curated BGC (T604, task 1): the predicted scaffold's mass and ADMET-AI profile computed LOCALLY for the benchmark of the structure engine,
+    never as a property of the cluster and never sent to Deep-PK (``withheld`` says so). ``note`` is the fixed sentence :data:`PREDICTED_PROFILE_BENCHMARK_NOTE`."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    smiles: str
+    structure_completeness: StructureCompleteness | None = None
+    molecular_weight: float | None = None
+    logp: float | None = None
+    tpsa: float | None = None
+    hbd: int | None = None
+    hba: int | None = None
+    qed: float | None = None
+    lipinski_violations: int | None = None
+    admet_ai: dict[str, Any] | None = None
+    withheld: dict[str, str] = Field(default_factory=dict)
+    note: str
+    method: MethodLabel | None = None
+
+
 class BioactivityProperties(BaseModel):
     """Step 4 record for one BGC.
 
@@ -4895,6 +5001,10 @@ class BioactivityProperties(BaseModel):
     predicted_targets: list[str] = Field(default_factory=list)
     # Deep-PK pharmacokinetic and toxicity endpoints (T91), kept apart from ADMET-AI's fields
     deeppk: DeepPKProfile | None = None
+    # T604 (board decision 68 D-C1, D-C6): a BGC whose structure of record is curated has one profile per curated compound; its own physchem and Deep-PK fields above are then null
+    # (the prediction is superseded) and what Step 5 computed locally for the predicted scaffold is in ``predicted_benchmark``. ``None`` = a report written before T604 or a BGC without a curated structure.
+    curated_compounds: list[CuratedCompoundProfile] | None = None
+    predicted_benchmark: PredictedProfileBenchmark | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 

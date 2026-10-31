@@ -190,7 +190,7 @@ class TestTheBenchmark:
         assert chosen is not None
         entry = StructureOfRecordEntry(bgc_id="BGC_001", structure_of_record=of_record, curated_structures=structures, superseded_by_curated=True)
         report = StructureOfRecordReport(
-            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="2", method=cj.METHOD
+            sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", entries=[entry], rule_version="3", method=cj.METHOD
         )
         return report, ChemicalStructureReport(sample_id="S1", created_at="t", predictions=[prediction])
 
@@ -225,7 +225,9 @@ class TestTheBenchmark:
         assert lines[0].split("\t") == list(cj.BENCHMARK_COLUMNS) and len(lines) == 2 and len(lines[1].split("\t")) == len(cj.BENCHMARK_COLUMNS)
 
 
-def write_join_tree(sample_dir: Path, curated: dict[str, str], *, smiles: str | None | dict[str, str | None] = "CCN") -> Path:
+def write_join_tree(
+    sample_dir: Path, curated: dict[str, str], *, smiles: str | None | dict[str, str | None] = "CCN", structures: dict[str, list[Any]] | None = None
+) -> Path:
     """A results tree with Chemical Structure's report (one BGC per key of ``curated``), a placeholder BGC Annotate report and a fresh join whose entries have the given bases
     (``curated``, ``curated_analogue``, ``predicted``): what Steps 4 and 5 read (they hash the two reports and never open BGC Annotate's)."""
     structure_path = sample_dir / step_reports.CHEMICAL_STRUCTURE_REPORT
@@ -246,17 +248,19 @@ def write_join_tree(sample_dir: Path, curated: dict[str, str], *, smiles: str | 
             record_id="R1" if is_curated else None,
             method=cj.METHOD,
         )
-        structures = []
+        of_structures = []
         if is_curated:
-            structures = cj.curated_structures_of([_as(_s1(), "S1" if basis == "curated" else "S2", "curated_compound_set" if basis == "curated" else "curated_analogue")], "S1" if basis == "curated" else "S2")[0]
-        entries.append(StructureOfRecordEntry(bgc_id=bgc_id, structure_of_record=of_record, curated_structures=structures, superseded_by_curated=is_curated))
+            of_structures = cj.curated_structures_of([_as(_s1(), "S1" if basis == "curated" else "S2", "curated_compound_set" if basis == "curated" else "curated_analogue")], "S1" if basis == "curated" else "S2")[0]
+        if structures is not None and bgc_id in structures:
+            of_structures = structures[bgc_id]
+        entries.append(StructureOfRecordEntry(bgc_id=bgc_id, structure_of_record=of_record, curated_structures=of_structures, superseded_by_curated=is_curated))
     report = StructureOfRecordReport(
         sample_id=sample_dir.name,
         created_at="t",
         structure_report_sha256=cj.file_sha256(structure_path),
         annotate_report_sha256=cj.file_sha256(annotate_path),
         entries=entries,
-        rule_version="2",
+        rule_version="3",
         method=cj.METHOD,
     )
     (sample_dir / step_reports.STRUCTURE_OF_RECORD_REPORT).write_text(report.model_dump_json(indent=2), encoding="utf-8")
@@ -288,7 +292,7 @@ class TestTheFiles:
 
         def fake_run(sample_dir: Path, **_k: Any) -> StructureOfRecordReport:
             made.append(sample_dir)
-            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="2", method=cj.METHOD)
+            return StructureOfRecordReport(sample_id="S1", created_at="t", structure_report_sha256="a", annotate_report_sha256="b", counts={"curated": 1}, rule_version="3", method=cj.METHOD)
 
         monkeypatch.setattr(cj, "run_curated_join", fake_run)
         assert cj.ensure_join(sample) is not None and made == [], "a fresh join is read, never made again"
