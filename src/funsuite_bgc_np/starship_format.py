@@ -1,4 +1,4 @@
-"""The cell formats of the Starship component tables (T628, board decision 72; ``docs/data_dictionary.md`` §14.AE), shared by Step 0's ``evidence/starship_components.tsv`` and the final
+"""The cell formats of the Starship component tables (T628, board decision 72; ``docs/data_dictionary.md`` §14.AJ), shared by Step 0's ``evidence/starship_components.tsv`` and the final
 output's ``<sample>.starship_components.tsv`` so that the two files agree byte for byte. Pure: records come as dicts (``model_dump(mode="json")`` of a ``StarshipComponent``)."""
 
 from __future__ import annotations

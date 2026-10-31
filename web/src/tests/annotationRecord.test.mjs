@@ -1256,7 +1256,8 @@ const PRODUCT_MIRRORS = [
   ['the rungs of the naming ladder and their labels are policy P18\'s, in its order', (m) => {
     const p18 = policiesText.slice(policiesText.indexOf('\n  P18:'));
     const rungs = [...p18.slice(p18.indexOf('    rungs:\n'), p18.indexOf('    # The INSDC /inference')).matchAll(/^ {6}- \{id: (\w+), label: ([^}]+)\}$/gm)].map((x) => [x[1], x[2].trim()]);
-    assert.strictEqual(rungs.length, 7, 'P18 lists seven rungs (N7 is no name)');
+    assert.strictEqual(rungs.length, 8, 'P18 lists eight rungs (N0 is the Starship component rung of T628; N7 is no name)');
+    assert.strictEqual(rungs[0][0], 'N0_starship_component', 'the Starship component rung is the top one (T628, D4-D6)');
     assert.deepStrictEqual(Object.entries(m.PRODUCT_RUNG_LABELS), rungs);
     // the spec names the same rungs in §29
     for (const [id] of rungs) assert.ok(spec.includes(id), `the spec names ${id}`);

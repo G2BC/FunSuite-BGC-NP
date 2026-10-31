@@ -5,6 +5,7 @@ import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { GenePredictionFilesCard } from '../components/genePrediction/GenePredictionFilesCard';
+import { StarshipComponentsSection } from '../components/genePrediction/StarshipComponentsSection';
 import {
   CurationSection,
   HostSection,
@@ -22,7 +23,7 @@ import { GENE_PREDICTION, stepLabel, stepTitle } from '../utils/steps';
 /**
  * The Gene Prediction page, `#/gene-prediction` (T553, board decision 65): what opt-in Gene Prediction decided for the sequence of the loaded dataset - the
  * status level the step recorded, the strategy and the tools that ran with their versions, the genes kept, the candidate models the gate rejected
- * by rule, the host genome found and what the run did with the network, the curation and the files. It shows only what the dataset holds
+ * by rule, the Starship components of starfish's six gene families with the state of each, the host genome found and what the run did with the network, the curation and the files. It shows only what the dataset holds
  * (`utils/genePrediction.ts`, the one reader): a dataset with no Gene Prediction record says why in the words of the job's own request, and lists nothing. The
  * page does not need a BGC: a Starship may have none, and Gene Prediction still ran. The files are the server's listing.
  */
@@ -75,6 +76,11 @@ export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }>
             <section aria-labelledby="step-zero-rejections-heading" className="space-y-2">
               <h3 id="step-zero-rejections-heading" className="text-sm font-bold text-slate-900 dark:text-white">Candidate models the gate rejected</h3>
               <RejectionsSection view={view.rejections} />
+            </section>
+
+            <section aria-labelledby="step-zero-components-heading" className="space-y-2">
+              <h3 id="step-zero-components-heading" className="text-sm font-bold text-slate-900 dark:text-white">Starship components</h3>
+              <StarshipComponentsSection view={view.components} />
             </section>
 
             <section aria-labelledby="step-zero-host-heading" className="space-y-2">

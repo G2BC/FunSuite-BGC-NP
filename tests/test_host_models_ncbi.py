@@ -951,8 +951,8 @@ class TestSetupAndNames:
     def test_the_host_step_adds_minimap2_to_the_preflight_and_the_policy_moved(self) -> None:
         from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL, required_tools_for_step
 
-        assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml"]
-        assert required_tools_for_step("gene_prediction", strategy="geneml", host_models=True) == ["geneml", "minimap2"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml", host_models=True) == ["geneml", "minimap2", "starfish"]
         assert required_tools_for_step("gene_prediction", host_models=True) == ["minimap2"]
         assert SETUP_STEP_BY_TOOL["minimap2"].helpers == ("minimap2",)
         assert tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= (1, 4, 0)  # T564 took 1.4.0 (T563: 1.3.0)

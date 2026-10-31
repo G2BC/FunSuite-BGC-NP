@@ -473,9 +473,10 @@ class TestReconciliation:
         assert summary["by_product_source"] == {"input_annotation": 3, "funsuite": 3}
         assert (summary["genes_with_predicted_product"], summary["genes_with_input_gene_name"]) == (6, 3)
         assert summary["predicted_product_by_rung"] == {"N4_family_name": 6}
-        assert summary["predicted_product_method"] == "funsuite-heuristic:product-name" and summary["predicted_product_rule_version"] == "2"
+        assert summary["predicted_product_method"] == "funsuite-heuristic:product-name" and summary["predicted_product_rule_version"] == "3"
         assert set(summary["predicted_product_tables"]) == {
-            "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml", "naming/mibig_compound_stems.yaml"
+            "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml", "naming/mibig_compound_stems.yaml",
+            "naming/starship_component_names.yaml",
         }
         assert summary["list_version"] == TABLE.version and summary["list_curation_status"] == "decided"
         assert "policy P18" in summary["note"] and "curation_status auto" in summary["note"]

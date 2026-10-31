@@ -47,6 +47,9 @@ from funsuite_bgc_np.server.gene_prediction_job import (
 )
 from funsuite_bgc_np.server.job_manager import OPT_IN_STAGES, PIPELINE_STAGES, STAGE_TIMED_STAGES, SUBPROCESS_STAGES, stage_of
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the web job verifies its db/ before anything runs, and the command's chain is stood in for
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 REPO = Path(__file__).resolve().parents[1]
 SAMPLE = "SSB000004.1"
 JOB_ID = "job-t553"
@@ -210,7 +213,7 @@ class TestTheCommand:
         argv = self._command(GenePredictionRequest(strategy=GENEML))
         assert argv == [
             "/py/bin/python", "-m", "funsuite_bgc_np.cli", "gene-prediction", "/up/S", "--output-dir", "/results/S/gene_prediction",
-            "--sample-id", SAMPLE, "--strategy", GENEML, "--use-host-models", "--cpus", "3", "--log-dir", "/logs",
+            "--sample-id", SAMPLE, "--strategy", GENEML, "--starfish", "--use-host-models", "--cpus", "3", "--log-dir", "/logs",
         ]
         assert "--max-sequence-bp" not in argv and "--timeout-min" not in argv  # the web sets no threshold (decision 21)
 
@@ -404,7 +407,7 @@ class TestTheWorker:
         assert job.error_message == "BGC Mining started"
         steps = [step for step, _ in ctx["preflight"]]
         assert steps[0] == "gene_prediction" and steps.index("bgc_mining") > 0  # verified before anything runs, with the others
-        assert ctx["preflight"][0][1] == ["geneml", "minimap2"]  # the predictor of the strategy and minimap2 for the host models
+        assert ctx["preflight"][0][1] == ["geneml", "minimap2", "starfish"]  # the predictor of the strategy, minimap2 for the host models and starfish, which always runs (T628)
         argv, kwargs = ctx["commands"][0]
         assert argv[3] == "gene-prediction" and argv[argv.index("--strategy") + 1] == GENEML and "--use-host-models" in argv
         assert argv[argv.index("--output-dir") + 1] == str(ctx["results"] / SAMPLE / "gene_prediction")
@@ -425,7 +428,7 @@ class TestTheWorker:
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML, host_models=HOST_MODE_NONE))
         assert job.tools["host_models"].status == "bypassed" and "no host-genome models were looked up" in job.tools["host_models"].log_snippet
-        assert ctx["preflight"][0][1] == ["geneml"]  # no minimap2 to verify
+        assert ctx["preflight"][0][1] == ["geneml", "starfish"]  # no minimap2 to verify; starfish always runs with Step 0 (T628)
 
     def test_the_step_runs_in_its_own_stage_before_bgc_mining_and_records_its_level(self, web_job) -> None:
         run, ctx = web_job

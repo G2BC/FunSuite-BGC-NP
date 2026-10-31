@@ -63,6 +63,9 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "gene_prediction"
 REAL = FIXTURES / "real"  # real data and the logs of real runs (README.md there)
@@ -667,7 +670,7 @@ class TestTheCommands:
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
         code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "geneml")
-        assert code == 0 and self.checked == ["geneml"] and "2 transcript(s) in 2 gene(s)" in stdout
+        assert code == 0 and self.checked == ["geneml", "starfish"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "geneml.tsv").is_file()
 
     def test_gene_prediction_with_the_strategy_geneml_gates_the_candidates_and_writes_the_genes_and_the_report(self, capsys, tmp_path, fake):
@@ -681,10 +684,10 @@ class TestTheCommands:
         source = _write_fasta(tmp_path, sequence, name="Sample7.fa")
         code, stdout, stderr = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "geneml")
         assert code == 0, stderr
-        assert "Tool 3/3: Intact-model gate, locus tags and outputs" in stdout
+        assert "Tool 4/4: Intact-model gate, locus tags and outputs" in stdout
         assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none); locus tags SYN000001.1_g<NNNNN>" in stdout
         assert "Step 0/5 complete — Gene Prediction" in stdout
-        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "evidence", "gene_prediction.json", "input", "raw", "rejected_models.tsv", "starfish"]  # starfish always runs (T628)
         report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
         assert report.sample_id == "Sample7" and report.strategy == "geneml" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
         assert report.step_status is not None and report.step_status.level == "complete" and report.metadata["command"] == "funsuite gene-prediction"

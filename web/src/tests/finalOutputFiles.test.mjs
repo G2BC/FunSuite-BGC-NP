@@ -2,11 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FINAL_BGC_GENBANK_ABSENT, FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse, finalHasGenbank } from '../utils/finalOutputFiles.ts';
 
-// The roles `final_output.ROLES` writes (T620): each has words, so no listed file is shown with an invented meaning.
-const SERVER_ROLES = ['json', 'bgc_summary', 'compounds', 'genes', 'genome_summary', 'gbk', 'gff3', 'starship_summary', 'readme', 'manifest'];
+// The roles `final_output.ROLES` writes (T620, T628 added `starship_components`): each has words, so no listed file is shown with an invented meaning. The list is read from
+// the producer's own table, never retyped.
+import { readFileSync } from 'node:fs';
+const finalOutputPy = readFileSync(new URL('../../../src/funsuite_bgc_np/final_output.py', import.meta.url), 'utf-8');
+const rolesBlock = finalOutputPy.slice(finalOutputPy.indexOf('\nROLES = {'), finalOutputPy.indexOf('\n}\n', finalOutputPy.indexOf('\nROLES = {')));
+const SERVER_ROLES = [...rolesBlock.matchAll(/^ {4}"(\w+)":/gm)].map((m) => m[1]);
 
-test('every role the server writes has its words', () => {
+test('every role the server writes has its words, and no role is worded that the server does not write', () => {
+  assert.ok(SERVER_ROLES.length >= 11 && SERVER_ROLES.includes('starship_components'), `read ${SERVER_ROLES.join(', ')} from final_output.py`);
   for (const role of SERVER_ROLES) assert.ok(FINAL_ROLE_WORDS[role]?.label && FINAL_ROLE_WORDS[role]?.meaning, role);
+  assert.deepEqual(Object.keys(FINAL_ROLE_WORDS).sort(), [...SERVER_ROLES].sort());
+});
+
+test("the Starship roles say what the server's table says (T628)", () => {
+  assert.match(FINAL_ROLE_WORDS.starship_components.meaning, /six gene families/);
+  assert.match(FINAL_ROLE_WORDS.starship_components.meaning, /intact, disrupted, truncated or remnant/);
+  assert.match(FINAL_ROLE_WORDS.starship_summary.meaning, /every starfish captain call with its family and state/);
+  assert.match(FINAL_ROLE_WORDS.starship_summary.meaning, /none is chosen as the captain/);
+  assert.match(finalOutputPy, /"starship_components": "one row per Starship component: a locus of one of starfish's six gene families/);
 });
 
 test('a listing becomes rows with the server sizes; an entry the server does not write is left out', () => {
@@ -35,7 +49,7 @@ test('a refusal and an empty or malformed answer are errors in the server words,
   assert.match(FINAL_NOT_SERVED, /h_final_output\//);
 });
 
-// ---- rendered (T621): the real listing of a real `funsuite export` of the Starship SSB000082.1 (`finalOutput.listing.json`), through the real components
+// ---- rendered (T621): the real listing (`list_files`, the server's own) of a real `funsuite export` of the Starship SSB000756.1 (`finalOutput.listing.json`, T628: it holds the components table), through the real components
 import { after, before, describe, it as spec } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,7 +63,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const listing = JSON.parse(fs.readFileSync(path.join(here, 'finalOutput.listing.json'), 'utf-8'));
 let vite;
 let load;
-const render = async (view, sampleId = 'SSB000082.1') => {
+const render = async (view, sampleId = 'SSB000756.1') => {
   const mod = await load('components/common/FinalOutputCard.tsx');
   return renderToStaticMarkup(React.createElement(mod.FinalOutputCard, { sampleId, view, onRetry: () => {} }));
 };
@@ -70,19 +84,21 @@ describe('the final output card (T621)', () => {
     const html = await render(view);
     assert.deepEqual(emptyComponents(html), []);
     const links = [...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]);
-    assert.deepEqual(links, listing.files.map((f) => `/api/results/final-output?sample=SSB000082.1&amp;file=${encodeURIComponent(f.name)}`));
+    assert.deepEqual(links, listing.files.map((f) => `/api/results/final-output?sample=SSB000756.1&amp;file=${encodeURIComponent(f.name)}`));
     assert.ok(fullText(parseHtml(html)).includes('Whole sequence (GenBank)'));
+    assert.ok(fullText(parseHtml(html)).includes('Starship components (TSV)'), 'the real listing of a Starship sequence holds the components table (T628)');
+    assert.ok(listing.files.some((f) => f.role === 'starship_components' && /\.starship_components\.tsv$/.test(f.name)));
     assert.ok(!/<button(?![^>]*type=)/.test(html));
   });
 
   spec("offers one cluster's GenBank as a link built from the cluster id, only when the listing holds the whole-sequence GenBank (T623)", async () => {
     const mod = await load('components/common/FinalOutputCard.tsx');
-    const link = (view, sampleId = 'SSB000082.1') => renderToStaticMarkup(React.createElement(mod.FinalBgcGenbankLink, { sampleId, bgcId: 'BGC_001_SSB000082.1', view }));
+    const link = (view, sampleId = 'SSB000756.1') => renderToStaticMarkup(React.createElement(mod.FinalBgcGenbankLink, { sampleId, bgcId: 'BGC_001_SSB000756.1', view }));
     const view = finalFromResponse(listing);
     assert.ok(finalHasGenbank(view));
     const html = link(view);
     assert.deepEqual(emptyComponents(html), []);
-    assert.deepEqual([...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]), ['/api/results/final-output?sample=SSB000082.1&amp;bgc=BGC_001_SSB000082.1']);
+    assert.deepEqual([...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]), ['/api/results/final-output?sample=SSB000756.1&amp;bgc=BGC_001_SSB000756.1']);
     assert.ok(fullText(parseHtml(html)).includes('cut on request'));
     const noGbk = finalFromResponse({ ...listing, files: listing.files.filter((f) => f.role !== 'gbk') });
     assert.ok(!finalHasGenbank(noGbk) && fullText(parseHtml(link(noGbk))).includes(FINAL_BGC_GENBANK_ABSENT) && !/<a [^>]*download/.test(link(noGbk)));

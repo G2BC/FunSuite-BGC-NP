@@ -193,6 +193,31 @@ def corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 
 @pytest.fixture
+def starfish_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory):
+    """The starfish chain of Step 0, stood in for (``tests/starfish_step0_testkit.py``, T569): since T628 (board decision 72) Step 0 always runs starfish's six gene families, so a test that runs
+    ``funsuite gene-prediction`` or the web job's Step 0 asks for it (``pytestmark = pytest.mark.usefixtures("starfish_stand_in")`` for a module). The pre-flight is a no-op and the family
+    finder runs its real code with the chain's commands answered by the stand-in (patched for the length of that one call only, so nothing else in the command sees it): every binary is
+    "on PATH", every asset of ``db/`` is there and no locus is found in any family. Returns the stand-in (``found`` to change what it finds, ``chain`` for the commands)."""
+    from starfish_step0_testkit import FakeStarfish, starfish_chain
+
+    from funsuite_bgc_np import cli
+    from funsuite_bgc_np.server import pipeline_runner
+
+    fake = FakeStarfish()
+    assets = tmp_path_factory.mktemp("starfish_assets")
+    real = cli.run_starfish_families
+
+    def run_with_the_chain(*args, **kwargs):
+        with starfish_chain(fake, assets, monkeypatch):
+            return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "run_starfish_families", run_with_the_chain)
+    monkeypatch.setattr(cli, "verify_starfish_dependencies", lambda families=False: None)
+    monkeypatch.setattr(pipeline_runner, "verify_starfish_dependencies", lambda families=False: None)
+    return fake
+
+
+@pytest.fixture
 def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""
     from funsuite_bgc_np.chemical_structure import stachelhaus_reference_tsv

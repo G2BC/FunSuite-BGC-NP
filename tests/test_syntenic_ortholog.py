@@ -184,7 +184,7 @@ class TestTheRungN1b:
         gene = _gene(_run([row], [pair]))
         assert (gene.predicted_product, gene.predicted_product_source) == ("thioredoxin reductase", "funsuite:N1b_syntenic_curated_name")
         assert gene.product == "thioredoxin reductase" and gene.product_source == "funsuite:N1b_syntenic_curated_name"
-        assert gene.predicted_product_evidence_ids == [row.evidence_id] and gene.predicted_product_rule_version == "2"
+        assert gene.predicted_product_evidence_ids == [row.evidence_id] and gene.predicted_product_rule_version == "3"
 
     def test_a_gene_with_no_pair_is_not_named_by_the_rung(self) -> None:
         gene = _gene(_run([_ref_hit(_pair())], []))
@@ -213,9 +213,9 @@ class TestTheRungN1b:
         assert gene.predicted_product == "aminotransferase"
 
     def test_the_rung_sits_between_n1_and_n2_in_the_policy_and_the_code(self) -> None:
-        assert product_names.RUNGS[:3] == ("N1_enzyme_name", "N1b_syntenic_curated_name", "N2_core_architecture_name")
+        assert product_names.RUNGS[:4] == ("N0_starship_component", "N1_enzyme_name", "N1b_syntenic_curated_name", "N2_core_architecture_name")  # N0 (T628) is the top rung
         p18 = rc.load_resources().policy("P18")
-        assert [r["id"] for r in p18["rungs"]][:3] == list(product_names.RUNGS[:3]) and p18["rule_version"] == 2
+        assert [r["id"] for r in p18["rungs"]][:3] == list(product_names.RUNGS[:3]) and p18["rule_version"] == 3
 
 
 class TestTheRoleVote:
@@ -316,7 +316,7 @@ class TestMutants:
             assert (gene.product, gene.product_source) == ("putative thioredoxin reductase", "input_annotation")
 
     def test_the_enzyme_name_wins_mutant(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        reordered = (product_names._RUNG_FUNCTIONS[1], product_names._RUNG_FUNCTIONS[0], *product_names._RUNG_FUNCTIONS[2:])
+        reordered = (product_names._RUNG_FUNCTIONS[0], product_names._RUNG_FUNCTIONS[2], product_names._RUNG_FUNCTIONS[1], *product_names._RUNG_FUNCTIONS[3:])  # N1b ahead of N1 (N0 stays on top)
         monkeypatch.setattr(product_names, "_RUNG_FUNCTIONS", reordered)
         pair = _pair()
         with pytest.raises(AssertionError):

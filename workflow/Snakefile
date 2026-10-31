@@ -271,10 +271,6 @@ onstart:
             .strip(),
             starfish=GENE_PREDICTION_STARFISH,
         )
-        # Step 0 always runs starfish's six gene families (T628): the toolkit is in the gate above, every pinned file of its db/ is verified here, before any job
-        from funsuite_bgc_np.starfish import verify_starfish_dependencies
-
-        verify_starfish_dependencies(families=True)
     # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
     # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).
     # `chemical_structure.maspr_env` names the helper env for the gate and, through the strategy's
@@ -407,6 +403,11 @@ onstart:
         container_images=container_images,
         apptainer_args=workflow.deployment_settings.apptainer_args,
     )
+    # Step 0 always runs starfish's six gene families (T628): the toolkit is in the gate above, every pinned file of its db/ is verified here, before any job
+    if GENE_PREDICTION_ENABLED:
+        from funsuite_bgc_np.starfish import verify_starfish_dependencies
+
+        verify_starfish_dependencies(families=True)
     for tool, image in container_images.items():
         logger.info(f"container: {tool}_mining runs in {image}")
     # Chemical Structure is verified where it runs (T93), as the web runner does (T87): its rule runs in

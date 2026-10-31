@@ -6246,7 +6246,7 @@ class StarshipComponentLesion(BaseModel):
 
 
 class StarshipComponent(BaseModel):
-    """One component of a Starship sequence (``GenePredictionReport.starship_components``, ``evidence/starship_components.tsv``, T628, board decision 72, data dictionary §14.AE): a locus of one of
+    """One component of a Starship sequence (``GenePredictionReport.starship_components``, ``evidence/starship_components.tsv``, T628, board decision 72, data dictionary §14.AJ): a locus of one of
     starfish's six gene families (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), joined from what Step 0 already computes, never re-derived.
 
     The locus is T570's family locus (starfish's loci and the Pfam hits of the family, merged per strand): ``locus_id`` ``FLnnn`` (the numbering of ``family_domain.loci``), ``start``-``end``
@@ -6345,7 +6345,7 @@ class GenePredictionReport(BaseModel):
     pfam_scan: PfamScanRecord | None = None
     # the family-domain choice and the uncurated starfish-family domains (T570, §14.AD): ``None`` = not recorded (a report written before it, or a run with neither starfish nor the Pfam scan)
     family_domain: FamilyDomainRecord | None = None
-    # The Starship components, one record per family locus of starfish's six families (T628, §14.AE): ``None`` = not recorded (a report written before T628, or a run whose starfish and Pfam
+    # The Starship components, one record per family locus of starfish's six families (T628, §14.AJ): ``None`` = not recorded (a report written before T628, or a run whose starfish and Pfam
     # scan did not answer: a state, not a list), ``[]`` = the step looked and no family locus exists.
     starship_components: list[StarshipComponent] | None = None
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)

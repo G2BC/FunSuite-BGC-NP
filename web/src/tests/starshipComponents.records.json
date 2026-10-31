@@ -1,0 +1,181 @@
+[
+ {
+  "component_id": "SC001",
+  "family": "tyr",
+  "contig": "SSB000756.1",
+  "locus_id": "FL001",
+  "start": 622,
+  "end": 3185,
+  "strand": 1,
+  "locus_tag": "SSB000756.1_g00010",
+  "gene_start": 502,
+  "gene_end": 3197,
+  "other_models": [],
+  "profiles": [
+   {
+    "source": "starfish",
+    "name": "prometheusFam",
+    "accession": null,
+    "bitscore": 566.2,
+    "evalue": 5.9e-174,
+    "hits": 1,
+    "method": "upstream:starfish@1.1.0"
+   },
+   {
+    "source": "pfam",
+    "name": "DUF3435",
+    "accession": "PF11917.14",
+    "bitscore": 186.5,
+    "evalue": 5.68e-56,
+    "hits": 3,
+    "method": "upstream:pyhmmer@live"
+   }
+  ],
+  "domain_coverage": 1.0,
+  "coverage_profile": "DUF3435",
+  "coverage_floor": 0.5,
+  "captain_call": "called",
+  "captain_family": "prometheusFam",
+  "captain_bitscore": 589.2,
+  "captain_evalue": 4.2e-181,
+  "state": "intact",
+  "state_reasons": [
+   "the protein of SSB000756.1_g00010 covers 100% of the family profile DUF3435 and no called lesion lies in its coding sequence, its introns or its terminal stop codon"
+  ],
+  "lesions": [],
+  "lesions_assessed": true,
+  "state_rule_version": "1",
+  "method": "funsuite-heuristic:starship-component-state"
+ },
+ {
+  "component_id": "SC002",
+  "family": "tyr",
+  "contig": "SSB000756.1",
+  "locus_id": "FL002",
+  "start": 35575,
+  "end": 36439,
+  "strand": 1,
+  "locus_tag": "SSB000756.1_g00210",
+  "gene_start": 35536,
+  "gene_end": 36466,
+  "other_models": [],
+  "profiles": [
+   {
+    "source": "starfish",
+    "name": "prometheusFam",
+    "accession": null,
+    "bitscore": 280.3,
+    "evalue": 3.8e-87,
+    "hits": 1,
+    "method": "upstream:starfish@1.1.0"
+   },
+   {
+    "source": "pfam",
+    "name": "DUF3435",
+    "accession": "PF11917.14",
+    "bitscore": 123.1,
+    "evalue": 1.05e-36,
+    "hits": 3,
+    "method": "upstream:pyhmmer@live"
+   }
+  ],
+  "domain_coverage": 0.5611,
+  "coverage_profile": "clade1",
+  "coverage_floor": 0.5,
+  "captain_call": "called",
+  "captain_family": "prometheusFam",
+  "captain_bitscore": 254.7,
+  "captain_evalue": 1.5e-79,
+  "state": "disrupted",
+  "state_reasons": [
+   "called lesion LC027: a frameshift at 36071-36072, inside the intron 36048-36197 of SSB000756.1_g00210 (flagged by 1 protein alignment)",
+   "called lesion LC027: an in-frame stop at 36086-36088, inside the intron 36048-36197 of SSB000756.1_g00210 (flagged by 12 protein alignments)",
+   "called lesion LC027: a frameshift at 36109, inside the intron 36048-36197 of SSB000756.1_g00210 (flagged by 1 protein alignment)",
+   "called lesion LC027: an in-frame stop at 36173-36175, inside the intron 36048-36197 of SSB000756.1_g00210 (flagged by 1 protein alignment)"
+  ],
+  "lesions": [
+   {
+    "call": "LC027",
+    "signal": "frameshift",
+    "start": 36071,
+    "end": 36072,
+    "where": "intron",
+    "intron_start": 36048,
+    "intron_end": 36197,
+    "alignments": 1
+   },
+   {
+    "call": "LC027",
+    "signal": "internal_stop",
+    "start": 36086,
+    "end": 36088,
+    "where": "intron",
+    "intron_start": 36048,
+    "intron_end": 36197,
+    "alignments": 12
+   },
+   {
+    "call": "LC027",
+    "signal": "frameshift",
+    "start": 36109,
+    "end": 36109,
+    "where": "intron",
+    "intron_start": 36048,
+    "intron_end": 36197,
+    "alignments": 1
+   },
+   {
+    "call": "LC027",
+    "signal": "internal_stop",
+    "start": 36173,
+    "end": 36175,
+    "where": "intron",
+    "intron_start": 36048,
+    "intron_end": 36197,
+    "alignments": 1
+   }
+  ],
+  "lesions_assessed": true,
+  "state_rule_version": "1",
+  "method": "funsuite-heuristic:starship-component-state"
+ },
+ {
+  "component_id": "SC003",
+  "family": "myb",
+  "contig": "SSB000756.1",
+  "locus_id": "FL003",
+  "start": 59759,
+  "end": 61069,
+  "strand": -1,
+  "locus_tag": "SSB000756.1_g00350",
+  "gene_start": 59756,
+  "gene_end": 61069,
+  "other_models": [],
+  "profiles": [
+   {
+    "source": "starfish",
+    "name": "Myb_DNA-binding",
+    "accession": null,
+    "bitscore": 17.8,
+    "evalue": 1.5e-07,
+    "hits": 1,
+    "method": "upstream:starfish@1.1.0"
+   }
+  ],
+  "domain_coverage": 0.9565,
+  "coverage_profile": "Myb_DNA-binding",
+  "coverage_floor": 0.5,
+  "captain_call": "not_applicable",
+  "captain_family": null,
+  "captain_bitscore": null,
+  "captain_evalue": null,
+  "state": "intact",
+  "state_reasons": [
+   "the protein of SSB000756.1_g00350 covers 96% of the family profile Myb_DNA-binding and no called lesion lies in its coding sequence, its introns or its terminal stop codon"
+  ],
+  "lesions": [],
+  "lesions_assessed": true,
+  "state_rule_version": "1",
+  "method": "funsuite-heuristic:starship-component-state"
+ }
+]

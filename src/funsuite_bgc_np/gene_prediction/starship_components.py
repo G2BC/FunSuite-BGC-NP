@@ -280,7 +280,7 @@ def build_components(
 
 def write_components_tsv(path: Path, components: Sequence[StarshipComponent]) -> Path:
     """Write ``evidence/starship_components.tsv`` (:data:`COMPONENT_COLUMNS`): one row per component, the profiles, lesions and reasons in one cell each (the stated formats of
-    :mod:`funsuite_bgc_np.starship_format`, data dictionary §14.AE)."""
+    :mod:`funsuite_bgc_np.starship_format`, data dictionary §14.AJ)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")

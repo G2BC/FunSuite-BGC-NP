@@ -53,6 +53,9 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENVS = REPO_ROOT / "workflow" / "envs"
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "gene_prediction"
@@ -151,13 +154,13 @@ class TestTheRegistries:
         monkeypatch.setenv("FUNSUITE_ANNEVO_DIR", str(tmp_path / "root"))
         assert "annevo" in STRATEGY_TOOLS["combined"] and "annevo" in strategy_tools("combined")
         assert strategy_tools("combined")[:4] == ["geneml", "tiberius", "vipsania", "helixer"] and STEP_TOOL_ORDER[GENE_PREDICTION][4] == "annevo"
-        assert required_tools_for_step(GENE_PREDICTION, strategy="annevo") == ["annevo"] and "annevo" in required_tools_for_step(GENE_PREDICTION, strategy="combined")
+        assert required_tools_for_step(GENE_PREDICTION, strategy="annevo") == ["annevo", "starfish"] and "annevo" in required_tools_for_step(GENE_PREDICTION, strategy="combined")
 
     def test_after_an_opt_out_combined_runs_without_annevo_and_the_single_strategy_still_asks_for_it(self, monkeypatch, tmp_path):
         monkeypatch.setenv("FUNSUITE_ANNEVO_DIR", str(tmp_path / "root"))
         an.record_opt_out()
         assert "annevo" not in strategy_tools("combined") and "annevo" not in required_tools_for_step(GENE_PREDICTION, strategy="combined")
-        assert required_tools_for_step(GENE_PREDICTION, strategy="annevo") == ["annevo"]  # its pre-flight then refuses and says why
+        assert required_tools_for_step(GENE_PREDICTION, strategy="annevo") == ["annevo", "starfish"]  # its pre-flight then refuses and says why
         assert "annevo" in STRATEGY_TOOLS["combined"]  # the registry itself is not changed by a host's choice
 
     def test_bootstrap_annevo_is_a_command_and_setup_takes_skip(self):
@@ -817,17 +820,17 @@ class TestTheCommands:
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
         code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "annevo", "--sample-id", "Sample7")
-        assert code == 0 and self.checked == ["annevo"] and "2 transcript(s) in 2 gene(s)" in stdout
+        assert code == 0 and self.checked == ["annevo", "starfish"] and "2 transcript(s) in 2 gene(s)" in stdout
         # T551's gate and outputs (the way geneML and Tiberius plug in): one intact representative per gene, locus tags, the files BGC Mining reads and the report
         from Bio import SeqIO
 
         from funsuite_bgc_np.consolidation.models import GenePredictionReport
 
         assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none)" in stdout and "Step 0/5 complete — Gene Prediction" in stdout
-        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "evidence", "gene_prediction.json", "input", "raw", "rejected_models.tsv", "starfish"]  # starfish always runs (T628)
         report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
         assert report.strategy == "annevo" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
-        assert [(r.tool, r.state) for r in report.predictors] == [("annevo", "answered")] and report.step_status is not None and report.step_status.level == "complete"
+        assert [(r.tool, r.state) for r in report.predictors] == [("annevo", "answered"), ("starfish", "answered")] and report.step_status is not None and report.step_status.level == "complete"
         record = SeqIO.read(str(out / "Sample7.gbk"), "genbank")
         assert sorted(f.qualifiers["translation"][0] for f in record.features if f.type == "CDS") == sorted(gene.protein for gene in make_sequence()[1])
 

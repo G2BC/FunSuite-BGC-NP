@@ -1,7 +1,7 @@
 {
   "complete": {
     "strategy": "combined",
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000001.1",
     "input_length_bp": 80000,
@@ -144,11 +144,13 @@
       "host_recovered": 1,
       "homology_projected": 1
     },
-    "read_by_bgc_mining": true
+    "read_by_bgc_mining": true,
+    "starship_components": null,
+    "starship_components_error": null
   },
   "degraded": {
     "strategy": "combined",
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000002.1",
     "input_length_bp": 25000,
@@ -189,11 +191,13 @@
     "unsupported_candidates": 0,
     "host_models": null,
     "curation_by_kind": {},
-    "read_by_bgc_mining": true
+    "read_by_bgc_mining": true,
+    "starship_components": null,
+    "starship_components_error": null
   },
   "zero_genes": {
     "strategy": "geneml",
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000003.1",
     "input_length_bp": 5000,
@@ -226,11 +230,13 @@
     "unsupported_candidates": 0,
     "host_models": null,
     "curation_by_kind": {},
-    "read_by_bgc_mining": true
+    "read_by_bgc_mining": true,
+    "starship_components": null,
+    "starship_components_error": null
   },
   "failed": {
     "strategy": "tiberius",
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000004.1",
     "input_length_bp": 5000,
@@ -261,6 +267,8 @@
     "unsupported_candidates": 0,
     "host_models": null,
     "curation_by_kind": {},
-    "read_by_bgc_mining": true
+    "read_by_bgc_mining": true,
+    "starship_components": null,
+    "starship_components_error": null
   }
 }

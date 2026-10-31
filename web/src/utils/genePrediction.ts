@@ -25,6 +25,7 @@ import type {
   HostModelsStatus,
   StepStatusLevel,
 } from '../types/bgc';
+import { starshipComponentsView, type StarshipComponentsView } from './starshipComponents.ts';
 import { GENE_PREDICTION, stepTitle } from './steps.ts';
 
 const TITLE = stepTitle(GENE_PREDICTION);
@@ -133,6 +134,7 @@ export const GENE_FLAG_WORDS: Readonly<Record<string, string>> = {
   boundary_partial: 'cut by the end of the sequence (partial)',
   ambiguous_residues: 'holds a codon with an ambiguity code',
   possible_truncation_at_lesion: 'possibly truncated at a lesion',
+  lesion_in_intron: 'a called lesion lies in one of its introns',
   single_source: 'the only predictor with a model here (no other predictor overlaps it)',
 };
 
@@ -277,6 +279,8 @@ export interface StepZeroRecorded {
   curation: CurationView;
   /** The deferred lesion loci and the unsupported candidates, as one line each (empty when the summary does not record them). */
   setAside: string[];
+  /** The Starship components of starfish's six gene families (T628), read by `utils/starshipComponents.ts`. */
+  components: StarshipComponentsView;
 }
 
 export interface StepZeroAbsent {
@@ -434,5 +438,6 @@ export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> 
     host: hostView(summary),
     curation: curationView(summary),
     setAside,
+    components: starshipComponentsView(summary.starship_components, summary.starship_components_error),
   };
 }

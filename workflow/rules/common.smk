@@ -1288,7 +1288,7 @@ def _check_gene_prediction():
             "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
         )
     # starfish always runs with Step 0 (T628, board decision 72, D1): the Starship components of every Step 0 sequence come from it, and BGC Mining then skips starfish
-    if GENE_PREDICTION_ENABLED and "starfish" in section and not _opt_in_enabled(section.get("starfish")):
+    if GENE_PREDICTION_ENABLED and section.get("starfish") is not None and not _opt_in_enabled(section.get("starfish")):
         raise WorkflowError(
             "'gene_prediction.starfish' is false but Step 0 is enabled: starfish's six gene families always run with Step 0 (they give the Starship components of the sequence, and "
             "BGC Mining then skips starfish and reads that run). Drop gene_prediction.starfish (it is implied by gene_prediction.enabled), or disable gene_prediction (config/README.md)."

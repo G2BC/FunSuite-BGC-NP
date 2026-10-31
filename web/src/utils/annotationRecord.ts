@@ -89,7 +89,7 @@ export const ROLE_WORDS: Readonly<Record<AnnotationRole, string>> = {
   regulation: 'Regulation',
   resistance_immunity: 'Resistance / immunity',
   other_enzymatic: 'Other enzymatic',
-  starship_machinery: 'Starship machinery (candidate captain)',
+  starship_machinery: 'Starship machinery (starfish family)',
   te_derived: 'Transposable-element-derived',
   housekeeping_likely: 'Housekeeping (likely)',
   unknown_conserved: 'Unknown, conserved',
@@ -106,7 +106,7 @@ export const ROLE_MEANINGS: Readonly<Record<AnnotationRole, string>> = {
   regulation: 'pathway-specific or global regulator (P12)',
   resistance_immunity: 'self-resistance (P6)',
   other_enzymatic: 'an enzymatic class with no biosynthetic role above',
-  starship_machinery: 'the starfish candidate captain gene only (decision 36, P5)',
+  starship_machinery: "the genes of starfish's six gene families on a Starship sequence (the YR captain family, DUF3723, FRE, MYB, NLR and PLP; decisions 36 and 72, P5)",
   te_derived: 'a transposable-element-derived gene',
   housekeeping_likely: 'a primary-metabolism gene at a BGC edge (P4)',
   unknown_conserved: 'has a family or orthology assignment but no class that gives a role',
@@ -265,7 +265,7 @@ export const POLICY_TITLES: Readonly<Record<string, string>> = {
   P2: 'Structural hits',
   P3: 'ML-only evidence never sets a role alone',
   P4: 'Primary-metabolism filter (fixed)',
-  P5: 'Captain precedence',
+  P5: 'Starship machinery precedence',
   P6: 'Resistance',
   P7: 'Transporter consistency',
   P8: 'CAZy labels never override SM oxidoreductase classes',
@@ -295,6 +295,7 @@ export const ecFamilyWord = (family: string): string => EC_FAMILY_WORDS[family] 
 /** A protein class's words: `label` of each class of `resources/annotation_class_map.yaml` (`protein_class` is its `id`). */
 export const CLASS_LABELS: Readonly<Record<string, string>> = {
   starship_captain: 'candidate Starship captain (tyrosine recombinase)',
+  starship_family_component: 'Starship component (starfish gene family)',
   polyketide_synthase: 'type I polyketide synthase',
   type_iii_polyketide_synthase: 'type III polyketide synthase',
   nonribosomal_peptide_synthetase: 'nonribosomal peptide synthetase',
@@ -1999,6 +2000,7 @@ export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
 
 /** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
 export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
+  N0_starship_component: 'Starship component name (starfish family)',
   N1_enzyme_name: 'ENZYME accepted name of the consensus EC',
   N1b_syntenic_curated_name: 'curated name of the syntenic ortholog',
   N2_core_architecture_name: 'core-enzyme architecture name',

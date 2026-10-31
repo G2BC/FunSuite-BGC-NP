@@ -390,7 +390,7 @@ class TestTheResources:
         assert not {klass.role for klass in res.classes} & {"unknown", "unknown_conserved", "housekeeping_likely"}
         # P12 and P5: only one class gives regulation, only one starship_machinery
         assert [k.id for k in res.classes if k.role == "regulation"] == ["transcription_factor"]
-        assert [k.id for k in res.classes if k.role == "starship_machinery"] == ["starship_captain"]
+        assert [k.id for k in res.classes if k.role == "starship_machinery"] == ["starship_captain", "starship_family_component"]  # T628: the six families
         # the scaffold classes come first, the TCDB-only classes last (§6.1 rule 3: precedence)
         ids = [k.id for k in res.classes]
         assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
@@ -1360,7 +1360,7 @@ class TestKoWithheldFromTheLevel:
         assert [database.name for database in databases] == [
             rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, "refhits/reference_name_to_class.tsv",
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml",
-            "naming/mibig_compound_stems.yaml", rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
+            "naming/mibig_compound_stems.yaml", "naming/starship_component_names.yaml", rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
         ]
         assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 

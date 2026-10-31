@@ -61,8 +61,9 @@ class TestTheConfigKeys:
         assert section["strategy"] == DEFAULT_STRATEGY == "combined"  # the user's decided default (U9)
         assert section["max_sequence_bp"] == TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"] == 1_192_580
         assert section["mem_mb"] >= 16_000  # T543: Vipsania peaked at 13.9 GB
-        assert section["starfish"] is False  # opt-in (T569)
-        assert set(section) == set(_parse_common({})["CONFIG_SECTION_KEYS"]["gene_prediction"]) - {"threads"}
+        assert "starfish" not in section  # no key: Step 0 always runs starfish (T628, implied by `enabled`)
+        # the shipped config sets every accepted key but `threads` and the old `starfish` switch (accepted, and implied by `enabled`)
+        assert set(section) == set(_parse_common({})["CONFIG_SECTION_KEYS"]["gene_prediction"]) - {"threads", "starfish"}
 
     def test_the_keys_are_exactly_what_the_rule_and_the_checks_read(self):
         namespace = _parse_common({})
@@ -271,7 +272,7 @@ class TestTheRuleScript:
             output.mkdir(parents=True, exist_ok=True)
             if options.pop("write", True):
                 (output / "S1.gbk").write_text("LOCUS\n", encoding="utf-8")
-                (output / "gene_prediction.json").write_text("{}", encoding="utf-8")
+                (output / "gene_prediction.json").write_text('{"starfish": {"captains": 0}}', encoding="utf-8")  # Step 0 always runs starfish (T628): its record is the rule's check
             return 0
 
         with mock.patch("strategies.base.run_logged_command", side_effect=make_files) as run:
@@ -330,7 +331,7 @@ class TestTheRuleScript:
             timeout_min=120.0,
             log_file=tmp_path / "logs" / "S1" / "gene_prediction.log",
             threads=3,
-            starfish=False,  # T569: the rule's `starfish` param, false unless gene_prediction.starfish is set
+            starfish=True,  # T628: the rule's `starfish` param is implied by gene_prediction.enabled (Step 0 always runs starfish)
         )
         smk.params.starfish = True
         with mock.patch.object(script, "run_gene_prediction_job") as job:
@@ -411,14 +412,22 @@ NO_TOOLS = {"tools": {"bgc_mining": [], "bgc_annotate": [], "chemical_structure"
 
 class TestTheOnstartGate:
     @staticmethod
-    def _gate(config: dict):
+    def _gate(config: dict, verified: list | None = None):
         from test_workflow_patterns import _run_onstart
 
-        with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight:
+        with (
+            mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight,
+            mock.patch("funsuite_bgc_np.starfish.verify_starfish_dependencies") as families,  # Step 0's starfish db/ (T628: every pinned file, checked beside the gate)
+        ):
             _run_onstart(config)
+        if verified is not None:
+            verified.extend(families.call_args_list)
         return preflight.call_args.kwargs["tools"]
 
-    @pytest.mark.parametrize(("strategy", "tools"), [("geneml", ["geneml"]), ("tiberius", ["tiberius"]), ("vipsania", ["vipsania"]), ("helixer", ["helixer"]), ("annevo", ["annevo"]), ("GeneML ", ["geneml"])])
+    @pytest.mark.parametrize(
+        ("strategy", "tools"),
+        [("geneml", ["geneml", "starfish"]), ("tiberius", ["tiberius", "starfish"]), ("vipsania", ["vipsania", "starfish"]), ("helixer", ["helixer", "starfish"]), ("annevo", ["annevo", "starfish"]), ("GeneML ", ["geneml", "starfish"])],
+    )
     def test_the_predictors_of_the_strategy_are_gated_when_step_0_is_enabled(self, strategy, tools):
         gated = self._gate({**NO_TOOLS, "gene_prediction": {"enabled": True, "strategy": strategy}})
         assert gated["gene_prediction"] == tools and list(gated)[0] == "gene_prediction"
@@ -433,7 +442,16 @@ class TestTheOnstartGate:
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         gated = self._gate({**NO_TOOLS, "gene_prediction": {"enabled": True}})
-        assert gated["gene_prediction"] == required_tools_for_step("gene_prediction", strategy=DEFAULT_STRATEGY)
+        assert gated["gene_prediction"] == required_tools_for_step("gene_prediction", strategy=DEFAULT_STRATEGY) and gated["gene_prediction"][-1] == "starfish"
+
+    def test_step_0_verifies_every_pinned_file_of_starfishs_db_before_any_job_and_a_run_without_step_0_does_not(self):
+        """T628: starfish always runs with Step 0, and its six families read every pinned file of `db/`, not the YR pair alone."""
+        verified: list = []
+        self._gate({**NO_TOOLS, "gene_prediction": {"enabled": True, "strategy": "geneml"}}, verified)
+        assert [call.kwargs for call in verified] == [{"families": True}]
+        verified.clear()
+        self._gate(NO_TOOLS, verified)
+        assert verified == []
 
     def test_a_predictor_that_is_not_installed_stops_the_run_naming_funsuite_setup(self):
         """The real helpers, no stand-in: the test environment has no `FUNSUITE_GENEML_ENV`."""
@@ -511,16 +529,25 @@ class TestTheDag:
 
 @pytest.mark.layout2  # the dry run is a subprocess: the layout a fresh run writes
 class TestTheStarfishSwitch:
-    @pytest.mark.parametrize("switch", [True, "true", "yes", "1", "on"])
-    def test_it_is_read_as_every_opt_in_is_and_needs_step_0(self, switch):
-        namespace = _parse_common(_enabled(starfish=switch))
-        assert namespace["GENE_PREDICTION_STARFISH"] is True
+    """starfish always runs with Step 0 (T628, board decision 72, D1): `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder always runs with it."""
 
-    @pytest.mark.parametrize("switch", [False, None, "false", "0", "maybe"])
-    def test_anything_else_leaves_it_off(self, switch):
-        assert _parse_common(_enabled(starfish=switch))["GENE_PREDICTION_STARFISH"] is False
-        assert _parse_common(_enabled())["GENE_PREDICTION_STARFISH"] is False
+    def test_it_is_implied_by_step_0_whether_or_not_the_key_is_given(self):
+        assert _parse_common(_enabled())["GENE_PREDICTION_STARFISH"] is True
+        for switch in (True, "true", "yes", "1", "on"):  # the old opt-in spelling stays accepted and changes nothing
+            assert _parse_common(_enabled(starfish=switch))["GENE_PREDICTION_STARFISH"] is True
+
+    def test_without_step_0_it_is_off(self):
         assert _parse_common({})["GENE_PREDICTION_STARFISH"] is False
+        assert _parse_common({"gene_prediction": {"enabled": False}})["GENE_PREDICTION_STARFISH"] is False
+
+    @pytest.mark.parametrize("switch", [False, "false", "0", "no", "off", "maybe"])
+    def test_turning_it_off_beside_step_0_stops_the_parse_naming_the_rule(self, switch):
+        message = _refusal(_enabled(starfish=switch))
+        assert "'gene_prediction.starfish' is false but Step 0 is enabled" in message and "always run with Step 0" in message
+        assert "Drop gene_prediction.starfish" in message and "disable gene_prediction" in message
+
+    def test_a_key_left_empty_is_not_a_switch(self):
+        assert _parse_common(_enabled(starfish=None))["GENE_PREDICTION_STARFISH"] is True
 
     def test_it_without_step_0_stops_the_parse_naming_the_key_and_the_two_ways_out(self):
         message = _refusal({"gene_prediction": {"enabled": False, "starfish": True}})
@@ -530,12 +557,11 @@ class TestTheStarfishSwitch:
     def test_bgc_mining_plans_no_starfish_job_when_step_0_runs_it(self):
         wildcards = types.SimpleNamespace(sample="S1")
         tools = {"tools": {"bgc_mining": ["antismash", "starfish", "consolidate"]}}
-        with_step_0 = _parse_common({**tools, **_enabled(starfish=True)})
-        assert with_step_0["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
-        assert with_step_0["get_sample_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
-        for config in ({**tools, **_enabled()}, {**tools}):
-            namespace = _parse_common(config)
-            assert namespace["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash"), snakemake_path("results/S1/starfish")]
+        for with_step_0 in (_parse_common({**tools, **_enabled(starfish=True)}), _parse_common({**tools, **_enabled()})):  # with or without the key: Step 0 always runs it
+            assert with_step_0["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
+            assert with_step_0["get_sample_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash")]
+        namespace = _parse_common({**tools})  # a genome input, no Step 0: BGC Mining runs starfish as it always did
+        assert namespace["get_primary_mining_dirs"](wildcards) == [snakemake_path("results/S1/antismash"), snakemake_path("results/S1/starfish")]
 
     def test_the_container_gate_leaves_starfish_to_step_0_too(self):
         """`gate_container_images` is defined above the part the harness executes: its source is read (no image is verified for a rule that is not planned)."""
@@ -579,15 +605,21 @@ class TestTheStarfishSwitch:
         with pytest.raises(RuntimeError, match="holds no starfish record"):
             run(None)
 
-    def test_the_dag_plans_no_starfish_job_after_step_0_ran_it_and_plans_it_otherwise(self):
+    def test_the_dag_plans_no_starfish_job_with_step_0_and_plans_it_for_a_genome_input(self):
         listed = ["--config", "tools={'bgc_mining': ['antismash', 'funbgcex', 'starfish', 'consolidate']}"]
-        planned = _jobs(_dry_run(INTEGRATION, INTEGRATION_STEP_0, extra=listed).stdout)
-        assert "starfish_mining" in planned  # Step 0 without the switch: BGC Mining runs starfish as it always did
-        result = _dry_run(INTEGRATION, INTEGRATION_STEP_0, extra=[*listed, "--config", "gene_prediction={'enabled': True, 'strategy': 'geneml', 'starfish': True}"])
-        assert result.returncode == 0, result.stdout + result.stderr
-        skipped = _jobs(result.stdout)
-        assert "starfish_mining" not in skipped and "gene_prediction" in skipped and "funbgcex_mining" in skipped
-        assert snakemake_path("results/test_starship/starfish") not in skipped["bgc_consolidation"]["input"]
+        # Step 0 always runs starfish (T628): no starfish_mining job, whether or not the old gene_prediction.starfish key is given; INTEGRATION_STEP_0 enables Step 0
+        for given in ("", ", 'starfish': True"):
+            result = _dry_run(INTEGRATION, INTEGRATION_STEP_0, extra=[*listed, "--config", "gene_prediction={'enabled': True, 'strategy': 'geneml'" + given + "}"])
+            assert result.returncode == 0, result.stdout + result.stderr
+            skipped = _jobs(result.stdout)
+            assert "starfish_mining" not in skipped and "gene_prediction" in skipped and "funbgcex_mining" in skipped
+            assert snakemake_path("results/test_starship/starfish") not in skipped["bgc_consolidation"]["input"]
+        # a genome input, no Step 0: BGC Mining runs starfish as it always did
+        assert "starfish_mining" in _jobs(_dry_run(INTEGRATION, extra=listed).stdout)
+
+    def test_starfish_false_beside_step_0_is_refused_when_the_workflow_is_parsed(self):
+        result = _dry_run(INTEGRATION, INTEGRATION_STEP_0, extra=["--config", "gene_prediction={'enabled': True, 'strategy': 'geneml', 'starfish': False}"])
+        assert result.returncode != 0 and "'gene_prediction.starfish' is false but Step 0 is enabled" in result.stdout + result.stderr
 
 
 # --------------------------------------------------------------------------------------------------------------------

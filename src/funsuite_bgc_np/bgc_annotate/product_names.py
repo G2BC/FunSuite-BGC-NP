@@ -699,8 +699,9 @@ class ProductNameRules:
         return _sha256("\n".join(f"{name}:{digest}" for name, _version, digest, _status in self.tables()))
 
     def table_names(self, class_names: Iterable[str]) -> list[str]:
-        """Every name the tables write (the architecture names, the family templates and the classes' ``product_name``)."""
-        return [*self.architecture.names(), *self.templates.names(), *self.starship.names(), *class_names]
+        """Every name the tables hold to the cleaning rules (the architecture names, the family templates and the classes' ``product_name``). The Starship component names are the user's
+        decision (a capital letter and a parenthesis: D4 to D6) and are held to the hard QC alone (``StarshipNames.names``)."""
+        return [*self.architecture.names(), *self.templates.names(), *class_names]
 
     def check_classes(self, class_ids: Iterable[str], scaffold_classes: Iterable[str]) -> None:
         """The class ids the tables and the policy name exist in the class map."""
