@@ -350,6 +350,12 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **Chromosome-sized check approved** (from cache only) for `funsuite export` on NC_007199.1 (T624).
     - **Results tree (T612, decision 70).** Fresh runs write layout 2 (T623, PR #456); existing trees are migrated with `funsuite results migrate` before a Snakemake run.
     - **Open:** T619 (the held-out genomes) needs the PI's truth sets and the user's approval of the compute.
+72. **Starship components on a Starship sequence (T628).** **Decided by the user on 2026-10-31**, after a review of the real run `results/SSB000756.1` (two `prometheusFam` YR captains, the second with a confirmed in-frame stop inside a predicted intron; Step 1's captain calls missing from `starship_summary.tsv`; the captain annotated as a C2H2 transcription factor).
+    - **Step 0 always runs starfish's six families** (YR, DUF3723, FRE, MYB, NLR, PLP) on every path, as CoreFinder always runs with Step 0; BGC Mining skips starfish through the hand-off.
+    - **The components are starfish's six families** (starfish's profiles and their Pfam entries); no other family.
+    - **"Disrupted" = a confirmed lesion in the gene or in one of its introns** (Step 0's called frameshift or stop), beside `truncated` (too little of the profile covered) and `remnant` (domain hits with no gene).
+    - **Every captain is named, none is the primary**; a Step 0 predicted captain's product is `Starship captain <family> (tyrosine recombinase)`, e.g. `Starship captain prometheusFam (tyrosine recombinase)`.
+    - **A degraded captain keeps the same name**; its state goes in a note and in the components table.
 
 ## Recommended order
 
