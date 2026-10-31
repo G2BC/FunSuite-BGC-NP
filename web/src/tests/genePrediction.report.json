@@ -95,7 +95,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1196,6 +1196,7 @@
       "genes_from_domains": 0,
       "method": "funsuite-heuristic:family-domain-choice"
     },
+    "starship_components": null,
     "flags": [],
     "metadata": {
       "cpus": 4
@@ -1381,7 +1382,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1471,6 +1472,7 @@
     "starfish_captains": [],
     "pfam_scan": null,
     "family_domain": null,
+    "starship_components": null,
     "flags": [],
     "metadata": {},
     "step_status": {
@@ -1548,7 +1550,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1582,6 +1584,7 @@
     "starfish_captains": [],
     "pfam_scan": null,
     "family_domain": null,
+    "starship_components": null,
     "flags": [
       "no_gene_predicted"
     ],
@@ -1641,7 +1644,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.17.0",
+    "policy_version": "1.18.0",
     "predictors": [
       {
         "tool": "tiberius",
@@ -1681,6 +1684,7 @@
     "starfish_captains": [],
     "pfam_scan": null,
     "family_domain": null,
+    "starship_components": null,
     "flags": [],
     "metadata": {},
     "step_status": {

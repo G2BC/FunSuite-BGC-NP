@@ -190,7 +190,7 @@ ROLE_WORDS = {
     "regulation": "Regulation",
     "resistance_immunity": "Resistance / immunity",
     "other_enzymatic": "Other enzymatic",
-    "starship_machinery": "Starship machinery (candidate captain)",
+    "starship_machinery": "Starship machinery (starfish family)",
     "te_derived": "Transposable-element-derived",
     "housekeeping_likely": "Housekeeping (likely)",
     "unknown_conserved": "Unknown, conserved",
@@ -778,7 +778,15 @@ def parse_resources(
         bool(fused.get("cited_partner_pfams")) and all(_is_pfam(acc) for acc in fused["cited_partner_pfams"]),
         "fused_gene_models cited_partner_pfams lists Pfam accessions",
     )
-    _require([entry.id for entry in classes if entry.role == "starship_machinery"] == ["starship_captain"], "P5: one captain class")
+    _require(
+        [entry.id for entry in classes if entry.role == "starship_machinery"] == ["starship_captain", "starship_family_component"],
+        "P5: one class for the captain and one for the genes of the other starfish families (T628)",
+    )
+    p5_types = policies["policies"]["P5"].get("feature_types")
+    _require(
+        isinstance(p5_types, list) and p5_types[:1] == [policies["policies"]["P5"]["feature_type"]] and set(p5_types) <= set(vocab.feature_types) and len(set(p5_types)) == len(p5_types),
+        "P5 feature_types lists the captain's feature type first and only feature types of the vocabulary, once each",
+    )
     _require(policies["policies"]["P1"].get("p450_class") in ids, "P1 names the P450 class")
     for key in ("hydrolase_class", "partner_class"):
         _require(policies["policies"]["P9"].get(key) in ids, f"P9 {key} names a class")
@@ -2054,8 +2062,8 @@ def call_protein(
 
     # T621 (board decision 70, D-O5): the Starship captain role is E3 from one source (a Pfam captain-family call or starfish's YR profile) and E2 when both agree
     # on the gene (two independent searches of the same family: the one-source rows keep E3 in the evidence table).
-    _captain_rows = [row for row in informing if row.feature_type == res.policy("P5")["feature_type"]]
-    if {row.qualifiers.get("captain_source") for row in _captain_rows} >= {"starfish", "pfam"}:
+    _captain_rows = [row for row in informing if row.feature_type in res.policy("P5")["feature_types"]]
+    if {row.qualifiers.get("captain_source") or row.qualifiers.get("component_source") for row in _captain_rows} >= {"starfish", "pfam"}:
         for row in _captain_rows:
             levels[row.evidence_id] = "E2"
     level = _stronger(*(levels[row.evidence_id] for row in informing)) if informing else "E5"
@@ -2077,7 +2085,7 @@ def call_protein(
     gate = _transport_gate(rows, res, values, tools_done, tool_runs_done, tm_count, tm_rows)
     withheld_votes: list[Vote] = []
     p5 = res.policy("P5")
-    captain_rows = [row for row in informing if row.feature_type == p5["feature_type"]]
+    captain_rows = [row for row in informing if row.feature_type in p5["feature_types"]]
     reference_votes: list[Vote] = []
     for row in informing:
         if row.feature_type != p1["feature_type"] or _rank(levels[row.evidence_id]) > _rank(role_max):
@@ -2139,7 +2147,8 @@ def call_protein(
     role_source: str
     if captain_rows:
         role = str(p5["role"])
-        role_source = f"the Starship captain row {captain_rows[0].feature_id} (P5)"
+        first = captain_rows[0]
+        role_source = f"the Starship {'captain' if first.feature_type == p5['feature_type'] else 'family-gene'} row {first.feature_id} (P5)"
         # every role-giving vote of another role it takes precedence over: references, core calls and classes
         overridden = [vote for vote in votes if vote.role != role and vote.kind != "class"] + [
             Vote("class", match.klass.role, match.level, match.rows, f"the class {match.klass.label}")
@@ -2147,6 +2156,15 @@ def call_protein(
             if match.klass.role and match.klass.role != role and _rank(match.level) <= _rank(role_max)
         ]
         evidence.update(row.evidence_id for row in captain_rows)
+        # T628 (board decision 72, D5): a Starship component that is disrupted or truncated keeps its name and its role; its state and the evidence are a note of the gene's summary (so of the
+        # exports' /note and Note), once for each component (the captain's two sources share one)
+        said: set[str] = set()
+        for row in captain_rows:
+            state, component = row.qualifiers.get("component_state"), str(row.qualifiers.get("component_id") or "")
+            if state in ("disrupted", "truncated") and component not in said:
+                said.add(component)
+                reasons = "; ".join(str(r) for r in row.qualifiers.get("component_reasons") or [])
+                notes.append(f"Starship component {row.qualifiers.get('component_family')} ({component or 'no id'}) is {state}" + (f": {reasons}." if reasons else "."))
         if overridden:
             conflicts.append(
                 _conflict(
@@ -3384,7 +3402,7 @@ def reconcile(
             flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, reason)
             if role == res.policy("P5")["role"]:
                 # T621 (D-O5): a captain-family gene with a primary-metabolism KO is a recorded contradiction, never a housekeeping call on its own
-                captain_evidence = [row for row in rows if row.feature_type == res.policy("P5")["feature_type"]]
+                captain_evidence = [row for row in rows if row.feature_type in res.policy("P5")["feature_types"]]
                 call.conflicts.append(
                     _conflict(
                         "P5",

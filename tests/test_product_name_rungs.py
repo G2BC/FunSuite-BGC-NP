@@ -175,8 +175,10 @@ class TestTheTables:
             "naming/core_architecture_names.yaml",
             "naming/family_name_templates.yaml",
             "naming/mibig_compound_stems.yaml",
+            "naming/starship_component_names.yaml",
         ]
-        assert {t[3] for t in RULES.tables()} == {"auto"}  # the PI reviews them before the card is done
+        # the four tables are unreviewed (the PI reviews them); the fifth is the user's decision (T628, D4 to D6)
+        assert {t[3] for t in RULES.tables()[:4]} == {"auto"} and RULES.tables()[4][3] == "decided"
         assert CLEAN.curation_status == "auto" and RULES.compounds.database.startswith("MIBiG ")
 
     def test_the_policy_and_the_class_map_are_at_the_versions_that_carry_the_card(self):
@@ -184,7 +186,7 @@ class TestTheTables:
         assert tuple(int(p) for p in res.versions["policies"].split(".")) >= (1, 19, 0)
         assert tuple(int(p) for p in res.versions["class_map"].split(".")) >= (1, 4, 0)
         policy = res.product_policy
-        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "2"
+        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "3"
         assert [rung for rung, _label in policy.rungs] == list(product_names.RUNGS)
 
     def test_every_name_a_table_writes_passes_the_qc_it_holds_a_cleaned_name_to(self):
@@ -390,7 +392,7 @@ class TestN1TheEnzymeName:
         assert gene.ec == ["EC:3.2.1.15"]
         assert (gene.predicted_product, gene.predicted_product_source) == ("endo-polygalacturonase", "funsuite:N1_enzyme_name")
         assert gene.product == "endo-polygalacturonase" if gene.product_source != "input_annotation" else True
-        assert gene.predicted_product_rule_version == "2"
+        assert gene.predicted_product_rule_version == "3"
         # the evidence the name rests on is the vote's rows, all of them among the gene's evidence ids
         assert set(gene.predicted_product_evidence_ids) == {s.evidence_id for v in gene.ec_votes if v.status == "accepted" for s in v.sources}
         assert set(gene.predicted_product_evidence_ids) <= set(gene.evidence_ids)

@@ -27,7 +27,14 @@ export const FINAL_ROLE_WORDS: Readonly<Record<string, { label: string; meaning:
   compounds: { label: 'Compounds (TSV)', meaning: 'One row per BGC and structure: curated (a MIBiG or FunBGCs compound) or predicted.' },
   genes: { label: 'Genes (TSV)', meaning: 'One row per gene of a BGC with its role, level and product.' },
   genome_summary: { label: 'Genome summary (TSV)', meaning: 'One wide row for the sample.' },
-  starship_summary: { label: 'Starship summary (TSV)', meaning: 'One row per Starship element: the curated Starbase record and the captain candidates with their evidence.' },
+  starship_summary: {
+    label: 'Starship summary (TSV)',
+    meaning: 'One row per Starship element: the curated Starbase record, every starfish captain call with its family and state (none is chosen as the captain), and the Starship components by family and state.',
+  },
+  starship_components: {
+    label: 'Starship components (TSV)',
+    meaning: "One row per Starship component: a locus of one of starfish's six gene families with its gene, profiles, domain coverage and state (intact, disrupted, truncated or remnant).",
+  },
   readme: { label: 'README', meaning: "This folder's description." },
   manifest: { label: 'Manifest (TSV)', meaning: 'Every file here with its size and sha256.' },
 };

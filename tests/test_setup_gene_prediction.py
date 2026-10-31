@@ -160,16 +160,16 @@ class TestTheRegistries:
         assert STEP_TOOL_ORDER[GENE_PREDICTION] == ["geneml", "tiberius", "vipsania", "helixer", "annevo"]
 
     def test_a_strategy_verifies_the_predictors_it_runs(self):
-        assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml"]
-        assert required_tools_for_step("gene_prediction", strategy="tiberius") == ["tiberius"]
-        assert required_tools_for_step("gene_prediction", strategy="vipsania") == ["vipsania"]
-        assert required_tools_for_step("gene_prediction", strategy="helixer") == ["helixer"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="tiberius") == ["tiberius", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="vipsania") == ["vipsania", "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="helixer") == ["helixer", "starfish"]
         # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database);
         # T558: and aligns it with miniprot, which also reads the OrthoDB partition (each tool once)
         # T559: and the consensus, TSEBRA (`combined`) or EVidenceModeler (`combined_evm`)
         combined = ["geneml", "tiberius", "vipsania", "helixer", "annevo", "metaeuk", "gene_evidence", "miniprot", "orthodb_pezizomycotina", "taxdump", "pfam", "tsebra"]  # T567: the Pfam domain scan's database
-        assert required_tools_for_step("gene_prediction", strategy="combined") == combined
-        assert required_tools_for_step("gene_prediction", strategy="combined_evm") == [*combined[:-1], "evm"]
+        assert required_tools_for_step("gene_prediction", strategy="combined") == [*combined, "starfish"]
+        assert required_tools_for_step("gene_prediction", strategy="combined_evm") == [*combined[:-1], "evm", "starfish"]
         assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == combined
         # a guard-only run names no strategy: nothing to verify (T546's behaviour is unchanged)
         assert required_tools_for_step("gene_prediction") == [] and strategy_tools(None) == []

@@ -105,6 +105,8 @@ PFAM_LOCI_TSV_FILE = "evidence/domain_loci.tsv"
 PFAM_LOCI_GFF3_FILE = "evidence/domain_loci.gff3"
 #: The family-domain choice's table (T570): one row for each site where candidates competed, with the candidates and the coverage.
 FAMILY_LOCI_FILE = "evidence/family_loci.tsv"
+#: The Starship components table (T628): made by every run that has a gene file and a starfish or Pfam answer, removed first with the other outputs.
+STARSHIP_COMPONENTS_FILE = "evidence/starship_components.tsv"
 
 
 def remove_previous_outputs(
@@ -117,6 +119,7 @@ def remove_previous_outputs(
     does not ask for starfish must not leave an earlier run's, which a later BGC Mining would be offered. The Pfam scan's evidence files (T567) go too, unless ``keep_pfam_files``."""
     for path in output_files(output_dir, sample_id).values():
         path.unlink(missing_ok=True)
+    (output_dir / STARSHIP_COMPONENTS_FILE).unlink(missing_ok=True)
     if not keep_host_files:
         (output_dir / HOST_DEFECTS_FILE).unlink(missing_ok=True)
         shutil.rmtree(output_dir / HOST_DIR, ignore_errors=True)

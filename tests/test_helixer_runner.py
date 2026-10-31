@@ -57,6 +57,9 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENVS = REPO_ROOT / "workflow" / "envs"
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "gene_prediction"
@@ -170,7 +173,7 @@ class TestTheRegistries:
 
     def test_combined_lists_helixer_as_a_member(self):
         assert "helixer" in strategy_tools("combined") and strategy_tools("combined")[:3] == ["geneml", "tiberius", "vipsania"]
-        assert required_tools_for_step(GENE_PREDICTION, strategy="helixer") == ["helixer"]
+        assert required_tools_for_step(GENE_PREDICTION, strategy="helixer") == ["helixer", "starfish"]
         assert "helixer" in required_tools_for_step(GENE_PREDICTION, strategy="combined")
         assert STEP_TOOL_ORDER[GENE_PREDICTION][3] == "helixer" and STRATEGY_TOOLS["helixer"] == ("helixer",)
 
@@ -813,7 +816,7 @@ class TestTheCommands:
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
         code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "helixer", "--sample-id", "Sample7")
-        assert code == 0 and self.checked == ["helixer"] and "2 transcript(s) in 2 gene(s)" in stdout
+        assert code == 0 and self.checked == ["helixer", "starfish"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "helixer.tsv").is_file()
         # T551's gate and outputs (the way geneML and Tiberius plug in): one intact representative per gene, locus tags, the files BGC Mining reads and the report
         from Bio import SeqIO
@@ -821,10 +824,10 @@ class TestTheCommands:
         from funsuite_bgc_np.consolidation.models import GenePredictionReport
 
         assert "Kept 2 intact gene model(s) of 2 candidate transcript(s) in 2 gene(s); rejected 0 (none)" in stdout and "Step 0/5 complete — Gene Prediction" in stdout
-        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "gene_prediction.json", "input", "raw", "rejected_models.tsv"]
+        assert sorted(path.name for path in out.glob("*")) == ["Sample7.faa", "Sample7.gbk", "Sample7.gff3", "candidates", "evidence", "gene_prediction.json", "input", "raw", "rejected_models.tsv", "starfish"]  # starfish always runs (T628)
         report = GenePredictionReport.model_validate_json((out / "gene_prediction.json").read_text(encoding="utf-8"))
         assert report.strategy == "helixer" and [g.locus_tag for g in report.genes] == ["SYN000001.1_g00010", "SYN000001.1_g00020"]
-        assert [(r.tool, r.state) for r in report.predictors] == [("helixer", "answered")] and report.step_status is not None and report.step_status.level == "complete"
+        assert [(r.tool, r.state) for r in report.predictors] == [("helixer", "answered"), ("starfish", "answered")] and report.step_status is not None and report.step_status.level == "complete"
         record = SeqIO.read(str(out / "Sample7.gbk"), "genbank")
         assert sorted(f.qualifiers["translation"][0] for f in record.features if f.type == "CDS") == sorted(gene.protein for gene in make_sequence()[1])
 

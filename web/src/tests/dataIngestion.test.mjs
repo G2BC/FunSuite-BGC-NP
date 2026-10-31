@@ -754,6 +754,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     }
 
+    // T628 (board decision 72): the Starship components of Gene Prediction, in the three places of the contract
+    for (const entity of ['StarshipComponent', 'StarshipComponentProfile', 'StarshipComponentLesion']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starship_components'), 'the consolidated report carries Step 0\'s components');
+    assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('starship_components'), 'the Gene Prediction summary carries them for the page');
+
     const mobilomePy = pydanticFields(models, 'MobilomeContext');
     assert.ok(mobilomePy.includes('nearest_captain'), 'MobilomeContext must carry nearest_captain');
     // T78 removed the TypeScript-only fields no producer emitted (captain_family, tsd_sequence,
@@ -3422,7 +3435,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
   it('puts the report\'s fields in the order the guard, the strategy and the tools were recorded, and the contract\'s core fields', () => {
     assert.deepStrictEqual(pydanticFields(models, 'GenePredictionReport'), [
       'sample_id', 'created_at', 'input', 'max_sequence_bp_used', 'strategy', 'strategy_members', 'policy_version', 'predictors', 'genes', 'rejected',
-      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'pfam_scan', 'family_domain', 'flags', 'metadata', 'step_status',
+      'deferred_lesion_loci', 'unsupported_candidates', 'evidence', 'host_models', 'curation', 'related_species', 'starfish', 'starfish_captains', 'pfam_scan', 'family_domain', 'starship_components', 'flags', 'metadata', 'step_status',
     ]);
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
       'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from', 'family',

@@ -22,8 +22,12 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
   and domain rules, except ``RiPP PP``, E4: a signal-peptide model and a repeat search). antiSMASH's core genes are
   ``antismash_harvest``'s (T267), SMIPS's anchors ``interproscan_ingest``'s (T268); a ``CASSIS`` cluster's core gene is
   the anchor it was given, not a call;
-* ``starship_captain``: a starfish candidate captain that is a gene of a consolidated BGC (decision 36: the captain gene
-  and its family only; no element, cargo or position inside an element), E3.
+* ``starship_captain``: a starfish candidate captain that is a gene of a consolidated BGC or a gene no BGC lists (decision 36: the captain gene
+  and its family only; no element, cargo or position inside an element; T628: a gene outside every BGC too), E3. Its row carries the state of the
+  Starship component the gene is (``component_state`` intact, disrupted, truncated; board decision 72), as evidence and a note, never in a name;
+* ``starship_family_gene`` (T628, board decision 72, D6, D7): a gene of one of starfish's other five families on a Step 0 sequence (DUF3723, FRE,
+  MYB, NLR, PLP), one row for each source that calls it (a starfish profile, or a Pfam entry of the family at the domain-coverage floor), E3, with the
+  same component qualifiers; a remnant (no gene) has no row.
 
 BGC rows (spec §3.2)
 
@@ -104,7 +108,7 @@ TOOL = "funsuite"
 #: The version of this module's reading of the report: it is in the cache key, so a change ingests every protein again.
 #: 2: FunBGCeX's per-gene core calls (T327). 3: a ``mibig_hit`` row for each tool prediction's rank-1 hit, with the coverage
 #: metrics, the one-to-one similarity, the eligibility and the ``known_cluster`` status (T479).
-INGEST_VERSION = "3"
+INGEST_VERSION = "4"  # 4 (T628): the captain row of a gene outside every BGC, the Starship component qualifiers and the starship_family_gene rows
 
 #: FunBGCeX's class of a RiPP precursor peptide, the one core class it does not name from a profile HMM (``LEVELS``).
 FUNBGCEX_RIPP_PRECURSOR = "RiPP PP"
@@ -147,13 +151,14 @@ LEVELS: dict[str, str] = {
     # name (BGfinder.RiPPppFinder): ML and a heuristic
     f"miner_core_call:{FUNBGCEX}:{FUNBGCEX_RIPP_PRECURSOR}": "E4",
     "starship_captain": "E3",  # starfish's YR profiles and the YRsuperfams family search
+    "starship_family_gene": "E3",  # a gene of starfish's other five families: a starfish profile call or a Pfam call at the domain-coverage floor (T628)
     "gcf_membership": "E4",
     "mibig_hit": "E4",
     "funbgcs_similar_bgc": "E4",
     "captain_proximity": "E5",
 }
 #: Spec §6.2 P5, written on the starfish rows.
-CAPTAIN_POLICY = "P5: the candidate captain gene alone gets starship_machinery (decision 36); no element, cargo or position inside one"
+CAPTAIN_POLICY = "P5: the genes of starfish's six families get starship_machinery (decisions 36 and 72); no element, cargo or position inside one"
 PROXIMITY_POLICY = "P5: the BGC's captain proximity is context, never a role (decision 36)"
 #: The database a captain's family comes from: the profiles the starfish package ships (``YRsuperfams.p1-512.hmm``).
 STARFISH_FAMILY_DB = "YRsuperfams.p1-512.hmm"
@@ -537,6 +542,26 @@ class _Reader:
 
     # -- starfish
 
+    def _components_of(self, tag: str, family: str) -> list[Any]:
+        """The Starship components (T628) of ``family`` whose gene is ``tag``, in component order (none for a report that records none)."""
+        return [c for c in self.report.starship_components or [] if c.locus_tag == tag and c.family == family]
+
+    def _component_qualifiers(self, tag: str, family: str) -> dict[str, Any]:
+        """What a Starship row says of the component its gene is (T628, board decision 72): its id, family, state, the reasons in words, the domain coverage and the called lesions. Empty for a report
+        that records no component for the gene. The state is evidence and a note of the gene's summary, never part of its name (D5)."""
+        found = self._components_of(tag, family)
+        if not found:
+            return {}
+        component = found[0]
+        return {
+            "component_id": component.component_id,
+            "component_family": component.family,
+            "component_state": component.state,
+            "component_reasons": list(component.state_reasons),
+            "component_domain_coverage": component.domain_coverage,
+            "component_lesions": sorted({lesion.call for lesion in component.lesions if lesion.call}),
+        }
+
     def starfish(self) -> dict[str, Any]:
         captains = list(self.report.starfish_captains)
         threshold = (self.report.metadata or {}).get("captain_max_distance_bp")
@@ -546,7 +571,12 @@ class _Reader:
             for gene in bgc.genes:
                 scaffold_of.setdefault(gene.locus_tag, set()).add(bgc.scaffold)
                 bgc_of.setdefault(gene.locus_tag, bgc)
+        # the genes of a Step 0 sequence no BGC lists (T614) are annotated too, so a captain or a family gene among them gets its row (T628, board decision 72, D7)
+        outside = {gene.locus_tag: gene for gene in self.report.genes_outside_bgcs or []}
+        for tag, gene in outside.items():
+            scaffold_of.setdefault(tag, set()).add(gene.scaffold)
         on_scope: list[str] = []
+        on_outside: list[str] = []
         predicted: list[str] = []
         elsewhere: list[str] = []
         # With Step 0's starfish run (T569, decision 36) an `existing` captain IS the Step 0 gene model: its coordinates are the gene's own and no metaeuk model was renamed.
@@ -560,7 +590,7 @@ class _Reader:
             if captain.gene_origin != "existing":
                 predicted.append(captain.gene_id)
                 continue
-            if captain.gene_id not in bgc_of:
+            if captain.gene_id not in bgc_of and captain.gene_id not in outside:
                 elsewhere.append(captain.gene_id)
                 continue
             if captain.contig not in scaffold_of[captain.gene_id]:
@@ -596,10 +626,11 @@ class _Reader:
                     "boundary_method": captain.boundary_method,
                     "captain_source": "starfish",
                     "policy": CAPTAIN_POLICY,
+                    **self._component_qualifiers(captain.gene_id, "tyr"),
                 },
             )
-            if self._gene(bgc_of[captain.gene_id], captain.gene_id, fact):
-                on_scope.append(captain.gene_id)
+            if self._gene(bgc_of.get(captain.gene_id), captain.gene_id, fact):
+                (on_scope if captain.gene_id in bgc_of else on_outside).append(captain.gene_id)
         # T621 (board decision 70, D-O5): a Step 0 captain-family gene whose Pfam call (or starfish profile) covers the model enough is a captain candidate too: a starship_captain
         # row of its own (source `pfam`, E3), so a candidate no starfish run called still gets the role (P5); both sources on one gene make E2 (reconciliation).
         floor = float(TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"])
@@ -608,7 +639,7 @@ class _Reader:
         for candidate in self.report.starship_captain_candidates:
             if candidate.source == "starfish":
                 continue  # starfish's own row is the evidence (above)
-            if candidate.locus_tag not in bgc_of:
+            if candidate.locus_tag not in bgc_of and candidate.locus_tag not in outside:
                 continue
             if candidate.domain_coverage is None or candidate.domain_coverage < floor:
                 below_floor.append(candidate.locus_tag)
@@ -633,17 +664,61 @@ class _Reader:
                     "step0_source": candidate.source,
                     "domain_coverage": candidate.domain_coverage,
                     "domain_coverage_floor": floor,
-                    "split_across_frames": candidate.split_across_frames,
                     "pfam_hits": [f"{h.get('accession')}:{h.get('bit_score')}:{h.get('i_evalue')}" for h in candidate.pfam_hits],
                     "start": candidate.start,
                     "end": candidate.end,
                     "strand": candidate.strand,
                     "coord_source": "Step 0 gene model",
                     "policy": CAPTAIN_POLICY + "; a Pfam captain-family call is a candidate, never a captain call (T621)",
+                    **self._component_qualifiers(candidate.locus_tag, "tyr"),
                 },
             )
-            if self._gene(bgc_of[candidate.locus_tag], candidate.locus_tag, fact):
+            if self._gene(bgc_of.get(candidate.locus_tag), candidate.locus_tag, fact):
                 pfam_candidates.append(candidate.locus_tag)
+        # T628 (board decision 72, D6, D7): a gene of one of starfish's other five families on the Step 0 sequence is Starship machinery too: a starship_family_gene row for each source that
+        # calls it (a starfish profile; a Pfam entry of the family at a domain coverage of at least the same floor), E3, E2 when both agree (reconciliation); a remnant has no gene and no row
+        family_genes: dict[str, list[str]] = {}
+        family_below_floor: list[str] = []
+        for component in self.report.starship_components or []:
+            tag = component.locus_tag
+            if component.family == "tyr" or tag is None or (tag not in bgc_of and tag not in outside):
+                continue
+            starfish_profiles = [p for p in component.profiles if p.source == "starfish"]
+            pfam_profiles = [p for p in component.profiles if p.source == "pfam"]
+            covered = component.domain_coverage is not None and component.domain_coverage >= floor
+            if pfam_profiles and not covered and not starfish_profiles:
+                family_below_floor.append(tag)
+            calls = [(p, "starfish") for p in starfish_profiles[:1]] + ([(pfam_profiles[0], "pfam")] if pfam_profiles and covered else [])
+            for profile, source in calls:
+                if split_method(profile.method) is None:
+                    self._skip_no_method("starship_family_gene", tag)
+                    continue
+                _tool, version = split_method(profile.method)  # type: ignore[misc]
+                fact = _Fact(
+                    "starship_family_gene",
+                    f"{component.family}:{source}",
+                    profile.method,
+                    LEVELS["starship_family_gene"],
+                    feature_label=profile.name,
+                    score=profile.bitscore,
+                    score_kind="bitscore",
+                    evalue=profile.evalue,
+                    database=(f"{component.family}.hmm", f"starfish-{version}", "pinned") if source == "starfish" else ("Pfam-A", version, "pinned"),
+                    qualifiers={
+                        "component_source": source,
+                        "profile": profile.accession or profile.name,
+                        "domain_coverage": component.domain_coverage,
+                        "domain_coverage_floor": floor,
+                        "start": component.start,
+                        "end": component.end,
+                        "strand": component.strand,
+                        "coord_source": "Step 0 gene model",
+                        "policy": CAPTAIN_POLICY,
+                        **self._component_qualifiers(tag, component.family),
+                    },
+                )
+                if self._gene(bgc_of.get(tag), tag, fact):
+                    family_genes.setdefault(component.family, []).append(tag)
         near = 0
         for bgc in self.report.bgcs:
             proximity = bgc.mobilome.nearest_captain
@@ -678,15 +753,18 @@ class _Reader:
                     },
                 ),
             )
-        ran = STARFISH in self.tools or bool(captains) or bool(self.report.starship_captain_candidates)
+        ran = STARFISH in self.tools or bool(captains) or bool(self.report.starship_captain_candidates) or bool(self.report.starship_components)
         summary: dict[str, Any] = {
             "starship_pfam_candidates": sorted(pfam_candidates),
             "starship_candidates_below_coverage_floor": {"floor": floor, "genes": sorted(below_floor)},
+            "starship_family_genes": {family: sorted(set(tags)) for family, tags in sorted(family_genes.items())},
+            "starship_family_genes_below_coverage_floor": {"floor": floor, "genes": sorted(set(family_below_floor))},
             "status": "ingested" if ran else "not_run",
             "captains": len(captains),
             "captains_on_scope_genes": sorted(on_scope),
+            "captains_on_genes_outside_bgcs": sorted(on_outside),
             "captains_predicted_by_metaeuk": sorted(predicted),
-            "captains_outside_every_bgc": sorted(elsewhere),
+            "captains_outside_every_bgc": sorted(elsewhere),  # a captain on a gene that is no gene of the scope (T628: a gene outside every BGC is a gene of the scope)
             "bgcs_with_a_captain_within_the_threshold": near,
             "captain_max_distance_bp": threshold,
         }

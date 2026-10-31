@@ -103,7 +103,7 @@ from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.miniprot import run_miniprot
 from .gene_prediction.runner import safe_file_name
 from .gene_prediction.pfam_scan import LABEL as PFAM_STEP_LABEL, PfamScanResult, run_pfam_scan
-from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, StarfishFamiliesResult, run_starfish_families
+from .gene_prediction.starfish_families import LABEL as STARFISH_STEP_LABEL, STARFISH_ALWAYS_ON_NOTE, StarfishFamiliesResult, run_starfish_families
 from .gene_prediction.step import StepOutcome, finish_step
 from .gene_prediction.related_species import RelatedSpeciesOptions
 from .gene_prediction.strategies import PREDICTOR_LABELS, is_combining, run_combined_strategy, run_single_predictor_strategy, runnable_strategies, stage_count
@@ -966,11 +966,13 @@ def build_parser() -> argparse.ArgumentParser:
     gene_prediction_parser.add_argument(
         "--starfish",
         action="store_true",
-        help="Also run starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the sequence (T569; opt-in): one upstream "
-        "`starfish annotate` for each family finds its loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), "
-        "and `starfish sketch` plus the family `hmmsearch` of Step 1 then name the candidate captains and their family on Step 0's own genes "
-        "(report.starfish, report.starfish_captains, <output-dir>/starfish/, evidence/starfish_family_loci.tsv). `funsuite bgc-mining --from-gene-prediction` then "
-        "skips starfish and reads this result.",
+        help="Accepted and does nothing: Step 0 ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
+        "sequence (T569; always on since T628, board decision 72, as CoreFinder always runs with Step 0): one upstream `starfish annotate` for each family finds its "
+        "loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), `starfish sketch` plus the family `hmmsearch` of "
+        "Step 1 then name the candidate captains and their family on Step 0's own genes, and every family locus becomes a Starship component with its state "
+        "(intact, disrupted, truncated or remnant: report.starship_components, evidence/starship_components.tsv). Also report.starfish, report.starfish_captains, "
+        "<output-dir>/starfish/ and evidence/starfish_family_loci.tsv. `funsuite bgc-mining --from-gene-prediction` then skips starfish and reads this result. "
+        "No option turns starfish off.",
     )
     _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
 
@@ -3783,7 +3785,10 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     check_input = bool(getattr(args, "check_input", False))
     # T564: the host-genome models are looked up when the run asks for them (the explicit host, a model file or --use-host-models)
     host_requested = not standalone and bool(args.host_assembly or args.host_models or args.use_host_models)
-    starfish_requested = not standalone and bool(getattr(args, "starfish", False))  # T569: starfish's gene families (opt-in)
+    # T569/T628: Step 0 always runs starfish's six gene families (board decision 72, D1; `--starfish` is accepted and changes nothing: no switch turns it off)
+    starfish_requested = not standalone
+    if getattr(args, "starfish", False) and not standalone:
+        print(STARFISH_ALWAYS_ON_NOTE, file=sys.stderr)
     if bool(args.sample_dir) == bool(args.assembly):
         parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
     if not check_input and not args.output_dir:
@@ -4038,6 +4043,7 @@ def _combined_command(
         candidates=run.candidates,
         labels=PREDICTOR_LABELS,
         lesions=run.lesions,
+        lesions_assessed=run.lesions_assessed,
         metadata={"cpus": args.cpus, "command": f"funsuite {args.command}"},
         host=run.host,
         starfish=run.starfish,

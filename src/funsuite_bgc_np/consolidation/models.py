@@ -1334,7 +1334,8 @@ class StarshipCaptainCandidate(BaseModel):
 
     ``source`` is ``family_domain`` (a Pfam domain at the gathering cut-off, DUF3435 or another YR family), ``starfish`` (starfish's YR profiles) or ``both``. ``domain_coverage``
     is the share of the family model the gene's protein covers (Step 0's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
-    ``split_across_frames`` is true when they lie in more than one frame (a gene model that joins them is spliced). ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
+    ``split_across_frames`` (no longer written since T628, board decision 72: a six-frame scan crosses introns by nature, so it measured introns and not damage; the Starship component's state is the
+    measure of damage) stays an optional field so a report written before loads. ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
     The Step 2 role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
     """
 
@@ -4395,6 +4396,9 @@ class ConsolidatedSampleReport(BaseModel):
     # The ``tyr``-family genes of a Step 0 sequence with their Pfam / starfish evidence (T621); ``[]`` for any other input and in a report written before it.
     # Beside ``starfish_captains``, whose meaning is unchanged: a candidate is not a captain call.
     starship_captain_candidates: list[StarshipCaptainCandidate] = Field(default_factory=list)
+    # The Starship components of Step 0 (T628): one per family locus of starfish's six families, carried from Step 0's report the way the captain candidates are; ``None`` = not recorded (an input that did not
+    # come from Step 0, or a Step 0 report written before T628), ``[]`` = recorded, none.
+    starship_components: list[StarshipComponent] | None = None
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
     # ``BigscapeMetadata`` (checked here, kept as written). ``metadata["tool_runs"]`` (T141) is
     # ``{<tool name>: {"predictions": <int>, "notes": [<str>, ...]}}``, one entry for each parser
@@ -5153,8 +5157,10 @@ GenePredictionInputFormat = Literal["genbank", "fasta"]
 #: ``possible_truncation_at_lesion`` (an intact-looking model that a called lesion puts in doubt, T544 D6 and T581: the lesion lies outside the model's CDS but inside a consensus of
 #: lesion-flagged alignments that spans it, or the model's terminal stop codon is the site of a called in-frame stop, or the model holds a called frameshift inside its CDS), ``single_source``
 #: (T559, the strategies ``combined`` and ``combined_evm``: exactly one predictor has a model there, no other predictor's model overlaps it; the user's relaxed rule of 2026-10-29, spec §5a).
-GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source")
-GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source"]
+#: T628 (board decision 72) adds ``lesion_in_intron``: the model holds a *called* frameshift or in-frame stop inside one of its own introns (the predictor spliced around the lesion). No model is
+#: dropped for it (decision 65, D6 and D7); the flag is set on every kept gene, not only on a Starship component.
+GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = ("boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron")
+GenePredictionGeneFlag = Literal["boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron"]
 
 #: The flag of a report with zero kept genes that is a result, not a failure (spec §7).
 GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"
@@ -6194,6 +6200,110 @@ class FamilyDomainRecord(BaseModel):
         return self
 
 
+#: How a Starship component's gene stands (T628, board decision 72, D3; ``StarshipComponent.state``): ``remnant`` (family domain hits and no kept gene on the strand), ``disrupted`` (a
+#: *called* lesion, a frameshift or an in-frame stop, in the gene's CDS, in one of its introns or at its terminal stop codon), ``truncated`` (the protein covers too little of the family
+#: profile) or ``intact``. One ordered rule, ``funsuite-heuristic:starship-component-state``.
+StarshipComponentState = Literal["intact", "disrupted", "truncated", "remnant"]
+STARSHIP_COMPONENT_STATES: tuple[str, ...] = ("intact", "disrupted", "truncated", "remnant")
+STARSHIP_COMPONENT_STATE_METHOD = heuristic_method("starship-component-state")
+STARSHIP_COMPONENT_RULE_VERSION = "1"
+#: Where a called lesion lies on a gene (``StarshipComponentLesion.where``): in a coding segment, inside an intron of the model, or at the terminal stop codon.
+LesionWhere = Literal["cds", "intron", "terminal_stop"]
+#: Whether starfish's YR search called a captain at a ``tyr`` component (``StarshipComponent.captain_call``): ``called`` (the locus is a starfish candidate captain), ``not_called`` (starfish ran and
+#: called none there: the Pfam DUF3435 hit alone, a captain-family domain, never a captain call), ``starfish_not_run`` (the report holds no starfish run) or ``not_applicable`` (a family other than YR).
+StarshipCaptainCall = Literal["called", "not_called", "starfish_not_run", "not_applicable"]
+
+
+class StarshipComponentProfile(BaseModel):
+    """One profile that hit a Starship component's family locus (``StarshipComponent.profiles``): starfish's own profile (``source`` ``starfish``: the best profile of ``starfish annotate``'s
+    ``hmmsearch --tblout``, its full-sequence E-value and score) or a Pfam 38.2 entry of the family (``source`` ``pfam``: the best domain's score and independent E-value, ``hits`` domains merged)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["starfish", "pfam"]
+    name: str
+    accession: str | None = None
+    bitscore: float | None = None
+    evalue: float | None = Field(default=None, ge=0)
+    hits: int = Field(default=1, ge=1)
+    method: MethodLabel
+
+
+class StarshipComponentLesion(BaseModel):
+    """A called lesion on a component's gene (``StarshipComponent.lesions``, T628): the call id of Step 0's miniprot lesion calls (``LC027``; ``None`` when the report cannot name it), the signal,
+    the site (1-based inclusive) and where it lies. ``intron_start`` / ``intron_end`` are the model's intron it lies in (``where`` ``intron``). ``alignments`` is how many protein alignments flagged this site."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    call: str | None = None
+    signal: Literal["frameshift", "internal_stop"]
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    where: LesionWhere
+    intron_start: int | None = Field(default=None, ge=1)
+    intron_end: int | None = Field(default=None, ge=1)
+    alignments: int = Field(default=1, ge=1)
+
+
+class StarshipComponent(BaseModel):
+    """One component of a Starship sequence (``GenePredictionReport.starship_components``, ``evidence/starship_components.tsv``, T628, board decision 72, data dictionary §14.AJ): a locus of one of
+    starfish's six gene families (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), joined from what Step 0 already computes, never re-derived.
+
+    The locus is T570's family locus (starfish's loci and the Pfam hits of the family, merged per strand): ``locus_id`` ``FLnnn`` (the numbering of ``family_domain.loci``), ``start``-``end``
+    (1-based inclusive) and ``strand``; ``profiles`` are the profiles that hit it. ``locus_tag`` is the kept gene that overlaps the locus on its strand (``None``: no gene model, a ``remnant``;
+    ``other_models`` are further kept genes that overlap it), ``domain_coverage`` the share of the family HMM its protein covers (``coverage_profile`` the best HMM; hmmsearch ``--max`` at a fixed Z, T570's
+    measure) and ``coverage_floor`` the floor the ``truncated`` test used (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``, one number for Step 0 and BGC Annotate).
+    For ``tyr`` the captain call is phase 2's (``captain_call``; ``captain_family`` is Step 1's family search on the protein, ``None`` with ``captain_call`` ``called`` = no family at E <= 0.001).
+
+    ``state`` is the ordered rule ``funsuite-heuristic:starship-component-state`` (rule version 1): ``remnant``, then ``disrupted``, then ``truncated``, else ``intact``; ``state_reasons`` say why in
+    words and ids and ``lesions`` list the called lesions that decided ``disrupted``. ``lesions_assessed`` is false when no protein-evidence lesion calls exist (the run's miniprot did not answer): a
+    gene is then never ``disrupted``, and the reasons say so. The name of a component's gene never carries its state (D5): the state is in this record, a note and the components table."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    component_id: str
+    family: StarfishFamilyKey
+    contig: str
+    locus_id: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    locus_tag: str | None = None
+    gene_start: int | None = Field(default=None, ge=1)
+    gene_end: int | None = Field(default=None, ge=1)
+    other_models: list[str] = Field(default_factory=list)
+    profiles: list[StarshipComponentProfile] = Field(default_factory=list)
+    domain_coverage: float | None = Field(default=None, ge=0, le=1)
+    coverage_profile: str | None = None
+    coverage_floor: float = Field(ge=0, le=1)
+    captain_call: StarshipCaptainCall = "not_applicable"
+    captain_family: str | None = None
+    captain_bitscore: float | None = None
+    captain_evalue: float | None = Field(default=None, ge=0)
+    state: StarshipComponentState
+    state_reasons: list[str] = Field(default_factory=list)
+    lesions: list[StarshipComponentLesion] = Field(default_factory=list)
+    lesions_assessed: bool = False
+    state_rule_version: str = STARSHIP_COMPONENT_RULE_VERSION
+    method: MethodLabel = STARSHIP_COMPONENT_STATE_METHOD
+
+    @model_validator(mode="after")
+    def _check_component(self) -> StarshipComponent:
+        if self.start > self.end:
+            raise ValueError(f"{self.component_id}: start {self.start} > end {self.end}")
+        if (self.state == "remnant") != (self.locus_tag is None):
+            raise ValueError(f"{self.component_id}: a remnant has no gene and every other state has one")
+        if self.state == "disrupted" and not self.lesions:
+            raise ValueError(f"{self.component_id}: a disrupted component lists the called lesion(s) that decided it")
+        if self.family != "tyr" and self.captain_call != "not_applicable":
+            raise ValueError(f"{self.component_id}: only the YR family has a captain call")
+        if self.family == "tyr" and self.captain_call == "not_applicable":
+            raise ValueError(f"{self.component_id}: a YR component says whether starfish called a captain")
+        if self.captain_family is not None and self.captain_call != "called":
+            raise ValueError(f"{self.component_id}: a captain family needs a called captain")
+        return self
+
+
 class GenePredictionReport(BaseModel):
     """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
 
@@ -6235,6 +6345,9 @@ class GenePredictionReport(BaseModel):
     pfam_scan: PfamScanRecord | None = None
     # the family-domain choice and the uncurated starfish-family domains (T570, §14.AD): ``None`` = not recorded (a report written before it, or a run with neither starfish nor the Pfam scan)
     family_domain: FamilyDomainRecord | None = None
+    # The Starship components, one record per family locus of starfish's six families (T628, §14.AJ): ``None`` = not recorded (a report written before T628, or a run whose starfish and Pfam
+    # scan did not answer: a state, not a list), ``[]`` = the step looked and no family locus exists.
+    starship_components: list[StarshipComponent] | None = None
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     # Step 0's status level; ``None`` = not recorded (never inferred).
@@ -6409,3 +6522,7 @@ class GenePredictionSummary(BaseModel):
     host_models: GenePredictionHostSummary | None = None
     curation_by_kind: dict[str, int] = Field(default_factory=dict)
     read_by_bgc_mining: bool | None = None
+    # T628 (board decision 72): the report's Starship components, one per family locus of starfish's six families (``None`` = not recorded: a report written before T628, or components that could not be
+    # built, whose reason is ``starship_components_error``; ``[]`` = recorded, none), carried unchanged so the Gene Prediction page can list them and every captain with its family.
+    starship_components: list[StarshipComponent] | None = None
+    starship_components_error: str | None = None

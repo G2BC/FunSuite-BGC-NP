@@ -2799,7 +2799,7 @@ export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' |
 export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
 export type GenePredictorState = 'answered' | 'failed' | 'not_requested';
 export type GenePredictionInputFormat = 'genbank' | 'fasta';
-export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion' | 'single_source';
+export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion' | 'single_source' | 'lesion_in_intron';
 export type GenePredictionReportFlag = 'no_gene_predicted';
 export type HostModelsSource = 'ncbi' | 'file' | 'none';
 export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annotation' | 'unavailable' | 'placement_failed';
@@ -3332,6 +3332,62 @@ export interface UncuratedDomain {
   registration_method: MethodLabel;
 }
 
+// The Starship components of a Gene Prediction sequence (T628, board decision 72; data dictionary §14.AJ): one per locus of starfish's six gene families, with the state of the gene on it.
+// `remnant` (domain hits and no kept gene), `disrupted` (a called lesion in the gene's CDS, in one of its introns or at its terminal stop codon), `truncated` (its protein covers too little of the
+// family profile) or `intact`; one ordered rule, `funsuite-heuristic:starship-component-state`.
+export type StarshipComponentState = 'intact' | 'disrupted' | 'truncated' | 'remnant';
+export type LesionWhere = 'cds' | 'intron' | 'terminal_stop';
+export type StarshipCaptainCall = 'called' | 'not_called' | 'starfish_not_run' | 'not_applicable';
+
+export interface StarshipComponentProfile {
+  source: 'starfish' | 'pfam';
+  name: string;
+  accession: string | null;
+  bitscore: number | null;
+  evalue: number | null;
+  hits: number;
+  method: MethodLabel;
+}
+
+export interface StarshipComponentLesion {
+  call: string | null;
+  signal: 'frameshift' | 'internal_stop';
+  start: number;
+  end: number;
+  where: LesionWhere;
+  intron_start: number | null;
+  intron_end: number | null;
+  alignments: number;
+}
+
+export interface StarshipComponent {
+  component_id: string;
+  family: StarfishFamilyKey;
+  contig: string;
+  locus_id: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  locus_tag: string | null;
+  gene_start: number | null;
+  gene_end: number | null;
+  other_models: string[];
+  profiles: StarshipComponentProfile[];
+  domain_coverage: number | null;
+  coverage_profile: string | null;
+  coverage_floor: number;
+  captain_call: StarshipCaptainCall;
+  captain_family: string | null;
+  captain_bitscore: number | null;
+  captain_evalue: number | null;
+  state: StarshipComponentState;
+  state_reasons: string[];
+  lesions: StarshipComponentLesion[];
+  lesions_assessed: boolean;
+  state_rule_version: string;
+  method: MethodLabel;
+}
+
 // What Gene Prediction did with starfish's families beyond the gene models. No gene is made from a domain (`genes_from_domains` is 0).
 export interface FamilyDomainRecord {
   state: 'applied' | 'failed';
@@ -3368,7 +3424,7 @@ export interface GenePredictionReport {
   curation: CurationRecord[];
   /** The related-species projection (T566); null = not recorded (a report written before it). */
   related_species: RelatedSpeciesRecord | null;
-  /** starfish's gene families (T569); null = the run did not ask for starfish (or the report predates it). */
+  /** starfish's gene families (T569); null = the report records no starfish run (written before T628, when starfish was opt-in in Gene Prediction; every Gene Prediction run asks for it now). */
   starfish: StarfishStepRecord | null;
   /** The candidate captains on Gene Prediction's genes, in the shape BGC Mining's starfish run writes. */
   starfish_captains: StarfishCaptain[];
@@ -3376,6 +3432,8 @@ export interface GenePredictionReport {
   pfam_scan: PfamScanRecord | null;
   /** The family-domain choice and the uncurated starfish-family domains (T570); null = not recorded (a report written before it, or a run with neither starfish nor the Pfam scan). */
   family_domain: FamilyDomainRecord | null;
+  /** The Starship components (T628, data dictionary §14.AJ): one per locus of starfish's six gene families. `null`: not recorded (a report written before T628, or components that could not be built); `[]`: recorded, none. */
+  starship_components: StarshipComponent[] | null;
   flags: GenePredictionReportFlag[];
   metadata: JsonObject;
   step_status: StepStatus | null;
@@ -3457,6 +3515,9 @@ export interface GenePredictionSummary {
   host_models?: GenePredictionHostSummary | null;
   curation_by_kind?: Record<string, number>;
   read_by_bgc_mining?: boolean | null;
+  /** The report's Starship components (T628). Absent or `null` is "not recorded" (a report written before T628, or components that could not be built: see `starship_components_error`), `[]` recorded and none. */
+  starship_components?: StarshipComponent[] | null;
+  starship_components_error?: string | null;
 }
 
 // One Gene Prediction file the server offers as a download (T553; `GET /api/results/gene-prediction-files`).
@@ -3494,6 +3555,8 @@ export interface ConsolidatedSampleReport {
   starfish_captains?: StarfishCaptain[];
   /** The `tyr`-family genes of a Gene Prediction sequence with their Pfam / starfish evidence (T621); absent or `[]` for any other input and in reports written before it. */
   starship_captain_candidates?: StarshipCaptainCandidate[];
+  /** The Starship components of Gene Prediction, one per family locus of starfish's six families (T628); absent or `null` is "not recorded" (an input that did not come from Gene Prediction, or a report written before T628). */
+  starship_components?: StarshipComponent[] | null;
   species?: string;
   strain?: string;
   organism?: string;

@@ -11,7 +11,7 @@
 >   `funsuite geneml` and `funsuite tiberius`, and the single-predictor strategies `geneml` and `tiberius`.
 > - **§4.6, §4.7 and §4.8 describe what exists** (T555, T556, T557): the runners of Vipsania, Helixer + HelixerPost and ANNEVO, `funsuite vipsania`, `funsuite helixer` and
 >   `funsuite annevo`, and their single-predictor strategies; ANNEVO's licence notice and `funsuite setup --skip annevo` (§4.8).
-> - **§4.10 describes what exists** (T569): starfish's six gene families in Step 0 (`funsuite gene-prediction --starfish`), the captain calls on Step 0's own genes with
+> - **§4.10 describes what exists** (T569; always on and the Starship components T628): starfish's six gene families in every Step 0 run (`--starfish` is accepted and does nothing), the captain calls on Step 0's own genes with
 >   Step 1's search and parser, the toolkit of both steps at the latest MetaEuk, HMMER and bedtools, and BGC Mining's skip of starfish after Step 0. **Not built (T559, T570):** the
 >   combination that calls the family finder by default, and the family-domain choice and the uncurated family domains.
 > - **§4.4 describes what exists** (T562): the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database, built by
@@ -132,7 +132,7 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
     `web/src/utils/steps.ts` lists all six, and `steps.test.mjs` compares it to `pipeline_steps.STEPS`. The Progress page draws the Step 0
     stage as "Not requested" for a job whose box was not ticked (§9.3).
 - Command, as built (T546): `funsuite gene-prediction (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N]
-  [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--starfish] [--check-input]`. `--starfish` (T569, §4.10) also runs starfish's six gene families and names the candidate captains on Step 0's genes.
+  [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--starfish] [--check-input]`. `--starfish` is accepted and does nothing since T628 (§4.10): Step 0 always runs starfish's six gene families, names the candidate captains on Step 0's genes and records one Starship component for each family locus.
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
   - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
@@ -186,7 +186,7 @@ directory; neither can stand in for Step 0's output. With the request, BGC Minin
 | `input_refused` | the sample's input (`--from-gene-prediction` on `bgc-mining`, `--sample-input` on `consolidate`) is not an input Step 0's guard accepts now (for example a second sequence file in its folder) |
 | `input_changed` | the sample's input has another sha256 than the report's `input.file_sha256`: Step 0 read another file than the one BGC Mining is told it came from |
 
-**starfish (T569).** When Step 0 ran starfish (`--starfish`), `HandOff.starfish` names its run directory and BGC Mining skips starfish and reads that run (§4.11); a record that does not match is not an error and starfish runs as before.
+**starfish (T569; Step 0 always runs it since T628).** When the report holds starfish's run, `HandOff.starfish` names its run directory and BGC Mining skips starfish and reads that run (§4.11); a record that does not match is not an error and starfish runs as before.
 
 A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, §7): BGC Mining warns that the mining tools have no gene to read, and the tools say the rest
 (antiSMASH, for one, has no CDS to work on).
@@ -212,7 +212,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | `enabled` | `false` | Step 0 runs on every sample before BGC Mining. Off: no job, input or target changes; the dry run plans exactly the jobs it planned before |
 | `strategy` | `combined` | The Step 0 strategy. `geneml`, `tiberius`, `vipsania`, `helixer` and `annevo` can run now (one predictor each); `combined` (the decided default, T559) and `combined_evm` run the combination (§4.11) |
 | `max_sequence_bp` | 1192580 | The guard's limit (`TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`); unset it is not forwarded, so the command applies the table's |
-| `starfish` | `false` | `true` (needs `enabled: true`) passes `--starfish` (T569, §4.10): starfish's six gene families and the captain calls on Step 0's genes; BGC Mining then skips starfish (`starfish_mining` is not planned) and the consolidation reads Step 0's run. The rule script stops the sample if the report holds no starfish record |
+| `starfish` | implied by `enabled` | **No key since T628** (board decision 72, D1): with `enabled: true` Step 0 always runs starfish's six gene families and the captain calls on Step 0's genes (the rule passes the no-op `--starfish`), and records the Starship components (§4.10); BGC Mining then skips starfish (`starfish_mining` is not planned) and the consolidation reads Step 0's run. The old `starfish: true` stays accepted and changes nothing; **`starfish: false` beside `enabled: true` stops the workflow when it is parsed, naming the rule**; `starfish: true` without `enabled` is still refused. The rule script stops the sample if the report holds no starfish record; the gate verifies the toolkit and every pinned file of `db/` before any job |
 | `threads`, `mem_mb`, `time_min` | every core, 16000, 1440 | the rule's resources; `mem_mb` below 16000 stops the parse (T543: the predictors run one after the other and Vipsania peaked at 13.9 GB). `timeouts.gene_prediction` (1440) bounds each predictor run |
 
 `offline`, `host_assembly_column` and `host_models_column` (host models from NCBI) come with T564, which reads them.
@@ -252,7 +252,7 @@ A Step 0 that kept **no gene** is a result, not a refusal (`no_gene_predicted`, 
 | EVidenceModeler | 2.1.0 | consensus (the strategy `combined_evm`, or the default if N7 = B); weights T561 N6 | BSD-3-Clause |
 | Pfam-A | 38.2 | six-frame domain scan: domain loci, never genes (T567; T561 N10 revised, T568 S4) | CC0 |
 | minimap2 | latest (2.31 on 2026-10-26) | placement on the host assembly (T564) | MIT |
-| starfish | 1.1.0 (toolkit: MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1, the latest in Step 0 and in Step 1; the chain runs with them, §4.10) | opt-in member (`--starfish`): family loci for six families; captain calls and YR family labels on Step 0's genes with Step 1's own search and parser; BGC Mining skips starfish after Step 0 (T568, T569) | AGPL-3.0 |
+| starfish | 1.1.0 (toolkit: MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1, the latest in Step 0 and in Step 1; the chain runs with them, §4.10) | member of every run (always on since T628): family loci for six families; captain calls and YR family labels on Step 0's genes with Step 1's own search and parser; BGC Mining skips starfish after Step 0 (T568, T569) | AGPL-3.0 |
 
 - **One sequence per process.** Every predictor runs on the single guarded sequence. geneML's data-dependent score threshold
   therefore never couples samples:
@@ -801,9 +801,13 @@ adapter `workflow/scripts/adapters/miniprot.py` (`ToolAdapterFactory`; no rule r
 Snakemake rules and the web job's runner. The user's decisions of 2026-10-29 (T568 S1-S7, U23-U31): starfish stays in Step 1; Step 0 also runs it **when asked**; BGC Mining then **skips** it and reads Step 0's result.
 All six families are searched, no starfish model is ever written as a gene, `starfish consolidate` is never run, and no gene is made from a domain hit.
 
-**Opt-in on every path.** `funsuite gene-prediction --starfish`, the Snakemake key `gene_prediction.starfish: true` (needs `gene_prediction.enabled: true`, else the parse stops naming it) and, with the web launcher (T553), a box. It is
-a member of the strategy (`strategy_members` `starfish`, role `family_finder`: a supporting tool, so the step has not "made" anything with it). A run that does not ask is unchanged, and the files of an earlier run that did are removed.
-`required_tools_for_step("gene_prediction", starfish=True)` adds the `starfish` tool; the command also checks every pinned file of starfish's `db/`, not only Step 1's YR pair.
+**Always on, on every path (T628, board decision 72, D1; it was opt-in under T569).** Step 0 runs starfish's six gene families in every run, as CoreFinder always runs with Step 0 (T614): `funsuite gene-prediction`
+(`--starfish` is accepted so that older scripts work, prints a note and changes nothing; no option turns starfish off), the Snakemake rule (`gene_prediction.starfish` is implied by `gene_prediction.enabled`; `starfish: false`
+beside `enabled: true` is refused when the workflow is parsed) and the web job (the command it runs, and the launcher says so under the Gene Prediction box: no new box). It is a member of the strategy
+(`strategy_members` `starfish`, role `family_finder`: a supporting tool, so the step has not "made" anything with it). `required_tools_for_step("gene_prediction", strategy=...)` lists the `starfish` tool for every strategy
+that is run (only the standalone single-predictor commands, which run no step, pass `starfish=False`), and the pre-flight of the CLI, the web job and the Snakemake `onstart` gate also verifies every pinned file of starfish's `db/`
+(`verify_starfish_dependencies(families=True)`), not only Step 1's YR pair. A report written before T628 holds no starfish run when it was made without `--starfish`: it loads unchanged, and BGC Mining then runs starfish as it
+always did.
 
 **Phase 1, the family loci** (`run_starfish_families(guard, output_dir, *, cpus, limit, required)`, before the genes exist). One upstream `starfish annotate` per family on the guarded sequence, **without `-g`**
 (there are no gene models yet), with `-i <family>`: MetaEuk against the family's reference proteins, then the family's profile HMM confirms each model (`hmmsearch --max -E 0.001`). A confirmed model is a family locus
@@ -868,6 +872,27 @@ projection, a host model) changes `gene_origin` from `predicted` to `existing` b
 at 1,532-3,783 (+; MetaEuk score 264) confirmed by `prometheusFam` (E 1.6e-33, score 102.1) and `nlr` at 18,386-19,180 (-; NACHT, E 2.2e-8), which lies on the kept gene `SSB000002.1_g00050`. **geneML modelled no gene at the YR locus**, so the captain is starfish's
 own protein: `tyr1`, `predicted`, `prometheusFam`; BGC Mining reads the same record. SSB000004.1 (Hephaestus, *P. roqueforti*, 19,953 bp): no locus of any family, so no captain (starfish 1.1.0 finds no YR gene with MetaEuk 6 or 7);
 miniprot of the YR references finds a degraded copy there (981-2,352 +, 5 frameshifts, 2 stops), the lesion case of T544 D7.
+
+**The Starship components (T628, board decision 72; data dictionary §14.AJ).** After the genes are final and the captain calls are made, `finish_step` writes one `StarshipComponent` for each locus of starfish's six
+families (`gene_prediction/starship_components.py`, `build_components`): T570's family locus (`family_loci.build_family_loci`: starfish's loci and the Pfam 38.2 hits of the family merged per strand, numbered
+`FL001` ...), joined, never re-derived, to what Step 0 already computes: the profiles that hit it (starfish's own and Pfam's, each with its score and E-value), **the kept gene that overlaps it on its strand** (`link_loci_to_models`:
+the one rule of "empty"; none = no gene model), **the share of the family HMM that gene's protein covers** (T570's `HmmScorer`: `hmmsearch --max` at a fixed Z, the best of the family's HMMs, starfish's profile file and the Pfam
+entries), for a YR locus **phase 2's captain call** (`captain_call` `called`, with Step 1's family search: `captain_family`, its score and E-value, `null` with `called` = a captain with no family hit; `not_called`: starfish answered
+and called none there, the Pfam DUF3435 hit alone is a captain-family domain, never a captain call) and **miniprot's called lesions**. Every starfish YR call is a captain and none is "the" captain.
+
+**The state** is one ordered rule, `funsuite-heuristic:starship-component-state` (rule version 1; the user's decision of 2026-10-31, D3): 1. `remnant`: family domain hits and no kept gene on the strand (T570's uncurated domain);
+2. `disrupted`: a *called* lesion (a frameshift or an in-frame stop that at least two organisms and `lesion_min_fraction` of the covering alignments flag, §4.9) lies **in the gene's CDS, in one of its introns or at its terminal stop
+codon** (`gate.lesion_placements`: the sites with their call ids and where they are; a stop the aligned protein's own intron splits is read at its two ends, which are not the model's coding bases, and is not placed);
+3. `truncated`: the protein covers less of the family HMM than `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]` (0.5, provisional until T441: **the one floor** Step 0 and BGC Annotate share, recorded as
+`coverage_floor`); 4. `intact`. `state_reasons` say why in words and ids. A run whose miniprot did not answer has no lesion calls: `lesions_assessed` is `false`, no gene is `disrupted` and the reasons say so. If the family HMMs cannot be
+read, no component is recorded (`starship_components` `null`, `metadata.starship_components` `{"state": "failed", "reason"}`): a state that was not measured is never written. Outputs: `evidence/starship_components.tsv`, the report's
+`starship_components`, `<sample>.starship_components.tsv` and the component attributes of the final GenBank and GFF3 (a remnant is an uncurated `misc_feature` / `protein_hmm_match` with its state, never a gene).
+
+**Measured on the real run `SSB000756.1` (the 62,273-bp *A. fumigatus* Starship, 2026-10-31; the kept Step 0 outputs of the user's run, starfish phase 1 in 23 s at 4 CPUs).** starfish's own profiles find: `tyr` 2 loci (both `prometheusFam`), `myb` 1
+locus (59,759-61,069, minus strand, `Myb_DNA-binding`, score 17.8), and none of `duf3723`, `fre`, `nlr`, `plp`. Components: `SC001` `tyr` `SSB000756.1_g00010` **intact** (coverage 1.0 of DUF3435, captain `prometheusFam`);
+`SC002` `tyr` `SSB000756.1_g00210` **disrupted** (captain `prometheusFam`; called lesion `LC027`: an in-frame stop at 36,086-36,088, a frameshift at 36,071-36,072 and 36,109 and a stop at 36,173-36,175, all inside the gene's own
+intron 36,048-36,197, i.e. the predictor spliced around the stop; domain coverage 0.5611 of starfish's `clade1` profile: 0.5048 against the Pfam entry alone, which is what the earlier run without starfish measured);
+`SC003` `myb` `SSB000756.1_g00350` intact (coverage 0.9565). Seven of the 35 genes (g00090, g00110, g00210, g00240, g00250, g00270, g00340) carry `lesion_in_intron`.
 
 ### 4.11 The strategy `combined` and its consensus (T559)
 
@@ -956,6 +981,10 @@ the sites they flagged). The alignments of a strand that overlap one another are
 | `lesion_beyond_cds` | a consensus on the model's strand spans the model, and a flagged site lies outside the model's CDS span but inside the consensus: the model stops short of it | T544 D6, option A, positional rule (built in T551) |
 | `ends_at_called_stop` | the model's terminal stop codon is the site of a called in-frame stop: the site is exactly the last three coding bases of the model (the high end of its last segment on the plus strand, the low end of its first on the minus strand; for a stop codon an intron splits, the codon and the intron between its bases, as miniprot reads the site). A predictor ends the gene at the stop codon a lesion created and the references continue past it, so the consensus need not span the model. A model with no stop codon (`partial_3`) has no terminal stop | T581, option B, 2026-10-30 |
 | `frameshift_in_cds` | a called frameshift shares a base with a coding segment of the model (a frameshift in an intron of the model is not inside its CDS): a predictor followed the shifted frame to the first downstream stop | T581, option B, 2026-10-30 |
+
+**`lesion_in_intron` (T628, board decision 72, D3).** A fourth rule has a flag of its own: a kept model that holds a *called* frameshift or in-frame stop **wholly inside one of its own introns** (the predictor spliced around the
+lesion; the model's CDS never reads it) is flagged `lesion_in_intron`, whatever the consensus, on every kept gene and not only on a Starship component (`gate.lesion_placements`, `gate.FLAG_LESION_IN_INTRON`; no model is dropped, decision 65's D6 and D7
+stand; the policy version is 1.18.0).
 
 A consensus on which no kept model of its strand lies is a *deferred lesion locus*, listed in the report's `deferred_lesion_loci` as "uncalled" and never written as a feature (D7); a locus a kept model lies on is not listed whatever the flag, so a lesion is told once, on the model (T581 option C, which would also list it as a locus, was not chosen). Since T558 `funsuite miniprot` feeds this input (§4.9: the sites of the lesion calls, as `MiniprotResult.lesion_alignments`); the rules are tested on synthetic alignments (`tests/test_gene_prediction_gate.py`, `TestTheLesionAtTheModel`) and on the real calls of miniprot on lesioned copies of an *A. fumigatus* locus (`tests/test_gene_prediction_lesions.py`). Two limits found on that data were decision cards: a lesion call confirmed systematic misalignments when hundreds of references cover the site (T580, decided 2026-10-30: a candidate call also needs `lesion_min_fraction` 0.5 of the covering alignments to flag it, policy 1.9.0, §4.9), and a model that ends at the stop codon a lesion created, or that holds a called frameshift, was not flagged because the lesion lies inside its CDS (T581, decided 2026-10-30: the last two rows, policy 1.10.0).
 
@@ -1296,7 +1325,7 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
   - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
-    `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
+    `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS; `lesion_in_intron`, T628, §5: a called frameshift or stop inside one of the model's own introns). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
   - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
   - `host_models` (T564): `source` (`ncbi` | `file` | `none`), `status` (`used`, `not_requested`, `no_host`, `no_annotation`, `unavailable`, `placement_failed`) with its `reason`, the
     assembly and `annotation` (NCBI's name, provider, pipeline, status and release date), the `lookup` (every source tried and its outcome), the `placement` (route, full-length
@@ -1541,7 +1570,7 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
   - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
-    `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
+    `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS; `lesion_in_intron`, T628, §5: a called frameshift or stop inside one of the model's own introns). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
   - `rejected`, `deferred_lesion_loci`, `unsupported_candidates`, `evidence`, `host_models`, `curation`;
   - `host_models` (T564): `source` (`ncbi` | `file` | `none`), `status` (`used`, `not_requested`, `no_host`, `no_annotation`, `unavailable`, `placement_failed`) with its `reason`, the
     assembly and `annotation` (NCBI's name, provider, pipeline, status and release date), the `lookup` (every source tried and its outcome), the `placement` (route, full-length

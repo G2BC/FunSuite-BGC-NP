@@ -49,7 +49,7 @@ def run_gene_prediction_job(
     timeout_min: float | None = None,
     log_file: Path | None = None,
     threads: int | None = None,
-    starfish: bool = False,
+    starfish: bool = True,
 ) -> tuple[Path, Path]:
     """Run the configured Step 0 strategy on one sample and return ``(GenBank, report)``.
 
@@ -62,7 +62,7 @@ def run_gene_prediction_job(
     if max_sequence_bp is not None:
         config["max_sequence_bp"] = int(max_sequence_bp)
     if starfish:
-        config["starfish"] = True  # `funsuite gene-prediction --starfish` (T569)
+        config["starfish"] = True  # `funsuite gene-prediction --starfish`: accepted and a no-op since T628 (Step 0 always runs starfish)
     chosen.predict(
         input_path=input_path,
         output_dir=output_dir,
@@ -78,12 +78,12 @@ def run_gene_prediction_job(
             "GenBank only when a predictor answered (docs/gene_prediction.md §6)."
         )
     if starfish:
-        # BGC Mining skips starfish on the strength of this record (T569): a Step 0 that did not make it must stop the sample here, not leave BGC Mining without captains
+        # BGC Mining skips starfish on the strength of this record (T569; Step 0 always runs it since T628): a Step 0 that did not make it must stop the sample here, not leave BGC Mining without captains
         record = json.loads(report.read_text(encoding="utf-8")).get("starfish")
         if not record:
             raise RuntimeError(
-                f"gene_prediction.starfish is true but {report} holds no starfish record (starfish failed in Step 0, or no predictor answered): see the log of the "
-                "gene_prediction rule. BGC Mining does not run starfish when Step 0 was asked to."
+                f"Step 0 always runs starfish (T628) but {report} holds no starfish record (starfish failed in Step 0, or no predictor answered): see the log of the "
+                "gene_prediction rule. BGC Mining does not run starfish when Step 0 ran."
             )
     logger.info(f"✓ Step 0 finished for {sample_id}: {genbank}")
     return genbank, report
@@ -102,7 +102,7 @@ def main_snakemake(smk: object) -> None:
         timeout_min=rule_timeout_min(smk, "gene_prediction"),
         log_file=Path(smk.log[0]) if getattr(smk, "log", None) else None,
         threads=rule_threads(smk),
-        starfish=bool(_param(params, "starfish", False)),
+        starfish=bool(_param(params, "starfish", True)),
     )
 
 
@@ -122,7 +122,7 @@ def main_cli() -> None:
     parser.add_argument(
         "--starfish",
         action="store_true",
-        help="Also run starfish's six gene families and the captain calls on Step 0's genes (gene_prediction.starfish; funsuite gene-prediction --starfish)",
+        help="Accepted and does nothing: Step 0 always runs starfish's six gene families and the captain calls on its genes (T628; funsuite gene-prediction --starfish)",
     )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite gene-prediction --cpus; default: every available CPU)")
@@ -142,7 +142,7 @@ def main_cli() -> None:
         timeout_min=args.timeout_min,
         log_file=args.log,
         threads=args.threads,
-        starfish=args.starfish,
+        starfish=True,  # always (T628): --starfish is accepted and does nothing
     )
 
 

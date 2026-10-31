@@ -287,8 +287,8 @@ class TestTheClassMap:
 
     def test_the_class_map_documents_the_key_and_the_version_moved(self):
         text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
-        assert "ec_defines:   (T534)" in text and 'version: "1.7.0"' in text
-        assert rc.load_resources().versions["class_map"] == "1.7.0"
+        assert "ec_defines:   (T534)" in text and 'version: "1.8.0"' in text
+        assert rc.load_resources().versions["class_map"] == "1.8.0"
 
     def test_p1_names_the_two_routes_and_a_malformed_block_is_refused(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text()

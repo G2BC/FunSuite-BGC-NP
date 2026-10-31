@@ -1,7 +1,7 @@
 """starfish's six gene families in Step 0, and the captain calls on Step 0's own genes (T569, board decision 65, U23/U25/U28/U31, T568 S1-S7).
 
-starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in Step 1. When a Step 0 run asks for it
-(``funsuite gene-prediction --starfish``), Step 0 runs starfish's gene finder on its one sequence, **as a member of the strategy** (role
+starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in Step 1. Every Step 0 run
+does it (since T628, board decision 72, D1: ``funsuite gene-prediction --starfish`` is accepted and does nothing; it was opt-in under T569): Step 0 runs starfish's gene finder on its one sequence, **as a member of the strategy** (role
 ``family_finder``, never a predictor), and BGC Mining then **skips** starfish and reads this result (:mod:`.hand_off`,
 ``consolidation.etl.extract_predictions``). Two phases, because the second needs the genes the first helps to choose:
 
@@ -107,6 +107,11 @@ from .runner import write_guarded_sequence
 #: The strategy member / run record id and the name the report gives starfish.
 TOOL = "starfish"
 LABEL = "starfish (gene families)"
+#: What `funsuite gene-prediction --starfish` says (T628, board decision 72, D1): the option is accepted for older scripts and changes nothing.
+STARFISH_ALWAYS_ON_NOTE = (
+    "note: --starfish does nothing: Step 0 always runs starfish's six gene families (T628, board decision 72), as CoreFinder always runs with Step 0; no option turns it off. "
+    "BGC Mining then skips starfish and reads Step 0's run"
+)
 #: Where phase 1 and phase 2 write, relative to the step's output directory: a single-genome starfish run directory with the layout of Step 1's.
 RUN_DIR = "starfish"
 #: The five families' run directories (``annotate -o``), relative to :data:`RUN_DIR`; the YR family stays in ``geneFinder/``.

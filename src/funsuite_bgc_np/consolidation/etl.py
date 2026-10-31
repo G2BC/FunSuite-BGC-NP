@@ -60,6 +60,7 @@ from .corefinder_evidence import (
     evidence_only_reason,
 )
 from ..starship import candidate_records as starship_candidate_records
+from ..starship import component_records as starship_component_records
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -1057,7 +1058,9 @@ class ConsolidationEngine:
             genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if step_0 else None,
             starfish_captains=captains,
             # Step 0's captain-family genes with their Pfam / starfish evidence (T621): the Step 2 role starship_machinery reads them
-            starship_captain_candidates=starship_candidate_records(sample_dir) if step_0 else [],
+            starship_captain_candidates=starship_candidate_records(sample_dir, [c.gene_id for c in captains]) if step_0 else [],
+            # Step 0's Starship components, one per family locus of starfish's six families, each with its state (T628, board decision 72); ``None`` = not recorded
+            starship_components=starship_component_records(sample_dir) if step_0 else None,
             # tool_runs (T141): what each parser that ran produced, so a tool that ran and called
             # nothing is not only a name in tools_detected.
             # captain_max_distance_bp (T192): the threshold `mobilome.nearest_captain` was kept under,

@@ -36,7 +36,10 @@ from . import __version__
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
+from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
 from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
+from .starship import component_rows as starship_component_rows
+from .starship import gene_attributes as starship_gene_attributes
 from .starship import genbank_features as starship_genbank_features
 from .starship import gff3_lines as starship_gff3_lines
 from .starship import starbase_comment_of, starship_block, summary_row
@@ -72,7 +75,8 @@ ROLES = {
     "genome_summary": "one wide row for the sample",
     "gbk": "the whole sequence with the BGCs and every step's qualifiers",
     "gff3": "the BGCs and every gene with its mRNA, exon and CDS lines",
-    "starship_summary": "one row per Starship element (curated Starbase record, captain candidates with their evidence)",
+    "starship_summary": "one row per Starship element (curated Starbase record, every starfish captain call with its family and state, the components by family and state)",
+    "starship_components": "one row per Starship component: a locus of one of starfish's six gene families with its gene, profiles, domain coverage and state (intact, disrupted, truncated, remnant)",
     "readme": "this folder's description",
     "manifest": "every file here with its size and sha256",
 }
@@ -135,12 +139,19 @@ def write_final_genbank_and_gff3(
     gbk = out / f"{sample}.gbk"
     export_consolidated_genbank(records, report, gbk)
     written = list(SeqIO.parse(str(gbk), "genbank"))
+    starship_genes = starship_gene_attributes(block)  # the genes that are Starship components (T628): their family, state and, when degraded, the note
     extras = {bgc.get("consolidated_id"): _region_extras(bgc, curated.get(bgc.get("consolidated_id")) or {}) for bgc in data.get("bgcs", [])}
     for record in written:
         for feature in record.features:
             if feature.type == "region":
                 for name, value in extras.get((feature.qualifiers.get("region_id") or [None])[0], {}).items():
                     feature.qualifiers[name] = [value]
+            elif feature.type == "CDS" and (feature.qualifiers.get("locus_tag") or [None])[0] in starship_genes:
+                said = starship_genes[feature.qualifiers["locus_tag"][0]]
+                feature.qualifiers["starship_component"] = [said["starship_component"]]
+                feature.qualifiers["starship_component_state"] = [said["starship_component_state"]]
+                if "starship_component_note" in said:  # a disrupted or truncated component says its state and the lesion in the note, never in the product name
+                    feature.qualifiers["note"] = [*feature.qualifiers.get("note", []), said["starship_component_note"]]
         if block is not None:
             record.features.extend(starship_genbank_features(block, record.id, len(record.seq), str(record.seq)))
             record.features.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
@@ -159,7 +170,7 @@ def write_final_genbank_and_gff3(
     text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
     matches = read_interproscan_matches(ResultsLayout(sample_dir).locate("bgc_annotate/interproscan/interproscan.tsv"))
     domains = read_antismash_domains(ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
-    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches, domains))
+    text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches, domains, starship_genes))
     if block is not None:
         for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
             text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq), str(record.seq)))
@@ -302,7 +313,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_version: int) -> dict[str, Any]:
+def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_version: int, block: dict[str, Any] | None = None) -> dict[str, Any]:
     tiers = data.get("tier_summary") or {}
     known: dict[str, int] = {}
     for bgc in data.get("bgcs", []):
@@ -319,7 +330,9 @@ def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_
         "assembly_id": data.get("assembly_id"), "bgcs": len(data.get("bgcs") or []), "tier_high": tiers.get("High"),
         "tier_medium": tiers.get("Medium"), "tier_low": tiers.get("Low"), "classes": _join(data.get("class_summary")),
         "genes_in_bgcs": sum(len(b.get("genes") or []) for b in data.get("bgcs", [])), "known_cluster_counts": _join(known),
-        "structure_of_record_counts": _join(basis), "starfish_captains": len(data.get("starfish_captains") or []),
+        "structure_of_record_counts": _join(basis),
+        # every starfish YR call, whichever step made it (T628): Step 0's own, else BGC Mining's (the starship block reads both), else the dataset's
+        "starfish_captains": len((block or {}).get("starfish_captains") or data.get("starfish_captains") or []),
         "step_status": _join(status), "funsuite_version": __version__, "layout_version": layout_version,
     }
 
@@ -328,12 +341,25 @@ def _readme(sample: str, present: set[str]) -> str:
     lines = [f"FunSuite-BGC-NP final output of {sample} (funsuite {__version__}, method {METHOD}, schema {SCHEMA_VERSION}).", ""]
     files = {
         f"{sample}.json": ROLES["json"], f"{sample}.gbk": ROLES["gbk"], f"{sample}.gff3": ROLES["gff3"], f"{sample}.bgc_summary.tsv": ROLES["bgc_summary"], f"{sample}.compounds.tsv": ROLES["compounds"],
-        f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], f"{sample}.starship_summary.tsv": ROLES["starship_summary"], "manifest.tsv": ROLES["manifest"],
+        f"{sample}.genes.tsv": ROLES["genes"], f"{sample}.genome_summary.tsv": ROLES["genome_summary"], f"{sample}.starship_summary.tsv": ROLES["starship_summary"], f"{sample}.starship_components.tsv": ROLES["starship_components"], "manifest.tsv": ROLES["manifest"],
     }
     lines += [f"{name}: {role}" for name, role in files.items() if name in present or name == "manifest.tsv" or name.endswith(".json")]
     lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
     for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS)):
         lines.append(f"{title} columns: " + ", ".join(columns))
+    if f"{sample}.starship_summary.tsv" in present:
+        lines.append("starship_summary columns: " + ", ".join(STARSHIP_SUMMARY_COLUMNS))
+        lines.append(
+            "starship_summary: starfish_captains lists every starfish YR call (none is 'the' captain) and starfish_captain_details gives each with its family, score, E-value, domain coverage, state and span; "
+            "components counts the Starship components by family and state (tyr:intact=1,disrupted=1;myb:intact=1)."
+        )
+    if f"{sample}.starship_components.tsv" in present:
+        lines.append("starship_components columns: " + ", ".join(STARSHIP_COMPONENT_COLUMNS))
+        lines.append(
+            "starship_components: one row per locus of starfish's six gene families (tyr, duf3723, fre, myb, nlr, plp); state is intact, disrupted (a called frameshift or in-frame stop in the gene's CDS, "
+            "in one of its introns or at its terminal stop codon), truncated (its protein covers too little of the family profile) or remnant (domain hits and no gene); profiles are source:accession:bitscore:evalue "
+            "joined by '|', lesions are call:signal:start-end:where joined by '|'."
+        )
     lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
 
@@ -353,12 +379,13 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     curated = _curated_entries(sample_dir)
     out = sample_dir / FINAL_DIR
     out.mkdir(parents=True, exist_ok=True)
+    block = starship_block(sample_dir, data, starbase_comment_of(sample_dir))
 
     tables = {
         "bgc_summary": (f"{sample}.bgc_summary.tsv", BGC_SUMMARY_COLUMNS, bgc_summary_rows(data, curated)),
         "compounds": (f"{sample}.compounds.tsv", COMPOUND_COLUMNS, compound_rows(data, curated)),
         "genes": (f"{sample}.genes.tsv", GENE_COLUMNS, gene_rows(data)),
-        "genome_summary": (f"{sample}.genome_summary.tsv", GENOME_COLUMNS, [genome_row(data, curated, layout.version)]),
+        "genome_summary": (f"{sample}.genome_summary.tsv", GENOME_COLUMNS, [genome_row(data, curated, layout.version, block)]),
     }
     written = []
     for role, (name, columns, rows) in tables.items():
@@ -367,13 +394,17 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     versions = {"Funsuite-Version": __version__, "Layout-Version": layout.version, "Schema-Version": SCHEMA_VERSION, "Method": METHOD}
     for step, value in ((data.get("metadata") or {}).get("step_status") or {}).items():
         versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
-    block = starship_block(sample_dir, data, starbase_comment_of(sample_dir))
     for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
         written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
     if block is not None:
         name = f"{sample}.starship_summary.tsv"
         _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [summary_row(sample, block, versions.get("Status-bgc-mining", ""))])
         written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
+        if block.get("components"):  # one row per component, in the manifest, the README and the allow-list of GET /api/results/final-output (T628)
+            name = f"{sample}.starship_components.tsv"
+            rows = starship_component_rows(sample, block)
+            _write_tsv(out / name, STARSHIP_COMPONENT_COLUMNS, rows)
+            written.append({"name": name, "role": "starship_components", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
     (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 

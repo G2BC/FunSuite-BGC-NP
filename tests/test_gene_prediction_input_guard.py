@@ -25,6 +25,9 @@ from funsuite_bgc_np.gene_prediction.input_guard import (
     GuardResult,
 )
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "gene_prediction"
 DEFAULT_LIMIT = TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]
 

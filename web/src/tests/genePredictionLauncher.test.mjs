@@ -143,6 +143,15 @@ function launcherBattery(mod) {
     assert.ok(mod.FASTA_ALONE_NOTE.includes('Tick Gene Prediction'));
   });
 
+  check('the launcher says that Gene Prediction always runs starfish on its six families, records a state for each locus and hands BGC Mining its run (T628, D1)', () => {
+    const note = mod.STARFISH_WITH_STEP_0_NOTE;
+    assert.ok(note.startsWith('Always on with Gene Prediction: it runs starfish on its six gene families'), note);
+    for (const family of ['the YR captain family', 'DUF3723', 'FRE', 'MYB', 'NLR', 'PLP']) assert.ok(note.includes(family), family);
+    assert.ok(note.includes('records a state for each family locus (intact, disrupted, truncated or remnant)'));
+    assert.ok(note.endsWith('BGC Mining then skips starfish and reads this run.'));
+    assert.ok(!/Step \d|opt-in|optional|may/i.test(note), 'no step number, and starfish is not optional here');
+  });
+
   check('the sample name is held to the rule of the output files, as the server holds it', () => {
     for (const ok of ['SSB000004.1', 'NC_007194.1', 'a-b_c.1']) assert.strictEqual(mod.sampleNameProblem(ok), null, ok);
     for (const bad of ['my sample', 'S:1', 'naïve', '', 'a/b']) assert.ok(mod.sampleNameProblem(bad), bad);
@@ -261,6 +270,9 @@ describe('The batteries can fail: mutated copies of the two modules disagree wit
     ['an options answer with no limit is read', "if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) throw", "if (false) throw"],
     ['a strategy with no runnable flag is read', "typeof item.runnable !== 'boolean' ||", ''],
     ['a FASTA with its GFF3 is told it has no gene models', "&& !has(['.gff', '.gff3'])", ''],
+    ['starfish is said to be optional with Gene Prediction', "Always on with ${TITLE}: it runs starfish", "Optional with ${TITLE}: it runs starfish"],
+    ['the states of a family locus are not named', "and records a state for each family locus (intact, disrupted, truncated or remnant). BGC Mining", "and records its loci. BGC Mining"],
+    ['BGC Mining is said to run starfish again', "BGC Mining then skips starfish and reads this run.`;", "BGC Mining then runs starfish again.`;"],
     ['the sample name rule is dropped', "if (/^[A-Za-z0-9._-]+$/.test(sampleName)) return null;", "return null;"],
     ['the request line names no limit', "`Size limit: ${record.max_sequence_bp.toLocaleString('en-US')} bp (the server's default; the web sets no threshold).`", "'Size limit.'"],
   ];

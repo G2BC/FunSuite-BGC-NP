@@ -169,7 +169,7 @@ from ..setup_tools import (
     required_tools_for_step,
     chemical_structure_python,
 )
-from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
+from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP, verify_starfish_dependencies
 from ..step_reports import (
     BGC_MINING_REPORT,
     BGC_ANNOTATE_REPORT,
@@ -3123,6 +3123,9 @@ def run_pipeline_worker(
                 GENE_PREDICTION,
                 required_tools_for_step(GENE_PREDICTION, strategy=gene_prediction.strategy, host_models=gene_prediction.uses_host_models),
             )
+            # Step 0 always runs starfish's six gene families (T628, board decision 72): its toolkit is verified with the step's tools above and every pinned file of
+            # its db/ here, before anything runs (the command checks them again when it starts)
+            verify_starfish_dependencies(families=True)
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
         # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
         # too, before BGC Mining runs for hours; the command checks them again when it starts. Since T316 they include

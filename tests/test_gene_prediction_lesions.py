@@ -290,7 +290,8 @@ class TestTheRealWindows:
         _, alignments, _, calls, _, _ = real_window("lesion_stop")
         given = mp.lesion_alignments(alignments, calls)
         assert len(given) == 6 and all(isinstance(item, LesionAlignment) and item.tool == "miniprot" for item in given)
-        assert all(item.lesions == (LesionSite(1906, 1908, "internal_stop"),) for item in given)  # P79051's unconfirmed frameshift at 873 is left out
+        # P79051's unconfirmed frameshift at 873 is left out; the site carries the id of the call that confirmed it (T628)
+        assert all(item.lesions == (LesionSite(1906, 1908, "internal_stop", calls[0].call_id),) for item in given)
         spans = {(item.start, item.end) for item in given}
         assert (213, 2379) in spans and all(item.strand == 1 for item in given)
 

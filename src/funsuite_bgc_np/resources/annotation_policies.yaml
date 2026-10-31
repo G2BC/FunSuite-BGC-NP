@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.32.0"  # 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
+version: "1.33.0"  # 1.33.0 (T628, board decision 72, D6 and D7): the role starship_machinery goes to the genes of ALL SIX starfish families on a Starship sequence (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), not the captain alone: P5 reads a `starship_captain` row or a `starship_family_gene` row (feature_types), the class map gains `starship_family_component`, and P18 gains the top rung N0_starship_component (`Starship captain <family> (tyrosine recombinase)`, `Starship FRE (ferric reductase)` ...; rule version 3); a degraded component (disrupted or truncated) keeps its name and says its state in the gene summary (a note), never in the name. 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
 # "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
 # none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report);
 # 1.29.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
@@ -279,10 +279,15 @@ policies:
     biosynthetic_max_level: E3
   P5:
     rule: >-
-      A starship_captain row gives the gene the role starship_machinery over any other class; no other gene gets it (decision 36). The row comes from starfish's YR profiles
-      or, since T621 (decision 70, D-O5), from a Step 0 Pfam captain-family call whose domain coverage reaches the floor; one source is E3, both sources on the gene E2.
+      A starship_captain row gives the gene the role starship_machinery over any other class (decision 36). Since T628 (board decision 72, D7) a starship_family_gene row does too: the genes
+      of starfish's other five families (DUF3723, FRE, MYB, NLR, PLP) on a Starship sequence; no other gene gets it, and the cargo and the element's position stay out. The captain row comes from starfish's YR profiles
+      or, since T621 (decision 70, D-O5), from a Step 0 Pfam captain-family call whose domain coverage reaches the floor; a family-gene row comes from a starfish profile call or a Pfam call at that floor;
+      one source is E3, both sources on the gene E2. A gene that lies outside every BGC gets the row too (T628: Step 0's every gene is annotated, T614).
       A primary-metabolism KEGG ortholog on the gene is a recorded P5 conflict, never a housekeeping role.
     feature_type: starship_captain
+    # T628 (board decision 72, D6, D7): the genes of the five other families get the role too, from a `starship_family_gene` row (a starfish profile call, or a Pfam call at a domain
+    # coverage of at least starship_min_domain_coverage); a captain stays a `starship_captain` row. One class per kind (the class map: starship_captain, starship_family_component).
+    feature_types: [starship_captain, starship_family_gene]
     role: starship_machinery
   P6:
     rule: resistance_immunity needs a confirmed E1 reference whose own role is resistance (or FunARTS support, T288, when built).
@@ -710,6 +715,9 @@ policies:
       Every gene gets a predicted product name (GeneAnnotation.predicted_product, with predicted_product_source funsuite:<rung>, its
       evidence ids and /inference values); it becomes the gene's product only where the input product is uninformative (T475), and no
       role, class, level, flag or conflict reads a name. The first rung that yields a name that passes the cleaning rules wins.
+      N0_starship_component (T628, board decision 72, D4-D6): a gene that carries a Starship component row names itself by its family, in the pattern the user decided (resources/naming/starship_component_names.yaml,
+      never typed in code): a starfish YR call is "Starship captain <captain family> (tyrosine recombinase)" ("Starship captain (tyrosine recombinase)" when starfish gives it no family: provisional wording), a gene of
+      another family "Starship <FAMILY> (<function>)"; a Pfam-only captain-family gene (no starfish YR call) is no captain and is named by the rungs below. The name never carries the gene's state (disrupted, truncated: the gene's summary says it).
       N1_enzyme_name: one accepted complete EC (P17) gives ENZYME's accepted name as written, two give "bifunctional <name 1>/<name
       2>", more give no N1 name (the ECs stay in ec); an ENZYME name that carries a compound's name (MIBiG's trivial names), or whose EC the definition of a flagged KEGG ortholog lists (n1_specific_ecs), is refused,
       and a gene of a scaffold-forming class (scaffold_classes: serial ECs named after one product, 2.3.1.161 lovastatin nonaketide
@@ -732,7 +740,7 @@ policies:
       Domain entry of the longest coverage gives "<name> domain-containing protein"; a family named after a toxin, a cluster or an
       organism is replaced by the domain name; a homologous superfamily is not used. N7 is no name: the product is "hypothetical protein".
     method: funsuite-heuristic:product-name
-    rule_version: 2  # 2 (T605): rung N1b, the curated name of a syntenic ortholog
+    rule_version: 3  # 2 (T605): rung N1b, the curated name of a syntenic ortholog; 3 (T628, board decision 72): the top rung N0, the name of a Starship component
     class_level: E3
     # N5 and a KEGG ortholog the KO specificity table flags (R1-R4, T493): refuse (never read its definition) or allow (the card's wording
     # reads only the unsupported flagged KOs, which N5's two-annotator agreement already excludes).
@@ -761,6 +769,7 @@ policies:
       syntenic_min_pair_identity: syntenic_min_pair_identity
     # The rungs in order; the id is the suffix of predicted_product_source (funsuite:<id>).
     rungs:
+      - {id: N0_starship_component, label: Starship component name (starfish family)}
       - {id: N1_enzyme_name, label: ENZYME accepted name of the consensus EC}
       - {id: N1b_syntenic_curated_name, label: curated name of the syntenic ortholog}
       - {id: N2_core_architecture_name, label: core-enzyme architecture name}

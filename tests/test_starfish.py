@@ -879,6 +879,10 @@ def test_bootstrap_starfish_copies_the_pinned_assets_from_the_clone(
     for name, data in contents.items():
         assert (target / "db" / name).read_bytes() == data
     assert starfish_asset_checksum_problems(target / "db") == []
+    # T628: the README beside them is rewritten (an older one called the five accessory profiles unused and their reference proteins not bundled)
+    readme = (target / "db" / "README.md").read_text(encoding="utf-8")
+    assert all(name in readme for name in ("YRsuperfams.p1-512.hmm", "duf3723.hmm", "fre.hmm", "myb.hmm", "nlr.hmm", "plp.hmm", "plp.mycoDB.faa")) and "Step 0 always runs starfish on all six families" in readme
+    assert "unused" not in readme and "not bundled" not in readme
 
 
 def test_bootstrap_starfish_refuses_a_clone_with_other_assets(

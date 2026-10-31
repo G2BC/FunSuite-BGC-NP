@@ -17300,3 +17300,145 @@ describe('The final output card: the server listing, plain links, a retry that k
     catches(mutate('pages/DashboardPage.tsx', 'useFinalOutputFiles(servedSampleId)', 'useFinalOutputFiles(null)'), 'the card is not asked from the served sample');
   });
 });
+
+describe('The Starship components of Gene Prediction: one reader, a section that draws nothing empty, and the launcher says starfish always runs (T628)', () => {
+  // T628 (board decision 72, the user's decisions D1 to D7 of 2026-10-31): `utils/starshipComponents.ts` is the ONE reader of `starship_components` / `starship_components_error` of
+  // the Gene Prediction summary and of the fields of a `StarshipComponent`; `utils/genePrediction.ts` only hands the two summary fields over; `components/genePrediction/
+  // StarshipComponentsSection.tsx` draws the view: a sentence for a report that records none or an empty list, otherwise the counts, starfish's captain calls (none "the" captain), the
+  // table and the legend of the four states. The launcher says under the Gene Prediction box that starfish always runs with it (no box, no option). `starshipComponents.test.mjs` runs the
+  // reader over real records with mutants and `starshipComponentsRender.test.mjs` renders the page; this block pins the wiring, the one-reader rule and the dual-theme pairs.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const READER = 'utils/starshipComponents.ts';
+  const SECTION = 'components/genePrediction/StarshipComponentsSection.tsx';
+  const PAGE = 'pages/GenePredictionPage.tsx';
+  const HOME = 'pages/HomePage.tsx';
+  const LAUNCHER = 'utils/genePredictionLauncher.ts';
+  const HANDOVER = 'utils/genePrediction.ts';
+  const sources = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !path.relative(webSrcDir, file).startsWith('tests'))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  const SUMMARY_READ = /\.starship_components(?:_error)?\b|\[['"]starship_components(?:_error)?['"]\]/;
+  const COMPONENT_FIELDS = /\.(?:captain_call|state_reasons|lesions_assessed|coverage_floor|coverage_profile|component_id|state_rule_version|captain_bitscore|captain_evalue)\b/;
+  const GENE_PREDICTION_FILES = [HANDOVER, LAUNCHER, PAGE, READER, 'components/genePrediction/StepZeroSections.tsx', 'components/genePrediction/GenePredictionNotes.tsx', SECTION];
+
+  function findings(src) {
+    const found = [];
+    // one reader: the summary's two fields and the component's own fields are named in the reader (and, for the two summary fields, handed over by the Gene Prediction reader), nowhere else
+    for (const [rel, code] of Object.entries(src)) {
+      if (rel === 'types/bgc.ts' || rel === READER) continue;
+      const bare = stripComments(code);
+      if (rel !== HANDOVER && SUMMARY_READ.test(bare)) found.push(`${rel} reads the summary's Starship components itself: ${READER} does`);
+      if (COMPONENT_FIELDS.test(bare)) found.push(`${rel} reads a field of a Starship component itself: ${READER} does`);
+    }
+    if (!/components: starshipComponentsView\(summary\.starship_components, summary\.starship_components_error\),/.test(src[HANDOVER])) found.push(`${HANDOVER} does not hand the summary's two fields to the reader`);
+    const handed = stripComments(src[HANDOVER]);
+    if ((handed.match(/\.starship_components\b(?!_error)/g) || []).length !== 1 || (handed.match(/\.starship_components_error\b/g) || []).length !== 1) found.push(`${HANDOVER} reads more of the components than the two summary fields it hands over`);
+    // the page: its own heading, between the rejections and the host models, in the branch of a dataset that holds a record, from the reader's view
+    const page = src[PAGE];
+    if (!/import \{ StarshipComponentsSection \} from '\.\.\/components\/genePrediction\/StarshipComponentsSection';/.test(page)) found.push(`${PAGE} does not import the section`);
+    if (!/<section aria-labelledby="step-zero-components-heading" className="space-y-2">\s*<h3 id="step-zero-components-heading" className="text-sm font-bold text-slate-900 dark:text-white">Starship components<\/h3>\s*<StarshipComponentsSection view=\{view\.components\} \/>\s*<\/section>/.test(page)) {
+      found.push(`${PAGE} does not draw the section with its heading from the reader's view`);
+    }
+    const at = (needle) => page.indexOf(needle);
+    if (!(at("view.state === 'absent' ? (") >= 0 && at("view.state === 'absent' ? (") < at('step-zero-components-heading') && at('step-zero-rejections-heading') < at('step-zero-components-heading') && at('step-zero-components-heading') < at('step-zero-host-heading'))) {
+      found.push(`${PAGE}: the section is not between the rejections and the host models, in the branch of a recorded dataset`);
+    }
+    // the section: a sentence and nothing else when the view has no rows; a real table in a labelled focusable scroller; a state is a word with its dark pair and an icon that is decorative
+    const code = stripComments(src[SECTION]);
+    if (!/if \(view\.state !== 'rows'\) \{\s*return \(\s*<p data-testid=\{view\.state === 'none' \? 'starship-components-none' : 'starship-components-not-recorded'\} className=\{NOTE_CLASS\}>\s*\{view\.note\}\s*<\/p>\s*\);\s*\}/.test(code)) {
+      found.push(`${SECTION}: a view with no rows is not one sentence`);
+    }
+    if (!/<caption className="sr-only">/.test(code) || (code.match(/<th scope="col"/g) || []).length !== 6 || !/<th scope="row"/.test(code)) found.push(`${SECTION}: the table has no caption, its six column headers or its row headers`);
+    if (/<th(?=[\s>])(?![^>]*scope=)/.test(code)) found.push(`${SECTION}: a header cell has no scope`);
+    if (!/role="region"\s+aria-label="[^"]+"\s+tabIndex=\{0\}\s+className=\{SCROLLER\}/.test(code) || !/const SCROLLER =\s*'[^']*overflow-x-auto[^']*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none'/.test(code)) {
+      found.push(`${SECTION}: the table is not in a labelled, focusable scroller with its focus ring`);
+    }
+    const tone = /const STATE_TONE: Readonly<Record<string, string>> = \{([\s\S]*?)\n\};/.exec(code);
+    if (!tone) found.push(`${SECTION}: no table of state tones`);
+    else {
+      for (const state of ['intact', 'disrupted', 'truncated', 'remnant']) {
+        const entry = new RegExp(`${state}: '([^']*)'`).exec(tone[1]);
+        if (!entry) found.push(`${SECTION}: the state ${state} has no tone`);
+        else if (!/dark:border-/.test(entry[1]) || !/dark:bg-/.test(entry[1]) || !/dark:text-/.test(entry[1])) found.push(`${SECTION}: the ${state} tone has no dark pair`);
+      }
+      if (!/remnant: 'border-dashed /.test(tone[1])) found.push(`${SECTION}: the remnant is not dashed, so it differs from the others by colour alone`);
+    }
+    if (!/<Icon className="w-3\.5 h-3\.5 shrink-0 mt-px" aria-hidden="true" \/>\}\s*<span>\{word\}<\/span>/.test(code)) found.push(`${SECTION}: a state is not a word beside a decorative icon`);
+    if (!/<summary className=\{`cursor-pointer font-semibold rounded px-0\.5 \$\{RING\}`\}>/.test(code) || !/const RING =\s*'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';/.test(code)) found.push(`${SECTION}: the disclosure has no focus ring`);
+    if (/opacity-|animate-pulse|dangerouslySetInnerHTML|text-\[/.test(code)) found.push(`${SECTION}: dims, injects markup or sizes text by hand`);
+    if (/\.reduce\(|Math\.|toFixed|parseInt|parseFloat|Number\(/.test(code)) found.push(`${SECTION}: computes a value in the browser: the reader does`);
+    for (const rel of [SECTION, READER]) {
+      const text = stripComments(src[rel]);
+      if (/candidate|primary/i.test(text.replace(/'[^']*[Pp]fam[^']*'/g, ''))) found.push(`${rel}: words a captain as a candidate or the primary one (D4: every starfish YR call is named, none is the captain)`);
+    }
+    // the launcher: the note, always (no box, no option), only while Gene Prediction is ticked
+    if (!/export const STARFISH_WITH_STEP_0_NOTE = `Always on with \$\{TITLE\}: it runs starfish on its six gene families \(the YR captain family, DUF3723, FRE, MYB, NLR and PLP\) and records a state for each family locus \(intact, disrupted, truncated or remnant\)\. BGC Mining then skips starfish and reads this run\.`;/.test(src[LAUNCHER])) {
+      found.push(`${LAUNCHER}: the note is not the decided sentence`);
+    }
+    if (/STARFISH_WITH_STEP_0_NOTE = [^\n]*Step \d/.test(src[LAUNCHER])) found.push(`${LAUNCHER}: a step number in the note`);
+    const home = src[HOME];
+    if (!/STARFISH_WITH_STEP_0_NOTE,\n/.test(home.slice(0, home.indexOf("} from '../utils/genePredictionLauncher';")))) found.push(`${HOME} does not import the note`);
+    if (!/\{genePrediction && \(\s*<p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">\s*\{STARFISH_WITH_STEP_0_NOTE\}\s*<\/p>\s*\)\}/.test(home)) found.push(`${HOME}: the note is not shown while Gene Prediction is ticked, as a paragraph with its dark pair`);
+    const box = home.slice(home.indexOf('aria-labelledby="gene-prediction-option-heading"'), home.indexOf('{/* BGC Mining Tool Selection (Checkboxes) */}'));
+    if (box.indexOf('data-testid="starfish-always-with-step-0"') < box.indexOf('id="gene-prediction-status"') || box.indexOf('data-testid="starfish-always-with-step-0"') > box.indexOf('data-testid="gene-prediction-choices"')) {
+      found.push(`${HOME}: the note is not under the Gene Prediction box's own sentences`);
+    }
+    if (/starfish/i.test(box.replace(/STARFISH_WITH_STEP_0_NOTE|starfish-always-with-step-0/g, ''))) found.push(`${HOME}: the Gene Prediction box has a box, an option or a sentence about starfish of its own`);
+    // starfish is never called optional or opt-in in Gene Prediction's own words
+    for (const rel of GENE_PREDICTION_FILES) {
+      if (/starfish[^.`'"\n]*(?:opt-in|optional)|(?:opt-in|optional)[^.`'"\n]*starfish/i.test(stripComments(src[rel]))) found.push(`${rel}: calls starfish opt-in or optional in Gene Prediction (decision 72 D1: it always runs)`);
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    // one reader
+    caught('pages/GenePredictionPage.tsx', 'const view = useMemo(() => stepZeroView(report), [report]);', 'const view = useMemo(() => stepZeroView(report), [report]);\n  const first = report.metadata?.gene_prediction?.starship_components;', "reads the summary's Starship components itself");
+    caught('components/genePrediction/StepZeroSections.tsx', 'export const Facts:', 'const state = (c: { captain_call: string }) => c.captain_call;\nexport const Facts:', 'reads a field of a Starship component itself');
+    caught('utils/genePrediction.ts', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(summary.starship_components, null),', "does not hand the summary's two fields");
+    caught('utils/genePrediction.ts', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error), first: summary.starship_components?.[0],', 'reads more of the components');
+    // the page
+    caught('pages/GenePredictionPage.tsx', "import { StarshipComponentsSection } from '../components/genePrediction/StarshipComponentsSection';\n", '', 'does not import the section');
+    caught('pages/GenePredictionPage.tsx', '<StarshipComponentsSection view={view.components} />', '', "does not draw the section with its heading");
+    caught('pages/GenePredictionPage.tsx', '<StarshipComponentsSection view={view.components} />', '<StarshipComponentsSection view={stepZeroView(report).components} />', "does not draw the section with its heading");
+    caught('pages/GenePredictionPage.tsx', 'id="step-zero-components-heading"', 'id="step-zero-components-heading-x"', "does not draw the section with its heading");
+    // the section
+    caught('components/genePrediction/StarshipComponentsSection.tsx', "if (view.state !== 'rows') {", "if (view.state === 'none') {", 'is not one sentence');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<caption className="sr-only">', '<caption>', 'no caption');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<th scope="col" className="py-2 pr-3">Profiles</th>', '<th className="py-2 pr-3">Profiles</th>', 'no caption, its six column headers');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<th scope="col" className="py-2">Why this state</th>', '<th className="py-2">Why this state</th>', 'a header cell has no scope');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', 'tabIndex={0}\n    className={SCROLLER}', 'className={SCROLLER}', 'not in a labelled, focusable scroller');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', "remnant: 'border-dashed ", "remnant: 'border-solid ", 'not dashed');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', "truncated: 'border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-950 dark:text-amber-100',", "truncated: 'border-amber-700 bg-amber-50 text-amber-950',", 'truncated tone has no dark pair');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<Icon className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />}\n      <span>{word}</span>', '<Icon className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />}', 'not a word beside a decorative icon');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<summary className={`cursor-pointer font-semibold rounded px-0.5 ${RING}`}>', '<summary className="cursor-pointer font-semibold">', 'no focus ring');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', 'className={`inline-flex items-start gap-1.5 rounded-xl border px-2 py-0.5 text-caption font-semibold [overflow-wrap:anywhere] ${STATE_TONE[state] ?? OTHER_TONE}`}', 'className={`inline-flex items-start gap-1.5 rounded-xl border px-2 py-0.5 text-caption font-semibold opacity-80 ${STATE_TONE[state] ?? OTHER_TONE}`}', 'dims, injects markup');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<p className="text-sm font-bold text-slate-900 dark:text-white">{view.total}</p>', '<p className="text-sm font-bold text-slate-900 dark:text-white">{view.rows.reduce((n) => n + 1, 0)} components.</p>', 'computes a value in the browser');
+    caught('components/genePrediction/StarshipComponentsSection.tsx', '<h4 className="text-xs font-bold text-slate-900 dark:text-white">Starfish captain calls</h4>', '<h4 className="text-xs font-bold text-slate-900 dark:text-white">Candidate captains</h4>', 'a candidate or the primary one');
+    // the reader's words
+    caught('utils/starshipComponents.ts', "export const CAPTAINS_NOT_CHOSEN = 'Starfish calls every YR locus it finds a captain; none of them is chosen as the captain.';", "export const CAPTAINS_NOT_CHOSEN = 'Starfish calls every YR locus it finds a captain; the best is the primary captain.';", 'a candidate or the primary one');
+    // the launcher
+    caught('utils/genePredictionLauncher.ts', 'Always on with ${TITLE}: it runs starfish on its six gene families', 'Optional with ${TITLE}: it runs starfish on its six gene families', 'not the decided sentence');
+    caught('utils/genePredictionLauncher.ts', 'BGC Mining then skips starfish and reads this run.`;', 'BGC Mining then skips starfish and reads this run (Step 0).`;', 'not the decided sentence');
+    caught('pages/HomePage.tsx', '  STARFISH_WITH_STEP_0_NOTE,\n', '', 'does not import the note');
+    caught('pages/HomePage.tsx', '{genePrediction && (\n                    <p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', '{(\n                    <p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', 'not shown while Gene Prediction is ticked');
+    caught('pages/HomePage.tsx', '<p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', '<p className="text-slate-700" data-testid="starfish-always-with-step-0">', 'with its dark pair');
+    caught('pages/HomePage.tsx', '{STARFISH_WITH_STEP_0_NOTE}\n                    </p>', 'Starfish is optional here.\n                    </p>', 'not shown while Gene Prediction is ticked');
+    caught('pages/HomePage.tsx', '<p className="text-slate-700 dark:text-slate-300">{gpOptions ? gpOptions.networkNote : NETWORK_NOTE}</p>', '<p className="text-slate-700 dark:text-slate-300">{gpOptions ? gpOptions.networkNote : NETWORK_NOTE}</p>\n                  <label htmlFor="gp-starfish"><input id="gp-starfish" type="checkbox" /> run starfish too</label>', 'a box, an option or a sentence about starfish of its own');
+    caught('utils/genePrediction.ts', 'export const OPT_IN_SENTENCE = `${TITLE} is opt-in: it runs only when its box is ticked.`;', 'export const OPT_IN_SENTENCE = `${TITLE} is opt-in: it runs only when its box is ticked, and starfish is optional in it.`;', 'calls starfish opt-in or optional');
+  });
+});

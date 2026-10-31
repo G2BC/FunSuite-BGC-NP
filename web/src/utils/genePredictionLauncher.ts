@@ -174,6 +174,13 @@ export const COREFINDER_WITH_STEP_0_NOTE = `Always on with ${TITLE}: CoreFinder 
  */
 export const BIGSCAPE_WITH_STEP_0_NOTE = `Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input, and the results say it was skipped.`;
 
+/**
+ * What the launcher says under the Gene Prediction box about starfish (T628, board decision 72, D1, decided 2026-10-31): Gene Prediction always runs starfish on its six gene
+ * families, as CoreFinder always runs with it, so there is no box and no option; it records the state of each family locus and BGC Mining then skips starfish and reads this
+ * run (the hand-off of T569). The BGC Mining starfish box keeps working for a genome input.
+ */
+export const STARFISH_WITH_STEP_0_NOTE = `Always on with ${TITLE}: it runs starfish on its six gene families (the YR captain family, DUF3723, FRE, MYB, NLR and PLP) and records a state for each family locus (intact, disrupted, truncated or remnant). BGC Mining then skips starfish and reads this run.`;
+
 /** The sentence under the box when the staged genome is a FASTA alone. */
 export const FASTA_ALONE_NOTE = `This genome is a FASTA with no GFF3: BGC Mining needs gene models and reads a FASTA only with one. Tick ${TITLE} to predict them (one record, up to the size limit).`;
 

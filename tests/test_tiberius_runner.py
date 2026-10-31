@@ -47,6 +47,9 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
+# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+pytestmark = pytest.mark.usefixtures("starfish_stand_in")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "gene_prediction"
 REAL = FIXTURES / "real"
@@ -520,7 +523,7 @@ class TestTheCommands:
         out = tmp_path / "out"
         source = _write_fasta(tmp_path, make_sequence()[0])
         code, stdout, _ = self._main(capsys, tmp_path, "gene-prediction", "--assembly", str(source), "--output-dir", str(out), "--strategy", "tiberius")
-        assert code == 0 and self.checked == ["tiberius"] and "2 transcript(s) in 2 gene(s)" in stdout
+        assert code == 0 and self.checked == ["tiberius", "starfish"] and "2 transcript(s) in 2 gene(s)" in stdout
         assert (out / "candidates" / "tiberius.tsv").is_file()
         # the strategy goes on to the gate (T551): both stand-in genes are intact, so they are kept, tagged and written with the report
         report = json.loads((out / "gene_prediction.json").read_text())

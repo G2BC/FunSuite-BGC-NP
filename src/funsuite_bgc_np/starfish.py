@@ -492,6 +492,30 @@ def verify_starfish_dependencies(families: bool = False) -> None:
         raise RuntimeError(problem)
 
 
+#: The README `funsuite setup` writes beside the twelve pinned files of ``db/`` (T628: the one an older installation left said the five accessory profiles were unused and their ``*.mycoDB.faa`` not bundled).
+STARFISH_DB_README = """# starfish db/ files: attribution and use
+
+Every file in this directory is a byte-identical copy of the `db/` directory of the upstream **starfish** repository (https://github.com/egluckthaler/starfish, clone `37a0544`,
+release 1.1.0), licensed under the **GNU Affero General Public License v3.0**. `funsuite setup` copies them from the pinned clone (`third_party/starfish`) and checks each against its
+pinned sha256; FunSuite ships none of them. They are the authentic starfish assets, not FunSuite-derived models.
+
+| Files | Gene family (`starfish annotate -i`) | Read by |
+|---|---|---|
+| `YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa` | `tyr`: tyrosine recombinases, the Starship captains (14 profiles) | Step 0 (Gene Prediction) and BGC Mining |
+| `duf3723.hmm`, `duf3723.mycoDB.faa` | `duf3723` | Step 0 |
+| `fre.hmm`, `fre.mycoDB.faa` | `fre`: ferric reductases | Step 0 |
+| `myb.hmm`, `myb.SRG.fa` | `myb`: Myb DNA-binding | Step 0 |
+| `nlr.hmm`, `nlr.mycoDB.faa` | `nlr`: NACHT / HET | Step 0 |
+| `plp.hmm`, `plp.mycoDB.faa` | `plp`: patatin-like phospholipases | Step 0 |
+
+Step 0 always runs starfish on all six families (one `starfish annotate` each) and records one Starship component for every family locus; BGC Mining (a genome input, no Step 0)
+reads the YR pair alone.
+
+Cite: Gluck-Thaler E., Vogan A. A. (2024). Systematic identification of cargo-carrying genetic elements reveals new dimensions of eukaryotic diversity. *Nucleic Acids Research*
+52(10):5496-5513. DOI 10.1093/nar/gkae327.
+"""
+
+
 def bootstrap_starfish(
     reporter: PipelineReporter | None = None,
     assets_dir: str | Path | None = None,
@@ -561,6 +585,8 @@ def bootstrap_starfish(
     problems = starfish_asset_checksum_problems(db_target, STARFISH_ALL_ASSETS)
     if problems:
         raise RuntimeError(f"starfish assets not installed: {'; '.join(problems)}.")
+    # an older installation left a README here that called the five accessory profiles unused and their reference proteins "not bundled": both false since T569 (Step 0 reads all twelve files)
+    (db_target / "README.md").write_text(STARFISH_DB_README, encoding="utf-8")
     if reporter:
         reporter.initialization(
             f"starfish db/ assets installed from {source_db} into {db_target} "

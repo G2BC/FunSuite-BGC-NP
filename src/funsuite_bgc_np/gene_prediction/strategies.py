@@ -209,6 +209,8 @@ class CombinedRun:
     starfish: StarfishFamiliesResult | None = None
     pfam: PfamScanResult | None = None
     results: Mapping[str, Any] = field(default_factory=dict)
+    #: True when miniprot answered, so the lesion calls exist (possibly none): a Starship component is then judged ``disrupted`` or not (T628).
+    lesions_assessed: bool = False
 
 
 def combined_settings() -> dict[str, Any]:
@@ -426,7 +428,7 @@ def run_combined_strategy(
     alignments = list(miniprot.alignments) if miniprot_ok else []
     classes = dict(miniprot.classes) if miniprot_ok else {}
 
-    # 2b. starfish's gene families (T569; opt-in, `--starfish`): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
+    # 2b. starfish's gene families (T569; always run since T628, `--starfish` is a no-op): evidence on the sequence, run before the combination and never a source of genes. Its failure is recorded
     # (the step is degraded: starfish is never required); `finish_step` makes the captain calls once the genes are final.
     starfish: StarfishFamiliesResult | None = starfish_stage() if starfish_stage is not None else None
 
@@ -766,6 +768,7 @@ def run_combined_strategy(
         runs=tuple(runs),
         candidates=tuple(item.model.candidate for item in _final_kept(outcome, projection, family)),
         lesions=tuple(miniprot.lesion_alignments) if miniprot_ok else (),
+        lesions_assessed=miniprot_ok,
         combination=record,
         host=host,
         metadata=metadata,

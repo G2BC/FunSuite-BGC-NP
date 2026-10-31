@@ -110,8 +110,8 @@ def _targets(config: dict) -> list[str]:
         "L": snakemake_path,  # common.smk's `L` (T623): the layout of a path of the workflow
         # common.smk's switch of Step 0 (T552): the targets of a config without `gene_prediction.enabled` are what they were
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
-        # and its starfish switch (T569): starfish ran in Step 0, so BGC Mining plans no starfish job
-        "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")) and bool((config.get("gene_prediction") or {}).get("starfish")),
+        # and its starfish switch (T569; implied by Step 0 since T628): starfish ran in Step 0, so BGC Mining plans no starfish job
+        "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")),
         "expand": lambda pattern, sample: [pattern.format(sample=name) for name in sample],
     }
     exec(compile(block, str(SNAKEFILE), "exec"), namespace)
@@ -693,7 +693,8 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
             except _WorkflowError as error:
                 # the variant without `gene_prediction.strategy` asks for the default `combined` with Step 0 on, which is refused until
                 # T559 builds it (the refusal is the behaviour under test in tests/test_workflow_config.py); nothing else may be refused
-                if "'gene_prediction.strategy' is 'combined'" not in str(error):
+                # and the variant without `gene_prediction.enabled` keeps the old `starfish` switch on: refused (T628: it needs Step 0), also tested there
+                if "'gene_prediction.strategy' is 'combined'" not in str(error) and "'gene_prediction.starfish' is true but Step 0 is not enabled" not in str(error):
                     raise
 
         with tempfile.TemporaryDirectory() as tmp:

@@ -156,7 +156,7 @@ class TestThePick:
 
     def test_the_numbers_are_the_decided_ones(self):
         s = TOOL_DEFAULTS["gene_prediction"]["family_choice"]
-        assert s["coverage_tolerance"] == 0.05 and s["hmm_evalue"] == 0.001 and TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.17.0"
+        assert s["coverage_tolerance"] == 0.05 and s["hmm_evalue"] == 0.001 and TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.18.0"
 
 
 # ---------------------------------------------------------------------------------------------

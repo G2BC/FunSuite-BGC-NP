@@ -880,12 +880,12 @@ def lesion_alignments(alignments: Sequence[MiniprotAlignment], calls: Sequence[L
     by_alignment: dict[str, list[LesionSite]] = {}
     for call in calls:
         for site in call.sites:
-            by_alignment.setdefault(site.alignment_id, []).append(LesionSite(site.start, site.end, site.signal))
+            by_alignment.setdefault(site.alignment_id, []).append(LesionSite(site.start, site.end, site.signal, call.call_id))
     found = []
     for alignment in alignments:
         sites = by_alignment.get(alignment.alignment_id)
         if sites:
-            found.append(LesionAlignment("miniprot", alignment.start, alignment.end, alignment.strand, tuple(sorted(sites, key=lambda s: (s.start, s.end, s.signal)))))
+            found.append(LesionAlignment("miniprot", alignment.start, alignment.end, alignment.strand, tuple(sorted(sites, key=lambda s: (s.start, s.end, s.signal, s.call or "")))))
     return found
 
 

@@ -35,6 +35,7 @@ import {
   BIGSCAPE_WITH_STEP_0_NOTE,
   COREFINDER_WITH_STEP_0_NOTE,
   FASTA_ALONE_NOTE,
+  STARFISH_WITH_STEP_0_NOTE,
   defaultStrategyOption,
   fastaWithoutGff,
   initialStrategy,
@@ -826,6 +827,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       : `${OPT_IN_SENTENCE} Unticked, ${stepTitle(BGC_MINING)} reads the genes your genome file already has.`}
                   </p>
                   {stagedInfo && fastaWithoutGff(stagedInfo.files) && !genePrediction && <p className="text-amber-900 dark:text-amber-200">{FASTA_ALONE_NOTE}</p>}
+                  {genePrediction && (
+                    <p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">
+                      {STARFISH_WITH_STEP_0_NOTE}
+                    </p>
+                  )}
                   <p className="text-slate-700 dark:text-slate-300">{gpOptions ? gpOptions.networkNote : NETWORK_NOTE}</p>
                   {gpOptionsError && !gpOptions && (
                     <p className="text-rose-700 dark:text-rose-300">

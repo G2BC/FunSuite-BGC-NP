@@ -235,6 +235,14 @@ function battery(mod) {
     assert.deepStrictEqual(mod.jobRequest({ metadata: { parameters: { gene_prediction: 7 } } }), { state: 'not_recorded' });
   });
 
+  check('the Starship components (T628) are handed to their own reader: recorded, none or not recorded, with the producer\'s error said verbatim', () => {
+    assert.strictEqual(mod.stepZeroView(reportOf(golden.complete)).components.state, 'not_recorded');
+    assert.strictEqual(mod.stepZeroView(reportOf({ ...golden.complete, starship_components: [] })).components.state, 'none');
+    const failed = mod.stepZeroView(reportOf({ ...golden.complete, starship_components: null, starship_components_error: 'no answer' }));
+    assert.ok(failed.components.note.endsWith('Reason recorded: no answer'));
+    assert.strictEqual(mod.GENE_FLAG_WORDS.lesion_in_intron, 'a called lesion lies in one of its introns');
+  });
+
   check('a curation kind the page has no words for is printed as recorded', () => {
     const view = mod.stepZeroView(reportOf({ ...golden.complete, curation_by_kind: { future_kind: 2 } }));
     assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'future_kind', words: 'future_kind', count: 2 }] });
@@ -283,7 +291,9 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/genePrediction.ts no longer has this shape)`);
     const file = path.join(dir, `mutant-${n++}.ts`);
-    fs.writeFileSync(file, source.replace(from, to));
+    // T628: the reader hands the Starship components to its sibling `starshipComponents.ts`, which the copy names by its absolute address
+    const sibling = pathToFileURL(path.join(here, '..', 'utils', 'starshipComponents.ts')).href;
+    fs.writeFileSync(file, source.replace(from, to).replace("from './starshipComponents.ts'", `from '${sibling}'`));
     return import(pathToFileURL(file).href);
   };
   const MUTANTS = [
@@ -308,6 +318,9 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
     ['a request that is no boolean is read', "typeof raw.requested !== 'boolean'", 'false'],
     ['an unticked job is worded as one whose record is missing', "request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED", "request.state === 'not_requested' ? ABSENT_NOT_RECORDED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED"],
     ['an unknown strategy gets a made-up name', 'export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? strategy;', "export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? 'Combined';"],
+    ['the Starship components of the summary are not handed over', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(undefined, null),'],
+    ['the producer\'s reason for no components is not handed over', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(summary.starship_components, null),'],
+    ['the intron lesion flag is worded as the single-source one', "  lesion_in_intron: 'a called lesion lies in one of its introns',", "  lesion_in_intron: 'the only predictor with a model here',"],
     ['a curation event the page has no words for is dropped', "words: CURATION_WORDS[kind] ?? kind", "words: CURATION_WORDS[kind] ?? ''"],
   ];
   for (const [name, from, to] of MUTANTS) {

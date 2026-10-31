@@ -261,19 +261,22 @@ timeouts:
 # max_sequence_bp: the longest sequence the guard accepts, 1.5 x the largest Starship (SSB002339.1, 795,053 bp)
 #   rounded up; no hard ceiling above the value used, which the report records. It states the default of
 #   src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS["gene_prediction"]), and a test keeps both equal.
-# starfish (T569, opt-in, default false; needs `enabled: true`): also run starfish's gene finder for its six gene
-#   families in Step 0 (YR captains, DUF3723, FRE, MYB, NLR, PLP) and name the candidate captains and their family
-#   on Step 0's own genes (`funsuite gene-prediction --starfish`). BGC Mining then SKIPS starfish for every sample
-#   (`starfish_mining` is not planned, `tools.bgc_mining: [starfish]` notwithstanding) and the consolidation reads
-#   Step 0's run (results/<sample>/gene_prediction/starfish/) with the same parser, records
+# starfish (T569; ALWAYS on with Step 0 since T628, board decision 72): with `enabled: true` Step 0 also runs starfish's gene
+#   finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP), names the candidate captains and their
+#   family on Step 0's own genes and records one Starship component for every family locus (intact, disrupted, truncated
+#   or remnant: `funsuite gene-prediction`, evidence/starship_components.tsv). There is no key for it: it is implied by
+#   `enabled`, as CoreFinder always runs with Step 0, and `starfish: false` beside `enabled: true` stops the workflow
+#   when it is parsed (the old `starfish: true` stays accepted and changes nothing). BGC Mining then SKIPS starfish for
+#   every sample (`starfish_mining` is not planned, `tools.bgc_mining: [starfish]` notwithstanding) and the
+#   consolidation reads Step 0's run (results/<sample>/gene_prediction/starfish/) with the same parser, records
 #   `metadata.starfish_from_step` and says `skipped in BGC Mining` for starfish. The same toolkit (the latest
-#   MetaEuk, HMMER and bedtools, workflow/envs/starfish_toolkit*.yaml) serves both steps.
+#   MetaEuk, HMMER and bedtools, workflow/envs/starfish_toolkit*.yaml) serves both steps; the gate verifies it and
+#   every pinned file of its db/ before any job.
 # mem_mb: at least 16000 (the predictors run one after the other; Vipsania peaked at 13.9 GB, T543).
 gene_prediction:
   enabled: false
   strategy: "combined"
   max_sequence_bp: 1192580
-  starfish: false
   mem_mb: 16000
   time_min: 1440
 

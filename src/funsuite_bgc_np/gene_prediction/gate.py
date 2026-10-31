@@ -46,6 +46,10 @@ model is kept and flagged ``possible_truncation_at_lesion`` (no model is dropped
 * ``frameshift_in_cds`` (T581): a called frameshift lies inside a coding segment of the model (it shares a base with one; a frameshift in an intron
   of the model is not inside its CDS): a predictor followed the shifted frame to the first downstream stop.
 
+A fourth case is a flag of its own, ``lesion_in_intron`` (T628, board decision 72, D3): a *called* frameshift or in-frame stop lies wholly inside one of the model's own
+introns (the predictor spliced around the lesion; the model's CDS never reads it). It is set whatever the consensus, on every kept gene, and drops nothing
+(:func:`lesion_placements` places every called site on a model: in a coding segment, in an intron, at the terminal stop codon).
+
 A lesion consensus on which no kept model lies is a *deferred lesion locus* (:class:`~funsuite_bgc_np.consolidation.models.LesionLocus`): listed
 in the report, "uncalled", and never written as a feature. A locus a kept model lies on is not listed whatever the flag, so the lesion is told once,
 on the model.
@@ -105,6 +109,7 @@ GATE_RULES: tuple[str, ...] = (
 FLAG_AMBIGUOUS = "ambiguous_residues"
 FLAG_BOUNDARY_PARTIAL = "boundary_partial"
 FLAG_LESION = "possible_truncation_at_lesion"
+FLAG_LESION_IN_INTRON = "lesion_in_intron"
 
 #: The words of a lesion site, ``LesionSite.signal`` and ``LesionLocus.signals`` (T558's miniprot writes them).
 SIGNAL_FRAMESHIFT = "frameshift"
@@ -224,11 +229,14 @@ class GateModel:
 
 @dataclass(frozen=True)
 class LesionSite:
-    """One position a protein alignment flagged: 1-based inclusive ``start``-``end`` on the sequence and the ``signal`` (``frameshift`` or ``internal_stop``, the words of ``LesionLocus.signals``)."""
+    """One position a protein alignment flagged: 1-based inclusive ``start``-``end`` on the sequence and the ``signal`` (``frameshift`` or ``internal_stop``, the words of ``LesionLocus.signals``).
+
+    ``call`` is the id of the lesion call the site belongs to (``LC027``, T628: miniprot's numbering, the ``call`` column of ``evidence/miniprot_lesions.tsv``); ``None`` when the caller does not know it."""
 
     start: int
     end: int
     signal: str
+    call: str | None = None
 
 
 @dataclass(frozen=True)
@@ -273,6 +281,7 @@ class GateResult:
             "boundary_partial": sum(1 for model in self.kept if model.partial_5 or model.partial_3),
             "ambiguous_residues": sum(1 for model in self.kept if FLAG_AMBIGUOUS in model.flags),
             "possible_truncation_at_lesion": sum(1 for model in self.kept if FLAG_LESION in model.flags),
+            "lesion_in_intron": sum(1 for model in self.kept if FLAG_LESION_IN_INTRON in model.flags),
             "deferred_lesion_loci": len(self.deferred_lesion_loci),
         }
 
@@ -546,6 +555,68 @@ def lesion_cases(model: GateModel, consensus: Sequence[_LesionConsensus]) -> tup
     return tuple(case for case in LESION_CASES if case in found)
 
 
+@dataclass(frozen=True)
+class LesionPlacement:
+    """A called lesion site placed on a model (:func:`lesion_placements`, T628): the call id, the signal, the site, where it lies (``cds``, ``intron`` or ``terminal_stop``), the model's
+    intron it lies in (``intron``) and how many protein alignments flagged exactly this site."""
+
+    call: str | None
+    signal: str
+    start: int
+    end: int
+    where: str
+    intron: tuple[int, int] | None
+    alignments: int
+
+
+def introns_of(model: Any) -> list[tuple[int, int]]:
+    """The introns of a model (anything with ``segments``): the gaps between its consecutive coding segments, 1-based inclusive."""
+    parts = sorted(model.segments)
+    return [(a_end + 1, b_start - 1) for (_, a_end), (b_start, _) in zip(parts, parts[1:], strict=False) if b_start - a_end > 1]
+
+
+def lesion_placements(model: Any, lesions: Iterable[LesionAlignment]) -> list[LesionPlacement]:
+    """Where each called lesion site of the model's strand lies on the model (T628, board decision 72, D3): the model is anything with ``segments``, ``strand`` and ``partial_3``.
+
+    ``terminal_stop``: a called in-frame stop whose site is exactly the model's terminal stop codon (``terminal_stop_extent``). ``intron``: a called frameshift or stop whose site lies wholly inside
+    one of the model's introns. ``cds``: a called frameshift that shares a base with a coding segment (T581's reading), or a called stop of at most three bases inside a coding segment. A stop the
+    aligned protein's own intron splits (a site wider than three bases that is not inside an intron) is read at its two ends, which are bases of that alignment's exons and not the model's coding bases:
+    it is not placed. Sites flagged by several alignments are one placement with their count; the order is by position, then call, then signal."""
+    stop = terminal_stop_extent(model)
+    introns = introns_of(model)
+    segments = list(model.segments)
+    found: dict[tuple[str | None, str, int, int, str, tuple[int, int] | None], int] = {}
+    for alignment in lesions:
+        if alignment.strand != model.strand:
+            continue
+        for site in alignment.lesions:
+            where: str | None = None
+            intron: tuple[int, int] | None = None
+            if site.signal == SIGNAL_STOP and stop is not None and (site.start, site.end) == stop:
+                where = "terminal_stop"
+            else:
+                intron = next(((a, b) for a, b in introns if a <= site.start and site.end <= b), None)
+                if intron is not None:
+                    where = "intron"
+                elif site.signal == SIGNAL_FRAMESHIFT and any(site.start <= end and site.end >= start for start, end in segments):
+                    where = "cds"
+                elif site.signal == SIGNAL_STOP and site.end - site.start + 1 <= 3 and any(start <= site.start and site.end <= end for start, end in segments):
+                    where = "cds"
+            if where is None:
+                continue
+            key = (site.call, site.signal, site.start, site.end, where, intron)
+            found[key] = found.get(key, 0) + 1
+    return [
+        LesionPlacement(call, signal, start, end, where, intron, count)
+        for (call, signal, start, end, where, intron), count in sorted(found.items(), key=lambda item: (item[0][2], item[0][3], item[0][0] or "", item[0][1]))
+    ]
+
+
+def _lesion_in_intron(model: GateModel, lesions: Sequence[LesionAlignment]) -> bool:
+    """T628: the model holds a called frameshift or stop wholly inside one of its introns (:func:`lesion_placements`)."""
+    return any(placement.where == "intron" for placement in lesion_placements(model, lesions))
+
+
 def _truncated_at_lesion(model: GateModel, consensus: Sequence[_LesionConsensus]) -> bool:
     """D6 with T581's two cases: the model is flagged when any of :func:`lesion_cases` holds."""
     return bool(lesion_cases(model, consensus))
@@ -713,6 +784,7 @@ def apply_gate(
             replace(model, flags=(*model.flags, FLAG_LESION)) if _truncated_at_lesion(model, consensus) else model
             for model in kept
         ]
+        kept = [replace(model, flags=(*model.flags, FLAG_LESION_IN_INTRON)) if _lesion_in_intron(model, lesions) else model for model in kept]
     rejected.sort(key=lambda r: (r.start, r.end, r.strand, r.tool, r.candidate_id or ""))
     return GateResult(
         kept=tuple(kept),

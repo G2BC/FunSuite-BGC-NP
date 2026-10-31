@@ -679,6 +679,7 @@ class TestReconciliationInTheRunner:
             "naming/core_architecture_names.yaml",
             "naming/family_name_templates.yaml",
             "naming/mibig_compound_stems.yaml",
+            "naming/starship_component_names.yaml",  # T628: the names of the Starship components (rung N0)
             "tcdb/transport_calls.yaml",  # T539: which TCDB calls count as transport, part of the reconciliation version
             "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
