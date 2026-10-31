@@ -1,0 +1,82 @@
+"""A fresh run writes layout 2 (T623): the tool folders, the consolidation's files and the logs, and a layout-1 tree stays layout 1.
+
+Every test here is marked ``layout2`` (``tests/conftest.py``): the layout of a tree left empty is 2, whatever the production constant says.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from funsuite_bgc_np.base import tool_output_path
+from funsuite_bgc_np.consolidation import consolidate_sample
+from funsuite_bgc_np.mining import run_antismash
+from funsuite_bgc_np.reporting import resolve_log_root
+from funsuite_bgc_np.results_layout import FOLDERS, MANIFEST_NAME, ResultsLayout, migrate_tree, sample_root_of
+import test_consolidation
+
+pytestmark = pytest.mark.layout2
+
+
+def test_the_layout_of_a_tree_is_decided_by_what_it_holds(tmp_path: Path) -> None:
+    assert ResultsLayout(tmp_path / "absent").version == 2
+    (tmp_path / "empty").mkdir()
+    assert ResultsLayout(tmp_path / "empty").version == 2
+    for name in ("antismash", "consolidated", "logs"):
+        (tmp_path / f"legacy-{name}" / name).mkdir(parents=True)
+        assert ResultsLayout(tmp_path / f"legacy-{name}").version == 1, name
+    (tmp_path / "marked").mkdir()
+    (tmp_path / "marked" / MANIFEST_NAME).write_text(json.dumps({"layout_version": 2}), encoding="utf-8")
+    assert ResultsLayout(tmp_path / "marked").version == 2
+
+
+def test_a_layout_1_tree_is_still_written_in_layout_1(tmp_path: Path) -> None:
+    (tmp_path / "bgc_annotate").mkdir()
+    layout = ResultsLayout(tmp_path)
+    assert layout.write_path("antismash") == tmp_path / "antismash"
+    assert layout.write_path("consolidated/fungi_bgc_consolidated.json") == tmp_path / "consolidated" / "fungi_bgc_consolidated.json"
+
+
+def test_a_mining_tool_folder_of_a_fresh_sample_is_in_the_tools_folder(tmp_path: Path) -> None:
+    sample = tmp_path / "results" / "S1"
+    expected = sample / FOLDERS["bgc_mining"] / "tools" / "antismash"
+    assert tool_output_path(tmp_path / "genome", tmp_path / "results", "antismash", sample_name="S1") == expected
+    assert tool_output_path(tmp_path / "genome", sample, "antismash", sample_name="S1") == expected
+    assert tool_output_path(tmp_path / "genome", expected, "antismash", sample_name="S1") == expected
+    assert sample_root_of(expected) == sample
+    # a tool that is no BGC Mining tool keeps its place beside the step folders
+    assert tool_output_path(tmp_path / "genome", sample, "smips", sample_name="S1") == sample / "smips"
+
+
+def test_run_antismash_writes_its_folder_in_layout_2(tmp_path: Path) -> None:
+    for name in ("genome.fna", "genes.gff3"):
+        (tmp_path / name).touch()
+    with patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"), patch("funsuite_bgc_np.mining.run_process"):
+        result = run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
+    assert result == tmp_path / "results" / tmp_path.name / FOLDERS["bgc_mining"] / "tools" / "antismash"
+
+
+def test_the_logs_of_a_fresh_sample_go_to_i_logs(tmp_path: Path) -> None:
+    assert resolve_log_root(beside=tmp_path / "S1") == tmp_path / "S1" / FOLDERS["logs"]
+
+
+def test_the_consolidation_reads_and_writes_a_layout_2_tree(tmp_path: Path) -> None:
+    helper = test_consolidation.TestStarfishCaptainReport()
+    legacy = helper._sample_dir(tmp_path / "legacy")
+    base = consolidate_sample(sample_dir=legacy, run_mibig_blast=False, run_bigscape=False)
+    tree = tmp_path / "tree" / legacy.name
+    shutil.copytree(legacy, tree, ignore=shutil.ignore_patterns("consolidated"))
+    migrate_tree(tree)
+    assert (tree / FOLDERS["bgc_mining"] / "tools" / "starfish").is_dir() and not (tree / "starfish").exists()
+
+    report = consolidate_sample(sample_dir=tree, run_mibig_blast=False, run_bigscape=False)
+
+    assert sorted(report.tools_detected) == sorted(base.tools_detected)
+    assert [b.model_dump(mode="json")["consolidated_id"] for b in report.bgcs] == [b.model_dump(mode="json")["consolidated_id"] for b in base.bgcs]
+    written = sorted(p.name for p in (tree / FOLDERS["bgc_mining"]).glob("bgc_mining.*"))
+    assert {"bgc_mining.json", "bgc_mining.tsv", "bgc_mining.gff3"} <= set(written)
+    assert not (tree / "consolidated").exists(), "no layout-1 folder beside layout 2"
