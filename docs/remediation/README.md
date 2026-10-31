@@ -324,13 +324,20 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **D-C6 A.** MIBiG bioactivities are shown as curated observations; predicted scores are still computed on the curated structures and labelled predictions; contradictions are flagged.
     - **D-C7 A.** MIBiG's locus evidence is recorded and shown and never lowers the label.
     - **D-C8 A.** Setup pins `ydmatsd/funbgcex-data` at commit `8f01b431` (800 GenBank files and `fungal_BGCs.xlsx`, MIT), sha256-checked.
-    - **Lane order:** T596 → T597 ∥ T598 → T599 ∥ T600 → T601 → T602 → T603 ∥ T604 ∥ T605 → T606 → T607. The pack supersedes the audit's unwritten T439/T440 and the curated part of T441.
+    - **Lane order:** T596 → T597 ∥ T598 → T599 ∥ T600 → T601 → T602 → T603 ∥ T604 ∥ T605 → T606 → T607 → **T612** (the results tree and the final outputs, which consolidate every step: decision 70). The user's instruction of 2026-10-30: the lane runs sequentially, one card at a time. The pack supersedes the audit's unwritten T439/T440 and the curated part of T441.
 69. **Speed and robustness answers of 2026-10-30.** **Decided by the user on 2026-10-30.**
     - **T589.** f-BGM's "No BGC identified" is an empty result, and a Step 0 Starship on which no tool calls a BGC is analysed as one BGC spanning the whole sequence (the user: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis must run normally considering the whole sequence as a BGC"; PR #418, golden re-recorded in PR #429).
     - **T591.** InterProScan runs as fast as possible on all cores; the PIRSF/PIRSR E-value change from smaller runs "is not a problem" (PR #423).
     - **T595.** An input with no taxon id is looked up by its exact scientific name (PR #424).
     - **T593 / T594.** eggNOG-mapper searches only a Fungi-only database derived at setup, at `--dmnd_sensmode default`; an opt-in sensitive mode keeps T593's search on the same database (the user: "It's not a preview mode. should be the default mode --dmnd_sensmode default", "Fungi DB + default sens", "opt-in sensitive mode. DB must be only Fungi"; PRs #425, #426, #428).
     - **The header's version badge** was removed (PR #421).
+
+70. **The results tree and the final outputs (card T612, 2026-10-30).** **Decided by the user on 2026-10-30** ("follow recommendations", option A for each); registered as the last card of the curated lane (the user: "register this task within the mibig/funbgcs package as the last task to consolidate all"). Its provisional id T609 was taken, so it is T612.
+    - **D-O1 A.** Sortable step folders with letter prefixes and the step number in the name: `a_input`, `b_step0_gene_prediction`, `c_step1_bgc_mining`, `d_step2_bgc_annotate`, `e_step3_chemical_structure`, `f_step4_chemical_classification`, `g_step5_bioactivity_properties`, `h_final_output`, `i_logs`, `z_work`, plus `results_manifest.json`; older trees load through a legacy map.
+    - **D-O2 A.** `z_work` (caches, staging, BiG-SCAPE's database) is kept by default so re-runs reuse it; `--clean-work` empties it after a successful run.
+    - **D-O3 A.** The final GenBank uses antiSMASH's feature keys for BGC data and INSDC keys elsewhere: an analysis GenBank BGC tools can read, not an INSDC submission file.
+    - **D-O4 A.** `genome_summary.tsv` is one wide row with a fixed column order.
+    - **D-O5 A.** A Pfam (gathering cut-off) or starfish HMM `tyr` call with domain coverage >= 0.5 makes the gene's Step 2 role `starship_machinery`, E3 from one source and E2 when both agree, a primary-metabolism KO becoming a recorded contradiction (the floor a provisional `TOOL_DEFAULTS` constant); per-BGC GenBanks are cut from `<sample>.gbk` on request, not stored.
 
 ## Recommended order
 
