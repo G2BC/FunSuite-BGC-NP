@@ -698,8 +698,8 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
         record = report.metadata.get(key)
         status = record.get("status") if isinstance(record, Mapping) else None
         if key == "corefinder" and status == "skipped" and record.get("scope") == "sequence":
-            # With Step 0 CoreFinder is always asked (T614): a sequence it was not run on (more than its 127-CDS cap) is a tool asked for that gave no
-            # result, said with the recorded reason, so the step is ``degraded`` (never a failure: every other annotator still annotates every protein)
+            # With Step 0 CoreFinder is always asked (T614): a sequence it was not run on (one with no CDS that carries a translation; a longer one than
+            # its 127-CDS cap is read in windows, T637) is a tool asked for that gave no result, said with the recorded reason, so the step is ``degraded`` (never a failure: every other annotator still annotates every protein)
             tools.append(
                 StepToolStatus(tool=key, label=label, state="failed", reasons=[StepStatusReason(reason=_text(record.get("reason")), count=1)])
             )

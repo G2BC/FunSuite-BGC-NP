@@ -1,0 +1,268 @@
+/**
+ * Every gene of a Gene Prediction sequence, read from the dataset for BGC Mining's step page and for the count line of BGC Annotate's (T639, T640; the user's requirement of
+ * 2026-11-01: every gene shown on the BGC Mining and BGC Annotate pages). With Gene Prediction the unit of analysis is the whole sequence, so the pages list every gene it
+ * kept, not only the genes of the BGCs: the genes the consolidated BGCs list, the genes no BGC lists (`genes_outside_bgcs`), the BGC each gene lies in (or none), the BGC
+ * Mining detectors that put it there, CoreFinder's label, and the Starship machinery on it (starfish's captains, the Starship components, the Pfam captain-family genes).
+ *
+ * The join of the two gene lists is `stepZeroGenes` of `utils/annotationRecord.ts` (the one reader of a gene's BGC Annotate summary); this file adds what BGC Mining records of
+ * each gene and of the sequence. Nothing is computed beyond that join and counts of it, and nothing is inferred (T125): a detector, a label or a mark the record does not hold is
+ * absent, a dataset whose BGC Mining report predates the genes outside the BGCs says so in the existing words (`OUTSIDE_GENES_NOT_RECORDED`) and lists none, a BGC that is the
+ * whole sequence (`utils/wholeSequence.ts`, the one reader) is a unit of analysis and never a detection. A dataset whose input did not come from Gene Prediction gives
+ * `not_applicable`: no view draws anything new for a genome.
+ *
+ * Pure: types and the readers above, so `sequenceGenes.test.mjs` runs it without a browser.
+ */
+import type { ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature } from '../types/bgc';
+import { formatToolDisplayName } from './colorScales.ts';
+import { isAnnotatorTool } from './detectorTools.ts';
+import {
+  geneCorefinderLabel,
+  geneCorefinderScope,
+  stepZeroGenes,
+  type CorefinderLabels,
+  type CorefinderSequenceView,
+  type StepZeroGene,
+  type StepZeroGenesView,
+} from './annotationRecord.ts';
+import { captainWords, type CaptainWords } from './captainOrientation.ts';
+import { genePredictionSummary, readsStepZeroOutput, starshipComponentsOfDataset } from './genePrediction.ts';
+import { strandMark } from './geneStrand.ts';
+import { spanWords, type ComponentRow } from './starshipComponents.ts';
+import { BGC_ANNOTATE, GENE_PREDICTION, stepTitle } from './steps.ts';
+import { WHOLE_SEQUENCE_TAG, wholeSequenceView } from './wholeSequence.ts';
+
+type SequenceReport = Pick<ConsolidatedSampleReport, 'bgcs' | 'genes_outside_bgcs' | 'metadata' | 'starfish_captains' | 'starship_captain_candidates' | 'starship_components'>;
+
+/** A Starship mark on a gene: the starfish captain, a Starship component or a Pfam captain-family gene, as the record holds it. */
+export interface SequenceMark {
+  kind: 'captain' | 'component' | 'family_domain';
+  /** `Captain prometheusFam`, `myb component`, `Captain-family domain DUF3435` */
+  text: string;
+  /** The component's state on the gene, when it has one. */
+  state: { key: string; word: string } | null;
+}
+
+export interface SequenceGeneRow {
+  locusTag: string;
+  start: number;
+  end: number;
+  strand: number;
+  /** `622–3,185 (+)` */
+  span: string;
+  /** The consolidated BGCs that list the gene; `[]`: it lies in no BGC. */
+  bgcIds: string[];
+  /** Every BGC that lists it is the whole-sequence BGC no detector called. */
+  wholeSequenceOnly: boolean;
+  /** The BGC Mining detectors that put the gene inside one of their predictions (display names); `[]` for a gene in no BGC or in the whole-sequence BGC. */
+  detectors: string[];
+  /** CoreFinder's label of the gene and the scope of its run; `null` where it labelled none. */
+  corefinder: { label: string; scope: string | null } | null;
+  marks: SequenceMark[];
+}
+
+/** A BGC drawn as a band over the sequence. */
+export interface SequenceBand {
+  id: string;
+  start: number;
+  end: number;
+  /** The BGC is the whole sequence, which no detector called. */
+  whole: boolean;
+  /** The id, or the whole-sequence words for the whole-sequence BGC. */
+  label: string;
+}
+
+export interface SequenceCounts {
+  total: number;
+  /** Genes a detected BGC lists. */
+  inBgcs: number;
+  /** Genes only the whole-sequence BGC lists. */
+  inWhole: number;
+  outside: number;
+}
+
+export type SequenceGenesView =
+  | { state: 'not_applicable' }
+  | { state: 'not_recorded'; note: string }
+  | {
+      state: 'genes';
+      sequenceId: string;
+      length: number;
+      /** `The sequence: 35 genes (1 in BGCs, 34 outside every BGC)` */
+      heading: string;
+      counts: SequenceCounts;
+      /** `No BGC detected: 0 of 30 genes in a detected BGC` when no BGC Mining detector called a BGC on the sequence (the whole-sequence BGC of T589, or none, is no detection); `null` when one did. */
+      noBgcDetected: string | null;
+      rows: SequenceGeneRow[];
+      bands: SequenceBand[];
+      corefinder: CorefinderSequenceView;
+      captainWords: CaptainWords;
+    };
+
+const GENE_PREDICTION_TITLE = stepTitle(GENE_PREDICTION);
+const BGC_ANNOTATE_TITLE = stepTitle(BGC_ANNOTATE);
+
+const plural = (n: number, one: string, many: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** `1 in BGCs, 34 outside every BGC`: only the parts that have a gene, the whole-sequence BGC worded as a unit of analysis and not a detection. */
+export function splitWords(counts: SequenceCounts): string {
+  const parts: string[] = [];
+  if (counts.inBgcs > 0) parts.push(`${counts.inBgcs.toLocaleString('en-US')} in BGCs`);
+  if (counts.inWhole > 0) parts.push(`${counts.inWhole.toLocaleString('en-US')} in the whole-sequence BGC, which no detector called`);
+  if (counts.outside > 0) parts.push(`${counts.outside.toLocaleString('en-US')} outside every BGC`);
+  return parts.join(', ');
+}
+
+const countsOf = (genes: ReadonlyArray<{ bgcIds: readonly string[] }>, wholeIds: ReadonlySet<string>): SequenceCounts => {
+  const wholeOnly = (ids: readonly string[]): boolean => ids.length > 0 && ids.every((id) => wholeIds.has(id));
+  return {
+    total: genes.length,
+    inBgcs: genes.filter((gene) => gene.bgcIds.length > 0 && !wholeOnly(gene.bgcIds)).length,
+    inWhole: genes.filter((gene) => wholeOnly(gene.bgcIds)).length,
+    outside: genes.filter((gene) => gene.bgcIds.length === 0).length,
+  };
+};
+
+const wholeSequenceIds = (bgcs: readonly ConsolidatedBGC[]): Set<string> =>
+  new Set(bgcs.filter((bgc) => wholeSequenceView(bgc) !== null).map((bgc) => bgc.consolidated_id));
+
+const detectorsOf = (gene: GeneFeature): string[] => {
+  const support = gene.detector_support;
+  const names =
+    support !== undefined && support !== null
+      ? support.detectors.map((detector) => detector.tool_name)
+      : (gene.origins ?? []).map((origin) => origin.tool_name).filter((name) => !isAnnotatorTool(name));
+  return [...new Set(names.map(formatToolDisplayName))];
+};
+
+function marksByGene(report: SequenceReport, words: CaptainWords): Map<string, SequenceMark[]> {
+  const marks = new Map<string, SequenceMark[]>();
+  const add = (locusTag: string, mark: SequenceMark) => marks.set(locusTag, [...(marks.get(locusTag) ?? []), mark]);
+  const componentsView = starshipComponentsOfDataset(report);
+  const components: ComponentRow[] = componentsView.state === 'rows' ? componentsView.rows : [];
+  const stateOf = (row: ComponentRow) => ({ key: row.state, word: row.stateWord });
+  const captainGenes = new Set<string>();
+  for (const captain of [...(report.starfish_captains ?? [])].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    if (captainGenes.has(captain.gene_id)) continue;
+    captainGenes.add(captain.gene_id);
+    const yr = components.find((row) => row.family === 'tyr' && row.gene === captain.gene_id) ?? null;
+    add(captain.gene_id, {
+      kind: 'captain',
+      text: captain.captain_family ? `${words.Singular} ${captain.captain_family}` : `${words.Singular}, no family hit`,
+      state: yr === null ? null : stateOf(yr),
+    });
+  }
+  for (const row of components) {
+    if (row.gene === null || (row.family === 'tyr' && captainGenes.has(row.gene))) continue;
+    add(row.gene, { kind: 'component', text: `${row.family} component`, state: stateOf(row) });
+  }
+  for (const candidate of report.starship_captain_candidates ?? []) {
+    if (marks.has(candidate.locus_tag)) continue;
+    add(candidate.locus_tag, { kind: 'family_domain', text: `Captain-family domain${candidate.profile ? ` ${candidate.profile}` : ''}`, state: null });
+  }
+  return marks;
+}
+
+function rowOf(entry: StepZeroGene, wholeIds: ReadonlySet<string>, labels: CorefinderLabels, marks: ReadonlyMap<string, SequenceMark[]>): SequenceGeneRow {
+  const { gene, bgcIds } = entry;
+  const label = geneCorefinderLabel(gene);
+  const detected = bgcIds.filter((id) => !wholeIds.has(id));
+  return {
+    locusTag: gene.locus_tag,
+    start: gene.start,
+    end: gene.end,
+    strand: gene.strand,
+    span: `${spanWords(gene.start, gene.end)} (${strandMark(gene.strand)})`,
+    bgcIds: [...bgcIds],
+    wholeSequenceOnly: bgcIds.length > 0 && detected.length === 0,
+    detectors: detected.length > 0 ? detectorsOf(gene) : [],
+    corefinder: label === null ? null : { label, scope: geneCorefinderScope(gene, labels) },
+    marks: marks.get(gene.locus_tag) ?? [],
+  };
+}
+
+/** The BGC Mining page's view of the sequence: every gene Gene Prediction kept, the BGCs as bands, the Starship machinery on them. */
+export function sequenceGenesView(report: SequenceReport | null | undefined): SequenceGenesView {
+  if (!report) return { state: 'not_applicable' };
+  const all: StepZeroGenesView = stepZeroGenes(report, readsStepZeroOutput(report));
+  if (all.state !== 'genes') return all;
+  const bgcs: readonly ConsolidatedBGC[] = report.bgcs ?? [];
+  const wholeIds = wholeSequenceIds(bgcs);
+  const words = captainWords(report);
+  const marks = marksByGene(report, words);
+  const rows = all.genes.map((entry) => rowOf(entry, wholeIds, all.labels, marks));
+  const summary = genePredictionSummary(report);
+  const sequenceId = summary?.input_record_id ?? all.genes[0]?.scaffold ?? '';
+  const bands: SequenceBand[] = bgcs
+    .filter((bgc) => sequenceId === '' || bgc.scaffold === sequenceId)
+    .map((bgc) => ({
+      id: bgc.consolidated_id,
+      start: bgc.max_start,
+      end: bgc.max_end,
+      whole: wholeIds.has(bgc.consolidated_id),
+      label: wholeIds.has(bgc.consolidated_id) ? WHOLE_SEQUENCE_TAG : bgc.consolidated_id,
+    }))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const counts = countsOf(rows, wholeIds);
+  const farthest = Math.max(0, ...rows.map((row) => row.end), ...bands.map((band) => band.end));
+  const split = splitWords(counts);
+  const detected = bgcs.filter((bgc) => !wholeIds.has(bgc.consolidated_id)).length;
+  return {
+    state: 'genes',
+    noBgcDetected: detected === 0 ? `No BGC detected: 0 of ${plural(counts.total, 'gene', 'genes')} in a detected BGC` : null,
+    sequenceId,
+    length: summary?.input_length_bp ?? farthest,
+    heading: `The sequence: ${plural(counts.total, 'gene', 'genes')}${split === '' ? '' : ` (${split})`}`,
+    counts,
+    rows,
+    bands,
+    corefinder: all.corefinder,
+    captainWords: words,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The count line of BGC Annotate's step page (T640)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** How many locus tags a warning names before it says how many more there are. */
+export const NAMED_TAGS_MAX = 10;
+
+const named = (tags: readonly string[]): string =>
+  tags.length <= NAMED_TAGS_MAX ? tags.join(', ') : `${tags.slice(0, NAMED_TAGS_MAX).join(', ')} and ${(tags.length - NAMED_TAGS_MAX).toLocaleString('en-US')} more`;
+
+export interface GeneCountView {
+  /** `Gene Prediction kept 35 genes; BGC Annotate annotated 35 (1 in BGCs, 34 outside every BGC); CoreFinder labelled 35.` */
+  line: string;
+  /** A shortfall, worded from the record and naming the locus tags it knows. */
+  warnings: string[];
+}
+
+/**
+ * The line at the top of BGC Annotate's step page that reconciles the counts of a Gene Prediction dataset: the genes Gene Prediction kept (the summary's `gene_count`), the genes
+ * the dataset lists with a BGC Annotate summary of their own (the genes of the BGCs and the genes outside every BGC), and the genes CoreFinder labelled. A count that falls short
+ * is a warning naming the locus tags the dataset can name (a gene with no summary, a gene with no label); a gene Gene Prediction kept that the dataset does not list at all has no
+ * name here, only the two counts. `null` for a dataset that did not come through Gene Prediction or whose report predates the genes outside the BGCs (the page says that itself).
+ */
+export function geneCountView(report: SequenceReport | null | undefined): GeneCountView | null {
+  if (!report) return null;
+  const all = stepZeroGenes(report, readsStepZeroOutput(report));
+  if (all.state !== 'genes') return null;
+  const kept = genePredictionSummary(report)?.gene_count ?? null;
+  const total = all.genes.length;
+  // the parenthesis splits the genes that carry a summary, so it adds up to the number it follows
+  const unsummarised = new Set(all.withoutSummary);
+  const counts = countsOf(all.genes.filter((row) => !unsummarised.has(row.gene.locus_tag)), wholeSequenceIds(report.bgcs ?? []));
+  const split = splitWords(counts);
+  const line =
+    `${kept === null ? '' : `${GENE_PREDICTION_TITLE} kept ${plural(kept, 'gene', 'genes')}; `}${BGC_ANNOTATE_TITLE} annotated ${all.annotated.toLocaleString('en-US')}` +
+    `${split === '' ? '' : ` (${split})`}; CoreFinder labelled ${all.labelled.toLocaleString('en-US')}.`;
+  const warnings: string[] = [];
+  if (kept !== null && kept !== total) warnings.push(`${GENE_PREDICTION_TITLE} kept ${plural(kept, 'gene', 'genes')} and this dataset lists ${total.toLocaleString('en-US')}.`);
+  if (all.withoutSummary.length > 0) {
+    warnings.push(`${BGC_ANNOTATE_TITLE} has no summary of ${plural(all.withoutSummary.length, 'gene', 'genes')}: ${named(all.withoutSummary)}.`);
+  }
+  if (all.corefinder.state === 'ran' && all.withoutLabel.length > 0) {
+    warnings.push(`CoreFinder gave no label to ${plural(all.withoutLabel.length, 'gene', 'genes')}: ${named(all.withoutLabel)}.`);
+  }
+  return { line, warnings };
+}

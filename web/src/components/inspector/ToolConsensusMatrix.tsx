@@ -3,7 +3,7 @@ import { Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
-import { boundaryProvenance } from '../../utils/boundaryProvenance';
+import { BOUNDARY_SCOPE_WORDS, OWN_SPAN_WORDS, boundaryProvenance, classKeptAsEvidence } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { useBgcData } from '../../context/BgcDataContext';
 import { MiningCallsNote } from '../common/MiningToolStates';
@@ -95,6 +95,12 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       // CASSIS reports promoter-motif borders and no product class: never an empty pill.
                       <span className="text-caption italic text-slate-600 dark:text-slate-400">Not reported</span>
                     )}
+                    {/* T642: the recorded reason CoreFinder's class did not name the BGC's class, one line, nothing inferred */}
+                    {classKeptAsEvidence(p) !== null && (
+                      <p data-testid="class-kept-as-evidence" className="mt-1 max-w-[16rem] text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                        {classKeptAsEvidence(p)}
+                      </p>
+                    )}
                   </td>
                   <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {formatCoords(p.start, p.end)}
@@ -114,7 +120,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                     ) : (
                       <div className="space-y-1 min-w-[12rem]">
                         <span className="text-slate-700 dark:text-slate-300">
-                          {boundary.scope !== undefined ? 'Whole sequence' : "Tool's own span"}
+                          {boundary.scope !== undefined ? BOUNDARY_SCOPE_WORDS[boundary.scope] : OWN_SPAN_WORDS}
                         </span>
                         <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">
                           {boundary.method ?? 'method not recorded'}

@@ -164,7 +164,7 @@ def gene_lines(
             for (start, end, _), phase in zip(parts, phases(parts, codon_start), strict=True):
                 attributes = [("ID", f"{tag}.cds"), ("Parent", mrna_id)]
                 if first:  # the gene's labels and BGC Annotate's summary are written once, on the first segment of the CDS
-                    attributes += [("product", (q.get("product") or [None])[0]), ("protein_id", (q.get("protein_id") or [None])[0]), *extra, ("fs_note", note if extra else None)]
+                    attributes += [("product", (q.get("product") or [None])[0]), ("protein_id", (q.get("protein_id") or [None])[0]), *extra, ("fs_note", note if "fs_role" in q else None)]
                     attributes += list((starship or {}).get(tag, {}).items())
                     first = False
                 lines.append("\t".join((seqid, SOURCE, "CDS", str(start), str(end), ".", strand, str(phase), _attributes(attributes))))

@@ -36,6 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
+from .. import provenance
 from ..results_layout import FOLDERS, locate, write_path
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
@@ -1665,7 +1666,7 @@ def job_parameters(
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
     if gene_prediction is not None:
         # CoreFinder always runs with Step 0 (T614, decided 2026-10-31), over each whole sequence: its inputs are the sequences, not the BGCs, and a sequence with
-        # more than the cap of CDS is skipped with the reason recorded (never split into windows)
+        # more than the cap of CDS is read in non-overlapping windows of at most that many (T637, decided 2026-11-01)
         bgc_mining["corefinder"] = {"run": True, "always_with_step_0": True, "scope": "sequence", "max_cds_per_input": MAX_CDS_PER_INPUT}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
@@ -3050,6 +3051,8 @@ def run_pipeline_worker(
             job_id=job_id, job_manager=job_manager, log_root=resolve_log_root(beside=sample_out_dir)
         )
         job_manager.start_job(job_id)
+        # T645: the code of the job (the commit, and uncommitted changes in the tree) is the job log's first line, as it is the first of the run's initialization.log
+        job_manager.append_log(job_id, provenance.current_provenance().log_line())
 
         # -------------------------------------------------------------
         # BGC MINING & MOBILOME
@@ -3515,6 +3518,12 @@ def run_pipeline_worker(
 
             final = export_final_output(sample_out_dir)
             job_manager.append_log(job_id, f"Final output written: {sample_out_dir / 'h_final_output'} ({len(final['files'])} file(s) and {sample_out_dir.name}.json).")
+            coverage = final.get("gene_coverage")  # T638: every file is written and stays; a Step 0 gene not annotated and exported is a job warning that names the level and the genes
+            if coverage is not None and coverage["status"] != "complete":
+                from ..final_genes import coverage_line
+
+                job_manager.append_log(job_id, coverage_line(coverage))
+                job_manager.add_warning(job_id, coverage_line(coverage))
         except Exception as exc:  # the dataset is already written: report, do not fail the job
             job_manager.add_warning(job_id, f"The final output (h_final_output/) could not be written: {exc}")
 

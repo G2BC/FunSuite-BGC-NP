@@ -903,6 +903,44 @@ export interface WholeStarshipRuleMetadata {
   rule: string;
 }
 
+/**
+ * One f-BGM prediction kept as **evidence only** on a Gene Prediction sequence (`metadata.fbgm_evidence_only.records[]`, T641; data dictionary §1.Q): no other BGC Mining
+ * detector overlapped it and it named no putative core enzyme, so the consolidation did not make it a BGC. Everything f-BGM wrote for the call is kept as it wrote it; `method`
+ * and `rule_version` are the FunSuite rule that set it aside. 1-based inclusive. Not read by any view yet.
+ */
+export interface FbgmEvidenceOnly {
+  tool_name: string;
+  original_id: string;
+  scaffold: string;
+  start: number;
+  end: number;
+  genes: string[];
+  pep_count?: number | null;
+  confidence_score_mean?: number | null;
+  confidence_score_max?: number | null;
+  putative_core_enzyme: Record<string, string[]>;
+  pfam_domains: Record<string, string[]>;
+  raw_class: string;
+  tool_method?: MethodLabel | null;
+  run_dir?: string | null;
+  method: MethodLabel;
+  rule_version: string;
+  reason: string;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.fbgm_evidence_only` (T641; data dictionary §1.P): the rule that keeps a lone f-BGM call with no core enzyme as evidence, not a BGC, on a Gene
+ * Prediction input, and the calls it kept (`records` is empty when it set nothing aside). Written for every consolidation of a Gene Prediction input; absent for any other input and
+ * for a report written before T641.
+ */
+export interface FbgmEvidenceOnlyMetadata {
+  method: MethodLabel;
+  rule_version: string;
+  enabled: boolean;
+  rule: string;
+  records: FbgmEvidenceOnly[];
+}
+
 /** One protocluster of an antiSMASH region (`BgcAnchor.protoclusters`, T443 c; data dictionary §2.G). 1-based inclusive. */
 export interface AntismashProtocluster {
   region: string;
@@ -2614,10 +2652,12 @@ export interface CorefinderMetadata {
 }
 
 /**
- * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.F): `ran`, or `skipped` with the reason (a
- * sequence with more than `cap` CDS, 127, is never split into windows). A `ran` sequence records CoreFinder's product class of the sequence
- * (`raw_class`, `mapped_class`): it is the sequence's. A BGC a detector called takes it as one `CoreFinder` entry of its `tool_predictions` (`metadata.scope`
- * `whole_sequence`, the sequence's id and span) that names the BGC's class when its detectors said `Other`; a BGC no detector called keeps it as evidence only.
+ * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.N): `ran`, or `skipped` with the reason (a record with no
+ * CDS that carries a translation). A sequence of at most `cap` CDS (127) is one input and records CoreFinder's product class of the sequence (`raw_class`, `mapped_class`).
+ * A longer one is read in non-overlapping windows (T637): `windows` lists them (`CorefinderWindow`), `raw_class` / `mapped_class` are null (no class is derived for the
+ * sequence) and each gene records its window in `annotations.corefinder_window`. A BGC a detector called takes the answer of the input(s) its genes lie in as one `CoreFinder`
+ * entry of its `tool_predictions` (`metadata.scope` `whole_sequence` or `window`, the sequence's id and the input's span) that names the BGC's class when its detectors said
+ * `Other` only if CoreFinder labelled one of its genes `biosynthetic` (T642) and, with windows, the windows holding them agree; a BGC no detector called keeps it as evidence only.
  */
 export interface CorefinderSequenceRun {
   sequence_id: string;
@@ -2633,6 +2673,32 @@ export interface CorefinderSequenceRun {
   genes_labelled_in_bgcs?: number | null;
   genes_labelled_outside_bgcs?: number | null;
   method?: MethodLabel | null;
+  /** Only for a sequence read in windows (T637): the windows, in order. Null or absent for a sequence read as one input and in a report written before T637. */
+  windows?: CorefinderWindow[] | null;
+  window_cds_max?: number | null;
+  /** `funsuite-heuristic:corefinder-windows`: the FunSuite rule that cut the sequence. */
+  window_rule?: MethodLabel | null;
+  window_rule_version?: string | null;
+}
+
+/**
+ * One window of a Gene Prediction sequence of more than 127 CDS (`metadata.corefinder.sequences[].windows`, T637; data dictionary §1.O): a non-overlapping run of consecutive
+ * CDS in coordinate order that CoreFinder read as one input, each gene labelled once by its window. `raw_class` / `mapped_class` are CoreFinder's class of this window: evidence of
+ * the window only.
+ */
+export interface CorefinderWindow {
+  index: number;
+  input: string;
+  first_locus_tag: string;
+  last_locus_tag: string;
+  start: number;
+  end: number;
+  cds_count: number;
+  locus_tags?: string[];
+  raw_class: string;
+  mapped_class: string;
+  core_genes?: string[];
+  tailoring_genes?: string[];
 }
 
 /**

@@ -107,3 +107,6 @@ web/public/data/
 # Web: third-party npm packages are installed from web/package-lock.json (`npm --prefix web ci`),
 # never tracked: they are other projects' code under their own licences (T65).
 node_modules/
+
+# The build stamp of an installed copy that has no .git (T645): written at install by `python -m funsuite_bgc_np.build_stamp <path>`, never committed
+src/funsuite_bgc_np/build_stamp.json

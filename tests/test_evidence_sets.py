@@ -32,6 +32,23 @@ from funsuite_bgc_np.taxonomy import Lineage, Resolution, TaxNode
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+
+@pytest.fixture(autouse=True)
+def _a_disk_with_room(monkeypatch):
+    """The builds of these tests write a few kilobytes, but the free-disk checks before them (``disk_problem``, ``evidence_disk_problem``) ask for
+    the real partition, MetaEuk database and margin, about 14 GiB: a CI runner has about 11 GiB free, so the tests read the host's disk and failed
+    there. Every test here sees a disk with room; the refusal itself is tested below with a disk that has none."""
+    monkeypatch.setattr(es, "free_bytes", lambda path: 1 << 50)
+
+
+def test_too_little_disk_is_refused_before_anything_is_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(es, "free_bytes", lambda path: 1)
+    assert es.disk_problem(tmp_path, keep_source=False).startswith("Not enough free disk space under")
+    assert "--keep-source" in es.disk_problem(tmp_path, keep_source=True)
+    assert es.evidence_disk_problem(tmp_path).startswith("Not enough free disk space under")
+    monkeypatch.setattr(es, "free_bytes", lambda path: 1 << 50)
+    assert es.disk_problem(tmp_path, keep_source=True) is None and es.evidence_disk_problem(tmp_path) is None
+
 # --------------------------------------------------------------------------------------------------------------------
 # A synthetic OrthoDB archive
 

@@ -4,6 +4,7 @@ import type { GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
 import {
   bgcAnnotateStates,
+  corefinderLabels,
   secretionRecord,
   type CorefinderSequenceView,
   type OutsideGenesView,
@@ -46,6 +47,7 @@ export const OutsideGenesSection: React.FC<{ view: OutsideGenesView }> = ({ view
   const { report, servedSampleId } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
+  const labels = useMemo(() => corefinderLabels(report.metadata, true), [report.metadata]);
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
 
   if (view.state === 'not_applicable') return null;
@@ -83,6 +85,7 @@ export const OutsideGenesSection: React.FC<{ view: OutsideGenesView }> = ({ view
         servedSampleId={servedSampleId}
         selectedGene={selectedGene}
         onSelectGene={setSelectedGene}
+        corefinder={labels}
       />
     </section>
   );

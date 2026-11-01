@@ -61,6 +61,7 @@ from .curation import (
     CurationAction,
     CurationOutcome,
     CurationParameters,
+    HostModel,
     HostSelection,
     candidate_facts,
     curate,
@@ -556,7 +557,7 @@ def run_combined_strategy(
 
     # 6b. the family-domain choice at the loci of starfish's families (T570): among the gate-passing candidates the most complete family domain; never a gene from a domain
     family: FamilyChoiceResult | None = None
-    host_by_key = {item.key: item for item in selection.models} if curation_state == "applied" else {}
+    host_by_key: dict[tuple[str, str], HostModel] = {item.key: item for item in selection.models} if curation_state == "applied" else {}
     star_ok, pfam_ok = bool(getattr(starfish, "answered", False)), bool(getattr(pfam, "answered", False))
     if not consensus_failed and (star_ok or pfam_ok):
         outweighed = {action.host.key for action in curated.actions if action.kind == KIND_CONFLICT}
@@ -674,18 +675,18 @@ def run_combined_strategy(
                 )
         for site in family.sites:
             if site.choice.host_conflict and site.chosen is not None:
-                host = _host_of_site(site, host_by_key)
-                if host is not None:
+                site_host = _host_of_site(site, host_by_key)
+                if site_host is not None:
                     curation.append(
                         CurationSeed(
                             key=site.chosen.key,
                             kind=KIND_CONFLICT,  # type: ignore[arg-type]
                             reason=(
-                                f"The host model {host.candidate.candidate_id} lies at a family locus ({', '.join(site.choice.families)}) and its domain coverage is more than the tolerance below the best "
+                                f"The host model {site_host.candidate.candidate_id} lies at a family locus ({', '.join(site.choice.families)}) and its domain coverage is more than the tolerance below the best "
                                 f"candidate's (domain_incomplete): {site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}"
                             ),
-                            start=host.contender.start, end=host.contender.end, strand=host.contender.strand, host_source=host.source,  # type: ignore[arg-type]
-                            details={**_host_details(host), "method": FAMILY_DOMAIN_CHOICE_METHOD},
+                            start=site_host.contender.start, end=site_host.contender.end, strand=site_host.contender.strand, host_source=site_host.source,  # type: ignore[arg-type]
+                            details={**_host_details(site_host), "method": FAMILY_DOMAIN_CHOICE_METHOD},
                         )
                     )
     for action in curated.actions:
@@ -797,7 +798,7 @@ def _projection_contenders(projection: Any, sequence: str, params: GateParameter
     return found
 
 
-def _host_of_site(site: SiteResult, host_by_key: Mapping[tuple[str, str], Any]) -> Any:
+def _host_of_site(site: SiteResult, host_by_key: Mapping[tuple[str, str], HostModel]) -> HostModel | None:
     """The host model a site flagged ``domain_incomplete`` (the one with the highest coverage among the site's host candidates)."""
     for item in site.choice.candidates:
         if item.source == "host":
@@ -805,7 +806,7 @@ def _host_of_site(site: SiteResult, host_by_key: Mapping[tuple[str, str], Any]) 
     return None
 
 
-def _family_extra(chosen: Contender, index: Mapping[Any, Sequence[Contender]], host_by_key: Mapping[tuple[str, str], Any], origins: Mapping[str, Any], info: PredictedGeneFamily) -> GeneExtra:
+def _family_extra(chosen: Contender, index: Mapping[Any, Sequence[Contender]], host_by_key: Mapping[tuple[str, str], HostModel], origins: Mapping[str, Any], info: PredictedGeneFamily) -> GeneExtra:
     """What the report records of a model the family-domain choice put in place of the combination's (or in an empty locus)."""
     candidate = chosen.model.candidate
     same = [other for other in index.get((chosen.strand, chosen.footprint.segments), ()) if other.key != chosen.key]

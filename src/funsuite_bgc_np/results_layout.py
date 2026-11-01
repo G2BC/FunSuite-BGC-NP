@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from . import provenance
+
 LAYOUT_VERSION = 2
 #: The layout of a tree that holds nothing yet: every writer asks :class:`ResultsLayout`, so a fresh run is one layout from its first file to its last (T623).
 FRESH_TREE_LAYOUT = 2
@@ -593,7 +595,7 @@ UNHASHED_FOLDERS: tuple[str, ...] = (FOLDERS["work"], TRASH_DIR)
 
 
 def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None, hash_files: bool = True, files: Iterable[Path] | None = None) -> dict:
-    """The manifest of a tree: its layout version, and every file with its step, size and sha256 (``rows`` of a table is not counted yet).
+    """The manifest of a tree: its layout version, the FunSuite code that wrote it (``funsuite_commit``, ``funsuite_dirty``, T645), and every file with its step, size and sha256 (``rows`` of a table is not counted yet).
 
     ``legacy_map`` records, for each path a migration moved, where it was (``layout_version`` 2 only), so a pointer a report stored in
     layout 1 resolves.
@@ -616,6 +618,7 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         "sample": root.name,
         "written": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "method": "funsuite-heuristic:results-manifest",
+        **provenance.current_provenance().record(),  # T645: the code that wrote the manifest (the end of a run, a migration, `funsuite results manifest`)
         "hashed": bool(hash_files),
         "unhashed_folders": list(UNHASHED_FOLDERS) if hash_files else [],
         "legacy_map": dict(sorted((legacy_map or {}).items())),

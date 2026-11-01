@@ -27,6 +27,10 @@ from pathlib import Path
 
 from .reporting import TimeLimit, ToolTimeoutError, run_process
 
+#: The first lines of every probe: ``python -c`` puts the working directory first on ``sys.path``, so a file of the caller's working directory
+#: named like a module of the standard library (``inspect.py``, ``json.py``) was imported in its place and the probe failed, which every
+#: caller reads as "not installed" (found by the six-Starship pilot of 2026-11-01). ``sys`` is built in and cannot be shadowed.
+_WITHOUT_WORKING_DIRECTORY = "import sys\nsys.path[:] = [entry for entry in sys.path if entry not in ('', '.')]\n"
 #: Probe run in another interpreter: ``{module: importable}`` without importing anything.
 _MODULES_PROBE = (
     "import importlib.util, json, sys\n"
@@ -178,7 +182,7 @@ def _run_probe(python: Path, script: str, *args: str) -> tuple[int, str] | None:
     """
     try:
         res = run_process(
-            [str(python), "-c", script, *args],
+            [str(python), "-c", _WITHOUT_WORKING_DIRECTORY + script, *args],
             limit=TimeLimit.probe(f"the probe run with {python}"),
             capture_output=True,
             text=True,

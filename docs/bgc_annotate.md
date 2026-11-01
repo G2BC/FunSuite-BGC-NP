@@ -52,7 +52,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      (`exports/clusters/` is per BGC) and `fungi_bgc_annotated.tsv` is the BGC table. `load_annotation_features` returns their rows
      with `bgc_id` `""` (`outside_bgcs()`).
    - The web lists them in a section "Genes outside every BGC" of the BGC Annotate step page, with the gene table and the evidence
-     drawer of a cluster (`GET /api/results/annotation-evidence?bgc=outside-bgcs` answers their rows).
+     drawer of a cluster (`GET /api/results/annotation-evidence?bgc=outside-bgcs` answers their rows). Since T640 the page also
+     reconciles the counts in one line ("Gene Prediction kept N genes; BGC Annotate annotated N (X in BGCs, Y outside every BGC);
+     CoreFinder labelled N", an amber line naming the locus tags of a shortfall) and lists every gene in one coordinate-ordered
+     "All genes" table with a BGC column (a link to the BGC's BGC Annotate tab, or "none"), beside the genes outside every BGC (a
+     switch); each gene of a Gene Prediction dataset shows CoreFinder's label and the scope of its run, in the BGC page's gene table
+     too. The evidence drawer asks the rows of a gene under its own BGC, or under `outside-bgcs`.
 3. **One genome per sample** (decisions 7 and 36). Nothing is compared across genomes.
 4. **Identity comes from the input files, function from the pipeline** (decision 34). From the input annotation and proteome
    files Step 2 takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the

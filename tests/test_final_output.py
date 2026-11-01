@@ -22,7 +22,7 @@ def _report() -> dict:
     gene = {"locus_tag": "S_g1", "start": 1, "end": 90, "strand": 1, "annotation": {"role": "tailoring", "level": "E3", "ec": ["EC:1.1.1.1"], "flags": [{"flag": "x"}], "product": "p"}}
     bgc = {
         "consolidated_id": "BGC_001", "scaffold": "S", "consensus_class": "NRPS", "consensus_tier": "High", "max_start": 1, "max_end": 90,
-        "genes": [gene], "tool_predictions": [{"tool": "antismash"}], "core": {"start": 1, "end": 90, "status": "ok"},
+        "genes": [gene], "tool_predictions": [{"tool_name": "antiSMASH"}], "core": {"start": 1, "end": 90, "status": "ok"},
         "annotation": {"bgc_id": "B1", "tools_run": ["antismash_harvest"], "method": "funsuite-heuristic:annotation-reconcile", "role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
                        "curated_match": {"label": "S1", "label_name": "same_cluster", "known_cluster": "curated_match", "best": {"record_id": "R1"}}},
         "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC"},
@@ -57,6 +57,7 @@ def test_round_trip_numbers_equal_the_report(tmp_path):
     row = _rows(out / "S.bgc_summary.tsv")[0]
     assert tuple(row) == BGC_SUMMARY_COLUMNS
     assert (row["genes"], row["curated_label"], row["curated_compounds"], row["structure_of_record"]) == (str(len(bgc["genes"])), "S1", "gliotoxin", "curated")
+    assert (row["tools"], row["evidence_tools"]) == ("antiSMASH", "")
     assert float(row["molecular_weight"]) == bgc["bioactivity_properties"]["molecular_weight"]
     assert row["annotation_role_counts"] == "tailoring=1"
     assert [r["basis"] for r in _rows(out / "S.compounds.tsv")] == ["curated", "predicted"]
@@ -160,3 +161,88 @@ def test_the_final_json_is_valid_against_the_whole_schema_and_the_validator_catc
     assert any("consensus_tier" in p for p in problems) and any("schema_version" in p for p in problems) and any("level" in p for p in problems), problems
     with pytest.raises(ValueError, match="does not implement"):
         validate({}, {"type": "object", "oneOf": []})
+
+
+def test_tools_are_the_detectors_and_evidence_tools_the_annotators():
+    """T643: ``tools`` read the key ``tool`` (the record says ``tool_name``) and was empty for every BGC; it is the set of ``metadata.tools``, annotators apart."""
+    from funsuite_bgc_np.consolidation.models import detector_tool_names
+    from funsuite_bgc_np.final_output import bgc_summary_rows
+
+    corefinder = {"tool_name": "CoreFinder", "metadata": {"scope": "whole_sequence"}}
+    bgc = {"consolidated_id": "B1", "tool_predictions": [{"tool_name": "f-BGM"}, {"tool_name": "antiSMASH"}, {"tool_name": "f-BGM"}, corefinder, {"tool_name": "BiG-SCAPE"}],
+           "metadata": {"tools": ["antiSMASH", "f-BGM"], "tool_count": 2}}
+    evidence_only = {"consolidated_id": "B2", "tool_predictions": [], "metadata": {"corefinder_evidence": {"raw_class": "Terpene"}}}
+    nothing = {"consolidated_id": "B3"}
+    rows = {r["bgc_id"]: r for r in bgc_summary_rows({"sample_id": "S", "bgcs": [bgc, evidence_only, nothing]}, {})}
+    assert rows["B1"]["tools"] == "antiSMASH;f-BGM" == ";".join(bgc["metadata"]["tools"]) == ";".join(detector_tool_names(p["tool_name"] for p in bgc["tool_predictions"]))
+    assert rows["B1"]["evidence_tools"] == "BiG-SCAPE;CoreFinder"
+    assert (rows["B2"]["tools"], rows["B2"]["evidence_tools"]) == ("", "CoreFinder")  # CoreFinder kept as evidence only (T611): no prediction, still an annotator
+    assert (rows["B3"]["tools"], rows["B3"]["evidence_tools"]) == ("", "")
+
+
+# ----- T645: the FunSuite code that made the output -----------------------------------------------------------------------------------------
+
+
+def _with_code(monkeypatch, found):
+    from funsuite_bgc_np import provenance
+
+    monkeypatch.setattr(provenance, "current_provenance", lambda: found)
+    return found
+
+
+def test_the_export_records_the_commit_and_the_dirty_flag_everywhere(tmp_path, monkeypatch):
+    """T645: ``final_report``, the genome and Starship summaries, README.txt and the GenBank comment's source (``versions``) carry the commit of the code and its dirty flag."""
+    from funsuite_bgc_np import __version__
+    from funsuite_bgc_np.final_output import GENOME_SUMMARY_COLUMNS, STARSHIP_SUMMARY_COLUMNS
+    from funsuite_bgc_np.provenance import PROVENANCE_COLUMNS, Provenance
+
+    found = _with_code(monkeypatch, Provenance("d" * 40, True, 2, __version__, "git"))
+    block = {"starbase": None, "captain_candidates": [], "starfish_captains": [], "components": None, "component_counts": "", "genes": {"kept": 1, "rejected": 0, "unsupported": 0}, "bgcs": []}
+    monkeypatch.setattr("funsuite_bgc_np.final_output.starship_block", lambda *args: block)
+    root = _tree(tmp_path)
+    final = export_final_output(root)
+    out = root / "h_final_output"
+    assert final["funsuite_commit"] == "d" * 40 and final["funsuite_dirty"] is True and final["funsuite_dirty_files"] == 2
+    assert final["funsuite_version"] == __version__ and final["funsuite_provenance_source"] == "git" and final["funsuite_provenance_reason"] is None
+    assert json.loads((out / "S.json").read_text(encoding="utf-8"))["final_report"] == final
+    genome = _rows(out / "S.genome_summary.tsv")[0]
+    assert tuple(genome)[-len(PROVENANCE_COLUMNS) :] == PROVENANCE_COLUMNS == GENOME_SUMMARY_COLUMNS[-len(PROVENANCE_COLUMNS) :]  # appended at the end
+    assert (genome["funsuite_commit"], genome["funsuite_dirty"], genome["funsuite_dirty_files"], genome["funsuite_version"]) == ("d" * 40, "true", "2", __version__)
+    starship = _rows(out / "S.starship_summary.tsv")[0]
+    assert tuple(starship) == STARSHIP_SUMMARY_COLUMNS and tuple(starship)[-4:] == ("funsuite_version", *PROVENANCE_COLUMNS)
+    assert (starship["funsuite_commit"], starship["funsuite_dirty"], starship["funsuite_dirty_files"]) == ("d" * 40, "true", "2")
+    readme = (out / "README.txt").read_text(encoding="utf-8").splitlines()
+    assert readme[0].startswith("FunSuite-BGC-NP final output of S") and readme[1] == f"Code provenance: version {__version__}, commit {'d' * 40}, UNCOMMITTED CHANGES in 2 tracked file(s): the commit alone does not identify the code that ran."
+    assert readme[2].startswith("WARNING: 2 tracked file(s) of the FunSuite checkout had uncommitted changes")
+    assert any(line.startswith("genome_summary columns:") and "funsuite_commit" in line for line in readme)  # the columns are listed
+    assert any(line.startswith("starship_summary columns:") and "funsuite_dirty_files" in line for line in readme)
+    assert found.commit in (out / "README.txt").read_text(encoding="utf-8")
+
+
+def test_a_clean_tree_and_a_tree_without_git_are_said_too_and_the_export_still_works(tmp_path, monkeypatch):
+    from funsuite_bgc_np import __version__
+    from funsuite_bgc_np.final_output import final_report_schema
+    from funsuite_bgc_np.json_schema_lite import validate
+    from funsuite_bgc_np.provenance import NOT_AVAILABLE, Provenance
+
+    _with_code(monkeypatch, Provenance("e" * 40, False, 0, __version__, "git"))
+    root = _tree(tmp_path / "clean")
+    final = export_final_output(root)
+    readme = (root / "h_final_output" / "README.txt").read_text(encoding="utf-8").splitlines()
+    assert (final["funsuite_dirty"], final["funsuite_dirty_files"]) == (False, 0) and "no uncommitted changes in tracked files" in readme[1] and "WARNING" not in readme[2]
+    assert _rows(root / "h_final_output" / "S.genome_summary.tsv")[0]["funsuite_dirty"] == "false"
+
+    _with_code(monkeypatch, Provenance(NOT_AVAILABLE, None, None, __version__, NOT_AVAILABLE, "no git in this copy"))
+    root = _tree(tmp_path / "gitless")
+    final = export_final_output(root)
+    out = root / "h_final_output"
+    assert (final["funsuite_commit"], final["funsuite_dirty"], final["funsuite_provenance_reason"]) == (NOT_AVAILABLE, None, "no git in this copy")
+    assert (out / "README.txt").read_text(encoding="utf-8").splitlines()[1] == f"Code provenance: version {__version__}, commit not_available (no git in this copy)."
+    genome = _rows(out / "S.genome_summary.tsv")[0]
+    assert (genome["funsuite_commit"], genome["funsuite_dirty"], genome["funsuite_dirty_files"]) == (NOT_AVAILABLE, NOT_AVAILABLE, NOT_AVAILABLE)
+    report = json.loads((out / "S.json").read_text(encoding="utf-8"))
+    assert validate(report, final_report_schema()) == []  # the schema accepts both answers
+    report["final_report"]["funsuite_commit"] = "abc"
+    assert any("funsuite_commit" in problem for problem in validate(report, final_report_schema()))
+    report["final_report"].pop("funsuite_dirty")
+    assert any("funsuite_dirty" in problem for problem in validate(report, final_report_schema()))

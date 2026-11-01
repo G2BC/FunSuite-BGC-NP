@@ -1137,7 +1137,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
             "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
-            "127 CDS is skipped with the reason recorded."
+            "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
         ),
     )
     mine_parser.add_argument(
@@ -1893,7 +1893,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
             "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
-            "127 CDS is skipped with the reason recorded."
+            "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
         ),
     )
     consolidate_parser.add_argument(
@@ -4423,7 +4423,7 @@ def _main(argv: list[str] | None = None) -> int:
             if getattr(args, "skip_corefinder", False):
                 parser.error(
                     "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
-                    f"{MAX_CDS_PER_INPUT} CDS is skipped with the reason recorded, and every other annotator still annotates every protein)."
+                    f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
                 )
             run_cf = True
             # BiG-SCAPE is never run with --from-gene-prediction (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule.
@@ -4874,7 +4874,7 @@ def _main(argv: list[str] | None = None) -> int:
             if getattr(args, "skip_corefinder", False):
                 parser.error(
                     "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
-                    f"{MAX_CDS_PER_INPUT} CDS is skipped with the reason recorded, and every other annotator still annotates every protein)."
+                    f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
                 )
             run_cf = True
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -5782,10 +5782,19 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"✗ {exc}", file=sys.stderr)
             return 2
         print(f"{tree.name}: wrote {len(final['files'])} file(s) and {tree.name}.json to {tree / 'h_final_output'}")
+        if final.get("funsuite_dirty"):  # T645: the output says so in README.txt and final_report; the terminal says it once
+            print(f"  ⚠ the FunSuite checkout had uncommitted changes in {final['funsuite_dirty_files']} tracked file(s): commit {final['funsuite_commit']} alone does not identify this code")
         if args.clean_work:
             from .results_layout import clean_work
 
             print(f"{tree.name}: removed {clean_work(tree)} file(s) from z_work/")
+        coverage = final.get("gene_coverage")  # T638: a Step 0 input whose genes are not all annotated and exported; every file is written, the level says what is missing
+        if coverage is not None and coverage["status"] != "complete":
+            from .final_genes import coverage_line
+
+            print(coverage_line(coverage))
+            if coverage["status"] == "failed":
+                return 1
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (

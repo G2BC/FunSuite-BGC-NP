@@ -3871,6 +3871,64 @@ class WholeStarshipRuleMetadata(BaseModel):
     rule: str
 
 
+# ---------------------------------------------------------------------------
+# An f-BGM call that nothing supports is evidence, not a BGC, on a Step 0 Starship (T641)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the rule that keeps a lone f-BGM call as evidence only (T641) and of the records it makes: FunSuite's own decision, never f-BGM's.
+FBGM_EVIDENCE_ONLY_METHOD = heuristic_method("fbgm-step0-evidence-only")
+
+
+class FbgmEvidenceOnly(BaseModel):
+    """One f-BGM prediction kept as **evidence only** on a Gene Prediction (Step 0) sequence (T641, the user's decision of 2026-11-01, "Rule now, calibrate later").
+
+    f-BGM keeps the peptides whose score reaches the 0.99 quantile of the scores of **its own input** (``pred_score_top_ratio`` 0.01), so on a Starship of
+    a few dozen genes the bar sits at the best-scoring gene whatever its absolute score: SSB000756.1's call was one transposase peptide (confidence 0.0006)
+    and SSB000352.1's one ankyrin-repeat peptide (0.0022). For an input that came from Step 0 (``metadata.input_from_step`` ``gene_prediction``), an f-BGM call
+    that **no other BGC Mining detector's prediction overlaps** and that names **no putative core enzyme** is therefore not made a consensus BGC; it is kept
+    here, with everything f-BGM wrote for it. It is never a detection FunSuite reports as a BGC; no gene origin, tool prediction, class, tier or count carries it.
+    ``start`` / ``end`` are 1-based inclusive. The record is f-BGM's own output read as it was (``method`` of the call: ``tool_method``); ``method`` and
+    ``rule_version`` are the FunSuite rule that set it aside.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str = "f-BGM"
+    original_id: str
+    scaffold: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    genes: list[str] = Field(default_factory=list)
+    pep_count: int | None = None
+    confidence_score_mean: float | None = None
+    confidence_score_max: float | None = None
+    putative_core_enzyme: dict[str, list[str]] = Field(default_factory=dict)
+    pfam_domains: dict[str, list[str]] = Field(default_factory=dict)
+    raw_class: str
+    tool_method: MethodLabel | None = None
+    run_dir: str | None = None
+    method: MethodLabel = FBGM_EVIDENCE_ONLY_METHOD
+    rule_version: str
+    reason: str
+
+
+class FbgmEvidenceOnlyMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["fbgm_evidence_only"]`` (T641): the rule and the f-BGM calls it kept as evidence, written for every consolidation of a Step 0 input.
+
+    ``enabled`` is ``TOOL_DEFAULTS["fbgm_step0_evidence_only"]["enabled"]``; ``records`` is empty when the rule set nothing aside (every f-BGM call was supported
+    by another detector or named a core enzyme, f-BGM called nothing, or the rule is off). Absent: the input was not Step 0's output (the rule never applies to
+    it: f-BGM and every genome input are unchanged) or the report was written before T641.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = FBGM_EVIDENCE_ONLY_METHOD
+    rule_version: str
+    enabled: bool
+    rule: str
+    records: list[FbgmEvidenceOnly] = Field(default_factory=list)
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -4265,17 +4323,54 @@ class MibigBlastMetadata(BaseModel):
 #: ``web/src/utils/boundaryProvenance.ts`` ``COREFINDER_WHOLE_SEQUENCE_SCOPE`` is the same string, and G6 of the structure routing reads no vote from such an entry.
 COREFINDER_WHOLE_SEQUENCE_SCOPE = "whole_sequence"
 
+#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for the **window(s)** of a long Step 0 sequence its genes lie in (T637): CoreFinder read the
+#: sequence in non-overlapping windows of at most 127 CDS. ``original_id`` is the sequence's id, the span is that of the window(s) (``metadata.windows`` lists their indices) and,
+#: like the whole-sequence answer, it is not a call about the BGC alone (G6 of the structure routing reads no vote from it).
+COREFINDER_WINDOW_SCOPE = "window"
+
+#: The scopes of a ``CoreFinder`` entry whose input is larger than the BGC (a Step 0 sequence, or a window of it).
+COREFINDER_INPUT_SCOPES = (COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE)
+
+
+class CorefinderWindow(BaseModel):
+    """One window of a long Gene Prediction (Step 0) sequence in ``CorefinderSequenceRun.windows`` (T637, ``docs/bgc_mining.md`` §2.3, data dictionary §1.O).
+
+    A sequence of more CDS than the classifier scores in one input (``max_cds_per_input`` 127) is cut into non-overlapping windows of consecutive CDS in coordinate order
+    (rule ``funsuite-heuristic:corefinder-windows``); each window is one CoreFinder input and each gene is labelled once, by its window. ``index`` is 1-based, ``input`` the
+    GenBank CoreFinder read (``<record id>__w<k>.gbk``), ``locus_tags`` the CDS CoreFinder labelled in it, in coordinate order (``first_locus_tag`` / ``last_locus_tag`` their ends),
+    ``start`` / ``end`` the 1-based inclusive span of those CDS on the sequence, ``raw_class`` / ``mapped_class`` CoreFinder's product class of **this window** as it answered
+    (evidence of the window only: no class is derived for the sequence) and ``core_genes`` / ``tailoring_genes`` the locus tags it labelled ``biosynthetic`` /
+    ``biosynthetic-additional``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    index: int = Field(ge=1)
+    input: str
+    first_locus_tag: str
+    last_locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    cds_count: int = Field(ge=0)
+    locus_tags: list[str] = Field(default_factory=list)
+    raw_class: str
+    mapped_class: str
+    core_genes: list[str] = Field(default_factory=list)
+    tailoring_genes: list[str] = Field(default_factory=list)
+
 
 class CorefinderSequenceRun(BaseModel):
     """One Gene Prediction (Step 0) sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
 
-    With Step 0 CoreFinder's input is the whole sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped``;
-    a sequence with more than ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **skipped with ``reason``** and is
-    never split into windows. A ``ran`` sequence records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class
-    it maps to (``mapped_class``): it is a property of the whole sequence. Each BGC a detector called on the sequence takes it, exactly as a BGC of a genome input takes
-    its cluster's answer (the user's decision of 2026-10-31): one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope`` :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE`,
-    the sequence's id and span) that names the BGC's class when its detectors said ``Other``; a BGC no detector called keeps it as evidence only (T611).
-    ``genes_labelled`` counts the genes CoreFinder labelled, ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
+    With Step 0 CoreFinder's input is the sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped`` (a record with no CDS that has a
+    translation, with ``reason``). A sequence of at most ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **one input, the whole sequence**: it
+    records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``). A longer one is **read in
+    windows** (T637, the user's decision of 2026-11-01): ``windows`` lists them, ``window_cds_max`` / ``window_rule`` / ``window_rule_version`` say the rule that cut it, and
+    ``raw_class`` / ``mapped_class`` are ``null``: no class is derived for the sequence, each window's class is evidence of that window (:class:`CorefinderWindow`). ``windows`` is
+    ``null`` for a sequence that fits one input and in every report written before T637. A BGC a detector called takes the answer of the input(s) its genes lie in as one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope``
+    :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE` or :data:`COREFINDER_WINDOW_SCOPE`, the sequence's id and the input's span); the class replaces its `Other` only when CoreFinder labelled one of its
+    genes ``biosynthetic`` (T642) and, with windows, the windows holding those genes agree; a BGC no detector called keeps it as evidence only (T611).
+    ``genes_labelled`` counts the genes CoreFinder labelled (equal to ``cds_count`` for a sequence that ran), ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
     consolidated BGC lists the gene; ``core_genes`` / ``tailoring_genes`` are the locus tags it labelled ``biosynthetic`` / ``biosynthetic-additional``.
     """
 
@@ -4294,6 +4389,11 @@ class CorefinderSequenceRun(BaseModel):
     genes_labelled_in_bgcs: int | None = Field(default=None, ge=0)
     genes_labelled_outside_bgcs: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
+    # T637: only for a sequence cut into windows (``null`` for one that fits an input, and in a report written before T637)
+    windows: list[CorefinderWindow] | None = None
+    window_cds_max: int | None = Field(default=None, ge=1)
+    window_rule: MethodLabel | None = None
+    window_rule_version: str | None = None
 
     @model_validator(mode="after")
     def _check_sequence_run(self) -> CorefinderSequenceRun:
@@ -4452,6 +4552,8 @@ class ConsolidatedSampleReport(BaseModel):
             CoreExtentMetadata.model_validate(value["core_extent"])
         if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
             WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
+        if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Step 0 input kept as evidence (T641)
+            FbgmEvidenceOnlyMetadata.model_validate(value["fbgm_evidence_only"])
         if value.get("split_rule") is not None:
             SplitRuleMetadata.model_validate(value["split_rule"])
         return value

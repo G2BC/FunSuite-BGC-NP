@@ -2994,7 +2994,7 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
       assert.ok(start >= 0, `bgc.ts must declare ${name} as an extension of GeneFeature`);
       return [...types.slice(start, types.indexOf('\n}', start)).matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
     };
-    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun']) {
+    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun', 'CorefinderWindow']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual([...(entity === 'OutsideBgcGene' ? extended(entity) : tsInterfaceFields(types, entity))].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
@@ -3697,6 +3697,46 @@ describe('the whole-sequence BGC is the same in models.py, bgc.ts and the data d
     assert.match(defaults, /"whole_starship_bgc": \{"enabled": True\}/);
     assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"whole_starship_bgc"/, 'a constant of the code: no flag and no config key');
     assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`1`: the revision of the rule/);
+  });
+});
+
+// T641 (the user's decision of 2026-11-01, "Rule now, calibrate later"): an f-BGM call that no other detector supports and that holds no putative core enzyme is evidence, not a BGC, on a
+// Gene Prediction input. The record sits in the report's free-form `metadata`, so it is typed and documented in the three places; additive (a report written before it has no key).
+describe('the f-BGM evidence-only record is the same in models.py, bgc.ts and the data dictionary (T641)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const rule = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'fbgm_evidence.py'), 'utf-8');
+
+  it('declares the same fields of the two entities and documents each one', () => {
+    for (const entity of ['FbgmEvidenceOnlyMetadata', 'FbgmEvidenceOnly']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)`(?: \/ `(\w+)`)? \|/gm)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'FbgmEvidenceOnlyMetadata'), ['method', 'rule_version', 'enabled', 'rule', 'records']);
+    assert.deepStrictEqual(pydanticFields(models, 'FbgmEvidenceOnly'), [
+      'tool_name', 'original_id', 'scaffold', 'start', 'end', 'genes', 'pep_count', 'confidence_score_mean', 'confidence_score_max', 'putative_core_enzyme', 'pfam_domains',
+      'raw_class', 'tool_method', 'run_dir', 'method', 'rule_version', 'reason',
+    ]);
+  });
+
+  it('checks the record when a report loads and names it in the metadata paragraph of the dictionary', () => {
+    assert.match(models, /if value\.get\("fbgm_evidence_only"\) is not None:[^\n]*\n\s*FbgmEvidenceOnlyMetadata\.model_validate\(value\["fbgm_evidence_only"\]\)/);
+    assert.ok(dictionary.includes('`metadata.fbgm_evidence_only`'));
+    assert.match(types, /records: FbgmEvidenceOnly\[\];/);
+  });
+
+  it('has one home for the method, the version and the switch, which is a constant of the code with no number', () => {
+    assert.match(models, /FBGM_EVIDENCE_ONLY_METHOD = heuristic_method\("fbgm-step0-evidence-only"\)/);
+    assert.match(rule, /\nFBGM_EVIDENCE_ONLY_RULE_VERSION = "1"\n/);
+    assert.match(rule, /\nFBGM_EVIDENCE_KEY = "fbgm_evidence_only"\n/);
+    assert.match(defaults, /"fbgm_step0_evidence_only": \{"enabled": True\}/);
+    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"fbgm_step0_evidence_only"/, 'a constant of the code: no flag and no config key');
+    assert.match(dictionarySection(dictionary, 'FbgmEvidenceOnlyMetadata'), /`1`: the revision of the rule/);
   });
 });
 

@@ -63,15 +63,21 @@ def rule_record(*, enabled: bool, applied: bool, reason: str) -> WholeStarshipRu
 
 
 def whole_sequence_record(
-    *, detectors_asked: list[str], start: int, end: int, gene_count: int
+    *, detectors_asked: list[str], start: int, end: int, gene_count: int, fbgm_evidence_only: int = 0
 ) -> WholeSequenceBgc:
-    """The record of the one BGC the rule makes."""
+    """The record of the one BGC the rule makes. ``fbgm_evidence_only`` is how many f-BGM calls the T641 rule kept as evidence (``metadata.fbgm_evidence_only``) instead of a BGC."""
     return WholeSequenceBgc(
         method=WHOLE_STARSHIP_BGC_METHOD,
         rule_version=WHOLE_STARSHIP_RULE_VERSION,
         reason=(
             "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0)"
             + (f" (asked: {', '.join(detectors_asked)})" if detectors_asked else "")
+            + (
+                f"; f-BGM's {fbgm_evidence_only} call(s), which no other detector supports and which name no putative core enzyme, are kept as evidence only "
+                "(metadata.fbgm_evidence_only)"
+                if fbgm_evidence_only
+                else ""
+            )
             + ", so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection)."
         ),
         input_from_step=STEP_0_INPUT,
