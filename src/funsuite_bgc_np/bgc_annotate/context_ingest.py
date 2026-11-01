@@ -65,6 +65,7 @@ from ..annotation_contract import vocabulary
 from ..defaults import TOOL_DEFAULTS
 from ..consolidation.models import (
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
+    COREFINDER_WINDOW_SCOPE,
     METHOD_LABEL_PATTERN,
     AnnotationDatabase,
     ConsolidatedBGC,
@@ -401,8 +402,9 @@ class _Reader:
             kept = corefinder_evidence_of(bgc)
             if kept is not None:
                 of_sequence = sequences.get(bgc.scaffold)
+                of_sequence_scope = COREFINDER_WINDOW_SCOPE if of_sequence is not None and of_sequence.windows else COREFINDER_WHOLE_SEQUENCE_SCOPE
                 runs.append((kept.original_id, kept.raw_class, kept.method, True,
-                             COREFINDER_WHOLE_SEQUENCE_SCOPE if of_sequence is not None and of_sequence.sequence_id == kept.original_id else None))
+                             of_sequence_scope if of_sequence is not None and of_sequence.sequence_id == kept.original_id else None))
             for original_id, product, method, evidence_only, scope in runs:
                 if method is None or split_method(method) is None:
                     self._skip_no_method("corefinder_product_class", bgc.consolidated_id)
@@ -422,11 +424,13 @@ class _Reader:
                         labels.setdefault(label, set()).add(tag)
                         routes[VIA_COREFINDER_CONSOLIDATION] = routes.get(VIA_COREFINDER_CONSOLIDATION, 0) + 1
                         labelled += 1
-                self._product(bgc, product, method, {"via": VIA_COREFINDER_CONSOLIDATION,
-                                                     "corefinder_input": original_id,
-                                                     "genes_labelled_in_this_bgc": labelled,
-                                                     **({"scope": scope} if scope else {}),
-                                                     **({"evidence_only": True} if evidence_only else {})}, products)
+                # one row per class: a BGC whose genes lie in several windows of a long sequence carries each window's class (T637, ``raw_class`` joins them with ", ")
+                for product_class in (part.strip() for part in product.split(",")):
+                    self._product(bgc, product_class, method, {"via": VIA_COREFINDER_CONSOLIDATION,
+                                                               "corefinder_input": original_id,
+                                                               "genes_labelled_in_this_bgc": labelled,
+                                                               **({"scope": scope} if scope else {}),
+                                                               **({"evidence_only": True} if evidence_only else {})}, products)
         # The genes of a Step 0 sequence no BGC lists (T614): CoreFinder labelled them with the others
         outside_labelled: set[str] = set()
         for gene in self.report.genes_outside_bgcs or []:

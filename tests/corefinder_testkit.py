@@ -5,7 +5,8 @@ tier has not (torch, ESM-2 and the classifier). :func:`install_corefinder_stand_
 the asset and package checks (``verify_corefinder_dependencies``, ``corefinder_assets_dir``): the real consolidation exports the sequence GenBank,
 ``annotate_with_corefinder`` runs its own checks, reads the ``<input>_annotations.pkl`` the stand-in leaves, writes the summary with its run record (so a
 second consolidation can reuse it) and the consolidation integrates that summary. The stand-in labels the first CDS of an input ``biosynthetic``, the second
-``biosynthetic-additional`` and the rest ``other``, and answers ``product`` as the product class of the input. Nothing it answers is a result.
+``biosynthetic-additional`` and the rest ``other`` (an input is a sequence, or a window of a long one, T637), and answers ``product`` as the product class of the input
+(``products`` answers another class for an input named by its file). Nothing it answers is a result.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ class CorefinderStandIn:
     commands: list[list[str]] = field(default_factory=list)
     inputs: list[tuple[Path, list[str]]] = field(default_factory=list)
     labels: dict[str, str] = field(default_factory=dict)  # locus tag -> label, to answer instead of the default rule
+    products: dict[str, str] = field(default_factory=dict)  # input file name (a window: ``<record id>__w2.gbk``) -> product, to answer instead of ``product`` (T637)
 
 
 def fake_corefinder_assets(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -67,7 +69,7 @@ def install_corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, root: Path, pro
         default = ["biosynthetic"] + ["biosynthetic-additional"] * min(1, len(names) - 1) + ["other"] * max(0, len(names) - 2)
         labels = [stand_in.labels.get(name, default[index]) for index, name in enumerate(names)]
         with (destination / f"{source.name}_annotations.pkl").open("wb") as handle:
-            pickle.dump({"product": stand_in.product, "gene_function": labels, "gene_name": names}, handle)
+            pickle.dump({"product": stand_in.products.get(source.name, stand_in.product), "gene_function": labels, "gene_name": names}, handle)
 
     monkeypatch.setattr("funsuite_bgc_np.corefinder.run_process", run)
     return stand_in

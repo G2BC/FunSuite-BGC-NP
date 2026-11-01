@@ -77,6 +77,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `ConsolidatedBGC.whole_sequence`), so that BGC Annotate and the steps after it run on it; `False` keeps a zero-BGC report as before. The rule never
     # applies to an input that did not come from Step 0. Its version (`consolidation.whole_sequence.WHOLE_STARSHIP_RULE_VERSION`) is recorded with it.
     "whole_starship_bgc": {"enabled": True},
+    # How CoreFinder reads a Gene Prediction (Step 0) sequence of more CDS than the classifier scores (T637, the user's decision of 2026-11-01, D1 = B and D2 = the
+    # classifier's own cap; a constant of the code, see FIXED_SECTIONS: no flag and no config key). `window_cds_max`: the most CDS of one CoreFinder input, 127 =
+    # `corefinder.MAX_CDS_PER_INPUT` (BGC-Finder's 128 positions with the CLS row; a test keeps the two equal). A sequence of at most that many CDS is one input, the
+    # whole sequence; a longer one is cut into ceil(n / window_cds_max) windows of consecutive CDS in coordinate order, as equal in size as possible (they differ by at
+    # most one CDS), each gene labelled once by its window (`funsuite-heuristic:corefinder-windows`, `consolidation.corefinder_windows.WINDOW_RULE_VERSION`).
+    "corefinder": {"window_cds_max": 127},
     # The split rule (T443 part c, board decisions 56 and 57; provisional, the principal investigator may revise a number here
     # without a code change; constants of the code, see FIXED_SECTIONS): `min_anchor_gene_distance`: two anchors fewer genes apart than
     # this (counted from one anchor gene to the next, so 2 means one gene between them) are one BGC;
@@ -893,6 +899,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "substrate_selection",
         "core_extent",
         "whole_starship_bgc",
+        "corefinder",
         "split_rule",
         "bgc_annotate",
         "interproscan_schedule",
