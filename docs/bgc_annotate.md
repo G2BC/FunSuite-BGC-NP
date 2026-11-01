@@ -2227,10 +2227,11 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
       reasons, the calibration read and one sentence per case of the proxy's use.
     - *The web's words (T505, `web/src/utils/annotationRecord.ts`, checked against this section by `annotationRecord.test.mjs`).* The
-      BGC page's gene table (a Secretion column, drawn when some gene of the cluster has a class), evidence drawer and gene panel (the
-      Genes tab) say each class and reason as below, with the class's meaning from the table above, and never as a finding for a value that is
-      not there: a gene SignalP did not run on says the state the run recorded for SignalP (`Not requested`, `Failed`), and a report written
-      before vocabulary 1.9.0 says `Not recorded`. The server dumps such a report through the current model, so its genes carry the keys as
+      BGC page's gene table (since T629 the class is the chip of the merged Localization and secretion cell, drawn when some gene of the
+      cluster has a value in either half; the reasons are in the evidence drawer, which the Genes tab's gene panel was merged into) say each
+      class and reason as below, with the class's meaning from the table above, and never as a finding for a value that is
+      not there: a gene SignalP did not run on says the state the run recorded for SignalP in the drawer (`Not requested`, `Failed`) and nothing in
+      the table, and a report written before vocabulary 1.9.0 says `Not recorded` in the drawer. The server dumps such a report through the current model, so its genes carry the keys as
       null and a gene SignalP did not run on cannot be told from one the report predates by the gene alone: the page tells them by the
       vocabulary version, the last part of the report's `reconciliation_version`. The localization cell says the top label and, when more than
       one label was called, the set (`Called: Cytoplasm; Nucleus`); a call under `localization_partial_min_fraction` of the sequence says

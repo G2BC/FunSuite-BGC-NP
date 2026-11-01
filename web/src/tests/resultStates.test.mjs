@@ -1296,6 +1296,29 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
+  it('the table of the BGC Annotate tab has the five columns of T629 over the real genes of BGC_044: the product, the role and the level in one cell, the class and the integrity in one, and no Flags column', async () => {
+    const bgc = bgcOf('BGC_044');
+    const html = await tab(bgc);
+    const heads = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    assert.deepStrictEqual(heads, ['Gene', 'Product', 'Role and level', 'Protein class and integrity', 'Localization and secretion']);
+    assert.strictEqual([...html.matchAll(/data-testid="gene-role-row"/g)].length, bgc.genes.length);
+    assert.strictEqual([...html.matchAll(/data-testid="gene-product-name"/g)].length, bgc.genes.length, 'every gene has a product cell');
+    // role and level share one cell: the first row's third cell holds the role chip and the level badge and nothing else
+    const first = html.split('<tr data-testid="gene-role-row">')[1];
+    const cells = first.slice(0, first.indexOf('</tr>')).split(/<td /).slice(1);
+    assert.match(cells[1], /data-testid="annotation-role-chip"[^]*data-testid="evidence-level-badge"/);
+    assert.doesNotMatch(cells[1], /Integrity|TM segments|secretion/i);
+    // the integrity is written whenever a residue check assessed it (competent, truncated model, degraded) and for no other gene
+    const assessed = bgc.genes.filter((g) => ['competent', 'degraded', 'truncated_model'].includes(g.annotation.integrity));
+    assert.ok(assessed.length > 0, 'the real cluster has genes whose integrity was assessed');
+    assert.strictEqual([...html.matchAll(/data-testid="gene-integrity"/g)].length, assessed.length);
+    for (const gene of assessed) assert.match(rowOf(html, gene.locus_tag), /Integrity: /);
+    const notAssessed = bgc.genes.find((g) => g.annotation.integrity === 'not_assessed');
+    assert.doesNotMatch(rowOf(html, notAssessed.locus_tag), /Integrity/);
+    assert.doesNotMatch(html, />Flags<\/th>|data-testid="gene-flags"/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
   it('the drawer of a GPI-anchored gene says the proxy\'s reading and use, and how it was measured behind a disclosure', async () => {
     const bgc = bgcOf('BGC_043');
     const html = await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08510'));

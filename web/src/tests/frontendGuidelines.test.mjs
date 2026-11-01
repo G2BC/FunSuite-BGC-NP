@@ -11370,8 +11370,8 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     // the panel: nothing for a record with no route (an older report renders as T231 left it); the three blocks otherwise
     if (!/if \(!prediction \|\| recordedRoute\(prediction\) === null\) return null;/.test(panel)) found.push('the panel renders nothing for a record that carries no route');
     for (const block of ['CoreRouteTable', 'AnalogHitBlock', 'HintSmilesBlock']) if (!panel.includes(`<${block} prediction={prediction} />`)) found.push(`the panel renders ${block}`);
-    // T430: a block with nothing to say is not drawn; the evidence the record holds none of is one plain line
-    if (!panel.includes('<NothingRecordedLine what={nothing} />') || !panel.includes('{(hasAnalog || hasHint) && (')) found.push('the panel draws the analog hit and the hint only when the record holds one, and names the rest in one plain line');
+    // T430, T629: a block with nothing to say is not drawn, and no line announces the evidence the record holds none of
+    if (/NothingRecordedLine|Nothing recorded|const nothing = /.test(panel) || !panel.includes('{(hasAnalog || hasHint) && (')) found.push('the panel draws the analog hit and the hint only when the record holds one, and says nothing about the rest (no "Nothing recorded" line)');
     // the table: a real table, a labelled scroll region, one disclosure button that is a real button with its state
     if (!/<caption className="sr-only">/.test(table) || !/<table className="[^"]*min-w-\[46rem\][^"]*"/.test(table)) found.push('the cores are a real table with a caption that a screen reader reads');
     if (!/role="region"\s+aria-label="[^"]*scrolls sideways[^"]*"\s+tabIndex=\{0\}\s+className="[^"]*overflow-x-auto[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) found.push('the table scrolls in a labelled region that takes the focus and draws the ring');
@@ -11442,8 +11442,8 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('page', TAG, ''), 'renders the panel');
     some(mutated('page', 'key={bgc.consolidated_id} prediction={prediction} />', 'prediction={prediction} />'), 'keyed by the cluster');
     some(mutated('page', "import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';", ''), 'imports ChemicalStructureRoutingPanel');
-    some(mutated('panel', '<NothingRecordedLine what={nothing} />', ''), 'one plain line');
-    some(mutated('panel', '{(hasAnalog || hasHint) && (', '{true && ('), 'one plain line');
+    some(mutated('panel', '{(hasAnalog || hasHint) && (', '{true && ('), 'says nothing about the rest');
+    some(mutated('panel', '      {(hasAnalog || hasHint) && (', "      <p>Nothing recorded: the closest characterised cluster.</p>\n      {(hasAnalog || hasHint) && ("), 'says nothing about the rest');
     some(mutated('panel', 'if (!prediction || recordedRoute(prediction) === null) return null;', 'if (!prediction) return null;'), 'no route');
     some(mutated('panel', '<AnalogHitBlock prediction={prediction} />', ''), 'renders AnalogHitBlock');
     some(mutated('panel', '<HintSmilesBlock prediction={prediction} />', ''), 'renders HintSmilesBlock');
@@ -15077,14 +15077,13 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     catches(mutated('utils/toolStates.ts', "export type ToolStep = 'chemical_classification' | 'bioactivity_properties' | 'chemical_structure';", "export type ToolStep = 'chemical_classification' | 'bioactivity_properties';"), 'is a ToolStep');
   });
 
-  it('keeps the shared pieces this card added to the T429 file: a state word in a cell with its reason, a stage statement, one plain line', () => {
+  it('keeps the shared pieces this card added to the T429 file: a state word in a cell with its reason, a stage statement, and no "nothing recorded" line', () => {
     const note = read('components/common/ToolStateNote.tsx');
     assert.match(note, /export const ToolStateInline/);
     assert.match(note, /title=\{text \? `\$\{state\.word\}: \$\{text\}` : state\.word\}/);
     assert.match(note, /<span className="sr-only">: \{text\}<\/span>/);
     assert.match(note, /data-testid="stage-tool-state"/);
-    assert.match(note, /data-testid="nothing-recorded-line"/);
-    assert.match(note, /Nothing recorded: /);
+    assert.doesNotMatch(note, /nothing-recorded-line|Nothing recorded|NothingRecordedLine/, 'T629: no line announces what the record holds none of');
     assert.match(note, /groupSame\?: boolean/);
     // dual theme: the failed word has its dark pair; the plain words are slate-700 / dark slate-300
     assert.match(note, /font-sans text-caption font-semibold text-rose-800 dark:text-rose-300/);

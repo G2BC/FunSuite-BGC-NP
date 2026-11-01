@@ -48,8 +48,7 @@ const ProteinList: React.FC<{ proteins: FunbgcexProteinView[]; testId: string }>
 );
 
 export const FunbgcexRippCallBlock: React.FC<{ view: FunbgcexRippView; headingId: string }> = ({ view, headingId }) => {
-  // Nothing to show, nothing drawn (T430, decision 52): "FunBGCeX called no RiPP precursor" in a frame is not drawn. The tab's list says the
-  // RiPP hunter did not run, and `NothingRecordedLine` that the record holds no FunBGCeX call.
+  // Nothing to show, nothing drawn (T430, decision 52): "FunBGCeX called no RiPP precursor" in a frame is not drawn (T629: nothing says it instead).
   if (view.state !== 'calls') return null;
   return (
     <section

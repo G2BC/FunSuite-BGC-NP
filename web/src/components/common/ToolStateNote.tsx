@@ -340,18 +340,3 @@ export const StageToolState: React.FC<{ summary: ToolSummary }> = ({ summary }) 
     ))}
   </div>
 );
-
-/**
- * The evidence a record holds none of (the closest characterised cluster, antiSMASH's core structure hint, FunBGCeX's RiPP call) as ONE plain
- * line, never a frame with a sentence in it (T430). The producer records the same empty list whether the search found nothing or could not
- * run (T434 asks for a record field that tells them apart), so the line says exactly that: nothing is recorded, and the record does not say why.
- */
-export const NothingRecordedLine: React.FC<{ what: readonly string[]; className?: string }> = ({ what, className = '' }) => {
-  if (what.length === 0) return null;
-  return (
-    <p data-testid="nothing-recorded-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
-      <span className="font-semibold text-slate-900 dark:text-slate-100">Nothing recorded: </span>
-      {what.join(', ')}. The record holds none and does not say whether the search found none or could not run.
-    </p>
-  );
-};

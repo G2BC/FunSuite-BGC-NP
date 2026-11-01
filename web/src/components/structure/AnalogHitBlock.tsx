@@ -12,8 +12,7 @@ import { ANALOG_NO_STRUCTURE, analogHits } from '../../utils/structureRoute';
  */
 export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const view = analogHits(prediction);
-  // No hit, no block (T430, decision 52): a card with "No characterised cluster is recorded" in it is not drawn; the tab says once that the
-  // record holds none (`NothingRecordedLine`).
+  // No hit, no block (T430, decision 52): a card with "No characterised cluster is recorded" in it is not drawn, and the tab says nothing instead (T629).
   if (!view || view.state !== 'hits') return null;
   return (
     <section
