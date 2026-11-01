@@ -361,6 +361,11 @@ def corefinder_names_the_class(bgc: ConsolidatedBGC, product: str, basis_extra: 
     return True
 
 
+#: Why CoreFinder's class of an input larger than the BGC (a whole Step 0 sequence, T614; a window of it, T637) did not name a BGC's class (T642, the user's decision of
+#: 2026-11-01, D1 = B "Only with a biosynthetic gene"): the answer is kept as evidence, in the tool prediction's ``metadata.class_kept_as_evidence``.
+CLASS_KEPT_NO_BIOSYNTHETIC_GENE = "CoreFinder labelled no gene of this BGC biosynthetic"
+
+
 def _record_corefinder_failure(
     report: ConsolidatedSampleReport,
     cf_dir: Path,
@@ -1995,8 +2000,10 @@ class ConsolidationEngine:
         cluster** (the user's decision of 2026-10-31, T614 item 5: "Yes, for detector BGCs"; the same rule as
         :meth:`integrate_corefinder_results`, :func:`evidence_only_reason`, :func:`corefinder_names_the_class`):
 
-        * a BGC a detector called gets one ``CoreFinder`` entry in ``tool_predictions``, and when its detectors said ``Other`` the class replaces ``Other``. The entry
-          says it is not a per-BGC call: its ``original_id`` is the sequence's id, its span is **the sequence's** (``1`` to the record's length: the span CoreFinder
+        * a BGC a detector called gets one ``CoreFinder`` entry in ``tool_predictions``, and when its detectors said ``Other`` the class replaces ``Other``
+          **only when CoreFinder labelled at least one gene of the BGC exactly** ``biosynthetic`` (T642, the user's decision of 2026-11-01, D1 = B: the input is
+          larger than the BGC, so its class describes genes the BGC does not hold); otherwise the entry stays evidence, ``class_replaced`` ``false`` and
+          ``class_kept_as_evidence`` the reason, and the BGC keeps its detectors' class. The entry says it is not a per-BGC call: its ``original_id`` is the sequence's id, its span is **the sequence's** (``1`` to the record's length: the span CoreFinder
           read; the BGC's span would say CoreFinder delimited the BGC, which it never does) and ``metadata`` carries ``scope`` ``whole_sequence``, ``sequence_id``,
           ``sequence_length`` and ``class_replaced``; its ``core_genes`` / ``tailoring_genes`` are the BGC's own genes it labelled;
         * a BGC no detector called (the whole-sequence BGC, or any BGC with no detector among its predictions) keeps the answer as evidence only (T611), as its
@@ -2051,7 +2058,10 @@ class ConsolidationEngine:
                         span=(1, sequence_length),
                     ).model_dump(mode="json")
                     continue
-                named = corefinder_names_the_class(
+                # T642 (the user's decision of 2026-11-01, D1 = B): the input is larger than the BGC, so its class names the BGC's class only when CoreFinder labelled
+                # at least one gene of the BGC exactly ``biosynthetic``; otherwise the answer stays evidence (below) and the BGC keeps its detectors' class
+                class_kept = None if core_genes else CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+                named = class_kept is None and corefinder_names_the_class(
                     bgc, product, {"corefinder_scope": COREFINDER_WHOLE_SEQUENCE_SCOPE, "corefinder_sequence": record_id}
                 )
                 predicted += 1
@@ -2073,6 +2083,7 @@ class ConsolidationEngine:
                             "sequence_id": record_id,
                             "sequence_length": sequence_length,
                             "class_replaced": named,
+                            **({"class_kept_as_evidence": class_kept} if class_kept else {}),
                         },
                     )
                 )

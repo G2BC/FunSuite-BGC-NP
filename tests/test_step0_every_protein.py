@@ -29,7 +29,7 @@ from funsuite_bgc_np.bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_G
 from funsuite_bgc_np.bgc_annotate.runner import GENES_OUTSIDE_BGCS_NOT_RECORDED
 from funsuite_bgc_np.consolidation import consolidate_sample
 from funsuite_bgc_np.consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY
-from funsuite_bgc_np.consolidation.etl import ConsolidationEngine
+from funsuite_bgc_np.consolidation.etl import CLASS_KEPT_NO_BIOSYNTHETIC_GENE, ConsolidationEngine
 from funsuite_bgc_np.consolidation.genome_io import SEQUENCES_DIR
 from funsuite_bgc_np.consolidation.models import (
     AnnotationEvidence,
@@ -571,3 +571,50 @@ class TestOneRuleNamesTheClassForBothRuns:
         whole = self.bgc()  # a BGC that is no part has no class_basis and gets none
         corefinder_names_the_class(whole, "Terpene")
         assert "class_basis" not in whole.metadata
+
+
+class TestCoreFinderNamesTheClassOnlyWithABiosyntheticGene:
+    """T642 (the user's decision of 2026-11-01, D1 = B "Only with a biosynthetic gene"): CoreFinder's input is the whole sequence, larger than the BGC, so its class
+    names a BGC's class only when it labelled at least one gene of that BGC exactly ``biosynthetic``; otherwise the answer is evidence and the BGC keeps its detectors' class."""
+
+    @staticmethod
+    def one_gene_bgc(tmp_path, corefinder_stand_in, label: str, product: str = "Terpene"):
+        """The BGC f-BGM calls over the first gene of the Step 0 sample, its detectors saying ``Other``; CoreFinder labels that gene ``label``."""
+        corefinder_stand_in.product = product
+        corefinder_stand_in.labels = {f"{step_record_id()}_g00010": label}
+        step = Step0(tmp_path)
+        write_fbgm_call(step, labels=())
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        return bgc, step
+
+    @pytest.mark.parametrize("label", ["other", "biosynthetic-additional"])
+    def test_a_gene_not_labelled_biosynthetic_keeps_other_and_the_answer_stays_evidence(self, tmp_path, corefinder_stand_in, label):
+        bgc, step = self.one_gene_bgc(tmp_path, corefinder_stand_in, label)
+        assert bgc.consensus_class == "Other"
+        (prediction,) = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        sequence_length = len(SeqIO.read(step.genbank, "genbank").seq)
+        # the answer is recorded with its scope and span (the sequence's), it names nothing, and says why
+        assert (prediction.raw_class, prediction.start, prediction.end) == ("Terpene", 1, sequence_length)
+        assert prediction.metadata["scope"] == COREFINDER_WHOLE_SEQUENCE_SCOPE and prediction.metadata["class_replaced"] is False
+        assert prediction.metadata["class_kept_as_evidence"] == CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+        assert prediction.metadata["core_genes"] == []
+
+    def test_a_gene_labelled_biosynthetic_names_the_class_and_has_no_reason_to_keep_it(self, tmp_path, corefinder_stand_in):
+        bgc, _ = self.one_gene_bgc(tmp_path, corefinder_stand_in, "biosynthetic")
+        assert bgc.consensus_class == "Terpene"
+        (prediction,) = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        assert prediction.metadata["class_replaced"] is True and "class_kept_as_evidence" not in prediction.metadata
+
+    def test_a_cluster_scope_run_still_names_the_class_whatever_its_genes_are_labelled(self):
+        """A genome input's CoreFinder input is the cluster itself: decision 5 of T614 is unchanged there."""
+        from funsuite_bgc_np.consolidation.models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
+
+        bgc = ConsolidatedBGC(
+            consolidated_id="B1", scaffold="s", consensus_class="Other", consensus_tier="Low", max_start=1, max_end=500, mobilome=MobilomeContext(),
+            genes=[GeneFeature(locus_tag="g1", start=1, end=300, strand=1)],
+            tool_predictions=[ToolEvidence(tool_name="f-BGM", original_id="f1", raw_class="Other", start=1, end=500)],
+        )
+        report = ConsolidatedSampleReport(sample_id="S", created_at="now", bgcs=[bgc])
+        regions = {"regions": {"B1": {"product": "Polyketide", "genes": [{"locus_tag": "g1", "gene_function": "other"}]}}}
+        assert ConsolidationEngine().integrate_corefinder_results(report, regions) == 1
+        assert bgc.consensus_class == "PKS" and "class_kept_as_evidence" not in bgc.tool_predictions[-1].metadata
