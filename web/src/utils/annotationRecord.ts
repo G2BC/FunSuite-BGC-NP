@@ -2976,20 +2976,18 @@ export const OUTSIDE_GENES_NOT_RECORDED = `The BGC Mining report of this sample 
 /** Every gene Gene Prediction kept is in a BGC: nothing lies outside. */
 export const OUTSIDE_GENES_NONE = `Every gene the Gene Prediction step kept is in a BGC, so ${STEP} annotated no gene outside one.`;
 
-/** How CoreFinder read the sequence: whole, or in the windows the record lists (`windows` of a run, T637); the scope word is printed as recorded when no list is. */
-function windowsWords(runs: Array<Record<string, unknown>>, scope: string | null): string {
+/** How CoreFinder read the sequence: whole, or in the windows the record lists (`windows` of a run, T637, a non-null list of `CorefinderWindow`); a run with a list never "read the whole sequence". */
+function windowsWords(runs: Array<Record<string, unknown>>): string {
   const listed = runs.filter((run) => Array.isArray(run.windows));
-  if (listed.length > 0) {
-    const windows = listed.reduce((total, run) => total + (run.windows as unknown[]).length, 0);
-    return `CoreFinder ran in ${windows.toLocaleString('en-US')} window${windows === 1 ? '' : 's'} over the sequence`;
-  }
-  return scope !== null && scope !== 'sequence' ? `CoreFinder read the sequence (${scope} scope)` : 'CoreFinder read the whole sequence';
+  if (listed.length === 0) return 'CoreFinder read the whole sequence';
+  const windows = listed.reduce((total, run) => total + (run.windows as unknown[]).length, 0);
+  return `CoreFinder ran in ${windows.toLocaleString('en-US')} window${windows === 1 ? '' : 's'} over the sequence`;
 }
 
 function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
   const record = isObject(metadata) ? metadata.corefinder : undefined;
-  // the scope is the record's word (`sequence`, or `window` for a sequence read in windows, T637): a record with none is a report written before T614
-  if (!isObject(record) || text(record.scope) === null) return { state: 'not_recorded' };
+  // the run-level scope is `sequence` for a Gene Prediction input, a sequence read in windows (T637) included (its windows are listed by the run); a record with none is a genome's or a report before T614
+  if (!isObject(record) || record.scope !== 'sequence') return { state: 'not_recorded' };
   const status = text(record.status);
   if (status === 'failed') return { state: 'failed', reason: text(record.error) ?? ANNOTATOR_NO_REASON_RECORDED };
   if (status === 'skipped') return { state: 'skipped', reason: text(record.reason) ?? ANNOTATOR_NO_REASON_RECORDED };
@@ -3006,7 +3004,7 @@ function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
     inBgcs,
     outside,
     words:
-      `${windowsWords(runs, text(record.scope))}${runs.length === 1 ? '' : 's'} (every CDS)` +
+      `${windowsWords(runs)}${runs.length === 1 ? '' : 's'} (every CDS)` +
       (labelled !== null ? ` and labelled ${labelled} gene${labelled === 1 ? '' : 's'}` : '') +
       (inBgcs !== null && outside !== null ? ` (${inBgcs} in BGCs, ${outside} outside every BGC)` : '') +
       (classes.length > 0
@@ -3060,10 +3058,16 @@ export interface CorefinderLabels {
 
 function corefinderScopeWord(metadata: unknown): string | null {
   const record = isObject(metadata) ? metadata.corefinder : undefined;
-  if (!isObject(record)) return null;
-  const runs = (Array.isArray(record.sequences) ? record.sequences : []).filter(isObject).filter((run) => run.status === 'ran');
-  const scopes = [...new Set(runs.map((run) => text(run.scope)).filter((scope): scope is string => scope !== null))];
-  return scopes.length > 0 ? scopes.join(' and ') : text(record.scope);
+  return isObject(record) ? text(record.scope) : null;
+}
+
+/**
+ * The scope of the CoreFinder run that labelled a gene: `window` for a gene a window of a long sequence labelled (`annotations.corefinder_window`, the window's index from 1, T637),
+ * else the scope of the run (`sequence`: the run-level word stays `sequence` for a sequence read in windows, so a window is told by the gene's own record).
+ */
+export function geneCorefinderScope(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels): string | null {
+  const window = isObject(gene.annotations) ? gene.annotations.corefinder_window : undefined;
+  return typeof window === 'number' && Number.isFinite(window) && window >= 1 ? 'window' : labels.scope;
 }
 
 export function corefinderLabels(metadata: unknown, fromGenePrediction: boolean): CorefinderLabels | null {
@@ -3074,7 +3078,8 @@ export function corefinderLabels(metadata: unknown, fromGenePrediction: boolean)
 export function corefinderLine(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
   if (!labels) return null;
   const label = geneCorefinderLabel(gene);
-  return label === null ? null : `CoreFinder: ${label}${labels.scope !== null ? ` (${labels.scope} scope)` : ''}`;
+  const scope = geneCorefinderScope(gene, labels);
+  return label === null ? null : `CoreFinder: ${label}${scope !== null ? ` (${scope} scope)` : ''}`;
 }
 
 /** Where a gene of a mixed table sits: the consolidated BGCs that list it (none outside every BGC) and the key its evidence rows are asked under. */

@@ -140,13 +140,17 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.deepStrictEqual(rowOf(sg.sequenceGenesView(r), 'g00090').detectors, ['antiSMASH']);
   });
 
-  it('prints the scope of the CoreFinder run as recorded: a run in windows is "window" (T637)', () => {
+  it('words a gene a window of a long sequence labelled with the scope "window", the run-level word staying "sequence" (T637)', () => {
     const r = report((x) => {
-      x.metadata.corefinder.sequences[0].scope = 'window';
+      x.genes_outside_bgcs[0].annotations.corefinder_window = 2;
+      x.genes_outside_bgcs[1].annotations.corefinder_window = 0; // not a window index: the run's word
     });
     const v = sg.sequenceGenesView(r);
-    assert.strictEqual(rowOf(v, 'g00020').corefinder.scope, 'window');
+    assert.strictEqual(r.metadata.corefinder.scope, 'sequence');
+    assert.strictEqual(rowOf(v, 'g00010').corefinder.scope, 'window');
+    assert.strictEqual(rowOf(v, 'g00020').corefinder.scope, 'sequence');
     assert.strictEqual(corefinderLine(r.genes_outside_bgcs[0], corefinderLabels(r.metadata, true)), 'CoreFinder: other (window scope)');
+    assert.strictEqual(corefinderLine(r.genes_outside_bgcs[2], corefinderLabels(r.metadata, true)), 'CoreFinder: other (sequence scope)');
   });
 });
 
@@ -396,10 +400,12 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     ['a gene in two BGCs keeps one id', 'else if (!known.bgcIds.includes(bgc.consolidated_id)) known.bgcIds.push(bgc.consolidated_id);', ''],
     ['a gene with no label counts as labelled', 'const withLabel = genes.filter((row) => geneCorefinderLabel(row.gene) !== null);', 'const withLabel = genes;'],
     ['a gene with no summary counts as annotated', 'const summarised = genes.filter((row) => isObject(row.gene.annotation));', 'const summarised = genes;'],
-    ['the scope word is typed', "return scopes.length > 0 ? scopes.join(' and ') : text(record.scope);", "return 'sequence';"],
+    ['the scope word is typed', 'return isObject(record) ? text(record.scope) : null;', "return 'sequence';"],
+    ['a gene a window labelled is worded with the run\'s scope', "return typeof window === 'number' && Number.isFinite(window) && window >= 1 ? 'window' : labels.scope;", 'return labels.scope;'],
+    ['any number is a window index', 'window >= 1 ?', 'window >= 0 ?'],
     ['the evidence of a gene outside every BGC is asked under a BGC', "const key = bgcIdsOf.get(locusTag)?.[0] ?? OUTSIDE_BGCS_ID;", "const key = bgcIdsOf.get(locusTag)?.[0] ?? 'x';"],
     ['a genome gets the CoreFinder line', 'return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;', 'return { scope: corefinderScopeWord(metadata) };'],
-    ['the line has no scope', "`CoreFinder: ${label}${labels.scope !== null ? ` (${labels.scope} scope)` : ''}`", '`CoreFinder: ${label}`'],
+    ['the line has no scope', "`CoreFinder: ${label}${scope !== null ? ` (${scope} scope)` : ''}`", '`CoreFinder: ${label}`'],
   ];
   const recordOutputs = (m) => {
     const noGenes = report((r) => delete r.genes_outside_bgcs);
@@ -422,7 +428,9 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
         const v = m.stepZeroGenes(report((r) => { delete r.genes_outside_bgcs[0].annotation; delete r.genes_outside_bgcs[1].annotations.corefinder_function; }), true);
         return [v.annotated, v.labelled, v.withoutSummary, v.withoutLabel];
       }),
-      m.corefinderLabels(report((r) => { r.metadata.corefinder.sequences[0].scope = 'window'; }).metadata, true),
+      m.corefinderLine({ annotations: { corefinder_function: 'other', corefinder_window: 2 } }, m.corefinderLabels(report().metadata, true)),
+      m.corefinderLine({ annotations: { corefinder_function: 'other', corefinder_window: 0 } }, m.corefinderLabels(report().metadata, true)),
+      m.corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true),
       m.corefinderLabels(report().metadata, false),
       m.corefinderLabels(report().metadata, true),
       m.corefinderLine(report().genes_outside_bgcs[0], m.corefinderLabels(report().metadata, true)),

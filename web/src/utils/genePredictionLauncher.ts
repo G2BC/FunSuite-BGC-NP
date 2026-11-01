@@ -165,7 +165,7 @@ export function fastaWithoutGff(files: readonly string[]): boolean {
  * box is ticked and cannot be unticked. Its input is then the whole sequence (not the BGCs) and it labels every protein BGC Annotate annotates; the 127-CDS cap of
  * the published classifier is `CoreFinder`'s own (`corefinder.MAX_CDS_PER_INPUT`, which `genePredictionLauncher.test.mjs` keeps equal).
  */
-export const COREFINDER_WITH_STEP_0_NOTE = `Always on with ${TITLE}: CoreFinder reads the whole sequence (every CDS) and labels every protein that BGC Annotate then annotates. A sequence with more than 127 CDS is skipped, with the reason recorded; it is never split.`;
+export const COREFINDER_WITH_STEP_0_NOTE = `Always on with ${TITLE}: CoreFinder reads every CDS and labels every protein that BGC Annotate then annotates. A sequence of at most 127 CDS is one CoreFinder input; a longer one is read in non-overlapping windows of at most 127 CDS.`;
 
 /**
  * What the launcher says of BiG-SCAPE while the Gene Prediction box is ticked (T616, decided 2026-10-31: BGC Mining always skips BiG-SCAPE for a Gene Prediction input). The launcher has no

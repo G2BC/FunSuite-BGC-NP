@@ -20,7 +20,7 @@ import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, col
 import { geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { formatBp } from '../../utils/coordinateMath';
-import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
+import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, classKeptAsEvidence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
@@ -425,6 +425,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                 const description = [
                   `${toolName} ${p.original_id}`,
                   p.raw_class ? `class ${p.raw_class}` : null,
+                  classKeptAsEvidence(p),
                   `${p.start.toLocaleString()} to ${p.end.toLocaleString()} bp`,
                   boundarySentence(provenance, toolName),
                   anchorOnly && provenance.note ? provenance.note : null,

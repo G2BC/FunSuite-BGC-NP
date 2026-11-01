@@ -905,7 +905,7 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
   });
 
   it('shows every evidence row with its boundary provenance in the consensus table', () => {
-    assert.match(matrix, /import \{ boundaryProvenance \} from '\.\.\/\.\.\/utils\/boundaryProvenance';/);
+    assert.match(matrix, /import \{ BOUNDARY_SCOPE_WORDS, OWN_SPAN_WORDS, boundaryProvenance, classKeptAsEvidence \} from '\.\.\/\.\.\/utils\/boundaryProvenance';/);
     assert.match(matrix, /<th scope="col" className="pb-3">Boundaries<\/th>/);
     assert.match(matrix, /boundary\.kind === 'not_computed'/);
     // T629 (board decision 73): the badge says it in three words; the paragraph under it is gone
@@ -17645,5 +17645,60 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     for (const rel of ['utils/sequenceGenes.ts', 'utils/sequenceTrack.ts', 'components/dashboard/SequenceGenesSection.tsx', 'components/dashboard/SequenceTrack.tsx', 'components/annotation/AllGenesSection.tsx']) {
       assert.doesNotMatch(code(read(rel)), /\.genes_outside_bgcs|metadata\??\.corefinder|\.corefinder_function/, `${rel} reads the record through the helpers`);
     }
+  });
+});
+
+describe("CoreFinder's answer for a window of a long sequence and the reason its class did not name a BGC's class are read in one place and worded as recorded (T637, T642)", () => {
+  // `utils/boundaryProvenance.ts` is the one reader of a CoreFinder tool prediction's `metadata.scope` (`whole_sequence`, `window`) and `metadata.class_kept_as_evidence`; `utils/annotationRecord.ts`
+  // alone reads the genes' `annotations.corefinder_window` and a run's `windows`. The consensus matrix and the track bar's description print what the reader gives.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const code = (src) => src.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FILES = ['utils/boundaryProvenance.ts', 'utils/annotationRecord.ts', 'components/inspector/ToolConsensusMatrix.tsx', 'components/visualizer/GenomicTrackCanvas.tsx', 'utils/sequenceGenes.ts'];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    must('utils/boundaryProvenance.ts', /export const COREFINDER_WINDOW_SCOPE = 'window';/, 'a window scope is a scope of its own');
+    must('utils/boundaryProvenance.ts', /scope === COREFINDER_WINDOW_SCOPE \? COREFINDER_WINDOW_SCOPE : null/, 'a window answer is not the BGC\'s own predicted span');
+    must('utils/boundaryProvenance.ts', /recorded\(evidence\.metadata\?\.class_kept_as_evidence\)/, 'the kept-class reason is the record\'s');
+    must('utils/boundaryProvenance.ts', /`Class kept as evidence: \$\{reason\}`/, 'one line, the recorded reason');
+    must('components/inspector/ToolConsensusMatrix.tsx', /BOUNDARY_SCOPE_WORDS\[boundary\.scope\]/, 'the matrix words the scope from the reader');
+    must('components/inspector/ToolConsensusMatrix.tsx', /classKeptAsEvidence\(p\) !== null && \(/, 'the matrix says the recorded reason');
+    must('components/visualizer/GenomicTrackCanvas.tsx', /classKeptAsEvidence\(p\),/, 'the track bar\'s description says the recorded reason');
+    must('utils/annotationRecord.ts', /gene\.annotations\.corefinder_window/, 'the window of a gene is read by the record\'s reader');
+    must('utils/annotationRecord.ts', /listed = runs\.filter\(\(run\) => Array\.isArray\(run\.windows\)\);/, 'a run that lists windows says so');
+    must('utils/sequenceGenes.ts', /geneCorefinderScope\(gene, labels\)/, 'the Step 1 table words a gene\'s scope through the reader');
+    for (const rel of ['components/inspector/ToolConsensusMatrix.tsx', 'components/visualizer/GenomicTrackCanvas.tsx', 'utils/sequenceGenes.ts']) {
+      mustNot(rel, /class_kept_as_evidence|corefinder_window|metadata\??\.scope|\.windows\b/, 'reads the CoreFinder scope or window record itself: boundaryProvenance.ts and annotationRecord.ts do');
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught('utils/boundaryProvenance.ts', "export const COREFINDER_WINDOW_SCOPE = 'window';", '', 'scope of its own');
+    caught('utils/boundaryProvenance.ts', 'scope === COREFINDER_WINDOW_SCOPE ? COREFINDER_WINDOW_SCOPE : null', 'null', "not the BGC's own predicted span");
+    caught('utils/boundaryProvenance.ts', 'recorded(evidence.metadata?.class_kept_as_evidence)', "'a typed reason'", "reason is the record's");
+    caught('components/inspector/ToolConsensusMatrix.tsx', 'classKeptAsEvidence(p) !== null && (', 'false && (', 'says the recorded reason');
+    caught('components/inspector/ToolConsensusMatrix.tsx', 'BOUNDARY_SCOPE_WORDS[boundary.scope]', "'Whole sequence'", 'words the scope from the reader');
+    caught('components/visualizer/GenomicTrackCanvas.tsx', '                  classKeptAsEvidence(p),\n', '', "track bar's description");
+    caught('components/inspector/ToolConsensusMatrix.tsx', '{boundary.scope !== undefined ?', "{(p.metadata?.scope === 'window') ?", 'reads the CoreFinder scope');
+    caught('utils/annotationRecord.ts', 'listed = runs.filter((run) => Array.isArray(run.windows));', 'listed = [];', 'a run that lists windows says so');
+    caught('utils/sequenceGenes.ts', 'geneCorefinderScope(gene, labels)', 'labels.scope', "words a gene's scope through the reader");
   });
 });
