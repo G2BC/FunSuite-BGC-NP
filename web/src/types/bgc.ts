@@ -1110,13 +1110,19 @@ export interface CaptainProximity {
 }
 
 /**
- * `nearest_captain` is the only mobilome field (data dictionary §4): a distance to a candidate
+ * The mobilome fields are `nearest_captain` and `captains` (data dictionary §4): a distance to a candidate
  * captain, not a Starship link. A Starship element call needs at least two genomes, so a
  * single-genome run delimits no element and the type has no field for one (T127). A report
  * written before T127 still carries five constant element keys; they are ignored, never read.
+ *
+ * `captains` (T632, board decision 74) is the distance, side and orientation to the BGC of EVERY starfish captain on its contig, in coordinate
+ * order, whatever its distance (`nearest_captain` is the filter: the nearest one within `metadata.captain_max_distance_bp`, and the same record
+ * as one entry of the list). `[]` is "recorded: no captain on this contig"; absent or `null` is "not recorded" (a report written before T632):
+ * the browser computes none of it, so a captain that is not the nearest has no distance in such a report.
  */
 export interface MobilomeContext {
   nearest_captain?: CaptainProximity | null;
+  captains?: CaptainProximity[] | null;
 }
 
 /**

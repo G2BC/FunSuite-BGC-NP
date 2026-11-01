@@ -239,6 +239,84 @@ def captain_strand_relation(
     return "same" if gene.strand == captain_strand else "opposite"
 
 
+def _placed_captains(
+    scaffold: str, start: int, end: int, captains: Sequence[StarfishCaptain]
+) -> list[tuple[tuple[int, bool, int, int, str], StarfishCaptain, str]]:
+    """Every captain of ``captains`` on ``scaffold`` with its place against the BGC ``[start, end]``.
+
+    One entry per captain, in coordinate order (start, end, gene id): ``(key, captain, side)``, where
+    ``key = (distance_bp, side != "overlaps", start, end, gene_id)`` is what picks the nearest (the
+    smallest key) and ``key[0]`` is the distance. ``side`` is ``"overlaps"`` when the intervals
+    overlap, else ``"3prime"`` when the BGC lies downstream of the captain (higher coordinates for a
+    ``+1`` captain, lower for a ``-1`` one), else ``"5prime"``.
+    """
+    placed = []
+    for captain in captains:
+        if captain.contig != scaffold:
+            continue
+        distance = _gap_bp(start, end, captain.start, captain.end)
+        if distance == 0 and calculate_interval_overlap(start, end, captain.start, captain.end) > 0:
+            side = "overlaps"
+        else:
+            downstream = start > captain.end if captain.strand == 1 else end < captain.start
+            side = "3prime" if downstream else "5prime"
+        placed.append(((distance, side != "overlaps", captain.start, captain.end, captain.gene_id), captain, side))
+    placed.sort(key=lambda item: (item[1].start, item[1].end, item[1].gene_id))
+    return placed
+
+
+def _proximity_record(
+    captain: StarfishCaptain, distance: int, side: str, genes: Sequence[GeneFeature]
+) -> CaptainProximity:
+    """The :class:`CaptainProximity` of one captain: its place and its orientation against the BGC's first gene."""
+    first = first_bgc_gene(captain, genes)
+    return CaptainProximity(
+        gene_id=captain.gene_id,
+        captain_family=captain.captain_family,
+        contig=captain.contig,
+        distance_bp=distance,
+        bgc_side=side,
+        captain_strand=captain.strand,
+        first_gene_id=first.locus_tag if first else None,
+        first_gene_strand=first.strand if first and first.strand in (1, -1) else None,
+        strand_relation=captain_strand_relation(captain.strand, first),
+        method=CAPTAIN_PROXIMITY_METHOD,
+    )
+
+
+def captain_proximities(
+    scaffold: str,
+    start: int,
+    end: int,
+    captains: Sequence[StarfishCaptain],
+    genes: Sequence[GeneFeature] = (),
+) -> list[CaptainProximity]:
+    """The distance, side and orientation to the BGC of EVERY starfish captain on its contig (T632, board decision 74).
+
+    One :class:`CaptainProximity` for each captain whose ``contig`` equals ``scaffold``, in
+    coordinate order (start, end, gene id), whatever its distance: ``captain_max_distance_bp`` is
+    the filter of :func:`nearest_captain_proximity` alone and decides nothing here. A record is
+    computed exactly as the nearest captain's is (same distance, side and first gene, same
+    ``method``), so the nearest captain's record is one entry of this list when it has any.
+    An empty list is "recorded: no captain on this contig".
+
+    Time Complexity:
+        O(K * G) where K is the number of captains on the contig and G the genes of the BGC (one
+        first-gene search for each captain).
+
+    Args:
+        scaffold: Scaffold / contig identifier of the BGC.
+        start: BGC start coordinate (1-based inclusive).
+        end: BGC end coordinate (1-based inclusive).
+        captains: Every candidate captain of the genome.
+        genes: The consolidated genes of the BGC.
+
+    Returns:
+        The records, in coordinate order; ``[]`` when no captain lies on ``scaffold``.
+    """
+    return [_proximity_record(captain, key[0], side, genes) for key, captain, side in _placed_captains(scaffold, start, end, captains)]
+
+
 def nearest_captain_proximity(
     scaffold: str,
     start: int,
@@ -267,7 +345,9 @@ def nearest_captain_proximity(
 
     ``genes`` are the consolidated genes of the BGC. The winner's ``first_gene_id`` /
     ``first_gene_strand`` / ``strand_relation`` come from :func:`first_bgc_gene` and
-    :func:`captain_strand_relation`; with no ``genes`` the relation is ``"undetermined"``.
+    :func:`captain_strand_relation`; with no ``genes`` the relation is ``"undetermined"``. The
+    record is the one :func:`captain_proximities` gives the same captain (T632: that list keeps
+    every captain whatever its distance; this one is the filter).
 
     Time Complexity:
         O(K + G) where K is the number of candidate captains in the genome and G the genes of the BGC.
@@ -288,37 +368,11 @@ def nearest_captain_proximity(
         ValueError: If ``max_distance_bp`` is not a whole number of bp, 0 or more.
     """
     max_distance_bp = validate_captain_max_distance_bp(max_distance_bp)
-    best: tuple[tuple[int, bool, int, int, str], StarfishCaptain, str] | None = None
-    for captain in captains:
-        if captain.contig != scaffold:
-            continue
-        distance = _gap_bp(start, end, captain.start, captain.end)
-        if distance > max_distance_bp:
-            continue
-        if distance == 0 and calculate_interval_overlap(start, end, captain.start, captain.end) > 0:
-            side = "overlaps"
-        else:
-            downstream = start > captain.end if captain.strand == 1 else end < captain.start
-            side = "3prime" if downstream else "5prime"
-        key = (distance, side != "overlaps", captain.start, captain.end, captain.gene_id)
-        if best is None or key < best[0]:
-            best = (key, captain, side)
-    if best is None:
+    within = [item for item in _placed_captains(scaffold, start, end, captains) if item[0][0] <= max_distance_bp]
+    if not within:
         return None
-    (distance, *_), captain, side = best
-    first = first_bgc_gene(captain, genes)
-    return CaptainProximity(
-        gene_id=captain.gene_id,
-        captain_family=captain.captain_family,
-        contig=captain.contig,
-        distance_bp=distance,
-        bgc_side=side,
-        captain_strand=captain.strand,
-        first_gene_id=first.locus_tag if first else None,
-        first_gene_strand=first.strand if first and first.strand in (1, -1) else None,
-        strand_relation=captain_strand_relation(captain.strand, first),
-        method=CAPTAIN_PROXIMITY_METHOD,
-    )
+    key, captain, side = min(within, key=lambda item: item[0])
+    return _proximity_record(captain, key[0], side, genes)
 
 
 # =============================================================================

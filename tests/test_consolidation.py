@@ -288,8 +288,10 @@ class TestModels:
     def test_mobilome_context(self):
         # T127: the context is a distance to a candidate captain and nothing else; a single-genome run
         # delimits no element, so there is no field to say one is linked.
-        assert set(MobilomeContext.model_fields) == {"nearest_captain"}
+        # T632: and the same facts for every captain on the contig; `None` is "not recorded"
+        assert set(MobilomeContext.model_fields) == {"nearest_captain", "captains"}
         assert MobilomeContext().nearest_captain is None
+        assert MobilomeContext().captains is None
         prox = CaptainProximity(
             gene_id="cap_01",
             contig="scaffold_1",
@@ -1096,7 +1098,13 @@ class TestStarfishCaptainReport:
 
         assert by_scaffold[self.NO_CAPTAIN[0]].mobilome.nearest_captain is None
         for bgc in report.bgcs:
-            assert set(bgc.mobilome.model_dump()) == {"nearest_captain"}  # no element field (T127)
+            assert set(bgc.mobilome.model_dump()) == {"nearest_captain", "captains"}  # no element field (T127)
+        # T632: the list holds EVERY captain of the contig in coordinate order, the nearest one's record among them
+        listed = by_scaffold[contig].mobilome.captains
+        assert [c.gene_id for c in listed] == [c.gene_id for c in sorted(on_contig, key=lambda c: (c.start, c.end, c.gene_id))]
+        assert {c.gene_id: c.distance_bp for c in listed} == gaps
+        assert prox in listed
+        assert by_scaffold[self.NO_CAPTAIN[0]].mobilome.captains == []  # recorded: none on that contig
         # the sample has no genome record, so no BGC gene to orient the captain against (T192)
         assert (prox.captain_strand, prox.first_gene_id, prox.first_gene_strand) == (nearest.strand, None, None)
         assert prox.strand_relation == "undetermined"
@@ -1212,11 +1220,13 @@ class TestStarfishCaptainReport:
         near, none = (bgc.mobilome.nearest_captain for bgc in report.bgcs)
         assert (near.gene_id, near.captain_family, near.distance_bp, near.bgc_side) == ("AFUA_6G09800", "tardis", 0, "overlaps")
         assert none is None
-        assert set(MobilomeContext.model_fields) == {"nearest_captain"}
+        assert set(MobilomeContext.model_fields) == {"nearest_captain", "captains"}
+        # T632: a report written before it records no per-captain list: "not recorded", never inferred
+        assert [bgc.mobilome.captains for bgc in report.bgcs] == [None, None]
 
         written = report.model_dump_json()
         assert not [name for name in RETIRED_MOBILOME_KEYS if name in written]
-        assert [set(b["mobilome"]) for b in json.loads(written)["bgcs"]] == [{"nearest_captain"}] * 2
+        assert [set(b["mobilome"]) for b in json.loads(written)["bgcs"]] == [{"nearest_captain", "captains"}] * 2
         assert ConsolidatedSampleReport.model_validate_json(written) == report
 
         engine = ConsolidationEngine()
@@ -1431,7 +1441,7 @@ class TestOneLocusOneScaffoldSpelling:
 
         out = sample_dir / "consolidated"
         raw = json.loads((out / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
-        assert set(raw["bgcs"][0]["mobilome"]) == {"nearest_captain"}
+        assert set(raw["bgcs"][0]["mobilome"]) == {"nearest_captain", "captains"}
         assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
 
         tsv_lines = (out / "fungi_bgc_consolidated.tsv").read_text(encoding="utf-8").splitlines()

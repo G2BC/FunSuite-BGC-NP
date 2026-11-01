@@ -14,7 +14,8 @@ import { scenarios } from './miningScenarios.mjs';
 // `starshipComponents.test.mjs` checks the reader the tab builds on:
 //   1. against REAL records: `starshipMachinery.records.json` holds the two starfish captains, the two Pfam captain-family genes, the Gene Prediction summary's scalar fields and the one BGC
 //      of the 62 kb Starship SSB000756.1 as the pipeline wrote them, the three components being those of `starshipComponents.records.json`; the genome case is the real consolidation of
-//      NC_007199.1 (`miningStates.scenarios.json`, whose BGC_007 has a nearest candidate captain);
+//      NC_007199.1 (`miningStates.scenarios.json`, whose BGC_007 has a nearest candidate captain; consolidated before T632, so it records the nearest captain only, and the list
+//      T632 writes for it is in `starshipMachinery.records.json` `nc_007199_captains`, made by the T632 code from the scenario's own captains and genes);
 //   2. against the real columns of the final output's `<sample>.starship_summary.tsv` (the header `starship.SUMMARY_COLUMNS` writes);
 //   3. against DERIVED cases (a state the record does not hold, an element with no row, a header only);
 //   4. against mutants of the two modules: every rule is changed in a copy and the battery must notice.
@@ -38,6 +39,9 @@ const starshipReport = (over = {}) => ({
   ...over,
 });
 const starshipView = (over) => sm.starshipMachineryView(starshipReport(over), R.bgc);
+// the genome BGCs as T632 writes them (the real scenario BGC + `mobilome.captains` from the T632 code) and as the scenario holds them (a report written before T632)
+const withCaptains = (bgc) => ({ ...clone(bgc), mobilome: { ...clone(bgc.mobilome), captains: clone(R.nc_007199_captains[bgc.consolidated_id]) } });
+const genomeBgc = (id) => scenarios.full.bgcs.find((b) => b.consolidated_id === id);
 
 // the real header and one real row of `<sample>.starship_summary.tsv` (SSB000756.1, written by `funsuite export`; the long cells of captain details are cut: the reader does not use them)
 const SUMMARY_HEADER = 'sample\telement_length_bp\tstarbase_accession\tstarship_id\tcaptain_id\tfamily\tnavis\thaplotype\tcuration_status\tevidence\tsource_dataset\thost_assembly\tstarbase_release\tboundary_rows\tboundary_row_matching_record\tdirect_repeats\tterminal_inverted_repeats\tgenes_kept\tgenes_rejected\tgenes_unsupported\tcaptain_candidates\tcaptain_candidate_details\tcaptain_agrees_with_curated_id\tmobile_element_like_pfam_loci\tbgc_count\tbgc_ids\tbgc_classes\tstep_status';
@@ -49,10 +53,10 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.strictEqual(view.sequence, true);
     assert.strictEqual(view.length, '62,273 bp');
     assert.deepStrictEqual(
-      view.captains.map((row) => [row.geneId, row.span, row.family, row.bitscore, row.evalue, row.coverage, row.state?.key, row.nearest]),
+      view.captains.map((row) => [row.geneId, row.span, row.family, row.bitscore, row.evalue, row.coverage, row.state?.key, row.isNearest]),
       [
-        ['SSB000756.1_g00010', '622–3,185 (+)', 'prometheusFam', '566.2', '3.9e-174', '100%', 'intact', null],
-        ['SSB000756.1_g00210', '35,581–36,430 (+)', 'prometheusFam', '280.3', '2.6e-87', '56%', 'disrupted', null],
+        ['SSB000756.1_g00010', '622–3,185 (+)', 'prometheusFam', '566.2', '3.9e-174', '100%', 'intact', false],
+        ['SSB000756.1_g00210', '35,581–36,430 (+)', 'prometheusFam', '280.3', '2.6e-87', '56%', 'disrupted', false],
       ],
     );
     assert.strictEqual(view.contigCount, 2);
@@ -73,34 +77,98 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.strictEqual(sm.starshipMachineryLine(view), null, 'a tab with rows says no line');
   });
 
-  it('records the distance and orientation for the nearest captain only: none of the real captains is within the threshold of the BGC, so no row has one', () => {
-    for (const row of starshipView().captains) assert.strictEqual(row.nearest, null);
+  it('gives EVERY captain its distance, side and orientation to the BGC although none is within the threshold of the BGC (T632, board decision 74)', () => {
+    assert.strictEqual(R.bgc.mobilome.nearest_captain, null, 'no captain is within the 1,000 bp default: the record has no nearest captain');
+    const rows = starshipView().captains;
+    assert.deepStrictEqual(
+      rows.map((row) => [row.geneId, row.proximity.distance, row.proximity.side, row.proximity.orientation.state, row.proximity.badge, row.isNearest]),
+      [
+        ['SSB000756.1_g00010', '16,810 bp', '3′ of captain', 'same', 'FunSuite heuristic: distance and orientation', false],
+        ['SSB000756.1_g00210', '14,602 bp', '5′ of captain', 'same', 'FunSuite heuristic: distance and orientation', false],
+      ],
+    );
+    assert.deepStrictEqual(rows.map((row) => row.proximity.orientation.firstGeneId), ['SSB000756.1_g00090', 'SSB000756.1_g00090']);
   });
 
-  it('gives a nearest captain its distance, side and badge on its own row and on no other (the producer records one)', () => {
+  it('reads the record of each captain, joined by its gene and never by order', () => {
+    const report = starshipReport();
+    report.bgcs[0].mobilome.captains.reverse();
+    const rows = sm.starshipMachineryView(report, report.bgcs[0]).captains;
+    assert.deepStrictEqual(rows.map((row) => [row.geneId, row.proximity.distance]), [['SSB000756.1_g00010', '16,810 bp'], ['SSB000756.1_g00210', '14,602 bp']]);
+  });
+
+  it('marks as nearest only the captain the producer recorded as `nearest_captain`, whatever the list holds', () => {
+    const report = starshipReport();
+    const bgc = clone(R.bgc);
+    bgc.mobilome.nearest_captain = clone(bgc.mobilome.captains[1]);
+    const rows = sm.starshipMachineryView(report, bgc).captains;
+    assert.deepStrictEqual(rows.map((row) => row.isNearest), [false, true]);
+    assert.ok(rows.every((row) => row.proximity !== null), 'the other captain keeps its distance');
+  });
+
+  it('leaves the cell of a captain empty when the list holds no record of it, and computes none', () => {
+    const bgc = clone(R.bgc);
+    bgc.mobilome.captains = bgc.mobilome.captains.slice(0, 1);
+    assert.deepStrictEqual(sm.starshipMachineryView(starshipReport(), bgc).captains.map((row) => row.proximity?.distance ?? null), ['16,810 bp', null]);
+  });
+
+  it('shows a report written before T632 as before: the nearest captain\'s record on its own row, none on the others, "not recorded" and not inferred', () => {
+    const before = R.bgc_before_t632;
+    assert.strictEqual(before.mobilome.captains, undefined);
+    assert.deepStrictEqual(sm.starshipMachineryView(starshipReport(), before).captains.map((row) => row.proximity), [null, null]);
+    for (const absent of [undefined, null]) {
+      const bgc = { ...clone(before), mobilome: { nearest_captain: clone(R.bgc.mobilome.captains[0]), captains: absent } };
+      const rows = sm.starshipMachineryView(starshipReport(), bgc).captains;
+      assert.deepStrictEqual(rows.map((row) => [row.geneId, row.proximity?.distance ?? null, row.isNearest]), [['SSB000756.1_g00010', '16,810 bp', true], ['SSB000756.1_g00210', null, false]]);
+    }
+    const emptyList = { ...clone(before), mobilome: { nearest_captain: null, captains: [] } };
+    assert.deepStrictEqual(sm.starshipMachineryView(starshipReport(), emptyList).captains.map((row) => row.proximity), [null, null], 'a recorded empty list gives no distance either');
+  });
+
+  it('gives a report written before T632 the nearest captain\'s distance, side and badge on its own row and on no other (the producer recorded one)', () => {
     const genome = scenarios.full;
-    const bgc = genome.bgcs.find((b) => b.consolidated_id === 'BGC_007_NC_007199.1');
+    const bgc = genomeBgc('BGC_007_NC_007199.1');
+    assert.strictEqual(bgc.mobilome.captains, undefined, 'the scenario was consolidated before T632');
     const nearest = bgc.mobilome.nearest_captain;
     const view = sm.starshipMachineryView(genome, bgc);
     assert.strictEqual(view.sequence, false);
     assert.strictEqual(view.length, null);
     assert.deepStrictEqual([view.components, view.familyGenes], [[], []], 'a genome has neither components nor captain-family genes');
     assert.deepStrictEqual(view.captains.map((row) => row.geneId), ['AFUA_6G09300', 'AFUA_6G10150', 'tyr1'], 'every captain of the contig, in coordinate order');
-    const withNearest = view.captains.filter((row) => row.nearest !== null);
+    const withNearest = view.captains.filter((row) => row.proximity !== null);
     assert.deepStrictEqual(withNearest.map((row) => row.geneId), [nearest.gene_id]);
-    assert.strictEqual(withNearest[0].nearest.distance, '92,071 bp');
-    assert.strictEqual(withNearest[0].nearest.side, '3′ of captain');
-    assert.strictEqual(withNearest[0].nearest.badge, 'FunSuite heuristic: distance and orientation');
-    assert.strictEqual(withNearest[0].nearest.orientation.state, 'opposite');
+    assert.strictEqual(withNearest[0].isNearest, true);
+    assert.strictEqual(withNearest[0].proximity.distance, '92,071 bp');
+    assert.strictEqual(withNearest[0].proximity.side, '3′ of captain');
+    assert.strictEqual(withNearest[0].proximity.badge, 'FunSuite heuristic: distance and orientation');
+    assert.strictEqual(withNearest[0].proximity.orientation.state, 'opposite');
     for (const row of view.captains) assert.deepStrictEqual([row.state, row.coverage], [null, null], 'a genome has no YR component to join');
     assert.strictEqual(view.captains.find((row) => row.geneId === 'tyr1').origin, 'starfish gene');
   });
 
-  it('draws a BGC with no nearest captain with every captain of its contig and none marked', () => {
+  it('draws a BGC with no nearest captain with every captain of its contig and none marked (a report written before T632 records no distance for any)', () => {
     const genome = scenarios.full;
-    const view = sm.starshipMachineryView(genome, genome.bgcs.find((b) => b.consolidated_id === 'BGC_001_NC_007199.1'));
+    const view = sm.starshipMachineryView(genome, genomeBgc('BGC_001_NC_007199.1'));
     assert.strictEqual(view.captains.length, 3);
-    assert.ok(view.captains.every((row) => row.nearest === null));
+    assert.ok(view.captains.every((row) => row.proximity === null && !row.isNearest));
+  });
+
+  it('gives every captain of a genome contig its distance, side and orientation once the report records them (T632), the nearest one\'s unchanged', () => {
+    const genome = scenarios.full;
+    const bgc7 = withCaptains(genomeBgc('BGC_007_NC_007199.1'));
+    const rows = sm.starshipMachineryView(genome, bgc7).captains;
+    assert.deepStrictEqual(
+      rows.map((row) => [row.geneId, row.proximity.distance, row.proximity.side, row.proximity.orientation.state, row.isNearest]),
+      [
+        ['AFUA_6G09300', '92,071 bp', '3′ of captain', 'opposite', true],
+        ['AFUA_6G10150', '101,891 bp', '5′ of captain', rows[1].proximity.orientation.state, false],
+        ['tyr1', rows[2].proximity.distance, '5′ of captain', rows[2].proximity.orientation.state, false],
+      ],
+    );
+    assert.strictEqual(rows[0].proximity.proximity.first_gene_id, bgc7.mobilome.nearest_captain.first_gene_id, 'the nearest captain\'s record is the list\'s record of it');
+    // a BGC whose captains are all far away has none nearest and still a distance for each
+    const far = sm.starshipMachineryView(genome, withCaptains(genomeBgc('BGC_001_NC_007199.1'))).captains;
+    assert.deepStrictEqual(far.map((row) => [row.isNearest, row.proximity.distance]), [[false, '2,081,225 bp'], [false, '2,378,235 bp'], [false, '2,752,042 bp']]);
   });
 
   it('says a captain with no family hit by the one phrase and shows no score the record does not hold', () => {
@@ -237,7 +305,13 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
     ['captains are not in coordinate order', '.sort((a, b) => a.start - b.start || a.end - b.end);', '.sort(() => 0);'],
     ['a captain is joined to a component by position', "row.family === 'tyr' && row.gene === captain.gene_id", "row.family === 'tyr'"],
     ['a MYB component is joined to a captain', "row.family === 'tyr' && row.gene === captain.gene_id", 'row.gene === captain.gene_id'],
-    ['every captain carries the nearest record', 'nearest !== null && nearest.proximity.gene_id === captain.gene_id ? nearest : null', 'nearest'],
+    ['every captain carries the nearest record', 'proximities.get(captain.gene_id) ?? null', 'proximities.values().next().value ?? null'],
+    ['the list of every captain is ignored', 'if (Array.isArray(listed)) {', 'if (false) {'],
+    ['the list is read by position', 'records.set(proximity.gene_id,', 'records.set(String(records.size),'],
+    ['a recorded empty list falls back to the nearest captain', 'if (Array.isArray(listed)) {', 'if (Array.isArray(listed) && listed.length > 0) {'],
+    ['a report with no list keeps no nearest record', 'if (nearest) records.set(nearest.gene_id, proximityView(nearest));', ''],
+    ['every captain is marked nearest', 'isNearest: nearestId !== null && nearestId === captain.gene_id,', 'isNearest: true,'],
+    ['no captain is marked nearest', 'isNearest: nearestId !== null && nearestId === captain.gene_id,', 'isNearest: false,'],
     ['a gene starfish predicted is an input gene model', "captain.gene_origin === 'predicted' ? 'starfish gene' : 'input gene model'", "'input gene model'"],
     ['a captain with no family hit shows nothing', 'captain.captain_family ?? NO_FAMILY_HIT', "captain.captain_family ?? ''"],
     ['a missing score is shown as zero', "typeof captain.family_bitscore === 'number' ? String(captain.family_bitscore) : null", "String(captain.family_bitscore ?? 0)"],
@@ -272,7 +346,13 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
         const rounded = starshipReport();
         rounded.starship_captain_candidates[1].domain_coverage = 0.5051;
         const ranEmpty = { ...clone(scenarios.full), starfish_captains: [] };
+        // T632: a genome BGC with the list, the same BGC with a recorded EMPTY list (the nearest captain's record stays alone), one with no nearest captain
+        const listed = withCaptains(genomeBgc('BGC_007_NC_007199.1'));
+        const emptyList = { ...clone(listed), mobilome: { ...clone(listed.mobilome), captains: [] } };
         return JSON.stringify([
+          m.starshipMachineryView(genome, listed).captains,
+          m.starshipMachineryView(genome, emptyList).captains,
+          m.starshipMachineryView(genome, withCaptains(genomeBgc('BGC_001_NC_007199.1'))).captains,
           real,
           gv,
           lines,

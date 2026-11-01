@@ -1,5 +1,5 @@
 {
- "_source": "Real records of the 62 kb Starship SSB000756.1 as `funsuite` wrote them (fungi_bgc_merged.json of the tree of 2026-10-31): the two starfish captains, the two Pfam captain-family genes, the Gene Prediction summary's scalar fields (predictors left out) and the one BGC with its `mobilome` (no captain within the threshold: nearest_captain null). The three Starship components are those of starshipComponents.records.json.",
+ "_source": "Real records of the 62 kb Starship SSB000756.1 as `funsuite` wrote them (fungi_bgc_merged.json of the tree of 2026-10-31): the two starfish captains, the two Pfam captain-family genes, the Gene Prediction summary's scalar fields (predictors left out) and the one BGC. The BGC's `mobilome` is the one T632 writes (board decision 74): `funsuite consolidate --from-gene-prediction` run on a copy of that tree with the T632 code (CoreFinder's run reused, no miner re-run) gives no `nearest_captain` (both captains are beyond the 1,000 bp default) and `captains`, the two captains' distance, side and orientation to the BGC, in coordinate order. The three Starship components are those of starshipComponents.records.json.",
  "sample_id": "SSB000756.1",
  "organism": "Aspergillus fumigatus",
  "starfish_captains": [
@@ -152,8 +152,121 @@
   "consolidated_id": "BGC_001_SSB000756.1",
   "scaffold": "SSB000756.1",
   "mobilome": {
+   "nearest_captain": null,
+   "captains": [
+    {
+     "gene_id": "SSB000756.1_g00010",
+     "captain_family": "prometheusFam",
+     "contig": "SSB000756.1",
+     "distance_bp": 16810,
+     "bgc_side": "3prime",
+     "captain_strand": 1,
+     "first_gene_id": "SSB000756.1_g00090",
+     "first_gene_strand": 1,
+     "strand_relation": "same",
+     "method": "funsuite-heuristic:captain-proximity"
+    },
+    {
+     "gene_id": "SSB000756.1_g00210",
+     "captain_family": "prometheusFam",
+     "contig": "SSB000756.1",
+     "distance_bp": 14602,
+     "bgc_side": "5prime",
+     "captain_strand": 1,
+     "first_gene_id": "SSB000756.1_g00090",
+     "first_gene_strand": 1,
+     "strand_relation": "same",
+     "method": "funsuite-heuristic:captain-proximity"
+    }
+   ]
+  },
+  "genes": []
+ },
+ "bgc_before_t632": {
+  "consolidated_id": "BGC_001_SSB000756.1",
+  "scaffold": "SSB000756.1",
+  "mobilome": {
    "nearest_captain": null
   },
   "genes": []
+ },
+ "nc_007199_captains": {
+  "_source": "`mobilome.captains` of two BGCs of the genome scenario `full` of miningStates.scenarios.json (NC_007199.1, consolidated before T632 and so without the list), made by the T632 code: `consolidator.captain_proximities` over that scenario's own three starfish captains and the BGC's own (cut-down) genes. For BGC_007 the record of AFUA_6G09300 equals the scenario's recorded `nearest_captain` field for field.",
+  "BGC_001_NC_007199.1": [
+   {
+    "gene_id": "AFUA_6G09300",
+    "captain_family": "prometheusFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 2081225,
+    "bgc_side": "5prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G00430",
+    "first_gene_strand": 1,
+    "strand_relation": "same",
+    "method": "funsuite-heuristic:captain-proximity"
+   },
+   {
+    "gene_id": "AFUA_6G10150",
+    "captain_family": "prometheusFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 2378235,
+    "bgc_side": "5prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G00430",
+    "first_gene_strand": 1,
+    "strand_relation": "same",
+    "method": "funsuite-heuristic:captain-proximity"
+   },
+   {
+    "gene_id": "tyr1",
+    "captain_family": "galacticaFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 2752042,
+    "bgc_side": "5prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G00430",
+    "first_gene_strand": 1,
+    "strand_relation": "same",
+    "method": "funsuite-heuristic:captain-proximity"
+   }
+  ],
+  "BGC_007_NC_007199.1": [
+   {
+    "gene_id": "AFUA_6G09300",
+    "captain_family": "prometheusFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 92071,
+    "bgc_side": "3prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G09500",
+    "first_gene_strand": -1,
+    "strand_relation": "opposite",
+    "method": "funsuite-heuristic:captain-proximity"
+   },
+   {
+    "gene_id": "AFUA_6G10150",
+    "captain_family": "prometheusFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 101891,
+    "bgc_side": "5prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G09520",
+    "first_gene_strand": 1,
+    "strand_relation": "same",
+    "method": "funsuite-heuristic:captain-proximity"
+   },
+   {
+    "gene_id": "tyr1",
+    "captain_family": "galacticaFam",
+    "contig": "NC_007199.1",
+    "distance_bp": 475698,
+    "bgc_side": "5prime",
+    "captain_strand": 1,
+    "first_gene_id": "AFUA_6G09520",
+    "first_gene_strand": 1,
+    "strand_relation": "same",
+    "method": "funsuite-heuristic:captain-proximity"
+   }
+  ]
  }
 }

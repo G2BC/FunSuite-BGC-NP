@@ -114,8 +114,32 @@ describe('the Starship Machinery tab of a Gene Prediction sequence draws the rea
     assert.ok(/focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(html));
   });
 
-  it('draws no "To this BGC" column when no captain is the BGC\'s nearest, and no state, coverage or score column the record holds nothing for', async () => {
+  it('draws the distance, side and orientation of BOTH captains although neither is the nearest one within the threshold (T632, board decision 74)', async () => {
+    const report = starshipReport();
+    assert.strictEqual(report.bgcs[0].mobilome.nearest_captain, null);
+    const html = await tab(report, report.bgcs[0]);
+    assert.deepStrictEqual(emptyComponents(html), []);
+    assert.strictEqual(rows(html, 'starship-captain-row'), 2);
+    assert.strictEqual(rows(html, 'captain-proximity'), 2, 'one record for each captain');
+    assert.strictEqual(rows(html, 'captain-is-nearest'), 0, 'none is the nearest within the threshold, and none is said to be');
+    const text = textOf(html);
+    for (const expected of ['To this BGC', '16,810 bp, 3′ of captain', '14,602 bp, 5′ of captain', 'Oriented like first gene', 'FunSuite heuristic: distance and orientation', 'First gene', 'SSB000756.1_g00090'])
+      assert.ok(text.includes(expected), `the tab says: ${expected}`);
+    assert.strictEqual((text.match(/Oriented like first gene/g) || []).length, 2);
+  });
+
+  it('draws a report written before T632 with the nearest captain\'s record only', async () => {
+    const report = starshipReport();
+    report.bgcs[0] = { ...clone(R.bgc_before_t632), mobilome: { nearest_captain: clone(R.bgc.mobilome.captains[1]) } };
+    const html = await tab(report, report.bgcs[0]);
+    assert.strictEqual(rows(html, 'captain-proximity'), 1);
+    assert.strictEqual(rows(html, 'captain-is-nearest'), 1);
+    assert.ok(textOf(html).includes('14,602 bp, 5′ of captain') && !textOf(html).includes('16,810 bp'));
+  });
+
+  it('draws no "To this BGC" column when the report records no distance for any captain, and no state, coverage or score column the record holds nothing for', async () => {
     const report = starshipReport({ starship_components: [] });
+    report.bgcs[0] = clone(R.bgc_before_t632);
     report.starfish_captains = report.starfish_captains.map((c) => ({ ...c, family_bitscore: null, family_evalue: null }));
     const html = await tab(report, report.bgcs[0]);
     const heads = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
@@ -147,17 +171,27 @@ describe('the Starship Machinery tab of a genome draws the captains with their d
   const genome = scenarios.full;
   const bgcOf = (n) => genome.bgcs.find((b) => b.consolidated_id === `BGC_00${n}_NC_007199.1`);
 
-  it('marks the nearest captain with its distance, side, orientation chip and first gene, and no other row', async () => {
+  it('marks the nearest captain with its distance, side, orientation chip and first gene, and no other row (a report written before T632)', async () => {
     const html = await tab(genome, bgcOf(7));
     assert.deepStrictEqual(emptyComponents(html), []);
     assert.strictEqual(rows(html, 'starship-captain-row'), 3);
-    assert.strictEqual(rows(html, 'captain-nearest'), 1);
+    assert.strictEqual(rows(html, 'captain-proximity'), 1);
+    assert.strictEqual(rows(html, 'captain-is-nearest'), 1);
     const text = textOf(html);
     for (const expected of ['AFUA_6G09300', 'AFUA_6G10150', 'tyr1', 'galacticaFam', 'prometheusFam', '92,071 bp', '3′ of captain', 'Oriented against first gene', 'First gene', 'AFUA_6G09500', 'FunSuite heuristic: distance and orientation']) {
       assert.ok(text.includes(expected), `the tab says: ${expected}`);
     }
     assert.ok(!html.includes('starship-element-heading') && !html.includes('starship-components-heading') && !html.includes('starship-family-genes-heading'), 'a genome has no element, component or captain-family gene');
     assert.ok(!/<th[^>]*>State<\/th>|Profile coverage/.test(html), 'a genome has no YR component to give a state or a coverage');
+  });
+
+  it('draws every captain of a genome contig with its distance once the report records them (T632), the nearest one marked', async () => {
+    const bgc = { ...clone(bgcOf(7)), mobilome: { ...clone(bgcOf(7).mobilome), captains: clone(R.nc_007199_captains.BGC_007_NC_007199_1 ?? R.nc_007199_captains['BGC_007_NC_007199.1']) } };
+    const html = await tab(genome, bgc);
+    assert.deepStrictEqual(emptyComponents(html), []);
+    assert.strictEqual(rows(html, 'captain-proximity'), 3);
+    assert.strictEqual(rows(html, 'captain-is-nearest'), 1);
+    for (const expected of ['92,071 bp, 3′ of captain', '101,891 bp, 5′ of captain', 'AFUA_6G09520']) assert.ok(textOf(html).includes(expected), `the tab says: ${expected}`);
   });
 
   it('opens the first gene of the BGC through the page\'s one gene selection, from a button named for the gene', async () => {
@@ -170,7 +204,7 @@ describe('the Starship Machinery tab of a genome draws the captains with their d
   it('draws the captains of a BGC with no nearest captain with no distance column', async () => {
     const html = await tab(genome, bgcOf(1));
     assert.strictEqual(rows(html, 'starship-captain-row'), 3);
-    assert.strictEqual(rows(html, 'captain-nearest'), 0);
+    assert.strictEqual(rows(html, 'captain-proximity'), 0);
     assert.ok(!html.includes('To this BGC'));
     assert.deepStrictEqual(emptyComponents(html), []);
   });

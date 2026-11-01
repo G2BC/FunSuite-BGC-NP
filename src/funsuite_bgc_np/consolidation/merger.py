@@ -15,6 +15,7 @@ from ..defaults import TOOL_DEFAULTS
 from .consolidator import (
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
+    captain_proximities,
     compute_consensus_tier,
     nearest_captain_proximity,
     sweep_consensus_windows,
@@ -660,12 +661,13 @@ class ConsensusMerger:
             evidence.metadata.pop("reference_family_run", None)
 
         # Mobilome: the nearest candidate captain within the threshold and its orientation against
-        # the BGC's first gene, read from the consolidated genes above; never a Starship link in
-        # one genome
+        # the BGC's first gene, read from the consolidated genes above, and (T632) the same facts
+        # for every captain on the contig, whatever its distance; never a Starship link in one genome
         mobilome = MobilomeContext(
             nearest_captain=nearest_captain_proximity(
                 scaffold, max_start, max_end, captains, self.captain_max_distance_bp, genes
             ),
+            captains=captain_proximities(scaffold, max_start, max_end, captains, genes),
         )
 
         # Extract organism and strain if available from assembly

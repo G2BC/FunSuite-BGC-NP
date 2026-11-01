@@ -5,8 +5,10 @@
  *
  * - **Captains** (`starfish_captains`, on the cluster's contig): every candidate captain starfish called, none chosen as "the" captain (decision 72), with its
  *   family, bit score, E-value, span and strand, and, for a Gene Prediction sequence, the state and the family-profile coverage of the YR component on the same
- *   gene (`starship_components`, joined by locus tag). The distance, side and orientation to this BGC are the producer's `nearest_captain` record (T77, T192,
- *   `utils/captainOrientation.ts`): the report records them for the nearest captain only, so another captain's cell is empty.
+ *   gene (`starship_components`, joined by locus tag). The distance, side and orientation to this BGC are the producer's record of that captain
+ *   (`mobilome.captains`, T632, board decision 74: one `CaptainProximity` for EVERY captain on the contig, whatever its distance; T77, T192,
+ *   `utils/captainOrientation.ts` words each one). A report written before T632 records them for the nearest captain only (`mobilome.nearest_captain`, the one
+ *   within the distance threshold), so another captain's cell is empty there: the browser computes none of it.
  * - **Components** (`starship_components`, T628): one row for each locus of starfish's six gene families with its family, gene, locus, state, coverage and the
  *   lesions called, read by `utils/starshipComponents.ts`.
  * - **Captain-family genes** (`starship_captain_candidates`, T621): the genes a Pfam captain-family entry hits, each with its entry, domain coverage and source.
@@ -32,7 +34,7 @@ export function captainsOnContig(report: Pick<ConsolidatedSampleReport, 'starfis
     .sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
-/** The BGC's distance, side and orientation to its nearest captain, as the record gives them. */
+/** The BGC's distance, side and orientation to one captain, as the record gives them. */
 export interface CaptainProximityView {
   orientation: CaptainOrientation;
   distance: string;
@@ -56,8 +58,10 @@ export interface CaptainRowView {
   coverage: string | null;
   /** The YR component's state on the same gene, when the sequence has components. */
   state: { key: string; word: string } | null;
-  /** Set for the BGC's nearest captain only. */
-  nearest: CaptainProximityView | null;
+  /** The producer's distance, side and orientation of this captain to the BGC; `null` when the report does not record them for this captain (T632: a report written before it records the nearest captain's only). */
+  proximity: CaptainProximityView | null;
+  /** This captain is the BGC's `nearest_captain`: the nearest one within `metadata.captain_max_distance_bp` (a filter: a BGC whose captains are all farther has none). */
+  isNearest: boolean;
 }
 
 export interface FamilyGeneRowView {
@@ -90,9 +94,7 @@ export interface StarshipMachineryView {
 const percentOf = (fraction: number | null | undefined): string | null =>
   typeof fraction === 'number' && Number.isFinite(fraction) ? `${Math.round(fraction * 100)} %` : null;
 
-function nearestView(bgc: Pick<ConsolidatedBGC, 'mobilome'>): CaptainProximityView | null {
-  const proximity = bgc.mobilome?.nearest_captain ?? null;
-  if (!proximity) return null;
+function proximityView(proximity: CaptainProximity): CaptainProximityView {
   return {
     orientation: captainOrientation(proximity),
     distance: formatBpCount(proximity.distance_bp),
@@ -102,13 +104,31 @@ function nearestView(bgc: Pick<ConsolidatedBGC, 'mobilome'>): CaptainProximityVi
   };
 }
 
+/**
+ * What the report records of each captain's place against the BGC, by the captain's gene id: every entry of `mobilome.captains` (T632), else, in a report
+ * written before it (`captains` absent or `null`: "not recorded", never inferred), the `nearest_captain` record alone. An entry the list does not hold
+ * for a captain of the contig is simply absent (the cell stays empty).
+ */
+export function recordedProximities(bgc: Pick<ConsolidatedBGC, 'mobilome'>): Map<string, CaptainProximityView> {
+  const records = new Map<string, CaptainProximityView>();
+  const listed = bgc.mobilome?.captains;
+  if (Array.isArray(listed)) {
+    for (const proximity of listed) if (!records.has(proximity.gene_id)) records.set(proximity.gene_id, proximityView(proximity));
+    return records;
+  }
+  const nearest = bgc.mobilome?.nearest_captain ?? null;
+  if (nearest) records.set(nearest.gene_id, proximityView(nearest));
+  return records;
+}
+
 export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: ConsolidatedBGC): StarshipMachineryView {
   const sequence = readsStepZeroOutput(report);
   const summary = genePredictionSummary(report);
   const componentsView = starshipComponentsOfDataset(report);
   const components = componentsView.state === 'rows' ? componentsView.rows : [];
   const contig = captainsOnContig(report, bgc.scaffold);
-  const nearest = nearestView(bgc);
+  const proximities = recordedProximities(bgc);
+  const nearestId = bgc.mobilome?.nearest_captain?.gene_id ?? null;
   const captains: CaptainRowView[] = contig.map((captain) => {
     const component = components.find((row) => row.family === 'tyr' && row.gene === captain.gene_id) ?? null;
     return {
@@ -120,7 +140,8 @@ export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: Con
       evalue: typeof captain.family_evalue === 'number' ? evalueWords(captain.family_evalue) : null,
       coverage: component !== null && component.coverage.state === 'value' ? component.coverage.percent : null,
       state: component !== null ? { key: component.state, word: component.stateWord } : null,
-      nearest: nearest !== null && nearest.proximity.gene_id === captain.gene_id ? nearest : null,
+      proximity: proximities.get(captain.gene_id) ?? null,
+      isNearest: nearestId !== null && nearestId === captain.gene_id,
     };
   });
   const familyGenes: FamilyGeneRowView[] = (report.starship_captain_candidates ?? []).map((candidate) => {
