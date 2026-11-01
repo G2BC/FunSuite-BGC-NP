@@ -14,6 +14,7 @@ import {
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
+import type { CaptainWords } from '../../utils/captainOrientation';
 import { geneRole } from '../../utils/geneColour';
 import { strandMark } from '../../utils/geneStrand';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
@@ -71,12 +72,14 @@ export const GeneRoleTable: React.FC<{
   bgc: GeneTableScope;
   subject?: GeneTableSubject;
   states: AnnotateStatesView;
+  /** The words the dataset speaks of a starfish YR call in (`captainWords(report)`, T634): the class of such a gene is a captain on a Starship sequence, a candidate captain on a genome. */
+  captain: CaptainWords;
   /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`), for the open gene's drawer. */
   secretion: SecretionRecordView;
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, secretion, servedSampleId, selectedGene, onSelectGene }) => {
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene }) => {
   const genes = bgc.genes || [];
   const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
@@ -85,7 +88,7 @@ export const GeneRoleTable: React.FC<{
   const showWhere = columns.localization.shown || columns.secretion.shown;
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
-  const openView = openGene ? geneAnnotation(openGene, bgc) : null;
+  const openView = openGene ? geneAnnotation(openGene, bgc, captain) : null;
   const { rows: evidence, retry: retryEvidence } = useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated');
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const drawerRef = useRef<HTMLElement>(null);
@@ -187,7 +190,7 @@ export const GeneRoleTable: React.FC<{
               </tr>
             )}
             {shownGenes.map((gene) => {
-              const view = geneAnnotation(gene, bgc);
+              const view = geneAnnotation(gene, bgc, captain);
               const isOpen = openTag === gene.locus_tag;
               const product = geneProduct(gene);
               const mining = view.state === 'annotated' ? null : geneRole(gene, bgc);

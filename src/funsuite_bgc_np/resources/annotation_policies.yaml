@@ -716,7 +716,7 @@ policies:
       evidence ids and /inference values); it becomes the gene's product only where the input product is uninformative (T475), and no
       role, class, level, flag or conflict reads a name. The first rung that yields a name that passes the cleaning rules wins.
       N0_starship_component (T628, board decision 72, D4-D6): a gene that carries a Starship component row names itself by its family, in the pattern the user decided (resources/naming/starship_component_names.yaml,
-      never typed in code): a starfish YR call is "Starship captain <captain family> (tyrosine recombinase)" ("Starship captain (tyrosine recombinase)" when starfish gives it no family: provisional wording), a gene of
+      never typed in code): a starfish YR call is "Starship captain <captain family> (tyrosine recombinase)" ("Starship captain (tyrosine recombinase)" when starfish gives it no family: decided by the user on 2026-11-01, board decision 74), a gene of
       another family "Starship <FAMILY> (<function>)"; a Pfam-only captain-family gene (no starfish YR call) is no captain and is named by the rungs below. The name never carries the gene's state (disrupted, truncated: the gene's summary says it).
       N1_enzyme_name: one accepted complete EC (P17) gives ENZYME's accepted name as written, two give "bifunctional <name 1>/<name
       2>", more give no N1 name (the ECs stay in ec); an ENZYME name that carries a compound's name (MIBiG's trivial names), or whose EC the definition of a flagged KEGG ortholog lists (n1_specific_ecs), is refused,

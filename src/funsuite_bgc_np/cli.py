@@ -5460,6 +5460,9 @@ def _main(argv: list[str] | None = None) -> int:
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             chemical_classification_msg += f" ({mac_count} BGC-MAC classified: a secondary opinion that sets no class)"
+        mac_no_region = int(report.metadata.get("bgc_mac_no_antismash_region", 0) or 0)
+        if mac_no_region > 0:
+            chemical_classification_msg += f" ({mac_no_region} BGC-MAC skipped: antiSMASH predicted no BGC there)"
         chamois_count = int(report.metadata.get("chamois_classified", 0) or 0)
         chamois_missed = len(report.metadata.get("chamois_warnings", []) or [])
         if chamois_count > 0:

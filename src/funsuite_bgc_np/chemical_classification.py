@@ -54,8 +54,14 @@ a usage error, exit status 2; T136):
   names a region whose file is missing, an unreadable region file, a BGC with no consolidated record: those stay misses, with their reason.
   When no BGC of the sample is eligible, CHAMOIS is not started at all (no process; ``metadata.chamois_skipped`` is ``true`` and
   ``metadata.chamois_reason`` is :data:`CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON`, which is not the "not requested" text). The rule is the
-  step's own, so the CLI, a web job and Snakemake (which pass ``--chamois`` to the same command) follow it; BGC-MAC, which reads the same
-  region files, is unchanged.
+  step's own, so the CLI, a web job and Snakemake (which pass ``--chamois`` to the same command) follow it.
+
+  **BGC-MAC follows the same rule (T634, board decision 74, the user's answer of 2026-11-01):** BGC-MAC (opt-in) reads the same region files, so a
+  BGC antiSMASH did not predict is skipped for it too, not failed: BGC-MAC is not run for it, its record says ``metadata.bgc_mac_error`` =
+  :data:`BGC_MAC_NO_ANTISMASH_REGION_REASON` (the same text, starting ``skipped (``), no ``bgc_mac_warnings`` entry is made for it and it is no
+  eligible item of ``step_status``; when no BGC of the sample has an antiSMASH region BGC-MAC is not started at all (no process;
+  ``metadata.bgc_mac_skipped`` is ``true`` and ``metadata.bgc_mac_reason`` is :data:`BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON`). The
+  count is ``metadata.bgc_mac_no_antismash_region``. One flag per BGC (:meth:`ChemicalClassifier._without_antismash_region`) serves both tools.
 * ``curated_compounds`` / ``class_set`` / ``predicted_benchmark`` / ``kcb_cluster_type`` and the ``mibig_chemical_class`` of a joined run
   (T603, board decision 68 D-C1 and D-C5; :mod:`~funsuite_bgc_np.curated_classification`, ``docs/chemical_classification.md``): for a BGC whose
   structure of record is curated this step classifies EACH curated compound (NP-Classifier, local; ClassyFire, which may be sent a curated
@@ -278,6 +284,16 @@ CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON = (
 
 #: ``metadata.<service>_error`` of a record with no SMILES to ask a service about (T141).
 NO_SMILES_REASON = "no predicted SMILES"
+
+#: ``metadata.bgc_mac_error`` of a record whose BGC antiSMASH did not predict (T634, board decision 74): the same rule and the same text as CHAMOIS's
+#: (:data:`CHAMOIS_NO_ANTISMASH_REGION_REASON`), so a reader tells the skip from a failure by the ``skipped (`` prefix alone.
+BGC_MAC_NO_ANTISMASH_REGION_REASON = CHAMOIS_NO_ANTISMASH_REGION_REASON
+
+#: ``metadata.bgc_mac_reason`` of a report whose run asked for BGC-MAC but no BGC of the sample has an antiSMASH region (T634): BGC-MAC was not started.
+#: Not the "not requested" text: the run asked.
+BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON = (
+    "skipped (no antiSMASH region: antiSMASH predicted no BGC in this sample): requested, but no BGC-MAC run happened"
+)
 
 #: ``metadata.bgc_mac_reason`` of a report whose run did not ask for BGC-MAC (decision 55, T455): the three ways to ask,
 #: in the way of ``CHAMOIS_NOT_REQUESTED_REASON``. The web job has none: it never runs BGC-MAC.
@@ -803,7 +819,7 @@ class ChemicalClassifier:
         return found
 
     def _without_antismash_region(self, records: list[dict[str, Any]], sample_dir: Path, log: logging.Logger) -> list[bool]:
-        """For each record, whether antiSMASH predicted no BGC at it (T631): the BGCs CHAMOIS is not run for.
+        """For each record, whether antiSMASH predicted no BGC at it (T631, T634): the BGCs CHAMOIS and BGC-MAC are not run for.
 
         ``True`` only on proof (:func:`~funsuite_bgc_np.chemical_structure.antismash_region_search`): the BGC has a consolidated record, no antiSMASH
         evidence, and no antiSMASH region of its scaffold overlaps its span (or the antiSMASH output holds none). A BGC with no consolidated record, one
@@ -819,7 +835,7 @@ class ChemicalClassifier:
                 search = antismash_region_search(bgc, antismash_dir)
                 absent = search.antismash_predicted_nothing and search.region is None
                 if absent:
-                    log.info("CHAMOIS: %s: skipped, antiSMASH predicted no BGC here (%s)", rec["bgc_id"], search.reason)
+                    log.info("%s: no antiSMASH region, so CHAMOIS and BGC-MAC are skipped for it: antiSMASH predicted no BGC here (%s)", rec["bgc_id"], search.reason)
             found.append(absent)
         return found
 
@@ -836,6 +852,7 @@ class ChemicalClassifier:
         warnings: list[dict[str, Any]],
         log: logging.Logger,
         esm_batching: dict[int, str] | None = None,
+        no_antismash_region: Sequence[bool] | None = None,
     ) -> dict[int, tuple[str, dict[str, float] | None, str]]:
         """BGC-MAC ``{record index: (top_class, probabilities, method)}`` for the whole sample.
 
@@ -849,7 +866,8 @@ class ChemicalClassifier:
         driver fails, upstream raises or upstream cannot score the cluster; nothing is swallowed.
         ``esm_batching`` receives ``{record index: "length-sorted"}`` for every BGC whose proteins
         the driver sorted by length, to bound the memory of upstream's embedding calls (T112,
-        T132); a region embedded with upstream's own batches adds nothing.
+        T132); a region embedded with upstream's own batches adds nothing. A BGC flagged in ``no_antismash_region`` (T634: antiSMASH predicted none
+        there) is not eligible: it is left out with no warning, its record says why (:data:`BGC_MAC_NO_ANTISMASH_REGION_REASON`).
         """
         from .bgc_mac_map import (
             BgcMacMapDriverError,
@@ -870,6 +888,8 @@ class ChemicalClassifier:
         job_of: dict[int, str] = {}
         job_of_file: dict[Path, str] = {}
         for index, (rec, (gbk_file, reason)) in enumerate(zip(records, regions, strict=True)):
+            if no_antismash_region is not None and no_antismash_region[index]:
+                continue
             if gbk_file is None:
                 warnings.append(self._mac_warning(rec["bgc_id"], str(reason), log))
                 continue
@@ -1214,17 +1234,33 @@ class ChemicalClassifier:
         regions: list[RegionLookup] = (
             self._locate_regions(records, sample_dir) if bgc_mac or chamois else [(None, None)] * len(records)
         )
+        # A BGC antiSMASH did not predict is not one BGC-MAC or CHAMOIS reads (T631 for CHAMOIS, T634 for BGC-MAC, board decisions 73 and 74): not run
+        # for it, no warning, its record says why. One flag per BGC serves both tools.
+        no_antismash_region: list[bool] = [False] * len(records)
+        if bgc_mac or chamois:
+            no_antismash_region = self._without_antismash_region(records, sample_dir, log)
 
         # BGC-MAC (upstream EvoCatalysis code, T43), opt-in since decision 55 (T455): one driver run in
         # funsuite-bgc-mac-map for every region of the sample (T85); every miss is recorded, never skipped silently.
         mac_warnings: list[dict[str, Any]] = []
         mac_esm_batching: dict[int, str] = {}
         mac_results: dict[int, tuple[str, dict[str, float] | None, str]] = {}
+        # True when BGC-MAC was asked for and not started: no BGC of the sample has an antiSMASH region (T634).
+        mac_not_started = False
         if not bgc_mac:
             log.info("BGC-MAC not requested (pass --bgc-mac to run it); every bgc_mac block stays null")
         else:
             log.info("BGC-MAC requested (opt-in, a secondary opinion that sets no class). %s", BGC_MAC_CORRECTNESS_NOTE)
-            mac_results = self._run_bgc_mac_batch(records, regions, mac_warnings, log, mac_esm_batching)
+            if records and all(no_antismash_region):
+                mac_not_started = True
+                log.info("BGC-MAC requested but not started: %s", BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON)
+            else:
+                if any(no_antismash_region):
+                    log.info(
+                        "BGC-MAC: %d of %d BGC(s) have no antiSMASH region and are skipped",
+                        sum(no_antismash_region), len(records),
+                    )
+                mac_results = self._run_bgc_mac_batch(records, regions, mac_warnings, log, mac_esm_batching, no_antismash_region)
 
         # CHAMOIS (T51), opt-in (T101): one `chamois predict --cds` run in funsuite-chamois for
         # every distinct region of the sample; ChemOnt classes from the genes, beside (never into)
@@ -1233,13 +1269,12 @@ class ChemicalClassifier:
         chamois_results: dict[int, ChamoisPrediction] = {}
         chamois_run: dict[str, Any] | None = None
         # A BGC antiSMASH did not predict is not one CHAMOIS reads (T631, board decision 73): not run for it, no warning, its record says why.
-        chamois_no_region: list[bool] = [False] * len(records)
+        chamois_no_region: list[bool] = no_antismash_region if chamois else [False] * len(records)
         # True when CHAMOIS was asked for and not started: no BGC of the sample has an antiSMASH region (T631).
         chamois_not_started = False
         if not chamois:
             log.info("CHAMOIS not requested (pass --chamois to run it); every chamois block stays null")
         else:
-            chamois_no_region = self._without_antismash_region(records, sample_dir, log)
             if records and all(chamois_no_region):
                 chamois_not_started = True
                 log.info("CHAMOIS requested but not started: %s", CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON)
@@ -1416,7 +1451,12 @@ class ChemicalClassifier:
                 withheld=partial or bool(route_reason) or curated_superseded, answered=cf_result is not None, warnings_of=cf_warning_of,
             )
             if bgc_mac:
-                mac_error: str | None = "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
+                # a BGC antiSMASH did not predict says so (T634), whatever the rest of the run did
+                mac_error: str | None = (
+                    BGC_MAC_NO_ANTISMASH_REGION_REASON
+                    if no_antismash_region[index]
+                    else "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
+                )
             else:
                 mac_error = BGC_MAC_SKIPPED_REASON if skip_bgc_mac else BGC_MAC_NOT_REQUESTED_ERROR
             classification = self.classify_bgc(
@@ -1455,8 +1495,8 @@ class ChemicalClassifier:
             if bgc_mac or chamois:
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
                 # reason is in their warnings).
-                # (a BGC CHAMOIS skipped and BGC-MAC did not read has no file that was read: T631)
-                region = None if chamois_no_region[index] and not bgc_mac else regions[index][0]
+                # (a BGC both tools skipped has no file that was read: T631, T634)
+                region = None if no_antismash_region[index] else regions[index][0]
                 classification.metadata["region_genbank_file"] = (
                     None
                     if region is None
@@ -1586,12 +1626,17 @@ class ChemicalClassifier:
                 # correctness. `bgc_mac_skipped` keeps its older meaning (BGC-MAC did not run because the run
                 # did not ask for it).
                 "bgc_mac": BGC_MAC_REQUESTED if bgc_mac else BGC_MAC_NOT_REQUESTED,
-                "bgc_mac_reason": None if bgc_mac else BGC_MAC_NOT_REQUESTED_REASON,
+                "bgc_mac_reason": (
+                    BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON if mac_not_started else None if bgc_mac else BGC_MAC_NOT_REQUESTED_REASON
+                ),
                 "bgc_mac_role": BGC_MAC_ROLE if bgc_mac else None,
                 "bgc_mac_correctness_note": BGC_MAC_CORRECTNESS_NOTE if bgc_mac else None,
                 "bgc_mac_method": METHOD_BGC_MAC if bgc_mac else METHOD_NOT_COMPUTED,
                 "bgc_mac_classified": sum(1 for c in classifications if c.bgc_mac_prediction),
-                "bgc_mac_skipped": not bgc_mac,
+                # BGCs BGC-MAC was not run for because antiSMASH predicted no BGC there (T634): each record's `bgc_mac_error` says so. `bgc_mac_skipped` is
+                # true when BGC-MAC did not run: the run did not ask for it, or it asked and no BGC has an antiSMASH region.
+                "bgc_mac_no_antismash_region": sum(no_antismash_region) if bgc_mac else 0,
+                "bgc_mac_skipped": not bgc_mac or mac_not_started,
                 "bgc_mac_warnings": mac_warnings,
                 "chamois": chamois_run,
                 "chamois_classified": len(chamois_results),

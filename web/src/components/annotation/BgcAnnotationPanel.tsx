@@ -12,6 +12,7 @@ import {
   type AnnotateStatesView,
   type BgcSummaryView,
 } from '../../utils/annotationRecord';
+import { captainWords } from '../../utils/captainOrientation';
 import { useBgcContextRows } from '../../utils/useBgcContextRows';
 import { useAnnotationExports } from '../../utils/useAnnotationExports';
 import { ClusterGenbankDownload } from '../common/AnnotationExports';
@@ -98,7 +99,7 @@ const AnnotatedPanel: React.FC<{
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
       <FinalBgcGenbankLink sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={finalOutput.files} />
       <BgcAnnotationCard summary={summary} />
-      <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+      <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>
   );
@@ -120,7 +121,7 @@ export const BgcAnnotationPanel: React.FC<{
       <div data-testid="bgc-annotation-panel" className="space-y-6">
         <ClusterNotComputed note={annotationAbsenceNote(states, view.state, view.note)} />
         <AnnotatorFailures states={states} reconciliation={false} />
-        <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+        <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       </div>
     );
   }

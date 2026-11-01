@@ -54,12 +54,12 @@ const RETIRED_MOBILOME_CONSTANTS = {
 };
 const RETIRED_MOBILOME_KEYS = Object.keys(RETIRED_MOBILOME_CONSTANTS);
 
-// A mobilome object holds `nearest_captain` and, in a report written before T127, the retired keys with
-// the constants the old producer always wrote. Anything else is a field the contract does not declare.
+// A mobilome object holds `nearest_captain`, `captains` (T632: every captain of the contig; absent in a report written before it) and, in a
+// report written before T127, the retired keys with the constants the old producer always wrote. Anything else is a field the contract does not declare.
 function assertMobilomeCarriesNoElement(mobilome, where) {
   assert.ok(typeof mobilome === 'object' && mobilome !== null, `${where}.mobilome must be an object`);
   for (const [key, value] of Object.entries(mobilome)) {
-    if (key === 'nearest_captain') continue;
+    if (key === 'nearest_captain' || key === 'captains') continue;
     assert.ok(key in RETIRED_MOBILOME_CONSTANTS, `${where}.mobilome.${key} is not a MobilomeContext field`);
     assert.deepStrictEqual(value, RETIRED_MOBILOME_CONSTANTS[key], `${where}.mobilome.${key} must hold its retired constant`);
   }
@@ -279,7 +279,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should carry only nearest_captain in the mobilome, tolerating the retired constants of an older report', { skip: skipReason }, () => {
+  it('should carry only nearest_captain and captains in the mobilome, tolerating the retired constants of an older report', { skip: skipReason }, () => {
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
     if ('starfish_captains' in data) assert.ok(Array.isArray(data.starfish_captains), 'starfish_captains must be an array');
     for (const bgc of data.bgcs) {
@@ -304,6 +304,24 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       );
     }
     for (const bgc of data.bgcs) {
+      // T632: every captain of the contig, in coordinate order, whatever its distance; absent only in a report written before it
+      const listed = bgc.mobilome.captains;
+      if (listed !== undefined && listed !== null) {
+        assert.ok(Array.isArray(listed), `${bgc.consolidated_id}.mobilome.captains must be a list`);
+        const onContig = captains.filter((c) => c.contig === bgc.scaffold).map((c) => c.gene_id);
+        assert.deepStrictEqual([...listed.map((p) => p.gene_id)].sort(), [...onContig].sort(), `${bgc.consolidated_id}: one record for each captain of the contig`);
+        const starts = listed.map((p) => byGene.get(p.gene_id).start);
+        assert.deepStrictEqual(starts, [...starts].sort((a, b) => a - b), `${bgc.consolidated_id}: captains in coordinate order`);
+        for (const p of listed) {
+          assert.strictEqual(p.method, 'funsuite-heuristic:captain-proximity');
+          assert.strictEqual(p.contig, bgc.scaffold);
+          assert.ok(Number.isInteger(p.distance_bp) && p.distance_bp >= 0, `${p.gene_id}.distance_bp must be >= 0`);
+          assert.ok(['overlaps', '3prime', '5prime'].includes(p.bgc_side), `${p.gene_id}.bgc_side: ${p.bgc_side}`);
+        }
+        if (bgc.mobilome.nearest_captain) {
+          assert.deepStrictEqual(listed.find((p) => p.gene_id === bgc.mobilome.nearest_captain.gene_id), bgc.mobilome.nearest_captain, 'nearest_captain is one entry of captains');
+        }
+      }
       const prox = bgc.mobilome.nearest_captain;
       if (prox === null || prox === undefined) continue;
       const where = `${bgc.consolidated_id}.mobilome.nearest_captain`;
@@ -414,7 +432,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // that still holds them (written before T127) needs none of them to be read.
   it('should declare no element field in MobilomeContext and read none of the retired keys anywhere in the web', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
-    assert.deepStrictEqual(tsInterfaceFields(types, 'MobilomeContext'), ['nearest_captain']);
+    assert.deepStrictEqual(tsInterfaceFields(types, 'MobilomeContext'), ['nearest_captain', 'captains']);
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const hits = [];
     for (const [where, text] of [
@@ -444,7 +462,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const { nearest_captain: nearest, ...retired } = legacy;
     assert.deepStrictEqual(Object.keys(retired).sort(), [...RETIRED_MOBILOME_KEYS].sort());
     const current = { nearest_captain: nearest };
-    for (const [where, mobilome] of [['legacy', legacy], ['current', current], ['no captain', {}], ['null captain', { nearest_captain: null }]]) {
+    // T632: a mobilome that lists every captain of the contig, with and without a nearest one; and one that records none (`null`/absent)
+    const listed = { nearest_captain: null, captains: [{ ...nearest, distance_bp: 14603, bgc_side: '3prime' }, { ...nearest, gene_id: 'AFUA_1G00200', distance_bp: 16811, bgc_side: '3prime' }] };
+    for (const [where, mobilome] of [['legacy', legacy], ['current', current], ['no captain', {}], ['null captain', { nearest_captain: null }], ['listed', listed], ['empty list', { nearest_captain: null, captains: [] }], ['null list', { captains: null }]]) {
       assertMobilomeCarriesNoElement(mobilome, where);
       // every reader of the views does exactly this (`bgc.mobilome?.nearest_captain ?? null`)
       const read = mobilome?.nearest_captain ?? null;
@@ -769,6 +789,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     const mobilomePy = pydanticFields(models, 'MobilomeContext');
     assert.ok(mobilomePy.includes('nearest_captain'), 'MobilomeContext must carry nearest_captain');
+    assert.ok(mobilomePy.includes('captains'), 'MobilomeContext must carry captains (T632: every captain of the contig)');
     // T78 removed the TypeScript-only fields no producer emitted (captain_family, tsd_sequence,
     // hgt_confidence, cargo_genes): bgc.ts now declares exactly the models.py fields.
     assert.deepStrictEqual(

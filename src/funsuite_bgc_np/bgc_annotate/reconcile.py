@@ -78,6 +78,7 @@ from importlib import resources
 from typing import Any, get_args
 
 from ..annotation_contract import vocabulary
+from ..captain_words import CANDIDATE_CAPTAIN, CaptainWords, captain_words
 from ..consolidation.models import (
     ANNOTATION_RECONCILE_METHOD,
     INTEGRITY_ANNOTATOR,
@@ -305,6 +306,9 @@ class ProteinClass:
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
     #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
     ec_defines: tuple[str, ...] = ()
+    #: The label on a Starship sequence, the output of Step 0 (T634, board decision 74: a starfish YR call is a captain there and a candidate captain on a whole
+    #: genome), or ``None`` when the class is spoken of in one word for every input. :meth:`Resources.for_input` swaps it in; ``captain_words`` decides which input.
+    label_step_0: str | None = None
 
 
 @dataclass(frozen=True)
@@ -394,6 +398,19 @@ class Resources:
     #: (``resources/refhits/reference_name_to_class.tsv``): P1's two ways to name a class from a characterized reference (card T534).
     ec_defining: tuple[refclass.DefiningPrefix, ...] = ()
     reference_names: refclass.NameTable = field(default_factory=refclass.empty_table)
+
+    #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
+    #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
+    captain_words: CaptainWords = CANDIDATE_CAPTAIN
+
+    def for_input(self, step_0: bool) -> Resources:
+        """These resources spoken in the words of the run's input (T634, board decision 74): for a Starship sequence (``step_0``, the report's
+        ``metadata.input_from_step`` is ``gene_prediction``) every class that has a ``label_step_0`` takes it and the sentences say ``captain``;
+        otherwise the resources are returned as they are (``candidate captain``). Only words change: no match, role, level or checksum."""
+        if not step_0:
+            return self
+        classes = tuple(replace(entry, label=entry.label_step_0) if entry.label_step_0 else entry for entry in self.classes)
+        return replace(self, classes=classes, captain_words=captain_words(True))
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -725,6 +742,7 @@ def parse_resources(
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
                 product_name=product_name,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
+                label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
             )
         )
     ids = [entry.id for entry in classes]
@@ -2170,7 +2188,7 @@ def call_protein(
                 _conflict(
                     "P5",
                     [*captain_rows, *(r for vote in overridden for r in vote.rows)],
-                    "the candidate captain's role starship_machinery takes precedence over "
+                    f"the {res.captain_words.possessive} role starship_machinery takes precedence over "
                     + ", ".join(f"{vote.role} from {vote.what}" for vote in overridden),
                 )
             )
@@ -3256,6 +3274,7 @@ def reconcile(
     mibig_below_floor: Mapping[str, int] | None = None,
     funbgcs_below_floor: Mapping[str, int] | None = None,
     funbgcs_derived: bool = False,
+    step_0: bool = False,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
@@ -3265,8 +3284,10 @@ def reconcile(
     the EC consensus (P17). ``mibig_below_floor`` (T523) is, by ``bgc_id``, how many MIBiG 5 entries ``reference_homology`` judged and left
     out below its floor on matched genes: the BGC's analogue counts them (``MibigAnalogue.judged_below_floor``); ``None``: not recorded. ``funbgcs_below_floor`` (T598) is the same
     count for the FunBGCs entries (``None``: none left out), and ``funbgcs_derived`` says ``reference_homology`` derived the FunBGCs rows in this run (the third source of the analogue ran).
+    ``step_0`` (T634, board decision 74) says the run's input was Step 0's output, a Starship sequence: the class label and the sentences then call a starfish YR call a ``captain`` and
+    not a ``candidate captain`` (:meth:`Resources.for_input`; only words change, never a role, level or the reconciliation version).
     Raises nothing for a gene: a gene with no row is E5/unknown."""
-    res = res or load_resources()
+    res = (res or load_resources()).for_input(step_0)
     values = thresholds()
     version = reconciliation_version(res, values)
     vocab = vocabulary()
@@ -3412,7 +3433,7 @@ def reconcile(
                     )
                 )
             if is_edge and role == res.policy("P5")["role"]:
-                p4_words = f"P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
+                p4_words = f"P4 keeps the {res.captain_words.possessive} role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
                 vote = call.class_vote
                 p4_words = (

@@ -44,6 +44,8 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.setup_tools import check_tool_health, required_tools_for_step
 from funsuite_bgc_np.chemical_classification import (
+    BGC_MAC_NO_ANTISMASH_REGION_REASON,
+    BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON,
     CHAMOIS_NO_ANTISMASH_REGION_REASON,
     CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON,
     ChemicalClassifier,
@@ -721,9 +723,89 @@ class TestNoAntismashRegion:
         assert record.metadata["chamois_requested"] is False and "chamois_error" not in record.metadata
         assert report.metadata["chamois_reason"].startswith("not requested") and report.metadata["chamois_no_antismash_region"] == 0
 
-    def test_bgc_mac_reads_the_same_files_and_is_unchanged(self, tmp_path: Path) -> None:
-        """BGC-MAC (opt-in, CLI and Snakemake) locates the same region files. For this BGC it records the same miss as CHAMOIS used to and
-        the step is failed for it: the user's rule names CHAMOIS, so BGC-MAC is left as it was (T631 reports it)."""
+    def test_bgc_mac_is_skipped_for_a_bgc_antismash_did_not_predict_and_the_step_is_not_failed(self, tmp_path: Path) -> None:
+        """T634 (board decision 74): BGC-MAC follows CHAMOIS's rule. The real SSB000756.1 (one BGC called by f-BGM and CoreFinder, no antiSMASH region) ended
+        `failed` with `--bgc-mac`; it is `complete` now, and no BGC-MAC process starts (not even its asset check)."""
+        from unittest.mock import patch
+
+        def never(*args, **kwargs):
+            raise AssertionError("no BGC has an antiSMASH region, so BGC-MAC must not be started")
+
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", never),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", never),
+        ):
+            sample_dir = _fbgm_corefinder_sample(tmp_path)
+            report = _classify(sample_dir, bgc_mac=True)
+        meta = report.metadata
+        assert meta["bgc_mac"] == "requested" and meta["bgc_mac_skipped"] is True
+        assert meta["bgc_mac_reason"] == BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON and not meta["bgc_mac_reason"].startswith("not requested")
+        assert meta["bgc_mac_warnings"] == [] and meta["bgc_mac_classified"] == 0 and meta["bgc_mac_no_antismash_region"] == 1
+        (record,) = report.classifications
+        assert record.bgc_mac_prediction is None and record.metadata["bgc_mac_requested"] is True
+        assert record.metadata["bgc_mac_error"] == BGC_MAC_NO_ANTISMASH_REGION_REASON == CHAMOIS_NO_ANTISMASH_REGION_REASON
+        assert record.metadata["region_genbank_file"] is None
+        by_tool = {entry.tool: entry for entry in report.step_status.tools}
+        assert report.step_status.level == "complete", report.step_status.summary
+        assert by_tool["bgc_mac"].state == "no_items" and (by_tool["bgc_mac"].eligible, by_tool["bgc_mac"].missing) == (0, 0)
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert saved["metadata"]["bgc_mac_reason"] == BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON and saved["step_status"]["level"] == "complete"
+
+    def test_bgc_mac_scores_the_eligible_bgcs_alone_and_skips_the_other_with_no_warning(self, tmp_path: Path) -> None:
+        from unittest.mock import MagicMock, patch
+
+        terpene = {"top_class": "Terpene", "confidence": 0.9, "probabilities": {"Terpene": 0.9}, "method": "upstream:bgc-mac", "warnings": []}
+        batch = MagicMock(return_value={"mac": {"0": {"result": terpene}, "1": {"result": terpene}}})
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
+        ):
+            report = _classify(_sample(tmp_path), bgc_mac=True)  # two BGCs with a region; BGC_003 antiSMASH did not predict
+        assert sorted(batch.call_args.kwargs["mac_jobs"]) == ["0", "1"], "one driver job for each eligible BGC, none for the skipped one"
+        first, second, skipped = report.classifications
+        assert (first.bgc_mac_prediction, second.bgc_mac_prediction, skipped.bgc_mac_prediction) == ("Terpene", "Terpene", None)
+        assert skipped.metadata["bgc_mac_error"] == BGC_MAC_NO_ANTISMASH_REGION_REASON
+        assert "bgc_mac_error" not in first.metadata
+        meta = report.metadata
+        assert meta["bgc_mac_warnings"] == [] and meta["bgc_mac_no_antismash_region"] == 1
+        assert meta["bgc_mac_skipped"] is False and meta["bgc_mac_reason"] is None and meta["bgc_mac_classified"] == 2
+        mac = {entry.tool: entry for entry in report.step_status.tools}["bgc_mac"]
+        assert (mac.state, mac.eligible, mac.answered, mac.missing) == ("answered", 2, 2, 0) and report.step_status.level == "complete"
+
+    def test_one_flag_serves_both_tools_and_a_missing_environment_is_no_failure_when_nothing_is_eligible(self, fake_env, tmp_path: Path) -> None:
+        """BGC-MAC and CHAMOIS asked together for the SSB000756.1 shape: neither starts, the same text is in both errors, the step is complete."""
+        from unittest.mock import patch
+
+        def never(*args, **kwargs):
+            raise AssertionError("not started")
+
+        with patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", never):
+            report = _classify(_fbgm_corefinder_sample(tmp_path), bgc_mac=True, chamois=True)
+        (record,) = report.classifications
+        assert record.metadata["bgc_mac_error"] == record.metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
+        assert report.metadata["bgc_mac_skipped"] is True and report.metadata["chamois_skipped"] is True
+        assert not fake_env["args"].exists() and report.step_status.level == "complete"
+        by_tool = {entry.tool: entry for entry in report.step_status.tools}
+        assert by_tool["bgc_mac"].state == by_tool["chamois"].state == "no_items"
+
+    def test_a_region_antismash_evidence_names_but_the_tree_lacks_is_still_a_bgc_mac_miss(self, tmp_path: Path) -> None:
+        """Not a proof that antiSMASH predicted nothing: the miss is recorded for BGC-MAC exactly as for CHAMOIS."""
+        from unittest.mock import MagicMock, patch
+
+        terpene = {"top_class": "Terpene", "confidence": 0.9, "probabilities": {"Terpene": 0.9}, "method": "upstream:bgc-mac", "warnings": []}
+        batch = MagicMock(return_value={"mac": {"0": {"result": terpene}, "1": {"result": terpene}}})
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
+        ):
+            report = _classify(_sample(tmp_path, named_region_missing=True), bgc_mac=True)
+        miss = report.classifications[3]
+        assert miss.bgc_id == "BGC_006_NC_000001.1" and "no region GenBank file located" in miss.metadata["bgc_mac_error"]
+        assert [w["bgc_id"] for w in report.metadata["bgc_mac_warnings"]] == ["BGC_006_NC_000001.1"]
+        mac = {entry.tool: entry for entry in report.step_status.tools}["bgc_mac"]
+        assert (mac.state, mac.eligible, mac.answered, mac.missing) == ("degraded", 3, 2, 1) and report.step_status.level == "degraded"
+
+    def test_a_bgc_with_no_consolidated_record_is_still_a_bgc_mac_miss(self, tmp_path: Path) -> None:
         from unittest.mock import patch
 
         def never(*args, **kwargs):
@@ -733,11 +815,21 @@ class TestNoAntismashRegion:
             patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", never),
         ):
-            report = _classify(_fbgm_corefinder_sample(tmp_path), bgc_mac=True)
+            report = _classify(_fbgm_corefinder_sample(tmp_path, in_consolidated_report=False), bgc_mac=True)
         (record,) = report.classifications
-        assert record.metadata["bgc_mac_error"].startswith("no region GenBank file located by its coordinates: no antiSMASH region file of scaffold")
+        assert "no region GenBank file" in record.metadata["bgc_mac_error"] and record.metadata["bgc_mac_error"] != BGC_MAC_NO_ANTISMASH_REGION_REASON
+        assert report.metadata["bgc_mac_skipped"] is False and report.metadata["bgc_mac_no_antismash_region"] == 0
         mac = {entry.tool: entry for entry in report.step_status.tools}["bgc_mac"]
         assert (mac.state, mac.eligible, mac.missing) == ("failed", 1, 1) and report.step_status.level == "failed"
+
+    def test_a_run_that_did_not_ask_for_bgc_mac_is_unchanged(self, tmp_path: Path) -> None:
+        report = _classify(_fbgm_corefinder_sample(tmp_path))
+        (record,) = report.classifications
+        assert record.metadata["bgc_mac_requested"] is False and record.metadata["bgc_mac_error"].startswith("skipped (BGC-MAC is opt-in")
+        assert report.metadata["bgc_mac_no_antismash_region"] == 0 and report.metadata["bgc_mac_skipped"] is True
+        assert report.metadata["bgc_mac_reason"].startswith("not requested")
+        mac = {entry.tool: entry for entry in report.step_status.tools}["bgc_mac"]
+        assert mac.state == "not_requested"
 
 
 class TestNoAntismashRegionOnEveryPath:
@@ -751,6 +843,25 @@ class TestNoAntismashRegionOnEveryPath:
         out = capsys.readouterr().out
         assert "1 CHAMOIS skipped: antiSMASH predicted no BGC there" in out and "miss" not in out.split("CHAMOIS", 1)[1]
         assert not fake_env["args"].exists()
+
+    def test_the_cli_says_bgc_mac_skipped_and_exits_0(self, tmp_path: Path, capsys, monkeypatch) -> None:
+        """T634: `funsuite chemical-classification --bgc-mac` on the SSB000756.1 shape ends complete and says it (the CLI's pre-flight of BGC-MAC is stood in for)."""
+        from unittest.mock import patch
+
+        from funsuite_bgc_np import cli
+        from funsuite_bgc_np.cli import main
+
+        def never(*args, **kwargs):
+            raise AssertionError("BGC-MAC must not be started")
+
+        sample_dir = _fbgm_corefinder_sample(tmp_path)
+        with patch.object(cli, "ensure_tool_ready"), patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", never):
+            code = main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire", "--bgc-mac", "--log-dir", str(tmp_path / "logs")])
+        assert code in (0, None)
+        out = capsys.readouterr().out
+        assert "1 BGC-MAC skipped: antiSMASH predicted no BGC there" in out
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert saved["step_status"]["level"] == "complete" and saved["metadata"]["bgc_mac_no_antismash_region"] == 1
 
     def test_the_web_job_card_says_skipped_and_not_not_requested(self, tmp_path: Path) -> None:
         from funsuite_bgc_np.server import pipeline_runner

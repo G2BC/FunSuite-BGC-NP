@@ -7,8 +7,8 @@
 # "Starship <FAMILY> (<function>)". A gene that is disrupted or truncated keeps its name: INSDC product names carry no status words, and the state is in the gene's
 # summary, the GenBank note and the components table (D5).
 #
-# captain.template_no_family is the name of a starfish YR call that gets no family at E <= 0.001 (a captain with no family hit): PROVISIONAL wording, the one point
-# the decision leaves open; to confirm with the user. Every name is checked by tests/test_product_names.py (no colon, balanced brackets).
+# captain.template_no_family is the name of a starfish YR call that gets no family at E <= 0.001 (a captain with no family hit): decided by the user on 2026-11-01
+# (T634, board decision 74; T628 had left it open as provisional wording). Every name is checked by tests/test_product_names.py (no colon, balanced brackets).
 
 version: "1.0.0"
 method: funsuite-heuristic:starship-component-name

@@ -166,7 +166,7 @@ export const HelpPage: React.FC = () => {
               </p>
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Candidate Captains:</strong> Track 2 marks the starfish candidate captains on the BGC&apos;s contig, and the <em>Starship Machinery</em> tab lists them with family, bit score, E-value, span and, for a Gene Prediction sequence, their state and profile coverage, beside the sequence&apos;s components. It also gives the distance, the side and the orientation of the nearest candidate captain against the BGC&apos;s first gene (a FunSuite heuristic, distance and orientation), and Track 2 outlines that captain when it is oriented like the first gene.
+              <strong className="text-slate-900 dark:text-slate-200">Captains:</strong> Track 2 marks the starfish captains on the BGC&apos;s contig (candidate captains on a whole genome; captains on a Gene Prediction sequence), and the <em>Starship Machinery</em> tab lists them with family, bit score, E-value, span and, for a Gene Prediction sequence, their state and profile coverage, beside the sequence&apos;s components. It also gives, for each of them, the distance, the side and the orientation against the BGC&apos;s first gene (a FunSuite heuristic, distance and orientation), and Track 2 outlines the nearest one when it is oriented like the first gene.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">MIBiG &amp; FunBGCs Synteny tab:</strong> The gene pairs KnownClusterBlast scored against the top MIBiG reference cluster, one row per pair in scoring order: the query gene at its real coordinates and strand, the DIAMOND percent identity and the reference gene. When the report records the reference gene&apos;s position (a report made by a recent version), the matched reference genes are drawn at those positions, with their strand, on a ruler of their own (bases counted from the first gene of the reference cluster, not coordinates of the MIBiG record); only the matched genes are drawn, and the query and reference scales differ. A report without the positions (or with only some of them) shows the pairs as a ladder, not to scale. A pair whose query gene is not in the BGC is listed as such.
@@ -243,10 +243,10 @@ export const HelpPage: React.FC = () => {
       description: 'Giant fungal mobile element (typically 20 kb to over 500 kb) led by a captain tyrosine recombinase, which can carry cargo genes such as BGCs. starfish delimits one by finding the same site empty in another genome; FunSuite analyses one genome, so it reports no elements, boundaries or cargo.',
     },
     {
-      term: 'Candidate Captain',
+      term: 'Captain / Candidate Captain',
       badge: 'starfish Gene Finder',
       badgeClass: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-800',
-      description: 'A tyrosine-recombinase (YR) gene that starfish annotate finds and confirms with its YR profiles, the kind of gene that leads a Starship. Its captain family is the best YRsuperfams.p1-512.hmm profile hit. It stays a candidate because one genome gives no element around it.',
+      description: 'A tyrosine-recombinase (YR) gene that starfish annotate finds and confirms with its YR profiles, the kind of gene that leads a Starship. Its captain family is the best YRsuperfams.p1-512.hmm profile hit. On a Starship sequence (the output of Gene Prediction) it is a captain; on a whole genome it stays a candidate captain, because one genome gives no element around it.',
     },
     {
       term: 'BGC-MAP Score',

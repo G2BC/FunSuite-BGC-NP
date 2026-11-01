@@ -30,6 +30,7 @@
  */
 import type { BioactivityProperties, ChemicalClassification, ConsolidatedBGC, TierAStructurePrediction } from '../types/bgc';
 import { bioactivityScores } from './bioactivityScores.ts';
+import { captainWords, type CaptainWords } from './captainOrientation.ts';
 import { CHAMOIS_HOW_TO_ENABLE, chamoisState } from './chamois.ts';
 import { DEEPPK_HOW_TO_ENABLE, deepPkState } from './deeppk.ts';
 import { NO_SMILES_REASON, isSkippedReason, serviceReason } from './serviceReasons.ts';
@@ -687,7 +688,20 @@ export function starfishRunState(report: Pick<ConsolidatedSampleReport, 'tools_d
   return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_requested';
 }
 
-/** The sentence a view prints in place of what starfish did not give (the recorded situation in words; nothing about the genome is claimed). */
+/**
+ * The sentence a view prints in place of what starfish did not give (the recorded situation in words; nothing about the genome is claimed), in the dataset's words for a starfish
+ * YR call (T634, `utils/captainOrientation.ts` `captainWords(report)`: `captain` on a Starship sequence, `candidate captain` on a whole genome).
+ */
+export const starfishRunStateText = (state: Exclude<StarfishRunState, 'captains'>, words: CaptainWords): string =>
+  ({
+    not_recorded: `starfish ran, but this report was consolidated before FunSuite recorded ${words.plural}. Re-run consolidation to show them.`,
+    no_captains: `starfish found no ${words.singular} in this ${words.starship ? 'sequence' : 'genome'}.`,
+    not_requested: "starfish was not asked for: this job's parameters do not list it among the mining tools.",
+    not_found: 'This job asked for starfish, but the report holds no output of it.',
+    not_in_report: 'starfish is not in this report, and the report does not record whether the run asked for it.',
+  })[state];
+
+/** The same sentences in the words of a whole genome (`candidate captain`): what a view that does not know the input prints; `captainWords.test.mjs` keeps it equal to `starfishRunStateText`. */
 export const STARFISH_RUN_STATE_TEXT: Readonly<Record<Exclude<StarfishRunState, 'captains'>, string>> = {
   not_recorded: 'starfish ran, but this report was consolidated before FunSuite recorded candidate captains. Re-run consolidation to show them.',
   no_captains: 'starfish found no candidate captain in this genome.',
@@ -696,7 +710,17 @@ export const STARFISH_RUN_STATE_TEXT: Readonly<Record<Exclude<StarfishRunState, 
   not_in_report: 'starfish is not in this report, and the report does not record whether the run asked for it.',
 };
 
-/** The few words a table cell prints for each of those states (the sentence is its title). */
+/** The few words a table cell prints for each of those states (the sentence is its title), in the dataset's words for a starfish YR call (T634). */
+export const starfishCellWord = (state: Exclude<StarfishRunState, 'captains'>, words: CaptainWords): string =>
+  ({
+    not_recorded: 'Captains not recorded',
+    no_captains: `No ${words.singular}`,
+    not_requested: 'Not requested',
+    not_found: 'No starfish output',
+    not_in_report: 'Not in this report',
+  })[state];
+
+/** The same words for a whole genome. */
 export const STARFISH_CELL_WORDS: Readonly<Record<Exclude<StarfishRunState, 'captains'>, string>> = {
   not_recorded: 'Captains not recorded',
   no_captains: 'No candidate captain',
@@ -719,9 +743,10 @@ function producerState(report: ConsolidatedSampleReport, tool: MiningToolId): Mi
   if (tool === 'starfish') {
     const state = starfishRunState(report);
     const captains = report.starfish_captains?.length ?? 0;
-    if (state === 'captains') return mining(tool, 'ran', { produced: plural(captains, 'candidate captain', 'candidate captains'), notes });
-    if (state === 'no_captains') return mining(tool, 'ran_empty', { produced: 'no candidate captain', notes });
-    if (state === 'not_recorded') return mining(tool, 'ran', { reason: STARFISH_RUN_STATE_TEXT.not_recorded, notes });
+    const words = captainWords(report);
+    if (state === 'captains') return mining(tool, 'ran', { produced: plural(captains, words.singular, words.plural), notes });
+    if (state === 'no_captains') return mining(tool, 'ran_empty', { produced: `no ${words.singular}`, notes });
+    if (state === 'not_recorded') return mining(tool, 'ran', { reason: starfishRunStateText('not_recorded', words), notes });
     return absentProducer(report, tool);
   }
   if (!detected && !key) return absentProducer(report, tool);

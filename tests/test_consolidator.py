@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.consolidation.consolidator import (
+    captain_proximities,
     CAPTAIN_PROXIMITY_METHOD,
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
@@ -936,9 +937,12 @@ class TestCaptainProximity:
         assert mob.nearest_captain.strand_relation == "undetermined"
         # The captain lies inside the BGC, and still nothing claims an element or a link: the context
         # has no field for one (T127), only the distance.
-        assert set(mob.model_dump()) == {"nearest_captain"}
+        assert set(mob.model_dump()) == {"nearest_captain", "captains"}
+        # T632: the list holds the same record, and records "no captain on this contig" as [] (not as None)
+        assert mob.captains == [mob.nearest_captain]
 
         assert by_scaffold["chr3"].mobilome.nearest_captain is None
+        assert by_scaffold["chr3"].mobilome.captains == []
 
     def test_merger_applies_its_threshold_and_orients_the_captain_against_the_consolidated_genes(self):
         """The merger measures against the genes it consolidated (reordered after them in T192)."""
@@ -975,6 +979,61 @@ class TestCaptainProximity:
             [RawBGC(tool_name="T1", original_id="x", scaffold="chr1", start=1, end=100, raw_class="PKS")]
         )
         assert merged[0].mobilome.nearest_captain is None
+        assert merged[0].mobilome.captains == []  # recorded (T632): no captain on the contig
+
+    # --- every captain of the contig (T632, board decision 74) ---------------------------------
+
+    def test_every_captain_of_the_contig_keeps_its_distance_side_and_orientation_in_coordinate_order(self):
+        """T632: the threshold decides only which captain is the nearest; all of them are recorded."""
+        genes = [_gene("g1", 10_000, 10_900, 1), _gene("g2", 11_000, 11_900, -1), _gene("g3", 12_000, 12_900, 1)]
+        far_right = _captain("cap_far", "chr1", 30_000, 31_000, 1)  # 17,099 bp from the BGC, 3' of g3's side
+        left = _captain("cap_left", "chr1", 8_000, 9_000, -1)  # 999 bp, opposite to g1; the BGC lies upstream (5') of a minus-strand captain
+        inside = _captain("cap_in", "chr1", 11_100, 11_500, -1)  # overlaps the BGC
+        other_contig = _captain("cap_elsewhere", "chr2", 10_000, 11_000, 1)
+        records = captain_proximities("chr1", 10_000, 12_900, [far_right, other_contig, inside, left], genes)
+
+        assert [r.gene_id for r in records] == ["cap_left", "cap_in", "cap_far"]  # coordinate order, the other contig left out
+        by_id = {r.gene_id: r for r in records}
+        assert (by_id["cap_left"].distance_bp, by_id["cap_left"].bgc_side, by_id["cap_left"].strand_relation) == (999, "5prime", "opposite")
+        assert (by_id["cap_in"].distance_bp, by_id["cap_in"].bgc_side) == (0, "overlaps")
+        assert (by_id["cap_far"].distance_bp, by_id["cap_far"].bgc_side, by_id["cap_far"].first_gene_id) == (17_099, "5prime", "g3")
+        assert by_id["cap_far"].strand_relation == "same"  # the gene nearest the captain, g3, is on its strand
+        assert {r.method for r in records} == {CAPTAIN_PROXIMITY_METHOD}
+        assert {r.contig for r in records} == {"chr1"}
+
+    def test_a_captain_is_recorded_whatever_the_threshold_and_the_nearest_one_is_one_of_them(self):
+        genes = [_gene("g1", 10_000, 10_900, 1)]
+        captains = [_captain("a", "chr1", 5_000, 6_000, 1), _captain("b", "chr1", 16_000, 17_000, -1), _captain("c", "chr1", 50_000, 51_000, 1)]
+        every = captain_proximities("chr1", 10_000, 10_900, captains, genes)
+        assert len(every) == 3
+        for threshold in (0, 999, 3_999, 5_099, 10**9):
+            nearest = nearest_captain_proximity("chr1", 10_000, 10_900, captains, threshold, genes)
+            assert (nearest is None) == (threshold < 3_999)
+            if nearest is not None:
+                assert nearest in every  # the filter's record is the list's record, field for field
+        assert nearest_captain_proximity("chr1", 10_000, 10_900, captains, 0, genes) is None
+        assert len(captain_proximities("chr1", 10_000, 10_900, captains, genes)) == 3  # unchanged by any filter
+
+    def test_no_captain_on_the_contig_is_an_empty_list_and_a_captain_without_genes_is_undetermined(self):
+        assert captain_proximities("chr1", 1, 100, []) == []
+        assert captain_proximities("chr1", 1, 100, [_captain("x", "chr2", 1, 100, 1)]) == []
+        [only] = captain_proximities("chr1", 1_000, 2_000, [_captain("x", "chr1", 100, 200, 1)])
+        assert (only.first_gene_id, only.strand_relation, only.captain_strand) == (None, "undetermined", 1)
+
+    def test_the_merger_records_every_captain_beyond_the_threshold_and_keeps_the_nearest_a_filter(self):
+        """The SSB000756.1 shape: two captains 16,811 and 14,603 bp from a 982 bp BGC, the 1,000 bp default."""
+        raw = [RawBGC(tool_name="antiSMASH_8", original_id="as_01", scaffold="chr1", start=20_000, end=20_981, raw_class="Other")]
+        left = _captain("cap_left", "chr1", 1_000, 5_396, 1, "tardis")  # 20_000 - 5_396 - 1 = 14,603 bp
+        right = _captain("cap_right", "chr1", 37_793, 41_000, -1)  # 37_793 - 20_981 - 1 = 16,811 bp
+        [bgc] = ConsensusMerger().merge(raw, captains=[right, left])
+        assert bgc.mobilome.nearest_captain is None  # both beyond 1,000 bp
+        assert [(c.gene_id, c.distance_bp, c.bgc_side) for c in bgc.mobilome.captains] == [
+            ("cap_left", 14_603, "3prime"),
+            ("cap_right", 16_811, "3prime"),
+        ]
+        [kept] = ConsensusMerger(captain_max_distance_bp=15_000).merge(raw, captains=[right, left])
+        assert kept.mobilome.nearest_captain.gene_id == "cap_left"
+        assert [c.gene_id for c in kept.mobilome.captains] == ["cap_left", "cap_right"]
 
     def test_proximity_rejects_negative_distance_and_unknown_side(self):
         with pytest.raises(ValueError):
