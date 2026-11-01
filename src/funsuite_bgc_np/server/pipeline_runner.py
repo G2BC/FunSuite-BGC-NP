@@ -3518,6 +3518,12 @@ def run_pipeline_worker(
 
             final = export_final_output(sample_out_dir)
             job_manager.append_log(job_id, f"Final output written: {sample_out_dir / 'h_final_output'} ({len(final['files'])} file(s) and {sample_out_dir.name}.json).")
+            coverage = final.get("gene_coverage")  # T638: every file is written and stays; a Step 0 gene not annotated and exported is a job warning that names the level and the genes
+            if coverage is not None and coverage["status"] != "complete":
+                from ..final_genes import coverage_line
+
+                job_manager.append_log(job_id, coverage_line(coverage))
+                job_manager.add_warning(job_id, coverage_line(coverage))
         except Exception as exc:  # the dataset is already written: report, do not fail the job
             job_manager.add_warning(job_id, f"The final output (h_final_output/) could not be written: {exc}")
 
