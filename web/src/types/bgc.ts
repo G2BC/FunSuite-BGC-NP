@@ -903,6 +903,44 @@ export interface WholeStarshipRuleMetadata {
   rule: string;
 }
 
+/**
+ * One f-BGM prediction kept as **evidence only** on a Gene Prediction sequence (`metadata.fbgm_evidence_only.records[]`, T641; data dictionary §1.O): no other BGC Mining
+ * detector overlapped it and it named no putative core enzyme, so the consolidation did not make it a BGC. Everything f-BGM wrote for the call is kept as it wrote it; `method`
+ * and `rule_version` are the FunSuite rule that set it aside. 1-based inclusive. Not read by any view yet.
+ */
+export interface FbgmEvidenceOnly {
+  tool_name: string;
+  original_id: string;
+  scaffold: string;
+  start: number;
+  end: number;
+  genes: string[];
+  pep_count?: number | null;
+  confidence_score_mean?: number | null;
+  confidence_score_max?: number | null;
+  putative_core_enzyme: Record<string, string[]>;
+  pfam_domains: Record<string, string[]>;
+  raw_class: string;
+  tool_method?: MethodLabel | null;
+  run_dir?: string | null;
+  method: MethodLabel;
+  rule_version: string;
+  reason: string;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.fbgm_evidence_only` (T641; data dictionary §1.O): the rule that keeps a lone f-BGM call with no core enzyme as evidence, not a BGC, on a Gene
+ * Prediction input, and the calls it kept (`records` is empty when it set nothing aside). Written for every consolidation of a Gene Prediction input; absent for any other input and
+ * for a report written before T641.
+ */
+export interface FbgmEvidenceOnlyMetadata {
+  method: MethodLabel;
+  rule_version: string;
+  enabled: boolean;
+  rule: string;
+  records: FbgmEvidenceOnly[];
+}
+
 /** One protocluster of an antiSMASH region (`BgcAnchor.protoclusters`, T443 c; data dictionary §2.G). 1-based inclusive. */
 export interface AntismashProtocluster {
   region: string;

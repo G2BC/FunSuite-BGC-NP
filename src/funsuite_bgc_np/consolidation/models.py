@@ -3871,6 +3871,64 @@ class WholeStarshipRuleMetadata(BaseModel):
     rule: str
 
 
+# ---------------------------------------------------------------------------
+# An f-BGM call that nothing supports is evidence, not a BGC, on a Step 0 Starship (T641)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the rule that keeps a lone f-BGM call as evidence only (T641) and of the records it makes: FunSuite's own decision, never f-BGM's.
+FBGM_EVIDENCE_ONLY_METHOD = heuristic_method("fbgm-step0-evidence-only")
+
+
+class FbgmEvidenceOnly(BaseModel):
+    """One f-BGM prediction kept as **evidence only** on a Gene Prediction (Step 0) sequence (T641, the user's decision of 2026-11-01, "Rule now, calibrate later").
+
+    f-BGM keeps the peptides whose score reaches the 0.99 quantile of the scores of **its own input** (``pred_score_top_ratio`` 0.01), so on a Starship of
+    a few dozen genes the bar sits at the best-scoring gene whatever its absolute score: SSB000756.1's call was one transposase peptide (confidence 0.0006)
+    and SSB000352.1's one ankyrin-repeat peptide (0.0022). For an input that came from Step 0 (``metadata.input_from_step`` ``gene_prediction``), an f-BGM call
+    that **no other BGC Mining detector's prediction overlaps** and that names **no putative core enzyme** is therefore not made a consensus BGC; it is kept
+    here, with everything f-BGM wrote for it. It is never a detection FunSuite reports as a BGC; no gene origin, tool prediction, class, tier or count carries it.
+    ``start`` / ``end`` are 1-based inclusive. The record is f-BGM's own output read as it was (``method`` of the call: ``tool_method``); ``method`` and
+    ``rule_version`` are the FunSuite rule that set it aside.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str = "f-BGM"
+    original_id: str
+    scaffold: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    genes: list[str] = Field(default_factory=list)
+    pep_count: int | None = None
+    confidence_score_mean: float | None = None
+    confidence_score_max: float | None = None
+    putative_core_enzyme: dict[str, list[str]] = Field(default_factory=dict)
+    pfam_domains: dict[str, list[str]] = Field(default_factory=dict)
+    raw_class: str
+    tool_method: MethodLabel | None = None
+    run_dir: str | None = None
+    method: MethodLabel = FBGM_EVIDENCE_ONLY_METHOD
+    rule_version: str
+    reason: str
+
+
+class FbgmEvidenceOnlyMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["fbgm_evidence_only"]`` (T641): the rule and the f-BGM calls it kept as evidence, written for every consolidation of a Step 0 input.
+
+    ``enabled`` is ``TOOL_DEFAULTS["fbgm_step0_evidence_only"]["enabled"]``; ``records`` is empty when the rule set nothing aside (every f-BGM call was supported
+    by another detector or named a core enzyme, f-BGM called nothing, or the rule is off). Absent: the input was not Step 0's output (the rule never applies to
+    it: f-BGM and every genome input are unchanged) or the report was written before T641.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = FBGM_EVIDENCE_ONLY_METHOD
+    rule_version: str
+    enabled: bool
+    rule: str
+    records: list[FbgmEvidenceOnly] = Field(default_factory=list)
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -4452,6 +4510,8 @@ class ConsolidatedSampleReport(BaseModel):
             CoreExtentMetadata.model_validate(value["core_extent"])
         if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
             WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
+        if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Step 0 input kept as evidence (T641)
+            FbgmEvidenceOnlyMetadata.model_validate(value["fbgm_evidence_only"])
         if value.get("split_rule") is not None:
             SplitRuleMetadata.model_validate(value["split_rule"])
         return value
