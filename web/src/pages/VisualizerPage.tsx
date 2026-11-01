@@ -2,10 +2,9 @@ import React, { useState, useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  Sparkles,
+  Rocket,
   Layers,
   Award,
-  Table,
   ArrowLeft,
   Atom,
   Compass,
@@ -20,14 +19,13 @@ import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
 import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';
-import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
+import { StarshipMachineryTab } from '../components/inspector/StarshipMachineryTab';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
 import { SyntenyTab } from '../components/inspector/SyntenyTab';
-import { GeneFeatureTable } from '../components/inspector/GeneFeatureTable';
 import { ChemicalStructureTab } from '../components/structure/ChemicalStructureTab';
 import { ClassificationTab } from '../components/classification/ClassificationTab';
 import { BioactivityTab } from '../components/bioactivity/BioactivityTab';
-import { BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
+import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
 import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
@@ -127,40 +125,40 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
     }
   };
 
-  // A gene picked on the track, or by the Mobilome tab's first-gene link, is the page's one gene selection (T193): it opens in the
-  // gene panel.
+  // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
+  // Step 2's tab, which holds the gene table and the open gene's evidence (T629: "Gene & Domain Features" is merged into it).
   const selectGeneAndShow = (gene: GeneFeature) => {
-    setSelectedGene(gene);
-    setActiveTab('genes');
-  };
-  // T281: the gene panel's way to the evidence of a gene's BGC Annotate summary, the same one selection on the BGC Annotate tab.
-  const showGeneAnnotation = (gene: GeneFeature) => {
     setSelectedGene(gene);
     setActiveTab('annotate');
   };
 
-  const hasChemicalData =
-    !!currentBgc.structure_prediction ||
-    !!currentBgc.chemical_classification ||
-    !!currentBgc.bioactivity_properties;
   // T231: the Chemical Structure tab is marked when the Chemical Structure step holds a structure for the cluster (an Assembled record with a SMILES); a Partial
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
-  const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
+  // T629: the page opens on Step 1, the first tab of the five steps in their order.
+  const shownTab: TabId = activeTab ?? 'consensus';
 
+  // T629 (board decision 73): the five steps in their order, then Starship Machinery and the MIBiG & FunBGCs synteny. The step labels are the
+  // catalogue's (`stepLabel`), never typed here. `utils/bgcRoute.ts` `BGC_TAB_IDS` lists the same ids in the same order (bgcRoute.test.mjs).
   const tabs: TabItem[] = [
-    // T281: BGC Annotate first, in the order of the steps; the tab shown first is unchanged (below).
+    {
+      id: 'consensus',
+      label: stepLabel(BGC_MINING),
+      icon: Layers,
+      count: currentBgc.tool_predictions.length,
+    },
     {
       id: 'annotate',
       label: stepLabel(BGC_ANNOTATE),
       icon: ClipboardList,
+      count: currentBgc.genes.length || undefined,
     },
     {
       id: 'structure',
       label: stepLabel(CHEMICAL_STRUCTURE),
       icon: Atom,
-      // T430: a count of 0 is not drawn (a Partial or RiPP record has no A or AT domain; the tab's list says why)
+      // T430: a count of 0 is not drawn (a Partial or RiPP record has no A or AT domain; the tab says nothing for it)
       count: currentBgc.structure_prediction?.a_domains?.length || undefined,
       highlight: structureHeld,
     },
@@ -176,25 +174,13 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       highlight: qed !== null && qed !== undefined && qed >= 0.5,
     },
     {
-      id: 'genes',
-      label: 'Gene & Domain Features',
-      icon: Table,
-      count: currentBgc.genes.length,
-    },
-    {
       id: 'mobilome',
-      label: 'starfish Mobilome Deep-Dive',
-      icon: Sparkles,
-    },
-    {
-      id: 'consensus',
-      label: 'Tool Consensus Matrix',
-      icon: Layers,
-      count: currentBgc.tool_predictions.length,
+      label: 'Starship Machinery',
+      icon: Rocket,
     },
     {
       id: 'synteny',
-      label: 'MIBiG Synteny',
+      label: 'MIBiG & FunBGCs Synteny',
       icon: Award,
       highlight: knownClusterHit(currentBgc) !== null,
     },
@@ -308,6 +294,8 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
       {/* Active Tab Content */}
       <div>
+        {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
+
         {shownTab === 'annotate' && (
           <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
         )}
@@ -323,18 +311,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
             with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
         {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
 
-        {shownTab === 'genes' && (
-          <GeneFeatureTable
-            bgc={currentBgc}
-            selectedGene={selectedGene}
-            onSelectGene={setSelectedGene}
-            onShowAnnotation={showGeneAnnotation}
-          />
-        )}
-
-        {shownTab === 'mobilome' && <MobilomeDeepDive bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
-
-        {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
+        {shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
 
         {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
       </div>

@@ -1,5 +1,5 @@
 import type { ConsolidatedBGC, GeneFeature } from '../types/bgc';
-import { ANNOTATION_ROLES, geneAnnotation, hasAnnotatorSummary, roleWord } from './annotationRecord.ts';
+import { ANNOTATION_ROLES, geneAnnotation, hasAnnotatorSummary, roleWord, type GeneScope } from './annotationRecord.ts';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK, ROLE_COLORS, getGeneRoleColor } from './colorScales.ts';
 
 /**
@@ -82,7 +82,7 @@ function miningRole(gene: Pick<GeneFeature, 'function' | 'is_core'>, noAnnotatio
 /** The role a view shows for `gene` of `bgc`: BGC Annotate's where it has a summary of the gene, else the BGC Mining tools'. */
 export function geneRole(
   gene: Pick<GeneFeature, 'locus_tag' | 'annotation' | 'function' | 'is_core'>,
-  bgc?: Pick<ConsolidatedBGC, 'annotation'> | null,
+  bgc?: GeneScope | null,
 ): GeneRole {
   const view = geneAnnotation(gene, bgc);
   if (view.state !== 'annotated') return miningRole(gene, view.state);

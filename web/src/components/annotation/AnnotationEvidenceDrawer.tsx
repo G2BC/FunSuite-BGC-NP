@@ -158,6 +158,8 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   {
     gene: GeneSummaryView;
     name: string | null;
+    /** The gene's coordinates, strand and length as the table writes them (T629: the old "Gene & Domain Features" panel's line moved here). */
+    place?: string;
     /** The gene's product, where it comes from and the name FunSuite predicts beside it (T509; `geneProduct()`). */
     productView: GeneProductView;
     evidence: GeneEvidenceRowsView;
@@ -168,7 +170,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     id: string;
     onClose: () => void;
   }
->(({ gene, name, productView, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
+>(({ gene, name, place, productView, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   // the rows only the predicted name rests on: the same table as the other rows, asked for by their own ids (T509)
@@ -189,6 +191,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             Evidence of <span className="font-mono">{gene.locusTag}</span>
             {name && <span className="font-normal text-cyan-700 dark:text-cyan-300"> ({name})</span>}
           </h4>
+          {place && <p data-testid="annotation-gene-place" className="text-caption font-mono text-slate-600 dark:text-slate-400">{place}</p>}
           {gene.proteinId && <p className="text-caption font-mono text-slate-600 dark:text-slate-400 break-all">{gene.proteinId}</p>}
         </div>
         <button

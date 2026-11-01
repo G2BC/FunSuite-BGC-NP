@@ -17,7 +17,7 @@ import {
   readableTextColor,
 } from '../../utils/colorScales';
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
-import { annotationShortCause, bgcAnnotateStates, bgcAnnotation, geneProduct } from '../../utils/annotationRecord';
+import { geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
@@ -77,7 +77,6 @@ import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import {
   CAPTAIN_LABEL,
-  ElementNotComputed,
   NO_FAMILY_HIT,
   STARFISH_RUN_STATE_TEXT,
   StarfishRunState,
@@ -767,7 +766,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   onPrevBgc,
   onNextBgc,
 }) => {
-  const { report, servedSampleId } = useBgcData();
+  const { report } = useBgcData();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -844,11 +843,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // role alone; a mode chosen on one BGC that the next does not offer falls back to the first it does.
   const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);
   const modes = useMemo(() => colourModes(bgc), [bgc]);
-  // why BGC Annotate gives the cluster's genes no role, in a few words (T432): the state the record is in, and the cause where the dataset records one
-  const annotateAbsence = useMemo(() => {
-    const view = bgcAnnotation(bgc);
-    return view.state === 'annotated' ? '' : annotationShortCause(bgcAnnotateStates(report.metadata, servedSampleId !== null), view.state);
-  }, [bgc, report.metadata, servedSampleId]);
   const colourMode: GeneColourMode = chosenColourMode && modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
   const colours = useMemo(() => new Map(bgc.genes.map((gene) => [gene.locus_tag, geneColour(gene, bgc, colourMode)])), [bgc, colourMode]);
   const colourOf = (gene: GeneFeature): GeneColour => colours.get(gene.locus_tag) ?? geneColour(gene, bgc, colourMode);
@@ -1700,12 +1694,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         )}
       </div>
 
-      {captainRunState === 'captains' && (
-        <div className="mt-3">
-          <ElementNotComputed compact what="Starship element boundaries and DR/TIR on Track 2" />
-        </div>
-      )}
-
       {/* Legend & Navigation Helper Bar */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs">
         {/* Enzymatic Role Legend */}
@@ -1739,7 +1727,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </div>
           ) : (
             <span className="text-slate-700 dark:text-slate-300 text-xs font-medium" data-testid="gene-colour-modes">
-              Coloured by the role the BGC Mining tools record: BGC Annotate gives this cluster&apos;s genes no role ({annotateAbsence})
+              Coloured by the role the BGC Mining tools record
             </span>
           )}
           {colourMode === 'role'

@@ -92,6 +92,35 @@ export const AnnotatorStatesPanel: React.FC<{ states: AnnotateStatesView; headin
   );
 };
 
+/**
+ * The Step 2 tab's one statement about the run (T629, board decision 73: "a tool that failed keeps one short line"): the annotators that FAILED, one line
+ * for each reason, and a failed reconciliation. Annotators that were not requested, the opt-in ones left out and tools that were not installed are not
+ * said here: the tab shows data. `null` when nothing failed or the dataset records no tool run.
+ */
+export const AnnotatorFailures: React.FC<{ states: AnnotateStatesView; reconciliation?: boolean }> = ({ states, reconciliation = true }) => {
+  if (states.state !== 'recorded') return null;
+  const failed = annotatorStateGroups(states).filter((group) => group.kind === 'failed');
+  const reconcileFailed = reconciliation && states.reconciliation.state === 'failed';
+  if (failed.length === 0 && !reconcileFailed) return null;
+  return (
+    <ul data-testid="annotator-failures" aria-label="Annotators that failed" className="space-y-1.5 list-none text-xs [overflow-wrap:anywhere]">
+      {failed.map((group) => (
+        <li key={group.reason} data-state="failed" data-annotators={group.members.map((m) => m.annotator).join(' ')} className={FAILED_ROW}>
+          <span className="font-semibold">Failed:</span> <span className="font-mono font-semibold">{group.members.map((m) => m.label).join(', ')}</span>
+          {' '}
+          <span data-testid="annotator-state-reason">{group.reason}</span>
+        </li>
+      ))}
+      {reconcileFailed && states.reconciliation.state === 'failed' && (
+        <li data-state="failed" data-annotators="annotation_reconcile" className={FAILED_ROW}>
+          <span className="font-semibold">Failed:</span> <span className="font-mono font-semibold">annotation_reconcile</span>{' '}
+          <span data-testid="annotator-state-reason">{states.reconciliation.reason}</span>
+        </li>
+      )}
+    </ul>
+  );
+};
+
 /** The sentence under a statement that has no tool-run record to read (a sample with no BGC Annotate report, or a file written before the record): no cause is named. */
 export const AnnotatorStatesNotRecorded: React.FC = () => (
   <p data-testid="annotator-states-not-recorded" className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
