@@ -15,7 +15,7 @@ import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
-import { OUTSIDE_GENES_NONE, OUTSIDE_GENES_NOT_RECORDED } from '../utils/annotationRecord.ts';
+import { OUTSIDE_GENES_NOT_RECORDED } from '../utils/annotationRecord.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -99,18 +99,20 @@ export const BgcDataProvider = ({ children }) => children;`;
   const page = (name) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, contextOf(name));
   const text = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
 
-  it('lists the real genes outside every BGC with their role, level and CoreFinder\'s label, and says what CoreFinder did', async () => {
+  it('lists the real genes outside every BGC with their role, level and CoreFinder\'s label in the all-genes table, and says what CoreFinder did', async () => {
     const html = await page('genes');
     const t = text(html);
-    assert.match(html, /data-testid="outside-genes-section"/);
-    assert.match(t, /Genes outside every BGC \(3\)/);
-    assert.strictEqual((html.match(/data-testid="gene-role-row"/g) ?? []).length, 3, 'the step page lists the clusters in one table and the genes outside them in another');
-    const outside = html.slice(html.indexOf('data-testid="outside-genes-table"'));
-    assert.strictEqual((outside.match(/data-testid="gene-role-row"/g) ?? []).length, 3);
-    for (const gene of REAL.genes_outside_bgcs) assert.ok(outside.includes(gene.locus_tag), `${gene.locus_tag} is listed`);
-    assert.match(t, /CoreFinder: other/);
+    assert.match(html, /data-testid="step-zero-genes-section"/);
+    // T640: the genes of the BGC and the genes outside it are one table in coordinate order, with the switch to the outside genes alone; the outside table keeps its subject (OUTSIDE_GENES_SUBJECT)
+    assert.match(html, /data-testid="all-genes-table"/);
+    assert.match(t, /All genes \(8\)/);
+    assert.match(t, /Outside every BGC \(3\)/);
+    const table = html.slice(html.indexOf('data-testid="all-genes-table"'));
+    assert.strictEqual((table.match(/data-testid="gene-role-row"/g) ?? []).length, 8, 'the five genes of the BGC and the three outside it');
+    for (const gene of REAL.genes_outside_bgcs) assert.ok(table.includes(gene.locus_tag), `${gene.locus_tag} is listed`);
+    assert.match(t, /CoreFinder: other \(sequence scope\)/);
     assert.match(t, /CoreFinder read the whole sequence \(every CDS\) and labelled 17 genes \(5 in BGCs, 12 outside every BGC\); its product class of the sequence: Alkaloid\./);
-    assert.match(t, /Gene table/);
+    assert.match(t, /All genes/);
     assert.match(html, /Evidence of SSB000082\.1_g00060/, 'a gene with a summary has its Evidence button');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
@@ -123,10 +125,11 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says every gene is in a BGC, with CoreFinder\'s words, when none lies outside', async () => {
+  it('lists the genes of the BGC alone, with CoreFinder\'s words, when none lies outside', async () => {
     const html = await page('none');
     const t = text(html);
-    assert.ok(t.includes(OUTSIDE_GENES_NONE));
+    assert.match(html, /data-testid="all-genes-table"/);
+    assert.doesNotMatch(html, /data-testid="step-zero-genes-switch"/, 'one list of genes: nothing to switch to');
     assert.match(t, /CoreFinder read the whole sequence/);
     assert.doesNotMatch(html, /data-testid="outside-genes-table"/);
     assert.deepStrictEqual(emptyComponents(html), []);
