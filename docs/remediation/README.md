@@ -369,6 +369,12 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **BGC-MAC** follows CHAMOIS's skip rule: skipped, not failed, for a BGC antiSMASH did not predict (T634).
     - **"Captain" on a Starship sequence**, "candidate captain" on a whole genome (T634).
     - **A YR captain with no family hit** is named `Starship captain (tyrosine recombinase)` (T628's wording confirmed).
+75. **Step 0 Starships before the curated run (Claude Science pack of 2026-11-01, T635–T646).** **Decided by the user on 2026-11-01.**
+    - **CoreFinder over more than 127 CDS (T637):** non-overlapping windows. A Step 0 sequence of n CDS is cut into ceil(n/127) consecutive windows of near-equal size, and each gene takes its label from its window. Each window's class is evidence of that window only, and no class is derived for the whole sequence. A sequence of 127 CDS or fewer is unchanged. The recommended option (overlapping windows of 127 CDS every 64) was not taken.
+    - **CoreFinder's class on a BGC smaller than its input (T642):** the class names the BGC's class only when CoreFinder labels at least one gene of that BGC `biosynthetic`. Otherwise it is recorded as evidence. This revises T614 decision 5 for sequence and window scope. Cluster scope (genome inputs) is unchanged.
+    - **f-BGM on Step 0 inputs (T641):** the rule ships now. On a Step 0 input, an f-BGM call that no other detector supports and that holds no putative core enzyme is kept as evidence, not as a BGC. There is no confidence floor and no threshold value. The calibrated absolute threshold (the pack's option A, about 30 h of whole-genome f-BGM runs) is card T647 and waits for the user's approval of the compute.
+    - **Summaries (T644):** the existing columns keep their meaning (they include the whole-sequence BGC). New detected-only columns are added, headed by the flag the user asked for, `no_bgc_detected` (`yes` when no detector called any BGC in the sequence), then `bgcs_detected`, `whole_sequence_bgc`, `classes_detected` and `genes_in_detected_bgcs`. `no_bgc_detected` is also in `final_report`.
+    - **Gene coverage (T638):** a shortfall makes the final output `degraded`, naming the missing locus tags (the recommended option). The user first answered `failed`, then said the question had been misread: what was needed was the no-BGC flag above.
 
 ## Recommended order
 
