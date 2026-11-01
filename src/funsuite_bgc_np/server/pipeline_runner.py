@@ -189,7 +189,7 @@ from ..step_reports import (
 )
 from ..chemical_structure import RIPP_ENGINE, STACHELHAUS_NN_TOOL
 from ..curated_join import StaleJoinError, join_payloads, read_join, run_curated_join
-from ..chemical_classification import ChemicalClassifier
+from ..chemical_classification import CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON, ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
 from ..structure_routing import ROUTES_TSV_NAME, route_count_words
 from ..tool_envs import env_bin_dir, tool_subprocess_env
@@ -246,6 +246,8 @@ BIGSCAPE_SKIPPED = "BiG-SCAPE clustering skipped"
 BIGSCAPE_SKIPPED_WITH_STEP_0 = BIGSCAPE_STEP_0_REASON
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
+#: What the CHAMOIS card says when the job asked for it and no BGC of the sample has an antiSMASH region (T631): the report's own reason.
+CHAMOIS_NO_ANTISMASH_REGION = f"Skipped: {CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON}"
 PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (turned off with the launcher's box; predictor_calls hold the other predictors only)"
 #: The PARAS model a web job asks (the launcher's box is ticked by default): the standard model only. The all-substrates model
 #: (about 7.3 GB of memory) and PARASECT are `funsuite chemical-structure --paras-model` / `chemical_structure.paras.model` choices (T243).
@@ -1405,14 +1407,16 @@ def _report_chamois_status(
 ) -> None:
     """Tool card of CHAMOIS (T101) from the Step 3 report metadata.
 
-    ``bypassed`` when the job did not ask for it (no run happened) or there was no BGC,
+    ``bypassed`` when the job did not ask for it (no run happened), when it asked and no BGC of the
+    sample has an antiSMASH region (T631: CHAMOIS was not started) or there was no BGC,
     ``failed`` when it was requested but predicted nothing (the whole run failed, or no BGC had a
     usable region GenBank file), otherwise ``completed`` with "N BGC(s) predicted from K region
-    file(s)" and the misses counted. The artifact is the Step 3 report, the file whose
-    ``chamois`` blocks hold the answers.
+    file(s)", the misses counted and the BGCs antiSMASH did not predict (skipped, no miss) named.
+    The artifact is the Step 3 report, the file whose ``chamois`` blocks hold the answers.
     """
     if meta.get("chamois_skipped"):
-        job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
+        no_region = meta.get("chamois_reason") == CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON
+        job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NO_ANTISMASH_REGION if no_region else CHAMOIS_NOT_REQUESTED)
         return
     warnings = [w for w in (meta.get("chamois_warnings") or []) if isinstance(w, dict)]
     classified = int(meta.get("chamois_classified") or 0)
@@ -1434,6 +1438,9 @@ def _report_chamois_status(
     snippet = f"{classified} BGC(s) predicted from {regions} region file(s) by CHAMOIS {run.get('version', '')}".rstrip()
     if warnings:
         snippet += f"; {len(warnings)} miss(es), blocks left null (metadata.chamois_warnings)"
+    no_region = int(meta.get("chamois_no_antismash_region") or 0)
+    if no_region:
+        snippet += f"; {no_region} BGC(s) skipped: antiSMASH predicted no BGC there"
     job_manager.update_tool_status(job_id, "chamois", "completed", snippet, artifact=str(chemical_classification_json))
 
 

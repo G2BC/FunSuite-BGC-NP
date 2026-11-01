@@ -2776,10 +2776,34 @@ def locate_antismash_region(
     return antismash_region_lookup(bgc, antismash_dir)[0]
 
 
+class AntismashRegionSearch(NamedTuple):
+    """What :func:`antismash_region_search` found: the region GenBank (or ``None``), why not, and whether antiSMASH predicted nothing there.
+
+    ``antismash_predicted_nothing`` is ``True`` only when the search PROVED there is no antiSMASH BGC at the consolidated BGC's locus: the BGC
+    has no antiSMASH evidence AND the antiSMASH output holds no region file of its scaffold, or none that overlaps its span (every candidate
+    region's span readable). It is ``False`` when a region was found, when the BGC's own antiSMASH evidence names a region (a file that is
+    missing then is a miss of the results tree, not "antiSMASH predicted nothing"), and whenever the search could not judge (no directory
+    given, a region file whose header cannot be read, a region file with no span among several): a miss that is not a proof of absence.
+    """
+
+    region: Path | None
+    reason: str | None
+    antismash_predicted_nothing: bool = False
+
+
 def antismash_region_lookup(
     bgc: ConsolidatedBGC, antismash_dir: Path | str | None
 ) -> tuple[Path | None, str | None]:
     """The antiSMASH region GenBank that contains ``bgc`` and ``None``, or ``None`` and why.
+
+    The answer of :func:`antismash_region_search` without its third part (whether antiSMASH predicted nothing there).
+    """
+    found = antismash_region_search(bgc, antismash_dir)
+    return found.region, found.reason
+
+
+def antismash_region_search(bgc: ConsolidatedBGC, antismash_dir: Path | str | None) -> AntismashRegionSearch:
+    """The antiSMASH region GenBank that contains ``bgc``, or why none, and whether antiSMASH predicted nothing there (T631).
 
     The candidates are the region files of the BGC's scaffold: ``<scaffold>.regionNNN.gbk``,
     else, for a scaffold named without its version (FunBGCeX writes ``NC_007198`` where
@@ -2799,11 +2823,16 @@ def antismash_region_lookup(
     directory, the scaffold, the BGC's span, every candidate's span and the BGC's antiSMASH
     evidence (or its absence).
     """
+    evidence_ids = [
+        str(e.original_id) for e in bgc.tool_predictions if e.tool_name.lower().startswith("antismash")
+    ]
+    # Nothing is proved absent for a BGC antiSMASH's own evidence names (a missing file is then a defect of the tree).
+    no_evidence = not evidence_ids
     if not antismash_dir:
-        return None, "no antiSMASH directory given"
+        return AntismashRegionSearch(None, "no antiSMASH directory given")
     as_path = Path(antismash_dir).expanduser().resolve()
     if not as_path.is_dir():
-        return None, f"no antiSMASH directory {as_path}"
+        return AntismashRegionSearch(None, f"no antiSMASH directory {as_path}", no_evidence)
 
     scaffold = bgc.scaffold
     base_scaffold = scaffold.split(".")[0]
@@ -2817,16 +2846,15 @@ def antismash_region_lookup(
     for_scaffold = [p for record_id, p in region_files if record_id == scaffold] or [
         p for record_id, p in region_files if record_id.split(".")[0] == base_scaffold
     ]
-    evidence_ids = [
-        str(e.original_id) for e in bgc.tool_predictions if e.tool_name.lower().startswith("antismash")
-    ]
     evidence_note = (
         f"its antiSMASH evidence names {', '.join(evidence_ids)}"
         if evidence_ids
         else "it has no antiSMASH evidence"
     )
     if not for_scaffold:
-        return None, f"no antiSMASH region file of scaffold {scaffold} in {as_path} ({evidence_note})"
+        return AntismashRegionSearch(
+            None, f"no antiSMASH region file of scaffold {scaffold} in {as_path} ({evidence_note})", no_evidence
+        )
 
     def overlap(span: tuple[int, int]) -> int:
         return min(span[1], bgc.max_end) - max(span[0], bgc.max_start) + 1
@@ -2848,7 +2876,7 @@ def antismash_region_lookup(
         try:
             span = antismash_region_span(named[0])
         except AntismashRegionCommentError as exc:  # T442: named, never read from an origin of 0
-            return None, str(exc)
+            return AntismashRegionSearch(None, str(exc))
         if span is None:
             named_regions.append((0, named[0]))
         elif overlap(span) > 0:
@@ -2865,7 +2893,7 @@ def antismash_region_lookup(
                 bgc.max_end,
             )
     if named_regions:
-        return max(named_regions, key=lambda item: item[0])[1], None
+        return AntismashRegionSearch(max(named_regions, key=lambda item: item[0])[1], None)
 
     # 2. Coordinate overlap with the region files of this scaffold.
     best: tuple[int, Path] | None = None
@@ -2875,7 +2903,7 @@ def antismash_region_lookup(
         try:
             span = antismash_region_span(candidate)
         except AntismashRegionCommentError as exc:  # T442: named, never read from an origin of 0
-            return None, str(exc)
+            return AntismashRegionSearch(None, str(exc))
         if span is None:
             unreadable.append(candidate)
             spans.append(f"{candidate.name} without Orig. start/end")
@@ -2885,14 +2913,17 @@ def antismash_region_lookup(
         if shared > 0 and (best is None or shared > best[0]):
             best = (shared, candidate)
     if best:
-        return best[1], None
+        return AntismashRegionSearch(best[1], None)
     # A lone region file without an antiSMASH span (e.g. a sliced GenBank) is not
     # ambiguous; several are, and none of them is guessed.
     if len(for_scaffold) == 1 and unreadable:
-        return unreadable[0], None
-    return None, (
+        return AntismashRegionSearch(unreadable[0], None)
+    return AntismashRegionSearch(
+        None,
         f"no antiSMASH region of scaffold {scaffold} overlaps the BGC's span "
-        f"{bgc.max_start}-{bgc.max_end} ({'; '.join(spans)}; {evidence_note})"
+        f"{bgc.max_start}-{bgc.max_end} ({'; '.join(spans)}; {evidence_note})",
+        # a region file whose span cannot be read could be the one: only a full set of readable spans proves the locus empty
+        no_evidence and not unreadable,
     )
 
 

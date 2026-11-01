@@ -43,7 +43,11 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.setup_tools import check_tool_health, required_tools_for_step
-from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+from funsuite_bgc_np.chemical_classification import (
+    CHAMOIS_NO_ANTISMASH_REGION_REASON,
+    CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON,
+    ChemicalClassifier,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_DIR = FIXTURES / "chamois"
@@ -368,8 +372,11 @@ def _consolidated(bgc_id: str, scaffold: str, start: int, end: int, region_id: s
     ).model_dump(mode="json")
 
 
-def _sample(tmp_path: Path, *, second_region: bool = False) -> Path:
-    """Step 2 report + Step 1 report + antiSMASH regions (spans: ``Orig. start + 1`` .. ``Orig. end``)."""
+def _sample(tmp_path: Path, *, second_region: bool = False, named_region_missing: bool = False) -> Path:
+    """Step 2 report + Step 1 report + antiSMASH regions (spans: ``Orig. start + 1`` .. ``Orig. end``).
+
+    BGC_003 is a BGC antiSMASH did not predict (no antiSMASH evidence, no region of its scaffold): CHAMOIS skips it (T631).
+    ``named_region_missing`` adds BGC_006, whose antiSMASH evidence names a region the tree holds no file of: a miss, not a skip."""
     sample_dir = tmp_path / "sample"
     (sample_dir / "chemical_structure").mkdir(parents=True)
     (sample_dir / "consolidated").mkdir()
@@ -382,6 +389,8 @@ def _sample(tmp_path: Path, *, second_region: bool = False) -> Path:
         _consolidated("BGC_002_KV441386.1", "KV441386.1", 171220, 202804, "region001"),
         _consolidated("BGC_003_NC_000000.1", "NC_000000.1", 1000, 5000, None),
     ]
+    if named_region_missing:
+        bgcs.append(_consolidated("BGC_006_NC_000001.1", "NC_000001.1", 1000, 5000, "region001"))
     if second_region:
         # The same region again, as antiSMASH would write a second region of the scaffold.
         moved = GLIOTOXIN.read_text(encoding="utf-8").replace(
@@ -425,9 +434,9 @@ def _classify(sample_dir: Path, **kwargs):
 class TestChemicalClassification:
     def test_every_region_in_one_run_and_every_miss_recorded(self, fake_env, tmp_path: Path) -> None:
         fake_env["export_with"](["bgc00001", "bgc00002"])
-        sample_dir = _sample(tmp_path)
+        sample_dir = _sample(tmp_path, named_region_missing=True)
         report = _classify(sample_dir, chamois=True)
-        gliotoxin, terpene, orphan = report.classifications
+        gliotoxin, terpene, skipped, orphan = report.classifications
         assert gliotoxin.chamois is not None and terpene.chamois is not None
         assert gliotoxin.chamois.genbank_file == GLIOTOXIN.name and len(gliotoxin.chamois.classes) == 12
         assert terpene.chamois.record_name == "KV441386" and len(terpene.chamois.classes) == 8
@@ -439,10 +448,13 @@ class TestChemicalClassification:
         meta = report.metadata
         assert meta["chamois_classified"] == 2 and meta["chamois_skipped"] is False
         assert meta["chamois_reason"] is None
-        assert [w["bgc_id"] for w in meta["chamois_warnings"]] == ["BGC_003_NC_000000.1"]
-        # Each record says it asked, and why the one without a region got no prediction (T101).
-        assert [c.metadata["chamois_requested"] for c in report.classifications] == [True, True, True]
+        # Only the BGC whose antiSMASH evidence names a region the tree lacks is a miss: the BGC antiSMASH did not predict is a skip (T631).
+        assert [w["bgc_id"] for w in meta["chamois_warnings"]] == ["BGC_006_NC_000001.1"]
+        assert meta["chamois_no_antismash_region"] == 1
+        # Each record says it asked, and why a BGC got no prediction (T101).
+        assert [c.metadata["chamois_requested"] for c in report.classifications] == [True, True, True, True]
         assert "chamois_error" not in gliotoxin.metadata and "chamois_error" not in terpene.metadata
+        assert skipped.chamois is None and skipped.metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
         assert orphan.metadata["chamois_error"] == meta["chamois_warnings"][0]["message"]
         assert meta["chamois"]["method"] == METHOD and meta["chamois"]["records_predicted"] == 2
         workdir = sample_dir / "chemical_classification" / "chamois"
@@ -454,7 +466,7 @@ class TestChemicalClassification:
             rows = list(csv.DictReader(fh, delimiter="\t"))
         assert rows[0]["chamois_classes"].startswith("CHEMONTID:0000264 Organic acids and derivatives (0.813)")
         assert rows[0]["chamois_classes"].count("; ") == 11
-        assert rows[2]["chamois_classes"] == "N/A"
+        assert rows[2]["chamois_classes"] == "N/A" and rows[3]["chamois_classes"] == "N/A"
 
     def test_a_skip_locus_gets_its_chamois_prediction_like_any_other_route(self, fake_env, tmp_path: Path) -> None:
         """T230, decision D14: ``SKIP`` is no structure routing only. CHAMOIS reads the region GenBank, so a record
@@ -548,17 +560,21 @@ class TestChemicalClassification:
         assert all(c.chamois is None for c in report.classifications)
         # A requested run that could not run says why in every record: not "not requested".
         assert all(c.metadata["chamois_requested"] is True for c in report.classifications)
-        assert all(c.metadata["chamois_error"] == warnings[0]["message"] for c in report.classifications)
+        gliotoxin, terpene, skipped = report.classifications
+        assert gliotoxin.metadata["chamois_error"] == terpene.metadata["chamois_error"] == warnings[0]["message"]
+        # ... but a BGC antiSMASH did not predict was never asked about CHAMOIS, so the host's state is no reason of its own (T631).
+        assert skipped.metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
 
     def test_a_failed_run_is_recorded(self, fake_env, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setenv("FAKE_CHAMOIS_EXIT", "2")
         report = _classify(_sample(tmp_path), chamois=True)
         assert any("CHAMOIS run failed" in w["message"] for w in report.metadata["chamois_warnings"])
         assert report.metadata["chamois_classified"] == 0
-        # The BGCs with a region name the failed run; the one without a region names its own miss.
+        # The BGCs with a region name the failed run; the one antiSMASH did not predict says so.
         errors = {c.bgc_id: c.metadata["chamois_error"] for c in report.classifications}
         assert "CHAMOIS run failed" in errors["BGC_001_NC_007199.1"] == errors["BGC_002_KV441386.1"]
-        assert "no region GenBank file located" in errors["BGC_003_NC_000000.1"]
+        # a BGC antiSMASH did not predict was never an item of the run (T631)
+        assert errors["BGC_003_NC_000000.1"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
 
     def test_each_bgc_of_a_multi_region_scaffold_gets_its_own_region(self, fake_env, tmp_path: Path) -> None:
         """The scaffold-wide glob handed every BGC of a scaffold its first region (T51 refused
@@ -575,9 +591,197 @@ class TestChemicalClassification:
         staged = [r.description for r in SeqIO.parse(sample_dir / "chemical_classification" / "chamois" / "chamois_input.gbk", "genbank")]
         assert len(staged) == 3  # BGC_001, the terpene, BGC_004; the orphan has no region
         warnings = {w["bgc_id"]: w["message"] for w in report.metadata["chamois_warnings"]}
-        assert warnings["BGC_002_KV441386.1"] == "the CHAMOIS output has no row for this record"
-        assert "no antiSMASH region file of scaffold NC_000000.1" in warnings["BGC_003_NC_000000.1"]
-        assert "it has no antiSMASH evidence" in warnings["BGC_003_NC_000000.1"]
+        assert warnings == {"BGC_002_KV441386.1": "the CHAMOIS output has no row for this record"}
+        # the BGC no antiSMASH region covers is a skip, not a miss (T631)
+        assert by_id["BGC_003_NC_000000.1"].metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
+
+
+# ---------------------------------------------------------------------------------------------
+# A BGC antiSMASH did not predict is not one CHAMOIS reads (T631, board decision 73)
+# ---------------------------------------------------------------------------------------------
+
+
+def _fbgm_corefinder_sample(tmp_path: Path, *, with_slice: bool = False, in_consolidated_report: bool = True) -> Path:
+    """The shape of ``SSB000756.1``: one BGC called by f-BGM and CoreFinder only, a scaffold whose antiSMASH directory holds no region file."""
+    sample_dir = tmp_path / "SSB000756.1"
+    (sample_dir / "chemical_structure").mkdir(parents=True)
+    (sample_dir / "consolidated").mkdir()
+    (sample_dir / "antismash").mkdir()
+    (sample_dir / "antismash" / "SSB000756.1.gbk").write_text("LOCUS x\n", encoding="utf-8")  # the whole record, not a region
+    bgc = ConsolidatedBGC(
+        consolidated_id="BGC_001_SSB000756.1",
+        scaffold="SSB000756.1",
+        consensus_class="Other",
+        consensus_tier="Low",
+        max_start=1,
+        max_end=40000,
+        tool_predictions=[
+            ToolEvidence(tool_name="f-BGM", original_id="fbgm_1", raw_class="Other", start=1, end=40000),
+            ToolEvidence(tool_name="CoreFinder", original_id="cf_1", raw_class="Other", start=1, end=40000),
+        ],
+        mobilome=MobilomeContext(),
+    ).model_dump(mode="json")
+    (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
+        json.dumps({"predictions": [{"bgc_id": bgc["consolidated_id"], "consensus_class": "Other", "structure_route": "SKIP", "structure_source": "none"}]}),
+        encoding="utf-8",
+    )
+    (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+        json.dumps({"sample_id": sample_dir.name, "created_at": "2026-11-01T00:00:00+00:00", "bgcs": [bgc] if in_consolidated_report else []}),
+        encoding="utf-8",
+    )
+    if with_slice:
+        from Bio.Seq import Seq
+        from Bio.SeqFeature import FeatureLocation, SeqFeature
+        from Bio.SeqRecord import SeqRecord
+
+        from funsuite_bgc_np.consolidation.genome_io import export_cluster_genbanks
+
+        scaffold = SeqRecord(Seq("a" * 41000), id="SSB000756.1", name="SSB000756.1")
+        scaffold.annotations["molecule_type"] = "DNA"
+        scaffold.features = [SeqFeature(FeatureLocation(9, 309, strand=1), type="CDS", qualifiers={"locus_tag": ["g1"], "translation": ["M" * 99]})]
+        export = export_cluster_genbanks({"SSB000756.1": scaffold}, [ConsolidatedBGC.model_validate(bgc)], sample_dir / "consolidated")
+        assert len(export.usable) == 1
+    return sample_dir
+
+
+class TestNoAntismashRegion:
+    def test_no_region_in_the_sample_starts_no_chamois_and_the_step_is_not_failed(self, fake_env, tmp_path: Path, monkeypatch) -> None:
+        """The user's rule of 2026-11-01: with no antiSMASH BGC, CHAMOIS is skipped. No process starts (nothing is even health-checked),
+        the report says so, and Chemical Classification is `complete`, not `failed` (the real SSB000756.1 ended failed)."""
+        def never(*args, **kwargs):
+            raise AssertionError("CHAMOIS must not be started when no BGC has an antiSMASH region")
+
+        monkeypatch.setattr(chamois_mod, "run_chamois_predict", never)
+        monkeypatch.setattr(chamois_mod, "check_chamois_health", never)
+        sample_dir = _fbgm_corefinder_sample(tmp_path)
+        report = _classify(sample_dir, chamois=True)
+        meta = report.metadata
+        assert meta["chamois_skipped"] is True and meta["chamois_reason"] == CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON
+        assert not meta["chamois_reason"].startswith("not requested"), "the run asked: this is not the opt-in text"
+        assert meta["chamois"] is None and meta["chamois_classified"] == 0 and meta["chamois_warnings"] == []
+        assert meta["chamois_no_antismash_region"] == 1
+        (record,) = report.classifications
+        assert record.chamois is None and record.metadata["chamois_requested"] is True
+        assert record.metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
+        assert record.metadata["region_genbank_file"] is None
+        assert not fake_env["args"].exists() and not (sample_dir / "chemical_classification" / "chamois").exists()
+        status = report.step_status
+        by_tool = {entry.tool: entry for entry in status.tools}
+        assert status.level == "complete", status.summary
+        assert by_tool["chamois"].state == "no_items" and (by_tool["chamois"].eligible, by_tool["chamois"].missing) == (0, 0)
+        # the saved report carries the same
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert saved["metadata"]["chamois_reason"] == CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON
+        assert saved["step_status"]["level"] == "complete"
+
+    def test_a_missing_chamois_environment_is_no_failure_when_nothing_is_eligible(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
+        report = _classify(_fbgm_corefinder_sample(tmp_path), chamois=True)
+        assert report.metadata["chamois_warnings"] == [] and report.step_status.level == "complete"
+
+    def test_the_slice_consolidation_cut_is_no_antismash_region(self, fake_env, tmp_path: Path) -> None:
+        """A BGC only f-BGM and CoreFinder called has a slice in consolidated/clusters/ (CoreFinder's input): CHAMOIS is still skipped for it."""
+        sample_dir = _fbgm_corefinder_sample(tmp_path, with_slice=True)
+        assert (sample_dir / "consolidated" / "clusters" / "BGC_001_SSB000756.1.gbk").is_file()
+        report = _classify(sample_dir, chamois=True)
+        (record,) = report.classifications
+        assert record.chamois is None and record.metadata["chamois_error"] == CHAMOIS_NO_ANTISMASH_REGION_REASON
+        assert report.metadata["chamois_skipped"] is True and not fake_env["args"].exists()
+
+    def test_the_eligible_bgcs_alone_are_counted(self, fake_env, tmp_path: Path) -> None:
+        fake_env["export_with"](["bgc00001", "bgc00002"])
+        report = _classify(_sample(tmp_path), chamois=True)  # two BGCs with a region, BGC_003 antiSMASH did not predict
+        chamois = {entry.tool: entry for entry in report.step_status.tools}["chamois"]
+        assert (chamois.state, chamois.eligible, chamois.answered, chamois.missing) == ("answered", 2, 2, 0)
+        assert report.step_status.level == "complete"
+        assert report.metadata["chamois_skipped"] is False and report.metadata["chamois_reason"] is None
+
+    def test_a_region_antismash_evidence_names_but_the_tree_lacks_is_still_a_miss(self, fake_env, tmp_path: Path) -> None:
+        """Not a proof that antiSMASH predicted nothing: the BGC's own antiSMASH evidence names a region, so the missing file is a defect."""
+        fake_env["export_with"](["bgc00001", "bgc00002"])
+        report = _classify(_sample(tmp_path, named_region_missing=True), chamois=True)
+        miss = report.classifications[3]
+        assert miss.bgc_id == "BGC_006_NC_000001.1" and "no region GenBank file located" in miss.metadata["chamois_error"]
+        chamois = {entry.tool: entry for entry in report.step_status.tools}["chamois"]
+        assert (chamois.state, chamois.eligible, chamois.answered, chamois.missing) == ("degraded", 3, 2, 1)
+        assert report.step_status.level == "degraded"
+
+    def test_a_bgc_with_no_consolidated_record_is_still_a_miss(self, fake_env, tmp_path: Path) -> None:
+        """Without its consolidated record nothing says whether antiSMASH predicted a BGC there: the miss is recorded, never skipped."""
+        report = _classify(_fbgm_corefinder_sample(tmp_path, in_consolidated_report=False), chamois=True)
+        (record,) = report.classifications
+        assert "no region GenBank file" in record.metadata["chamois_error"]
+        assert record.metadata["chamois_error"] != CHAMOIS_NO_ANTISMASH_REGION_REASON
+        assert report.metadata["chamois_skipped"] is False and report.metadata["chamois_no_antismash_region"] == 0
+        assert report.step_status.level == "failed"
+
+    def test_not_requested_is_unchanged(self, tmp_path: Path) -> None:
+        report = _classify(_fbgm_corefinder_sample(tmp_path))
+        (record,) = report.classifications
+        assert record.metadata["chamois_requested"] is False and "chamois_error" not in record.metadata
+        assert report.metadata["chamois_reason"].startswith("not requested") and report.metadata["chamois_no_antismash_region"] == 0
+
+    def test_bgc_mac_reads_the_same_files_and_is_unchanged(self, tmp_path: Path) -> None:
+        """BGC-MAC (opt-in, CLI and Snakemake) locates the same region files. For this BGC it records the same miss as CHAMOIS used to and
+        the step is failed for it: the user's rule names CHAMOIS, so BGC-MAC is left as it was (T631 reports it)."""
+        from unittest.mock import patch
+
+        def never(*args, **kwargs):
+            raise AssertionError("no region file, so no BGC-MAC driver run")
+
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", never),
+        ):
+            report = _classify(_fbgm_corefinder_sample(tmp_path), bgc_mac=True)
+        (record,) = report.classifications
+        assert record.metadata["bgc_mac_error"].startswith("no region GenBank file located by its coordinates: no antiSMASH region file of scaffold")
+        mac = {entry.tool: entry for entry in report.step_status.tools}["bgc_mac"]
+        assert (mac.state, mac.eligible, mac.missing) == ("failed", 1, 1) and report.step_status.level == "failed"
+
+
+class TestNoAntismashRegionOnEveryPath:
+    def test_the_cli_says_it_and_exits_0(self, fake_env, tmp_path: Path, capsys) -> None:
+        from funsuite_bgc_np.cli import main
+
+        sample_dir = _fbgm_corefinder_sample(tmp_path)
+        code = main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire", "--chamois",
+                     "--log-dir", str(tmp_path / "logs")])
+        assert code in (0, None)
+        out = capsys.readouterr().out
+        assert "1 CHAMOIS skipped: antiSMASH predicted no BGC there" in out and "miss" not in out.split("CHAMOIS", 1)[1]
+        assert not fake_env["args"].exists()
+
+    def test_the_web_job_card_says_skipped_and_not_not_requested(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.server import pipeline_runner
+        from funsuite_bgc_np.server.job_manager import JobManager
+
+        jm = JobManager()
+        jm.create_job(job_id="j", sample_name="S", input_path="in", output_dir="out")
+        report = Path("results/S/chemical_classification/chemical_classification.json")
+        pipeline_runner._report_chamois_status(
+            jm, "j", {"chamois_skipped": True, "chamois_reason": CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON}, report
+        )
+        card = jm.get_job("j").tools["chamois"]
+        assert card.status == "bypassed" and card.log_snippet == pipeline_runner.CHAMOIS_NO_ANTISMASH_REGION
+        assert card.log_snippet.startswith("Skipped:") and "Not requested" not in card.log_snippet
+        # a run that was not asked keeps its card
+        pipeline_runner._report_chamois_status(jm, "j", {"chamois_skipped": True, "chamois_reason": "not requested (opt-in: ...)"}, report)
+        assert jm.get_job("j").tools["chamois"].log_snippet == pipeline_runner.CHAMOIS_NOT_REQUESTED
+        # some BGCs skipped, the others predicted: the card names the skipped ones
+        pipeline_runner._report_chamois_status(
+            jm, "j", {"chamois_classified": 2, "chamois": {"records_predicted": 2, "version": "0.2.2"}, "chamois_warnings": [], "chamois_no_antismash_region": 1}, report
+        )
+        card = jm.get_job("j").tools["chamois"]
+        assert card.status == "completed" and "1 BGC(s) skipped: antiSMASH predicted no BGC there" in card.log_snippet
+
+    def test_snakemake_passes_the_same_flag_to_the_same_command(self) -> None:
+        """Snakemake and the web job reach this rule through `funsuite chemical-classification --chamois` / `process_sample(chamois=...)`:
+        there is no second implementation of the eligibility, and no CHAMOIS output file the rule would then miss."""
+        root = Path(__file__).resolve().parents[1]
+        rule = (root / "workflow" / "rules" / "chemical_classification.smk").read_text(encoding="utf-8")
+        outputs = rule.split("    output:", 1)[1].split("    log:", 1)[0]
+        assert "chamois" not in outputs.lower(), "the rule declares no CHAMOIS output: a skipped run leaves nothing missing"
 
 
 # ---------------------------------------------------------------------------------------------

@@ -135,6 +135,32 @@ describe('a record says, tool by tool, what happened, in the words the producer 
     assert.ok(!unansweredStates(Object.values(b)).some((s) => s.tool === 'deeppk'));
   });
 
+  it('says a BGC antiSMASH did not predict is Skipped for CHAMOIS, in the producer\'s words, and never Failed (T631)', () => {
+    // the producer's own text, read from its source so the two cannot drift
+    const python = fs.readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+    const reason = python.match(/^CHAMOIS_NO_ANTISMASH_REGION_REASON = "([^"]+)"$/m)[1];
+    assert.ok(isSkippedReason(reason), 'it starts with the producer\'s word for a tool that was not run');
+    const asked = (error) => {
+      const record = JSON.parse(JSON.stringify(bgc('cfdown', CLASS_ONLY).chemical_classification));
+      record.chamois = null;
+      record.metadata.chamois_requested = true;
+      if (error) record.metadata.chamois_error = error;
+      else delete record.metadata.chamois_error;
+      return classificationToolState(record, 'chamois');
+    };
+    const skipped = asked(reason);
+    assert.strictEqual(skipped.kind, 'skipped');
+    assert.strictEqual(skipped.word, 'Skipped');
+    assert.strictEqual(skipped.reason, reason, 'the reason is the record\'s text, verbatim');
+    // any other recorded error of a requested run is still a failure, and a requested run with no reason is still No answer
+    assert.strictEqual(asked('no region GenBank file located by its coordinates: x').kind, 'failed');
+    assert.strictEqual(asked(null).kind, 'no_answer');
+    // a sample where every BGC is skipped is one statement: Skipped, with that reason and every cluster
+    const all = summarizeTool('chamois', [skipped, skipped], ['BGC_A', 'BGC_B']);
+    assert.strictEqual(all.overall, 'skipped');
+    assert.deepStrictEqual(all.groups.map((g) => [g.kind, g.reasons.map((r) => r.reason), g.bgcIds]), [['skipped', [reason], ['BGC_A', 'BGC_B']]]);
+  });
+
   it('puts what failed first in the list of what gave nothing', () => {
     const order = unansweredStates(Object.values(states('cfdown', GLIOTOXIN_LIKE, 'chemical_classification'))).map((s) => s.kind);
     assert.strictEqual(order[0], 'failed');
