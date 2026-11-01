@@ -2255,6 +2255,15 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
         self.assertEqual(preflight.call_args.kwargs["container_images"], {})
         self.assertIs(preflight.call_args.kwargs["auto_download"], False)
 
+    def test_the_gate_verifies_interproscan_for_the_run_the_rule_makes(self):
+        """T655: with `bgc_annotate.deeptmhmm2.enabled: false` the gate verifies InterProScan without DeepTMHMM2 (its data, image and memory floor)."""
+        base = {"tools": {"bgc_mining": [], "chemical_classification": [], "bioactivity_properties": [], "chemical_structure": []}}
+        preflight, _ = self._gate(base)
+        self.assertIs(preflight.call_args.kwargs["deeptmhmm2"], True)
+        preflight, _ = self._gate({**base, "bgc_annotate": {"deeptmhmm2": {"enabled": False}}})
+        self.assertIs(preflight.call_args.kwargs["deeptmhmm2"], False)
+        self.assertIn("interproscan", preflight.call_args.kwargs["tools"]["bgc_annotate"])
+
     def test_maspr_engine_gates_maspr_alone_with_the_same_interpreter(self):
         _, with_python = self._gate(
             {

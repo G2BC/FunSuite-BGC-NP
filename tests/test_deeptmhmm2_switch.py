@@ -313,16 +313,7 @@ class TestSnakemake:
         script = (REPO_ROOT / "workflow" / "scripts" / "run_bgc_annotate.py").read_text(encoding="utf-8")
         assert 'deeptmhmm2=bool(_param(params, "deeptmhmm2", True))' in script and '"--no-deeptmhmm2"' in script
 
-    def test_the_onstart_gate_verifies_interproscan_for_the_run_the_rule_makes(self):
-        from test_workflow_patterns import TestOnstartChemicalStructureGate
-
-        gate = TestOnstartChemicalStructureGate()
-        base = {"tools": {"bgc_mining": [], "chemical_classification": [], "bioactivity_properties": [], "chemical_structure": []}}
-        preflight, _ = gate._gate(base)
-        assert preflight.call_args.kwargs["deeptmhmm2"] is True
-        preflight, _ = gate._gate({**base, "bgc_annotate": {"deeptmhmm2": {"enabled": False}}})
-        assert preflight.call_args.kwargs["deeptmhmm2"] is False
-        assert "interproscan" in preflight.call_args.kwargs["tools"]["bgc_annotate"]
+    # The onstart gate's test needs Snakemake: it is TestOnstartChemicalStructureGate's, in tests/test_workflow_patterns.py.
 
     def test_the_shipped_config_names_the_switch_on(self):
         import yaml
