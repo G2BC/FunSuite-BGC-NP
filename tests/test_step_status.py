@@ -522,6 +522,25 @@ class TestGenePredictionStatus:
         tiberius = next(tool for tool in status.tools if tool.tool == "tiberius")
         assert tiberius.state == "failed" and tiberius.reasons[0].reason == "tiberius exited with status 1: out of memory"
 
+    def test_a_starship_with_no_sequenced_host_is_complete_and_the_line_names_the_assemblies(self) -> None:
+        """T653: the host step answered "no sequenced host holds this sequence"; the step is complete and its sentence carries the note."""
+        from funsuite_bgc_np.consolidation.models import HostLookupAttempt, HostModelsRecord
+
+        note = "no sequenced host holds this sequence: the 1 assembly of its organism found by name (GCF_1.1) did not place it at identity >= 0.99, so the genes were predicted without host-genome models"
+        report = _report(
+            "combined",
+            [member("geneml", "geneML"), member("host_models", "Host-genome models (NCBI)", "host_curation")],
+            [run("geneml", "geneML", genes_called=1), run("host_models", "Host-genome models (NCBI)", "host_curation", note=note, genes_called=0)],
+            [_kept()],
+        ).model_copy(update={"host_models": HostModelsRecord(
+            source="ncbi", status="placement_failed", reason="organism_name GCF_1.1: assembly: the input did not place at identity >= 0.99",
+            lookup=[HostLookupAttempt(source="organism_name", value="GCF_1.1", outcome="placement_failed", reason="assembly: the input did not place at identity >= 0.99")],
+        )})
+        status = step_status.gene_prediction_status(report)
+        assert status.level == "complete"
+        assert status.summary.endswith(f"1 intact gene model(s) kept. Host-genome models: {note}.")
+        assert step_status.status_line(GENE_PREDICTION, status).startswith("✓ Step 0/5 complete — Gene Prediction:")
+
     def test_a_supporting_tool_that_failed_degrades_the_step_but_does_not_fail_it(self) -> None:
         report = _report(
             "combined",

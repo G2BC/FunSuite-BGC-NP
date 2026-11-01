@@ -789,4 +789,9 @@ def gene_prediction_status(report: GenePredictionReport) -> StepStatus:
             if not report.genes
             else f" {len(report.genes)} intact gene model(s) kept."
         )
+        # T653: an automatic host lookup that ended with no host models (no sequenced host, no host, a host without annotation) is an answer: its note says why
+        host = report.host_models
+        note = next((run.note for run in report.predictors if run.role == "host_curation" and run.state == "answered" and run.note), None)
+        if host is not None and host.status != "used" and note:
+            summary += f" Host-genome models: {note}."
     return StepStatus(level=level, method=STEP_STATUS_METHOD, unit="tool_run", summary=summary, tools=tools)

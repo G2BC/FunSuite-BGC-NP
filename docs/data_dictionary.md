@@ -3322,7 +3322,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `source` | `string` | Yes | `ncbi` (fetched at run time), `file` (`--host-models FILE`) or `none`. |
-| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity). |
+| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity; when every assembly tried came from the organism's name, the host is not sequenced: the `host_curation` run is `answered` with a note naming the assemblies and the step stays `complete`, T653, `HostModelsRecord.no_sequenced_host()`). |
 | `reason` | `string \| null` | No | Why, when `status` is not `used`. |
 | `annotation_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`, in that order of precedence. |
 | `assembly_accession` | `string \| null` | No | The host assembly whose annotation is used (a GenBank assembly with a current annotated paired RefSeq assembly is replaced by the RefSeq one). |
