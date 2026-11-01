@@ -1,7 +1,6 @@
 import React from 'react';
-import { CheckCircle2, CircleSlash, Globe, Info, ServerCrash, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, CircleSlash, Globe, ServerCrash, TriangleAlert } from 'lucide-react';
 import {
-  NETWORK_NOTE,
   type CurationView,
   type FactLine,
   type HostView,
@@ -122,14 +121,12 @@ export const PredictorsTable: React.FC<{ rows: PredictorRow[] }> = ({ rows }) =>
   );
 };
 
-/** The gate's rejections by rule, or why there are none to list. */
+/** The gate's rejections by rule; nothing when there are none. */
 export const RejectionsSection: React.FC<{ view: RejectionsView }> = ({ view }) => {
-  if (view.state !== 'rows') return <Note testId="step-zero-rejections-empty">{view.note}</Note>;
+  // T630 (board decision 73): no sentence about the list; the table is the data, and nothing is said when no model was rejected
+  if (view.state !== 'rows') return null;
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="step-zero-rejections-note">
-        {view.note}
-      </p>
       <div role="region" aria-label="Rejected candidate models by gate rule (scrolls on a narrow screen)" tabIndex={0} className={SCROLLER}>
         <table className="w-full min-w-[44rem] text-left text-xs border-collapse" data-testid="step-zero-rejections">
           <caption className="sr-only">Candidate gene models the intact-model gate rejected, by rule, with the sentence the report gives the first of them</caption>
@@ -157,7 +154,8 @@ export const RejectionsSection: React.FC<{ view: RejectionsView }> = ({ view }) 
 
 /** The host-genome models: the host found, its annotation, the placement and the counts; or why there is no host model. */
 export const HostSection: React.FC<{ view: HostView }> = ({ view }) => {
-  if (view.state !== 'recorded') return <Note testId="step-zero-host-empty">{view.note}</Note>;
+  // T630 (board decision 73): a run with no host-model record says nothing; a recorded one says its word, the reason when it failed, the facts and the requests made
+  if (view.state !== 'recorded') return null;
   const used = view.status === 'used';
   const problem = view.status === 'unavailable' || view.status === 'placement_failed';
   return (
@@ -172,10 +170,8 @@ export const HostSection: React.FC<{ view: HostView }> = ({ view }) => {
         )}
         <span className="text-sm font-bold text-slate-900 dark:text-white">{view.statusWord}</span>
       </div>
-      <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{view.meaning}</p>
       {view.reason && (
         <p role={problem ? 'alert' : undefined} className="text-xs text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]" data-testid="step-zero-host-reason">
-          <span className="font-semibold">Reason the report records: </span>
           {view.reason}
         </p>
       )}
@@ -202,7 +198,7 @@ export const HostSection: React.FC<{ view: HostView }> = ({ view }) => {
 
 /** What the curation of the predictions did, by kind, or why there is nothing to list. */
 export const CurationSection: React.FC<{ view: CurationView }> = ({ view }) => {
-  if (view.state !== 'lines') return <Note testId="step-zero-curation-empty">{view.note}</Note>;
+  if (view.state !== 'lines') return null;
   return (
     <ul className="list-disc pl-5 text-xs text-slate-800 dark:text-slate-200 space-y-0.5" data-testid="step-zero-curation">
       {view.lines.map((line) => (
@@ -213,13 +209,5 @@ export const CurationSection: React.FC<{ view: CurationView }> = ({ view }) => {
     </ul>
   );
 };
-
-/** The note on NCBI at run time, once, as the page's last paragraph. */
-export const NetworkNote: React.FC = () => (
-  <p className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="step-zero-network-note">
-    <Info className="w-3.5 h-3.5 shrink-0 mt-px text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-    <span>{NETWORK_NOTE}</span>
-  </p>
-);
 
 export { SECTION as STEP_ZERO_SECTION_CLASS };

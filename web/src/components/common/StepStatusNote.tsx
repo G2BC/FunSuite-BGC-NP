@@ -4,10 +4,8 @@ import type { ConsolidatedSampleReport, StepStatus, StepStatusLevel } from '../.
 import type { StepId } from '../../utils/steps';
 import { stepTitle } from '../../utils/steps';
 import {
-  answeredLabels,
   caveatLines,
   missingToolLines,
-  notRequestedLines,
   restLines,
   stepStatusOf,
   type StepToolLine,
@@ -56,7 +54,7 @@ export const StepStatusChip: React.FC<{ level: StepStatusLevel; compact?: boolea
   );
 };
 
-const ToolRow: React.FC<{ line: StepToolLine; showCounts: boolean }> = ({ line, showCounts }) => (
+const ToolRow: React.FC<{ line: StepToolLine; showCounts: boolean; reasons: boolean }> = ({ line, showCounts, reasons }) => (
   <li data-tool={line.tool} data-state={line.state} className={line.state === 'failed' ? 'border-l-2 border-rose-700 dark:border-rose-400 pl-2' : 'border-l-2 border-amber-700 dark:border-amber-400 pl-2'}>
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="font-semibold text-slate-900 dark:text-slate-100">{line.label}</span>
@@ -64,7 +62,7 @@ const ToolRow: React.FC<{ line: StepToolLine; showCounts: boolean }> = ({ line, 
       {line.required && <span className="text-caption text-slate-700 dark:text-slate-300">required by the step</span>}
       {line.counts && <span data-testid="step-tool-counts">{line.counts}</span>}
     </p>
-    {line.reasons.length > 0 && (
+    {reasons && line.reasons.length > 0 && (
       <ul className="mt-0.5 space-y-0.5" data-testid="step-tool-reasons">
         {line.reasons.map((reason) => (
           <li key={`${reason.text}|${reason.httpStatus ?? ''}`} className="[overflow-wrap:anywhere]">
@@ -78,14 +76,25 @@ const ToolRow: React.FC<{ line: StepToolLine; showCounts: boolean }> = ({ line, 
   </li>
 );
 
-/** The recorded status of a step as a statement: nothing is drawn but what the step recorded. */
-export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = ({ title, status }) => {
+/**
+ * The recorded status of a step as a statement. T630 (board decision 73: data first; a tool that failed keeps one short line): a `complete` step draws nothing
+ * but the REST label of a service it used (a data qualifier, short; its full note is the tooltip), a `degraded` or `failed` step draws its chip and one row for each
+ * tool that lacks a result with the counts and the reasons the step recorded, verbatim. The "Answered every eligible item" and "Not requested" paragraphs and the
+ * summary of a complete step are gone. `reasons={false}` leaves the reasons out where the page's own statement of the tools (`ToolStatesPanel`) says them.
+ */
+export const StepStatusBlock: React.FC<{ title: string; status: StepStatus; reasons?: boolean }> = ({ title, status, reasons = true }) => {
   const headingId = useId();
   const missing = missingToolLines(status);
-  const notAsked = notRequestedLines(status);
   const rest = restLines(status);
-  const answered = answeredLabels(status);
   const caveats = caveatLines(status);
+  const restBlock = rest.map((line) => (
+    <p key={line.service} className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="rest-label" title={line.note}>
+      <span className="font-semibold text-slate-900 dark:text-slate-100">{line.label}: REST service, not reproducible</span> ({line.answers}
+      {line.versions ? `; service version ${line.versions}` : ''}
+      {line.servers ? `; Server header ${line.servers}` : ''})
+    </p>
+  ));
+  if (status.level === 'complete') return rest.length === 0 ? null : <div className="space-y-1">{restBlock}</div>;
   return (
     <section
       aria-labelledby={headingId}
@@ -97,7 +106,7 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = 
         <span>{title} status</span>
         <StepStatusChip level={status.level} />
       </h3>
-      {status.level === 'complete' || missing.length === 0 ? (
+      {missing.length === 0 ? (
         <p className="mt-1" data-testid="step-status-summary">
           {status.summary}
         </p>
@@ -105,15 +114,10 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = 
         <>
           <ul className="mt-1.5 space-y-2" data-testid="step-status-missing">
             {missing.map((line) => (
-              <ToolRow key={line.tool} line={line} showCounts={status.unit === 'bgc'} />
+              <ToolRow key={line.tool} line={line} showCounts={status.unit === 'bgc'} reasons={reasons} />
             ))}
           </ul>
-          {answered.length > 0 && (
-            <p className="mt-1.5" data-testid="step-status-answered">
-              Answered every eligible item: {answered.join(', ')}.
-            </p>
-          )}
-          {/* what the step says about answers it counted (T462); a complete step's summary above already says it */}
+          {/* what the step says about answers it counted (T462) */}
           {caveats.map((line) => (
             <p key={line.tool} className="mt-1.5" data-testid="step-status-caveat">
               {line.text}
@@ -121,36 +125,20 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = 
           ))}
         </>
       )}
-      {notAsked.length > 0 && (
-        <p className="mt-1.5" data-testid="step-status-not-requested">
-          <span className="font-semibold">Not requested: </span>
-          {notAsked.map((line) => line.label).join(', ')}. The run did not ask for {notAsked.length === 1 ? 'it' : 'them'}, so {notAsked.length === 1 ? 'it does' : 'they do'} not
-          change the level.
-        </p>
-      )}
-      {rest.map((line) => (
-        <p key={line.service} className="mt-1.5" data-testid="rest-label">
-          <span className="font-semibold">{line.label} is a REST service: not reproducible.</span> {line.answers}
-          {line.versions ? `; service version ${line.versions}` : ''}
-          {line.servers ? `; Server header ${line.servers}` : ''}. {line.note}
-        </p>
-      ))}
+      {rest.length > 0 && <div className="mt-1.5 space-y-1">{restBlock}</div>}
     </section>
   );
 };
 
-/** A step's status panel for a page of the dataset: the recorded level, or one plain sentence when the report records none. */
-export const StepStatusPanel: React.FC<{ report: Pick<ConsolidatedSampleReport, 'metadata' | 'step_status'> | null | undefined; step: StepId }> = ({ report, step }) => {
+/** A step's status panel for a page of the dataset: nothing for a step that completed or records no level (T630), the recorded level and what lacks a result otherwise. */
+export const StepStatusPanel: React.FC<{
+  report: Pick<ConsolidatedSampleReport, 'metadata' | 'step_status'> | null | undefined;
+  step: StepId;
+  reasons?: boolean;
+}> = ({ report, step, reasons = true }) => {
   const view = stepStatusOf(report, step);
-  if (view.state === 'not_recorded') {
-    return (
-      <p data-testid="step-status-not-recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">{stepTitle(step)} status: not recorded. </span>
-        {view.text}
-      </p>
-    );
-  }
-  return <StepStatusBlock title={stepTitle(step)} status={view.status} />;
+  if (view.state === 'not_recorded') return null;
+  return <StepStatusBlock title={stepTitle(step)} status={view.status} reasons={reasons} />;
 };
 
 /** The one line a job's Progress page prints for a stage that ended: the level chip and the sentence the step's log line says. */

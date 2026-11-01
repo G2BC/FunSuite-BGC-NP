@@ -66,9 +66,6 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Biosynthetic Class Distribution
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Consolidated product classification breakdown
-          </p>
         </div>
         <ExportButton
           targetRef={svgRef}

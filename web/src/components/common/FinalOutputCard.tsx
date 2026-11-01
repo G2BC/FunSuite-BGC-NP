@@ -37,25 +37,22 @@ export const FinalOutputCard: React.FC<{ sampleId: string | null; view: FinalVie
       data-testid="final-output"
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4 scroll-m-4 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
     >
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <PackageOpen className="w-5 h-5 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-          <h3 id="final-output-heading" className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-            Final output
-          </h3>
-        </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-          The deliverables of the sample are in <span className="font-mono">{FINAL_DIR}/</span> of its results: the merged report of every step that ran, the whole
-          sequence as GenBank and GFF3 and the tables, written once after the last step.
-        </p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <PackageOpen className="w-5 h-5 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
+        <h3 id="final-output-heading" className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+          Final output
+        </h3>
+        <span className="font-mono text-caption text-slate-600 dark:text-slate-400">{FINAL_DIR}/</span>
       </div>
       {shown.state === 'listed' && sampleId !== null ? (
-        <ul className="space-y-4 list-none">
+        <ul className="space-y-2.5 list-none">
           {shown.files.map((file) => (
             <li key={file.name} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2" data-testid="final-output-row">
-              <div className="min-w-0 flex-1 basis-64 space-y-0.5">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{file.label}</p>
-                {file.meaning && <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{file.meaning}</p>}
+              <div className="min-w-0 flex-1 basis-64">
+                {/* T630 (board decision 73): the label only; what a file holds is its tooltip */}
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100" title={file.meaning ?? undefined}>
+                  {file.label}
+                </p>
               </div>
               <div className="min-w-0 max-w-full">
                 <ExportDownloadLink href={getFinalOutputFileUrl(sampleId, file.name)} name={file.name} size={file.size} />

@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dna } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
-import { CAPTAIN_LABEL, ElementNotComputed, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { CAPTAIN_LABEL, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
 import { starfishRunState } from '../../utils/toolStates';
 
 // Dashboard mobilome panel (T78): starfish candidate captains per captain family. It replaced the
@@ -81,7 +81,6 @@ export const MobilomeRadar: React.FC = () => {
           legend={[{ label: CAPTAIN_LABEL, color: '#9333ea', badge: captains.length }]}
         />
       </div>
-      <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">{`${captains.length} ${subtitle}.`}</p>
 
       <div className="flex-1 flex items-center justify-center">
         <div
@@ -147,10 +146,6 @@ export const MobilomeRadar: React.FC = () => {
             })}
           </svg>
         </div>
-      </div>
-
-      <div className="mt-3">
-        <ElementNotComputed compact what="Starship elements and the BGCs inside them" />
       </div>
     </div>
   );

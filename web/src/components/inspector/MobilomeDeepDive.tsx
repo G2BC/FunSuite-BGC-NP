@@ -1,6 +1,3 @@
-import React from 'react';
-import { Info } from 'lucide-react';
-
 // starfish runs on one genome here (T30, decision 7): it reports candidate captains, never
 // Starship elements. These exports keep the wording identical in every mobilome view (T78).
 
@@ -20,17 +17,3 @@ export { NO_FAMILY_HIT, captainsOnContig } from '../../utils/starshipMachinery';
 export { STARFISH_RUN_STATE_TEXT, starfishRunState, starfishRan } from '../../utils/toolStates';
 export type { StarfishRunState } from '../../utils/toolStates';
 
-export const ElementNotComputed: React.FC<{ what: string; compact?: boolean }> = ({ what, compact = false }) => (
-  <div
-    role="note"
-    className={`flex items-start gap-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 ${
-      compact ? 'px-3 py-2' : 'p-4'
-    }`}
-  >
-    <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-    <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-      <span className="font-semibold text-slate-900 dark:text-slate-100">{what}: </span>
-      {SINGLE_GENOME_NOT_COMPUTED}
-    </p>
-  </div>
-);

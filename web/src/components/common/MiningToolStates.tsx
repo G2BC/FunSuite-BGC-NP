@@ -2,7 +2,6 @@ import React, { useId } from 'react';
 import { Info } from 'lucide-react';
 import type { ConsolidatedBGC, ConsolidatedSampleReport } from '../../types/bgc';
 import { ToolStateChip } from './ToolStateNote';
-import { TOOL_NOTES_SHOWN } from '../../utils/toolRuns';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { noReferenceFamilyWords, readBigscapeMetadata, referenceFamilyView, referenceRun, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
@@ -16,6 +15,7 @@ import {
   miningNotRequested,
   miningRowId,
   miningRows,
+  miningToolState,
   miningStates,
   noGcfWords,
   starfishRan,
@@ -75,33 +75,6 @@ export const MiningStateLines: React.FC<{ states: readonly MiningToolState[]; cl
   );
 };
 
-const NotesList: React.FC<{ state: MiningToolState }> = ({ state }) => {
-  const shown = state.notes.slice(0, TOOL_NOTES_SHOWN);
-  const hidden = state.notes.slice(TOOL_NOTES_SHOWN);
-  if (shown.length === 0) return null;
-  return (
-    <>
-      <ul className="mt-1 ml-5 list-disc space-y-0.5 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        {shown.map((note, index) => (
-          <li key={index}>{note}</li>
-        ))}
-      </ul>
-      {hidden.length > 0 && (
-        <details className="mt-1 ml-5 text-xs text-slate-700 dark:text-slate-300">
-          <summary className={`${DISCLOSURE} min-h-6 w-fit py-0.5 font-semibold`}>
-            {hidden.length} more note{hidden.length === 1 ? '' : 's'} for {state.label}
-          </summary>
-          <ul className="mt-1 ml-5 list-disc space-y-0.5 [overflow-wrap:anywhere]">
-            {hidden.map((note, index) => (
-              <li key={index}>{note}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
-  );
-};
-
 /** One tool: its name, the state word, what it produced, and the sentence the record gives. */
 const MiningRow: React.FC<{ state: MiningToolState }> = ({ state }) => (
   <li id={miningRowId(state.tool)} data-tool={state.tool} data-state={state.kind} className={`min-w-0 scroll-mt-24 ${state.kind === 'failed' ? FAILED_ROW : ''}`}>
@@ -115,15 +88,14 @@ const MiningRow: React.FC<{ state: MiningToolState }> = ({ state }) => (
         {state.reason}
       </p>
     )}
-    <NotesList state={state} />
   </li>
 );
 
 /**
- * The page's statement of the BGC Mining tools (the Dashboard; the notice of a dataset with no BGC): one row per tool that ran, failed,
- * was skipped or was asked for and gave nothing, each with what it produced and the sentence the dataset recorded, then the plain lines
- * of the tools it did not ask for or does not record. `kinds` keeps the rows of those states only (the notice of a dataset with no BGC
- * lists the tools that did not run under the list of those that did); `tools` keeps those tools.
+ * The page's statement of the BGC Mining tools (the Dashboard; the notice of a dataset with no BGC). T630 (board decision 73: data first; a tool that FAILED keeps
+ * one short line): one row for each tool that failed or that the job asked for and left no output, with the reason the dataset recorded. The tools that ran, were
+ * skipped, were not requested or are not in the report are not said (what a tool produced is in the tool-consensus matrix and the tables). `kinds` narrows the rows
+ * further and `tools` keeps those tools; `null` when no tool failed.
  */
 export const MiningStatesPanel: React.FC<{
   report: ConsolidatedSampleReport;
@@ -134,22 +106,18 @@ export const MiningStatesPanel: React.FC<{
 }> = ({ report, heading, kinds, tools, className = '' }) => {
   const headingId = useId();
   const all = miningStates(report).filter((s) => (tools ? tools.includes(s.tool) : true));
-  const rows = miningRows(all).filter((s) => (kinds ? kinds.includes(s.kind) : true));
-  const lines = all.filter((s) => (kinds ? kinds.includes(s.kind) : true));
-  if (rows.length === 0 && miningNotRequested(lines).length === 0 && miningNotInReport(lines).length === 0) return null;
+  const rows = miningRows(all).filter((s) => s.kind === 'failed' || s.kind === 'not_found').filter((s) => (kinds ? kinds.includes(s.kind) : true));
+  if (rows.length === 0) return null;
   return (
     <section aria-labelledby={headingId} data-testid="mining-states-panel" className={`${NEUTRAL_BOX} ${className}`}>
-      <h3 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+      <h3 id={headingId} className="sr-only">
         {heading}
       </h3>
-      {rows.length > 0 && (
-        <ul className="mt-1.5 grid grid-cols-1 gap-x-8 gap-y-2.5 md:grid-cols-2">
-          {rows.map((state) => (
-            <MiningRow key={state.tool} state={state} />
-          ))}
-        </ul>
-      )}
-      <MiningStateLines states={lines} className={rows.length > 0 ? 'mt-2 border-t border-slate-200 pt-2 dark:border-slate-700' : 'mt-1.5'} />
+      <ul className="grid grid-cols-1 gap-x-8 gap-y-2.5 md:grid-cols-2">
+        {rows.map((state) => (
+          <MiningRow key={state.tool} state={state} />
+        ))}
+      </ul>
     </section>
   );
 };
@@ -172,7 +140,9 @@ export const MiningStateWord: React.FC<{ word: string; reason: string; described
 /** The cell of a cluster with no GCF id: "Unclustered" when BiG-SCAPE ran, the state of the run otherwise. */
 export const NoGcfCell: React.FC<{ report: ConsolidatedSampleReport; pointToPage?: boolean }> = ({ report, pointToPage = true }) => {
   const words = noGcfWords(report);
-  return <MiningStateWord word={words.word} reason={words.title} describedBy={!words.ran && pointToPage ? miningRowId('bigscape') : undefined} />;
+  // the page's statement has a row for a tool that failed and for no other state (T630)
+  const failed = miningToolState(report, 'bigscape').kind === 'failed';
+  return <MiningStateWord word={words.word} reason={words.title} describedBy={failed && pointToPage ? miningRowId('bigscape') : undefined} />;
 };
 
 /**
@@ -270,9 +240,9 @@ function summaryReason(summary: ToolSummary): string | null {
 }
 
 /**
- * Above the BGC table of the Explorer: one row for each optional column this table does not draw, or draws with a state word in some
- * cells, naming the tool, its state and the reason the dataset recorded (the cells point here with `aria-describedby`). `null` when every
- * optional column is drawn and every cell has its value, so a complete dataset shows nothing new.
+ * Above the BGC table of the Explorer: one row for each optional column whose tool FAILED (T630, board decision 73: data first), naming the tool, its state and the
+ * reason the dataset recorded. A column whose tool was not asked for, was skipped or gave no value says nothing here (the cells that have no value print the tool's
+ * state word). `null` when no tool of a column failed.
  */
 export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> = ({ report }) => {
   const headingId = useId();
@@ -285,31 +255,27 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
 
   const starfish = byTool('starfish');
   const starfishState = starfishRunState(report);
-  if (!columns.captain) {
+  if (!columns.captain && starfish.kind === 'failed') {
     notes.push(miningNote('captain', 'Nearest candidate captain', starfish, STARFISH_RUN_STATE_TEXT[starfishState as keyof typeof STARFISH_RUN_STATE_TEXT]));
   }
   const mibig = byTool('mibig_blast');
-  if (mibig.kind === 'skipped' || mibig.kind === 'not_in_report') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
-  if (!columns.gcf) {
-    // One genome: the column is not drawn because BiG-SCAPE's families of one genome are not GCFs, in the producer's words (T451)
-    const single = singleGenomeRun(readBigscapeMetadata(report));
-    notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape'), single ? (single.reason ?? NO_REASON_RECORDED) : byTool('bigscape').reason));
-  }
+  if (mibig.kind === 'failed') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
+  if (!columns.gcf && byTool('bigscape').kind === 'failed') notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape')));
   const bioactivity = summarizeStep(bgcs, 'bioactivity_properties');
   const admet = bioactivity.find((s) => s.tool === 'admet_ai') as ToolSummary;
   const scores = bioactivity.find((s) => s.tool === 'bioactivity_scores') as ToolSummary;
-  if (admet.counts.answered < admet.total) notes.push(summaryNote('qed', 'QED', admet, 'bioactivity_properties'));
-  if (!columns.topBioactivity) notes.push(summaryNote('topbio', 'Top Bioactivity', scores, 'bioactivity_properties'));
+  if (admet.counts.failed > 0) notes.push(summaryNote('qed', 'QED', admet, 'bioactivity_properties'));
+  if (!columns.topBioactivity && scores.counts.failed > 0) notes.push(summaryNote('topbio', 'Top Bioactivity', scores, 'bioactivity_properties'));
   if (notes.length === 0) return null;
   return (
     <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
       <section aria-labelledby={headingId} data-testid="explorer-states-note" className={NEUTRAL_BOX}>
-        <h3 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-          Columns of this table whose tool gave no value, and why
+        <h3 id={headingId} className="sr-only">
+          Columns of this table whose tool failed
         </h3>
-        <ul className="mt-1.5 space-y-2">
+        <ul className="space-y-2">
           {notes.map((note) => (
-            <li key={note.key} id={note.id} data-column={note.key} data-state={note.tone} className="min-w-0 scroll-mt-24">
+            <li key={note.key} id={note.id} data-column={note.key} data-state={note.tone} className={`min-w-0 scroll-mt-24 ${FAILED_ROW}`}>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-semibold text-slate-900 dark:text-slate-100">{note.column}</span>
                 <span className="text-slate-700 dark:text-slate-300">({note.tool})</span>
@@ -331,7 +297,7 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
 /** The QED cell of a cluster ADMET-AI gave no value for: the state word, pointing at the Explorer note's row. */
 export const NoQedCell: React.FC<{ bgc: Pick<ConsolidatedBGC, 'bioactivity_properties'> }> = ({ bgc }) => {
   const state = bioactivityToolState(bgc.bioactivity_properties, 'admet_ai');
-  return <MiningStateWord word={state.word} reason={state.reason ?? NO_REASON_RECORDED} describedBy={toolRowId('bioactivity_properties', 'admet_ai')} italic={false} />;
+  return <MiningStateWord word={state.word} reason={state.reason ?? NO_REASON_RECORDED} describedBy={state.kind === 'failed' ? toolRowId('bioactivity_properties', 'admet_ai') : undefined} italic={false} />;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

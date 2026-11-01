@@ -69,30 +69,14 @@ export const StructureRouteBadge: React.FC<StructureRouteBadgeProps> = ({ predic
 };
 
 /**
- * The line under the route on the Chemical Structure tab: why the record has no structure (the design's short reason), the reason the Chemical Structure step
- * recorded for the route, as written, and, for a mixed locus or an older report, one fixed sentence. Nothing else is worded here.
+ * The line under the route on the Chemical Structure tab (T630, board decision 73: data first). The route's word is the badge and the reason the Chemical
+ * Structure step recorded for it is said ONCE elsewhere (`BypassedNotice` for a cluster with no structure engine, the routing panel's "Decided by" for every
+ * other record), so this note keeps only the two fixed sentences about the locus: a mixed locus, and an older report that predates the routing.
  */
 export const StructureRouteNote: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const explanation = routeExplanation(prediction);
-  const route = recordedRoute(prediction);
   if (!explanation) return null;
   const lines: React.ReactNode[] = [];
-  if (explanation.noStructureWhy && route) {
-    lines.push(
-      <p key="why" className="break-words [overflow-wrap:anywhere]" data-testid="structure-route-why">
-        <span className="font-semibold">{ROUTE_WORDS[route]}: </span>
-        {explanation.noStructureWhy}.
-      </p>,
-    );
-  }
-  if (explanation.reason) {
-    lines.push(
-      <p key="reason" className="break-words [overflow-wrap:anywhere]" data-testid="structure-route-reason">
-        <span className="font-semibold">Reason recorded by the Chemical Structure step: </span>
-        {explanation.reason}
-      </p>,
-    );
-  }
   if (explanation.mixed) {
     lines.push(
       <p key="mixed" data-testid="structure-route-mixed">

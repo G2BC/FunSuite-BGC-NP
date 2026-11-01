@@ -75,23 +75,14 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
               {stepLabel(BGC_ANNOTATE)}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-            What {stepTitle(BGC_ANNOTATE)} decided for the genes of each cluster: how many hold each role and each evidence level, how
-            many of the assessed genes are catalytically competent, how many are of unknown role, and the transcription-factor and
-            transporter families. Open a cluster to see each of its genes and the evidence behind its role.
-          </p>
+          {/* T630 (board decision 73): the counts only; the account of what the step decides is the About page's, and the method sentence is gone */}
           <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="bgc-annotate-counts">
             {overviewWords(overview.counts)}
           </p>
-          {overview.state === 'rows' && overview.methods.length > 0 && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-              Decided by reconciliation from the evidence rows of the annotators that ran:{' '}
-              <span className="font-mono">{overview.methods.join(', ')}</span>
-            </p>
-          )}
         </div>
 
-        <StepStatusPanel report={report} step={BGC_ANNOTATE} />
+        {/* the annotators' failures and their reasons are said once, by the panel below the status */}
+        <StepStatusPanel report={report} step={BGC_ANNOTATE} reasons={false} />
 
         {overview.state === 'rows' ? (
           <>

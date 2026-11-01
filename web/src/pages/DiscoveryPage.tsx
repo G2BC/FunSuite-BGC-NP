@@ -200,7 +200,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
 
       {/* T430 (decision 52): what each Chemical Structure tool did over the sample, said ONCE with its state word and the reasons the records
           recorded; the funnel's stage, the gallery's BGC-MAP tile and the Explorer's columns point here instead of repeating it */}
-      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && <StepStatusPanel report={report} step={CHEMICAL_STRUCTURE} />}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && <StepStatusPanel report={report} step={CHEMICAL_STRUCTURE} reasons={false} />}
 
       {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <ToolStatesPanel
@@ -259,9 +259,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {stepBadge(CHEMICAL_CLASSIFICATION)} &bull; {stepTitle(CHEMICAL_CLASSIFICATION)}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's {stepTitle(CHEMICAL_CLASSIFICATION)} tab)
-                </p>
               </div>
             </div>
             {!classificationNotRun && (
@@ -271,7 +268,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             )}
           </div>
 
-          <StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />
+          <StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} reasons={false} />
           <ToolStatesPanel
             step="chemical_classification"
             summaries={classificationTools}
@@ -367,9 +364,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {stepBadge(BIOACTIVITY_PROPERTIES)} &bull; {stepTitle(BIOACTIVITY_PROPERTIES)}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  PIKAChU molecular weight and ADMET-AI LogP, TPSA, QED and Lipinski per predicted structure; bioactivity scores are not computed (no predictor is wired)
-                </p>
               </div>
             </div>
             {!bioactivityNotRun && (
@@ -379,7 +373,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             )}
           </div>
 
-          <StepStatusPanel report={report} step={BIOACTIVITY_PROPERTIES} />
+          <StepStatusPanel report={report} step={BIOACTIVITY_PROPERTIES} reasons={false} />
           <ToolStatesPanel
             step="bioactivity_properties"
             summaries={bioactivityTools}

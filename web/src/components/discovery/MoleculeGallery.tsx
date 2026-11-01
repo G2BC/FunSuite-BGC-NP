@@ -46,7 +46,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
       >
         <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {emptyReason ?? 'No cluster chosen by the filter holds a structure. The tool states above say what RAIChU did.'}
+          {emptyReason ?? 'No cluster chosen by the filter holds a structure.'}
         </span>
       </p>
     );
@@ -64,9 +64,6 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
             {moleculeBgcs.length} {moleculeBgcs.length === 1 ? 'Structure' : 'Structures'}
           </span>
         </div>
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          Click any molecule to inspect the full BGC and genomic track
-        </span>
       </div>
 
       {/* the user's decision of 2026-10-28 (T455): a BGC-MAP tile is never shown without what is known of its correctness; said once for the gallery */}

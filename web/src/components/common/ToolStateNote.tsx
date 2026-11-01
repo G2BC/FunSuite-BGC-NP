@@ -1,10 +1,5 @@
 import React, { useId } from 'react';
-import { Info } from 'lucide-react';
 import {
-  DEFAULT_ON_TOOLS,
-  OPT_IN_HOW_TO,
-  OPT_IN_TOOLS,
-  TOOL_LABELS,
   TOOL_STATE_WORDS,
   ToolState,
   ToolReason,
@@ -13,7 +8,6 @@ import {
   ToolStep,
   ToolSummary,
   groupSameStates,
-  notRequestedOptIns,
   stateText,
   stepNotRun,
   summaryWord,
@@ -22,10 +16,9 @@ import {
 } from '../../utils/toolStates';
 
 /**
- * The way every result component says a tool did not give it anything (T429, decision 52). A component with nothing to show is never
- * drawn empty: the view says the tool's name, a state word and the reason the producer recorded, in the record's own words
- * (`utils/toolStates.ts`). A tool that was not run is a plain statement, not a frame with nothing in it; an opt-in tool the run did not
- * ask for draws no component at all, only one plain line naming it.
+ * The way every result component says a tool did not give it anything (T429, decision 52; narrowed to failures by T629 and T630, decision 73). A component with nothing
+ * to show is never drawn empty, and a tool that FAILED keeps one short line: its name, a state word and the reason the producer recorded, in the record's own words
+ * (`utils/toolStates.ts`). A tool that was not run, not asked for or given no input is not said, and an opt-in tool the run did not ask for draws nothing at all.
  */
 
 const BOX = 'rounded-xl border px-3 py-2 text-xs leading-relaxed [overflow-wrap:anywhere]';
@@ -59,35 +52,6 @@ export const ToolStateChip: React.FC<{ kind: ToolStateKind | 'partial'; word: st
 
 const statusSuffix = (httpStatus: number | null): React.ReactNode =>
   httpStatus !== null ? <span className="ml-1.5 text-caption font-mono">(HTTP {httpStatus})</span> : null;
-
-/**
- * The plain line that names the opt-in tools a run did not ask for (CHAMOIS, Deep-PK) and how to ask for one; a tool that is ON by default
- * (PARAS, T453) and that the run left out is a second sentence, "Turned off (on by default)", never "opt-in". Nothing is drawn when there
- * are none. It is a sentence, never a component with a frame: a tool left out is a choice, not a failure.
- */
-export const NotRequestedLine: React.FC<{ tools: readonly { tool: ToolState['tool']; label: string }[]; className?: string }> = ({ tools, className = '' }) => {
-  if (tools.length === 0) return null;
-  const turnedOff = tools.filter((t) => DEFAULT_ON_TOOLS.has(t.tool));
-  const optIn = tools.filter((t) => !DEFAULT_ON_TOOLS.has(t.tool));
-  return (
-    <>
-      {optIn.length > 0 && (
-        <p data-testid="not-requested-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Not requested (opt-in): </span>
-          {optIn.map((t) => t.label).join(', ')}. The run did not ask for {optIn.length === 1 ? 'it' : 'them'}, so no result is shown.
-          {optIn.map((t) => (OPT_IN_HOW_TO[t.tool] ? ` To add ${optIn.length === 1 ? 'it' : t.label}, ${OPT_IN_HOW_TO[t.tool]}.` : '')).join('')}
-        </p>
-      )}
-      {turnedOff.length > 0 && (
-        <p data-testid="turned-off-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${optIn.length > 0 ? 'mt-1.5' : className}`}>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Turned off (on by default): </span>
-          {turnedOff.map((t) => t.label).join(', ')}. No result is shown for {turnedOff.length === 1 ? 'it' : 'them'}.
-          {turnedOff.map((t) => (OPT_IN_HOW_TO[t.tool] ? ` To use ${turnedOff.length === 1 ? 'it' : t.label}, ${OPT_IN_HOW_TO[t.tool]}.` : '')).join('')}
-        </p>
-      )}
-    </>
-  );
-};
 
 /**
  * What one cluster's tab lists for the tools that gave it nothing (T629, board decision 73: a tool that FAILED keeps one short line, and nothing else is said):
@@ -213,41 +177,36 @@ const GroupLine: React.FC<{ group: ToolStateGroup; tool: ToolState['tool']; tota
 };
 
 /**
- * The page's statement for a step (the Chemical Classification and Bioactivity & Properties pages): one row per tool with its state word
- * over the whole sample and the reasons the records recorded, said ONCE (a tool whose service was down for every cluster is one row, not
- * a repeat in every table row), then the plain line of the opt-in tools the run did not ask for. A table cell whose tool has no value prints
- * only the state word and points here (`aria-describedby` the row's `toolRowId`). When the step wrote no record for any cluster, one
- * statement says the step has no results.
+ * The page's statement for a step (the Chemical Structure, Chemical Classification and Bioactivity & Properties pages). T630 (board decision 73: data first; a tool
+ * that FAILED keeps one short line): one row for each tool that failed for some cluster, with its state word, how many clusters it answered and the failures it
+ * recorded, said ONCE (a tool whose service was down for every cluster is one row, not a repeat in every table row). The tools that answered, were not asked for or
+ * were given no input, the opt-in tools the run left out and the "no cluster has a record" paragraph are not said; a table cell whose tool has no value prints the
+ * state word alone (and points here only when the tool failed: `aria-describedby` the row's `toolRowId`). A step with no record for any cluster is one line.
  */
 export const ToolStatesPanel: React.FC<{ step: ToolStep; summaries: readonly ToolSummary[]; heading: string; stepTitle: string }> = ({ step, summaries, heading, stepTitle }) => {
   const headingId = useId();
   if (summaries.length === 0) return null;
   if (stepNotRun(summaries)) {
     return (
-      <section aria-labelledby={headingId} data-testid="tool-states-panel" data-step={step} className={`${NEUTRAL_BOX} flex items-start gap-2`}>
-        <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-        <div className="min-w-0 space-y-1">
-          <h3 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-            {stepTitle} has no results for this sample
-          </h3>
-          <p>
-            No cluster has a {stepTitle} record: the step has not run on this sample, or it did not finish. The records give no other reason.
-          </p>
-        </div>
-      </section>
+      <p data-testid="tool-states-panel" data-step={step} className="text-xs text-slate-700 dark:text-slate-300">
+        <span className="font-semibold text-slate-900 dark:text-slate-100">{stepTitle}:</span> no cluster of this sample has a record.
+      </p>
     );
   }
-  const rows = summaries.filter((s) => !(OPT_IN_TOOLS.has(s.tool) && s.overall === 'not_requested'));
-  const optIns = summaries.filter((s) => OPT_IN_TOOLS.has(s.tool) && s.overall === 'not_requested');
+  // a tool that failed for some cluster: its overall state is failed, or some of its groups are
+  const rows = summaries
+    .map((summary) => ({ summary, failed: summary.groups.filter((group) => group.kind === 'failed') }))
+    .filter(({ failed }) => failed.length > 0);
+  if (rows.length === 0) return null;
   return (
     <section aria-labelledby={headingId} data-testid="tool-states-panel" data-step={step} className={NEUTRAL_BOX}>
-      <h3 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+      <h3 id={headingId} className="sr-only">
         {heading}
       </h3>
-      <ul className="mt-1.5 space-y-2.5">
-        {rows.map((summary) => {
-          const visible = summary.groups.slice(0, MAX_VISIBLE_GROUPS);
-          const more = summary.groups.slice(MAX_VISIBLE_GROUPS);
+      <ul className="space-y-2.5">
+        {rows.map(({ summary, failed }) => {
+          const visible = failed.slice(0, MAX_VISIBLE_GROUPS);
+          const more = failed.slice(MAX_VISIBLE_GROUPS);
           return (
             <li key={summary.tool} id={toolRowId(step, summary.tool)} data-tool={summary.tool} data-state={summary.overall} className="space-y-1 scroll-mt-24">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -259,32 +218,29 @@ export const ToolStatesPanel: React.FC<{ step: ToolStep; summaries: readonly Too
                   </span>
                 )}
               </p>
-              {summary.groups.length > 0 && (
-                <ul className="space-y-1.5 border-l-2 border-slate-300 dark:border-slate-700 pl-3">
-                  {visible.map((group, index) => (
-                    <GroupLine key={`${group.kind}-${index}`} group={group} tool={summary.tool} total={summary.total} showWord={!(summary.groups.length === 1 && summary.groups[0].kind === summary.overall)} />
-                  ))}
-                  {more.length > 0 && (
-                    <li>
-                      <details>
-                        <summary className={`${DISCLOSURE} min-h-6 w-fit py-0.5`}>
-                          {more.length} more state{more.length === 1 ? '' : 's'} of {summary.label}
-                        </summary>
-                        <ul className="mt-1.5 space-y-1.5">
-                          {more.map((group, index) => (
-                            <GroupLine key={`${group.kind}-more-${index}`} group={group} tool={summary.tool} total={summary.total} showWord={!(summary.groups.length === 1 && summary.groups[0].kind === summary.overall)} />
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  )}
-                </ul>
-              )}
+              <ul className="space-y-1.5 border-l-2 border-slate-300 dark:border-slate-700 pl-3">
+                {visible.map((group, index) => (
+                  <GroupLine key={`${group.kind}-${index}`} group={group} tool={summary.tool} total={summary.total} showWord={false} />
+                ))}
+                {more.length > 0 && (
+                  <li>
+                    <details>
+                      <summary className={`${DISCLOSURE} min-h-6 w-fit py-0.5`}>
+                        {more.length} more failure{more.length === 1 ? '' : 's'} of {summary.label}
+                      </summary>
+                      <ul className="mt-1.5 space-y-1.5">
+                        {more.map((group, index) => (
+                          <GroupLine key={`${group.kind}-more-${index}`} group={group} tool={summary.tool} total={summary.total} showWord={false} />
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                )}
+              </ul>
             </li>
           );
         })}
       </ul>
-      <NotRequestedLine tools={optIns} className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-700" />
     </section>
   );
 };
@@ -296,7 +252,7 @@ export const ToolStatesPanel: React.FC<{ step: ToolStep; summaries: readonly Too
 export const ToolStateCell: React.FC<{ state: ToolState; step: ToolStep }> = ({ state, step }) => (
   <span
     data-state-cell={state.kind}
-    aria-describedby={toolRowId(step, state.tool)}
+    aria-describedby={state.kind === 'failed' ? toolRowId(step, state.tool) : undefined}
     className={`text-caption whitespace-nowrap ${
       state.kind === 'failed' ? 'font-semibold text-rose-800 dark:text-rose-300' : 'text-slate-700 dark:text-slate-300'
     }`}

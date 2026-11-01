@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, CircleDashed, Scissors, TriangleAlert } from 'lucide-react';
-import type { CaptainCallsView, ComponentRow, LegendLine, StarshipComponentsView } from '../../utils/starshipComponents';
+import type { CaptainCallsView, ComponentRow, StarshipComponentsView } from '../../utils/starshipComponents';
 
 /**
  * The "Starship components" section of the Gene Prediction page (T628, board decision 72): one row for each locus of starfish's six gene families with the gene
@@ -44,19 +44,6 @@ export const ComponentStateChip: React.FC<{ state: string; word: string }> = ({ 
     </span>
   );
 };
-
-const Legend: React.FC<{ lines: LegendLine[] }> = ({ lines }) => (
-  <dl data-testid="starship-components-legend" className="grid grid-cols-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
-    {lines.map((line) => (
-      <React.Fragment key={line.state}>
-        <dt>
-          <ComponentStateChip state={line.state} word={line.word} />
-        </dt>
-        <dd className="text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{line.meaning}</dd>
-      </React.Fragment>
-    ))}
-  </dl>
-);
 
 /** Starfish's captain calls: every YR locus it called, none chosen as the captain; or why there is none to list. */
 export const CaptainCalls: React.FC<{ view: CaptainCallsView }> = ({ view }) => {
@@ -215,7 +202,7 @@ const ComponentsTable: React.FC<{ rows: ComponentRow[] }> = ({ rows }) => (
   </div>
 );
 
-/** The whole section: the states line, the captain calls, the table and the legend of the four states. */
+/** The whole section: the states line, the captain calls and the table (T630, board decision 73: no intro, no legend of the four states, no note on the names; the state words are the table's). */
 export const StarshipComponentsSection: React.FC<{ view: StarshipComponentsView }> = ({ view }) => {
   if (view.state !== 'rows') {
     return (
@@ -226,8 +213,6 @@ export const StarshipComponentsSection: React.FC<{ view: StarshipComponentsView 
   }
   return (
     <div className="space-y-4" data-testid="starship-components">
-      <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{view.intro}</p>
-
       <div className="space-y-1" data-testid="starship-components-summary">
         <p className="text-sm font-bold text-slate-900 dark:text-white">{view.total}</p>
         <ul className="list-disc pl-5 text-xs text-slate-800 dark:text-slate-200 space-y-0.5">
@@ -251,14 +236,6 @@ export const StarshipComponentsSection: React.FC<{ view: StarshipComponentsView 
       </div>
 
       <ComponentsTable rows={view.rows} />
-
-      <div className="space-y-1.5">
-        <h4 className="text-xs font-bold text-slate-900 dark:text-white">What the states mean</h4>
-        <Legend lines={view.legend} />
-        <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="starship-components-name-note">
-          {view.nameNote}
-        </p>
-      </div>
     </div>
   );
 };

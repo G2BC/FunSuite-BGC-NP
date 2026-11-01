@@ -60,10 +60,6 @@ export const ReferenceFamilyTable: React.FC<{ report: ConsolidatedSampleReport }
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-        A shared family is BiG-SCAPE's similarity of domain content, order and adjacency. It is not an identification of the BGC and says nothing about
-        novelty.
-      </p>
     </section>
   );
 };

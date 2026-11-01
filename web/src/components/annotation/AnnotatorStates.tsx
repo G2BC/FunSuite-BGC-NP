@@ -5,8 +5,6 @@ import {
   annotatorNotRun,
   annotatorStateGroups,
   annotatorTools,
-  hasAnnotateStatesToSay,
-  optInLeftOut,
   splitNotRun,
   type AnnotateStatesView,
   type AnnotatorStateGroup,
@@ -38,56 +36,40 @@ const GroupRow: React.FC<{ group: AnnotatorStateGroup }> = ({ group }) => {
 };
 
 /**
- * The statement about the annotators of a run: one row per state and reason (failures first), then a failed reconciliation (which leaves no
- * summary), the summaries the merge could not place, and the opt-in annotators left out as one plain line. `null` when the dataset records no
- * tool run (the caller says what it said before) and when there is nothing to say.
+ * The statement about the annotators of a run, on the step page and the dashboard's card. T630 (board decision 73: data first; a tool that FAILED keeps one short
+ * line): one row for each failure and its reason (the annotators that were not requested, the opt-in ones left out and the tools that were not installed are not
+ * said), a failed reconciliation (which leaves no summary) and the summaries the merge could not place. `null` when the dataset records no tool run and when
+ * there is nothing to say.
  */
 export const AnnotatorStatesPanel: React.FC<{ states: AnnotateStatesView; heading: string; as?: 'h3' | 'h4' | 'h5' }> = ({ states, heading, as: Heading = 'h4' }) => {
   const headingId = useId();
-  if (states.state !== 'recorded' || !hasAnnotateStatesToSay(states)) return null;
-  const groups = annotatorStateGroups(states);
-  const optIn = optInLeftOut(states);
-  const rows = groups.length > 0 || states.reconciliation.state === 'failed' || states.notPlaced !== null;
+  if (states.state !== 'recorded') return null;
+  const groups = annotatorStateGroups(states).filter((group) => group.kind === 'failed');
+  if (groups.length === 0 && states.reconciliation.state !== 'failed' && states.notPlaced === null) return null;
   return (
     <section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>
-      {rows && (
-        <>
-          <Heading id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-            {heading}
-          </Heading>
-          <ul className="mt-1.5 space-y-2 list-none">
-            {groups.map((group) => (
-              <GroupRow key={`${group.kind}-${group.reason}`} group={group} />
-            ))}
-            {states.reconciliation.state === 'failed' && (
-              <li data-state="failed" data-annotators="annotation_reconcile" className={`space-y-0.5 ${FAILED_ROW}`}>
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <ToolStateChip kind="failed" word="Failed" />
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">annotation_reconcile</span>
-                </p>
-                <p data-testid="annotator-state-reason">{states.reconciliation.reason}</p>
-              </li>
-            )}
-            {states.notPlaced !== null && (
-              <li data-state="not_placed" className="space-y-0.5">
-                <p data-testid="annotator-state-reason">{states.notPlaced.words}</p>
-              </li>
-            )}
-          </ul>
-        </>
-      )}
-      {!rows && (
-        <Heading id={headingId} className="sr-only">
-          {heading}
-        </Heading>
-      )}
-      {optIn.length > 0 && (
-        <p data-testid="annotator-opt-in-line" className={rows ? 'mt-2 pt-2 border-t border-slate-200 dark:border-slate-700' : ''}>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Not requested (opt-in): </span>
-          {optIn.map((entry) => `${entry.annotator} (${entry.tool})`).join(', ')}. The run did not ask for {optIn.length === 1 ? 'it' : 'them'}, so no result is shown. The report records:{' '}
-          {optIn.map((entry) => entry.reason).join(' ')}
-        </p>
-      )}
+      <Heading id={headingId} className="sr-only">
+        {heading}
+      </Heading>
+      <ul className="space-y-2 list-none">
+        {groups.map((group) => (
+          <GroupRow key={`${group.kind}-${group.reason}`} group={group} />
+        ))}
+        {states.reconciliation.state === 'failed' && (
+          <li data-state="failed" data-annotators="annotation_reconcile" className={`space-y-0.5 ${FAILED_ROW}`}>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ToolStateChip kind="failed" word="Failed" />
+              <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">annotation_reconcile</span>
+            </p>
+            <p data-testid="annotator-state-reason">{states.reconciliation.reason}</p>
+          </li>
+        )}
+        {states.notPlaced !== null && (
+          <li data-state="not_placed" className="space-y-0.5">
+            <p data-testid="annotator-state-reason">{states.notPlaced.words}</p>
+          </li>
+        )}
+      </ul>
     </section>
   );
 };

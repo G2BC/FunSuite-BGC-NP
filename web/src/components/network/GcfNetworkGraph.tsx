@@ -42,7 +42,6 @@ import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { BgcAnnotateLine } from '../annotation/BgcAnnotateCell';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
-import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 
@@ -1079,7 +1078,10 @@ export const GcfNetworkGraph: React.FC<{
             <h3 id="gcf-no-families-heading" className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
               No Gene Cluster Families
             </h3>
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{noFamiliesText}</p>
+            {/* T630 (board decision 73): the heading says there is no family; the sentence is kept only for a BiG-SCAPE run that failed */}
+            {bigscapeState.kind === 'failed' && (
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{noFamiliesText}</p>
+            )}
           </div>
         </div>
         {singleGenome && <ReferenceFamilyTable report={report} />}
@@ -1112,7 +1114,7 @@ export const GcfNetworkGraph: React.FC<{
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {runCaption}
               </p>
-              <p id="gcf-network-keyboard-help" className="text-caption text-slate-700 dark:text-slate-300 mt-0.5">
+              <p id="gcf-network-keyboard-help" className="sr-only">
                 Keyboard: Tab focuses a node, the arrow keys move between nodes, Enter or Space opens its details,
                 Escape closes them. The list below the graph reaches every node too.
               </p>
@@ -1565,7 +1567,6 @@ export const GcfNetworkGraph: React.FC<{
                   <strong>Selected BGC Node</strong>: active cluster focus
                 </span>
               </div>
-              <ElementNotComputed what="Starship elements in GCFs" compact />
             </div>
           </div>
 

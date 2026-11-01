@@ -8,7 +8,7 @@ import {
   type KnownClusterStatus,
   type KnownClusterView,
 } from '../../utils/knownCluster';
-import { mibigSearchContext, miningRowId } from '../../utils/toolStates';
+import { mibigSearchContext, miningRowId, miningToolState } from '../../utils/toolStates';
 import { FunbgcsEntryChip } from './FunbgcsEntry';
 
 /**
@@ -64,10 +64,11 @@ export const KnownClusterNote: React.FC<{ view: KnownClusterView }> = ({ view })
 
 /**
  * BGC Annotate's analogue in one sentence, for a tab whose figure is the consolidation's top hit (T524): it says nothing unless BGC Annotate
- * summarised the BGC and named a reference, so a synteny figure of a weak hit is not read as the BGC's whole answer.
+ * summarised the BGC and NAMED a reference, so a synteny figure of a weak hit is not read as the BGC's whole answer. T630 (board decision 73): a cluster
+ * no reference may name says nothing here (the "judged N references and none may name it" and "assessed no analogue" sentences are gone); a real match stays.
  */
 export const MibigAnalogueNote: React.FC<{ known: BgcKnownClusterView }> = ({ known }) =>
-  known.analogue === null || known.analogue.state === 'not_recorded' ? null : (
+  known.analogue === null || known.analogue.state !== 'chosen' ? null : (
     <p data-testid="mibig-analogue-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       {known.analogue.note}
     </p>
@@ -90,7 +91,8 @@ export const KnownClusterCell: React.FC<KnownClusterCellProps> = ({ bgc, report,
   const view = known.hit;
   const named = known.named;
   const funbgcs = funbgcsEntryOf(bgc);
-  const pointsAtPage = pointToPage && known.status === 'not_assessed' && view.hit === null;
+  // the dashboard's statement of the mining tools has a row for a search that failed and for no other state (T630)
+  const pointsAtPage = pointToPage && known.status === 'not_assessed' && view.hit === null && miningToolState(report, 'mibig_blast').kind === 'failed';
   const hit = view.hit;
   const title = [
     known.wording,

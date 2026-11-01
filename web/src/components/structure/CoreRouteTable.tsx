@@ -2,10 +2,9 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import type { RouteReason, TierAStructurePrediction } from '../../types/bgc';
 import { routeTone } from '../common/StructureRoute';
+import { isBypassed } from '../../utils/bypassReason';
 import {
   AGREEMENT_WORDS,
-  CORES_NONE,
-  CORES_NOT_RECORDED,
   NO_REASON_RECORDED,
   assembledCoresWithoutStructure,
   assembledNoStructureNote,
@@ -92,18 +91,22 @@ const LocusReasons: React.FC<{ prediction: TierAStructurePrediction }> = ({ pred
   const reasons = locusReasons(prediction);
   if (!reasons) return null;
   const listId = 'locus-route-reasons';
+  // T630: a cluster with no structure engine says its recorded reason ONCE, in the note under the card's title; "Decided by" is for the others
+  const reasonSaidAbove = isBypassed(prediction);
   return (
     <div data-testid="locus-route-reasons" className="space-y-2">
-      <div className="flex items-start gap-2 text-xs">
-        <span className="shrink-0 font-semibold text-slate-800 dark:text-slate-200">Decided by:</span>
-        {reasons.deciding ? (
-          <ReasonLine reason={reasons.deciding} />
-        ) : (
-          <span className="text-slate-700 dark:text-slate-300" data-testid="no-reason-recorded">
-            {NO_REASON_RECORDED}
-          </span>
-        )}
-      </div>
+      {!reasonSaidAbove && (
+        <div className="flex items-start gap-2 text-xs">
+          <span className="shrink-0 font-semibold text-slate-800 dark:text-slate-200">Decided by:</span>
+          {reasons.deciding ? (
+            <ReasonLine reason={reasons.deciding} />
+          ) : (
+            <span className="text-slate-700 dark:text-slate-300" data-testid="no-reason-recorded">
+              {NO_REASON_RECORDED}
+            </span>
+          )}
+        </div>
+      )}
       {reasons.all.length > 1 && (
         <div className="space-y-2">
           <ToggleButton open={open} controls={listId} onToggle={() => setOpen(!open)}>
@@ -249,7 +252,8 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
 export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const evidence = coreEvidence(prediction);
-  if (!prediction || !evidence) return null;
+  // T630 (decision 73): no core, no table: what the record holds none of is not announced (the card's note carries the reason of a cluster with no core)
+  if (!prediction || !evidence || evidence.state !== 'rows') return null;
   const toggle = (index: number) =>
     setOpen((previous) => {
       const next = new Set(previous);
@@ -270,11 +274,9 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
         <h4 id="core-routes-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
           Core enzymes and the route of each
         </h4>
-        {evidence.state === 'rows' && (
-          <span className="px-2 py-0.5 rounded-full text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
-            {evidence.rows.length} {evidence.rows.length === 1 ? 'core' : 'cores'}
-          </span>
-        )}
+        <span className="px-2 py-0.5 rounded-full text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
+          {evidence.rows.length} {evidence.rows.length === 1 ? 'core' : 'cores'}
+        </span>
       </div>
 
       <LocusReasons prediction={prediction} />
@@ -289,113 +291,106 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
         </p>
       )}
 
-      {evidence.state !== 'rows' ? (
-        <p className="rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-700 dark:text-slate-300 italic">
-          {evidence.state === 'none' ? CORES_NONE : CORES_NOT_RECORDED}
-        </p>
-      ) : (
-        <div
-          role="region"
-          aria-label="Core enzymes of this cluster: route, A-T modules, integrity and reason (scrolls sideways on a narrow screen)"
-          tabIndex={0}
-          className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-        >
-          <table className="w-full min-w-[46rem] text-left text-xs border-collapse">
-            <caption className="sr-only">
-              Core enzymes of this cluster with the route the Chemical Structure step gave each one, the A-T modules each tool counted, the KS subtype, the catalytic
-              integrity and the reason that decided the route
-            </caption>
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
-                <th scope="col" className="py-2 pr-3">Core</th>
-                <th scope="col" className="py-2 pr-3">Route</th>
-                <th scope="col" className="py-2 pr-3">A-T modules</th>
-                <th scope="col" className="py-2 pr-3">KS subtype</th>
-                <th scope="col" className="py-2 pr-3">Integrity</th>
-                <th scope="col" className="py-2">Reason</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {evidence.rows.map((core, index) => {
-                const isOpen = open.has(index);
-                const detailsId = `core-details-${index}`;
-                const name = core.locusTag ?? 'No locus tag recorded';
-                return (
-                  <React.Fragment key={index}>
-                    <tr className="align-top">
-                      <th scope="row" className="py-2.5 pr-3 text-left font-normal min-w-[10.5rem]">
-                        <div className="font-mono font-bold text-cyan-800 dark:text-cyan-300 break-all">{name}</div>
-                        <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">
-                          {core.canonicalClass ?? 'No class recorded'}
+      <div
+        role="region"
+        aria-label="Core enzymes of this cluster: route, A-T modules, integrity and reason (scrolls sideways on a narrow screen)"
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+      >
+        <table className="w-full min-w-[46rem] text-left text-xs border-collapse">
+          <caption className="sr-only">
+            Core enzymes of this cluster with the route the Chemical Structure step gave each one, the A-T modules each tool counted, the KS subtype, the catalytic
+            integrity and the reason that decided the route
+          </caption>
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
+              <th scope="col" className="py-2 pr-3">Core</th>
+              <th scope="col" className="py-2 pr-3">Route</th>
+              <th scope="col" className="py-2 pr-3">A-T modules</th>
+              <th scope="col" className="py-2 pr-3">KS subtype</th>
+              <th scope="col" className="py-2 pr-3">Integrity</th>
+              <th scope="col" className="py-2">Reason</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            {evidence.rows.map((core, index) => {
+              const isOpen = open.has(index);
+              const detailsId = `core-details-${index}`;
+              const name = core.locusTag ?? 'No locus tag recorded';
+              return (
+                <React.Fragment key={index}>
+                  <tr className="align-top">
+                    <th scope="row" className="py-2.5 pr-3 text-left font-normal min-w-[10.5rem]">
+                      <div className="font-mono font-bold text-cyan-800 dark:text-cyan-300 break-all">{name}</div>
+                      <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">
+                        {core.canonicalClass ?? 'No class recorded'}
+                      </div>
+                      {/* in the first column, so the button is on screen when the table is scrolled to its left edge on a phone */}
+                      <div className="mt-1.5">
+                        <ToggleButton
+                          open={isOpen}
+                          controls={detailsId}
+                          onToggle={() => toggle(index)}
+                          ariaLabel={`Details of ${name}: toggle the labels, reasons, integrity checks and substrate calls`}
+                        >
+                          Details
+                        </ToggleButton>
+                      </div>
+                    </th>
+                    <td className="py-2.5 pr-3 min-w-[8.5rem]">
+                      <span className={`${CHIP} whitespace-nowrap ${routeTone(core.route)}`} data-testid="core-route">
+                        {core.word}
+                      </span>
+                      {core.alsoRoutes.map((contribution, cIndex) => (
+                        <div key={cIndex} className="mt-1 text-caption text-slate-700 dark:text-slate-300 break-words">
+                          {contribution}
                         </div>
-                        {/* in the first column, so the button is on screen when the table is scrolled to its left edge on a phone */}
-                        <div className="mt-1.5">
-                          <ToggleButton
-                            open={isOpen}
-                            controls={detailsId}
-                            onToggle={() => toggle(index)}
-                            ariaLabel={`Details of ${name}: toggle the labels, reasons, integrity checks and substrate calls`}
-                          >
-                            Details
-                          </ToggleButton>
+                      ))}
+                      {core.leftOut && (
+                        <div className="mt-1 text-caption text-slate-700 dark:text-slate-300" data-testid="core-left-out">
+                          Not counted in the cluster&apos;s route
                         </div>
-                      </th>
-                      <td className="py-2.5 pr-3 min-w-[8.5rem]">
-                        <span className={`${CHIP} whitespace-nowrap ${routeTone(core.route)}`} data-testid="core-route">
-                          {core.word}
-                        </span>
-                        {core.alsoRoutes.map((contribution, cIndex) => (
-                          <div key={cIndex} className="mt-1 text-caption text-slate-700 dark:text-slate-300 break-words">
-                            {contribution}
-                          </div>
-                        ))}
-                        {core.leftOut && (
-                          <div className="mt-1 text-caption text-slate-700 dark:text-slate-300" data-testid="core-left-out">
-                            Not counted in the cluster&apos;s route
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 min-w-[9.5rem]">
-                        <ModuleCounts core={core} />
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-800 dark:text-slate-200 break-all">
-                        {core.ksSubtype ?? (
-                          <>
-                            <span aria-hidden="true">—</span>
-                            <span className="sr-only">none recorded</span>
-                          </>
-                        )}
-                      </td>
-                      <td className={`py-2.5 pr-3 font-semibold ${integrityTone(core.integrity.flag)}`}>{core.integrity.word}</td>
-                      <td className="py-2.5 min-w-[16rem]">
-                        {core.deciding ? <ReasonLine reason={core.deciding} /> : <span className="text-slate-700 dark:text-slate-300">{NO_REASON_RECORDED}</span>}
-                      </td>
-                    </tr>
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 min-w-[9.5rem]">
+                      <ModuleCounts core={core} />
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-slate-800 dark:text-slate-200 break-all">
+                      {core.ksSubtype ?? (
+                        <>
+                          <span aria-hidden="true">—</span>
+                          <span className="sr-only">none recorded</span>
+                        </>
+                      )}
+                    </td>
+                    <td className={`py-2.5 pr-3 font-semibold ${integrityTone(core.integrity.flag)}`}>{core.integrity.word}</td>
+                    <td className="py-2.5 min-w-[16rem]">
+                      {core.deciding ? <ReasonLine reason={core.deciding} /> : <span className="text-slate-700 dark:text-slate-300">{NO_REASON_RECORDED}</span>}
+                    </td>
+                  </tr>
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {/* A core's details open below the table, not inside its scroll region: on a phone a row that spans the table is as wide as the
           table, and its text would run past the screen. */}
-      {evidence.state === 'rows' &&
-        evidence.rows.map(
-          (core, index) =>
-            open.has(index) && (
-              <div
-                key={index}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 p-3 space-y-2"
-              >
-                <h5 className="text-xs font-bold text-slate-800 dark:text-slate-100 break-all">
-                  Details of <span className="font-mono">{core.locusTag ?? 'No locus tag recorded'}</span>
-                </h5>
-                <CoreDetails core={core} id={`core-details-${index}`} />
-              </div>
-            ),
-        )}
+      {evidence.rows.map(
+        (core, index) =>
+          open.has(index) && (
+            <div
+              key={index}
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 p-3 space-y-2"
+            >
+              <h5 className="text-xs font-bold text-slate-800 dark:text-slate-100 break-all">
+                Details of <span className="font-mono">{core.locusTag ?? 'No locus tag recorded'}</span>
+              </h5>
+              <CoreDetails core={core} id={`core-details-${index}`} />
+            </div>
+          ),
+      )}
     </section>
   );
 };

@@ -22,7 +22,6 @@ import {
   cyclizationCell,
   diagramMissingReason,
   monomersCell,
-  structureSubtitle,
   synthesisEngineCell,
   type CellText,
 } from '../../utils/chemicalStructureRecord';
@@ -132,7 +131,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
               {/* T231: the structure route in the interface's plain words; a report written before the routing keeps the status it stored */}
               <StructureRouteBadge prediction={prediction} variant="badge" />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{structureSubtitle(prediction)}</p>
+            {/* T630 (board decision 73): the route's word is the badge above and the recorded reason is said once (the note below for a cluster with no
+                structure engine, the routing panel's "Decided by" for the others); no subtitle, no method sentence */}
             <StructureRouteNote prediction={prediction} />
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { TierAStructurePrediction } from '../../types/bgc';
-import { analogHits, hintSmiles, recordedRoute } from '../../utils/structureRoute';
+import { analogHits, coreEvidence, hintSmiles, recordedRoute } from '../../utils/structureRoute';
 import { AnalogHitBlock } from './AnalogHitBlock';
 import { CoreRouteTable } from './CoreRouteTable';
 import { HintSmilesBlock } from './HintSmilesBlock';
@@ -15,8 +15,11 @@ import { HintSmilesBlock } from './HintSmilesBlock';
  */
 export const ChemicalStructureRoutingPanel: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   if (!prediction || recordedRoute(prediction) === null) return null;
+  const hasCores = coreEvidence(prediction)?.state === 'rows';
   const hasAnalog = analogHits(prediction)?.state === 'hits';
   const hasHint = hintSmiles(prediction)?.state === 'hints';
+  // T630: a cluster with no core, no analog hit and no hint has nothing to list here (its card says the route and the recorded reason)
+  if (!hasCores && !hasAnalog && !hasHint) return null;
   return (
     <div className="space-y-6" data-testid="chemical-structure-routing-panel">
       <CoreRouteTable prediction={prediction} />

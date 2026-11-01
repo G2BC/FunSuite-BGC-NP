@@ -97,37 +97,38 @@ function bgcMiningRejectionMessage(filename: string): string {
 }
 
 // What each step of the pipeline does, for the launcher's overview; its badge and title are the catalogue's (utils/steps.ts,
-// T253), in the catalogue's order.
+// T253), in the catalogue's order. One short line each, of similar length (T630, board decision 73): the cards of the grid have one
+// size, and the long accounts of what a step runs are the About page's.
 const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: string }> = {
   [GENE_PREDICTION]: {
     icon: Sprout,
     color: 'border-teal-500/40 text-teal-700 dark:text-teal-400',
-    desc: 'Opt-in, before BGC Mining: predicts the intact protein-coding genes of one genomic sequence (a Starship), with the host genome\'s gene models fetched from NCBI at run time. Off unless its box is ticked.',
+    desc: 'Opt-in: predicts the intact genes of one genomic sequence, such as a Starship.',
   },
   [BGC_MINING]: {
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
-    desc: 'Multi-model cluster discovery, starfish candidate captains & BiG-SCAPE GCF clustering.',
+    desc: 'Multi-tool cluster discovery, starfish candidate captains and BiG-SCAPE families.',
   },
   [BGC_ANNOTATE]: {
     icon: ScrollText,
     color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
-    desc: `Annotates every gene of each consolidated BGC with the evidence of its annotators, beside ${stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH and consolidation context, InterProScan 6 (every member installed on this server, GO terms and pathways) and SMIPS run on the BGC proteins only, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC by eggNOG-mapper with eggNOG 7, KEGG orthologs at each KO's own score threshold by KofamScan, CAZyme families and subfamilies by run_dbcan, peptidase families by DIAMOND against MEROPS, transporter classes by DIAMOND against TCDB, localization, transcription factors, the integrity of catalytic sites, cytochrome P450 groups, housekeeping classes and fusions, and EC numbers predicted by HIT-EC (a local vote that sets no role and no level). Needs the server's container engine.`,
+    desc: 'Role and evidence level of every BGC gene from references, orthology, domains and transporters.',
   },
   [CHEMICAL_STRUCTURE]: {
     icon: Binary,
     color: 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
-    desc: 'Structure routing, Stachelhaus-NN A-domain code matching, RiPP precursor cleavage & RAIChU 2D synthesis.',
+    desc: 'Structure routing, A-domain substrate calls, RiPP precursors and RAIChU 2D structures.',
   },
   [CHEMICAL_CLASSIFICATION]: {
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
-    desc: 'NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
+    desc: 'NPClassifier and ClassyFire classes of the predicted structures, and the MIBiG hit class.',
   },
   [BIOACTIVITY_PROPERTIES]: {
     icon: Activity,
     color: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
-    desc: 'PIKAChU molecular weight and ADMET-AI logP, TPSA, QED and Lipinski per predicted structure; Deep-PK pharmacokinetics and toxicity only if you opt in (external server). Bioactivity scores are not computed: no predictor is wired.',
+    desc: 'Molecular weight and ADMET-AI properties of the predicted structures; Deep-PK is opt-in.',
   },
 };
 
@@ -553,30 +554,26 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8 items-stretch">
               {/* LEFT — Identity + Pipeline steps */}
               <div className="flex flex-col gap-3">
-                {/* Identity */}
+                {/* Identity: the name and one line of what it does (the navbar carries the tagline) */}
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950/70 dark:border-cyan-800/80 dark:text-cyan-300 text-caption font-mono font-semibold tracking-wide">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
-                    End-to-End Fungal Biosynthetic Discovery Suite
-                  </div>
-
                   <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
                     FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-600 via-emerald-600 to-purple-600 dark:from-cyan-400 dark:via-emerald-400 dark:to-purple-400">-BGC-NP</span>
                   </h1>
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in one pipeline.
+                    Upload a fungal genome to run BGC mining, annotation, structure prediction, chemical classification and bioactivity scoring in one pipeline.
                   </p>
                 </div>
 
                 {/* The pipeline's steps, in the catalogue's order (utils/steps.ts) */}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 auto-rows-fr gap-2" data-testid="step-cards">
                   {STEPS.map((st) => {
                     const { icon: Icon, color, desc } = STEP_OVERVIEW[st.id];
                     return (
                       <div
                         key={st.id}
-                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${color}`}
+                        data-step-card={st.id}
+                        className={`h-full rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${color}`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-caption font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
@@ -644,9 +641,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   )}
                 </div>
 
-                {/* Completed runs — below drop zone */}
-                <div className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 space-y-1.5 flex-1">
-                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                {/* Completed runs, below the drop zone. From lg up the box takes the height the left column gives the row (basis 0, so its own rows
+                    never stretch the page) and the list fills it with whole one-line rows, scrolling inside only when the runs do not fit (T630). */}
+                <div
+                  data-testid="completed-runs"
+                  className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 flex flex-col gap-1.5 lg:grow lg:basis-0 lg:min-h-0"
+                >
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
                     <Database className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
                     <span className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Completed Runs
@@ -656,7 +657,12 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   {availableSamples.length === 0 ? (
                     <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-2.5">No processed runs yet — upload a genome above.</p>
                   ) : (
-                    <div className="space-y-1.5 max-h-32 sm:max-h-36 overflow-y-auto pr-1">
+                    <div
+                      data-testid="completed-runs-list"
+                      role="group"
+                      aria-label="Completed runs"
+                      className="space-y-1 max-h-72 lg:max-h-none lg:grow lg:basis-0 lg:min-h-0 overflow-y-auto pr-1"
+                    >
                       {availableSamples.map((s) => (
                         <button
                           type="button"
@@ -665,27 +671,29 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             await loadSampleById(s.id);
                             navigate('#/dashboard');
                           }}
-                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
+                          className="w-full text-left flex items-center gap-2 min-h-8 px-2 py-1 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
                           aria-label={
                             s.unreadable
                               ? `Sample ${s.id} cannot be read: ${s.error}. Open it to see the reason.`
                               : `Load completed run for sample ${s.id}`
                           }
                         >
-                          <div className="min-w-0 pr-2">
-                            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition truncate font-mono">
-                              {s.id}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-x-2 min-w-0">
+                              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition shrink-0 font-mono">
+                                {s.id}
+                              </span>
+                              {!s.unreadable && (s.organism || s.strain) && (
+                                <span className="text-caption text-slate-600 dark:text-slate-400 truncate min-w-0">
+                                  (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
+                                  {s.organism && s.strain && ' '}
+                                  {s.strain && <span>{s.strain}</span>})
+                                </span>
+                              )}
                             </div>
                             {s.unreadable && (
-                              <div className="text-caption text-rose-800 dark:text-rose-300 break-words mt-0.5">
+                              <div className="text-caption text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]">
                                 <span className="font-bold">Unreadable dataset:</span> {s.error}
-                              </div>
-                            )}
-                            {!s.unreadable && (s.organism || s.strain) && (
-                              <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-0.5">
-                                (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
-                                {s.organism && s.strain && ' '}
-                                {s.strain && <span>{s.strain}</span>})
                               </div>
                             )}
                           </div>
