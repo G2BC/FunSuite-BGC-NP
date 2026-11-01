@@ -2614,10 +2614,12 @@ export interface CorefinderMetadata {
 }
 
 /**
- * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.F): `ran`, or `skipped` with the reason (a
- * sequence with more than `cap` CDS, 127, is never split into windows). A `ran` sequence records CoreFinder's product class of the sequence
- * (`raw_class`, `mapped_class`): it is the sequence's. A BGC a detector called takes it as one `CoreFinder` entry of its `tool_predictions` (`metadata.scope`
- * `whole_sequence`, the sequence's id and span) that names the BGC's class when its detectors said `Other`; a BGC no detector called keeps it as evidence only.
+ * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.N): `ran`, or `skipped` with the reason (a record with no
+ * CDS that carries a translation). A sequence of at most `cap` CDS (127) is one input and records CoreFinder's product class of the sequence (`raw_class`, `mapped_class`).
+ * A longer one is read in non-overlapping windows (T637): `windows` lists them (`CorefinderWindow`), `raw_class` / `mapped_class` are null (no class is derived for the
+ * sequence) and each gene records its window in `annotations.corefinder_window`. A BGC a detector called takes the answer of the input(s) its genes lie in as one `CoreFinder`
+ * entry of its `tool_predictions` (`metadata.scope` `whole_sequence` or `window`, the sequence's id and the input's span) that names the BGC's class when its detectors said
+ * `Other` only if CoreFinder labelled one of its genes `biosynthetic` (T642) and, with windows, the windows holding them agree; a BGC no detector called keeps it as evidence only.
  */
 export interface CorefinderSequenceRun {
   sequence_id: string;
@@ -2633,6 +2635,32 @@ export interface CorefinderSequenceRun {
   genes_labelled_in_bgcs?: number | null;
   genes_labelled_outside_bgcs?: number | null;
   method?: MethodLabel | null;
+  /** Only for a sequence read in windows (T637): the windows, in order. Null or absent for a sequence read as one input and in a report written before T637. */
+  windows?: CorefinderWindow[] | null;
+  window_cds_max?: number | null;
+  /** `funsuite-heuristic:corefinder-windows`: the FunSuite rule that cut the sequence. */
+  window_rule?: MethodLabel | null;
+  window_rule_version?: string | null;
+}
+
+/**
+ * One window of a Gene Prediction sequence of more than 127 CDS (`metadata.corefinder.sequences[].windows`, T637; data dictionary §1.O): a non-overlapping run of consecutive
+ * CDS in coordinate order that CoreFinder read as one input, each gene labelled once by its window. `raw_class` / `mapped_class` are CoreFinder's class of this window: evidence of
+ * the window only.
+ */
+export interface CorefinderWindow {
+  index: number;
+  input: string;
+  first_locus_tag: string;
+  last_locus_tag: string;
+  start: number;
+  end: number;
+  cds_count: number;
+  locus_tags?: string[];
+  raw_class: string;
+  mapped_class: string;
+  core_genes?: string[];
+  tailoring_genes?: string[];
 }
 
 /**

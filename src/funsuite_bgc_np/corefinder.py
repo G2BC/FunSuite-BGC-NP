@@ -29,7 +29,11 @@ is a RoBERTa token classifier with ``max_position_embeddings = 128`` and relativ
 one CLS row plus one row per CDS. A GenBank input with more than
 :data:`MAX_CDS_PER_INPUT` (127) CDS features cannot be scored by the upstream code (it
 fails inside the attention layer), so the wrapper rejects it up front instead of
-truncating or splitting the cluster, which upstream never does.
+truncating or splitting the cluster, which upstream never does. A Gene Prediction (Step 0)
+sequence of more CDS is the one exception, and FunSuite's own rule, not the wrapper's: the
+consolidation cuts it into non-overlapping windows of at most this many consecutive CDS
+(``consolidation/corefinder_windows.py``, ``funsuite-heuristic:corefinder-windows``, T637) and
+runs each window as an input of its own, so every input the wrapper sees is within the cap.
 
 Reuse (T105)
 ------------

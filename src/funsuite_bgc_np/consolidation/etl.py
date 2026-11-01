@@ -8,6 +8,7 @@ import os
 import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,7 @@ from .corefinder_evidence import (
     evidence_only_bgc_ids,
     evidence_only_reason,
 )
+from .corefinder_windows import WINDOW_RULE, WINDOW_RULE_VERSION, SequenceWindow, window_cds_max
 from ..starship import candidate_records as starship_candidate_records
 from ..starship import component_records as starship_component_records
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
@@ -68,10 +70,12 @@ from .models import (
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
+    COREFINDER_WINDOW_SCOPE,
     BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     CorefinderSequenceRun,
+    CorefinderWindow,
     GeneFeature,
     MibigBlastMetadata,
     StarfishCaptain,
@@ -300,14 +304,19 @@ def _in_bgc_gene_order(tags: Iterable[str], bgc: ConsolidatedBGC) -> list[str]:
     return ordered + sorted(wanted.difference(ordered), key=str)
 
 
+#: ``GeneFeature.annotations`` key of the window (1-based) of a long Step 0 sequence that labelled the gene (T637); absent for a gene of a sequence read as one input and of a genome input.
+COREFINDER_WINDOW_KEY = "corefinder_window"
+
+
 def apply_corefinder_labels(
-    genes: Iterable[GeneFeature], core: set[str], tailoring: set[str], function_of: Mapping[str, str]
+    genes: Iterable[GeneFeature], core: set[str], tailoring: set[str], function_of: Mapping[str, str], window: int | None = None
 ) -> int:
     """Record CoreFinder's label of each gene of ``genes`` it names, as the consolidation always has (T358): ``is_tailoring`` for a tailoring call, ``annotations``
     (``corefinder_role``, ``corefinder_function``) and the gene kind in ``is_core`` / ``function`` by the merger's rule,
     :func:`~funsuite_bgc_np.consolidation.merger.gene_kind_after_label`: this run is the last label read, so its tailoring, transport or regulatory call
     replaces an earlier tool's kind. A gene CoreFinder names no label for is left as it is. Returns the number of genes labelled. The one place both a BGC's genes
-    (a run over a cluster) and the genes of a whole Step 0 sequence (T614, BGC genes and the genes no BGC lists) are labelled."""
+    (a run over a cluster) and the genes of a whole Step 0 sequence (T614, BGC genes and the genes no BGC lists) are labelled. ``window`` (T637, the 1-based index of the
+    window of a long sequence whose answer this is) is recorded on each gene it labels as ``annotations["corefinder_window"]``: the window that labelled the gene."""
     labelled = 0
     for gene in genes:
         lt = gene.locus_tag
@@ -322,6 +331,8 @@ def apply_corefinder_labels(
             gene.annotations["corefinder_function"] = function_of[lt]
         else:
             continue
+        if window is not None:
+            gene.annotations[COREFINDER_WINDOW_KEY] = window
         gene.is_core, gene.function = gene_kind_after_label(
             gene.function,
             gene.is_core,
@@ -331,6 +342,55 @@ def apply_corefinder_labels(
         )
         labelled += 1
     return labelled
+
+
+@dataclass(frozen=True)
+class _CorefinderInput:
+    """CoreFinder's answer for one input it read (a region of its summary): the whole sequence (``window`` ``None``) or one window of a long one (T637)."""
+
+    window: SequenceWindow | None
+    product: str
+    mapped: str
+    core: frozenset[str]
+    tailoring: frozenset[str]
+    function_of: Mapping[str, str]
+    cds_count: int
+
+    def record(self) -> CorefinderWindow:
+        """The window as ``metadata.corefinder.sequences[].windows[]`` records it: the CDS CoreFinder labelled in it (its own order: the input's CDS order) and its class."""
+        window = self.window
+        assert window is not None
+        tags = list(self.function_of) or list(window.locus_tags)
+        return CorefinderWindow(
+            index=window.index,
+            input=window.path.name,
+            first_locus_tag=tags[0],
+            last_locus_tag=tags[-1],
+            start=window.start,
+            end=window.end,
+            cds_count=self.cds_count,
+            locus_tags=tags,
+            raw_class=self.product,
+            mapped_class=self.mapped,
+            core_genes=sorted(self.core),
+            tailoring_genes=sorted(self.tailoring),
+        )
+
+
+def _class_kept_as_evidence(biosynthetic_units: Sequence[_CorefinderInput]) -> str | None:
+    """Why CoreFinder's class may not name a BGC's class (T642, T637), or ``None`` when it may: ``biosynthetic_units`` are the inputs (the whole sequence, or the windows)
+    that hold a gene of the BGC CoreFinder labelled exactly ``biosynthetic``. None: it labelled no gene of the BGC so; several with different classes: no class is named."""
+    if not biosynthetic_units:
+        return CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+    if len({unit.mapped for unit in biosynthetic_units}) > 1:
+        answers = "; ".join(f"window {unit.window.index}: {unit.product}" for unit in biosynthetic_units if unit.window)
+        return f"the windows holding this BGC's biosynthetic genes answered different classes ({answers})"
+    return None
+
+
+def _corefinder_region_name(file: Path) -> str:
+    """The region of CoreFinder's summary an input GenBank is: its stem, as ``annotate_with_corefinder`` names it (a window is ``<record id>__w<k>``)."""
+    return Path(file).stem.replace(".region", "_region")
 
 
 def _evidence_only_count(report: ConsolidatedSampleReport) -> dict[str, int]:
@@ -359,6 +419,11 @@ def corefinder_names_the_class(bgc: ConsolidatedBGC, product: str, basis_extra: 
         bgc.metadata["class_basis"] = {**basis, "anchor_class": bgc.consensus_class, "replaced_by": "CoreFinder", **dict(basis_extra or {})}
     bgc.consensus_class = mapped
     return True
+
+
+#: Why CoreFinder's class of an input larger than the BGC (a whole Step 0 sequence, T614; a window of it, T637) did not name a BGC's class (T642, the user's decision of
+#: 2026-11-01, D1 = B "Only with a biosynthetic gene"): the answer is kept as evidence, in the tool prediction's ``metadata.class_kept_as_evidence``.
+CLASS_KEPT_NO_BIOSYNTHETIC_GENE = "CoreFinder labelled no gene of this BGC biosynthetic"
 
 
 def _record_corefinder_failure(
@@ -1676,12 +1741,14 @@ class ConsolidationEngine:
         **Sequence scope (T614: with Step 0 CoreFinder always runs, and its input is the sequence).** One input per sequence of the assembly, the whole record with
         every CDS (``<target_out>/sequences/<record id>.gbk``, :func:`~funsuite_bgc_np.consolidation.genome_io.export_sequence_genbanks`), run into the same
         ``<target_out>/corefinder/`` and reused by the same rule (only this consolidation's own earlier run: the ``corefinder_annotation`` rule's run is of
-        antiSMASH regions). A sequence with more than :data:`~funsuite_bgc_np.corefinder.MAX_CDS_PER_INPUT` CDS is **skipped with the reason recorded** and never
-        split into windows (the published classifier scores at most 127 CDS). CoreFinder's labels reach every gene of the sequence, the genes of the BGCs and the
-        genes no BGC lists (:meth:`integrate_corefinder_sequence_results`); its product class is the sequence's, and a BGC a detector called takes it as one
-        ``CoreFinder`` tool prediction (``metadata.scope`` ``whole_sequence``, the span of the sequence) and, when its detectors said ``Other``, as its class, exactly as
-        a BGC of a genome input takes its cluster's answer (the user's decision of 2026-10-31); the BGC no detector called keeps it as evidence only (T611). No
-        cluster is exported.
+        antiSMASH regions). **A sequence with more than** :data:`~funsuite_bgc_np.corefinder.MAX_CDS_PER_INPUT` **CDS (the published classifier scores at most 127) is read in
+        non-overlapping windows** (T637, the user's decision of 2026-11-01: ``<record id>__w<k>.gbk``, ``ceil(n / 127)`` windows of consecutive CDS as equal as possible,
+        :mod:`~funsuite_bgc_np.consolidation.corefinder_windows`), each window one input, so every gene is labelled once by its window; the run record's input list then
+        names the windows, and the reuse rule covers them. CoreFinder's labels reach every gene of the sequence, the genes of the BGCs and the
+        genes no BGC lists (:meth:`integrate_corefinder_sequence_results`); the product class of a sequence read as one input is the sequence's (of a windowed one, each
+        window's, as evidence of that window), and a BGC a detector called takes the answer of the input(s) its genes lie in as one ``CoreFinder`` tool prediction
+        (``metadata.scope`` ``whole_sequence`` or ``window``) and, when its detectors said ``Other``, as its class only when CoreFinder labelled one of its genes
+        ``biosynthetic`` (T642; with windows, the windows holding them agree); the BGC no detector called keeps it as evidence only (T611). No cluster is exported.
 
         The outcome is recorded in ``report.metadata["corefinder"]`` as ``{"status":
         "completed" | "skipped" | "failed", ...}``; a completed one names the run it integrated
@@ -1718,6 +1785,7 @@ class ConsolidationEngine:
 
         scope_record: dict[str, Any] = {}
         sequence_inputs: dict[str, str] = {}
+        windows: dict[str, SequenceWindow] = {}
         sequence_lengths: dict[str, int] = {record.id: len(record.seq) for record in assembly_records.values()} if sequence_scope else {}
         skipped_sequences: list[CorefinderSequenceRun] = []
         if sequence_scope:
@@ -1735,25 +1803,9 @@ class ConsolidationEngine:
                 )
             cluster_files = []
             for file, record_id in sequence_export.files.items():
-                cds = sequence_export.cds_counts[record_id]
-                if cds > MAX_CDS_PER_INPUT:
-                    # decided by the user (T614, 2026-10-31): skip CoreFinder and say why; the sequence is never split into windows, and every other annotator still annotates every protein
-                    skipped_sequences.append(
-                        CorefinderSequenceRun(
-                            sequence_id=record_id,
-                            cds_count=cds,
-                            cap=MAX_CDS_PER_INPUT,
-                            status="skipped",
-                            reason=(
-                                f"CoreFinder was not run on sequence {record_id}: it has {cds} CDS, above the {MAX_CDS_PER_INPUT}-CDS cap of the published classifier "
-                                "(128 positions including the CLS row). FunSuite never splits a sequence into windows, so it gets no CoreFinder label; every other "
-                                "annotator of BGC Annotate still annotates every protein"
-                            ),
-                        )
-                    )
-                    continue
                 cluster_files.append(file)
-                sequence_inputs[Path(file).stem.replace(".region", "_region")] = record_id
+                sequence_inputs[_corefinder_region_name(file)] = record_id
+            windows = {_corefinder_region_name(window.path): window for record_windows in sequence_export.windows.values() for window in record_windows}
             scope_record = {"scope": "sequence"}
             if not cluster_files:
                 reason = "; ".join(run.reason or "" for run in skipped_sequences) or "no sequence carries a CDS with a translation"
@@ -1823,7 +1875,7 @@ class ConsolidationEngine:
                 )
             if sequence_scope:
                 sequence_runs = self.integrate_corefinder_sequence_results(
-                    report, earlier, sequence_inputs, sequence_lengths=sequence_lengths, reporter=reporter, log_file=log_file
+                    report, earlier, sequence_inputs, sequence_lengths=sequence_lengths, windows=windows, reporter=reporter, log_file=log_file
                 )
                 enriched = sum(1 for run in sequence_runs if run.status == "ran")
                 report.metadata["corefinder"] = {
@@ -1893,7 +1945,7 @@ class ConsolidationEngine:
         try:
             if sequence_scope:
                 sequence_runs = self.integrate_corefinder_sequence_results(
-                    report, summary_json, sequence_inputs, sequence_lengths=sequence_lengths, reporter=reporter, log_file=log_file
+                    report, summary_json, sequence_inputs, sequence_lengths=sequence_lengths, windows=windows, reporter=reporter, log_file=log_file
                 )
                 enriched = sum(1 for run in sequence_runs if run.status == "ran")
             else:
@@ -1982,115 +2034,169 @@ class ConsolidationEngine:
         inputs: Mapping[str, str],
         *,
         sequence_lengths: Mapping[str, int],
+        windows: Mapping[str, SequenceWindow] | None = None,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
     ) -> list[CorefinderSequenceRun]:
-        """Merge a CoreFinder run over whole Step 0 sequences into ``report`` (T614): one :class:`CorefinderSequenceRun` per sequence it labelled.
+        """Merge a CoreFinder run over Step 0 sequences into ``report`` (T614): one :class:`CorefinderSequenceRun` per sequence it labelled.
 
-        ``inputs`` maps a region of the summary (the stem of the sequence's GenBank) to the id of the record, ``sequence_lengths`` the id to the record's length in
-        bp. CoreFinder's labels reach **every gene of the sequence** (:func:`apply_corefinder_labels`): the genes of the consolidated BGCs on it, and the genes no
-        BGC lists (``report.genes_outside_bgcs``).
+        ``inputs`` maps a region of the summary (the stem of an input's GenBank) to the id of the record, ``sequence_lengths`` the id to the record's length in bp, and
+        ``windows`` (T637) the region of each window of a long sequence to its :class:`SequenceWindow`: a sequence of at most 127 CDS is one input (its region has no
+        window), a longer one is several, each read by CoreFinder as one sequence of at most 127 CDS. CoreFinder's labels reach **every gene of the sequence**
+        (:func:`apply_corefinder_labels`: the genes of the consolidated BGCs on it, and the genes no BGC lists, ``report.genes_outside_bgcs``), each by the input that holds it
+        (a gene of a windowed sequence records its window in ``annotations["corefinder_window"]``).
 
-        Its product class is a property of the **sequence**, and each BGC on the sequence takes it **exactly as a BGC of a genome input takes the answer of its own
-        cluster** (the user's decision of 2026-10-31, T614 item 5: "Yes, for detector BGCs"; the same rule as
-        :meth:`integrate_corefinder_results`, :func:`evidence_only_reason`, :func:`corefinder_names_the_class`):
+        Its product class is a property of **the input**: the sequence's, or, for a windowed sequence, each window's (evidence of that window; no class is derived for the
+        sequence, T637 D3). Each BGC on the sequence takes the answer of the input(s) it lies in as a BGC of a genome input takes the answer of its own cluster (the user's
+        decisions of 2026-10-31, "Yes, for detector BGCs", and 2026-11-01, T642 D1 = B; the same rule as :meth:`integrate_corefinder_results`,
+        :func:`evidence_only_reason`, :func:`corefinder_names_the_class`):
 
-        * a BGC a detector called gets one ``CoreFinder`` entry in ``tool_predictions``, and when its detectors said ``Other`` the class replaces ``Other``. The entry
-          says it is not a per-BGC call: its ``original_id`` is the sequence's id, its span is **the sequence's** (``1`` to the record's length: the span CoreFinder
-          read; the BGC's span would say CoreFinder delimited the BGC, which it never does) and ``metadata`` carries ``scope`` ``whole_sequence``, ``sequence_id``,
-          ``sequence_length`` and ``class_replaced``; its ``core_genes`` / ``tailoring_genes`` are the BGC's own genes it labelled;
+        * a BGC a detector called gets one ``CoreFinder`` entry in ``tool_predictions``. **Its input is the whole sequence, or, with windows, the window(s) holding the BGC's
+          ``biosynthetic`` genes (else the windows holding any of its genes)**, so ``raw_class`` is that input's class (the classes of several windows, each once, joined by
+          ``", "``) and the span is that input's. When its detectors said ``Other`` the class replaces ``Other`` **only when CoreFinder labelled at least one gene of the BGC
+          exactly** ``biosynthetic`` **and the windows holding those genes agree on the class** (T642: the input is larger than the BGC, so its class describes genes the BGC
+          does not hold); otherwise the entry stays evidence, ``class_replaced`` ``false`` and ``class_kept_as_evidence`` the reason, and the BGC keeps its detectors'
+          class. The entry says it is not a per-BGC call: its ``original_id`` is the sequence's id, its span is the input's (the sequence's ``1`` to the record's length, or the
+          window(s)': the span CoreFinder read; the BGC's span would say CoreFinder delimited the BGC, which it never does) and ``metadata`` carries ``scope``
+          ``whole_sequence`` or ``window`` (with ``windows``, the indices of the windows it is the answer of, and ``window_count``), ``sequence_id``, ``sequence_length`` and
+          ``class_replaced``; its ``core_genes`` / ``tailoring_genes`` are the BGC's own genes it labelled;
         * a BGC no detector called (the whole-sequence BGC, or any BGC with no detector among its predictions) keeps the answer as evidence only (T611), as its
           ``metadata["corefinder_evidence"]`` record with the sequence's id: no prediction, no class.
 
         A region of the summary that is no sequence of this run is left out with a warning.
         """
         from ..corefinder import MAX_CDS_PER_INPUT
+        from .ontology import standardize_product_class
 
         regions_data, method_label = self._corefinder_regions(corefinder_source, reporter, log_file)
-        runs: list[CorefinderSequenceRun] = []
-        predicted = replaced = kept_as_evidence = 0
+        windows = windows or {}
+        by_record: dict[str, list[_CorefinderInput]] = {}
         for region_name, entry in regions_data.items():
             record_id = inputs.get(region_name)
             if record_id is None:
                 _warn(reporter, f"CoreFinder: the region {region_name} of its summary is no sequence of this run; not integrated.", log_file)
                 continue
-            from .ontology import standardize_product_class
-
             product = str(entry.get("product", "Other"))
-            core = set(entry.get("core_genes", []))
-            tailoring = set(entry.get("tailoring_genes", []))
             function_of = {
                 g.get("locus_tag"): g.get("gene_function", "")
                 for g in entry.get("genes", [])
                 if isinstance(g, dict) and g.get("locus_tag")
             }
+            by_record.setdefault(record_id, []).append(
+                _CorefinderInput(
+                    window=windows.get(region_name),
+                    product=product,
+                    mapped=standardize_product_class(product) if product else "Other",
+                    core=frozenset(entry.get("core_genes", [])),
+                    tailoring=frozenset(entry.get("tailoring_genes", [])),
+                    function_of=function_of,
+                    cds_count=int(entry.get("cds_count") or 0),
+                )
+            )
+        runs: list[CorefinderSequenceRun] = []
+        predicted = replaced = kept_as_evidence = 0
+        for record_id, units in by_record.items():
+            units.sort(key=lambda unit: unit.window.index if unit.window else 0)
+            windowed = any(unit.window is not None for unit in units)
+            scope = COREFINDER_WINDOW_SCOPE if windowed else COREFINDER_WHOLE_SEQUENCE_SCOPE
+            core = set().union(*(unit.core for unit in units))
+            tailoring = set().union(*(unit.tailoring for unit in units))
+            function_of = {tag: label for unit in units for tag, label in unit.function_of.items()}
             on_sequence = [bgc for bgc in report.bgcs if bgc.scaffold == record_id]
-            in_bgcs = sum(apply_corefinder_labels(bgc.genes, core, tailoring, function_of) for bgc in on_sequence)
             outside = [gene for gene in report.genes_outside_bgcs or [] if gene.scaffold == record_id]
-            outside_labelled = apply_corefinder_labels(outside, core, tailoring, function_of)
-            mapped = standardize_product_class(product) if product else "Other"
+            in_bgcs = outside_labelled = 0
+            for unit in units:  # each gene is labelled by the input that holds it (a locus tag is in one window only)
+                index = unit.window.index if unit.window else None
+                in_bgcs += sum(apply_corefinder_labels(bgc.genes, set(unit.core), set(unit.tailoring), unit.function_of, index) for bgc in on_sequence)
+                outside_labelled += apply_corefinder_labels(outside, set(unit.core), set(unit.tailoring), unit.function_of, index)
             sequence_length = int(sequence_lengths[record_id])
             for bgc in on_sequence:
                 # one CoreFinder answer per BGC, whatever an earlier run left
                 bgc.tool_predictions[:] = [p for p in bgc.tool_predictions if p.tool_name.lower() != "corefinder"]
                 bgc.metadata.pop(COREFINDER_EVIDENCE_KEY, None)
-                core_genes = _in_bgc_gene_order(core & {g.locus_tag for g in bgc.genes}, bgc)
-                tailoring_genes = _in_bgc_gene_order(tailoring & {g.locus_tag for g in bgc.genes}, bgc)
+                bgc_tags = {g.locus_tag for g in bgc.genes}
+                core_genes = _in_bgc_gene_order(core & bgc_tags, bgc)
+                tailoring_genes = _in_bgc_gene_order(tailoring & bgc_tags, bgc)
+                # The input(s) the answer is of: the whole sequence, or the window(s) holding the BGC's biosynthetic genes, else those holding any of its genes (T637)
+                biosynthetic_units = [unit for unit in units if unit.core & bgc_tags]
+                answered = biosynthetic_units or [unit for unit in units if unit.function_of.keys() & bgc_tags] or units
+                raw_class = ", ".join(dict.fromkeys(unit.product for unit in answered))
+                mapped_class = ", ".join(dict.fromkeys(unit.mapped for unit in answered))
+                span = (min(u.window.start for u in answered if u.window), max(u.window.end for u in answered if u.window)) if windowed else (1, sequence_length)
                 why_evidence_only = evidence_only_reason(bgc)
                 if why_evidence_only is not None:
                     kept_as_evidence += 1
                     bgc.metadata[COREFINDER_EVIDENCE_KEY] = corefinder_evidence_record(
                         bgc,
                         reason=why_evidence_only,
-                        raw_class=product,
-                        mapped_class=mapped,
+                        raw_class=raw_class,
+                        mapped_class=mapped_class,
                         core_genes=core_genes,
                         tailoring_genes=tailoring_genes,
                         method=method_label,
                         original_id=record_id,
-                        span=(1, sequence_length),
+                        span=span,
                     ).model_dump(mode="json")
                     continue
-                named = corefinder_names_the_class(
-                    bgc, product, {"corefinder_scope": COREFINDER_WHOLE_SEQUENCE_SCOPE, "corefinder_sequence": record_id}
-                )
+                # T642 (the user's decision of 2026-11-01, D1 = B): the input is larger than the BGC, so its class names the BGC's class only when CoreFinder labelled at least
+                # one gene of the BGC exactly ``biosynthetic``, and, with windows, only when the windows holding those genes agree; otherwise the answer stays evidence
+                # (below) and the BGC keeps its detectors' class
+                class_kept = _class_kept_as_evidence(biosynthetic_units)
+                basis_extra: dict[str, Any] = {"corefinder_scope": scope, "corefinder_sequence": record_id}
+                if windowed:
+                    basis_extra["corefinder_windows"] = [unit.window.index for unit in biosynthetic_units if unit.window]
+                named = class_kept is None and corefinder_names_the_class(bgc, biosynthetic_units[0].product, basis_extra)
                 predicted += 1
                 replaced += int(named)
                 bgc.tool_predictions.append(
                     ToolEvidence(
                         tool_name="CoreFinder",
                         original_id=record_id,
-                        start=1,
-                        end=sequence_length,
-                        raw_class=product,
+                        start=span[0],
+                        end=span[1],
+                        raw_class=raw_class,
                         # BGC-Finder emits labels only (argmax of the logits); no confidence is produced upstream, so none is recorded.
                         score=None,
                         method=method_label,
                         metadata={
                             "core_genes": core_genes,
                             "tailoring_genes": tailoring_genes,
-                            "scope": COREFINDER_WHOLE_SEQUENCE_SCOPE,
+                            "scope": scope,
                             "sequence_id": record_id,
                             "sequence_length": sequence_length,
                             "class_replaced": named,
+                            **({"windows": [unit.window.index for unit in answered if unit.window], "window_count": len(units)} if windowed else {}),
+                            **({"class_kept_as_evidence": class_kept} if class_kept else {}),
                         },
                     )
                 )
             labelled_genes = len({g for g in function_of} & ({g.locus_tag for bgc in on_sequence for g in bgc.genes} | {g.locus_tag for g in outside}))
+            product, mapped = units[0].product, units[0].mapped
             runs.append(
                 CorefinderSequenceRun(
                     sequence_id=record_id,
-                    cds_count=int(entry.get("cds_count") or 0),
+                    cds_count=sum(unit.cds_count for unit in units),
                     cap=MAX_CDS_PER_INPUT,
                     status="ran",
-                    raw_class=product,
-                    mapped_class=mapped,
+                    # a sequence read as one input has the sequence's class; a windowed one has none (T637 D3): each window's class is evidence of the window
+                    raw_class=None if windowed else product,
+                    mapped_class=None if windowed else mapped,
                     core_genes=sorted(core),
                     tailoring_genes=sorted(tailoring),
                     genes_labelled=labelled_genes,
                     genes_labelled_in_bgcs=in_bgcs,
                     genes_labelled_outside_bgcs=outside_labelled,
                     method=method_label,
+                    **(
+                        {
+                            "windows": [unit.record() for unit in units],
+                            "window_cds_max": window_cds_max(),
+                            "window_rule": WINDOW_RULE,
+                            "window_rule_version": WINDOW_RULE_VERSION,
+                        }
+                        if windowed
+                        else {}
+                    ),
                 )
             )
         if runs and "CoreFinder" not in report.tools_detected:
@@ -2099,8 +2205,9 @@ class ConsolidationEngine:
         if reporter and log_file:
             reporter.progress(
                 f"Integrated CoreFinder's labels of {sum(run.genes_labelled or 0 for run in runs)} gene(s) on {len(runs)} sequence(s) "
-                f"({sum(run.genes_labelled_in_bgcs or 0 for run in runs)} in BGCs, {sum(run.genes_labelled_outside_bgcs or 0 for run in runs)} outside every BGC); "
-                f"its product class of a sequence is one tool prediction of each BGC a detector called on it ({predicted}; it named the class of {replaced} whose "
+                f"({sum(len(run.windows or []) for run in runs)} window(s) of the sequences longer than {window_cds_max()} CDS; "
+                f"{sum(run.genes_labelled_in_bgcs or 0 for run in runs)} gene(s) in BGCs, {sum(run.genes_labelled_outside_bgcs or 0 for run in runs)} outside every BGC); "
+                f"its product class of the input is one tool prediction of each BGC a detector called on it ({predicted}; it named the class of {replaced} whose "
                 f"detectors said Other) and evidence only for the {kept_as_evidence} BGC(s) no detector called",
                 log_file=log_file,
             )
