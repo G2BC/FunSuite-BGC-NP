@@ -1,0 +1,212 @@
+# Starbase curated Starship batch
+
+This folder runs FunSuite-BGC-NP v0.1.0 over the 368 curated Starships of Starbase 0.4.0-pre, one Starship at a time, on one Mac. Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+
+A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
+
+| File | What it is |
+| --- | --- |
+| `run_batch.sh` | Activates the `funsuite-bgc-np` conda environment and starts the driver. This is the command you run. |
+| `batch_driver.py` | The batch itself: one job per Starship through a private FunSuite web server, failure handling, resume, summaries and the record of the environment. |
+| `curated_ids.txt` | The 368 Starbase accessions the batch runs. |
+| `ENVIRONMENT.md` | The machine, tool environments and databases this release was prepared on, written by `run_batch.sh --environment`. |
+
+## Data
+
+The input is Starbase 0.4.0-pre, a pre-release of the Starbase database of fungal Starship transposons. The batch uses two of its files, neither redistributed here.
+
+- **The records status table** `starbase_0.4.0-pre_records_status.tsv`, which picks the Starships. The batch takes the rows with `curated_status` = `curated`, `record_state` = `live` and an SSB accession. Those 371 records collapse to 368 accessions, because a few Starships carry more than one curated record. The 368 accessions are in `curated_ids.txt`.
+- **The GenBank export** `starbase-0.4.0-pre-genbank`, which holds the sequences. Each Starship is one record in `genomes/<accession>/<accession>.gbk`, listed with its length and sha256 in `MANIFEST.tsv`. The export used here has `MANIFEST.tsv` sha256 `d00d6d4ac6f6cbecc571281b1b3fab0c9471fa6b326f7f2b157237086fd493c8`, and every run records this hash.
+
+| Measure | Value |
+| --- | --- |
+| Starships | 368 |
+| Total length | 52.7 Mb |
+| Median length | 84,040 bp |
+| 90th percentile | 336,199 bp |
+| Longest (SSB000637.1) | 697,938 bp |
+| 100 kb or longer | 151 |
+
+## What runs on each Starship
+
+Each Starship runs as one FunSuite web job, the route the pilot ran. The settings below are fixed in `batch_driver.py` (`JOB_OPTIONS`).
+
+| Step | What it does | Main tools |
+| --- | --- | --- |
+| Step 0 · Gene Prediction | Predicts the genes and keeps one intact model per gene; names the Starship captain and its family components | geneML 1.3.2, Tiberius 2.0.9, Vipsania 1.1.0, Helixer 0.3.7, ANNEVO 2.3.2; protein evidence from MetaEuk and miniprot against OrthoDB v13 (Pezizomycotina), Swiss-Prot Fungi and MIBiG; TSEBRA combines them; host-genome models from NCBI where a host assembly holds the sequence; starfish |
+| Step 1 · BGC Mining | Calls BGCs; when no detector calls one, the whole Starship is kept as one BGC marked as not a detection | antiSMASH 8.0.4 with KnownClusterBlast on MIBiG 5.0rc1, f-BGM, FunBGCeX 1.0.1, icsBGC, CoreFinder over the whole Starship |
+| Step 2 · BGC Annotate | Gives every Step 0 gene one role, evidence level and product name | InterProScan 6.0.3.0 (DeepTMHMM2 left out), eggNOG-mapper 3.0.0-beta6 with eggNOG 7 (Fungi), KofamScan 1.3.0, run_dbcan 5.2.9, CUPP, MEROPS 12.5, TCDB, HIT-EC 2.0.0, ConTP 1.0.0, SignalP 6, DeepLoc 2.1; reference hits against MIBiG 5.0rc1, MITE, Swiss-Prot Fungi and FunBGCs |
+| Step 3 · Chemical Structure | Routes each BGC and predicts a structure where its route allows one | RAIChU 1.0.2; A-domain substrates from antiSMASH, Stachelhaus-NN, MASPR and PARAS 2.0.2 |
+| Curated join | Ties each BGC to curated MIBiG and FunBGCs compounds | FunSuite |
+| Step 4 · Chemical Classification | Classifies each predicted or curated compound | NP-Classifier, ClassyFire (web service), CHAMOIS 0.2.2 |
+| Step 5 · Bioactivity & Properties | Predicts properties and bioactivity | PIKAChU 1.1.6, ADMET-AI 2.0.1, Deep-PK (web service) |
+| Final output | Writes the Starship's GenBank, GFF3, JSON report and summary tables | FunSuite |
+
+`ENVIRONMENT.md` gives every package, clone and database version as installed. Each run also records them again at its start.
+
+### Settings and why
+
+| Choice | In this batch | Why |
+| --- | --- | --- |
+| Gene prediction | Step 0 on, strategy `combined`, host-genome models from NCBI | Every Starship's genes are predicted the same way, with protein evidence and the host's own models where the host is sequenced |
+| BGC detectors | antiSMASH, f-BGM, FunBGCeX, icsBGC, CoreFinder; starfish in Step 0 | The detector set of the earlier Starship runs |
+| Opt-in tools | PARAS, HIT-EC, ConTP, CUPP, CHAMOIS and Deep-PK on | Each Starship is described as fully as the pipeline allows |
+| eggNOG-mapper | Default sensitivity, Fungi-only database | The sensitive search was left off by choice |
+| Standalone CASSIS | Not run | It needs the anchor genes' locus tags before the run, and Step 0 makes those tags; icsBGC still delimits its own anchors with CASSIS |
+| BiG-SCAPE | Not run | BGC Mining never runs it on Step 0 output |
+| DeepTMHMM2 | Left out of InterProScan (`"deeptmhmm2": false`, T655) | In the pilot it set InterProScan's pace at about 20 s per protein on one core, while nine of ten cores sat idle |
+| CPUs | All 10 for each Starship, one Starship at a time | One Starship already kept the cores about 85% busy, and memory use reached 20 GB of 32 |
+
+Leaving DeepTMHMM2 out has three consequences, as the pipeline's own rules apply them:
+
+- A gene's transmembrane segment count reads "Not assessed", never 0. Phobius, the other topology source, is not installed.
+- A transporter keeps its transport role only with a TCDB subfamily, or with ConTP and TCDB agreeing; it is then flagged `tm_unchecked`. Otherwise the role is withheld.
+- A secreted protein's class reads `topology_not_assessed` instead of a classical-secretion call.
+
+## Environment
+
+This release was prepared and the batch runs on the machine below. The full record is in `ENVIRONMENT.md`.
+
+| Item | Value |
+| --- | --- |
+| macOS | 27.2 (26B123) |
+| Mac model | Mac17,2, Apple M5 |
+| CPU cores | 10 (4 performance, 6 efficiency) |
+| Memory | 32 GiB |
+| Container engine | Docker Engine 29.8.2 under OrbStack (10 CPUs, 23.5 GiB); InterProScan runs in it |
+| Conda | conda 26.7.3 (Miniforge); 37 FunSuite conda environments: the root `funsuite-bgc-np` and one for each tool |
+| FunSuite-BGC-NP | v0.1.0 |
+
+Some environments have no osx-arm64 build and run as osx-64 under Rosetta 2: antiSMASH, MEME, SMIPS and the starfish toolkit. SignalP 6 and DeepLoc 2.1 are licensed tools, installed from the user's own copies.
+
+## Requirements
+
+1. FunSuite-BGC-NP installed with `funsuite setup` (repository `README.md`, "Installation & Automated Setup"). `funsuite setup --check-only` must end with every tool ready.
+2. A Docker engine running (OrbStack or Docker Desktop). With DeepTMHMM2 left out, the engine needs no 8 GB memory floor.
+3. The Starbase GenBank export on disk, named in `STARBASE_EXPORT`.
+4. About 25 GB free for the results. The script refuses to start with less than 40 GB free.
+5. Network access for the NCBI host-genome lookup (cached), ClassyFire and Deep-PK.
+
+## How to run it
+
+Run from the repository root in zsh. Never put a `#` comment on a command line: interactive zsh passes the words after it to the script, which then refuses them.
+
+Set the export folder once per shell:
+
+```bash
+export STARBASE_EXPORT=/path/to/starbase-0.4.0-pre-genbank
+```
+
+Run one Starship first, as a check (about 20 minutes):
+
+```bash
+scripts/starbase_batch/run_batch.sh --only SSB000003.1
+```
+
+Then start the whole batch in the background and follow its log:
+
+```bash
+nohup scripts/starbase_batch/run_batch.sh > ~/funsuite-batch/batch.out 2>&1 &
+tail -f ~/funsuite-batch/starbase-curated/logs/driver.log
+```
+
+Results go to `~/funsuite-batch/starbase-curated`; `--batch-dir DIR` names another folder. Other options are listed by `scripts/starbase_batch/run_batch.sh --help`.
+
+### Stopping and resuming
+
+- `touch ~/funsuite-batch/starbase-curated/STOP`: the running Starship finishes, then the batch stops. Nothing is lost.
+- `kill $(cat ~/funsuite-batch/starbase-curated/batch.pid)`, or Ctrl-C in the terminal: the batch stops at once. The running Starship is cancelled, its partial results are moved to `attempts/`, and it runs again from the start.
+- Running the script again resumes it. Completed and failed Starships are skipped.
+
+At the end, run the failed Starships again, or rebuild the tables without running anything:
+
+```bash
+scripts/starbase_batch/run_batch.sh --retry-failed
+scripts/starbase_batch/run_batch.sh --collect-only
+```
+
+To print the environment record without running anything:
+
+```bash
+scripts/starbase_batch/run_batch.sh --environment
+```
+
+## How the batch handles problems
+
+The driver starts its own FunSuite server on 127.0.0.1:8710 and submits one Starship at a time, the shortest first, so a problem shows early. It checks each job every 30 s. No failure stops the batch:
+
+| What happens | What the script does |
+| --- | --- |
+| The job fails | Records the Starship as failed, with the job's error and the step that failed |
+| The server refuses the Starship | Records it as failed, with the server's message |
+| The server stops during a job | Records the Starship as failed and restarts the server |
+| A job runs longer than 12 h (`--max-hours`) | Cancels it and records it as failed |
+| Docker stops | Waits for Docker; no Starship is failed for it |
+| The script itself hits an error | Fails that Starship only |
+
+Before the first Starship, the script refuses to start if:
+
+- Docker is missing;
+- port 8710 is taken;
+- less than 40 GB of disk is free;
+- the server's environment lacks the variables `funsuite setup` stored;
+- an `--only` accession is not in `curated_ids.txt`.
+
+The Mac is kept awake while the batch runs.
+
+## Outputs
+
+Under the batch folder (default `~/funsuite-batch/starbase-curated`):
+
+| Path | What it holds |
+| --- | --- |
+| `results/<accession>/` | The Starship's FunSuite results tree. `h_final_output/` holds the annotated GenBank and GFF3, the JSON report and the summary tables. |
+| `summary.tsv` | Every Starship's state, run time and detail |
+| `failed.tsv` | The failed Starships, with their reasons |
+| `status.tsv` | One line per event (started, completed, failed, interrupted) |
+| `collected/batch_*.tsv` | Each final-output table of every completed Starship under one header, rewritten at every end |
+| `logs/driver.log` | The batch log, with a time-left estimate after each Starship |
+| `logs/jobs/<accession>.log` | Each job's own log |
+| `logs/environment-*.md`, `.json` | The environment as recorded at each start |
+| `attempts/` | Results trees of interrupted or retried attempts |
+
+These are the collected tables:
+
+| Batch table | One row per | What it holds |
+| --- | --- | --- |
+| `batch_genome_summary.tsv` | Starship | Genes kept, annotated and CoreFinder-labelled; whether gene coverage is complete; BGCs detected or `no_bgc_detected`; step status; the FunSuite commit |
+| `batch_starship_summary.tsv` | Starship | The Starbase element, its captains, and its components by family and state |
+| `batch_bgc_summary.tsv` | BGC | Span, class, tier, detecting tools, nearest captain, MIBiG or FunBGCs match |
+| `batch_genes.tsv` | Gene | Role, evidence level, product name, protein class, EC, localization, CoreFinder label |
+| `batch_compounds.tsv` | Compound | Predicted or curated structure, formula and mass |
+| `batch_starship_components.tsv` | Starship component | Family, state (intact, truncated, disrupted, remnant), domain coverage |
+
+## Pilot
+
+Six Starships, one per case of host availability, ran on 2026-11-01 with these settings, but with DeepTMHMM2 still in. All six completed, with every kept gene annotated and exported and every step complete.
+
+| Starship | Case | Length | Genes kept and annotated | BGC detected | Host-genome models | Run time |
+| --- | --- | --- | --- | --- | --- | --- |
+| SSB000003.1 | Truth-set Starship, RefSeq host | 39,936 bp | 26 of 26 | No | Used | 24 min |
+| SSB000599.1 | Host only in the JGI portal | 81,412 bp | 51 of 51 | No | Used (host found by organism name) | 35 min |
+| SSB000909.1 | No host assembly | 84,038 bp | 44 of 44 | No | None: no assembly of the organism holds the Starship | 31 min |
+| SSB000475.1 | GenBank host, near the median length | 84,347 bp | 43 of 43 | No | None: the named host assembly has no annotation | 30 min |
+| SSB000235.1 | RefSeq host, 100 kb or longer | 140,069 bp | 79 of 79 | No | Used | 50 min |
+| SSB000637.1 | The longest | 697,938 bp | 365 of 365 | One hybrid PKS-NRPS, 39 genes | Used | 186 min |
+
+On SSB000637.1, BGC Annotate took 128 of the 186 min, most of it DeepTMHMM2. On SSB000003.1, InterProScan took 783 s without DeepTMHMM2 against about 1,200 s with it.
+
+At the pilot's pace, run time fitted against length gives about 295 h (12 days) for the 368 Starships. Leaving DeepTMHMM2 out shortens this by an amount the batch itself will measure. The driver re-fits the estimate after every Starship.
+
+## Reproducibility and limitations
+
+- Every Starship's results name the FunSuite commit and every tool and database version. Each batch start writes the environment record to `logs/`.
+- Each tool runs in its own pinned conda environment. Models and databases are installed by `funsuite setup` and checked by size and sha256; nothing is downloaded during a run.
+- Two lookups during a run are the exceptions. The NCBI host-genome lookup is cached and recorded fetch by fetch. ClassyFire and Deep-PK are web services whose answers cannot be reproduced; the sha256 of each response is recorded.
+- Starbase 0.4.0-pre and MIBiG 5.0rc1 are pre-releases.
+- Transmembrane topology is not assessed in this batch.
+- A Starship with no detected BGC is kept as one whole-sequence BGC, so the later steps run on its genes. It never counts as a detection: `no_bgc_detected` says so.
+- On Step 0 input, an f-BGM call that no other detector supports and that holds no core enzyme is kept as evidence only. Its threshold is not calibrated yet.
+- Several thresholds are provisional, including a BGC's core extent and the labels of curated matches.
+- A match to MIBiG or FunBGCs is similarity, never an identification, and a missing match is not a claim of novelty.
+- Run times are this Mac's.
