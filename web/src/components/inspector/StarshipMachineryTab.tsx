@@ -2,8 +2,7 @@ import React from 'react';
 import { Dna, Rocket } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
-import { ORIENTATION_CAVEAT } from '../../utils/captainOrientation';
-import { CAPTAIN_LABEL } from './MobilomeDeepDive';
+import { ORIENTATION_CAVEAT, captainLabel, type CaptainWords } from '../../utils/captainOrientation';
 import { starshipMachineryLine, starshipMachineryView, type CaptainRowView } from '../../utils/starshipMachinery';
 import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { useStarshipElement } from '../../utils/useStarshipElement';
@@ -17,7 +16,7 @@ import { ComponentStateChip } from '../genePrediction/StarshipComponentsSection'
  * - for a Gene Prediction sequence, the element (its length and, from the curated Starbase record, accession, StarshipID, family, navis, haplotype and the
  *   repeats placed on it, as recorded);
  * - every starfish captain on the contig (family, bit score, E-value, span, and for a sequence the state and profile coverage of its YR component), with the
- *   distance, side and orientation to this BGC that the report records for the nearest one;
+ *   distance, side and orientation to this BGC that the report records for each of them (T632; a report written before it records the nearest one's only);
  * - the Starship components (a locus of one of starfish's six gene families: family, gene, state, coverage and the lesions called);
  * - the genes a Pfam captain-family entry hits.
  *
@@ -45,17 +44,22 @@ const Section: React.FC<{ id: string; icon?: React.ReactNode; title: string; cou
   </section>
 );
 
-/** The BGC's distance, side and orientation to its nearest captain: the producer's record, for that captain's row only. */
-const NearestCell: React.FC<{ row: CaptainRowView; bgc: ConsolidatedBGC; onSelectGene?: (gene: GeneFeature) => void }> = ({ row, bgc, onSelectGene }) => {
-  if (row.nearest === null) return null;
-  const { orientation, distance, side, badge } = row.nearest;
+/** The BGC's distance, side and orientation to one captain: the producer's record of that captain (T632), nothing computed here. */
+const ProximityCell: React.FC<{ row: CaptainRowView; words: CaptainWords; bgc: ConsolidatedBGC; onSelectGene?: (gene: GeneFeature) => void }> = ({ row, words, bgc, onSelectGene }) => {
+  if (row.proximity === null) return null;
+  const { orientation, distance, side, badge } = row.proximity;
   const firstGene = orientation.firstGeneId ? bgc.genes.find((gene) => gene.locus_tag === orientation.firstGeneId) : undefined;
   return (
-    <div data-testid="captain-nearest" className="space-y-1">
+    <div data-testid="captain-proximity" className="space-y-1">
       <CaptainOrientationChip orientation={orientation} />
       <div className="font-mono text-caption text-slate-800 dark:text-slate-200">
         {distance}, {side}
       </div>
+      {row.isNearest && (
+        <div data-testid="captain-is-nearest" className="text-caption font-semibold text-slate-800 dark:text-slate-200">
+          Nearest {words.singular} within the threshold
+        </div>
+      )}
       {/* the cautious reading of the highlight is this badge's tooltip (T629: no paragraph); a report that records no orientation has none to read */}
       <div data-testid="captain-badge" title={orientation.state !== 'not_recorded' ? ORIENTATION_CAVEAT : undefined} className="text-caption text-slate-600 dark:text-slate-400">
         {badge}
@@ -87,7 +91,7 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
   const finalOutput = useFinalOutputFiles(view.sequence ? servedSampleId : null);
   const elements = useStarshipElement(view.sequence ? servedSampleId : null, finalOutput.files);
   const line = starshipMachineryLine(view);
-  const showNearest = view.captains.some((row) => row.nearest !== null);
+  const showProximity = view.captains.some((row) => row.proximity !== null);
   const showState = view.captains.some((row) => row.state !== null);
   const showCoverage = view.captains.some((row) => row.coverage !== null);
   const showScores = view.captains.some((row) => row.bitscore !== null || row.evalue !== null);
@@ -112,9 +116,9 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
 
       {view.captains.length > 0 && (
         <Section id="starship-captains-heading" icon={<Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />} title="Captains" count={view.captains.length}>
-          <div role="region" aria-label={`Candidate captains on ${view.scaffold} (scrolls sideways on a narrow screen)`} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
+          <div role="region" aria-label={`${view.words.Plural} on ${view.scaffold} (scrolls sideways on a narrow screen)`} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
             <table className="w-full min-w-[40rem] text-xs text-left">
-              <caption className="sr-only">{CAPTAIN_LABEL} records on {view.scaffold}</caption>
+              <caption className="sr-only">{captainLabel(view.words)} records on {view.scaffold}</caption>
               <thead>
                 <tr className={HEAD_ROW}>
                   <th scope="col" className="py-2 pr-4">Gene</th>
@@ -124,7 +128,7 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
                   {showScores && <th scope="col" className="py-2 pr-4">E-value</th>}
                   {showCoverage && <th scope="col" className="py-2 pr-4">Profile coverage</th>}
                   {showState && <th scope="col" className="py-2 pr-4">State</th>}
-                  {showNearest && <th scope="col" className="py-2">To this BGC</th>}
+                  {showProximity && <th scope="col" className="py-2">To this BGC</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 align-top text-slate-800 dark:text-slate-200">
@@ -140,9 +144,9 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
                     {showScores && <td className={`py-2 pr-4 ${MONO}`}>{row.evalue}</td>}
                     {showCoverage && <td className={`py-2 pr-4 ${MONO}`}>{row.coverage}</td>}
                     {showState && <td className="py-2 pr-4">{row.state && <ComponentStateChip state={row.state.key} word={row.state.word} />}</td>}
-                    {showNearest && (
+                    {showProximity && (
                       <td className="py-2">
-                        <NearestCell row={row} bgc={bgc} onSelectGene={onSelectGene} />
+                        <ProximityCell row={row} words={view.words} bgc={bgc} onSelectGene={onSelectGene} />
                       </td>
                     )}
                   </tr>

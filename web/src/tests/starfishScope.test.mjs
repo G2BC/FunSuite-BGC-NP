@@ -89,7 +89,7 @@ describe('starfish single-genome scope in the web (T78)', () => {
     assert.ok(deepDive.includes("export { NO_FAMILY_HIT, captainsOnContig } from '../../utils/starshipMachinery';"));
     for (const view of MOBILOME_VIEWS) {
       const code = read(view);
-      assert.ok(code.includes('CAPTAIN_LABEL'), `${view} must label captains with CAPTAIN_LABEL`);
+      assert.ok(code.includes('CAPTAIN_LABEL') || code.includes('captainLabel('), `${view} must label captains with CAPTAIN_LABEL (or captainLabel(words), the dataset's word for them: T634)`);
       assert.ok(
         code.includes('starfish_captains') || code.includes('captainsOnContig(') || code.includes('starshipMachineryView('),
         `${view} must show starfish_captains`

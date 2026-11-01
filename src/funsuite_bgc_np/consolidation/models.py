@@ -1454,18 +1454,25 @@ def core_export_facts(core: CoreExtent | None) -> dict[str, str]:
 
 
 class MobilomeContext(BaseModel):
-    """Mobilome context of a BGC: ``nearest_captain`` and nothing else.
+    """Mobilome context of a BGC: ``nearest_captain`` and ``captains``, and nothing else.
 
     It is a distance to a candidate captain, not a Starship link. A Starship *element* call (its
     id, captain, boundaries and distance) needs at least two genomes, so a single-genome run
     delimits no element and the model has no field for one (T127). A report written before T127
     carries five constant element keys here (docs/remediation/tasks/T127-*.md names them);
     ``extra="ignore"`` drops them on load, and a report written back no longer has them.
+
+    ``nearest_captain`` is the nearest captain within ``captain_max_distance_bp`` (a filter);
+    ``captains`` (T632, board decision 74) is the distance, side and orientation to the BGC of
+    EVERY starfish captain on the BGC's contig, in coordinate order, whatever its distance. ``None``
+    is "not recorded" (a report written before T632: the web shows no distance for a captain that
+    is not the nearest one, never one it computed), ``[]`` is "recorded: no captain on this contig".
     """
 
     model_config = ConfigDict(extra="ignore")
 
     nearest_captain: CaptainProximity | None = None
+    captains: list[CaptainProximity] | None = None
 
 
 #: T599 (curated pack 2026-10-30, board decision 68): the shape of a synteny pair of a curated match, for MIBiG (KnownClusterBlast's ``MibigHit.synteny_genes``, T164) and for FunBGCs

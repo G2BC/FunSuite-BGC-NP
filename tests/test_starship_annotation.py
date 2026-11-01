@@ -109,11 +109,62 @@ class TestTheRoleAndTheName:
         assert gene.summary.count("is truncated") == 1
 
 
+class TestACaptainOnAStarshipSequenceIsACaptainNotACandidate:
+    """T634 (board decision 74, 2026-11-01): the words follow the run's input. On a Starship sequence (Step 0's output) a starfish YR call is a captain; on a whole genome it stays a
+    candidate captain. One input flag (`step_0`), the class map's `label_step_0` and `Resources.captain_words`; only words change."""
+
+    def test_the_class_label_follows_the_input_and_nothing_else_moves(self):
+        genome, sequence = rc.load_resources(), rc.load_resources().for_input(True)
+        assert genome.klass("starship_captain").label == "candidate Starship captain (tyrosine recombinase)"
+        assert sequence.klass("starship_captain").label == "Starship captain (tyrosine recombinase)"
+        assert rc.load_resources().for_input(False) is genome, "a genome input is the resources as they are"
+        assert [c.label for c in genome.classes if c.id != "starship_captain"] == [c.label for c in sequence.classes if c.id != "starship_captain"]
+        assert (genome.class_map_sha256, genome.policies_sha256) == (sequence.class_map_sha256, sequence.policies_sha256)
+        assert [(c.id, c.role, c.precedence) for c in genome.classes] == [(c.id, c.role, c.precedence) for c in sequence.classes]
+        assert (genome.captain_words.singular, sequence.captain_words.singular) == ("candidate captain", "captain")
+
+    def test_the_summary_and_the_p4_words_say_captain_on_a_starship_sequence_and_candidate_captain_on_a_genome(self):
+        from test_annotation_reconcile import assigned_ko, core
+
+        rows = [captain_row("prometheusFam"), *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        for step_0, said, not_said in ((False, "P4 keeps the candidate captain's role (P5)", "P4 keeps the captain's role"), (True, "P4 keeps the captain's role (P5)", "candidate captain")):
+            gene = gene_of(run(rows, genes=["G1", "G2"], step_0=step_0))
+            assert gene.role == "starship_machinery" and said in gene.summary and not_said not in gene.summary, (step_0, gene.summary)
+            assert ("Class: Starship captain (tyrosine recombinase)" in gene.summary) is step_0
+            assert ("Class: candidate Starship captain (tyrosine recombinase)" in gene.summary) is not step_0
+
+    def test_the_precedence_conflict_says_it_in_the_input_s_word(self):
+        rows = [captain_row("prometheusFam"), pfam("PF00067", start=10, end=450)]
+        genome = gene_of(run(rows))
+        sequence = gene_of(run(rows, step_0=True))
+        assert [c.policy for c in genome.conflicts] == [c.policy for c in sequence.conflicts] == ["P5"]
+        assert genome.conflicts[0].note.startswith("the candidate captain's role starship_machinery takes precedence over")
+        assert sequence.conflicts[0].note.startswith("the captain's role starship_machinery takes precedence over")
+        assert "candidate" not in sequence.conflicts[0].note
+        assert (genome.role, genome.level, genome.protein_class, genome.predicted_product) == (sequence.role, sequence.level, sequence.protein_class, sequence.predicted_product)
+
+    def test_the_helper_decides_from_the_report_s_input_alone(self):
+        from funsuite_bgc_np.captain_words import CAPTAIN, CANDIDATE_CAPTAIN, captain_words, reads_step_zero
+
+        assert reads_step_zero({"input_from_step": "gene_prediction"}) is True
+        for metadata in (None, {}, {"input_from_step": None}, {"input_from_step": "bgc_mining"}, {"starfish_from_step": "gene_prediction"}, {"gene_prediction": {}}):
+            assert reads_step_zero(metadata) is False, metadata
+        assert captain_words(True) is CAPTAIN and captain_words(False) is CANDIDATE_CAPTAIN
+        assert (CAPTAIN.singular, CAPTAIN.plural, CAPTAIN.possessive) == ("captain", "captains", "captain's")
+        assert (CANDIDATE_CAPTAIN.singular, CANDIDATE_CAPTAIN.plural, CANDIDATE_CAPTAIN.possessive) == ("candidate captain", "candidate captains", "candidate captain's")
+
+    def test_the_class_map_documents_the_label_and_the_two_labels_differ_only_by_the_word(self):
+        text = (Path(rc.__file__).resolve().parents[1] / "resources" / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
+        assert "label_step_0: Starship captain (tyrosine recombinase)" in text
+        klass = rc.load_resources().klass("starship_captain")
+        assert klass.label.replace("candidate Starship", "Starship") == klass.label_step_0
+
+
 class TestTheTables:
     def test_the_names_are_a_table_of_data_with_the_users_pattern(self):
         names = product_names.load_rules().starship
         assert names.captain_name("prometheusFam") == "Starship captain prometheusFam (tyrosine recombinase)"
-        assert names.captain_name(None) == "Starship captain (tyrosine recombinase)"  # PROVISIONAL wording (the one point decision 72 leaves open)
+        assert names.captain_name(None) == "Starship captain (tyrosine recombinase)"  # decided by the user on 2026-11-01 (board decision 74; T628 left it open)
         assert [names.family_name(k) for k in ("duf3723", "fre", "myb", "nlr", "plp")] == [
             "Starship DUF3723 (DUF3723 domain protein)", "Starship FRE (ferric reductase)", "Starship MYB (Myb DNA-binding protein)",
             "Starship NLR (NACHT/HET domain protein)", "Starship PLP (patatin-like phospholipase)",

@@ -73,6 +73,7 @@ from Bio import SeqIO
 from ..annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDENCE_COLUMNS, NoUsableTranslation, normalize_translation
 from ..annotation_contract import sequence_key as protein_sequence_key
 from ..annotation_contract import vocabulary
+from ..captain_words import STEP_0_INPUT
 from ..consolidation.genome_io import (
     _translation_unavailable_reason,
     derive_cds_translation,
@@ -1563,6 +1564,7 @@ def _reconcile(
             mibig_below_floor=mibig_below_floor,
             funbgcs_below_floor=funbgcs_below_floor,
             funbgcs_derived=funbgcs_derived,
+            step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

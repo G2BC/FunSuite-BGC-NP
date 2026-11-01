@@ -13,6 +13,7 @@ import type {
   SecretionClass,
   SecretionReason,
 } from '../types/bgc';
+import type { CaptainWords } from './captainOrientation.ts';
 import { NO_PRODUCT_RECORDED } from './geneProduct.ts';
 import { collinearityView, curatedPairs, type CollinearityState, type CuratedPairsView } from './syntenyPairs.ts';
 import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
@@ -423,6 +424,18 @@ export const integrityWord = (value: string): string => value.split('_').join(' 
 
 /** A protein class by its label in the class map; an id the map does not hold is printed as recorded. */
 export const classWord = (id: string): string => CLASS_LABELS[id] ?? id;
+
+/** The class of a gene starfish's YR search called (`protein_class`, the class map's `starship_captain`), and its label on a Starship sequence (`label_step_0` of the class map, T634). */
+export const STARSHIP_CAPTAIN_CLASS = 'starship_captain';
+export const STARSHIP_CAPTAIN_STEP_0_LABEL = 'Starship captain (tyrosine recombinase)';
+
+/**
+ * A protein class's words in the dataset's own (T634, board decision 74): on a Starship sequence (`captain.starship`, from `utils/captainOrientation.ts` `captainWords`, asked by the
+ * caller) a starfish YR call is a captain and the class reads as the class map's `label_step_0`, `Starship captain (tyrosine recombinase)`; on a whole genome it is the candidate
+ * (`CLASS_LABELS`, the class map's `label`). Every other class is `classWord`'s: the one decision is Python's `captain_words.py`, which words BGC Annotate's own sentences.
+ */
+export const classWordFor = (id: string, captain: CaptainWords): string =>
+  id === STARSHIP_CAPTAIN_CLASS && captain.starship ? STARSHIP_CAPTAIN_STEP_0_LABEL : classWord(id);
 
 /** `P13: Membership support`; a policy the spec does not list as recorded. */
 export const policyWord = (policy: string): string => (POLICY_TITLES[policy] ? `${policy}: ${POLICY_TITLES[policy]}` : policy);
@@ -1861,7 +1874,7 @@ const LOCALIZATION_KEYS = [
   'secretion_reasons',
 ] as const;
 
-function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): GeneSummaryView {
+function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], captain?: CaptainWords): GeneSummaryView {
   const searched = strings(raw.tools_run);
   const role = text(raw.role) ?? '';
   const level = text(raw.level) ?? '';
@@ -1938,7 +1951,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
     levelName: isLevel(level) ? LEVEL_NAMES[level] : null,
     levelDefinition: isLevel(level) ? LEVEL_DEFINITIONS[level] : null,
     classId,
-    classWord: classId === null ? null : classWord(classId),
+    classWord: classId === null ? null : captain ? classWordFor(classId, captain) : classWord(classId),
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
@@ -1971,10 +1984,14 @@ export interface GeneScope {
   genes?: readonly Pick<GeneFeature, 'locus_tag' | 'annotation'>[] | null;
 }
 
-/** One gene of `bgc` as the tab, the gene panel and the drawer show it (and `geneColour.ts` `geneRole` reads its role), or why it has no summary. */
+/**
+ * One gene of `bgc` as the tab, the gene panel and the drawer show it (and `geneColour.ts` `geneRole` reads its role), or why it has no summary. A caller that shows the gene's protein
+ * class passes `captain` (`captainWords(report)`, T634): the class of a starfish YR call is worded for the dataset's input; one that reads a role or a level alone leaves it out.
+ */
 export function geneAnnotation(
   gene: Pick<GeneFeature, 'locus_tag' | 'annotation'>,
   bgc?: GeneScope | null,
+  captain?: CaptainWords,
 ): GeneAnnotationView {
   const bgcRaw: unknown = bgc?.annotation;
   if (!isObject(bgcRaw)) return { state: 'not_in_dataset', note: ANNOTATION_NOT_IN_DATASET };
@@ -1982,7 +1999,7 @@ export function geneAnnotation(
   if (bgcRun.length === 0) return { state: 'no_annotator', note: ANNOTATION_NO_ANNOTATOR };
   const raw: unknown = gene.annotation;
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
-  return { state: 'annotated', gene: geneSummary(raw, bgcRun) };
+  return { state: 'annotated', gene: geneSummary(raw, bgcRun, captain) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

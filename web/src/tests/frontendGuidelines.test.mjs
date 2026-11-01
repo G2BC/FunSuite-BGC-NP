@@ -3748,7 +3748,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     // Each of these showed a scrollbar in headless Chrome at 390 px (or scrolled vertically) and holds nothing a Tab reaches.
     const MUST_BE_NAMED = [
       ['components/inspector/ToolConsensusMatrix.tsx', /aria-label=\{`Tool predictions that contributed to the consensus of \$\{bgc\.consolidated_id\}/],
-      ['components/inspector/StarshipMachineryTab.tsx', /aria-label=\{`Candidate captains on \$\{view\.scaffold\}/],
+      ['components/inspector/StarshipMachineryTab.tsx', /aria-label=\{`\$\{view\.words\.Plural\} on \$\{view\.scaffold\}/],
       ['components/inspector/StarshipMachineryTab.tsx', /aria-label="Starship components \(scrolls sideways on a narrow screen\)"/],
       ['components/inspector/StarshipMachineryTab.tsx', /aria-label="Genes a Pfam captain-family entry hits/],
       ['components/annotation/GeneRoleTable.tsx', /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level/],
@@ -8240,7 +8240,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       if (!/orientationDetail\(nearest\)/.test(captains)) found.push("the marker's accessible name and tooltip say the orientation with both strands");
       if (!/<g key=\{captain\.gene_id\} role="img" aria-label=\{description\}>/.test(captains)) found.push('the marker stays one role="img" with its name (no new tab stop, T125)');
       if (/tabIndex|onClick|onKeyDown/.test(captains)) found.push('Track 2 stays one tab stop per figure: the marker is not a control');
-      if (!/captainNoneWithin\(thresholdBp, contigCaptains\.length, scaffold\)\.text/.test(source)) found.push('a view with no captain and none within the threshold says so, with the threshold');
+      if (!/captainNoneWithin\(thresholdBp, contigCaptains\.length, scaffold, words\)\.text/.test(source)) found.push('a view with no captain and none within the threshold says so, with the threshold');
       if (!/nearestOrientation\?\.highlighted && \(/.test(source)) found.push('the legend names the outline when it is drawn');
       if (!/border-2 border-slate-900 dark:border-white/.test(source)) found.push('the legend swatch has the same outline as the marker');
       if (!/Outlined: the nearest captain, oriented like the BGC&apos;s first gene/.test(source)) found.push('the legend says what the outline means');
@@ -9716,7 +9716,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
       if (!code.includes(`{titleLines[${k}].map((line, k) => (`)) found.push(`title ${k + 1} is drawn a line to a <text>`);
       if (!code.includes(`y={${y} - (titleLines[${k}].length - 1 - k) * TRACK_LINE}`)) found.push(`the last line of title ${k + 1} stays ${y.replace(/Y.*/, 'Y')} where the one line was, the others a line higher each`);
     }
-    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*captainTrack \? wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\) : \[\],\s*wrapLines\(`Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence \(\$\{uniqueTools\.length\} tool\$\{uniqueTools\.length === 1 \? '' : 's'\}\)`, room, titleChar\)/, 'the titles are the words they always were: Track 2 only when starfish drew one, the tool-evidence track the third or the second (T431)');
+    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*captainTrack \? wrapLines\(`Track 2: \$\{captainLabel\(starfishWords\)\}`, room, titleChar\) : \[\],\s*wrapLines\(`Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence \(\$\{uniqueTools\.length\} tool\$\{uniqueTools\.length === 1 \? '' : 's'\}\)`, room, titleChar\)/, 'the titles are the words they always were: Track 2 only when starfish drew one, the tool-evidence track the third or the second (T431)');
     // (5) Track 2's message: from one function, wrapped, a line to a <text>
     need(/function captainMessage\(/, 'what Track 2 says in place of markers comes from captainMessage');
     need(/const messageLines = captainWords\.message \? wrapLines\(captainWords\.message, messageRoom, textMetrics\.charWidth\) : \[\];/, 'the message is wrapped to the canvas');
@@ -13218,7 +13218,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
     assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/);
-    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
     assert.doesNotMatch(panel.slice(panel.indexOf('const AnnotatedPanel')), /AnnotatorStatesPanel/, 'the annotated tab has no box of annotators that did not run');
   });
 
@@ -13496,7 +13496,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/evidence=\{evidence\}\s+states=\{states\}\s+secretion=\{secretion\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
     if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
     if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
-    if (!/servedSampleId: string \| null;/.test(table) || (panel.match(/<GeneRoleTable bgc=\{bgc\} states=\{states\} secretion=\{secretion\} servedSampleId=\{servedSampleId\}/g) ?? []).length !== 2) found.push('the served sample reaches the gene table from the panel, in both of its branches (T629)');
+    if (!/servedSampleId: string \| null;/.test(table) || (panel.match(/<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\}/g) ?? []).length !== 2) found.push('the served sample reaches the gene table from the panel, in both of its branches (T629)');
     for (const [name, code] of Object.entries(sources)) {
       if (name !== 'services/api.ts' && /fetch\([^;]*annotation-evidence/.test(code)) found.push(`${name} asks the gene evidence endpoint itself: services/api.ts does`);
     }
@@ -13536,7 +13536,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
       ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
       ['the gene table reading the BGC-level rows again', mutate(TABLE, 'servedSampleId: string | null;', 'servedSampleId: string | null;\n  contextRows: ContextRowsView;')],
-      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={null}')],
+      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={null}')],
       ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-evidence?sample=a&bgc=b');` }],
     ];
     for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
@@ -15181,7 +15181,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores \? \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
     const cell = stripComments(sources['components/common/NearestCaptainCell.tsx'] ?? '');
     if (/<span aria-hidden="true">—<\/span>/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: no bare dash stands for starfish');
-    if (!/STARFISH_CELL_WORDS\[runState\]/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: the cell prints the state word of starfish');
+    if (!/starfishCellWord\(runState, words\)/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: the cell prints the state word of starfish');
     const consensus = stripComments(sources['components/inspector/ToolConsensusMatrix.tsx'] ?? '');
     if ((consensus.match(/<MiningCallsNote report=\{report\} bgc=\{bgc\} \/>/g) ?? []).length !== 2 || !/if \(preds\.length === 0\) \{/.test(consensus)) found.push('components/inspector/ToolConsensusMatrix.tsx: the tools that gave the cluster nothing are listed, and no table has only its header');
     const starship = stripComments(sources['components/inspector/StarshipMachineryTab.tsx'] ?? '');
@@ -15267,7 +15267,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<ExplorerStatesNote report={report} />', ''), 'said above the table');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<NoQedCell bgc={bgc} />', '<span>—</span>'), 'prints its tool');
     catches(mutated('components/explorer/FacetedFilters.tsx', '{hasHitScores ? (', '{true ? ('), 'only when a BGC has a hit score');
-    catches(mutated('components/common/NearestCaptainCell.tsx', '{word}\n      </span>', '—\n      </span>').concat(mutated('components/common/NearestCaptainCell.tsx', 'STARFISH_CELL_WORDS[runState]', "'—'")), 'state word of starfish');
+    catches(mutated('components/common/NearestCaptainCell.tsx', '{word}\n      </span>', '—\n      </span>').concat(mutated('components/common/NearestCaptainCell.tsx', 'starfishCellWord(runState, words)', "'—'")), 'state word of starfish');
     catches(mutated('components/inspector/ToolConsensusMatrix.tsx', '<MiningCallsNote report={report} bgc={bgc} />\n    </div>\n  );', '</div>\n  );'), 'the tools that gave the cluster nothing are listed');
     catches(mutated('components/inspector/StarshipMachineryTab.tsx', 'const line = starshipMachineryLine(view);', 'const line = null as string | null;'), 'one line');
     catches(mutated('components/inspector/StarshipMachineryTab.tsx', '{view.captains.length > 0 && (\n        <Section id="starship-captains-heading"', '{(true) && (\n        <Section id="starship-captains-heading"'), 'a table of captains is drawn only for captains');

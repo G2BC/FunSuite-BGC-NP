@@ -663,4 +663,4 @@ def test_an_empty_core_exports_its_status_and_a_bgc_with_no_record_exports_nothi
 
 
 def test_mobilome_context_is_untouched_by_the_core():
-    assert MobilomeContext().model_dump() == {"nearest_captain": None}
+    assert MobilomeContext().model_dump() == {"nearest_captain": None, "captains": None}

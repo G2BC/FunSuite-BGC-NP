@@ -57,13 +57,17 @@ import {
   CAPTAIN_SIDE_SHORT,
   ORIENTED_MARKER_STROKE_PX,
   captainBadge,
+  captainLabel,
   captainMarkerSuffix,
   captainNoneWithin,
   captainOrientation,
   captainThresholdBp,
+  captainWords,
   formatBpCount,
   orientationDetail,
+  type CaptainWords,
 } from '../../utils/captainOrientation';
+import { starfishRunStateText } from '../../utils/toolStates';
 import { FOCUS_RING_HALF_WIDTH_PX, SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { REFERENCE_PX_PER_UNIT, referenceView } from '../../utils/exportFrame';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
@@ -75,14 +79,7 @@ import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { SvgFocusRing } from '../common/SvgFocusRing';
-import {
-  CAPTAIN_LABEL,
-  NO_FAMILY_HIT,
-  STARFISH_RUN_STATE_TEXT,
-  StarfishRunState,
-  captainsOnContig,
-  starfishRunState,
-} from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT, StarfishRunState, captainsOnContig, starfishRunState } from '../inspector/MobilomeDeepDive';
 import { MiniMap } from './MiniMap';
 
 interface GenomicTrackCanvasProps {
@@ -522,6 +519,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
 ToolEvidenceTrack.displayName = 'ToolEvidenceTrack';
 
 interface CaptainTrackProps {
+  /** The words the dataset speaks of a starfish YR call in (T634): `captain` on a Starship sequence, `candidate captain` on a genome. */
+  words: CaptainWords;
   scaffold: string;
   contigCaptains: StarfishCaptain[];
   nearest: CaptainProximity | null;
@@ -540,6 +539,7 @@ interface CaptainTrackProps {
 }
 
 interface CaptainMessageInput {
+  words: CaptainWords;
   runState: StarfishRunState;
   scaffold: string;
   contigCaptains: StarfishCaptain[];
@@ -555,19 +555,19 @@ interface CaptainMessageInput {
  * place and orientation when the view holds none (T193), or that none lies within the threshold. `null` when markers are drawn. The
  * words are the same at every width; the Track wraps them to its canvas (T197), and counts the lines for the rows under them.
  */
-function captainMessage({ runState, scaffold, contigCaptains, inView, nearest, thresholdBp }: CaptainMessageInput): { message: string | null; detail: string | null } {
+function captainMessage({ words, runState, scaffold, contigCaptains, inView, nearest, thresholdBp }: CaptainMessageInput): { message: string | null; detail: string | null } {
   // The nearest captain's orientation against the BGC's first gene (T193): said in its marker's label and tooltip, and in the
   // message of a view that holds no captain, where Track 2 would otherwise have nothing to say about it.
   const orientation = nearest ? captainOrientation(nearest) : null;
-  if (runState !== 'captains') return { message: STARFISH_RUN_STATE_TEXT[runState], detail: null };
-  if (contigCaptains.length === 0) return { message: `No candidate captain on contig ${scaffold}.`, detail: null };
+  if (runState !== 'captains') return { message: starfishRunStateText(runState, words), detail: null };
+  if (contigCaptains.length === 0) return { message: `No ${words.singular} on contig ${scaffold}.`, detail: null };
   if (inView === 0 && nearest && orientation) {
     return {
-      message: `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${formatBpCount(nearest.distance_bp)}, BGC ${CAPTAIN_SIDE_SHORT[nearest.bgc_side]}`,
+      message: `Nearest ${words.singular}: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${formatBpCount(nearest.distance_bp)}, BGC ${CAPTAIN_SIDE_SHORT[nearest.bgc_side]}`,
       detail: `${orientation.chipText} · ${captainBadge(nearest)}`,
     };
   }
-  if (inView === 0) return { message: captainNoneWithin(thresholdBp, contigCaptains.length, scaffold).text, detail: null };
+  if (inView === 0) return { message: captainNoneWithin(thresholdBp, contigCaptains.length, scaffold, words).text, detail: null };
   return { message: null, detail: null };
 }
 
@@ -575,12 +575,12 @@ function captainMessage({ runState, scaffold, contigCaptains, inView, nearest, t
 const NO_GENE_RECORDS_TEXT = 'No gene records for this BGC';
 const NO_TOOL_PREDICTIONS_TEXT = 'No tool prediction is recorded for this cluster';
 
-// Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
+// Track 2: starfish captains (candidate captains on a whole genome, T634) on this BGC's contig (T78). A captain is a gene, so it
 // is drawn like one; starfish gives no element extent in a single-genome run. A marker the view cuts is cut at the
 // canvas's edge by the clip path, and its label stays inside the canvas and clear of the labels of the markers next to it (T178,
 // T184, utils/trackLayout `placeCaptainLabels`).
 const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
-  ({ scaffold, contigCaptains, nearest, messageLines, detailLines, bpToX, viewStart, viewEnd, trackY, canvasWidth, metrics, clipId }) => {
+  ({ words, scaffold, contigCaptains, nearest, messageLines, detailLines, bpToX, viewStart, viewEnd, trackY, canvasWidth, metrics, clipId }) => {
     const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
     const lower = contigCaptains.filter((c) => c.end < viewStart).length;
     const higher = contigCaptains.filter((c) => c.start > viewEnd).length;
@@ -635,10 +635,10 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
               ? `M ${x1} ${y} L ${x1 + w - head} ${y} L ${x1 + w} ${trackY} L ${x1 + w - head} ${y + markerHeight} L ${x1} ${y + markerHeight} Z`
               : `M ${x1 + w} ${y} L ${x1 + head} ${y} L ${x1} ${trackY} L ${x1 + head} ${y + markerHeight} L ${x1 + w} ${y + markerHeight} Z`;
           const labelBox = labelBoxes[i];
-          const base = `${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`;
+          const base = `${captainLabel(words)}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`;
           const description =
             isNearest && nearest
-              ? `${base} · Nearest candidate captain of this BGC, ${formatBpCount(nearest.distance_bp)}. ${CAPTAIN_SIDE_SENTENCE[nearest.bgc_side]}. ${orientationDetail(nearest)}. ${captainBadge(nearest)}`
+              ? `${base} · Nearest ${words.singular} of this BGC, ${formatBpCount(nearest.distance_bp)}. ${CAPTAIN_SIDE_SENTENCE[nearest.bgc_side]}. ${orientationDetail(nearest)}. ${captainBadge(nearest)}`
               : base;
           // The captain oriented like the BGC's first gene is drawn apart (T193): an outline in CSS px at any figure scale, a class
           // pair (dark slate on the light canvas, white on the dark one: never a hex attribute, T174), painted under the opaque
@@ -699,7 +699,7 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
             className="fill-purple-700 dark:fill-purple-300 font-mono font-semibold"
           >
             ◀ {lower}
-            <title>{`${lower} candidate captain(s) at lower coordinates on ${scaffold}`}</title>
+            <title>{`${lower} ${words.singular}(s) at lower coordinates on ${scaffold}`}</title>
           </text>
         )}
         {higher > 0 && counterBoxes[1] && (
@@ -711,7 +711,7 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
             className="fill-purple-700 dark:fill-purple-300 font-mono font-semibold"
           >
             {higher} ▶
-            <title>{`${higher} candidate captain(s) at higher coordinates on ${scaffold}`}</title>
+            <title>{`${higher} ${words.singular}(s) at higher coordinates on ${scaffold}`}</title>
           </text>
         )}
       </g>
@@ -1099,6 +1099,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // titles are bold capitals in a proportional face: their width is an estimate (TITLE_CHAR_EM), a little wide. With one line each and a
   // message of at most two lines (every canvas above ~520 units) the rows are the ones the figure always had.
   const captainRunState = starfishRunState(report);
+  const starfishWords = captainWords(report);
   const nearestCaptain = bgc.mobilome?.nearest_captain ?? null;
   const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
 
@@ -1121,11 +1122,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       const room = canvasWidth - TITLE_X - TITLE_MARGIN;
       return [
         wrapLines('Track 1: Consolidated Consensus Architecture', room, titleChar),
-        captainTrack ? wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar) : [],
+        captainTrack ? wrapLines(`Track 2: ${captainLabel(starfishWords)}`, room, titleChar) : [],
         wrapLines(`Track ${captainTrack ? 3 : 2}: Individual Tool Evidence (${uniqueTools.length} tool${uniqueTools.length === 1 ? '' : 's'})`, room, titleChar),
       ] as const;
     })();
     const captainWords = captainTrack ? captainMessage({
+      words: starfishWords,
       runState: captainRunState,
       scaffold: bgc.scaffold,
       contigCaptains,
@@ -1466,6 +1468,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           strokeDasharray="3 3"
         />
         <CaptainTrack
+          words={starfishWords}
           scaffold={bgc.scaffold}
           contigCaptains={contigCaptains}
           nearest={nearestCaptain}
@@ -1609,7 +1612,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                     { label: 'Resistance', color: '#ec4899' },
                     { label: 'Unknown', color: '#64748b' },
                   ]),
-              ...(captainsInView ? [{ label: CAPTAIN_LABEL, color: '#9333ea' }] : []),
+              ...(captainsInView ? [{ label: captainLabel(starfishWords), color: '#9333ea' }] : []),
               ...(hasAnchorOnlyEvidence ? [{ label: `Dashed Track ${toolTrackNumber} marker: ${ANCHOR_ONLY_TEXT}`, color: '#334155' }] : []),
             ]}
           />
@@ -1748,7 +1751,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           {captainRunState === 'captains' && (
             <div className="flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded-sm bg-purple-600 dark:bg-purple-400" />
-              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Candidate captain</span>
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{starfishWords.Singular}</span>
             </div>
           )}
           {captainRunState === 'captains' && nearestOrientation?.highlighted && (
