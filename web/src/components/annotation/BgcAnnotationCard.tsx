@@ -1,6 +1,7 @@
 import React from 'react';
 import { ClipboardList } from 'lucide-react';
 import {
+  annotatorNotRun,
   type AnnotateStatesView,
   type AnnotatorListView,
   type BgcSummaryView,
@@ -25,28 +26,23 @@ const percent = (fraction: number) => `${Math.round(fraction * 100)} %`;
  * annotator that did not run says its recorded state (T432: Failed, Not requested), the reason being the annotator list's; a dataset that
  * records none says what it said before.
  */
-export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; states: AnnotateStatesView }> = ({ integrity, states }) => (
-  <>
-    {integrity.state === 'not_run' ? (
-      <AnnotatorNotRun
-        states={states}
-        annotator="catalytic_integrity"
-        unit="cluster"
-        fallback={
-          <>
-            Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
-          </>
-        }
-      />
-    ) : integrity.state === 'none_assessed' ? (
-      'No gene of this cluster was assessed: each is not assessed or not applicable.'
-    ) : integrity.parts ? (
-      `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
-    ) : (
-      `${percent(integrity.fraction)} of the assessed genes competent`
-    )}
-  </>
-);
+export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; states: AnnotateStatesView }> = ({ integrity, states }) => {
+  if (integrity.state === 'not_run') {
+    // T630 (board decision 73): an annotator that did not run says nothing in the cell, except one that FAILED, which keeps its state word
+    const run = annotatorNotRun(states, 'catalytic_integrity');
+    if (run.state === 'not_recorded' || run.kind !== 'failed') return null;
+    return <AnnotatorNotRun states={states} annotator="catalytic_integrity" unit="cluster" fallback={null} />;
+  }
+  return (
+    <>
+      {integrity.state === 'none_assessed'
+        ? 'None assessed'
+        : integrity.parts
+          ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
+          : `${percent(integrity.fraction)} of the assessed genes competent`}
+    </>
+  );
+};
 
 /** The share of genes of unknown role in words. Shared with the step page (T351). */
 export const unknownWords = (unknown: BgcSummaryView['unknown']): string =>
@@ -73,24 +69,21 @@ const FamilyValues: React.FC<{ view: AnnotatorListView }> = ({ view }) =>
     </ul>
   );
 
-export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; states: AnnotateStatesView }> = ({ view, what, states }) => {
+/**
+ * A family list as a table cell or a card block (T630, board decision 73: data first): the families the genes carry; nothing for a cluster whose genes carry none
+ * and for an annotator that did not run, except an annotator that FAILED, which keeps its state word.
+ */
+export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; states: AnnotateStatesView }> = ({ view, states }) => {
   if (view.state === 'not_run') {
+    const run = annotatorNotRun(states, view.annotator);
+    if (run.state === 'not_recorded' || run.kind !== 'failed') return null;
     return (
       <p className="text-xs text-slate-700 dark:text-slate-300">
-        <AnnotatorNotRun
-          states={states}
-          annotator={view.annotator}
-          unit="cluster"
-          fallback={
-            <>
-              Not run: the <span className="font-mono">{view.annotator}</span> annotator did not run on this cluster.
-            </>
-          }
-        />
+        <AnnotatorNotRun states={states} annotator={view.annotator} unit="cluster" fallback={null} />
       </p>
     );
   }
-  if (view.state === 'none') return <p className="text-xs text-slate-700 dark:text-slate-300">None: no gene of this cluster carries {what}.</p>;
+  if (view.state === 'none') return null;
   return (
     <ul className="flex flex-wrap gap-1.5 list-none">
       {view.values.map((value) => (

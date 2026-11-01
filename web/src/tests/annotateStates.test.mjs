@@ -341,28 +341,27 @@ export const BgcDataProvider = ({ children }) => children;`;
   // the text a person reads: React puts each text node of a sentence apart, and the reader joins them with a space
   const text = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
 
-  it('names the failed annotator, the ones not requested and the opt-in line on the step page, with the reasons the report records', async () => {
+  it('names the failed annotator on the step page with the reason the report records, and nothing else (T630: no annotator that was not requested, no opt-in line)', async () => {
     const html = await page('failed');
     const t = text(html);
     assert.match(html, /data-testid="annotator-states"/);
     assert.match(html, /data-state="failed" data-annotators="merops"/);
-    assert.match(t, /Annotators that did not run, or ran without all their tools/);
     assert.match(t, /Failed merops/);
     const [merops] = recordedRuns('failed').filter((r) => r.annotator === 'merops');
     assert.ok(t.includes(merops.reason), 'DIAMOND\'s own error, verbatim');
-    assert.match(t, /Not requested antismash_harvest, interproscan_ingest, reference_homology, eggnog_mapper, dbcan, localization, transcription_factors, catalytic_integrity, p450/);
-    assert.ok(t.includes("not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)"), 'said once');
-    assert.strictEqual(t.split("not in this run's annotator list").length, 2, 'the generic reason is said ONCE, not once per annotator');
-    assert.match(t, /Not requested \(opt-in\): cupp \(CUPP\)\. The run did not ask for it, so no result is shown\. The report records: opt-in, not asked for: funsuite bgc-annotate --cupp/);
+    // board decision 73: the annotators the run did not list, the generic reason, the opt-in cupp and the box's old heading are not said
+    assert.doesNotMatch(t, /Not requested/);
+    assert.ok(!t.includes("not in this run's annotator list"), 'the generic reason of the unlisted annotators is not said');
+    assert.doesNotMatch(t, /Not requested \(opt-in\)|funsuite bgc-annotate --cupp|Annotators that did not run, or ran without all their tools/);
+    assert.doesNotMatch(html, /data-testid="annotator-opt-in-line"/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says the same once when twelve annotators were left out, and names the run that ran none', async () => {
+  it('names the run that ran no annotator, and does not list the twelve annotators that were left out (T630)', async () => {
     const html = await page('noann');
     const t = text(html);
     assert.match(t, /BGC Annotate ran no annotator on this sample, so nothing was annotated/);
-    assert.match(t, /Not requested antismash_harvest, interproscan_ingest, context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, catalytic_integrity, p450/);
-    assert.strictEqual(t.split("not in this run's annotator list").length, 2);
+    assert.doesNotMatch(t, /Not requested|not in this run's annotator list/);
     assert.doesNotMatch(html, /<table/, 'a run with no annotator lists no cluster');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
@@ -393,28 +392,28 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(file), []);
   });
 
-  it('draws only the Phobius line and the cupp line on the step page of a run in which every annotator ran', async () => {
+  it('draws no line about Phobius or the cupp opt-in on the step page of a run in which every annotator ran (T630: the step page shows data)', async () => {
     const html = await page('normal');
     const t = text(html);
-    assert.match(t, /Not requested localization \/ Phobius/);
-    assert.match(t, /Phobius: not installed/);
-    assert.match(t, /Not requested \(opt-in\): cupp \(CUPP\)/);
+    assert.doesNotMatch(t, /Not requested|Phobius|cupp/);
+    assert.doesNotMatch(html, /data-testid="annotator-states"/, 'nothing failed, so no statement');
     assert.doesNotMatch(t, /Failed/);
     assert.match(html, /data-testid="bgc-annotate-row"/, 'the table of clusters is there');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('the table\'s Annotators cell says Failed, Not requested and Not searched, and its integrity and family cells the annotator\'s state', async () => {
+  it('the table has a Failed annotators column only when an annotator failed, and its integrity and family cells say nothing for an annotator that was not requested (T630)', async () => {
     const html = await page('failed');
-    assert.match(html, /data-testid="bgc-annotate-not-run" data-word="Failed"[^>]*>Failed: <span class="font-mono">merops<\/span>/);
-    assert.match(html, /data-testid="bgc-annotate-not-run" data-word="Not requested"/);
+    assert.match(html, /<th scope="col" class="py-2">Failed annotators<\/th>/);
+    assert.match(html, /data-testid="bgc-annotate-not-run" data-word="Failed"[^>]*><span class="font-mono">merops<\/span>/);
     const t = text(html);
-    assert.match(t, /Not requested: catalytic_integrity/);
-    assert.match(t, /Not requested: transcription_factors/);
-    assert.doesNotMatch(t, /did not run on this cluster/, 'the "(not requested, or failed: the report says which)" alternative is gone');
-    // the six trees of the scenarios were made before T471, T492 and T540, so none lists a HIT-EC, a KofamScan or a ConTP run: the three annotators "not recorded"
-    assert.match(t, /Not run: kofamscan, ec_predictor_hitec, contp/);
-    assert.doesNotMatch(t.replaceAll('Not run: kofamscan, ec_predictor_hitec, contp', ''), /Not run:/);
+    assert.doesNotMatch(html, /data-word="Not requested"|data-word="Not searched"|data-word="Not run"/);
+    assert.doesNotMatch(t, /Not requested: catalytic_integrity|Not requested: transcription_factors|did not run on this cluster/);
+    // the six trees of the scenarios were made before T471, T492 and T540: the three annotators "not recorded" are not announced either
+    assert.doesNotMatch(t, /Not run:/);
+    // a run in which nothing failed has no such column and lists no annotator of any cluster
+    const normal = await page('normal');
+    assert.doesNotMatch(normal, /Failed annotators|data-testid="bgc-annotate-annotators"|Ran: /);
   });
 
   it('says nothing of an annotator the dataset records no state for, nor of one that did not run (T629): the card draws data only', async () => {
@@ -581,10 +580,12 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('every reason the page prints is one the report records, and every recorded reason of a failed or unlisted tool is printed', async () => {
+  it('every recorded reason of a FAILED tool is printed on the page, verbatim, and the reasons of the tools that were not requested are not (T630)', async () => {
     for (const name of ['failed', 'noann', 'mixed', 'normal']) {
       const t = text(await page(name));
-      for (const reason of new Set(RECORDED_REASONS(name))) assert.ok(t.includes(reason), `${name}: the recorded reason is on the page: ${reason.slice(0, 60)}`);
+      const runs = recordedRuns(name).filter((r) => r.status !== 'done');
+      for (const reason of new Set(runs.filter((r) => r.status === 'failed').map((r) => r.reason))) assert.ok(t.includes(reason), `${name}: the recorded reason is on the page: ${reason.slice(0, 60)}`);
+      for (const reason of new Set(runs.filter((r) => r.status !== 'failed').map((r) => r.reason))) assert.ok(!t.includes(reason), `${name}: a reason of a tool that did not fail is not on the page: ${reason.slice(0, 60)}`);
     }
   });
 });

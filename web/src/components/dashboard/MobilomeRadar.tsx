@@ -2,12 +2,13 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dna } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
-import { CAPTAIN_LABEL, ElementNotComputed, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { captainCount, captainLabel, captainWords } from '../../utils/captainOrientation';
 import { starfishRunState } from '../../utils/toolStates';
 
-// Dashboard mobilome panel (T78): starfish candidate captains per captain family. It replaced the
+// Dashboard mobilome panel (T78): starfish captains per captain family (`captain` on a Starship sequence, `candidate captain` on a whole genome: T634, `captainWords(report)`). It replaced the
 // Starship-linked radar, since a single-genome run delimits no element; the name is kept for
-// DashboardPage's import. It is drawn only when starfish gave candidate captains (T431): a run that found none, did not ask for
+// DashboardPage's import. It is drawn only when starfish gave captains (T431): a run that found none, did not ask for
 // starfish, or whose report cannot say draws no chart (nothing to show), and the Dashboard's statement of the mining tools says why.
 
 const MIN_WIDTH = 240;
@@ -60,7 +61,9 @@ export const MobilomeRadar: React.FC = () => {
   const maxCount = Math.max(1, ...rows.map(([, n]) => n));
   const plotWidth = width - LABEL_WIDTH - COUNT_GUTTER;
   const height = rows.length * ROW_HEIGHT + PAD_Y * 2;
-  const subtitle = `${CAPTAIN_LABEL} records in this genome, by best YRsuperfams profile hit`;
+  const words = captainWords(report);
+  const label = captainLabel(words);
+  const subtitle = `${label} records in this ${words.starship ? 'sequence' : 'genome'}, by best YRsuperfams profile hit`;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm flex flex-col h-full">
@@ -68,26 +71,25 @@ export const MobilomeRadar: React.FC = () => {
         <div className="flex items-center gap-2">
           <Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Candidate captains by family
+            {words.Plural} by family
           </h3>
         </div>
         <ExportButton
           targetRef={svgRef}
           filename="starfish_candidate_captains_by_family"
           size="sm"
-          title="starfish candidate captains by captain family"
+          title={`starfish ${words.plural} by captain family`}
           subtitle={subtitle}
           metadata="FunSuite-BGC-NP · starfish Gene Finder"
-          legend={[{ label: CAPTAIN_LABEL, color: '#9333ea', badge: captains.length }]}
+          legend={[{ label, color: '#9333ea', badge: captains.length }]}
         />
       </div>
-      <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">{`${captains.length} ${subtitle}.`}</p>
 
       <div className="flex-1 flex items-center justify-center">
         <div
           ref={wrapRef}
           role="region"
-          aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
+          aria-label={`${words.Plural} by family chart (scrolls sideways on a narrow screen)`}
           tabIndex={0}
           className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
@@ -98,7 +100,7 @@ export const MobilomeRadar: React.FC = () => {
             viewBox={`0 0 ${width} ${height}`}
             className="select-none"
             role="img"
-            aria-label={`${CAPTAIN_LABEL} counts by captain family: ${rows.map(([family, n]) => `${family} ${n}`).join(', ')}`}
+            aria-label={`${label} counts by captain family: ${rows.map(([family, n]) => `${family} ${n}`).join(', ')}`}
           >
             <line
               x1={LABEL_WIDTH}
@@ -114,7 +116,7 @@ export const MobilomeRadar: React.FC = () => {
               const isNoHit = family === NO_FAMILY_HIT;
               return (
                 <g key={family}>
-                  <title>{`${family}: ${count} candidate captain${count === 1 ? '' : 's'}`}</title>
+                  <title>{`${family}: ${captainCount(count, words)}`}</title>
                   <text
                     x={LABEL_WIDTH - 8}
                     y={y + BAR_HEIGHT / 2}
@@ -147,10 +149,6 @@ export const MobilomeRadar: React.FC = () => {
             })}
           </svg>
         </div>
-      </div>
-
-      <div className="mt-3">
-        <ElementNotComputed compact what="Starship elements and the BGCs inside them" />
       </div>
     </div>
   );

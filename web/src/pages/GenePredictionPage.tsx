@@ -9,14 +9,14 @@ import { StarshipComponentsSection } from '../components/genePrediction/Starship
 import {
   CurationSection,
   HostSection,
-  NetworkNote,
   PredictorsTable,
   ReadByBgcMining,
   RejectionsSection,
   RunFacts,
   STEP_ZERO_SECTION_CLASS,
 } from '../components/genePrediction/StepZeroSections';
-import { stepZeroView, OPT_IN_SENTENCE, ONE_SEQUENCE_SENTENCE } from '../utils/genePrediction';
+import { stepZeroView } from '../utils/genePrediction';
+import { NOT_RECORDED_REASON_PREFIX } from '../utils/starshipComponents';
 import { useGenePredictionFiles } from '../utils/useGenePredictionFiles';
 import { GENE_PREDICTION, stepLabel, stepTitle } from '../utils/steps';
 
@@ -49,9 +49,6 @@ export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }>
               {stepLabel(GENE_PREDICTION)}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-            {OPT_IN_SENTENCE} {ONE_SEQUENCE_SENTENCE} Its annotated GenBank is the input BGC Mining reads when a job asks for the step.
-          </p>
         </div>
 
         <StepStatusPanel report={report} step={GENE_PREDICTION} />
@@ -73,27 +70,35 @@ export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }>
               <PredictorsTable rows={view.predictors} />
             </section>
 
-            <section aria-labelledby="step-zero-rejections-heading" className="space-y-2">
-              <h3 id="step-zero-rejections-heading" className="text-sm font-bold text-slate-900 dark:text-white">Candidate models the gate rejected</h3>
-              <RejectionsSection view={view.rejections} />
-            </section>
+            {/* T630 (board decision 73): a section is drawn for data only; a record with none of it says nothing, and no note explains the step */}
+            {view.rejections.state === 'rows' && (
+              <section aria-labelledby="step-zero-rejections-heading" className="space-y-2">
+                <h3 id="step-zero-rejections-heading" className="text-sm font-bold text-slate-900 dark:text-white">Candidate models the gate rejected</h3>
+                <RejectionsSection view={view.rejections} />
+              </section>
+            )}
 
-            <section aria-labelledby="step-zero-components-heading" className="space-y-2">
-              <h3 id="step-zero-components-heading" className="text-sm font-bold text-slate-900 dark:text-white">Starship components</h3>
-              <StarshipComponentsSection view={view.components} />
-            </section>
+            {/* the components section is data; a list the step could not read (its recorded error) is the one line of a failure (T630) */}
+            {(view.components.state === 'rows' || view.components.note.startsWith(NOT_RECORDED_REASON_PREFIX)) && (
+              <section aria-labelledby="step-zero-components-heading" className="space-y-2">
+                <h3 id="step-zero-components-heading" className="text-sm font-bold text-slate-900 dark:text-white">Starship components</h3>
+                <StarshipComponentsSection view={view.components} />
+              </section>
+            )}
 
-            <section aria-labelledby="step-zero-host-heading" className="space-y-2">
-              <h3 id="step-zero-host-heading" className="text-sm font-bold text-slate-900 dark:text-white">Host-genome gene models</h3>
-              <HostSection view={view.host} />
-            </section>
+            {view.host.state === 'recorded' && (
+              <section aria-labelledby="step-zero-host-heading" className="space-y-2">
+                <h3 id="step-zero-host-heading" className="text-sm font-bold text-slate-900 dark:text-white">Host-genome gene models</h3>
+                <HostSection view={view.host} />
+              </section>
+            )}
 
-            <section aria-labelledby="step-zero-curation-heading" className="space-y-2">
-              <h3 id="step-zero-curation-heading" className="text-sm font-bold text-slate-900 dark:text-white">Curation of the predictions</h3>
-              <CurationSection view={view.curation} />
-            </section>
-
-            <NetworkNote />
+            {view.curation.state === 'lines' && (
+              <section aria-labelledby="step-zero-curation-heading" className="space-y-2">
+                <h3 id="step-zero-curation-heading" className="text-sm font-bold text-slate-900 dark:text-white">Curation of the predictions</h3>
+                <CurationSection view={view.curation} />
+              </section>
+            )}
           </div>
         )}
       </section>

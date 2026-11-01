@@ -63,10 +63,10 @@ export const PartialStructureSummary: React.FC<{
     >
       <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
       <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-        <span className="font-semibold">
+        {/* T630 (board decision 73): the count is the line; what a partial structure is, and what it is withheld from, is the tooltip */}
+        <span className="font-semibold" title={`${PARTIAL_STRUCTURE_MEANING} ${consequence}`}>
           {partial} of {total} {totalLabel} {partial === 1 ? 'has a partial structure' : 'have partial structures'}.
-        </span>{' '}
-        {PARTIAL_STRUCTURE_MEANING} {consequence}
+        </span>
       </p>
     </div>
   );

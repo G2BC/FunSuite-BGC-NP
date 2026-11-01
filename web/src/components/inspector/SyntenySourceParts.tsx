@@ -52,13 +52,10 @@ export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, 
   </div>
 );
 
-/** The collinearity of a match in one line of the record's own numbers, with the rule that made it; or what the report does not record. */
+/** The collinearity of a match in one line of the record's own numbers, with the rule that made it; nothing when the report does not record it. */
 export const CollinearityLine: React.FC<{ state: CollinearityState }> = ({ state }) =>
-  state.state === 'not_recorded' ? (
-    <p data-testid="synteny-collinearity" data-state="not_recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-      {state.note}
-    </p>
-  ) : (
+  // T630 (board decision 73): a match with no recorded collinearity says nothing about it
+  state.state === 'not_recorded' ? null : (
     <p data-testid="synteny-collinearity" data-state="recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       <span className="font-semibold text-slate-800 dark:text-slate-200">Collinearity: </span>
       {state.view.summary}
@@ -181,11 +178,11 @@ export const FunbgcsUnmatchedGenes: React.FC<{ match: FunbgcsMatchView }> = ({ m
     </details>
   );
 
-/** What the Synteny tab says of the curated entries (FunBGCs; the MIBiG 5.0rc1 entries come with the same request) while it has none to draw: on its way, refused, not askable, or none (nothing is said for a cluster BGC Annotate did not summarise). */
+/** What the Synteny tab says of the curated entries (FunBGCs; the MIBiG 5.0rc1 entries come with the same request) while it has none to draw: on its way, or refused. T630 (board decision 73): a cluster with no matching entry, and a dataset opened from a file, say nothing (the sentences "BGC Annotate recorded no match to an entry of FunBGCs ..." are gone); a refusal keeps its one line and its retry. */
 export const FunbgcsRowsNote: React.FC<{ view: FunbgcsMatchesView; onRetry: () => void }> = ({ view, onRetry }) => {
   // the note is the one element of every state, so the focus the retry button held can go to it in the same event (WCAG 2.2 SC 2.4.3, as T412 did for the rows of the BGC Annotate tab)
   const noteRef = useRef<HTMLDivElement>(null);
-  if (view.state === 'matches' || view.state === 'not_annotated') return null;
+  if (view.state !== 'loading' && view.state !== 'error') return null;
   return (
     <div
       ref={noteRef}

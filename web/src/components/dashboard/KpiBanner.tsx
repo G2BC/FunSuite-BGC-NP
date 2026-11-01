@@ -2,19 +2,20 @@ import React from 'react';
 import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
-import { KNOWN_CLUSTER_NOTE, KNOWN_CLUSTER_WORDS, curatedMatchSources, knownClusterCounts } from '../../utils/knownCluster';
+import { KNOWN_CLUSTER_WORDS, curatedMatchSources, knownClusterCounts } from '../../utils/knownCluster';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
 import { wholeSequenceTileNote } from '../../utils/wholeSequence';
 import { bigscapeCutoff, readBigscapeMetadata, referenceRunSummary, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
-  STARFISH_RUN_STATE_TEXT,
+  starfishRunStateText,
   mibigSearchContext,
   miningToolState,
   starfishRan,
   starfishRunState,
 } from '../../utils/toolStates';
-import { CAPTAIN_LABEL, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { captainLabel, captainWords } from '../../utils/captainOrientation';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
@@ -35,7 +36,7 @@ export const KpiBanner: React.FC = () => {
     anchorOnlyBgcs > 0 ? ` (${anchorOnlyBgcs} BGC${anchorOnlyBgcs === 1 ? ' is' : 's are'} an anchor gene only)` : '';
 
   // Multi-Tool Agreement Index: >= 3 tools. The tools that gave a prediction are named, so a run of one or two tools does not read as
-  // a low agreement: three cannot be reached (T431).
+  // a low agreement (T431; T630: the sentence "three cannot be reached" is gone, the names say it).
   const highAgreementCount = bgcs.filter((b) => {
     return detectorToolNames(b).length >= 3;
   }).length;
@@ -44,11 +45,9 @@ export const KpiBanner: React.FC = () => {
   const agreementTools =
     predictingTools.length === 0
       ? ''
-      : ` · ${predictingTools.length} tool${predictingTools.length === 1 ? '' : 's'} gave predictions (${predictingTools.join(', ')})${
-          predictingTools.length < 3 ? ': three cannot be reached' : ''
-        }`;
+      : ` · ${predictingTools.length} tool${predictingTools.length === 1 ? '' : 's'} gave predictions (${predictingTools.join(', ')})`;
 
-  // starfish candidate captains in the genome (T83). A single-genome run delimits no element, so
+  // starfish YR calls (T83): a captain on a Starship sequence, a candidate captain on a whole genome (T634, board decision 74: `captainWords(report)`). A single-genome run delimits no element, so
   // the tile counts captains, not BGCs.
   const captainRunState = starfishRunState(report);
   const captains = report.starfish_captains ?? [];
@@ -78,14 +77,15 @@ export const KpiBanner: React.FC = () => {
   const bigscape = miningToolState(report, 'bigscape');
   const cutoff = bigscapeCutoff(readBigscapeMetadata(report));
   const bigscapeRecord = readBigscapeMetadata(report);
-  // One genome (T451): BiG-SCAPE's families are not GCFs, so the tile counts the BGCs that share a family with a MIBiG entry instead
-  const gcfSummary = singleGenomeRun(bigscapeRecord)
-    ? `${referenceRunSummary(bigscapeRecord) ?? 'BiG-SCAPE ran on one genome'} · no GCFs for one genome`
+  // One genome (T451): BiG-SCAPE's families are not GCFs, so the tile counts the BGCs that share a family with a MIBiG entry instead. T630 (board decision 73): the
+  // words that explain a skip or a missing record are gone (the reason is the Explorer column's tooltip); the tile says what was counted.
+  const gcfSummary: string | null = singleGenomeRun(bigscapeRecord)
+    ? (referenceRunSummary(bigscapeRecord) ?? 'BiG-SCAPE ran on one genome')
     : bigscape.kind === 'ran'
       ? `${gcfCount} BiG-SCAPE GCF${gcfCount === 1 ? '' : 's'}${cutoff !== null ? ` (cutoff ${cutoff})` : ''}`
       : bigscape.kind === 'skipped'
-      ? (bigscape.reason ?? 'BiG-SCAPE skipped')
-      : 'No BiG-SCAPE record in this report';
+        ? 'BiG-SCAPE skipped'
+        : null;
 
   const cards = [
     {
@@ -111,9 +111,9 @@ export const KpiBanner: React.FC = () => {
     ...(starfishRan(captainRunState)
       ? [
           {
-            label: CAPTAIN_LABEL,
+            label: captainLabel(captainWords(report)),
             value: captainRunState === 'captains' ? captains.length.toLocaleString() : captainRunState === 'no_captains' ? '0' : '—',
-            subvalue: captainRunState === 'captains' ? captainSummary : STARFISH_RUN_STATE_TEXT[captainRunState as Exclude<typeof captainRunState, 'captains'>],
+            subvalue: captainRunState === 'captains' ? captainSummary : starfishRunStateText(captainRunState as Exclude<typeof captainRunState, 'captains'>, captainWords(report)),
             icon: Dna,
             color: 'from-amber-500/20 to-orange-500/20',
             border: 'border-amber-500/30',
@@ -124,7 +124,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'Curated Matches & GCFs',
       value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—',
-      subvalue: `${[...statusParts, gcfSummary].join(' · ')}. ${KNOWN_CLUSTER_NOTE}`,
+      subvalue: [...statusParts, ...(gcfSummary === null ? [] : [gcfSummary])].join(' · '),
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',

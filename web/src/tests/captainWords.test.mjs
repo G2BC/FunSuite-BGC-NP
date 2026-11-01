@@ -143,6 +143,12 @@ describe('the views that name a captain hold no literal of the other word (T634 
     'components/inspector/StarshipMachineryTab.tsx',
     'components/visualizer/GenomicTrackCanvas.tsx',
     'components/common/NearestCaptainCell.tsx',
+    // T630 (board decision 73) took the dashboard and the Explorer to the same words: the tile, the chart, the two column heads, the Explorer's note and starfish's statement
+    'components/dashboard/KpiBanner.tsx',
+    'components/dashboard/MobilomeRadar.tsx',
+    'components/dashboard/TopHitsTable.tsx',
+    'components/explorer/BgcDataGrid.tsx',
+    'components/common/MiningToolStates.tsx',
   ];
   it('holds no "candidate captain" literal, and asks the one helper', () => {
     for (const rel of VIEWS) {
@@ -160,11 +166,27 @@ describe('the views that name a captain hold no literal of the other word (T634 
     assert.doesNotMatch(helper, /input_from_step/, 'the one reader of the record is genePrediction.ts');
   });
 
-  it('keeps the wording of the Dashboard and the Explorer for the card that owns those pages (they read the genome constants)', () => {
-    // KpiBanner, MobilomeRadar, TopHitsTable, BgcDataGrid and MiningToolStates (the Explorer's note and the starfish statement) still spell the genome's words: they are being
-    // rewritten by T630 (the pages' data-first texts), so taking their words from the helper is the follow-up named in this card's outcome
-    for (const rel of ['components/dashboard/KpiBanner.tsx', 'components/dashboard/MobilomeRadar.tsx']) {
-      assert.match(read('web', 'src', rel), /CAPTAIN_LABEL/);
+  it('takes the words of the Dashboard and the Explorer from the one helper, the genome constants staying for the views that do not know the input (T630)', () => {
+    const kpi = strip(read('web', 'src', 'components', 'dashboard', 'KpiBanner.tsx'));
+    assert.match(kpi, /label: captainLabel\(captainWords\(report\)\)/);
+    assert.match(kpi, /starfishRunStateText\(captainRunState as Exclude<typeof captainRunState, 'captains'>, captainWords\(report\)\)/);
+    assert.doesNotMatch(kpi, /\bCAPTAIN_LABEL\b|STARFISH_RUN_STATE_TEXT/);
+    const radar = strip(read('web', 'src', 'components', 'dashboard', 'MobilomeRadar.tsx'));
+    assert.match(radar, /const words = captainWords\(report\);/);
+    assert.match(radar, /\{words\.Plural\} by family/);
+    assert.match(radar, /captainCount\(count, words\)/);
+    assert.doesNotMatch(radar, /\bCAPTAIN_LABEL\b/);
+    for (const rel of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
+      assert.match(strip(read('web', 'src', rel)), /Nearest \{captainWords\(report\)\.singular\}<\/th>/, rel);
     }
+    const mining = strip(read('web', 'src', 'components', 'common', 'MiningToolStates.tsx'));
+    assert.match(mining, /Nearest \$\{words\.singular\}/);
+    assert.match(mining, /starfishRunStateText\(state, captainWords\(report\)\)/);
+    assert.doesNotMatch(mining, /STARFISH_RUN_STATE_TEXT/);
+    // the launcher's starfish card follows the box that decides the input
+    const home = strip(read('web', 'src', 'pages', 'HomePage.tsx'));
+    assert.match(home, /const starfishWords = genePrediction \? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS;/);
+    assert.match(home, /\$\{starfishWords\.Plural\} \(Optional\)/);
+    assert.doesNotMatch(home.slice(home.indexOf('const STEP_OVERVIEW'), home.indexOf('interface BgcMiningToolDef')), /candidate captain/i, 'the overview card names no candidate captain');
   });
 });

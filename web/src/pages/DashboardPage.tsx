@@ -148,8 +148,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
           run, in the record's words; the tools the run did not ask for are one line, never a chart, a tile or a track */}
       <div className="space-y-6">
         <ToolOverlapMatrix />
-        <StepStatusPanel report={report} step={BGC_MINING} />
-        <MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />
+        {/* the mining tools' failures and their reasons are said once, by the panel below the status (T630) */}
+        <StepStatusPanel report={report} step={BGC_MINING} reasons={false} />
+        <MiningStatesPanel report={report} heading="BGC Mining tools that failed" />
       </div>
 
       {/* Row 3: BGC Annotate's results for the sample (T368) */}

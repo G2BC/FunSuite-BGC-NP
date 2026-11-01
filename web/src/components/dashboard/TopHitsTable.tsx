@@ -7,6 +7,7 @@ import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { starfishRan, starfishRunState } from '../../utils/toolStates';
+import { captainWords } from '../../utils/captainOrientation';
 import { KnownClusterCell } from '../common/KnownClusterCell';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -60,7 +61,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Coordinates &amp; Length</th>
               <th scope="col" className="pb-3">Consensus Tier</th>
               <th scope="col" className="pb-3 px-3">BGC Annotate</th>
-              {showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}
+              {showCaptain && <th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>}
               <th scope="col" className="pb-3">Curated reference match</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>

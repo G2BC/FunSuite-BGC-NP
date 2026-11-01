@@ -1,9 +1,8 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { SUMMARY_LISTS_NO_GENE_CELL, annotationAbsenceNote, type AnnotateStatesView, type OverviewRow } from '../../utils/annotationRecord';
+import { SUMMARY_LISTS_NO_GENE_CELL, annotationAbsenceNote, splitNotRun, type AnnotateStatesView, type OverviewRow } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
-import { NotRunLines } from './AnnotatorStates';
 import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
 
 /**
@@ -26,18 +25,20 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
   // A cluster with no summary says so in a note under its id, as wide as the scroller shows (never wider than the page): the scroller is a
   // size container ONLY while such a note exists, as in the assembly table's note (T239), so a table of annotated clusters is as it was.
   const hasNote = rows.some((row) => row.state !== 'annotated');
+  // T630 (board decision 73): the annotators that ran are a method list, not data; the column is drawn only when some cluster has an annotator that FAILED
+  const failedOf = (row: OverviewRow): string[] => (row.state === 'annotated' ? splitNotRun(states, row.summary.annotatorsNotRun).failed : []);
+  const showAnnotators = rows.some((row) => failedOf(row).length > 0);
   return (
     <div
       role="region"
-      aria-label="Every cluster with its genes per role and per evidence level, catalytic integrity, unknown-role share, transcription-factor and transporter families, and the annotators that ran (scrolls on a narrow screen)"
+      aria-label="Every cluster with its genes per role and per evidence level, catalytic integrity, unknown-role share and transcription-factor and transporter families (scrolls on a narrow screen)"
       tabIndex={0}
       className={`overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${hasNote ? ' [container-type:inline-size]' : ''}`}
     >
-      <table className="w-full min-w-[80rem] text-left text-xs border-collapse">
+      <table className="w-full min-w-[64rem] text-left text-xs border-collapse">
         <caption className="sr-only">
           The clusters of this sample with the role and evidence level BGC Annotate decided for their genes, their catalytic integrity,
-          unknown-role share, transcription-factor and transporter families and the annotators that ran; each cluster opens on its
-          BGC Annotate tab
+          unknown-role share and transcription-factor and transporter families; each cluster opens on its BGC Annotate tab
         </caption>
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
@@ -48,13 +49,13 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
             <th scope="col" className="py-2 pr-3">Genes of unknown role</th>
             <th scope="col" className="py-2 pr-3">Transcription-factor families</th>
             <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>
-            <th scope="col" className="py-2">Annotators</th>
+            {showAnnotators && <th scope="col" className="py-2">Failed annotators</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 align-top">
           {rows.map((row) => (
             <tr key={row.bgcId} data-testid="bgc-annotate-row">
-              <th scope="row" colSpan={row.state === 'annotated' ? 1 : 8} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">
+              <th scope="row" colSpan={row.state === 'annotated' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">
                 <button
                   type="button"
                   onClick={() => onOpen(row.bgcId)}
@@ -125,12 +126,13 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
                   <td className="py-2.5 pr-3 min-w-[12rem]">
                     <FamilyList view={row.summary.tcFamilies} what="a TCDB transporter family" states={states} />
                   </td>
-                  <td className="py-2.5 min-w-[16rem] space-y-1 text-caption" data-testid="bgc-annotate-annotators">
-                    <p className="text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                      Ran: <span className="font-mono">{row.summary.annotatorsRun.join(', ')}</span>
-                    </p>
-                    <NotRunLines names={row.summary.annotatorsNotRun} states={states} />
-                  </td>
+                  {showAnnotators && (
+                    <td className="py-2.5 min-w-[12rem] space-y-1 text-caption" data-testid="bgc-annotate-annotators">
+                      <p className="font-semibold text-rose-800 dark:text-rose-300 [overflow-wrap:anywhere]" data-testid="bgc-annotate-not-run" data-word="Failed">
+                        <span className="font-mono">{failedOf(row).join(', ')}</span>
+                      </p>
+                    </td>
+                  )}
                 </>
               )}
             </tr>

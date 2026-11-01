@@ -256,12 +256,49 @@ describe('a match the report does not let the tab draw says why (T599)', () => {
     assert.strictEqual(find(root, (n) => n.attrs?.role === 'img').length, 0, 'no figure');
   });
 
-  it('says a collinearity the report does not record is not recorded', async () => {
+  it('draws no collinearity line for a match whose collinearity the report does not record (T630)', async () => {
     const bgc = bgcOf('gliotoxin_both_sources', { mutate: (b) => { delete b.mibig_top_hit.collinearity; } });
-    const root = parseHtml(await renderTab(bgc));
-    const [line] = byTestId(root, 'synteny-collinearity');
-    assert.strictEqual(line.attrs['data-state'], 'not_recorded');
-    assert.match(fullText(line), /records no collinearity for this match/);
+    const html = await renderTab(bgc);
+    const root = parseHtml(html);
+    // board decision 73: what the record does not hold is not announced; the figure is drawn and says nothing of its order
+    assert.strictEqual(byTestId(root, 'synteny-collinearity').length, 0);
+    assert.doesNotMatch(html, /records no collinearity/);
+    assert.match(html, /MIBiG Synteny: /);
+  });
+
+  it('says nothing of curated references for a locus no reference may name: no "judged N references" and no "recorded no match to an entry of FunBGCs" (T630, the user\'s rule of 2026-11-01)', async () => {
+    // the real record of a gliotoxin cluster, DERIVED: no KnownClusterBlast hit, and BGC Annotate's analogue says it judged references and none may name the cluster
+    const none = (b) => {
+      b.mibig_top_hit = null;
+      b.funbgcs_similar_bgc = null;
+      b.annotation.mibig_analogue = { status: 'none_eligible', judged: { funbgcs_entry: 22, knownclusterblast: 2, reference_homology: 21 }, judged_below_floor: { funbgcs_entry: 82 }, sources: { funbgcs_entry: true, knownclusterblast: true, reference_homology: true }, method: 'funsuite-heuristic:mibig-analogue' };
+    };
+    const html = await renderTab(bgcOf('gliotoxin_both_sources', { withRows: false, mutate: none }), contextOf(null));
+    const text = fullText(parseHtml(html));
+    assert.match(text, /No MIBiG hit is recorded for this locus\./, 'the one line stays');
+    assert.doesNotMatch(text, /BGC Annotate judged|none may name it|Curated entries:|recorded no match to an entry of FunBGCs|reference size, matched core gene/);
+    assert.strictEqual(byTestId(parseHtml(html), 'mibig-analogue-note').length, 0);
+    assert.strictEqual(byTestId(parseHtml(html), 'funbgcs-rows-note').length, 0);
+    // the same for a served dataset whose rows hold no FunBGCs match: the rows were fetched and none qualified
+    const served = await renderTab(bgcOf('gliotoxin_both_sources', { withRows: true, mutate: (b) => { none(b); b.annotation.context_rows = {}; } }));
+    assert.doesNotMatch(fullText(parseHtml(served)), /BGC Annotate judged|Curated entries:|recorded no match to an entry of FunBGCs/);
+    // a REAL match stays as data: the chosen analogue is still said beside the figure
+    const chosen = await renderTab(bgcOf('gliotoxin_both_sources'));
+    assert.strictEqual(byTestId(parseHtml(chosen), 'mibig-analogue-note').length >= 1, true);
+    assert.match(fullText(parseHtml(chosen)), /BGC Annotate names Gliotoxin \(BGC0003307\.1\)/);
+  });
+
+  it('keeps the one line and the retry of a refusal of the server, the one state of the curated-entries note besides loading (T630)', async () => {
+    const mod = await load('components/inspector/SyntenySourceParts.tsx');
+    const note = (view) => renderToStaticMarkup(React.createElement(mod.FunbgcsRowsNote, { view, onRetry: () => {} }));
+    const refused = note(funbgcsRowsFailed('HTTP 404'));
+    assert.match(refused, /data-state="error"/);
+    assert.ok(fullText(parseHtml(refused)).includes(`${FUNBGCS_ROWS_FAILED} HTTP 404`));
+    assert.match(refused, /role="alert"/);
+    assert.match(refused, /Ask the server again/);
+    const loading = note({ state: 'loading', note: FUNBGCS_ROWS_LOADING });
+    assert.match(loading, /data-state="loading"/);
+    for (const silent of [{ state: 'none', note: 'x' }, { state: 'not_served', note: 'x' }, { state: 'not_annotated' }, { state: 'matches', matches: [] }]) assert.strictEqual(note(silent), '', silent.state);
   });
 
   it('asks the server for the FunBGCs rows of a served dataset, and says so while they are on their way', async () => {
@@ -275,10 +312,10 @@ describe('a match the report does not let the tab draw says why (T599)', () => {
     assert.match(html, /MIBiG Synteny: /, 'the MIBiG figure is drawn meanwhile');
   });
 
-  it('says a dataset opened from a file cannot ask, and a cluster with no summary asks for nothing', async () => {
+  it('says nothing of curated entries for a dataset opened from a file, and a cluster with no summary asks for nothing (T630)', async () => {
     const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
     const fromFile = await renderTab(bgc, contextOf(null));
-    assert.strictEqual(parseHtml(fromFile) && byTestId(parseHtml(fromFile), 'funbgcs-rows-note')[0].attrs['data-state'], 'not_served');
+    assert.strictEqual(byTestId(parseHtml(fromFile), 'funbgcs-rows-note').length, 0, 'a dataset opened from a file draws no sentence about rows it cannot ask for (board decision 73)');
     const noSummary = bgcOf('gliotoxin_both_sources', { withRows: false, mutate: (b) => { b.annotation = null; } });
     const html = await renderTab(noSummary);
     assert.strictEqual(byTestId(parseHtml(html), 'funbgcs-rows-note').length, 0, 'no FunBGCs line for a cluster BGC Annotate did not summarise');
@@ -381,7 +418,7 @@ describe('the Synteny tab draws a MIBiG 5.0rc1 entry as a third reference (T615)
     assert.match(html, /No Gene Pairs Recorded/);
     assert.match(html, /recorded in a shape this page does not read \(an older shape that names no schema; it reads funsuite-curated-synteny-pair\/1\)/);
     assert.strictEqual(find(root, (n) => n.tag === 'svg' && n.attrs?.role === 'img').length, 0);
-    assert.match(fullText(byTestId(root, 'synteny-collinearity')[0]), /records no collinearity/);
+    assert.strictEqual(byTestId(root, 'synteny-collinearity').length, 0, 'no collinearity line for a match with none recorded (T630)');
   });
 
   it('is not in the switch when the report holds no such row, and the fetched answer reads the same as the inline rows', () => {

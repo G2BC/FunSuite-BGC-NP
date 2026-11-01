@@ -91,6 +91,19 @@ describe('the final output card (T621)', () => {
     assert.ok(!/<button(?![^>]*type=)/.test(html));
   });
 
+  spec('names each file by its label alone, with what it holds as a tooltip, and says no paragraph about the folder (T630, board decision 73)', async () => {
+    const view = finalFromResponse(listing);
+    const html = await render(view);
+    const text = fullText(parseHtml(html));
+    assert.ok(!text.includes('The deliverables of the sample are in'), 'no introduction');
+    for (const file of view.files) {
+      assert.ok(!file.meaning || !text.includes(file.meaning), `the meaning of ${file.name} is not a line of the page`);
+      if (file.meaning) assert.ok(html.includes(`title="${file.meaning.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;')}"`), `the meaning of ${file.name} is its label's tooltip`);
+    }
+    assert.ok(text.includes('h_final_output/'), 'the folder is named once, beside the heading');
+    assert.deepEqual(emptyComponents(html), []);
+  });
+
   spec("offers one cluster's GenBank as a link built from the cluster id, only when the listing holds the whole-sequence GenBank (T623)", async () => {
     const mod = await load('components/common/FinalOutputCard.tsx');
     const link = (view, sampleId = 'SSB000756.1') => renderToStaticMarkup(React.createElement(mod.FinalBgcGenbankLink, { sampleId, bgcId: 'BGC_001_SSB000756.1', view }));

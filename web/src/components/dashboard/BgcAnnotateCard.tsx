@@ -11,7 +11,7 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/Annotation
  * BGC Annotate's results on the dashboard (T368, board decision 42 C223): the sample's clusters added up, in the words of the step page
  * (`utils/annotationRecord.ts` `annotationSample`, built on the same `annotationOverview`): how many clusters have a summary, their genes
  * per role and per evidence level, the genes of unknown role and the catalytic-integrity share where that annotator ran, and the way to
- * the step page, which lists the clusters one by one. A sample with no summary, or from a run that ran no annotator, says so in the step
+ * the step page, which lists the clusters one by one. T630 (board decision 73): no method sentence ("decided by reconciliation from ..."), and only a failed annotator is said. A sample with no summary, or from a run that ran no annotator, says so in the step
  * page's sentences and adds up nothing: an absent annotation is never drawn as a finding.
  */
 export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenStep }) => {
@@ -92,13 +92,7 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
             )}
             {sample.totals.integrity !== null && (
               <p data-testid="dashboard-annotate-integrity">
-                <span className="font-semibold">Catalytic integrity:</span> {sample.totals.integrity.words} are competent, in{' '}
-                {sample.totals.integrity.clusters} {sample.totals.integrity.clusters === 1 ? 'cluster' : 'clusters'} where the annotator assessed a gene.
-              </p>
-            )}
-            {sample.methods.length > 0 && (
-              <p className="text-slate-600 dark:text-slate-400">
-                Decided by reconciliation from the evidence rows of the annotators that ran: <span className="font-mono">{sample.methods.join(', ')}</span>
+                <span className="font-semibold">Catalytic integrity:</span> {sample.totals.integrity.words} competent
               </p>
             )}
           </div>

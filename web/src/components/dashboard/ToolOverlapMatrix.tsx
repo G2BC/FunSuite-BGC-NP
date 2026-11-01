@@ -78,9 +78,6 @@ export const ToolOverlapMatrix: React.FC = () => {
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Multi-Tool Consensus Overlap Matrix
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Ensemble prediction intersections across {displayTools.length} active mining tools
-          </p>
         </div>
         <ExportButton
           targetRef={svgRef}

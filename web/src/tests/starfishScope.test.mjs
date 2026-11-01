@@ -54,14 +54,13 @@ const TYPES_FILE = path.join('types', 'bgc.ts');
 const consumers = sourceFiles(webSrcDir).filter((f) => rel(f) !== TYPES_FILE);
 
 describe('starfish single-genome scope in the web (T78)', () => {
-  it('shows one element-level empty state, defined in MobilomeDeepDive.tsx and reused by every mobilome view', () => {
-    assert.ok(read(DEEP_DIVE).includes(EMPTY_STATE), `${DEEP_DIVE} must carry the single-genome empty-state sentence`);
+  it('draws no element-level empty state in any mobilome view', () => {
+    // T629 and T630 (board decision 73: data first): no view draws the element-level "Not computed. starfish delimits Starship elements ..." paragraph any more,
+    // not the BGC page's tab and the track (T629) and not the dashboard's panel or the GCF network's legend (T630); the sentence and its component are gone
     const holders = consumers.filter((f) => fs.readFileSync(f, 'utf-8').includes(EMPTY_STATE)).map(rel);
-    assert.deepStrictEqual(holders, [DEEP_DIVE], 'the sentence must live in one file; other views render <ElementNotComputed>');
-    // T629: the BGC page's tab and the track draw no "not computed" paragraph any more (board decision 73); the dashboard's panel still does
-    assert.match(read(DASHBOARD_PANEL), /<ElementNotComputed\b/, `${DASHBOARD_PANEL} must render the single-genome empty state`);
-    for (const view of [STARSHIP_TAB, TRACK_CANVAS]) {
-      assert.doesNotMatch(withoutComments(read(view)), /<ElementNotComputed\b/, `${view} draws no "not computed" paragraph (T629)`);
+    assert.deepStrictEqual(holders, [], 'the sentence is in no source file');
+    for (const view of consumers) {
+      assert.doesNotMatch(withoutComments(fs.readFileSync(view, 'utf-8')), /<ElementNotComputed\b|SINGLE_GENOME_NOT_COMPUTED/, `${rel(view)} draws no "not computed" paragraph`);
     }
   });
 
@@ -186,11 +185,11 @@ describe('retired Starship-linked consumers (T83)', () => {
 
   it('counts candidate captains in the KPI banner, never a share of BGCs', () => {
     const code = read(KPI);
-    const start = code.indexOf('label: CAPTAIN_LABEL');
-    assert.ok(start >= 0, 'the KPI tile must be labelled with CAPTAIN_LABEL');
+    const start = code.indexOf('label: captainLabel(captainWords(report))');
+    assert.ok(start >= 0, 'the KPI tile must be labelled with the dataset\'s word for a captain (captainLabel(captainWords(report)), T634)');
     const tile = code.slice(start, code.indexOf('},', start));
     assert.match(tile, /captains\.length/, 'the tile must count report.starfish_captains');
-    assert.match(tile, /STARFISH_RUN_STATE_TEXT\[/, 'the tile must say why there is no count');
+    assert.match(tile, /starfishRunStateText\(/, 'the tile must say why there is no count');
     assert.doesNotMatch(tile, /%/, 'the tile must not show a percentage of BGCs');
     assert.ok(code.includes('report.starfish_captains') && code.includes('starfishRunState('));
   });
@@ -199,7 +198,7 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/StarshipBadge.tsx')), 'StarshipBadge.tsx must be gone');
     for (const table of TABLES) {
       const code = read(table);
-      assert.match(code, /<th scope="col"[^>]*>Nearest candidate captain<\/th>/, table);
+      assert.match(code, /<th scope="col"[^>]*>Nearest \{captainWords\(report\)\.singular\}<\/th>/, table);
       assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
       assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
     }
@@ -213,10 +212,10 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.deepStrictEqual(hits, []);
   });
 
-  it('draws no Starship overlay in the GCF network and shows the element empty state instead', () => {
+  it('draws no Starship overlay in the GCF network and no element empty state either (T630)', () => {
     const code = withoutComments(read(NETWORK));
     assert.doesNotMatch(code, /starshipOverlay|viewMode|'starship'|transposon/i);
-    assert.match(code, /<ElementNotComputed what="Starship elements in GCFs"/);
+    assert.doesNotMatch(code, /<ElementNotComputed\b/);
   });
 
   it('drops the Starship tab highlight in the visualizer and the Starship counter in the organism panel', () => {

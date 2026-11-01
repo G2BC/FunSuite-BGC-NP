@@ -68,7 +68,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   const scoresComputed = scores !== undefined && scores.counts.answered > 0;
 
   // Each funnel stage carries the badge of the pipeline step that produces what it counts (the catalogue's, T253).
-  const stages = [
+  const allStages = [
     {
       id: 'all',
       step: BGC_MINING,
@@ -119,6 +119,11 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
   ];
 
+  // T630 (board decision 73): a stage whose tool gave the sample nothing is drawn only when that tool FAILED (its name, the word and the recorded reason); a tool that was
+  // skipped, not asked for or not computed leaves no stage, so the funnel is the stages that have a count
+  const stages = allStages.filter((st) => !st.toolState || st.toolState.overall === 'failed');
+  const stageColumns = ['sm:grid-cols-1', 'sm:grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-3', 'sm:grid-cols-4'][stages.length];
+
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
       <div className="flex items-center justify-between mb-4">
@@ -139,7 +144,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-1 ${stageColumns} gap-3`}>
         {stages.map((st, idx) => {
           // T162: the selected stage's cue is its ring (cyan-700 / dark cyan-500). That is also the focus ring's colour, so the
           // selected branch moves the focus ring out behind a 2 px gap: a focused selected stage still differs from a resting one.
@@ -233,7 +238,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
 
         {routes.groups.length === 1 && routes.groups[0].id === 'NO_CHEMICAL_STRUCTURE_RECORD' ? (
           <p className="mt-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed" data-testid="route-strip-empty">
-            No cluster of this dataset has a Chemical Structure record, so none has a structure route. Run the Chemical Structure step to route them.
+            No cluster has a Chemical Structure record.
           </p>
         ) : (
           <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
