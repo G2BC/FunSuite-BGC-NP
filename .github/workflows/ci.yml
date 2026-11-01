@@ -67,7 +67,8 @@ jobs:
   # Traversable.joinpath, tomllib) fails. environment.yml is rewritten for this job only: conda-forge's
   # snakemake-minimal and snakefmt 2.0.3 (the `dev` extra) need Python >= 3.11, so they are left out,
   # and the tests that need Snakemake (tests/test_workflow_patterns.py, the real dry runs of
-  # tests/test_config_step_keys.py and the Step 0 gate and DAG tests of tests/test_workflow_config.py) run in the job above. requests and tomli are what Snakemake
+  # tests/test_config_step_keys.py and the Step 0 gate and DAG tests of tests/test_workflow_config.py, the starfish (T628) and BiG-SCAPE (T616) Step 0
+  # switches' real dry runs and gate included) run in the job above. requests and tomli are what Snakemake
   # brought and what Python 3.11 builds in.
   python310:
     name: pytest on Python 3.10 (the declared minimum)
@@ -113,6 +114,10 @@ jobs:
           --deselect tests/test_config_step_keys.py::TestARealDryRun
           --deselect tests/test_workflow_config.py::TestTheOnstartGate
           --deselect tests/test_workflow_config.py::TestTheDag
+          --deselect tests/test_workflow_config.py::TestTheStarfishSwitch::test_the_dag_plans_no_starfish_job_with_step_0_and_plans_it_for_a_genome_input
+          --deselect tests/test_workflow_config.py::TestTheStarfishSwitch::test_starfish_false_beside_step_0_is_refused_when_the_workflow_is_parsed
+          --deselect tests/test_workflow_config.py::TestBigscapeNeverRunsWithStep0::test_the_gate_does_not_verify_it_with_step_0_and_still_does_without
+          --deselect tests/test_workflow_config.py::TestBigscapeNeverRunsWithStep0::test_the_dag_plans_no_bigscape_job_with_step_0_and_plans_it_without
 
   web:
     name: npm test, npm run build
