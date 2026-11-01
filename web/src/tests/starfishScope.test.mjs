@@ -185,11 +185,11 @@ describe('retired Starship-linked consumers (T83)', () => {
 
   it('counts candidate captains in the KPI banner, never a share of BGCs', () => {
     const code = read(KPI);
-    const start = code.indexOf('label: CAPTAIN_LABEL');
-    assert.ok(start >= 0, 'the KPI tile must be labelled with CAPTAIN_LABEL');
+    const start = code.indexOf('label: captainLabel(captainWords(report))');
+    assert.ok(start >= 0, 'the KPI tile must be labelled with the dataset\'s word for a captain (captainLabel(captainWords(report)), T634)');
     const tile = code.slice(start, code.indexOf('},', start));
     assert.match(tile, /captains\.length/, 'the tile must count report.starfish_captains');
-    assert.match(tile, /STARFISH_RUN_STATE_TEXT\[/, 'the tile must say why there is no count');
+    assert.match(tile, /starfishRunStateText\(/, 'the tile must say why there is no count');
     assert.doesNotMatch(tile, /%/, 'the tile must not show a percentage of BGCs');
     assert.ok(code.includes('report.starfish_captains') && code.includes('starfishRunState('));
   });
@@ -198,7 +198,7 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/StarshipBadge.tsx')), 'StarshipBadge.tsx must be gone');
     for (const table of TABLES) {
       const code = read(table);
-      assert.match(code, /<th scope="col"[^>]*>Nearest candidate captain<\/th>/, table);
+      assert.match(code, /<th scope="col"[^>]*>Nearest \{captainWords\(report\)\.singular\}<\/th>/, table);
       assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
       assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
     }

@@ -3487,7 +3487,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
     for (const [name, code, label] of [
       ['TopHitsTable', topHits, /aria-label="High-priority candidate clusters/],
       ['ToolOverlapMatrix', overlap, /aria-label="Multi-tool consensus overlap matrix/],
-      ['MobilomeRadar', radar, /aria-label="Candidate captains by family chart/],
+      ['MobilomeRadar', radar, /aria-label=\{`\$\{words\.Plural\} by family chart/],
     ]) {
       const region = code.match(/<div\s+(?:ref=\{wrapRef\}\s+)?role="region"[\s\S]*?>/);
       assert.ok(region, `${name}: the scroll wrapper must be a labelled region`);
@@ -5047,7 +5047,7 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(section, /The launcher cannot set a threshold\./);
     assert.match(section, /Every web job runs each tool on its documented default/);
     // T193: the candidate-captain distance threshold is one of those settings, with its default and the flag that sets it.
-    assert.match(section, /the farthest a starfish candidate captain may lie from a BGC/);
+    assert.match(section, /the farthest a starfish captain may lie from a BGC/);
     assert.match(section, /metadata\.captain_max_distance_bp/);
     assert.match(section, /funsuite consolidate --captain-max-distance-bp BP/);
     assert.match(section, /metadata\.parameters/);
@@ -8326,7 +8326,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     it('puts the Explorer\'s nearest-captain column third, after the cluster and its class, in the head and in every row', () => {
       const grid = stripComments(read('components/explorer/BgcDataGrid.tsx'));
       const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-      assert.deepStrictEqual(heads.slice(0, 4), ['Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route']);
+      assert.deepStrictEqual(heads.slice(0, 4), ['Cluster ID', 'Biosynthetic Class', 'Nearest {captainWords(report).singular}', 'Structure route']);
       const raw = read('components/explorer/BgcDataGrid.tsx');
       const row = raw.slice(raw.indexOf('{/* Cluster ID */}'));
       const at = (marker) => row.indexOf(marker);
@@ -14680,7 +14680,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
     must(found, grid, /<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each Explorer row shows the cell');
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-    if (heads[2] !== 'Nearest candidate captain') found.push('the captain column stays the third (T193)');
+    if (heads[2] !== 'Nearest {captainWords(report).singular}') found.push('the captain column stays the third (T193)');
     if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus Tier') + 1) found.push('the BGC Annotate column follows Consensus Tier');
     const discovery = s[DISCOVERY];
     must(found, discovery, /import \{ BgcAnnotateCell \} from '\.\.\/components\/annotation\/BgcAnnotateCell';/, 'the step pages import the cell');
@@ -14707,7 +14707,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const grid = read(GRID);
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     assert.deepStrictEqual(heads, [
-      'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
+      'Cluster ID', 'Biosynthetic Class', 'Nearest {captainWords(report).singular}', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
       'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family', 'Actions',
     ]);
     for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
@@ -15260,7 +15260,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('components/common/NoBgcNotice.tsx', '<MiningStatesPanel\n        report={report}', '<span\n        data-report={report}'), 'names the tools that did not run');
     catches(mutated('components/dashboard/KpiBanner.tsx', '...(starfishRan(captainRunState)', '...(true'), 'only when starfish ran');
     catches(mutated('components/dashboard/KpiBanner.tsx', "value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—'", 'value: `${knownCounts.curated_match} of ${totalBgcs} curated`'), 'draws no count for a report that records none');
-    catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}', '<th scope="col" className="pb-3">Nearest candidate captain</th>'), 'only when starfish ran');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>}', '<th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>'), 'only when starfish ran');
     catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span className="italic">Novel candidate</span>'), 'what the search did');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}', '<th scope="col" className="py-3.5">GCF ID</th>'), 'the gcf column');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}', '<th scope="col" className="py-3.5">Top Bioactivity</th>'), 'the topBioactivity column');

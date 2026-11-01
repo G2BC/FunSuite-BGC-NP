@@ -31,6 +31,7 @@ import {
   type HostModelsMode,
 } from '../services/api';
 import { NETWORK_NOTE, ONE_SEQUENCE_SENTENCE, OPT_IN_SENTENCE } from '../utils/genePrediction';
+import { CANDIDATE_CAPTAIN_WORDS, CAPTAIN_WORDS } from '../utils/captainOrientation';
 import {
   BIGSCAPE_WITH_STEP_0_NOTE,
   COREFINDER_WITH_STEP_0_NOTE,
@@ -108,7 +109,7 @@ const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: str
   [BGC_MINING]: {
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
-    desc: 'Multi-tool cluster discovery, starfish candidate captains and BiG-SCAPE families.',
+    desc: 'Multi-tool cluster discovery, starfish Starship captain search and BiG-SCAPE families.',
   },
   [BGC_ANNOTATE]: {
     icon: ScrollText,
@@ -357,6 +358,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const gpEffectiveStrategy = gpStrategy ?? (gpOptions ? initialStrategy(gpOptions) : null);
   const gpChoice = { strategy: gpEffectiveStrategy, hostMode: gpHostMode, hostFileName: gpHostUpload.state === 'done' ? gpHostUpload.filename : null };
   const gpSampleName = (sampleName.trim() || stagedInfo?.sample_name) ?? '';
+  // the noun of a starfish YR call follows the input (T634, board decision 74): a captain on a Starship sequence (Gene Prediction ticked), a candidate captain in a whole genome
+  const starfishWords = genePrediction ? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS;
   const genePredictionBlocker = ((): string | null => {
     if (!genePrediction) return null;
     if (gpOptions === null) return gpOptionsError ? `${stepTitle(GENE_PREDICTION)}: ${gpOptionsError}` : `Reading the server's ${stepTitle(GENE_PREDICTION)} options…`;
@@ -1040,10 +1043,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                                   : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
                               }`}
                             >
-                              {tool.badge}
+                              {tool.id === 'starfish' ? `${starfishWords.Plural} (Optional)` : tool.badge}
                             </span>
                           </div>
-                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{tool.desc}</p>
+                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">
+                            {tool.id === 'starfish'
+                              ? `Finds and classifies ${starfishWords.plural} of Starships in ${starfishWords.starship ? 'the sequence' : 'one genome'} (starfish Gene Finder). Element boundaries need other genomes and are not computed.`
+                              : tool.desc}
+                          </p>
                           {alwaysWithGenePrediction && (
                             <p className="mt-1.5 text-caption text-slate-700 dark:text-slate-300 leading-snug break-words" data-testid="corefinder-always-with-step-0">
                               {COREFINDER_WITH_STEP_0_NOTE}

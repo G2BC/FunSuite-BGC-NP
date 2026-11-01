@@ -858,6 +858,29 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.match(html, /aria-describedby="gcf-network-keyboard-help"/);
   });
 
+  it('names a starfish YR call a captain on a Starship sequence and a candidate captain on a whole genome, on the Dashboard and the Explorer (T634, T630)', async () => {
+    const genome = dataset('full');
+    const sequence = dataset('full');
+    sequence.metadata = { ...sequence.metadata, input_from_step: 'gene_prediction' };
+    const wordsOf = async (report) => ({ dash: textOf(await dashboard(report)), grid: textOf(await explorer(report)) });
+    const g = await wordsOf(genome);
+    assert.match(g.dash, /Candidate captain \(starfish Gene Finder\)/);
+    assert.match(g.dash, /Candidate captains by family/);
+    assert.match(g.grid, /Nearest candidate captain/);
+    const q = await wordsOf(sequence);
+    assert.match(q.dash, /Captain \(starfish Gene Finder\)/);
+    assert.match(q.dash, /Captains by family/);
+    assert.match(q.grid, /Nearest captain/);
+    for (const text of [q.dash, q.grid]) assert.doesNotMatch(text, /[Cc]andidate captain/, 'a Starship sequence has no candidate captain');
+    // the state of a starfish that found none says it in the same noun
+    sequence.starfish_captains = [];
+    genome.starfish_captains = [];
+    assert.match(textOf(await dashboard(sequence)), /starfish found no captain in this sequence\./);
+    assert.match(textOf(await dashboard(genome)), /starfish found no candidate captain in this genome\./);
+    assert.deepStrictEqual(empties(await dashboard(sequence)), []);
+    assert.deepStrictEqual(empties(await dashboard(genome)), []);
+  });
+
   it('draws the MIBiG score slider only when a BGC carries a hit score', async () => {
     const withHits = await explorer(dataset('full'));
     assert.match(withHits, /aria-label="Minimum MIBiG hit score percentage"/);

@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import type { ConsolidatedBGC, ConsolidatedSampleReport } from '../../types/bgc';
 import { ToolStateChip } from './ToolStateNote';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { captainWords } from '../../utils/captainOrientation';
 import { noReferenceFamilyWords, readBigscapeMetadata, referenceFamilyView, referenceRun, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   MINING_CHIP_TONE,
@@ -20,7 +21,7 @@ import {
   noGcfWords,
   starfishRan,
   starfishRunState,
-  STARFISH_RUN_STATE_TEXT,
+  starfishRunStateText,
   summarizeStep,
   summaryWord,
   toolRowId,
@@ -256,7 +257,8 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
   const starfish = byTool('starfish');
   const starfishState = starfishRunState(report);
   if (!columns.captain && starfish.kind === 'failed') {
-    notes.push(miningNote('captain', 'Nearest candidate captain', starfish, STARFISH_RUN_STATE_TEXT[starfishState as keyof typeof STARFISH_RUN_STATE_TEXT]));
+    const words = captainWords(report);
+    notes.push(miningNote('captain', `Nearest ${words.singular}`, starfish, starfishRunStateText(starfishState as Exclude<typeof starfishState, 'captains'>, words)));
   }
   const mibig = byTool('mibig_blast');
   if (mibig.kind === 'failed') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
@@ -326,7 +328,7 @@ export const MiningCallsNote: React.FC<{ report: ConsolidatedSampleReport; bgc: 
 
 
 /**
- * The starfish tab of the BGC page when starfish gave no candidate captain: ONE statement (T431) in place of the three sections the
+ * The starfish tab of the BGC page when starfish gave no captain: ONE statement (T431) in place of the three sections the
  * tab draws for captains (the nearest captain, the contig's captain table, the element context), each of which would say the same
  * sentence or nothing. `null` when starfish gave captains.
  */
@@ -338,7 +340,7 @@ export const StarfishStateStatement: React.FC<{ report: ConsolidatedSampleReport
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
       <p className="min-w-0">
         <span className="font-semibold text-slate-900 dark:text-slate-100">starfish: </span>
-        {STARFISH_RUN_STATE_TEXT[state]}
+        {starfishRunStateText(state, captainWords(report))}
       </p>
     </section>
   );

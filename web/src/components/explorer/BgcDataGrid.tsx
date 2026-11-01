@@ -24,6 +24,7 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
 import { ToolStateInline } from '../common/ToolStateNote';
 import { structureToolState } from '../../utils/toolStates';
+import { captainWords } from '../../utils/captainOrientation';
 import { RouteNotRecordedNote, StructureRouteBadge } from '../common/StructureRoute';
 import { routeGroups } from '../../utils/structureRoute';
 import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
@@ -76,7 +77,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
               <th scope="col" className="py-3.5">Biosynthetic Class</th>
-              {columns.captain && <th scope="col" className="py-3.5 px-3">Nearest candidate captain</th>}
+              {columns.captain && <th scope="col" className="py-3.5 px-3">Nearest {captainWords(report).singular}</th>}
               <th scope="col" className="py-3.5">Structure route</th>
               <th scope="col" className="py-3.5">Structure</th>
               <th scope="col" className="py-3.5">BGC-MAP</th>

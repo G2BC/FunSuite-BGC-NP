@@ -8,13 +8,14 @@ import { detectorToolNames } from '../../utils/detectorTools';
 import { wholeSequenceTileNote } from '../../utils/wholeSequence';
 import { bigscapeCutoff, readBigscapeMetadata, referenceRunSummary, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
-  STARFISH_RUN_STATE_TEXT,
+  starfishRunStateText,
   mibigSearchContext,
   miningToolState,
   starfishRan,
   starfishRunState,
 } from '../../utils/toolStates';
-import { CAPTAIN_LABEL, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { captainLabel, captainWords } from '../../utils/captainOrientation';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
@@ -46,7 +47,7 @@ export const KpiBanner: React.FC = () => {
       ? ''
       : ` · ${predictingTools.length} tool${predictingTools.length === 1 ? '' : 's'} gave predictions (${predictingTools.join(', ')})`;
 
-  // starfish candidate captains in the genome (T83). A single-genome run delimits no element, so
+  // starfish YR calls (T83): a captain on a Starship sequence, a candidate captain on a whole genome (T634, board decision 74: `captainWords(report)`). A single-genome run delimits no element, so
   // the tile counts captains, not BGCs.
   const captainRunState = starfishRunState(report);
   const captains = report.starfish_captains ?? [];
@@ -110,9 +111,9 @@ export const KpiBanner: React.FC = () => {
     ...(starfishRan(captainRunState)
       ? [
           {
-            label: CAPTAIN_LABEL,
+            label: captainLabel(captainWords(report)),
             value: captainRunState === 'captains' ? captains.length.toLocaleString() : captainRunState === 'no_captains' ? '0' : '—',
-            subvalue: captainRunState === 'captains' ? captainSummary : STARFISH_RUN_STATE_TEXT[captainRunState as Exclude<typeof captainRunState, 'captains'>],
+            subvalue: captainRunState === 'captains' ? captainSummary : starfishRunStateText(captainRunState as Exclude<typeof captainRunState, 'captains'>, captainWords(report)),
             icon: Dna,
             color: 'from-amber-500/20 to-orange-500/20',
             border: 'border-amber-500/30',
