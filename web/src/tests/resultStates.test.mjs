@@ -191,6 +191,46 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
   });
 });
 
+describe('a BGC antiSMASH did not predict is Skipped for CHAMOIS, never Failed (T631)', () => {
+  // The producer's own text, read from its source. The dataset is the REAL `cfok` one with the record fields the producer writes for a
+  // run that asked for CHAMOIS and found no antiSMASH region (`chamois_requested` true, `chamois_error` the skip, no block).
+  const python = fs.readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+  const reason = python.match(/^CHAMOIS_NO_ANTISMASH_REGION_REASON = "([^"]+)"$/m)[1];
+  const skippedScenario = () => {
+    const bgcs = JSON.parse(JSON.stringify(scenarios.cfok.bgcs));
+    for (const b of bgcs) {
+      b.chemical_classification.chamois = null;
+      b.chemical_classification.metadata.chamois_requested = true;
+      b.chemical_classification.metadata.chamois_error = reason;
+    }
+    return bgcs;
+  };
+
+  it('says Skipped with the recorded reason on the tab of a cluster, and draws no CHAMOIS card or failure', async () => {
+    const [b] = skippedScenario().filter((x) => x.consolidated_id === CLASS_ONLY);
+    const html = await render('components/classification/ClassificationTab.tsx', 'ClassificationTab', { bgc: b }, null);
+    const text = fullText(parseHtml(html));
+    assert.match(html, /data-tool="chamois" data-state="skipped"/);
+    assert.match(text, /CHAMOIS\s+Skipped/);
+    assert.ok(text.includes(reason), 'the producer\'s own words, verbatim');
+    assert.doesNotMatch(html, /data-tool="chamois" data-state="failed"/);
+    assert.doesNotMatch(text, /CHAMOIS: ChemOnt classes from the BGC genes/, 'no card for a tool that gave nothing');
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says it once on the page, as Skipped, with every cluster, and not as a failure', async () => {
+    const bgcs = skippedScenario();
+    const context = { ...contextOf('cfok'), report: { ...contextOf('cfok').report, bgcs } };
+    const html = await render('pages/DiscoveryPage.tsx', 'DiscoveryPage', { navigate: () => {}, stageFocus: 'chemical-classification' }, context);
+    const text = fullText(parseHtml(html));
+    assert.match(text, /CHAMOIS\s+Skipped/);
+    assert.ok(text.includes(reason));
+    assert.doesNotMatch(text, /CHAMOIS\s+Failed/);
+    assert.doesNotMatch(text, /Not requested \(opt-in\): CHAMOIS/, 'it was asked for: it is not an opt-in the run left out');
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+});
+
 describe('the Chemical Classification and Bioactivity & Properties pages say each tool\'s state once, and draw no empty component (T429)', () => {
   const page = (scenario, focus) => render('pages/DiscoveryPage.tsx', 'DiscoveryPage', { navigate: () => {}, stageFocus: focus }, contextOf(scenario));
   const CC = 'chemical-classification';

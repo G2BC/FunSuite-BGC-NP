@@ -5469,6 +5469,9 @@ def _main(argv: list[str] | None = None) -> int:
                 f" ({chamois_missed} CHAMOIS miss(es): blocks left null, see "
                 "metadata.chamois_warnings)"
             )
+        chamois_no_region = int(report.metadata.get("chamois_no_antismash_region", 0) or 0)
+        if chamois_no_region > 0:
+            chemical_classification_msg += f" ({chamois_no_region} CHAMOIS skipped: antiSMASH predicted no BGC there)"
         np_count = int(report.metadata.get("npclassifier_classified", 0) or 0)
         np_failed = len(report.metadata.get("npclassifier_warnings", []) or [])
         if np_count > 0:

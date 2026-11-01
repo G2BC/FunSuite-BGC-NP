@@ -349,7 +349,8 @@ def status_line(step_id: str, status: StepStatus | None) -> str:
 
 def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     """Chemical Classification: NP-Classifier and ClassyFire are asked about each BGC with a whole predicted SMILES, BGC-MAC and CHAMOIS (opt-in)
-    about each BGC. The MIBiG-hit class and the rule class read the report and cannot fail, so they are not tools of the status."""
+    about each BGC with an antiSMASH region (CHAMOIS reads it: a BGC antiSMASH did not predict is not eligible, T631). The MIBiG-hit class and the
+    rule class read the report and cannot fail, so they are not tools of the status."""
     npc = Tally("npclassifier", "NP-Classifier")
     cf = Tally("classyfire", "ClassyFire")
     mac = Tally("bgc_mac", "BGC-MAC")
@@ -392,7 +393,11 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
             chamois.add_answered()
         else:
             message, _status = _service_error(meta, "chamois")
-            if message is not None:
+            if message is not None and message.startswith(SKIPPED_PREFIX):
+                # CHAMOIS is not run for a BGC antiSMASH did not predict (T631, board decision 73): the BGC is not eligible, so it is
+                # neither answered nor missing. Opt-in CHAMOIS has no `--skip` flag, so this prefix is that rule's text alone.
+                pass
+            elif message is not None:
                 chamois.add_missing(message)
             elif meta.get("chamois_requested") is False:
                 chamois_not_requested += 1
