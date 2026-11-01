@@ -783,7 +783,9 @@ class TestExplicitHostAndValidation:
         guard = guard_of(starbase_genbank(tmp_path / "in" / "SSB000003.1.gbk", starship, dblink=None, elements={}))
         result = run(tmp_path, guard, opener=FakeNcbi({}))
         assert result.record.status == "no_host" and "no host assembly could be identified" in (result.record.reason or "")
-        assert result.run.state == "not_requested" and result.candidates == () and (tmp_path / "out" / "host_model_defects.tsv").is_file()
+        assert result.candidates == () and (tmp_path / "out" / "host_model_defects.tsv").is_file()
+        # T653: the run asked for host models, so the answer is said with the reason, never "not requested"
+        assert result.run.state == "answered" and result.run.note.startswith("no host-genome models were used (no_host: no host assembly could be identified")
 
     def test_an_assembly_without_annotation_is_no_annotation(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
         stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
@@ -977,3 +979,68 @@ def test_a_small_refseq_region_is_fetched_cached_and_parsed(tmp_path: Path) -> N
     parsed, window = hm.transcripts_from_genbank(region.path.read_text(), offset=1997)
     assert len(window) == 8001 and parsed.transcripts and not region.fetch.cached
     assert NcbiFetcher(cache_dir=tmp_path / "cache", offline=True).efetch(CONTIG, "gbwithparts", 1998, 9998).fetch.cached
+
+
+class TestNoSequencedHost:
+    """T653 (the user's decision of 2026-11-01): the organism's assemblies found by name, none holding the sequence, mean its host is not sequenced.
+    The host step answers that, with a note naming the assemblies, and Step 0 stays ``complete``; a host named anywhere that does not place is still a
+    failure (the step is ``degraded``)."""
+
+    @staticmethod
+    def record(*attempts: tuple[str, str]) -> HostModelsRecord:
+        from funsuite_bgc_np.consolidation.models import HostLookupAttempt
+
+        lookup = [HostLookupAttempt(source="option", value=None, outcome="not_given", reason="nothing named")]
+        lookup += [HostLookupAttempt(source=source, value=value, outcome="placement_failed", reason="assembly: the input did not place at identity >= 0.99") for source, value in attempts]
+        reason = "; ".join(f"{source} {value}: assembly: the input did not place at identity >= 0.99" for source, value in attempts)
+        return HostModelsRecord(source="ncbi", status="placement_failed", reason=reason, lookup=lookup)
+
+    def test_assemblies_found_by_name_that_do_not_hold_the_sequence_are_an_answer_with_a_note(self) -> None:
+        from funsuite_bgc_np.gene_prediction.host_step import _run_record
+
+        record = self.record(("organism_name", "GCF_000002655.1"), ("organism_name", "GCA_058970245.1"), ("organism_name", "GCA_040126065.1"))
+        assert record.no_sequenced_host()
+        run = _run_record(record, ["funsuite"], False, [])
+        assert run.state == "answered" and run.reasons == [] and run.genes_called == 0
+        assert run.note == (
+            "no sequenced host holds this sequence: the 3 assemblies of its organism found by name (GCF_000002655.1, GCA_058970245.1, GCA_040126065.1) "
+            "did not place it at identity >= 0.99, so the genes were predicted without host-genome models"
+        )
+
+    def test_one_assembly_is_said_in_the_singular(self) -> None:
+        from funsuite_bgc_np.gene_prediction.host_step import no_sequenced_host_note
+
+        assert "the 1 assembly of its organism found by name (GCF_1.1)" in no_sequenced_host_note(self.record(("organism_name", "GCF_1.1")))
+
+    @pytest.mark.parametrize("named_by", ["dblink", "starbase_comment", "option", "sample_sheet"])
+    def test_a_host_named_anywhere_that_does_not_place_is_still_a_failure(self, named_by: str) -> None:
+        from funsuite_bgc_np.gene_prediction.host_step import _run_record
+
+        record = self.record((named_by, "GCA_1.1"), ("organism_name", "GCF_2.1"))
+        assert not record.no_sequenced_host()
+        assert _run_record(record, [], False, []).state == "failed"
+
+    def test_an_explicit_host_option_keeps_the_failure_even_when_only_the_name_found_assemblies(self) -> None:
+        from funsuite_bgc_np.gene_prediction.host_step import _run_record
+
+        assert _run_record(self.record(("organism_name", "GCF_2.1")), [], True, []).state == "failed"
+
+    def test_a_host_named_by_the_record_without_annotation_is_answered_with_its_reason(self) -> None:
+        """SSB000475.1 of the pilot: the DBLINK names GCA_014805645.1, which NCBI holds without annotation."""
+        from funsuite_bgc_np.consolidation.models import HostLookupAttempt
+        from funsuite_bgc_np.gene_prediction.host_step import _run_record
+
+        record = HostModelsRecord(
+            source="ncbi", status="no_annotation", reason="dblink GCA_014805645.1: NCBI records no annotation for GCA_014805645.1",
+            lookup=[HostLookupAttempt(source="dblink", value="GCA_014805645.1", outcome="no_annotation", reason="NCBI records no annotation for GCA_014805645.1")],
+        )
+        run = _run_record(record, [], False, [])
+        assert run.state == "answered" and run.note == (
+            "no host-genome models were used (no_annotation: dblink GCA_014805645.1: NCBI records no annotation for GCA_014805645.1), so the genes were predicted without them"
+        )
+        assert _run_record(record, [], True, []).state == "failed"  # a host the option named that cannot be used is still a failure
+
+    def test_another_status_is_never_read_as_no_sequenced_host(self) -> None:
+        for status in ("unavailable", "no_annotation", "no_host"):
+            record = self.record(("organism_name", "GCF_2.1")).model_copy(update={"status": status})
+            assert not record.no_sequenced_host()

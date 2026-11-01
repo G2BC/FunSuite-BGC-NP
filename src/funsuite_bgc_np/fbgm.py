@@ -53,6 +53,12 @@ from .tool_envs import (
     unset_variable_note,
 )
 
+#: Set on every f-BGM process (T654): upstream's ``src/result_analysis/generate_prediction_detail.py`` draws each contig's charts with Bokeh and
+#: calls ``bokeh.io.show``, which saves the HTML and then opens it in the user's default browser, a tab for every contig with a putative BGC.
+#: ``BOKEH_BROWSER=none`` is Bokeh's own setting for that (``bokeh.util.browser.get_browser_controller`` returns its ``DummyWebBrowser``): the
+#: chart files are still written, nothing is opened. Upstream's code is not changed.
+FBGM_NO_BROWSER = {"BOKEH_BROWSER": "none"}
+
 #: The dedicated f-BGM environment and the variable naming its prefix (or ``bin/``).
 FBGM_ENV_FILE = "workflow/envs/fbgm.yaml"
 FBGM_ENV_NAME = "funsuite-fbgm"
@@ -907,6 +913,7 @@ def run_fbgm(
 
     # The f-BGM environment's bin/ first: pygustus runs its `augustus` binary.
     environment = thread_environment(threads, base=tool_subprocess_env(python.parent))
+    environment.update(FBGM_NO_BROWSER)  # T654: Bokeh's show() saves each chart and opens no browser
     aug_path = _find_augustus_config_path()
     if aug_path:
         environment["AUGUSTUS_CONFIG_PATH"] = aug_path

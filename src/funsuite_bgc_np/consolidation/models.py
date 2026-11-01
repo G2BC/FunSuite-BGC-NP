@@ -5814,6 +5814,14 @@ class HostModelsRecord(BaseModel):
             raise ValueError(f"a host-model step that is {self.status!r} has no intact model")
         return self
 
+    def no_sequenced_host(self) -> bool:
+        """``True`` when the lookup found assemblies by the organism's name alone and none holds the sequence (``placement_failed`` on every
+        candidate, none named by the option, the sample sheet, the record's DBLINK or the Starbase comment): the host of a strain-specific element
+        is not sequenced, which is an answer of the step, not a failure (T653, the user's decision of 2026-11-01). A host named anywhere that does
+        not place is still a failure."""
+        tried = [attempt for attempt in self.lookup if attempt.value]
+        return self.status == "placement_failed" and bool(tried) and all(attempt.source == "organism_name" for attempt in tried)
+
 
 class CurationRecord(BaseModel):
     """What happened to a locus when the consensus was curated (``GenePredictionReport.curation``, T565, spec §5a): the kind of event,

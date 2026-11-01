@@ -404,9 +404,27 @@ def _failure(
     )
 
 
+def no_sequenced_host_note(record: HostModelsRecord) -> str:
+    """The note of a run whose host is not sequenced (:meth:`HostModelsRecord.no_sequenced_host`): the assemblies tried and the identity asked."""
+    accessions = [attempt.value for attempt in record.lookup if attempt.value]
+    count = f"the {len(accessions)} assembl{'y' if len(accessions) == 1 else 'ies'}"
+    return (
+        f"no sequenced host holds this sequence: {count} of its organism found by name ({', '.join(accessions)}) did not place it at "
+        f"identity >= {TOOL_DEFAULTS['gene_prediction']['host_models']['min_identity']}, so the genes were predicted without host-genome models"
+    )
+
+
+def no_host_models_note(record: HostModelsRecord) -> str:
+    """The note of a run whose automatic lookup found no host or a host without annotation: the record's own reason."""
+    return f"no host-genome models were used ({record.status}: {record.reason or 'the record gives no reason'}), so the genes were predicted without them"
+
+
 def _run_record(record: HostModelsRecord, argv: Sequence[str], explicit: bool, models: Sequence[LiftedModel], wall: float | None = None) -> GenePredictorRun:
-    """The ``host_curation`` run record of a host-model result. ``failed`` when the fetch failed or the input did not place (a supporting tool: the
-    step is ``degraded``) or when an explicitly named host could not be used; ``not_requested`` for an automatic lookup that found no host."""
+    """The ``host_curation`` run record of a host-model result. ``failed`` when the fetch failed or the input did not place on a host named by the
+    option, the sample sheet, the record's DBLINK or the Starbase comment (a supporting tool: the step is ``degraded``) or when an explicitly named
+    host could not be used; ``answered`` with a note naming the assemblies when the lookup found the organism's assemblies by name alone and none
+    holds the sequence (no sequenced host, T653), and with the record's reason when an automatic lookup found no host or a host without annotation
+    (T653: the run asked for host models, so never ``not_requested``)."""
     if record.status == "used":
         proposed = record.models_lifted if record.models_lifted is not None else (record.models_in_span or 0)
         how = f"{record.placement.route} route: {proposed} model(s) lifted" if record.placement else f"model file: {proposed} model(s) read"
@@ -420,6 +438,22 @@ def _run_record(record: HostModelsRecord, argv: Sequence[str], explicit: bool, m
             argv=list(argv),
             parameters={"host_models": host_parameters()},
             genes_called=proposed,
+            wall_time_s=wall,
+        )
+    if not explicit and (record.no_sequenced_host() or record.status in ("no_host", "no_annotation")):
+        # T653 (the user's decision of 2026-11-01): the run asked for host models and its own lookup ended with none (the organism's assemblies found by
+        # name hold no copy of the sequence, no assembly was identified, or the host found carries no annotation): an answer with a note, never
+        # "not requested"; the genes are the predictors' and the protein evidence's
+        return GenePredictorRun(
+            tool=HOST_TOOL,
+            label=LABEL,
+            role="host_curation",
+            state="answered",
+            note=no_sequenced_host_note(record) if record.no_sequenced_host() else no_host_models_note(record),
+            method=HOST_LIFT_METHOD,
+            argv=list(argv),
+            parameters={"host_models": host_parameters()},
+            genes_called=0,
             wall_time_s=wall,
         )
     reason = record.reason or record.status
