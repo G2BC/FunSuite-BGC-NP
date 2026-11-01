@@ -14,7 +14,8 @@
  * States (the word is what the page prints):
  * - `answered`      Answered       the tool's value is in the record.
  * - `failed`        Failed         the run asked and the tool gave no answer; the reason is the tool's own message (HTTP status kept).
- * - `skipped`       Skipped        the run was told not to run the tool (`skipped (--skip-<tool> ...)`, the producer's own wording).
+ * - `skipped`       Skipped        the run was told not to run the tool (`skipped (--skip-<tool> ...)`, the producer's own wording), or, for CHAMOIS,
+ *                                  the BGC is one antiSMASH did not predict (`skipped (no antiSMASH region: ...)`, T631): no region to read.
  * - `withheld`      Not asked      the structure was not given to the tool on purpose (a partial structure, or a route with no
  *                                  structure): `metadata.withheld[<tool>]` names why. Not a failure of the tool.
  * - `not_requested` Not requested  an opt-in tool (CHAMOIS, Deep-PK) the run did not ask for. Not a failure: no component is drawn for it.
@@ -192,6 +193,7 @@ export function classificationToolState(cc: ChemicalClassification | null | unde
       if (!chamois || chamois.kind === 'unknown' || chamois.kind === 'no_answer') return state(tool, 'no_answer');
       if (chamois.kind === 'available') return state(tool, 'answered');
       if (chamois.kind === 'failed') return state(tool, 'failed', chamois.error);
+      if (chamois.kind === 'skipped') return state(tool, 'skipped', chamois.reason);
       return state(tool, 'not_requested');
     }
     case 'mibig_class': {

@@ -1387,6 +1387,14 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
       chamoisState({ bgc_id: 'B', metadata: { chamois_requested: false, chamois_error: 'x' } }).kind,
       'failed'
     );
+    // A BGC antiSMASH did not predict is skipped, in the producer's words, and is no failure (T631).
+    assert.deepStrictEqual(
+      chamoisState({
+        bgc_id: 'B',
+        metadata: { chamois_requested: true, chamois_error: 'skipped (no antiSMASH region: antiSMASH predicted no BGC here)' },
+      }),
+      { kind: 'skipped', reason: 'skipped (no antiSMASH region: antiSMASH predicted no BGC here)' }
+    );
   });
 
   it('lists the classes of a real CHAMOIS run, most probable first, with every value untouched', () => {

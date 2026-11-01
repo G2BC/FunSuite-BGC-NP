@@ -4801,7 +4801,9 @@ class ChemicalClassification(BaseModel):
     ``classyfire_*`` slots. CHAMOIS is opt-in (T101): the block is ``None`` when the run did not
     ask for it (``metadata["chamois_requested"]`` is ``False``; nothing ran), or when it was
     requested and gave this BGC no prediction (``metadata["chamois_error"]`` says why: no region
-    GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``.
+    GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``. A BGC antiSMASH
+    did not predict is not run for (T631, board decision 73): its ``chamois_error`` is the producer's
+    ``skipped (no antiSMASH region: ...)``, which is no failure (the status counts only the BGCs with an antiSMASH region).
 
     ``metadata["classyfire_error"]`` / ``metadata["npclassifier_error"]`` (T141), with an optional
     ``classyfire_http_status`` (``int``; NP-Classifier has no HTTP status since T191, and a report

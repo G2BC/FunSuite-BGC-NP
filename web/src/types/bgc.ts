@@ -2226,7 +2226,8 @@ export interface ChemicalClassification {
   bgc_mac_correctness_note?: string | null;
   // CHAMOIS is opt-in (T101): null when the run did not ask for it (`metadata.chamois_requested`
   // is false: nothing ran), or when it was requested and gave this BGC no prediction
-  // (`metadata.chamois_error` says why); reports older than T101 have no `chamois_requested`.
+  // (`metadata.chamois_error` says why; `skipped (no antiSMASH region: ...)` for a BGC antiSMASH did not predict, T631: no failure);
+  // reports older than T101 have no `chamois_requested`.
   // `utils/chamois.ts` tells these apart and the views render an empty state for each.
   chamois?: ChamoisPrediction | null;
   method?: MethodLabel | null;

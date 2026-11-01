@@ -17,7 +17,12 @@ from funsuite_bgc_np.antismash_region_comment import (
     parse_orig_coordinate,
     read_region_bounds,
 )
-from funsuite_bgc_np.chemical_structure import antismash_region_lookup, antismash_region_origin, antismash_region_span
+from funsuite_bgc_np.chemical_structure import (
+    antismash_region_lookup,
+    antismash_region_origin,
+    antismash_region_search,
+    antismash_region_span,
+)
 from funsuite_bgc_np.consolidation.parsers.antismash import AntiSMASHParser
 from funsuite_bgc_np.routing_evidence import read_region_evidence
 
@@ -115,3 +120,57 @@ def test_parse_orig_coordinate() -> None:
     assert parse_orig_coordinate("120", "Orig. end") == (120, False)
     with pytest.raises(ValueError, match="unreadable"):
         parse_orig_coordinate("12.5", "Orig. end", "x.gbk")
+
+
+# ------------------------------------------------------------------------------------------------------
+# T631: the search says whether antiSMASH predicted nothing at the BGC's locus (the BGCs CHAMOIS is not run for)
+# ------------------------------------------------------------------------------------------------------
+
+PLAIN = "            Orig. start         :: 9537\n            Orig. end           :: 110042\n"
+
+
+def _bgc(start: int, end: int, evidence: tuple[str, ...] = ("f-BGM", "CoreFinder"), scaffold: str = "NC_007199.1") -> SimpleNamespace:
+    return SimpleNamespace(
+        scaffold=scaffold,
+        max_start=start,
+        max_end=end,
+        tool_predictions=[SimpleNamespace(tool_name=name, original_id=f"{name}_1") for name in evidence],
+    )
+
+
+def test_a_bgc_no_region_overlaps_is_proved_to_have_no_antismash_bgc(tmp_path: Path) -> None:
+    _region_gbk(tmp_path / "NC_007199.1.region001.gbk", PLAIN)
+    for found in (
+        antismash_region_search(_bgc(200000, 300000), tmp_path),  # a region of its scaffold, elsewhere
+        antismash_region_search(_bgc(1, 500, scaffold="NC_000001.1"), tmp_path),  # a scaffold with no region file
+        antismash_region_search(_bgc(1, 500), tmp_path / "no-such-directory"),  # no antiSMASH output at all
+    ):
+        assert found.region is None and found.reason and found.antismash_predicted_nothing is True
+    # the lookup keeps its two-part answer and its words
+    assert antismash_region_lookup(_bgc(200000, 300000), tmp_path)[0] is None
+
+
+def test_a_region_found_or_a_bgc_antismash_names_is_never_proved_absent(tmp_path: Path) -> None:
+    gbk = _region_gbk(tmp_path / "NC_007199.1.region001.gbk", PLAIN)
+    # inside a region antiSMASH wrote, though no antiSMASH evidence names it (a FunBGCeX-only BGC): the region exists
+    found = antismash_region_search(_bgc(20000, 30000), tmp_path)
+    assert found.region == gbk.resolve() and found.antismash_predicted_nothing is False
+    # a BGC whose own antiSMASH evidence names a region: a file the tree lacks is a defect, not "antiSMASH predicted nothing"
+    named = antismash_region_search(_bgc(200000, 300000, evidence=("antiSMASH_8", "f-BGM")), tmp_path)
+    assert named.region is None and named.antismash_predicted_nothing is False
+    assert antismash_region_search(_bgc(1, 500, evidence=("antiSMASH_8",), scaffold="NC_000001.1"), tmp_path).antismash_predicted_nothing is False
+    assert antismash_region_search(_bgc(1, 500, evidence=("antiSMASH_8",)), tmp_path / "missing").antismash_predicted_nothing is False
+
+
+def test_a_search_that_could_not_judge_is_never_proved_absent(tmp_path: Path) -> None:
+    # an unreadable region header (T442) and a region with no span among several: nothing proves the locus empty
+    _region_gbk(tmp_path / "NC_007199.1.region009.gbk", "            Orig. start         :: about 5\n            Orig. end           :: 10\n")
+    assert antismash_region_search(_bgc(1, 500), tmp_path).antismash_predicted_nothing is False
+    spanless = tmp_path / "spanless"
+    spanless.mkdir()
+    _region_gbk(spanless / "NC_007199.1.region001.gbk", "")
+    _region_gbk(spanless / "NC_007199.1.region002.gbk", "")
+    ambiguous = antismash_region_search(_bgc(1, 500), spanless)
+    assert ambiguous.region is None and ambiguous.antismash_predicted_nothing is False
+    # no directory given at all
+    assert antismash_region_search(_bgc(1, 500), None).antismash_predicted_nothing is False

@@ -158,6 +158,8 @@ class TestProducerWordsPinned:
         from funsuite_bgc_np.bioactivity_properties import ADMET_AI_SKIPPED_REASON
         from funsuite_bgc_np.chemical_classification import (
             BGC_MAC_SKIPPED_REASON,
+            CHAMOIS_NO_ANTISMASH_REGION_REASON,
+            CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON,
             NO_SMILES_REASON,
             skipped_reason,
         )
@@ -177,6 +179,8 @@ class TestProducerWordsPinned:
             RAICHU_SKIPPED_REASON,
             raichu_not_run_reason(False, "maspr"),
             RIPP_HUNTER_SKIPPED_REASON,
+            CHAMOIS_NO_ANTISMASH_REGION_REASON,  # T631: step_status leaves such a BGC out of CHAMOIS's eligible items
+            CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON,
         ):
             assert reason.startswith(step_status.SKIPPED_PREFIX), reason
         assert step_status.NO_SMILES_REASON == NO_SMILES_REASON
