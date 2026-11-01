@@ -4,9 +4,21 @@ End-to-end Fungal Genome Mining & Chemical Bioactivity Prediction Suite
 
 ## Overview
 
-FunSuite-BGC-NP is a four-step, sequential workflow for fungal biosynthetic gene
-cluster (BGC) discovery and downstream chemical bioactivity prediction. Each
-step is a pipeline stage; a stage contains modular tools that can run in order.
+FunSuite-BGC-NP is a workflow for fungal biosynthetic gene cluster (BGC) discovery and
+downstream chemical bioactivity prediction, in five steps (BGC Mining, BGC Annotate,
+Chemical Structure, Chemical Classification, Bioactivity & Properties) with an opt-in
+Step 0 (Gene Prediction) for sequences that carry no gene models. Each step is a
+pipeline stage; a stage contains modular tools that can run in order.
+
+**Releases.** Versions follow [Semantic Versioning](https://semver.org): a release is the git tag
+`vX.Y.Z`, published on GitHub as "FunSuite-BGC-NP vX.Y.Z" with the source archive
+`FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256. The version is `pyproject.toml`'s and
+`funsuite_bgc_np.__version__`, and every run records it with its commit. `CHANGELOG.md`
+lists what each release holds; v0.1.0 (2026-11-01) is the first.
+
+**Batch runs.** `scripts/starbase_batch/` runs the pipeline over the 368 curated Starbase
+Starships, one at a time, through the web job API. Its `README.md` gives the goal, the data,
+the settings, the Mac environment and the tool versions, and the exact commands.
 
 The repository is organized around:
 
@@ -161,6 +173,8 @@ FunSuite-BGC-NP/
 │       ├── chemical_classification.py # Chemical Classification: NPClassifier, ClassyFire, MIBiG-hit class and rule-based class labels (BGC-MAC and CHAMOIS when asked for)
 │       ├── bioactivity_properties.py  # Bioactivity & Properties: PIKAChU molecular weight; other fields null (not_computed)
 │       └── step_reports.py            # Which report Chemical Classification and Bioactivity & Properties read and the usage error for a missing or unreadable one (T136)
+├── scripts/
+│   └── starbase_batch/         # The batch over the 368 curated Starbase Starships: run_batch.sh, batch_driver.py, README.md, ENVIRONMENT.md
 ├── tests/
 │   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
 │   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)

@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
+
+## [0.1.0] - 2026-11-01
+
+This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).
+
+### Pipeline
+
+- **Step 0 · Gene Prediction (opt-in):**
+  - Five gene predictors: geneML, Tiberius, Vipsania, Helixer and ANNEVO.
+  - Protein evidence from MetaEuk and miniprot, combined with TSEBRA.
+  - Host-genome models from NCBI, where a host assembly holds the sequence.
+  - An intact-model gate.
+  - starfish always runs, and Starship components are recorded with their state.
+  - BGC Mining then runs CoreFinder over every whole sequence and never runs BiG-SCAPE.
+- **Step 1 · BGC Mining:**
+  - Detectors: antiSMASH 8.0.4, f-BGM, FunBGCeX, icsBGC, CASSIS, SMIPS and starfish.
+  - Annotators: CoreFinder, BiG-SCAPE 2.0.3, and KnownClusterBlast on MIBiG 5.0rc1.
+  - The detectors' calls are merged into a consensus with a core extent, and BGCs that hold independent anchors are split.
+- **Step 2 · BGC Annotate:**
+  - Gives every gene one role, evidence level, protein class and product name, reconciled from the annotators.
+  - Annotators include InterProScan 6.0.3.0, eggNOG-mapper 3.0.0-beta6, KofamScan, run_dbcan, CUPP, MEROPS, TCDB, HIT-EC, ConTP and DeepLoc 2.1.
+  - Reference homology against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs.
+  - Curated MIBiG and FunBGCs matches.
+- **Step 3 · Chemical Structure:**
+  - Structure routing per core enzyme.
+  - RAIChU assembly with A-domain substrates from antiSMASH, Stachelhaus-NN, MASPR and PARAS.
+  - Assembly alternatives, and antiSMASH's core structure hint.
+- **Curated join:** ties each BGC to its curated compounds before classification.
+- **Step 4 · Chemical Classification:** NP-Classifier, ClassyFire, CHAMOIS, and the rule-based and MIBiG classes. BGC-MAC is opt-in.
+- **Step 5 · Bioactivity & Properties:** PIKAChU, ADMET-AI and Deep-PK.
+- **Final output:** each sample's annotated GenBank and GFF3, a JSON report and TSV summary tables, written by `funsuite export`.
+- **Step status:** every step reports `complete`, `degraded` or `failed`. Every run records the FunSuite commit and the tool and database versions.
+
+### Interfaces
+
+- The `funsuite` command line (`funsuite setup`, one command per step and per tool).
+- Snakemake workflow (`workflow/`).
+- Web server and app (`funsuite view`), whose job runs BGC Annotate and Chemical Structure side by side.
+- All three run the same package code and pre-flight checks. Every download happens in `funsuite setup`, never during a run; the NCBI host-genome lookup of Step 0 is the one exception.
+
+### Added in this release
+
+- `scripts/starbase_batch/`: the batch over the 368 curated Starbase Starships. It holds the README (goal, data, settings, environment, tool versions), the environment record and its unit test.
+- BGC Annotate can leave DeepTMHMM2 out of its InterProScan run: `funsuite bgc-annotate --no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false` in Snakemake, or `"deeptmhmm2": false` on a web job (T655).
+
+### Known limitations
+
+- MIBiG 5.0rc1 and the eggNOG-mapper 3.0.0 beta are pre-releases, and so is Starbase 0.4.0-pre, the data of the batch.
+- Several thresholds are provisional until calibrated: the core extent, the labels of curated matches, the ConTP distance cut-off and the f-BGM evidence-only rule on Step 0 input.
+- ClassyFire and Deep-PK are web services: their answers cannot be reproduced, and each response's SHA-256 is recorded.
+
+[0.1.0]: https://github.com/G2BC/FunSuite-BGC-NP/releases/tag/v0.1.0
