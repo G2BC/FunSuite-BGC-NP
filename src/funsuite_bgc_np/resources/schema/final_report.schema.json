@@ -119,6 +119,9 @@
         },
         "gene_coverage": {
           "$ref": "#/$defs/geneCoverage"
+        },
+        "no_bgc_detected": {
+          "type": "boolean"
         }
       }
     },
