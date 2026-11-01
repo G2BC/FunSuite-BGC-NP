@@ -68,7 +68,13 @@
         "method",
         "sample",
         "files",
-        "step_status"
+        "step_status",
+        "funsuite_version",
+        "funsuite_commit",
+        "funsuite_dirty",
+        "funsuite_dirty_files",
+        "funsuite_provenance_source",
+        "funsuite_provenance_reason"
       ],
       "properties": {
         "schema_version": {
@@ -116,6 +122,39 @@
               }
             }
           }
+        },
+        "funsuite_version": {
+          "type": "string"
+        },
+        "funsuite_commit": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64}|not_available)$"
+        },
+        "funsuite_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "funsuite_dirty_files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "funsuite_provenance_source": {
+          "enum": [
+            "git",
+            "build_stamp",
+            "not_available"
+          ]
+        },
+        "funsuite_provenance_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },

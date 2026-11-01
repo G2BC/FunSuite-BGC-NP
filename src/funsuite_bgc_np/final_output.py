@@ -32,12 +32,12 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, provenance
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
-from .starship import SUMMARY_COLUMNS as STARSHIP_SUMMARY_COLUMNS
+from .starship import SUMMARY_COLUMNS as STARSHIP_BASE_COLUMNS
 from .starship import component_rows as starship_component_rows
 from .starship import gene_attributes as starship_gene_attributes
 from .starship import genbank_features as starship_genbank_features
@@ -66,6 +66,9 @@ GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_high", "tier_medium", "tier_low", "classes", "genes_in_bgcs",
     "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
 )
+# T645: the FunSuite code that made the output, at the END of the genome and Starship summaries (`funsuite_version` is the genome summary's own)
+GENOME_COLUMNS = (*GENOME_COLUMNS, *provenance.PROVENANCE_COLUMNS)
+STARSHIP_SUMMARY_COLUMNS = (*STARSHIP_BASE_COLUMNS, "funsuite_version", *provenance.PROVENANCE_COLUMNS)
 
 ROLES = {
     "json": "the merged report of every step that ran, with final_report",
@@ -364,6 +367,12 @@ def _readme(sample: str, present: set[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _readme_with_provenance(readme: str, code: provenance.Provenance) -> str:
+    """The README with the code provenance (T645) right under its title line, a dirty tree's warning included."""
+    title, _, rest = readme.partition("\n")
+    return f"{title}\n{code.readme_text()}{rest}"
+
+
 def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     """Write ``h_final_output/`` for the sample and return ``final_report``. Raises :class:`FinalOutputError` without a merged report."""
     sample_dir = Path(sample_dir)
@@ -387,25 +396,28 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         "genes": (f"{sample}.genes.tsv", GENE_COLUMNS, gene_rows(data)),
         "genome_summary": (f"{sample}.genome_summary.tsv", GENOME_COLUMNS, [genome_row(data, curated, layout.version, block)]),
     }
+    code = provenance.current_provenance()  # T645
+    tables["genome_summary"][2][0].update(code.columns())
     written = []
     for role, (name, columns, rows) in tables.items():
         _write_tsv(out / name, columns, rows)
         written.append({"name": name, "role": role, "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
     versions = {"Funsuite-Version": __version__, "Layout-Version": layout.version, "Schema-Version": SCHEMA_VERSION, "Method": METHOD}
+    versions.update({"Funsuite-Commit": code.commit, "Funsuite-Dirty": code.columns()["funsuite_dirty"]})  # T645
     for step, value in ((data.get("metadata") or {}).get("step_status") or {}).items():
         versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
     for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
         written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
     if block is not None:
         name = f"{sample}.starship_summary.tsv"
-        _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [summary_row(sample, block, versions.get("Status-bgc-mining", ""))])
+        _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [{**summary_row(sample, block, versions.get("Status-bgc-mining", "")), **code.columns()}])
         written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
         if block.get("components"):  # one row per component, in the manifest, the README and the allow-list of GET /api/results/final-output (T628)
             name = f"{sample}.starship_components.tsv"
             rows = starship_component_rows(sample, block)
             _write_tsv(out / name, STARSHIP_COMPONENT_COLUMNS, rows)
             written.append({"name": name, "role": "starship_components", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
-    (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}), encoding="utf-8")
+    (out / "README.txt").write_text(_readme_with_provenance(_readme(sample, {entry["name"] for entry in written}), code), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 
     final_report = {
@@ -413,6 +425,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "method": METHOD, "sample": sample,
         "step_status": (data.get("metadata") or {}).get("step_status") or data.get("step_status") or {}, "files": written,
     }
+    final_report.update(code.record())  # T645: the commit that made the output, and whether the tree had uncommitted changes
     report = dict(data)
     if block is not None:
         report["starship"] = block

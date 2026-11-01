@@ -1277,7 +1277,7 @@ def _download_verified(url: str, target: Path, md5: str) -> str:
 
 def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter | None) -> None:
     """Clone the pipeline at its release tag and refuse any commit but the pinned one."""
-    from .cassis import _git_commit_or_reason  # the git reader the CASSIS/SMIPS clones use (T139)
+    from .provenance import git_commit_or_reason  # the git reader the CASSIS/SMIPS clones use (T139; T645: it lives in provenance)
 
     pipeline = install_dir / INTERPROSCAN_PIPELINE_DIR
     if not (pipeline / "main.nf").is_file():
@@ -1291,7 +1291,7 @@ def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter
             capture_output=True,
             text=True,
         )
-    commit, reason = _git_commit_or_reason(pipeline)
+    commit, reason = git_commit_or_reason(pipeline)
     if commit != INTERPROSCAN_COMMIT:
         found = f"is at commit {commit}" if commit else f"has no readable commit ({reason})"
         raise RuntimeError(

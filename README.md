@@ -302,7 +302,7 @@ results/
 
 ### Where the run logs go (T129)
 
-Every `funsuite` command writes its structured run log into a directory of its own, `run-<timestamp>-<pid>/` (`initialization.log` for the pre-flight and `<step id>/tool_*.log` for each tool: `bgc_mining/`, `chemical_structure/`, `chemical_classification/`, `bioactivity_properties/`, T252), and prints its path on the first line (`FunSuite-BGC-NP  •  logs: ...`). Where that directory is made does not depend on where the command is started from. One order, for the CLI, the web server and the Snakemake rules:
+Every `funsuite` command writes its structured run log into a directory of its own, `run-<timestamp>-<pid>/` (`initialization.log` for the pre-flight and `<step id>/tool_*.log` for each tool: `bgc_mining/`, `chemical_structure/`, `chemical_classification/`, `bioactivity_properties/`, T252), and prints its path on the first line (`FunSuite-BGC-NP  •  logs: ...`). The second line of `initialization.log` is the FunSuite code that ran (T645: `FunSuite code: version 0.1.0, commit <40 hex>, no uncommitted changes in tracked files`, or `UNCOMMITTED CHANGES in N tracked file(s)`, which the terminal also prints once; `not_available` with the reason where there is no git checkout), and the same commit and dirty flag are in `results_manifest.json`, `h_final_output/README.txt`, the final JSON's `final_report` and its genome and Starship summaries; `python -m funsuite_bgc_np.build_stamp` prints them for the checkout you run from. Where that directory is made does not depend on where the command is started from. One order, for the CLI, the web server and the Snakemake rules:
 
 1. `--log-dir DIR`, when the command is given it;
 2. else the `FUNSUITE_LOG_DIR` environment variable (an empty value is unset);

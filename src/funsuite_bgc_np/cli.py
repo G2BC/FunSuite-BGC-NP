@@ -5782,6 +5782,8 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"✗ {exc}", file=sys.stderr)
             return 2
         print(f"{tree.name}: wrote {len(final['files'])} file(s) and {tree.name}.json to {tree / 'h_final_output'}")
+        if final.get("funsuite_dirty"):  # T645: the output says so in README.txt and final_report; the terminal says it once
+            print(f"  ⚠ the FunSuite checkout had uncommitted changes in {final['funsuite_dirty_files']} tracked file(s): commit {final['funsuite_commit']} alone does not identify this code")
         if args.clean_work:
             from .results_layout import clean_work
 

@@ -91,13 +91,16 @@ from funsuite_bgc_np.cassis import (
     write_smips_proteins,
 )
 from funsuite_bgc_np.cassis import (
-    _commit_from_git_directory,
-    _commit_record,
-    _git_commit,
-    _git_commit_or_reason,
     _smips_tool_versions,
     _tool_versions,
 )
+
+# the git reader of the upstream clones lives in funsuite_bgc_np.provenance since T645 (the same functions, the same tests)
+from funsuite_bgc_np.provenance import commit_from_git_directory as _commit_from_git_directory
+from funsuite_bgc_np.provenance import commit_record as _commit_record
+from funsuite_bgc_np.provenance import git_commit as _git_commit
+from funsuite_bgc_np.provenance import git_commit_or_reason as _git_commit_or_reason
+from funsuite_bgc_np.reporting import TimeLimit, ToolTimeoutError
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.interproscan import (
     INTERPRO_DATA_VERSION,
@@ -806,13 +809,13 @@ def _checkout(directory: Path, head: str, refs: dict[str, str] | None = None, pa
 
 def _git_answers(stdout: str = "", returncode: int = 0, stderr: str = ""):
     return patch(
-        "funsuite_bgc_np.cassis.subprocess.run",
+        "funsuite_bgc_np.provenance.run_process",
         side_effect=lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, returncode, stdout, stderr),
     )
 
 
 def _git_cannot_run(error: BaseException):
-    return patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=error)
+    return patch("funsuite_bgc_np.provenance.run_process", side_effect=error)
 
 
 def test_commit_asks_git_first_and_keeps_its_answer(tmp_path: Path) -> None:
@@ -828,7 +831,7 @@ def test_commit_asks_git_first_and_keeps_its_answer(tmp_path: Path) -> None:
     [
         pytest.param(lambda: _git_answers(returncode=1, stderr=XCRUN_SHIM_ERROR + "\n"), id="xcode-shim-under-rosetta"),
         pytest.param(lambda: _git_cannot_run(FileNotFoundError("git")), id="no-git-on-path"),
-        pytest.param(lambda: _git_cannot_run(subprocess.TimeoutExpired("git", 30)), id="git-hangs"),
+        pytest.param(lambda: _git_cannot_run(ToolTimeoutError(TimeLimit.fixed("git", 30, "nothing"), ["git"])), id="git-hangs"),
         pytest.param(lambda: _git_cannot_run(PermissionError("denied")), id="git-not-executable"),
         pytest.param(lambda: _git_answers(stdout="\n"), id="git-prints-nothing"),
     ],
@@ -908,7 +911,7 @@ def test_when_git_and_the_file_read_both_fail_the_reason_names_both(tmp_path: Pa
 
     with _git_cannot_run(FileNotFoundError("git")):
         assert _git_commit_or_reason(unborn)[1].startswith("git is not on the PATH; reading .git directly: ")
-    with _git_cannot_run(subprocess.TimeoutExpired("git", 30)):
+    with _git_cannot_run(ToolTimeoutError(TimeLimit.fixed("git", 30, "nothing"), ["git"])):
         assert "timed out after 30 s" in _git_commit_or_reason(unborn)[1]
 
 

@@ -695,6 +695,8 @@ def _bootstrap_context(tmp_path: Path, ebi: _FakeEbi, host: _FakeHost, archives)
     stack.enter_context(patch("funsuite_bgc_np.interproscan.INTERPROSCAN_DATA_ARCHIVES", _pinned(archives)))
     stack.enter_context(patch("funsuite_bgc_np.interproscan.urllib.request.urlopen", side_effect=ebi))
     stack.enter_context(patch("funsuite_bgc_np.interproscan.subprocess.run", side_effect=host))
+    # the commit of the clone is read by provenance.git_commit_or_reason (T645), through run_process: the same stand-in answers it
+    stack.enter_context(patch("funsuite_bgc_np.provenance.run_process", side_effect=lambda command, **kwargs: host(command)))
     return stack
 
 
