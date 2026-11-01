@@ -140,7 +140,7 @@ function findOpeningTags(code, tagName) {
 // with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
 // 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
 // genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
-// in HomePage's source (empty when all hold): each of the seven launcher checkboxes is rendered (T497 added the HIT-EC one), and every checkbox the page renders,
+// in HomePage's source (empty when all hold): each of the launcher checkboxes is rendered (T497 added the HIT-EC one, T655 the DeepTMHMM2 one), and every checkbox the page renders,
 // a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
 // T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
 // An option row (the icsBGC, HIT-EC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
@@ -148,7 +148,7 @@ function findOpeningTags(code, tagName) {
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 // The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
 const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1314,7 +1314,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -2232,6 +2232,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
   const availability = {
     cassis: { ready: false, errors: [long, 'second'] },
     bgc_annotate: { ready: false, errors: [long] },
+    bgc_annotate_without_deeptmhmm2: { ready: false, errors: [long] },
     icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
@@ -2251,6 +2252,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     const out = briefAvailability(availability, 'the server warning');
     assert.deepStrictEqual(out.cassis.errors, [brief, briefReason('second')]);
     assert.deepStrictEqual(out.bgc_annotate.errors, [brief]);
+    assert.deepStrictEqual(out.bgc_annotate_without_deeptmhmm2.errors, [brief]);
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
@@ -13073,6 +13075,122 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
   });
 });
 
+describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out of the InterProScan run: the box, the readiness of the run that is made and the request it sends (T655)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
+  /** Every rule of the DeepTMHMM2 launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    if (!/const \[deeptmhmm2, setDeeptmhmm2\] = useState<boolean>\(true\)/.test(home)) found.push('ticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="deeptmhmm2-opt-in"'));
+    if (!box) found.push('the launcher renders the DeepTMHMM2 checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{deeptmhmm2\}/.test(box.attributes)) found.push('a checkbox bound to deeptmhmm2');
+      if (!/onChange=\{\(e\) => setDeeptmhmm2\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to deeptmhmm2');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="deeptmhmm2-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!/id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="deeptmhmm2-option-heading"/.test(home) || !/<h4 id="deeptmhmm2-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="deeptmhmm2-option-heading"');
+    const end = home.indexOf('id="hitec-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the InterProScan status and the HIT-EC option, in the order of BGC Annotate\'s options');
+    if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
+    for (const pair of ['text-slate-700 dark:text-slate-300']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the unticked state says what the job does: DeepTMHMM2 is left out, no topology is made, and the job records it
+    if (!section.includes('Unticked: the job runs every other InterProScan member') || !section.includes('leaves DeepTMHMM2 out') || !section.includes('transmembrane')) found.push('an unticked box says what is left out and what is then not assessed');
+    // reset with the other boxes (ticked again), sent only as `false`, and never a member list or a location
+    if ((home.match(/setDeeptmhmm2\(true\)/g) || []).length !== 2) found.push('ticked again on Defaults and on a replaced genome');
+    if (/setDeeptmhmm2\(false\)/.test(home)) found.push('nothing unticks it but the user');
+    if (!/if \(!deeptmhmm2\) options\.deeptmhmm2 = false;/.test(home) || !/deeptmhmm2\?: boolean;/.test(api)) found.push('sent only as false, as a boolean');
+    if (/options\.deeptmhmm2 = (?:deeptmhmm2|true)/.test(home)) found.push('an unticked box is the only thing sent');
+    if (/deeptmhmm2_(?:env|dir|path|image|members|applications)|applications:/i.test(home + api)) found.push('no member list or location from the client');
+    // the readiness is that of the run the job makes: the server checks it with and without DeepTMHMM2, so a box unticked is not blocked by what only DeepTMHMM2 needs
+    if (!/bgc_annotate_without_deeptmhmm2: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether the run without DeepTMHMM2 can run');
+    if (!/const interproscanAvailability = availability \? \(deeptmhmm2 \? availability\.bgc_annotate : availability\.bgc_annotate_without_deeptmhmm2\) : null;/.test(home)) found.push('the readiness shown and the blocker follow the box');
+    if (!reasons.includes('...availability.bgc_annotate_without_deeptmhmm2,') || !reasons.includes('errors: brief(availability.bgc_annotate_without_deeptmhmm2.errors),')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/interproscan_without_deeptmhmm2 = check_tool_health\(INTERPROSCAN_TOOL, deeptmhmm2=False\)/.test(runner) || !/"bgc_annotate_without_deeptmhmm2": \{/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of InterProScan without DeepTMHMM2');
+    // the server: a JSON boolean, ON when absent, refused when anything else, passed to BGC Annotate as --no-deeptmhmm2 and to the pre-flight
+    if (!/deeptmhmm2 = data\.get\("deeptmhmm2", True\)/.test(app) || !/if not isinstance\(deeptmhmm2, bool\):/.test(app) || !/deeptmhmm2 must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    if (!/\n\s+deeptmhmm2=deeptmhmm2,\n\s+job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
+    if (!/\*\(\["--no-deeptmhmm2"\] if not deeptmhmm2 else \[\]\),/.test(runner)) found.push('the job passes it to BGC Annotate as --no-deeptmhmm2');
+    if (!/ensure_tool_ready\(tool, reporter=reporter, auto_download=False, \*\*\(\{"deeptmhmm2": False\} if not deeptmhmm2 and tool == INTERPROSCAN_TOOL else \{\}\)\)/.test(runner)) found.push('the job\'s pre-flight verifies InterProScan for the run it makes');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    // anchored on the DeepTMHMM2 box's own attribute: the other boxes spell the same class string
+    const boxClass = `aria-describedby="deeptmhmm2-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(true)', 'const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(false)'), 'ticked by default');
+    some(mutated('home', 'id="deeptmhmm2-opt-in"\n', 'id="deeptmhmm2-box"\n'), 'renders the DeepTMHMM2 checkbox');
+    some(mutated('home', 'checked={deeptmhmm2}', 'checked={true}'), 'bound to deeptmhmm2');
+    some(mutated('home', 'onChange={(e) => setDeeptmhmm2(e.target.checked)}', 'onChange={() => setDeeptmhmm2(false)}'), 'bound to deeptmhmm2');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="deeptmhmm2-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="deeptmhmm2-status" role="status"', 'id="deeptmhmm2-status"'), 'announced');
+    some(mutated('home', 'Unticked: the job runs every other InterProScan member', 'Unticked: the job runs'), 'unticked box says');
+    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
+    some(mutated('home', '                        setEggnogSensitive(false);\n                        setDeeptmhmm2(true);', '                        setEggnogSensitive(false);'), 'Defaults');
+    some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'options.deeptmhmm2 = deeptmhmm2;'), 'sent only as false');
+    some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'if (!deeptmhmm2) options.deeptmhmm2 = false; setDeeptmhmm2(false);'), 'nothing unticks it');
+    some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'if (!deeptmhmm2) options.deeptmhmm2 = false; options.deeptmhmm2_applications = "x";'), 'no member list');
+    some(mutated('api', '  deeptmhmm2?: boolean;\n', '  deeptmhmm2?: boolean;\n  deeptmhmm2_image?: string;\n'), 'no member list');
+    some(mutated('api', '  bgc_annotate_without_deeptmhmm2: { ready: boolean; errors: string[] };\n', ''), 'run without DeepTMHMM2 can run');
+    some(mutated('home', '(deeptmhmm2 ? availability.bgc_annotate : availability.bgc_annotate_without_deeptmhmm2)', 'availability.bgc_annotate'), 'follow the box');
+    some(mutated('reasons', 'errors: brief(availability.bgc_annotate_without_deeptmhmm2.errors),', 'errors: availability.bgc_annotate_without_deeptmhmm2.errors,'), 'first sentence');
+    some(mutated('runner', 'interproscan_without_deeptmhmm2 = check_tool_health(INTERPROSCAN_TOOL, deeptmhmm2=False)', 'interproscan_without_deeptmhmm2 = check_tool_health(INTERPROSCAN_TOOL)'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(deeptmhmm2, bool):', 'if False:'), 'JSON boolean');
+    some(mutated('app', '            deeptmhmm2=deeptmhmm2,\n', ''), 'passes it to the job');
+    some(mutated('runner', '*(["--no-deeptmhmm2"] if not deeptmhmm2 else []),', ''), 'as --no-deeptmhmm2');
+    some(mutated('runner', '{"deeptmhmm2": False} if not deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}', '{}'), 'for the run it makes');
+    // the box sits where its step is, after BGC Annotate's InterProScan status and before the HIT-EC option
+    some({ ...sources, home: sources.home.replace('id="deeptmhmm2-option-heading"', 'id="deeptmhmm2-option-heading-x"') }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T655');
+      const b = h.indexOf('{/* BGC Annotate option (T497');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Chemical Structure option (T243)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the InterProScan status and the HIT-EC option');
+  });
+});
+
 describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job; the launcher says whether it can (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const home = read('pages/HomePage.tsx');
@@ -13091,7 +13209,7 @@ describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every 
     const section = home.slice(home.indexOf('aria-labelledby="bgc-annotate-interproscan-heading"'), home.indexOf('{/* Chemical Structure option (T243)'));
     assert.match(section, /<h4 id="bgc-annotate-interproscan-heading" className="text-xs font-bold text-slate-900 dark:text-white">/);
     assert.match(section, /id="bgc-annotate-interproscan-status" role="status"/);
-    for (const text of ['availability.bgc_annotate.ready', 'availability.bgc_annotate.errors[0]', 'on the proteins of the consolidated BGCs only']) {
+    for (const text of ['interproscanAvailability?.ready', 'interproscanAvailability?.errors[0]', 'on the proteins of the consolidated BGCs only']) {
       assert.ok(section.includes(text), `the BGC Annotate status must mention ${text}`);
     }
     for (const pair of [/text-emerald-800 dark:text-emerald-300/, /text-rose-700 dark:text-rose-300/, /text-slate-600 dark:text-slate-400/, /bg-slate-50 dark:bg-dark-950\/60/]) {
@@ -13100,7 +13218,7 @@ describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every 
   });
 
   it('blocks the launch when the server cannot run BGC Annotate\'s InterProScan and SMIPS (the job would stop at its pre-flight)', () => {
-    assert.match(home, /if \(availability && !availability\.bgc_annotate\.ready\) \{\n\s*return `\$\{stepTitle\(BGC_ANNOTATE\)\}: InterProScan and SMIPS cannot run on this server:/);
+    assert.match(home, /if \(interproscanAvailability && !interproscanAvailability\.ready\) \{\n\s*return `\$\{stepTitle\(BGC_ANNOTATE\)\}: InterProScan and SMIPS cannot run on this server:/);
     assert.match(home, /run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine\./);
   });
 });

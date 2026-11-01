@@ -2198,6 +2198,8 @@ def _run_onstart(config: dict) -> None:
     (no image, no apptainer; the annotators as the package chooses them, which
     test_annotation_antismash_harvest.py keeps equal to common.smk's).
     """
+    from funsuite_bgc_np.setup_tools import _setting_is_false
+
     text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
     steps = text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")]
     onstart = textwrap.dedent(text[text.index("onstart:\n") + len("onstart:\n") :])
@@ -2209,6 +2211,8 @@ def _run_onstart(config: dict) -> None:
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
+        # common.smk's `_deeptmhmm2_switched_off` (T655): `bgc_annotate.deeptmhmm2.enabled: false`, read as the rule reads a default-on switch
+        "_deeptmhmm2_switched_off": lambda: _setting_is_false(((config.get("bgc_annotate") or {}).get("deeptmhmm2") or {}).get("enabled")),
         # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         # and its starfish switch (T569; implied by Step 0 since T628): the gate leaves starfish to Step 0

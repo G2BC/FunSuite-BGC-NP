@@ -1802,6 +1802,33 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `hmmsearch` of Pfam on 1 protein, one thread, takes 229 to 303 s in `interpro/hmmer:3.3` (the HMM file in `/dev/shm`: still 229 s, so not
     I/O) and 20 s with a native arm64 HMMER 3.4, a factor of 11 to 15 that no scheduling removes (the run record says `emulated: true`).
 
+12. **DeepTMHMM2 can be left out of the run (T655, the user's decision of 2026-11-01: "I will disable DeepTMHMM2 from this batch run").**
+    Measured in the six-Starship pilot of the same day (Apple silicon, 10 CPUs, 32 GB, Docker), InterProScan is 60 to 85 % of every
+    Starship run and its critical path is DeepTMHMM2 (`RUN_DEEPTMHMM2_CPU`): 1,546 s for 79 proteins (about 20 s a protein) at about 98 % of
+    one CPU, while every other member finished within about 9 minutes. Its image is amd64-only and runs under Rosetta 2, and
+    `dtm2 --threads 8` was *slower* than `--threads 1` (168 s against 130 s on the same 6 proteins), so no scheduling removes it (item 11).
+    The switch is **on by default, so a run that does not use it is what it was**: `funsuite bgc-annotate --no-deeptmhmm2`,
+    `bgc_annotate.deeptmhmm2.enabled: false` in the Snakemake config (a key of `CONFIG_SECTION_KEYS`; `_deeptmhmm2_switched_off` in
+    `common.smk`; the rule passes `--no-deeptmhmm2`, and the `onstart` gate verifies InterProScan without it) and a web job's JSON boolean
+    `deeptmhmm2` (`POST /api/pipeline/start`; on when absent, false only as a JSON boolean, anything else is a 400 as for `hitec` and
+    `contp`; the launcher's box under the BGC Annotate options is ticked by default and sends `deeptmhmm2: false` only when unticked). It is an
+    error to ask for it when `interproscan_ingest` is not among the annotators (`--annotators`, `tools.bgc_annotate`): there is no run to
+    leave it out of. It reaches the annotator as `AnnotatorContext.options["deeptmhmm2"]` (the eggNOG-mapper `sensitive` mechanism, T594).
+    *What changes.* `describe` asks for `interproscan.expected_applications(licensed, deeptmhmm2=False)`: every member installed but
+    DeepTMHMM2 (SignalP-Euk and Phobius, when the user's copies are installed, are kept). The application list and the image digests are
+    in the cache key (item 6), so the chunks of a run with DeepTMHMM2 are never served to one without it, and the reverse; nothing else of the
+    key moves, and a run that leaves nothing out has the key it had. The run's record says why the member is absent: `members.not_run`
+    holds `DEEPTMHMM2_LEFT_OUT_REASON` ("left out of this run at the user's request ..."), `parameters.left_out` names it (a key written
+    **only** by such a run), `results.deeptmhmm2` is `not_run`, the summary's `members.DeepTMHMM2` is `not_run` with the same `why`, and
+    `scheduling.engine_memory_required_mb` is `null`. **Its demands go with it** (T482, item 9): the pre-flight of every path
+    (`check_tool_health("interproscan", deeptmhmm2=False)`, `ensure_tool_ready(..., deeptmhmm2=False)`, `preflight_check_tools(...,
+    deeptmhmm2=False)`: the CLI, the web job and the Snakemake gate) checks the data, the images and the engine's memory of the other members
+    alone, so a container engine with less than the 7,680 MiB (`deeptmhmm2_min_engine_memory_mb`) of a run with it is not refused; the
+    launcher's availability answer carries the same check as `bgc_annotate_without_deeptmhmm2`, which the page follows while its box is
+    unticked. A web job's `metadata.parameters.bgc_annotate.interproscan` lists the applications without it and gains
+    `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
+    memory of the engine does not decide it (item 9), only this switch. What is lost, and that it is said, is in §14.11.
+
 ## 13. The context ingest (`context_ingest`, T269)
 
 The annotator `context_ingest` (`src/funsuite_bgc_np/bgc_annotate/context_ingest.py`) is a default one (decision 38) and
@@ -2276,6 +2303,21 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     - *The gene table* (`fungi_bgc_annotated_genes.tsv`, §2.6) gains `localization_top`, `localization_set`,
       `localization_fraction_read`, `localization_partial_sequence`, `gpi_proxy`, `secretion_class` and `secretion_reasons`;
       `localization` is kept. The GFF3 and GenBank exports are unchanged.
+
+11. **Without DeepTMHMM2 (T655, §12.12).** When the run left DeepTMHMM2 out at the user's request, `localization` reads a run whose record
+    lists it under `members.not_run`, so its `DeepTMHMM2` tool run is **`not_requested`** (never `failed`, never "not installed") with the
+    reason `DeepTMHMM2 was not part of the InterProScan run: left out of this run at the user's request (funsuite bgc-annotate
+    --no-deeptmhmm2, bgc_annotate.deeptmhmm2.enabled: false or a web job's deeptmhmm2: false) ...`, its summary's `sources.DeepTMHMM2` is
+    `not_run` with the same reason, and the annotator is cached under a key of its own (the members run are in it). The step is not
+    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when it is not installed. **What is lost**, by rules that
+    were already decided and are unchanged: no `tm_topology` or DeepTMHMM2 `signal_peptide` row is made; with no other transmembrane source
+    (Phobius is a licensed member, installed only by the user) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
+    makes no "no transmembrane segment" mismatch; a TC family row of a membrane class is capped at E4 and the gene is flagged `tm_unchecked`
+    (T485, `reconcile_p7_require_tm_source`); the role `transport` is kept, flagged, only for a TC subfamily or for ConTP and TCDB together
+    (T522, T540) and is otherwise withheld (`transport_role_withheld`); the secretion class is `topology_not_assessed` where it would need the
+    topology (T481, §14.10); and DeepTMHMM2's full-length check and its `tm_topology_check` rows are not made (T482, §12.9: there is nothing to
+    check). SignalP's signal peptides (when the user's licensed copy is installed), DeepLoc and the PTS rules are unaffected. The web words
+    a null count as "Not assessed" (`annotationRecord.ts`, T505) and a tool that was not requested draws no line (T629, T630).
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 

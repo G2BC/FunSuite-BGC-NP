@@ -306,6 +306,21 @@ NOT_OFFERED: dict[str, str] = {
 #: The default set: every free member of the release (decision 39).
 DEFAULT_APPLICATIONS: tuple[str, ...] = tuple(member.name for member in MEMBERS)
 
+#: DeepTMHMM2's member name, the one BGC Annotate can leave out of its run (T655).
+DEEPTMHMM2 = "DeepTMHMM2"
+#: Why the run does not hold it, as its record says it (``members.not_run``) and ``localization``'s tool run quotes it (T655): measured in the
+#: six-Starship pilot of 2026-11-01, DeepTMHMM2 (``RUN_DEEPTMHMM2_CPU``, an amd64-only image, one CPU a task) was the critical path of every run.
+DEEPTMHMM2_LEFT_OUT_REASON = (
+    "left out of this run at the user's request (funsuite bgc-annotate --no-deeptmhmm2, bgc_annotate.deeptmhmm2.enabled: false or a web "
+    "job's deeptmhmm2: false); no DeepTMHMM2 topology is made, so the transmembrane count of a gene is not assessed unless Phobius ran"
+)
+
+
+def left_out_members(deeptmhmm2: bool = True) -> dict[str, str]:
+    """The members a caller left out on purpose, with why (T655): none by default, DeepTMHMM2 when ``deeptmhmm2`` is false.
+    A run records it in its parameters (``left_out``, only when there is one, so a run that leaves nothing out records what it always did)."""
+    return {} if deeptmhmm2 else {DEEPTMHMM2: DEEPTMHMM2_LEFT_OUT_REASON}
+
 _ALL_MEMBERS: tuple[Member, ...] = (*MEMBERS, *LICENSED_MEMBERS)
 
 
@@ -495,10 +510,14 @@ def installed_applications(install_dir: str | Path) -> list[str]:
     return [str(app) for app in apps] if isinstance(apps, list) else []
 
 
-def expected_applications(licensed: Mapping[str, Any] | None = None) -> list[str]:
-    """What an install must hold: :data:`DEFAULT_APPLICATIONS` plus the licensed members installed."""
+def expected_applications(licensed: Mapping[str, Any] | None = None, *, deeptmhmm2: bool = True) -> list[str]:
+    """What an install must hold: :data:`DEFAULT_APPLICATIONS` plus the licensed members installed.
+
+    ``deeptmhmm2`` false (T655, the user's decision of 2026-11-01: BGC Annotate's ``--no-deeptmhmm2``) leaves DeepTMHMM2 out of the
+    set a run asks for, and out of what its pre-flight verifies: the other members, the licensed ones included, are unchanged."""
     present = licensed_member_settings() if licensed is None else licensed
-    return [*DEFAULT_APPLICATIONS, *(m.name for m in LICENSED_MEMBERS if m.name in present)]
+    apps = [*DEFAULT_APPLICATIONS, *(m.name for m in LICENSED_MEMBERS if m.name in present)]
+    return apps if deeptmhmm2 else [app for app in apps if app != DEEPTMHMM2]
 
 
 def interproscan_setup_hint() -> str:
@@ -1022,10 +1041,13 @@ def nextflow_problem() -> str | None:
 def check_interproscan(
     explicit: str | Path | None = None,
     applications: Sequence[str] | None = None,
+    *,
+    deeptmhmm2: bool = True,
 ) -> dict[str, list[str]]:
     """InterProScan pre-flight of a run of ``applications``, one problem list per item (all empty: ready).
 
-    ``applications`` ``None`` is the full installed set (:func:`expected_applications`). Items:
+    ``applications`` ``None`` is the full installed set (:func:`expected_applications`; without DeepTMHMM2 when ``deeptmhmm2`` is false, T655:
+    a run of BGC Annotate that leaves it out needs neither its data, its image nor the engine memory it asks for). Items:
     ``interproscan_pipeline`` (the install of :func:`find_interproscan` holds the pinned release and, when
     ``applications`` hold PANTHER, upstream's fixed TreeGrafter script: :func:`treegrafter_script_problem`, card T343),
     ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would otherwise
@@ -1061,7 +1083,7 @@ def check_interproscan(
                 f"pinned to. {interproscan_setup_hint()}"
             )
         licensed = licensed_member_settings()
-        apps = expected_applications(licensed) if applications is None else list(applications)
+        apps = expected_applications(licensed, deeptmhmm2=deeptmhmm2) if applications is None else list(applications)
         if version == INTERPROSCAN_VERSION and panther_ran(apps) and (treegrafter := treegrafter_script_problem(install)):
             checks["interproscan_pipeline"].append(treegrafter)
         checks["interproscan_data"] = interproscan_data_problems(install, apps)
@@ -1082,12 +1104,12 @@ def check_interproscan(
     return checks
 
 
-def check_interproscan_health() -> dict[str, Any]:
+def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
     """Health record of ``interproscan`` (the ``check_tool_health`` shape, plus ``notes``: the licensed
     members that are not installed, which never make it not ready, decision 39; and ``applications``). The
     release's TreeGrafter script, a note until card T343, is now a problem of ``interproscan_pipeline``:
-    ``funsuite setup`` installs upstream's fix in its place."""
-    checks = check_interproscan()
+    ``funsuite setup`` installs upstream's fix in its place. ``deeptmhmm2`` false (T655) verifies the run without DeepTMHMM2."""
+    checks = check_interproscan(deeptmhmm2=deeptmhmm2)
     licensed = licensed_member_settings()
     status: dict[str, Any] = {
         "name": "interproscan",
@@ -1097,7 +1119,7 @@ def check_interproscan_health() -> dict[str, Any]:
         "packages": {},
         "assets": {"interproscan_pipeline": not checks["interproscan_pipeline"]},
         "errors": [],
-        "applications": expected_applications(licensed),
+        "applications": expected_applications(licensed, deeptmhmm2=deeptmhmm2),
         "notes": list(licensed_member_notes(licensed).values()),
     }
     for key in ("interproscan_data", "interproscan_containers", "interproscan_engine_memory", "interproscan_licensed"):
@@ -1614,11 +1636,13 @@ def run_applications(
     *,
     skip_deep_learning: bool = False,
     licensed: Mapping[str, Any] | None = None,
+    deeptmhmm2: bool = True,
 ) -> list[str]:
     """The members a run asks for: ``applications`` (unknown names kept for the pre-flight
     to refuse), else every member installed (:func:`expected_applications`: the free ones and the
-    licensed copies the user installed); ``skip_deep_learning`` leaves the deep-learning ones out."""
-    apps = expected_applications(licensed) if applications is None else normalise_applications(applications)
+    licensed copies the user installed); ``skip_deep_learning`` leaves the deep-learning ones out. ``deeptmhmm2`` false (T655) leaves
+    DeepTMHMM2 out of the installed set only: a list names its members itself."""
+    apps = expected_applications(licensed, deeptmhmm2=deeptmhmm2) if applications is None else normalise_applications(applications)
     if skip_deep_learning:
         apps = [app for app in apps if not ((found := member(app)) is not None and found.ml)]
         if not apps:
@@ -1631,8 +1655,10 @@ def members_not_run(
     *,
     skip_deep_learning: bool = False,
     licensed: Mapping[str, Any] | None = None,
+    left_out: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Every application of the release that a run of ``applications`` leaves out, with why."""
+    """Every application of the release that a run of ``applications`` leaves out, with why. ``left_out`` (T655: the run's parameter of
+    that name, :func:`left_out_members`) gives the reason of a member the caller left out on purpose, in place of the generic one."""
     present = licensed_member_settings() if licensed is None else licensed
     notes = licensed_member_notes(present)
     asked = {canonical_interproscan_application(app) or app for app in applications}
@@ -1642,6 +1668,8 @@ def members_not_run(
             continue
         if candidate.licensed and candidate.name not in present:
             reasons[candidate.name] = notes.get(candidate.name, "licensed copy not installed")
+        elif left_out and candidate.name in left_out:
+            reasons[candidate.name] = str(left_out[candidate.name])
         elif skip_deep_learning and candidate.ml:
             reasons[candidate.name] = "deep-learning member left out (--skip-deep-learning / interproscan.skip_deep_learning)"
         else:
@@ -1741,8 +1769,8 @@ def engine_memory_problem(
         f"a run with DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and "
         "peaked at 7.4 GB (6.9 GiB) in the measured runs (bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a smaller engine "
         "its container is killed (exit 137) and the run fails after hours. Raise the engine's memory "
-        f"({raise_memory}) to 8 GB or more and run again; BGC Annotate always runs DeepTMHMM2 (decision 41), "
-        "while `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
+        f"({raise_memory}) to 8 GB or more and run again; BGC Annotate runs DeepTMHMM2 unless it is asked to leave it out "
+        "(`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
     )
 
 
@@ -2499,10 +2527,17 @@ def prepare_interproscan(
 
 
 def run_parameters(
-    applications: Sequence[str], *, skip_deep_learning: bool = False, precalc_lookup: bool = False, cpus: int | None = None
+    applications: Sequence[str],
+    *,
+    skip_deep_learning: bool = False,
+    precalc_lookup: bool = False,
+    cpus: int | None = None,
+    left_out: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The ``parameters`` a run records (and is reused on, the CPU counts aside): the members, the switches, GO terms
-    and pathways, JSON and TSV, and ``cpus`` both as ``--cpus`` and ``--max-workers``."""
+    and pathways, JSON and TSV, and ``cpus`` both as ``--cpus`` and ``--max-workers``. ``left_out`` (T655,
+    :func:`left_out_members`) is a member the caller left out on purpose with the reason: recorded as ``left_out`` only when there is
+    one, so the parameters of every other run are what they were."""
     threads = resolve_cpus(cpus)
     return {
         "applications": list(applications),
@@ -2513,6 +2548,7 @@ def run_parameters(
         "precalc_lookup": bool(precalc_lookup),
         "cpus": threads,
         "max_workers": threads,
+        **({"left_out": dict(left_out)} if left_out else {}),
     }
 
 
@@ -2615,7 +2651,9 @@ def run_interproscan_on_proteins(
         "members": {
             "run": apps,
             "deep_learning": [app for app in apps if (found := member(app)) is not None and found.ml],
-            "not_run": members_not_run(apps, skip_deep_learning=bool(parameters.get("skip_deep_learning")), licensed=licensed),
+            "not_run": members_not_run(
+                apps, skip_deep_learning=bool(parameters.get("skip_deep_learning")), licensed=licensed, left_out=parameters.get("left_out")
+            ),
         },
         "scheduling": {
             "engine_memory_bytes": engine_memory,

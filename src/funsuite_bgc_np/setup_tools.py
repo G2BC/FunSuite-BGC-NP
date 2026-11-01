@@ -997,6 +997,7 @@ def check_tool_health(
     host_only: bool = False,
     settings: Mapping[str, Any] | None = None,
     annotation_profile: str | None = None,
+    deeptmhmm2: bool = True,
 ) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool.
 
@@ -1015,6 +1016,10 @@ def check_tool_health(
     ``full``, which ``funsuite setup``, ``--check-only`` and a web job run). A profile that runs
     antiSMASH's CASSIS (``full``) needs the MEME Suite 4.11.2 too, which is then verified
     (:func:`mining.antismash_meme_problems`) and its versions recorded.
+
+    ``deeptmhmm2`` (T655) applies to ``interproscan`` only: false verifies the InterProScan run that leaves DeepTMHMM2 out (BGC Annotate's
+    ``--no-deeptmhmm2``, ``bgc_annotate.deeptmhmm2.enabled: false``, a web job's ``deeptmhmm2: false``), so that member's data, image and
+    engine-memory floor are not demanded. ``True``, the default, is the full installed set, which ``funsuite setup`` and ``--check-only`` run.
     """
     name = tool_name.lower().strip()
     status = _new_status(name)
@@ -1032,6 +1037,10 @@ def check_tool_health(
         raise ValueError(
             f"check_tool_health: '{tool_name}' has no annotation profile, so annotation_profile does not "
             "apply (antismash only)"
+        )
+    if not deeptmhmm2 and name != "interproscan":
+        raise ValueError(
+            f"check_tool_health: '{tool_name}' runs no DeepTMHMM2, so deeptmhmm2=False does not apply (interproscan only)"
         )
 
     if name == "antismash":
@@ -1447,7 +1456,7 @@ def check_tool_health(
         # InterProScan 6.0.3.0 (T255): the release, every free member's data and images at their pinned
         # digests, licensed.conf matching the licensed copies installed, and Nextflow. A licensed member
         # that is not installed is a note, never a failure (decision 39).
-        return check_interproscan_health()
+        return check_interproscan_health() if deeptmhmm2 else check_interproscan_health(deeptmhmm2=False)
     elif name == "signalp6":
         # SignalP 6.0 fast from the user's licensed copy (T293): the installed copy's manifest, layout and
         # file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
@@ -1802,11 +1811,13 @@ def _run_setup_instruction() -> str:
 
 
 def _health_for(
-    tool_name: str, settings: Mapping[str, Any] | None, annotation_profile: str | None = None
+    tool_name: str, settings: Mapping[str, Any] | None, annotation_profile: str | None = None, deeptmhmm2: bool = True
 ) -> dict[str, Any]:
-    """``check_tool_health`` of ``tool_name``, given ``settings`` (T119) and antiSMASH's
-    ``annotation_profile`` (T258) only when there are some."""
+    """``check_tool_health`` of ``tool_name``, given ``settings`` (T119), antiSMASH's
+    ``annotation_profile`` (T258) and InterProScan's ``deeptmhmm2`` (T655, only when false) only when there are some."""
     options: dict[str, Any] = {}
+    if not deeptmhmm2:
+        options["deeptmhmm2"] = False
     if settings is not None:
         options["settings"] = settings
     if annotation_profile is not None:
@@ -1820,6 +1831,7 @@ def ensure_tool_ready(
     auto_download: bool = False,
     settings: Mapping[str, Any] | None = None,
     annotation_profile: str | None = None,
+    deeptmhmm2: bool = True,
 ) -> None:
     """Pre-flight check: guarantee that a tool's dependencies and assets are 100% set.
 
@@ -1832,8 +1844,10 @@ def ensure_tool_ready(
 
     ``annotation_profile`` (T258, antiSMASH only) is the profile the run will use: the MEME Suite of
     antiSMASH's CASSIS is verified only for one that runs it (``None``: the default, ``full``).
+
+    ``deeptmhmm2`` (T655, ``interproscan`` only) false verifies BGC Annotate's InterProScan run without DeepTMHMM2.
     """
-    health = _health_for(tool_name, settings, annotation_profile)
+    health = _health_for(tool_name, settings, annotation_profile, deeptmhmm2)
     if not health["ready"]:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
@@ -1845,7 +1859,7 @@ def ensure_tool_ready(
             )
             for tool in order:
                 bootstrap_tool(tool, reporter=reporter)
-            health_after = _health_for(tool_name, settings, annotation_profile)
+            health_after = _health_for(tool_name, settings, annotation_profile, deeptmhmm2)
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
                 raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
@@ -3235,6 +3249,7 @@ def preflight_check_tools(
     apptainer_args: str = "",
     tool_settings: Mapping[str, Mapping[str, Any]] | None = None,
     antismash_annotation_profile: str | None = None,
+    deeptmhmm2: bool = True,
 ) -> None:
     """Validate all tools requested by the pipeline before any job execution.
 
@@ -3259,6 +3274,9 @@ def preflight_check_tools(
     ``antismash_annotation_profile`` (T258: the gate, from ``antismash.annotation_profile``) is the
     profile the antiSMASH rule will run; antiSMASH, when ``tools`` lists it, is verified for it
     (the MEME Suite of its CASSIS only for ``full``). ``None``: the default profile.
+
+    ``deeptmhmm2`` (T655: the gate, from ``bgc_annotate.deeptmhmm2.enabled``) false verifies InterProScan, when ``tools`` lists it, for the run
+    that leaves DeepTMHMM2 out: its data, image and engine-memory floor are not demanded.
     """
     tool_set: set[str] = set()
     if tools:
@@ -3311,5 +3329,7 @@ def preflight_check_tools(
                 auto_download=auto_download,
                 annotation_profile=antismash_annotation_profile,
             )
+        elif name == "interproscan" and not deeptmhmm2:
+            ensure_tool_ready(name, reporter=reporter, auto_download=auto_download, deeptmhmm2=False)
         else:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download)

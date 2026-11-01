@@ -501,13 +501,15 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads, the opt-in switch
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
 #: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540), and the opt-in
-#: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594).
+#: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594) and the off switch of DeepTMHMM2 in the
+#: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
     "hitec",
     "contp",
     "eggnog_mapper",
+    "deeptmhmm2",
     "threads",
     "mem_mb",
     "time_min",
@@ -521,6 +523,9 @@ BGC_ANNOTATE_CONTP_KEYS = ("enabled",)
 #: Keys of the `bgc_annotate.eggnog_mapper:` section: the opt-in sensitive search (T594: DIAMOND's sensitive sensitivity with --iterate
 #: on the Fungi-only database, in place of its default sensitivity; `funsuite bgc-annotate --eggnog-sensitive`).
 BGC_ANNOTATE_EGGNOG_MAPPER_KEYS = ("sensitive",)
+#: Keys of the `bgc_annotate.deeptmhmm2:` section: the switch of DeepTMHMM2 in BGC Annotate's InterProScan run (T655: on by default;
+#: `false` is `funsuite bgc-annotate --no-deeptmhmm2`).
+BGC_ANNOTATE_DEEPTMHMM2_KEYS = ("enabled",)
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -579,6 +584,7 @@ CONFIG_SECTION_KEYS = {
     "bgc_annotate.hitec": BGC_ANNOTATE_HITEC_KEYS,
     "bgc_annotate.contp": BGC_ANNOTATE_CONTP_KEYS,
     "bgc_annotate.eggnog_mapper": BGC_ANNOTATE_EGGNOG_MAPPER_KEYS,
+    "bgc_annotate.deeptmhmm2": BGC_ANNOTATE_DEEPTMHMM2_KEYS,
     "chemical_structure": (
         "engine",
         "maspr_env",
@@ -1047,6 +1053,17 @@ def _contp_switched_off():
     return isinstance(contp, dict) and _switched_off(contp.get("enabled"))
 
 
+def _deeptmhmm2_switched_off():
+    """Whether `bgc_annotate.deeptmhmm2.enabled` leaves DeepTMHMM2 out of BGC Annotate's InterProScan run (T655).
+
+    A default-on switch, read as `_hitec_switched_off` reads one; a section that is not a mapping was refused by
+    `_check_config_keys`.
+    """
+    section = config.get("bgc_annotate") or {}
+    deeptmhmm2 = section.get("deeptmhmm2") if isinstance(section, dict) else None
+    return isinstance(deeptmhmm2, dict) and _switched_off(deeptmhmm2.get("enabled"))
+
+
 def _eggnog_sensitive():
     """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
 
@@ -1171,6 +1188,11 @@ def _check_bgc_annotate():
         raise WorkflowError(
             "'bgc_annotate.eggnog_mapper.sensitive' is true but 'tools.bgc_annotate' does not list eggnog_mapper: "
             "list it or drop the setting (config/README.md)."
+        )
+    if _deeptmhmm2_switched_off() and "interproscan_ingest" not in annotators:
+        raise WorkflowError(
+            "'bgc_annotate.deeptmhmm2.enabled' is false but 'tools.bgc_annotate' does not list interproscan_ingest, whose "
+            "InterProScan run it leaves DeepTMHMM2 out of: list it or drop the setting (config/README.md)."
         )
     for name in annotators:
         for run in BGC_ANNOTATE_READS_RUNS.get(name, ()):

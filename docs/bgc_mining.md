@@ -1707,7 +1707,7 @@ In the web launcher, CASSIS (T70) is selectable when the server's own pre-flight
 CLI, and CASSIS without anchors fails before any tool runs. SMIPS and InterProScan have no card since decision 41 (T316): every
 job's BGC Annotate runs them on the proteins of the consolidated BGCs, and the launcher's BGC Annotate note says whether this
 server can (`GET /api/tools/availability`'s `bgc_annotate`: `check_tool_health("interproscan")` and `check_tool_health("smips")`),
-blocking the start when it cannot; `POST /api/upload/interproscan-tsv` (SMIPS on an uploaded TSV) went with SMIPS's card. icsBGC (selected by
+blocking the start when it cannot (with the launcher's *Run DeepTMHMM2* box unticked, T655, it follows `bgc_annotate_without_deeptmhmm2`, the same checks for the run without that member); `POST /api/upload/interproscan-tsv` (SMIPS on an uploaded TSV) went with SMIPS's card. icsBGC (selected by
 default) has an explicit **Anchor scan only (no cassis.pl)** toggle (T71), off by default and sent as
 the JSON boolean `icsbgc_skip_cassis`: with it the job verifies only the PF05141 assets
 (`prepare_icsbgc(skip_cassis=True)`, as `funsuite bgc-mining --icsbgc-skip-cassis`) and every locus keeps

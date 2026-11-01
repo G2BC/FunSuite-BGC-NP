@@ -39,9 +39,12 @@ def run_bgc_annotate_job(
     log_file: Path | None = None,
     threads: int | None = None,
     eggnog_sensitive: bool = False,
+    deeptmhmm2: bool = True,
 ) -> Path:
     """Run the configured BGC Annotate strategy on one sample and return the report path. ``eggnog_sensitive`` (T594,
-    ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``)."""
+    ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``);
+    ``deeptmhmm2`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) leaves DeepTMHMM2 out of the InterProScan run
+    (``funsuite bgc-annotate --no-deeptmhmm2``)."""
     chosen = StrategyFactory.get_annotate_strategy(strategy)
     logger.info(
         f"Executing BGC Annotate with strategy: {chosen.name}; annotators: {', '.join(annotators) or 'none'}"
@@ -50,7 +53,7 @@ def run_bgc_annotate_job(
         consolidated_json=consolidated_json,
         output_json=output_json,
         annotators=annotators,
-        config={"timeout_min": timeout_min, "eggnog_sensitive": bool(eggnog_sensitive)},
+        config={"timeout_min": timeout_min, "eggnog_sensitive": bool(eggnog_sensitive), "deeptmhmm2": bool(deeptmhmm2)},
         log_file=log_file,
         threads=threads,
     )
@@ -67,6 +70,7 @@ def main_snakemake(smk: object) -> None:
         log_file=Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None,
         threads=rule_threads(smk),
         eggnog_sensitive=bool(_param(params, "eggnog_sensitive", False)),
+        deeptmhmm2=bool(_param(params, "deeptmhmm2", True)),
     )
 
 
@@ -90,6 +94,11 @@ def main_cli() -> None:
         action="store_true",
         help="eggNOG-mapper's opt-in sensitive search (bgc_annotate.eggnog_mapper.sensitive; funsuite bgc-annotate --eggnog-sensitive)",
     )
+    parser.add_argument(
+        "--no-deeptmhmm2",
+        action="store_true",
+        help="Leave DeepTMHMM2 out of the InterProScan run (bgc_annotate.deeptmhmm2.enabled: false; funsuite bgc-annotate --no-deeptmhmm2)",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
     parser.add_argument(
@@ -108,6 +117,7 @@ def main_cli() -> None:
         log_file=args.log,
         threads=args.threads,
         eggnog_sensitive=args.eggnog_sensitive,
+        deeptmhmm2=not args.no_deeptmhmm2,
     )
 
 

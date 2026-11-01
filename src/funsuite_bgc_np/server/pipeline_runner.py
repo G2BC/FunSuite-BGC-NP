@@ -95,6 +95,7 @@ from ..tcdb_db import FASTA as TCDB_FASTA
 from ..tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from ..interproscan import (
+    DEEPTMHMM2_LEFT_OUT_REASON,
     INTERPRO_DATA_VERSION,
     INTERPROSCAN_TOOL,
     INTERPROSCAN_VERSION,
@@ -1515,10 +1516,12 @@ def bgc_annotate_command(
     cpus: int | None = None,
     annotators: Sequence[str] = (),
     eggnog_sensitive: bool = False,
+    deeptmhmm2: bool = True,
 ) -> list[str]:
     """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``eggnog_sensitive``
     (the launcher's opt-in box, T594) adds ``--eggnog-sensitive``: eggNOG-mapper's DIAMOND search at the sensitive sensitivity, still
-    on the Fungi-only database.
+    on the Fungi-only database. ``deeptmhmm2`` false (the launcher's DeepTMHMM2 box unticked, T655) adds ``--no-deeptmhmm2``: DeepTMHMM2 is left
+    out of the InterProScan run.
 
     It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
@@ -1544,6 +1547,7 @@ def bgc_annotate_command(
         str(log_dir),
         f"--annotators={','.join(annotators)}",
         *(["--eggnog-sensitive"] if eggnog_sensitive else []),
+        *(["--no-deeptmhmm2"] if not deeptmhmm2 else []),
     ]
 
 
@@ -1594,6 +1598,7 @@ def job_parameters(
     contp: bool = True,
     eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
+    deeptmhmm2: bool = True,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1706,7 +1711,10 @@ def job_parameters(
             "scope": "the proteins of the consolidated BGCs",
             "release": INTERPROSCAN_VERSION,
             "interpro": INTERPRO_DATA_VERSION,
-            "applications": run_applications(None),
+            # T655: DeepTMHMM2 is in the list unless the job's `deeptmhmm2` switch is false (the launcher's box unticked); then the record says
+            # it was left out and why (`deeptmhmm2` is a key of a job that left it out only: the record of every other job is what it was)
+            "applications": run_applications(None, deeptmhmm2=deeptmhmm2),
+            **({} if deeptmhmm2 else {"deeptmhmm2": {"requested": False, "reason": DEEPTMHMM2_LEFT_OUT_REASON}}),
             "skip_deep_learning": False,
             "goterms": True,
             "pathways": True,
@@ -2202,9 +2210,11 @@ class _AnnotateBranch:
         stop: ProcessStop,
         annotators: Sequence[str] = (),
         eggnog_sensitive: bool = False,
+        deeptmhmm2: bool = True,
     ) -> None:
         self.annotators = tuple(annotators)
         self.eggnog_sensitive = eggnog_sensitive
+        self.deeptmhmm2 = deeptmhmm2
         self.job_manager = job_manager
         self.job_id = job_id
         self.reporter = reporter
@@ -2252,7 +2262,7 @@ class _AnnotateBranch:
         try:
             self.reporter.stream_command(
                 bgc_annotate_command(
-                    python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators, self.eggnog_sensitive
+                    python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators, self.eggnog_sensitive, self.deeptmhmm2
                 ),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
@@ -2292,8 +2302,10 @@ def _preflight(
     tools: list[str],
     python: Path | None = None,
     hint: str | None = None,
+    deeptmhmm2: bool = True,
 ) -> None:
-    """Verify every tool a step will call before it starts; a failure fails the job.
+    """Verify every tool a step will call before it starts; a failure fails the job. ``deeptmhmm2`` false (T655) verifies InterProScan for the
+    run that leaves DeepTMHMM2 out: its data, image and engine-memory floor are not demanded.
 
     ``python``: the interpreter the step runs with when it runs in another environment (Step 2
     in ``funsuite-raichu``, T87); its tools are then checked with that interpreter, and a
@@ -2310,7 +2322,7 @@ def _preflight(
         ensure_tools_ready_with(python, tools, hint=hint)
         return
     for tool in tools:
-        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False, **({"deeptmhmm2": False} if not deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}))
 
 
 def launcher_tool_availability() -> dict[str, Any]:
@@ -2334,6 +2346,8 @@ def launcher_tool_availability() -> dict[str, Any]:
     """
     cassis = check_tool_health("cassis")
     interproscan = check_tool_health(INTERPROSCAN_TOOL)
+    # the same run with DeepTMHMM2 left out (T655): what a job whose DeepTMHMM2 box is unticked would meet (no image, data or 8 GB engine floor of it)
+    interproscan_without_deeptmhmm2 = check_tool_health(INTERPROSCAN_TOOL, deeptmhmm2=False)
     smips = check_tool_health("smips")
     icsbgc = check_tool_health("icsbgc")
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
@@ -2352,6 +2366,10 @@ def launcher_tool_availability() -> dict[str, Any]:
         "bgc_annotate": {
             "ready": bool(interproscan["ready"]) and bool(smips["ready"]),
             "errors": list(dict.fromkeys([*interproscan["errors"], *smips["errors"]])),
+        },
+        "bgc_annotate_without_deeptmhmm2": {
+            "ready": bool(interproscan_without_deeptmhmm2["ready"]) and bool(smips["ready"]),
+            "errors": list(dict.fromkeys([*interproscan_without_deeptmhmm2["errors"], *smips["errors"]])),
         },
         "icsbgc": {
             "delimit_ready": bool(icsbgc["ready"]),
@@ -2979,6 +2997,7 @@ def run_pipeline_worker(
     eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
+    deeptmhmm2: bool = True,
 ) -> None:
     """The runner of a web job, in a background thread: opt-in Step 0 when the launcher's box was ticked, BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
@@ -3007,7 +3026,10 @@ def run_pipeline_worker(
     (the job's ConTP switch, ON unless false; T540, the user's answers of 2026-10-29) does the same for the default-on contp annotator
     (ConTP 1.0.0, a non-commercial licence, local). ``eggnog_sensitive`` (the launcher's opt-in box, T594, off by default) makes BGC Annotate's
     eggNOG-mapper search at DIAMOND's sensitive sensitivity with ``--iterate`` instead of its default one (``--eggnog-sensitive``); either way
-    the search is of the Fungi-only database, the only one eggNOG-mapper searches, and the job's parameters say which. ``gene_prediction`` (the launcher's Step 0 box, off by default: T553, board decision 65, T542 D2)
+    the search is of the Fungi-only database, the only one eggNOG-mapper searches, and the job's parameters say which. ``deeptmhmm2`` (the launcher's
+    DeepTMHMM2 box, ticked by default; ON unless false, T655, the user's decision of 2026-11-01) false leaves DeepTMHMM2 out of BGC Annotate's InterProScan run
+    (``--no-deeptmhmm2``; it is the run's critical path on an engine that emulates its image): InterProScan is then verified without it and the job's
+    parameters say so. ``gene_prediction`` (the launcher's Step 0 box, off by default: T553, board decision 65, T542 D2)
     runs opt-in Step 0 first: ``funsuite gene-prediction`` as a subprocess under the job's stop switch on the staged genome (one small sequence; the
     input guard fails the job with its messages), with the strategy and the host-genome model option the request names; its tools are verified before
     anything runs, with the other steps', and BGC Mining then reads Step 0's annotated GenBank by name (``discover_bgcs(from_gene_prediction=True)``,
@@ -3097,6 +3119,7 @@ def run_pipeline_worker(
             contp=contp,
             eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
+            deeptmhmm2=deeptmhmm2,
         )
         bgc_mining_required = [
             *(
@@ -3150,6 +3173,7 @@ def run_pipeline_worker(
             reporter,
             BGC_ANNOTATE,
             required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"]),
+            **({} if deeptmhmm2 else {"deeptmhmm2": False}),  # InterProScan is verified for the run that is made (T655)
         )
         if deeppk:
             # Bioactivity & Properties verifies Deep-PK again, but only after hours of the steps before it: check it now, offline.
@@ -3425,6 +3449,7 @@ def run_pipeline_worker(
             stop=stop,
             annotators=parameters[BGC_ANNOTATE]["annotators"],
             eggnog_sensitive=eggnog_sensitive,
+            deeptmhmm2=deeptmhmm2,
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()
@@ -3582,6 +3607,7 @@ def launch_pipeline_async(
     eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
+    deeptmhmm2: bool = True,
 ) -> str:
     """Creates a new Job and spawns background worker thread. ``gene_prediction`` is the Step 0 request of the launcher's box (T553): the job
     record keeps it, and the worker runs Step 0 first.
@@ -3626,6 +3652,7 @@ def launch_pipeline_async(
             "eggnog_sensitive": eggnog_sensitive,
             "gene_prediction": gene_prediction,
             "job_manager": job_manager,
+            "deeptmhmm2": deeptmhmm2,
         },
         daemon=True,
     )
