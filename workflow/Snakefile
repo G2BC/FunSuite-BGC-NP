@@ -173,6 +173,11 @@ onstart:
             f"in this environment ({exc}). Activate the funsuite-bgc-np environment and run "
             "'funsuite setup' before starting the workflow."
         ) from exc
+    # T645: the code of this run (its commit, and uncommitted changes in the tree) is the first thing the run says; every `funsuite` command a rule
+    # starts records it again in its own initialization.log and `funsuite export` in final_report, README.txt and the summaries
+    from funsuite_bgc_np import provenance
+
+    print(provenance.current_provenance().log_line())
     # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
     # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
     bgc_mining_gate = list(BGC_MINING_TOOLS)

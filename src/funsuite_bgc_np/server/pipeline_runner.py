@@ -36,6 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
+from .. import provenance
 from ..results_layout import FOLDERS, locate, write_path
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
@@ -3050,6 +3051,8 @@ def run_pipeline_worker(
             job_id=job_id, job_manager=job_manager, log_root=resolve_log_root(beside=sample_out_dir)
         )
         job_manager.start_job(job_id)
+        # T645: the code of the job (the commit, and uncommitted changes in the tree) is the job log's first line, as it is the first of the run's initialization.log
+        job_manager.append_log(job_id, provenance.current_provenance().log_line())
 
         # -------------------------------------------------------------
         # BGC MINING & MOBILOME

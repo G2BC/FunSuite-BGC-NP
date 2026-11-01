@@ -442,6 +442,23 @@ def _no_host_container_engine_facts(request: pytest.FixtureRequest, monkeypatch:
     monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda *args, **kwargs: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_host_git_provenance(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The code a run records (T645: ``provenance.current_provenance``, the commit of the checkout the package is imported from) is not read from the host by a unit
+    test: the unit tier runs on a checkout, on a git-less copy of it and in a worktree, and a test's output must not depend on which, nor on whether the tree was dirty
+    (the reporter prints a line for one). It answers "not available" (the git-less case) unless the test patches it with the answer it is about
+    (``monkeypatch.setattr("funsuite_bgc_np.provenance.current_provenance", lambda: ...)``); the module's own tests call ``read_provenance`` on a repository
+    they make. Integration tests keep the host's."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    from funsuite_bgc_np import __version__, provenance
+
+    unavailable = provenance.Provenance(
+        provenance.NOT_AVAILABLE, None, None, __version__, provenance.NOT_AVAILABLE, "unit tests do not read the git checkout they run from"
+    )
+    monkeypatch.setattr(provenance, "current_provenance", lambda: unavailable)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> pytest.TestReport:
     report = yield

@@ -517,15 +517,21 @@ class PipelineReporter:
         self.current_step: str | None = None
         #: The level a step recorded before it ended (:meth:`note_status`), by step id: the one :meth:`complete_step` prints.
         self._noted_statuses: dict[str, StepStatus] = {}
+        # T645: the code of every run is its commit, and a tree with uncommitted changes says so (imported here: provenance runs git through run_process of this module)
+        from . import provenance
+
+        code = provenance.current_provenance()
         self._write(
             self.initialization_log,
-            f"FunSuite run started: {datetime.now(timezone.utc).isoformat()}\n",
+            f"FunSuite run started: {datetime.now(timezone.utc).isoformat()}\n{code.log_line()}\n",
         )
         self._write(
             self.initialization_log,
             f"Python: {sys.version}\nPlatform: {platform.platform()}\n",
         )
         print(f"FunSuite-BGC-NP  •  logs: {self.run_dir}")
+        if code.dirty:
+            print(f"  ⚠ {code.log_line()}")
         print(f"  ○ {stage}")
 
     @staticmethod
