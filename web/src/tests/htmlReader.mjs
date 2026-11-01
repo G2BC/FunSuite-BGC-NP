@@ -75,8 +75,12 @@ export function emptyComponents(html) {
     if (classes(n).includes('flex-wrap') && n.children.length === 0) found.push('an empty row of chips');
     if (isCard(n)) {
       let hasDisclosure = false; // a disclosure card holds its content behind the summary (a closed <details> is not empty)
-      walk(n, (d) => { if (d.tag === 'details') hasDisclosure = true; });
-      if (hasDisclosure) return;
+      let hasFigure = false; // a chart is a figure the component draws only for data (T630: the class chart has no subtitle any more, and its legend is made of buttons)
+      walk(n, (d) => {
+        if (d.tag === 'details') hasDisclosure = true;
+        if (d.tag === 'svg' && d.attrs?.role === 'img') hasFigure = true;
+      });
+      if (hasDisclosure || hasFigure) return;
       const content = contentText(n);
       if (content.length === 0) found.push(`a card with only its title (${fullText(n).slice(0, 50)})`);
       else if (content.every((t) => PLACEHOLDER.test(t))) found.push(`a card whose only content is a placeholder (${content.join(' | ')})`);

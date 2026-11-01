@@ -52,13 +52,10 @@ export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, 
   </div>
 );
 
-/** The collinearity of a match in one line of the record's own numbers, with the rule that made it; or what the report does not record. */
+/** The collinearity of a match in one line of the record's own numbers, with the rule that made it; nothing when the report does not record it. */
 export const CollinearityLine: React.FC<{ state: CollinearityState }> = ({ state }) =>
-  state.state === 'not_recorded' ? (
-    <p data-testid="synteny-collinearity" data-state="not_recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-      {state.note}
-    </p>
-  ) : (
+  // T630 (board decision 73): a match with no recorded collinearity says nothing about it
+  state.state === 'not_recorded' ? null : (
     <p data-testid="synteny-collinearity" data-state="recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       <span className="font-semibold text-slate-800 dark:text-slate-200">Collinearity: </span>
       {state.view.summary}

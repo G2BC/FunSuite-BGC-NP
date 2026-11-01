@@ -80,8 +80,6 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
     const text = fullText(parseHtml(html));
     for (const expected of [
       'Step 0: Gene Prediction',
-      'Gene Prediction status',
-      'Complete',
       'BGC Mining read this output: the genes below are the ones it mined.',
       '7 intact gene models kept.',
       'geneML alone',
@@ -92,10 +90,21 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
       "the assembly's genome package; JAKIKJ010000022.1:3,609-23,568 (plus strand); full-length identity 0.9991",
       'lift_indel',
       "Offline: no request was made to NCBI; 3 answers were read from the server's cache.",
-      'The report holds no curation record',
-      "Gene Prediction asks NCBI for the host genome's gene models while it runs",
     ]) {
       assert.ok(text.includes(expected), `the page says: ${expected}`);
+    }
+    // T630 (board decision 73): data first. A step that completed draws no status block, a record with no curation event draws no section and says nothing of it,
+    // and no paragraph explains the step, the network use or the host-model meaning
+    for (const removed of [
+      'Gene Prediction status',
+      'Complete',
+      'The report holds no curation record',
+      "Gene Prediction asks NCBI for the host genome's gene models while it runs",
+      'Curation of the predictions',
+      'Gene Prediction is opt-in: it runs only when its box is ticked',
+      'was written before FunSuite recorded them',
+    ]) {
+      assert.ok(!text.includes(removed), `the page no longer says: ${removed}`);
     }
     // the BGC page of a Starship may be empty: the page needs no BGC
     assert.ok(!text.includes('No Consolidated Dataset Loaded') && !text.includes('no tool called a BGC'));

@@ -1243,8 +1243,8 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(read('pages/VisualizerPage.tsx'), /<BioactivityTab bgc=\{currentBgc\} \/>/);
     const discovery = read('pages/DiscoveryPage.tsx');
     assert.match(discovery, /<ToolStatesPanel\s+step="bioactivity_properties"\s+summaries=\{bioactivityTools\}/);
-    // The statement says "not requested" when nothing was asked, never "0 profiled".
-    assert.match(read('components/common/ToolStateNote.tsx'), /Not requested \(opt-in\): /);
+    // T630 (board decision 73): the statement lists the tools that FAILED; a tool nobody asked for is not said, and "0 profiled" is never written
+    assert.doesNotMatch(read('components/common/ToolStateNote.tsx'), /Not requested \(opt-in\)|not-requested-line|turned-off-line/);
   });
 
   it('reads the request flag the Python side writes and documents, in all three places', () => {
@@ -1453,8 +1453,9 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(util, /funsuite chemical-classification --chamois/);
     // T250: the how-to sentence names a config key of 40 characters with no space; the one line that prints it lets it break anywhere,
     // or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
+    // T630: the page no longer prints the how-to line (an opt-in tool the run left out is not said), so the helper keeps the sentence for the About page and the line is gone
     const noteLine = read('components/common/ToolStateNote.tsx');
-    assert.match(noteLine, /data-testid="not-requested-line" className=\{`text-xs text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\] \$\{className\}`\}/);
+    assert.doesNotMatch(noteLine, /not-requested-line|OPT_IN_HOW_TO/);
     assert.match(read('utils/toolStates.ts'), /chamois: CHAMOIS_HOW_TO_ENABLE/);
   });
 
@@ -5172,7 +5173,7 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(matrix, /if \(topCombos\.length === 0\) return null;/);
     assert.doesNotMatch(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
     const dashboard = fs.readFileSync(path.join(webSrcDir, 'pages/DashboardPage.tsx'), 'utf-8');
-    assert.match(dashboard, /<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/);
+    assert.match(dashboard, /<MiningStatesPanel report=\{report\} heading="BGC Mining tools that failed" \/>/, 'T630: the statement lists the tools that failed');
   });
 });
 
@@ -9815,7 +9816,8 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     if (/<button|<a\b|onClick/.test(noticeSource)) found.push('the note is not a control');
     // T629 (board decision 73): the Chemical Structure guide's sentence for a class is a help paragraph: the note draws the class and the reason the step recorded, nothing quoted from the guide
     if (/note\.documented|Chemical Structure guide, section/.test(noticeSource)) found.push("no sentence of the guide is drawn: the note says the class and the recorded reason (T629)");
-    if (!/note\.recordedReason\s*\?\s*`Reason recorded by the Chemical Structure step: \$\{note\.recordedReason\.replace\(/.test(noticeSource)) found.push('the reason is the record\'s metadata.reason, with its provenance named');
+    // T630 (board decision 73): the reason is said once, as the record wrote it; the card's heading names the step, so the note says "Reason:" and no more
+    if (!/note\.recordedReason\s*\?\s*`Reason: \$\{note\.recordedReason\.replace\(/.test(noticeSource)) found.push('the reason is the record\'s metadata.reason, with its provenance named');
     if (!noticeSource.includes("'The Chemical Structure step recorded no reason for it.'")) found.push('a record with no reason says so, it does not invent one');
     if (/does not follow collinear|Non-tractable/.test(noticeSource)) found.push('the note must not hard-code what the Chemical Structure step recorded');
     if (!/const bypass = bypassNote\(prediction\);/.test(viewerSource)) found.push('the viewer reads the note from the prediction it shows');
@@ -9826,11 +9828,12 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     if (/noEngine\?\.canvas|CANVAS_EMPTY|No chemical scaffold was generated/.test(viewerSource)) found.push('the viewer draws a sentence in place of an empty canvas');
     // T244: the note's first line is the helper's (the route's word, or the sentence alone for an older report); the component spells no
     // route sentence and no route word, and says "bypassed" only in the older report's branches.
-    if (!/<p className="font-semibold">\{note\.heading\}<\/p>/.test(noticeSource)) found.push('the note opens with note.heading, worded by utils/bypassReason.ts');
-    if (/the Chemical Structure step did not predict|runs no structure engine|Homology analog|Class only|Needs review|Skipped/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note spells a route sentence or a route word of its own: it comes from the helper');
-    const routedBranch = noticeSource.match(/\{note\.route !== null \? \(([\s\S]*?)\) : note\.iterativePks\.length > 0 \? \(/)?.[1] ?? '';
-    if (!routedBranch) found.push('the note asks for the route first: a record that carries one is worded apart from an older report');
-    else if (/bypass|Tractability Gate/i.test(routedBranch)) found.push('a record that carries its route says "bypassed" or names the Tractability Gate: only an older report does');
+    // T630: the route's word is the badge in the card's header, so the note draws no heading (`note.heading` stays in the helper) and no sentence about the class
+    if (/note\.heading|note\.consensusClass\s*&&\s*\(\s*<>\s*Its consolidated class/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note opens with note.heading, worded by utils/bypassReason.ts: it draws no heading, the badge says the route (T630)');
+    if (/the Chemical Structure step did not predict|runs no structure engine|Homology analog|Class only|Needs review|Skipped|Its consolidated class is/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note spells a route sentence or a route word of its own: it comes from the helper');
+    const code = noticeSource.replace(/\/\*[\s\S]*?\*\//g, '');
+    const olderAt = code.indexOf('note.route === null &&');
+    if (olderAt < 0 || (code.indexOf('Tractability Gate') >= 0 && code.indexOf('Tractability Gate') < olderAt)) found.push('the note asks for the route first: a record that carries one is worded apart from an older report, and only an older report says the Tractability Gate bypassed it');
     // a BGC with no Chemical Structure record is not "bypassed" (the Chemical Structure step records every bypassed cluster) and, since T430, has no card
     // at all: the tab lists the step as "Not run"
     if (!/if \(!prediction\) return null;/.test(viewerSource) || /No Chemical Structure Prediction Available|bypass/i.test(viewerSource.match(/if \(!prediction\)[^\n]*/)?.[0] ?? '')) found.push('a BGC with no Chemical Structure record draws no card, and is not "bypassed"');
@@ -10012,21 +10015,21 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     expectOne(mutated('noticeSource', 'bg-amber-50 dark:bg-amber-950/30', 'bg-amber-50'), 'bg-amber-50 dark:bg-amber-950/30');
     expectOne(mutated('noticeSource', ' aria-hidden="true" />', ' />'), 'aria-hidden');
     expectOne(mutated('noticeSource', 'text-xs leading-relaxed', 'text-caption leading-relaxed'), 'text-xs');
-    expectOne(mutated('noticeSource', '        {note.recordedReason\n', '        <button type="button" />{note.recordedReason\n'), 'not a control');
-    expectOne(mutated('noticeSource', '{note.recordedReason\n', '{note.documented && note.documented.quote}{note.recordedReason\n'), 'no sentence of the guide');
+    expectOne(mutated('noticeSource', '        <p className="break-words [overflow-wrap:anywhere]">\n          {note.route === null &&', '        <p className="break-words [overflow-wrap:anywhere]"><button type="button" />\n          {note.route === null &&'), 'not a control');
+    expectOne(mutated('noticeSource', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n        {note.documented && note.documented.quote}\n'), 'no sentence of the guide');
     expectOne(mutated('noticeSource', "'The Chemical Structure step recorded no reason for it.'", "'No reason is known.'"), 'invent');
     expectOne(mutated('noticeSource', 'The Tractability Gate bypassed this cluster.', 'Class does not follow collinear assembly-line logic.'), 'hard-code');
-    expectOne(mutated('noticeSource', 'Reason recorded by the Chemical Structure step: ', 'Reason: '), 'provenance');
+    expectOne(mutated('noticeSource', '`Reason: ${note.recordedReason', '`${note.recordedReason'), 'provenance');
     expectOne(mutated('viewerSource', '{bypass && (', '{(true) && ('), 'only while bypassNote()');
     expectOne(mutated('viewerSource', 'const bypass = bypassNote(prediction);', 'const bypass = null as null;'), 'reads the note');
     expectOne(mutated('viewerSource', '{hasCanvas && <div className="py-6', '<div className="py-6'), 'hasCanvas');
     expectOne(mutated('viewerSource', 'if (!prediction) return null;', 'if (!prediction) return <p>No Chemical Structure Prediction Available</p>;'), 'draws no card');
     // T244: the note words the route itself, says "bypassed" for a routed record, or skips the route's branch.
     const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
-    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">the Chemical Structure step did not predict a structure for this cluster.</p>'), 'spells a route sentence');
-    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">{note.route}: no structure engine</p>'), 'opens with note.heading');
-    expectOne(mutated('noticeSource', '              Its consolidated class is', '              The Chemical Structure step bypassed this cluster; its consolidated class is'), 'says "bypassed"');
-    expectOne(mutated('noticeSource', '{note.route !== null ? (', '{false ? ('), 'asks for the route first');
+    expectSome(mutated('noticeSource', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n        <p className="font-semibold">the Chemical Structure step did not predict a structure for this cluster.</p>\n'), 'spells a route sentence');
+    expectSome(mutated('noticeSource', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n', '      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">\n        <p className="font-semibold">{note.heading}</p>\n'), 'opens with note.heading');
+    expectSome(mutated('noticeSource', '{note.route === null &&\n            (note.iterativePks', '{note.consensusClass && <>Its consolidated class is {note.consensusClass}. </>}{note.route === null &&\n            (note.iterativePks'), 'spells a route sentence');
+    expectOne(mutated('noticeSource', '{note.route === null &&\n            (note.iterativePks', '{false &&\n            (note.iterativePks'), 'asks for the route first');
     expectOne(mutated('viewerSource', 'if (!prediction) return null;', 'if (!prediction) return <p>This BGC is bypassed by the Tractability Gate.</p>;'), 'draws no card, and is not "bypassed"');
     expectOne(mutated('viewerSource', '{hasCanvas && <div className="py-6', '{<div className="py-6'), 'hasCanvas');
     expectOne(mutated('viewerSource', 'No diagram: ', 'No chemical scaffold was generated for this cluster. '), 'a sentence in place of an empty canvas');
@@ -10148,12 +10151,14 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
     const found = [];
     // T244: a record that carries its route is asked about first (its note opens with the route's word and names its class); an
     // older report's record with evidence then says the Tractability Gate bypassed it, as written; only then the class wording.
-    const routedAt = noticeSource.indexOf('{note.route !== null ? (');
-    const evidenceAt = noticeSource.indexOf(') : note.iterativePks.length > 0 ? (');
-    if (routedAt < 0 || evidenceAt < 0 || !(routedAt < evidenceAt && evidenceAt < noticeSource.indexOf(') : note.consensusClass ? ('))) found.push('the first sentence says the class was bypassed only after it has asked for the route and the evidence');
-    if (!/Its consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>\./.test(noticeSource)) found.push('a record that carries its route is given its consolidated class (its heading says the route); only a record of an older report names the Tractability Gate');
+    // T630: the note draws no heading and no sentence about the class for a record that carries its route (the badge says the route, the BGC's header says the class);
+    // only a record of an older report says the Tractability Gate bypassed it, and then its evidence is asked about before its class.
+    const routedAt = noticeSource.indexOf('{note.route === null &&');
+    const evidenceAt = noticeSource.indexOf('(note.iterativePks.length > 0 ? (');
+    if (routedAt < 0 || evidenceAt < 0 || !(routedAt < evidenceAt && evidenceAt < noticeSource.search(/note\.consensusClass \? \(/))) found.push('the first sentence says the class was bypassed only after it has asked for the route and the evidence');
+    if (/Its consolidated class is/.test(noticeSource)) found.push('a record that carries its route is given its consolidated class (its heading says the route); only a record of an older report names the Tractability Gate');
     if (!/The Tractability Gate bypassed this cluster\s*\{note\.consensusClass && \(\s*<>\s*, whose consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>/.test(noticeSource)) found.push('a cluster bypassed on a tool\'s class is given its consolidated class, not "its class was bypassed"');
-    if (!/\{note\.iterativePks\.length > 0 && \(\s*<p className="break-words" data-testid="bypassed-iterative-pks-evidence">/.test(noticeSource)) found.push('the evidence paragraph is drawn only when the record has evidence');
+    if (!/\{note\.iterativePks\.length > 0 && \(\s*<p className="break-words \[overflow-wrap:anywhere\]" data-testid="bypassed-iterative-pks-evidence">/.test(noticeSource)) found.push('the evidence paragraph is drawn only when the record has evidence');
     if (!noticeSource.includes('Tool classes that name an iterative PKS: ')) found.push('the evidence is labelled as what the tools named');
     if (!noticeSource.includes('`${entry.tool_name} ${entry.original_id}: ${entry.raw_class}`')) found.push('each entry is the tool, its original id and its raw class exactly as recorded');
     if (/iterative_pks_classes|toUpperCase|toLowerCase|\.split\(/.test(noticeSource)) found.push('the page words the tools\' strings as written: it neither reads the gate\'s labels nor edits them');
@@ -10173,10 +10178,10 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
       assert.ok(helper.includes(from), `mutation anchor missing in the helper: ${from}`);
       return evidenceFindings({ noticeSource: notice, helperSource: helper.replace(from, to) });
     };
-    expectOne(mutatedNotice(') : note.iterativePks.length > 0 ? (', ') : note.consensusClass ? (\n          <>x</>\n        ) : note.iterativePks.length > 0 ? ('), 'only after it has asked');
-    expectOne(mutatedNotice('Its consolidated class is <span', 'The Chemical Structure step bypassed it; class <span'), 'carries its route is given its consolidated class');
+    expectOne(mutatedNotice('(note.iterativePks.length > 0 ? (', '(note.consensusClass ? (<>x</>) : note.iterativePks.length > 0 ? ('), 'only after it has asked');
+    expectOne(mutatedNotice('{note.route === null && \' \'}', "{note.route === null && ' '}Its consolidated class is x. "), 'carries its route is given its consolidated class');
     expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'not "its class was bypassed"');
-    expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">', '{(\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
+    expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n          <p className="break-words [overflow-wrap:anywhere]" data-testid="bypassed-iterative-pks-evidence">', '{(\n          <p className="break-words [overflow-wrap:anywhere]" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
     expectOne(mutatedNotice('Tool classes that name an iterative PKS: ', 'Iterative PKS: '), 'labelled');
     expectOne(mutatedNotice('${entry.tool_name} ${entry.original_id}: ${entry.raw_class}', '${entry.tool_name}: ${entry.raw_class}'), 'exactly as recorded');
     // Editing the tool's string, or showing the gate's labels instead of it, breaks the exact template and is a second finding of its own.
@@ -10189,7 +10194,7 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
 
   it('is drawn once, inside the one note, with the contrast and size of the note around it', () => {
     // The evidence paragraph is one more <p> of the note: it inherits the amber pair and the 13.33 px text of the T188 note, and adds no control.
-    assert.strictEqual((notice.match(/<p /g) ?? []).length, 3, 'the heading, the class and reason, and the evidence of an iterative PKS (T629: no paragraph quoting the guide)');
+    assert.strictEqual((notice.match(/<p /g) ?? []).length, 2, 'the reason, and the evidence of an iterative PKS (T629: no paragraph quoting the guide; T630: no heading and no sentence about the class)');
     assert.strictEqual((notice.match(/<BypassedNotice\b/g) ?? []).length, 0);
     assert.ok(!/<button|<a\b|onClick|opacity-/.test(notice));
     assert.ok(notice.includes('text-xs leading-relaxed text-amber-900 dark:text-amber-200'));
@@ -10243,7 +10248,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
       if (/noEngine|NoEngineWords/.test(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push(`${name} takes the words of a record no engine ran for: it draws nothing for one, the tab's list names the tools`);
     }
     // The viewer words each statement from the record, through the helpers, and draws a tile only for a value.
-    if (!viewer.includes('{structureSubtitle(prediction)}')) found.push('the viewer subtitle comes from structureSubtitle(prediction)');
+    // T630 (board decision 73): the card has no subtitle ("Structure assembled by RAIChU 1.0.2", "No structure: the Class only route runs no structure engine"): the route is the badge, the reason is said once
+    if (/structureSubtitle\(/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the viewer subtitle comes from structureSubtitle(prediction): it draws none (T630)');
     if (!viewer.includes('const monomers = monomersCell(prediction);') || !viewer.includes('<CellValue cell={monomers} />')) found.push('the Monomers cell comes from monomersCell(prediction)');
     if (!viewer.includes('const cyclization = cyclizationCell(prediction);') || !viewer.includes('<CellValue cell={cyclization} capitalize />')) found.push('the Cyclization cell comes from cyclizationCell(prediction)');
     if (!viewer.includes('const engine = synthesisEngineCell(prediction);') || !viewer.includes('<CellValue cell={engine} />')) found.push('the Synthesis Engine cell comes from synthesisEngineCell(prediction)');
@@ -10388,7 +10394,7 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
       return tabFindings({ ...base, [key]: base[key].replace(from, to) });
     };
     // The old constants and fallbacks come back, anywhere on the tab.
-    expectSome(mutated('viewer', '{structureSubtitle(prediction)}', 'Stereochemically resolved structure synthesized by RAIChU ensemble'), 'Stereochemically resolved');
+    expectSome(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<p>Stereochemically resolved structure synthesized by RAIChU ensemble</p><StructureRouteNote prediction={prediction} />'), 'Stereochemically resolved');
     expectSome(mutated('viewer', '<CellValue cell={engine} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
@@ -10401,7 +10407,7 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     expectOne(mutated('scorecard', 'if (score === null || score === undefined) return null;', ''), 'draws nothing without a score');
     expectSome(mutated('ribbon', '  onSelectDomain: (domain: ADomainFeature) => void;\n', '  onSelectDomain: (domain: ADomainFeature) => void;\n  noEngine: NoEngineWords | null;\n'), 'takes the words of a record no engine ran for');
     // A cell stops reading the record, or a tile is drawn for a value the record does not hold.
-    expectOne(mutated('viewer', '{structureSubtitle(prediction)}', '{prediction.status}'), 'structureSubtitle');
+    expectOne(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<p>{structureSubtitle(prediction)}</p><StructureRouteNote prediction={prediction} />'), 'structureSubtitle');
     expectOne(mutated('viewer', '<CellValue cell={monomers} />', '<div>1 unit</div>'), 'monomersCell');
     expectOne(mutated('viewer', '<CellValue cell={engine} />', '<div>{String(prediction.metadata?.engine)}</div>'), 'synthesisEngineCell');
     expectOne(mutated('viewer', '{monomers && (', '{true && ('), '{monomers && (');
@@ -11159,7 +11165,7 @@ describe('The structure route is read in one place and said in plain words (T231
     if (!grid.includes('const unrouted = routeGroups(effectiveBgcs).unrouted;') || !grid.includes('<RouteNotRecordedNote unrouted={unrouted} />')) found.push('the grid says once that older clusters carry no route');
     // the Chemical Structure tab
     if (!viewer.includes('<StructureRouteBadge prediction={prediction} variant="badge" />')) found.push('the viewer draws the route badge');
-    if (!/\{structureSubtitle\(prediction\)\}<\/p>\s*<StructureRouteNote prediction=\{prediction\} \/>/.test(viewer)) found.push('the route note follows the subtitle');
+    if (!viewer.includes('<StructureRouteNote prediction={prediction} />') || /structureSubtitle\(/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the route note follows the subtitle');
     if (!visualizer.includes('const structureHeld = hasStructure(currentBgc.structure_prediction);') || !visualizer.includes('highlight: structureHeld,')) found.push('the Chemical Structure tab is marked when the Chemical Structure step holds a structure, not when the alias says Tier A');
     // the badge: a word, a tone with a dark pair, an older report apart (the tab keeps the status it stored)
     if (!badge.includes("((variant === 'badge' ? status : null) ?? routeLabel(prediction))")) found.push('an older report keeps the status it stored in the Chemical Structure tab badge, and the old word in the chip');
@@ -11238,9 +11244,9 @@ describe('The structure route is read in one place and said in plain words (T231
     // (T430: a route that could not be computed says "Routing failed" in both variants; it is not an older report)
     assert.ok(badge.includes("const label = route !== null ? ROUTE_WORDS[route] : failed ? routeLabel(prediction) : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));"));
     assert.ok(badge.includes("title={reason ?? (route === null && !failed ? ROUTE_NOT_RECORDED_NOTE : undefined)}"));
-    // the reason is the producer's, verbatim and labelled
-    assert.ok(badge.includes('<span className="font-semibold">Reason recorded by the Chemical Structure step: </span>'));
-    assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
+    // the reason is the producer's, said once: T630 moved it out of the badge's note (the routing panel's "Decided by" and the card's note carry it)
+    assert.ok(!/explanation\.reason|Reason recorded by the Chemical Structure step/.test(badge.replace(/\/\*[\s\S]*?\*\//g, '')));
+    assert.ok(badge.includes('explanation.mixed') && badge.includes('explanation.notRecordedNote'), 'the two fixed sentences of the locus stay');
     // the colour is only a hint: a word is always written
     assert.ok(badge.includes('{label}'));
   });
@@ -11385,7 +11391,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     if (!reasonLine.includes('{reason.code}</code>') || !reasonLine.includes('{reason.message}</span>') || /reason\.(?:code|message)\.[a-zA-Z]/.test(reasonLine)) found.push('a reason prints its code and its message unchanged');
     if (!/Decided by:[\s\S]*?reasons\.deciding \? \(\s*<ReasonLine reason=\{reasons\.deciding\} \/>\s*\) : \(\s*<span[^>]*data-testid="no-reason-recorded">\s*\{NO_REASON_RECORDED\}\s*<\/span>\s*\)/.test(table)) found.push('the deciding reason is printed first, and a record with none says so');
     if (!/reasons\.all\.length > 1 && \(/.test(table) || !table.includes('All {reasons.all.length} recorded reasons') || !table.includes('<ReasonList reasons={reasons.all} deciding={reasons.deciding}')) found.push('every recorded reason is one button away, with the deciding one marked');
-    if (!table.includes("evidence.state === 'none' ? CORES_NONE : CORES_NOT_RECORDED")) found.push('no core and cores not recorded are told apart');
+    if (!table.includes("if (!prediction || !evidence || evidence.state !== 'rows') return null;")) found.push('no core, no table: the table draws nothing for a record with no core, and says nothing of it (T630)');
     if (!table.includes('assembledCoresWithoutStructure(prediction)') || !table.includes('{assembledNoStructureNote(assembledOnly)}')) found.push('an Assembled core of a cluster that is not Assembled says it gets no structure');
     if (!table.includes('data-testid="core-left-out"') || !table.includes('core.leftOut')) found.push('a core left out of the cluster\'s route says so');
     if (!/AGREEMENT_WORDS\[core\.agreement\]/.test(table) || !table.includes('antiSMASH {count(core.antismashModules)}') || !table.includes('FunBGCeX {count(core.funbgcexModules)}')) found.push('the A-T module count of each tool and whether they agree');
@@ -11448,9 +11454,9 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('panel', '<AnalogHitBlock prediction={prediction} />', ''), 'renders AnalogHitBlock');
     some(mutated('panel', '<HintSmilesBlock prediction={prediction} />', ''), 'renders HintSmilesBlock');
     some(mutated('table', '<caption className="sr-only">', '<caption className="hidden">'), 'real table');
-    some(mutated('table', 'tabIndex={0}\n          className="overflow-x-auto', 'className="overflow-x-auto'), 'labelled region');
-    some(mutated('table', 'role="region"\n          aria-label', 'aria-label'), 'labelled region');
-    some(mutated('table', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n        >\n          <table', '"\n        >\n          <table'), 'labelled region');
+    some(mutated('table', 'tabIndex={0}\n        className="overflow-x-auto', 'className="overflow-x-auto'), 'labelled region');
+    some(mutated('table', 'role="region"\n        aria-label', 'aria-label'), 'labelled region');
+    some(mutated('table', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n      >\n        <table', '"\n      >\n        <table'), 'labelled region');
     some(mutated('table', '<button\n    type="button"\n    aria-expanded={open}', '<button\n    aria-expanded={open}'), 'type="button"');
     some(mutated('table', '    aria-controls={controls}\n', ''), 'aria-controls');
     some(mutated('table', 'focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n  >\n    <span>{children}', 'focus:outline-none"\n  >\n    <span>{children}'), 'focus ring pair');
@@ -11459,9 +11465,9 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('table', '{reason.message}</span>', '{reason.message.toLowerCase()}</span>'), 'unchanged');
     some(mutated('table', '{reason.code}</code>', '{reason.code.replace(/_/g, \' \')}</code>'), 'unchanged');
     some(mutated('table', 'Decided by:', 'Reason:'), 'deciding reason is printed first');
-    some(mutated('table', 'NO_REASON_RECORDED}\n          </span>\n        )}\n      </div>\n      {reasons.all.length', "'No reason'}\n          </span>\n        )}\n      </div>\n      {reasons.all.length"), 'deciding reason is printed first');
+    some(mutated('table', 'NO_REASON_RECORDED}\n            </span>\n          )}\n        </div>\n      )}\n      {reasons.all.length', "'No reason'}\n            </span>\n          )}\n        </div>\n      )}\n      {reasons.all.length"), 'deciding reason is printed first');
     some(mutated('table', 'reasons.all.length > 1 && (', 'reasons.all.length > 99 && ('), 'one button away');
-    some(mutated('table', "evidence.state === 'none' ? CORES_NONE : CORES_NOT_RECORDED", 'CORES_NONE'), 'told apart');
+    some(mutated('table', "if (!prediction || !evidence || evidence.state !== 'rows') return null;", "if (!prediction || !evidence) return null;"), 'no core, no table');
     some(mutated('table', '{assembledNoStructureNote(assembledOnly)}', ''), 'gets no structure');
     some(mutated('table', 'data-testid="core-left-out"', 'data-testid="x"'), 'left out');
     some(mutated('table', '{AGREEMENT_WORDS[core.agreement]}', ''), 'A-T module count');
@@ -12286,10 +12292,10 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
       assert.ok(home.includes(from), `mutation anchor missing in Home: ${from}`);
       return sampleButtonFindings(home.replace(from, to), HOME, { home: true });
     };
-    some(mutatedHome('className="w-full text-left flex items-center justify-between p-2 rounded-xl', 'className="text-left flex items-center justify-between p-2 rounded-xl'), 'as wide as its list');
-    some(mutatedHome('<div className="min-w-0 pr-2">', '<div className="pr-2">'), 'can shrink below its longest word');
-    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 mt-0.5'), 'breaks inside its holder');
-    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 break-words truncate mt-0.5'), 'hides part of its text');
+    some(mutatedHome('className="w-full text-left flex items-center gap-2 min-h-8 px-2 py-1 rounded-xl', 'className="text-left flex items-center gap-2 min-h-8 px-2 py-1 rounded-xl'), 'as wide as its list');
+    some(mutatedHome('<div className="min-w-0 flex-1">', '<div className="flex-1">'), 'can shrink below its longest word');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]', 'text-rose-800 dark:text-rose-300 [overflow-wrap:anywhere]'), 'breaks inside its holder');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]', 'text-rose-800 dark:text-rose-300 break-words truncate [overflow-wrap:anywhere]'), 'hides part of its text');
     // A source with no sample button, or one that no longer prints the reason, is a finding, never a pass.
     assert.deepStrictEqual(sampleButtonFindings('const x = <p>nothing</p>;', 'x.tsx'), ['x.tsx: expected one sample button (key={s.id}), found 0']);
   });
@@ -12366,7 +12372,8 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(home, /\{stepBadge\(st\.id\)\}/);
     // T266, T316: the launcher says a job runs BGC Annotate beside Chemical Structure and which annotators it has, InterProScan and
     // SMIPS on the BGC proteins only (decision 41): the step is never presented as skipped
-    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC by eggNOG-mapper with eggNOG 7, KEGG orthologs at each KO's own score threshold by KofamScan, CAZyme families and subfamilies by run_dbcan, peptidase families by DIAMOND against MEROPS, transporter classes by DIAMOND against TCDB, localization, transcription factors, the integrity of catalytic sites, cytochrome P450 groups, housekeeping classes and fusions, and EC numbers predicted by HIT-EC \(a local vote that sets no role and no level\)\./);
+    // T630 (board decision 73): the card says what the step does in one short line like the others (the long list of annotators is the About page's, pinned below); the step is never presented as skipped
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}desc: 'Role and evidence level of every BGC gene from references, orthology, domains and transporters\.',/);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
     // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
@@ -14269,7 +14276,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
     must(found, code, /\{overviewWords\(overview\.counts\)\}/, 'the counts are the helper\'s words');
-    must(found, code, /overview\.state === 'rows' && overview\.methods\.length > 0/, 'the reconciliation method is shown only when a summary records one');
+    // T630 (board decision 73): no paragraph says what the step decides, and no method sentence ("Decided by reconciliation from ...") either
+    if (/overview\.methods|Decided by reconciliation|What \{stepTitle\(BGC_ANNOTATE\)\} decided/.test(code)) found.push('the page says what the step decides or the reconciliation method: it draws the counts only (T630)');
     // no data of its own: no cluster id, role, level or number is typed, nothing is random
     if (/BGC_\d|Math\.random|\[\s*\{\s*(?:id|bgcId)/.test(code)) found.push('the page holds data of its own (mock data belongs to tests)');
     if (/\.annotation\b|tools_run|role_counts|dangerouslySetInnerHTML|<a\s/.test(code)) found.push('the page reads a record or injects markup');
@@ -14279,13 +14287,14 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
   /** What is wrong with the table's source. */
   function tableFindings(code) {
     const found = [];
-    must(found, code, /<div\s+role="region"\s+aria-label="Every cluster with its genes per role and per evidence level, catalytic integrity, unknown-role share, transcription-factor and transporter families, and the annotators that ran \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className=\{`overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none\$\{hasNote \? ' \[container-type:inline-size\]' : ''\}`\}/, 'a labelled, focusable scroll region with the ring pair and room on every side, a size container only while a note exists');
+    must(found, code, /<div\s+role="region"\s+aria-label="Every cluster with its genes per role and per evidence level, catalytic integrity, unknown-role share and transcription-factor and transporter families \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className=\{`overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none\$\{hasNote \? ' \[container-type:inline-size\]' : ''\}`\}/, 'a labelled, focusable scroll region with the ring pair and room on every side, a size container only while a note exists');
     must(found, code, /const hasNote = rows\.some\(\(row\) => row\.state !== 'annotated'\);/, 'the scroller is a size container only while a cluster has a note');
     must(found, code, /<caption className="sr-only">/, 'a caption');
-    const headers = ['Cluster', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families \\(TCDB\\)', 'Annotators'];
+    const headers = ['Cluster', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families \\(TCDB\\)'];
     for (const header of headers) must(found, code, new RegExp(`<th scope="col" className="py-2(?: pr-3)?">${header}</th>`), `a column header "${header.replace(/\\/g, '')}" with scope="col"`);
-    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 1) found.push('every th is a column header or the row header');
-    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : 8\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
+    must(found, code, /\{showAnnotators && <th scope="col" className="py-2">Failed annotators<\/th>\}/, 'the column of the annotators that FAILED is drawn only when some cluster has one (T630)');
+    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 2) found.push('every th is a column header, the conditional column header or the row header');
+    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : showAnnotators \? 8 : 7\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
     must(found, code, /<button\s+type="button"\s+onClick=\{\(\) => onOpen\(row\.bgcId\)\}\s+aria-label=\{`Open \$\{row\.bgcId\} on its \$\{stepTitle\(BGC_ANNOTATE\)\} tab`\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 rounded text-left font-mono font-bold text-cyan-800 dark:text-cyan-300 hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/, 'the cluster id is a button of at least 24 px, named with its visible id, with the ring pair');
     must(found, code, /<span className="min-w-0 \[overflow-wrap:anywhere\]">\{row\.bgcId\}<\/span>\s*<ArrowUpRight className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the id is the button\'s visible text and breaks anywhere; the arrow is decorative');
     must(found, code, /\{row\.state !== 'annotated' && \(\s*<p\s+className="mt-1\.5 w-\[min\(44rem,calc\(100cqw_-_1rem\)\)\] text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]"\s+data-testid="bgc-annotate-row-note"\s*>\s*<span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: <\/span>\s*\{annotationAbsenceNote\(states, row\.state, row\.note\)\}\s*<\/p>\s*\)\}\s*<\/th>\s*\{row\.state === 'annotated' && \(\s*<>/, 'a cluster with no summary says so in a note under its id, as wide as the scroller shows, in the helper\'s words, and shows no count');
@@ -14295,7 +14304,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(found, code, /<IntegrityWords integrity=\{row\.summary\.integrity\} states=\{states\} \/>/, 'the integrity is the BGC tab\'s words, with the recorded state of an annotator that did not run');
     must(found, code, /\{unknownWords\(row\.summary\.unknown\)\}/, 'the unknown share is the BGC tab\'s words');
     must(found, code, /<FamilyList view=\{row\.summary\.tfFamilies\} what="a transcription-factor family" states=\{states\} \/>[\s\S]*<FamilyList view=\{row\.summary\.tcFamilies\} what="a TCDB transporter family" states=\{states\} \/>/, 'the families say not run, none or the values');
-    must(found, code, /Ran: <span className="font-mono">\{row\.summary\.annotatorsRun\.join\(', '\)\}<\/span>[\s\S]*<NotRunLines names=\{row\.summary\.annotatorsNotRun\} states=\{states\} \/>/, 'the annotators that ran and those that did not, each with its recorded state (T432)');
+    must(found, code, /\{showAnnotators && \(\s*<td [^>]*data-testid="bgc-annotate-annotators">[\s\S]*?failedOf\(row\)\.join\(', '\)/, 'the annotators that FAILED, by name, in a column drawn only when one did (T432, T630)');
+    if (/Ran: |annotatorsRun|NotRunLines/.test(code)) found.push('the table lists the annotators that ran: the method is not data (T630)');
     if (/<a\s|\bsticky\b|dangerouslySetInnerHTML|\btext-white\b|<tr[^>]*onClick/.test(code)) found.push('a link, a sticky bar, injected markup, white text or a row with a click handler and no role');
     return found;
   }
@@ -14374,7 +14384,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the heading is typed', pageFindings, mutate(page, '{stepLabel(BGC_ANNOTATE)}', 'Step 2: BGC Annotate')],
       ['the section loses its name', pageFindings, mutate(page, 'aria-labelledby="bgc-annotate-page-heading"', '')],
       ['the counts are typed', pageFindings, mutate(page, '{overviewWords(overview.counts)}', '{`${bgcs.length} clusters`}')],
-      ['the method is shown with none recorded', pageFindings, mutate(page, "overview.state === 'rows' && overview.methods.length > 0", "overview.state === 'rows'")],
+      ['the method sentence is back', pageFindings, mutate(page, '{overviewWords(overview.counts)}', '{overviewWords(overview.counts)} Decided by reconciliation from the evidence rows')],
       ['the page holds a cluster of its own', pageFindings, mutate(page, '  const bgcs = report.bgcs || [];', "  const bgcs = report.bgcs || [{ bgcId: 'BGC_001' }];")],
       // the table
       ['the region loses its name', tableFindings, mutate(table, '    role="region"\n', '')],
@@ -14386,8 +14396,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the caption is gone', tableFindings, mutate(table, '<caption className="sr-only">', '<caption>')],
       ['a header has no scope', tableFindings, mutate(table, '<th scope="col" className="py-2 pr-3">Catalytic integrity</th>', '<th className="py-2 pr-3">Catalytic integrity</th>')],
       ['a column is left out', tableFindings, mutate(table, '          <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>\n', '')],
-      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : 8} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : 8} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
-      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : 8}", 'colSpan={1}')],
+      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
+      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : showAnnotators ? 8 : 7}", 'colSpan={1}')],
       ['the note is wider than the scroller shows', tableFindings, mutate(table, 'w-[min(44rem,calc(100cqw_-_1rem))]', 'w-[44rem]')],
       ['the button has no type', tableFindings, mutate(table, 'type="button"', '')],
       ['the button is named without its id', tableFindings, mutate(table, 'aria-label={`Open ${row.bgcId} on its ${stepTitle(BGC_ANNOTATE)} tab`}', 'aria-label={`Open on its ${stepTitle(BGC_ANNOTATE)} tab`}')],
@@ -14400,7 +14410,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a level with no gene is listed', tableFindings, mutate(table, '.filter((level) => level.count > 0)', '')],
       ['the integrity is typed', tableFindings, mutate(table, '<IntegrityWords integrity={row.summary.integrity} states={states} />', 'Not run')],
       ['the families are typed', tableFindings, mutate(table, '<FamilyList view={row.summary.tfFamilies} what="a transcription-factor family" states={states} />', 'None')],
-      ['the annotators that did not run are left out', tableFindings, mutate(table, '<NotRunLines names={row.summary.annotatorsNotRun} states={states} />', '')],
+      ['the failed annotators are left out', tableFindings, mutate(table, "{failedOf(row).join(', ')}", '')],
+      ['the annotators that ran are listed', tableFindings, mutate(table, 'const hasNote =', 'const ran = (row) => `Ran: ${row.summary.annotatorsRun}`;\n  const hasNote =')],
       ['a link', tableFindings, mutate(table, '<caption className="sr-only">', '<a href="#/bgcs">x</a><caption className="sr-only">')],
       ['a sticky header', tableFindings, mutate(table, '<thead>', '<thead className="sticky top-0">')],
       ['a row with a click handler', tableFindings, mutate(table, '<tr key={row.bgcId} data-testid="bgc-annotate-row">', '<tr key={row.bgcId} data-testid="bgc-annotate-row" onClick={() => onOpen(row.bgcId)}>')],
@@ -14646,7 +14657,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     must(found, code, /\.filter\(\(level\) => level\.count > 0\)\s*\.map\(\(level\) => \(\s*<li key=\{level\.key\} className="inline-flex items-baseline gap-1\.5">\s*<EvidenceLevelBadge level=\{level\.key\} \/>/, 'the levels that hold a gene are badges with their totals');
     must(found, code, /\{sample\.totals\.unknown !== null && \(\s*<p data-testid="dashboard-annotate-unknown">/, 'the unknown share is said when the summaries hold one');
     must(found, code, /\{sample\.totals\.integrity !== null && \(\s*<p data-testid="dashboard-annotate-integrity">/, 'the integrity share is said only when it can be added up');
-    must(found, code, /\{sample\.methods\.length > 0 && \(/, 'the reconciliation method is said only when a summary records one');
+    if (/sample\.methods|Decided by reconciliation/.test(code)) found.push('the card says the reconciliation method: the method is not data (T630)');
     if (/\.annotation\b|tools_run|role_counts|locus_tags|dangerouslySetInnerHTML|<a\s|\bsticky\b|opacity-\d|animate-pulse|\btext-white\b|BGC_\d|Math\.random/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the card reads the record, injects markup, dims, uses white text or holds data of its own');
     return found;
   }
@@ -14745,7 +14756,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['a level with no gene is listed', mutate(CARD, '.filter((level) => level.count > 0)\n', '')],
       ['the integrity is always said', mutate(CARD, '{sample.totals.integrity !== null && (', '{true && (')],
       ['the unknown share is always said', mutate(CARD, '{sample.totals.unknown !== null && (', '{true && (')],
-      ['the method is always said', mutate(CARD, '{sample.methods.length > 0 && (', '{true && (')],
+      ['the method is said', mutate(CARD, '{sample.totals.integrity !== null && (', '{sample.methods.length > 0 && <p>Decided by reconciliation</p>}\n            {sample.totals.integrity !== null && (')],
       ['the card reads the record', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = annotationSample(report.bgcs || []);\n  const first = (report.bgcs || [])[0]?.annotation;')],
       // the pages
       ['the dashboard drops the card', mutate(DASHBOARD, '        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n', '')],
@@ -14882,26 +14893,24 @@ describe('A tool that could not run is said in the web, and no result component 
     }
   });
 
-  it('keeps the shared pieces: one box per tab, one statement per page, the opt-in tools as one plain line, no alert', () => {
+  it('keeps the shared pieces: one box per tab, one statement per page, failures only, no opt-in line, no alert (T630)', () => {
     const note = read('components/common/ToolStateNote.tsx');
     assert.match(note, /data-testid="tool-states-list"/);
     assert.match(note, /data-testid="tool-states-panel"/);
-    assert.match(note, /data-testid="not-requested-line"/);
-    assert.match(note, /Not requested \(opt-in\): /);
-    // T453: PARAS is on by default, so a run that left it out turned it off: its own sentence, never "opt-in"
-    assert.match(note, /data-testid="turned-off-line"/);
-    assert.match(note, /Turned off \(on by default\): /);
-    assert.match(note, /DEFAULT_ON_TOOLS\.has\(t\.tool\)/);
+    // board decision 73: the opt-in tools a run left out, and PARAS turned off, are not said; nothing but a failure keeps a line
+    assert.doesNotMatch(note, /not-requested-line|turned-off-line|Not requested \(opt-in\)|Turned off \(on by default\)|DEFAULT_ON_TOOLS|OPT_IN_HOW_TO/);
+    assert.match(note, /summary\.groups\.filter\(\(group\) => group\.kind === 'failed'\)/, 'the page statement keeps the failed groups of a tool');
     assert.match(read('utils/toolStates.ts'), /DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>\(\['paras'\]\)/);
     // a list and a panel are sections named by their heading; they are never a role="alert" (a page that loads with a failed tool is not an interruption)
     assert.doesNotMatch(note, /role="alert"|role="status"/);
     assert.match(note, /aria-labelledby=\{headingId\}/);
     // the chip carries the word, never colour alone; the cell points at the row of the page
     assert.match(note, /data-state-word=\{kind\}/);
-    assert.match(note, /aria-describedby=\{toolRowId\(step, state\.tool\)\}/);
+    // (and points at the page's statement only when the tool failed: the statement has no row for another state)
+    assert.match(note, /aria-describedby=\{state\.kind === 'failed' \? toolRowId\(step, state\.tool\) : undefined\}/);
     assert.match(note, /id=\{toolRowId\(step, summary\.tool\)\}/);
-    // opt-in tools are never a row
-    assert.match(note, /OPT_IN_TOOLS\.has\(s\.tool\) && s\.overall === 'not_requested'/);
+    // a tool that did not fail is never a row
+    assert.doesNotMatch(note, /OPT_IN_TOOLS/);
     // dual theme and the type floor
     for (const pair of [/text-slate-700 dark:text-slate-300/, /text-slate-900 dark:text-slate-100/, /border-rose-700 dark:border-rose-400 pl-2 text-rose-900 dark:text-rose-200/, /text-cyan-700 dark:text-cyan-300/]) assert.match(note, pair);
     assert.doesNotMatch(note, /(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/);
@@ -14957,7 +14966,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/HintSmilesBlock.tsx': "if (!view || view.state !== 'hints') return null;",
     'components/structure/ChemicalStructureViewer.tsx': 'if (!prediction) return null;',
     'components/structure/ChemicalStructureRoutingPanel.tsx': 'if (!prediction || recordedRoute(prediction) === null) return null;',
-    'components/structure/CoreRouteTable.tsx': 'if (!prediction || !evidence) return null;',
+    'components/structure/CoreRouteTable.tsx': "if (!prediction || !evidence || evidence.state !== 'rows') return null;",
     'components/structure/StructureOfRecordNote.tsx': "if (!view || (view.basis !== 'curated' && view.basis !== 'curated_analogue')) return null;",
     'components/structure/CuratedChemistryPanel.tsx': "if (!view || (!view.hasCurated && view.match?.state !== 'matched')) return <>{predicted}</>;",
     // T618: a curated structure with no drawing is the join's own reason, never an empty frame
@@ -15107,7 +15116,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     ['components/dashboard/ToolOverlapMatrix.tsx', /^  if \(topCombos\.length === 0\) return null;$/m, 'the matrix is not drawn when no BGC carries a tool prediction'],
     ['components/inspector/CassisBoundariesCard.tsx', /^  if \(view === null\) return null;$/m, 'the CASSIS card is not drawn for a BGC with no readable list'],
     ['components/common/MiningToolStates.tsx', /export const MiningStateLines[\s\S]*?\n  if \(notRequested\.length === 0 && notInReport\.length === 0\) return null;/, 'the plain lines are drawn only when a tool is not requested or not in the report'],
-    ['components/common/MiningToolStates.tsx', /export const MiningStatesPanel[\s\S]*?\n  if \(rows\.length === 0 && miningNotRequested\(lines\)\.length === 0 && miningNotInReport\(lines\)\.length === 0\) return null;/, 'the panel is drawn only when it has a row or a line'],
+    ['components/common/MiningToolStates.tsx', /export const MiningStatesPanel[\s\S]*?\n  if \(rows\.length === 0\) return null;/, 'the panel is drawn only when a tool failed (T630: no line for the tools that were not requested or are not in the report)'],
     ['components/common/MiningToolStates.tsx', /export const ExplorerStatesNote[\s\S]*?\n  if \(bgcs\.length === 0\) return null;[\s\S]*?\n  if \(notes\.length === 0\) return null;/, 'the Explorer note is drawn only for a column without a value'],
     ['components/common/MiningToolStates.tsx', /export const MiningCallsNote[\s\S]*?\n  if \(failed\.length === 0\) return null;/, 'the BGC Mining tab\'s note is drawn only when a tool failed (T629)'],
     ['components/common/MiningToolStates.tsx', /export const StarfishStateStatement[\s\S]*?\n  if \(state === 'captains'\) return null;/, 'the starfish statement is drawn only when there are no captains'],
@@ -15150,7 +15159,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       if (/starfish was not (run|asked)|is not run for this/.test(body)) found.push(`${file}: words the state of a tool itself`);
     }
     const dash = stripComments(sources['pages/DashboardPage.tsx'] ?? '');
-    if (!/<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/.test(dash)) found.push('pages/DashboardPage.tsx: must say what each mining tool did, once (<MiningStatesPanel/>)');
+    if (!/<MiningStatesPanel report=\{report\} heading="BGC Mining tools that failed" \/>/.test(dash)) found.push('pages/DashboardPage.tsx: must say what each mining tool that failed did, once (<MiningStatesPanel/>)');
     if (!/const showMobilome = starfishRunState\(report\) === 'captains';/.test(dash) || !/\{showMobilome && \(/.test(dash)) found.push('pages/DashboardPage.tsx: the captain chart is drawn only when starfish gave captains');
     if (!/showMobilome \? 'lg:col-span-7' : 'lg:col-span-12'/.test(dash)) found.push('pages/DashboardPage.tsx: the class chart takes the row the captain chart does not');
     if (!/<MiningStatesPanel\s+report=\{report\}/.test(stripComments(sources['components/common/NoBgcNotice.tsx'] ?? ''))) found.push('components/common/NoBgcNotice.tsx: the notice of a dataset with no BGC names the tools that did not run');
@@ -15246,7 +15255,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('components/annotation/GeneRoleTable.tsx', '  if (genes.length === 0) {', '  if (genes.length === -1) {'), 'no table');
     catches(mutated('components/common/MiningToolStates.tsx', "  if (notes.length === 0) return null;", ''), 'only for a column without a value');
     catches(mutated('components/common/MiningToolStates.tsx', "  if (state === 'captains') return null;", ''), 'only when there are no captains');
-    catches(mutated('pages/DashboardPage.tsx', '<MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />', ''), 'what each mining tool did, once');
+    catches(mutated('pages/DashboardPage.tsx', '<MiningStatesPanel report={report} heading="BGC Mining tools that failed" />', ''), 'what each mining tool that failed did, once');
     catches(mutated('pages/DashboardPage.tsx', '{showMobilome && (', '{(true) && ('), 'only when starfish gave captains');
     catches(mutated('components/common/NoBgcNotice.tsx', '<MiningStatesPanel\n        report={report}', '<span\n        data-report={report}'), 'names the tools that did not run');
     catches(mutated('components/dashboard/KpiBanner.tsx', '...(starfishRan(captainRunState)', '...(true'), 'only when starfish ran');
@@ -15323,15 +15332,15 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
       if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
     // the statement: drawn for a recorded run only, and only when there is something to say
-    must(STATES, /if \(states\.state !== 'recorded' \|\| !hasAnnotateStatesToSay\(states\)\) return null;/, 'the panel draws nothing when the dataset records no tool run or the run has nothing to say');
+    must(STATES, /if \(groups\.length === 0 && states\.reconciliation\.state !== 'failed' && states\.notPlaced === null\) return null;/, 'the panel draws nothing when the dataset records no tool run or the run has nothing to say');
+
     must(STATES, /data-testid="annotator-states"/, 'the panel is the one statement of how the run ended');
     must(STATES, /<section aria-labelledby=\{headingId\} data-testid="annotator-states"/, 'the panel is a section named by its heading');
     must(STATES, /<ToolStateChip kind=\{group\.kind\} word=\{failed \? 'Failed' : 'Not requested'\} \/>/, 'a group says its state in a word (never colour alone)');
     must(STATES, /<p data-testid="annotator-state-reason">\{group\.reason\}<\/p>/, 'a group prints the reason the report records, unchanged');
     must(STATES, /\{states\.reconciliation\.reason\}/, 'a failed reconciliation prints its recorded reason');
     must(STATES, /\{states\.notPlaced\.words\}/, 'summaries that were not placed are said');
-    must(STATES, /Not requested \(opt-in\): /, 'the opt-in annotator left out is one plain line');
-    must(STATES, /data-testid="annotator-opt-in-line"/, 'the opt-in line is its own paragraph, never a row');
+    mustNot(STATES, /Not requested \(opt-in\): |data-testid="annotator-opt-in-line"|optInLeftOut/, 'the opt-in annotator left out is not said (T630, board decision 73)');
     mustNot(STATES, /(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]|text-white|<a\s|dangerouslySetInnerHTML|opacity-|animate-pulse/, 'a low-contrast class, a size under the floor, white text, a link, injected markup or a dimmed element');
     for (const pair of [/text-slate-700 dark:text-slate-300/, /text-slate-900 dark:text-slate-100/, /border-rose-700 dark:border-rose-400 pl-2 text-rose-900 dark:text-rose-200/, /bg-slate-50 dark:bg-dark-950\/40/]) must(STATES, pair, `a dual-theme class pair is missing (${pair.source})`);
     // the cells: an annotator that gave nothing says its recorded state, with the old words only as the fallback of a dataset that records none
@@ -15343,8 +15352,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     if (/AnnotatorNotRun|AnnotatorStatesPanel|annotatorsNotRun|\bstates\b/.test(card.slice(card.indexOf('export const BgcAnnotationCard')))) found.push(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx: the cluster's card says nothing of an annotator that did not run (T629)`);
     must(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx`, /\{summary\.genes > 0 && \(/, 'a summary of no gene draws no empty role or level list');
     must(STATES, /export const AnnotatorFailures: React\.FC<\{ states: AnnotateStatesView; reconciliation\?: boolean \}>/, 'the tab\'s one line for the annotators that failed (T629)');
-    must(STATES, /annotatorStateGroups\(states\)\.filter\(\(group\) => group\.kind === 'failed'\)/, 'only the annotators that FAILED are said on the tab: not requested and not installed are not');
-    must(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /<NotRunLines names=\{row\.summary\.annotatorsNotRun\} states=\{states\} \/>/, 'the Annotators cell says Failed, Not requested or Not searched per annotator');
+    // the tab's line and (T630) the step page's and the card's statement both keep the failed groups only
+    if (((all[STATES] ?? '').match(/annotatorStateGroups\(states\)\.filter\(\(group\) => group\.kind === 'failed'\)/g) ?? []).length !== 2) found.push(`${STATES}: only the annotators that FAILED are said on the tab and on the page: not requested and not installed are not`);
+    must(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /\{showAnnotators && \(\s*<td [^>]*data-testid="bgc-annotate-annotators">/, 'the column of the annotators that FAILED is drawn only when some cluster has one (T630)');
+    mustNot(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /Ran: |annotatorsRun/, 'the table does not list the annotators that ran (T630)');
     must(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /\{annotationAbsenceNote\(states, row\.state, row\.note\)\}/, 'a cluster with no summary says the recorded cause');
     mustNot(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, /\bNONE\b/, 'a dash standing for nothing is drawn');
     mustNot(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, /BgcLevelAnnotators|bgcLevelStates/, 'a cluster with no BGC-level row does not list the annotators that write them with their not-requested states (T629)');
@@ -15410,10 +15421,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(readerFindings, { ...base, 'components/Other.tsx': 'export const f = (s) => s.not_placed;' }, 'reads .not_placed');
     assert.deepStrictEqual(readerFindings({ 'components/Other.tsx': 'export const f = (a) => a.bgc_annotate.errors;' }), [], 'the launcher\'s availability.bgc_annotate is not the record');
     // the statement drawn empty, or without the reason, or in one theme
-    catches(findings, mutated(STATES, "if (states.state !== 'recorded' || !hasAnnotateStatesToSay(states)) return null;", ''), 'draws nothing when the dataset records no tool run');
+    catches(findings, mutated(STATES, "if (groups.length === 0 && states.reconciliation.state !== 'failed' && states.notPlaced === null) return null;", ''), 'draws nothing when the dataset records no tool run');
     catches(findings, mutated(STATES, '<p data-testid="annotator-state-reason">{group.reason}</p>', ''), 'prints the reason the report records');
     catches(findings, mutated(STATES, "<ToolStateChip kind={group.kind} word={failed ? 'Failed' : 'Not requested'} />", ''), 'says its state in a word');
-    catches(findings, mutated(STATES, 'data-testid="annotator-opt-in-line"', 'data-testid="annotator-row"'), 'the opt-in line is its own paragraph');
+    catches(findings, mutated(STATES, '<section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>', '<section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>\n      <p data-testid="annotator-opt-in-line">Not requested (opt-in): cupp</p>'), 'the opt-in annotator left out is not said');
     catches(findings, mutated(STATES, 'bg-slate-50 dark:bg-dark-950/40', 'bg-slate-50'), 'a dual-theme class pair is missing');
     catches(findings, mutated(STATES, 'font-mono font-semibold text-slate-900 dark:text-slate-100', 'font-mono font-semibold text-slate-400'), 'a low-contrast class');
     catches(findings, mutated(STATES, "if (view.state === 'not_recorded') return <>{fallback}</>;", ''), 'names no cause');
@@ -15421,7 +15432,9 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx`, '      {summary.annotatorsRun.length > 0 && (', '      {summary.annotatorsNotRun.length > 0 && (\n        <p>{summary.annotatorsNotRun.join(\', \')}</p>\n      )}\n      {summary.annotatorsRun.length > 0 && ('), 'says nothing of an annotator that did not run');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx`, '{summary.genes > 0 && (', '{true && ('), 'draws no empty role or level list');
     catches(findings, mutated(STATES, "group.kind === 'failed');\n  const reconcileFailed", "group.kind !== 'ran');\n  const reconcileFailed"), 'only the annotators that FAILED are said');
-    catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, '<NotRunLines names={row.summary.annotatorsNotRun} states={states} />', ''), 'Annotators cell');
+    catches(findings, mutated(STATES, "group.kind === 'failed');\n  if (groups.length === 0", "group.kind !== 'ran');\n  if (groups.length === 0"), 'only the annotators that FAILED are said');
+    catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, '{showAnnotators && (\n                    <td', '{(\n                    <td'), 'annotators that FAILED');
+    catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, 'const Count:', 'const ran = (row) => `Ran: ${row.summary.annotatorsRun}`;\nconst Count:'), 'does not list the annotators that ran');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, 'const Count:', 'const NONE = 1;\nconst Count:'), 'a dash standing for nothing');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '<RowsStateNote state={rows.state}', '<BgcLevelAnnotators states={states} /><RowsStateNote state={rows.state}'), 'does not list the annotators that write them');
     // the gene table with an empty column, or with the dash back
@@ -15747,7 +15760,7 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
     };
     const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     // BGC-MAC text, a card id, a field read, a component, each outside the contract
-    caught(mutated('pages/HomePage.tsx', "desc: 'NPClassifier (local)", "desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local)", bgcMacFindings), 'HomePage.tsx: names BGC-MAC');
+    caught(mutated('pages/HomePage.tsx', "desc: 'NPClassifier and ClassyFire classes", "desc: 'BGC-MAC 6-class attention ensemble, NPClassifier and ClassyFire classes", bgcMacFindings), 'HomePage.tsx: names BGC-MAC');
     caught(bgcMacFindings({ ...sources, 'utils/x.ts': "export const card = 'bgcmac';" }), 'utils/x.ts: names BGC-MAC');
     caught(bgcMacFindings({ ...sources, 'utils/y.ts': 'const p = cc.bgc_mac_prediction;' }), 'utils/y.ts: names BGC-MAC');
     caught(bgcMacFindings({ ...sources, 'components/classification/BgcMacProbabilityBar.tsx': 'export {};' }), 'a BGC-MAC component or file');
@@ -15822,18 +15835,23 @@ describe('Each step says its recorded status level, read by ONE module, and a RE
     };
     const note = all[NOTE] ?? '';
     for (const step of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
-      must('pages/DiscoveryPage.tsx', new RegExp(`<StepStatusPanel report=\\{report\\} step=\\{${step}\\} />`), `the page says the level of ${step}`);
+      must('pages/DiscoveryPage.tsx', new RegExp(`<StepStatusPanel report=\\{report\\} step=\\{${step}\\} reasons=\\{false\\} />`), `the page says the level of ${step}`);
     }
-    must('pages/DashboardPage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_MINING\} \/>/, 'the dashboard says the level of BGC Mining');
-    must('pages/BgcAnnotatePage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_ANNOTATE\} \/>/, 'the BGC Annotate page says its level');
+    // T630: the pages that say the failures themselves (the tool panels) ask the status for the line without the reasons
+    must('pages/DashboardPage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_MINING\} reasons=\{false\} \/>/, 'the dashboard says the level of BGC Mining');
+    must('pages/BgcAnnotatePage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_ANNOTATE\} reasons=\{false\} \/>/, 'the BGC Annotate page says its level');
     must('pages/ProgressPage.tsx', /const levelRecorded = stageStatusOf\(activeJob, s\.id\);/, 'a stage card reads the level the job recorded');
     must('pages/ProgressPage.tsx', /<StepStatusChip level=\{levelRecorded\.level\} compact \/>/, 'the stage card shows the level chip');
     must('pages/ProgressPage.tsx', /<StageStatusLine\s+title=\{shownStage\.title\}\s+status=\{stageStatusOf\(activeJob, shownStage\.id\)\}/, 'the stage panel says the level with the step\'s sentence');
     must('pages/ProgressPage.tsx', /degradedStageCount\(activeJob\)/, 'a degraded step is not worded under a success heading');
     // the component: a status of its own sentence, tools that lack a result with their reasons, the not-requested line, the REST label; a step that records none says so
-    must(NOTE, /data-testid="step-status-not-recorded"/, 'a step with no recorded level says so in one sentence');
+    // T630 (board decision 73): a step that completed, or that records no level, says nothing; a REST service's result keeps its short label (the full note is the tooltip)
+    must(NOTE, /if \(view\.state === 'not_recorded'\) return null;/, 'a step with no recorded level draws nothing (T630)');
+    must(NOTE, /if \(status\.level === 'complete'\) return rest\.length === 0 \? null :/, 'a step that completed draws nothing but the REST label (T630)');
     must(NOTE, /data-testid="rest-label"/, 'a REST service\'s result is labelled non-reproducible');
-    must(NOTE, /is a REST service: not reproducible\./, 'the label says it is not reproducible');
+    must(NOTE, /: REST service, not reproducible<\/span>/, 'the label says it is not reproducible');
+    must(NOTE, /data-testid="rest-label" title=\{line\.note\}/, 'the full note of the REST service is the label\'s tooltip');
+    if (/data-testid="step-status-not-recorded"|Answered every eligible item|data-testid="step-status-not-requested"/.test(note)) found.push(`${NOTE}: no sentence of the tools that answered, of the tools not requested or of a missing level (T630)`);
     must(NOTE, /aria-labelledby=\{headingId\}/, 'the status is a section named by its heading');
     must(NOTE, /<Icon className=\{`w-3\.5 h-3\.5 \$\{icon\}`\} aria-hidden="true" \/>/, 'the level icon is decorative: the word is the state');
     // every colour utility of a level's chip and box (border, fill, text) has its dark: pair (dual-theme parity)
@@ -15874,13 +15892,13 @@ describe('Each step says its recorded status level, read by ONE module, and a RE
       assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
       return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
     };
-    caught(drop('pages/DiscoveryPage.tsx', '<StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />'), 'the page says the level of CHEMICAL_CLASSIFICATION');
-    caught(drop('pages/DashboardPage.tsx', '<StepStatusPanel report={report} step={BGC_MINING} />'), 'the dashboard says the level of BGC Mining');
-    caught(drop('pages/BgcAnnotatePage.tsx', '<StepStatusPanel report={report} step={BGC_ANNOTATE} />'), 'the BGC Annotate page says its level');
+    caught(drop('pages/DiscoveryPage.tsx', '<StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} reasons={false} />'), 'the page says the level of CHEMICAL_CLASSIFICATION');
+    caught(drop('pages/DashboardPage.tsx', '<StepStatusPanel report={report} step={BGC_MINING} reasons={false} />'), 'the dashboard says the level of BGC Mining');
+    caught(drop('pages/BgcAnnotatePage.tsx', '<StepStatusPanel report={report} step={BGC_ANNOTATE} reasons={false} />'), 'the BGC Annotate page says its level');
     caught(drop('pages/ProgressPage.tsx', '<StepStatusChip level={levelRecorded.level} compact />', ''), 'the stage card shows the level chip');
     caught(drop('pages/ProgressPage.tsx', 'degradedStageCount(activeJob)', '0'), 'a degraded step is not worded under a success heading');
     caught(drop(NOTE, 'data-testid="rest-label"'), 'a REST service\'s result is labelled non-reproducible');
-    caught(drop(NOTE, 'data-testid="step-status-not-recorded"'), 'a step with no recorded level says so in one sentence');
+    caught(drop(NOTE, "if (view.state === 'not_recorded') return null;"), 'a step with no recorded level draws nothing (T630)');
     caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the level icon is decorative');
     caught(drop(NOTE, 'degraded: \'border-amber-700 dark:border-amber-400', 'degraded: \'border-amber-700'), 'the degraded tone of LEVEL_CHIP has no dark: pair for border-*');
     caught(drop(NOTE, 'compact = false', 'compact = false}) => { const x = "opacity-60"; return ({ level, compact }'), 'never drawn with opacity');
@@ -16072,7 +16090,8 @@ describe('One genome reports MIBiG reference families, never GCFs, and a dataset
     must(TABLE, /<th scope="row"/, 'a row names its BGC with a row header');
     must(TABLE, /role="region"\s+aria-label="[^"]+"\s+tabIndex=\{0\}/, 'the table scrolls in a named, focusable region');
     must(TABLE, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'the region draws the ring pair');
-    must(TABLE, /not an identification of the BGC and says nothing about\s+novelty/, 'the table says a reference family is not an identification and no novelty claim');
+    // T630 (board decision 73): the table says no paragraph about what a shared family is; it claims no identification and no novelty either way
+    if (/not an identification of the BGC|says nothing about\s+novelty|\bnovel\b/i.test(all[TABLE] ?? '')) found.push(`${TABLE}: the table draws no explanation of what a reference family is (T630)`);
     const table = all[TABLE] ?? '';
     if (/opacity-|animate-pulse/.test(table)) found.push(`${TABLE}: a state is never drawn with opacity`);
     if (/text-slate-(?:400|500)(?! dark)/.test(table.replace(/dark:text-slate-\d+/g, ''))) found.push(`${TABLE}: a bare light slate text`);
@@ -16396,7 +16415,8 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     if (!/\{hitScore !== null && known\.mayName && \(/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the similarity pill is drawn only for a hit that may name the BGC');
     if (!/<KnownClusterChip view=\{known\} \/>/.test(synteny) || !/<KnownClusterNote view=\{known\} \/>/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the status of the hit and the checks it met are drawn beside the figure');
     const tile = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
-    if (!/label: 'Curated Matches & GCFs'/.test(tile) || !/KNOWN_CLUSTER_NOTE/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile counts the statuses and says absence of a match is not evidence of novelty');
+    // T630 (board decision 73): the tile counts the statuses and says nothing else: the sentence that denies novelty is the wording of a status (utils/knownCluster.ts), not a paragraph of the tile
+    if (!/label: 'Curated Matches & GCFs'/.test(tile) || /KNOWN_CLUSTER_NOTE|not evidence of novelty/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile counts the statuses and says no paragraph about novelty or the sets it compares');
     // T598: an analogue can be an entry of FunBGCs, so the tile is not the MIBiG's: it says how many curated matches are named by a FunBGCs entry, from the one reader
     if (!/curatedMatchSources\(bgcs, mibigSearchContext\(report\)\)\.funbgcs_entry/.test(tile) || !/named by a FunBGCs entry/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile says how many curated matches a FunBGCs entry names, from curatedMatchSources()');
     if (/MIBiG Matches/.test(tile)) found.push('components/dashboard/KpiBanner.tsx: the tile is no longer called "MIBiG Matches": an analogue can be a FunBGCs entry (T598)');
@@ -16428,7 +16448,7 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/inspector/SyntenyTab.tsx', 'MIBiG Synteny: {known.compound ?? hit.accession}', 'MIBiG Synteny: {hit.compound || hit.accession}'), 'only when the hit may name the BGC');
     catches(mutated('components/inspector/SyntenyTab.tsx', '<KnownClusterNote view={known} />', ''), 'beside the figure');
     catches(mutated('components/inspector/SyntenyTab.tsx', '{hitScore !== null && known.mayName && (', '{hitScore !== null && ('), 'similarity pill');
-    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'not evidence of novelty');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'GCF Clusters & Novelty'"), 'says no paragraph about novelty');
     catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'MIBiG Matches & GCFs'"), 'no longer called "MIBiG Matches"');
     catches(mutated('components/dashboard/KpiBanner.tsx', '`${namedByFunbgcs} named by a FunBGCs entry`', "'0 named'"), 'a FunBGCs entry names');
     catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');

@@ -75,7 +75,7 @@ const section = async (components, error = null) => {
 };
 
 describe('the Gene Prediction page draws the Starship components of the real records (T628)', () => {
-  it('draws the section after the rejections and before the host models, with the counts, the captain calls, the table and the legend', async () => {
+  it('draws the section after the rejections and before the host models, with the counts, the captain calls and the table', async () => {
     const html = await page(withComponents(REAL));
     assert.deepStrictEqual(emptyComponents(html), []);
     const text = fullText(parseHtml(html));
@@ -102,11 +102,14 @@ describe('the Gene Prediction page draws the Starship components of the real rec
       'PF11917.14',
       '56% of clade1',
       'floor 50%',
-      'What the states mean',
-      "the gene's product name never carries it",
     ]) {
       assert.ok(text.includes(expected), `the page says: ${expected}`);
     }
+    // T630 (board decision 73): no intro, no legend of the four states and no note on the names
+    for (const removed of ['What the states mean', "the gene's product name never carries it", 'Starship components of one sequence']) {
+      assert.ok(!text.includes(removed), `the page no longer says: ${removed}`);
+    }
+    assert.ok(!html.includes('starship-components-legend') && !html.includes('starship-components-name-note'));
     // a lesion line: its call id, signal, site, place and how many alignments flagged it (the text nodes are joined by spaces by the reader)
     const squeezed = text.replace(/\s+([,:)])/g, '$1').replace(/\(\s+/g, '(');
     assert.ok(squeezed.includes('LC027: in-frame stop at 36,086–36,088, inside the intron 36,048–36,197 (flagged by 12 protein alignments)'), 'the lesion line');
@@ -136,16 +139,15 @@ describe('the Gene Prediction page draws the Starship components of the real rec
   it('says a state in a word, with a dark-theme pair for each tone: never colour alone', async () => {
     const html = await page(withComponents(REAL));
     const chips = [...html.matchAll(/<span data-testid="starship-component-state" data-state="(\w+)" class="([^"]*)"[^>]*>([\s\S]*?)<\/span>\s*<\/span>/g)];
-    assert.ok(chips.length >= 3 + 4, 'a chip per row and per legend line');
+    assert.ok(chips.length >= 3, 'a chip per row (T630: no legend line has one any more)');
     for (const [, state, classes, inner] of chips) {
       assert.ok(/dark:bg-/.test(classes) && /dark:text-/.test(classes) && /dark:border-/.test(classes), `the ${state} chip has its dark pair`);
       assert.ok(/<svg[^>]*aria-hidden="true"/.test(inner), 'its icon is decorative');
       assert.ok(fullText(parseHtml(inner)).trim().length > 0, 'its word is text');
     }
     const words = new Set(chips.map(([, , , inner]) => fullText(parseHtml(inner)).trim()));
-    for (const word of ['Intact', 'Disrupted', 'Truncated', 'Remnant (no gene model)']) assert.ok(words.has(word), word);
-    // the remnant is dashed, so a greyscale picture still tells it from the others
-    assert.ok(/data-state="remnant" class="[^"]*border-dashed/.test(html));
+    for (const word of ['Intact', 'Disrupted']) assert.ok(words.has(word), word);
+    // the states of the real records only; the truncated and the remnant row are the next test's (DERIVED)
   });
 
   it('draws a remnant, a truncated gene, a captain with no family hit, a run with no lesion calls and the five other families (DERIVED)', async () => {
@@ -177,25 +179,36 @@ describe('the Gene Prediction page draws the Starship components of the real rec
       assert.ok(text.includes(expected), `the page says: ${expected}`);
     }
     assert.strictEqual((html.match(/data-testid="starship-component-row"/g) ?? []).length, 5);
+    // the remnant is dashed, so a greyscale picture still tells it from the others; the truncated and the remnant row have their words
+    assert.ok(/data-state="remnant" class="[^"]*border-dashed/.test(html));
+    for (const word of ['Truncated', 'Remnant (no gene model)']) assert.ok(text.includes(word), word);
     assert.ok(!html.includes('data-testid="starship-component-lesions"'), 'no lesion list for components that record none');
     const rows = [...html.matchAll(/<tr data-testid="starship-component-row" data-family="(\w+)">/g)].map((m) => m[1]);
     assert.deepStrictEqual(rows, ['tyr', 'fre', 'duf3723', 'nlr', 'plp']);
   });
 
-  it('says one sentence, and draws no table, no list and no legend, when the report records none, an error or an empty list', async () => {
+  it('draws nothing for a report that records no component and one line for a list the step could not read (T630)', async () => {
     const none = await page(withComponents([]));
     const notRecorded = await page(withComponents(null));
     const errored = await page(withComponents(null, { starship_components_error: 'starfish did not answer: its toolkit is not installed' }));
-    for (const [html, id, sentence] of [
-      [none, 'starship-components-none', "starfish and the Pfam scan looked for the six families' loci on this sequence and found none: no component is recorded."],
-      [notRecorded, 'starship-components-not-recorded', 'This report records no Starship components: it was written before FunSuite recorded them, or starfish and the Pfam scan gave no answer for this sequence.'],
-      [errored, 'starship-components-not-recorded', 'This report records no Starship components. Reason recorded: starfish did not answer: its toolkit is not installed'],
-    ]) {
+    for (const html of [none, notRecorded]) {
+      // board decision 73: what the record does not hold is not announced; no heading, no sentence, no table
       assert.deepStrictEqual(emptyComponents(html), []);
-      assert.ok(html.includes(`data-testid="${id}"`), id);
-      assert.ok(fullText(parseHtml(html)).includes(sentence), sentence);
-      assert.ok(!html.includes('starship-components-table') && !html.includes('starship-components-legend') && !html.includes('starship-captain-calls'), 'nothing is drawn for what is not there');
-      assert.ok(fullText(parseHtml(html)).includes('Starship components'), 'the heading stays, so the page says the section was looked for');
+      assert.ok(!html.includes('starship-components') && !html.includes('starship-captain-calls'), 'nothing is drawn for what is not there');
+      assert.ok(!fullText(parseHtml(html)).includes('Starship components'), 'no heading for a section with nothing in it');
+    }
+    // a failure keeps its one line: the error the step recorded, as written
+    assert.deepStrictEqual(emptyComponents(errored), []);
+    assert.ok(errored.includes('data-testid="starship-components-not-recorded"'));
+    assert.ok(fullText(parseHtml(errored)).includes('This report records no Starship components. Reason recorded: starfish did not answer: its toolkit is not installed'));
+    assert.ok(!errored.includes('starship-components-table') && !errored.includes('starship-captain-calls'));
+    // the section as a component still says what its view says
+    for (const [components, id, sentence] of [
+      [[], 'starship-components-none', "starfish and the Pfam scan looked for the six families' loci on this sequence and found none: no component is recorded."],
+      [null, 'starship-components-not-recorded', 'This report records no Starship components: it was written before FunSuite recorded them, or starfish and the Pfam scan gave no answer for this sequence.'],
+    ]) {
+      const alone = await section(components);
+      assert.ok(alone.includes(`data-testid="${id}"`) && fullText(parseHtml(alone)).includes(sentence), id);
     }
   });
 

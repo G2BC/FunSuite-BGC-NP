@@ -1,9 +1,5 @@
-// starfish runs on one genome here (T30, decision 7): it reports candidate captains, never
-// Starship elements. These exports keep the wording identical in every mobilome view (T78).
-
-/** The one empty state for element boundaries, DR/TIR, target sites, cargo, naves and haplotypes. */
-export const SINGLE_GENOME_NOT_COMPUTED =
-  'Not computed. starfish delimits Starship elements by finding the same site empty in another genome; FunSuite analyses one genome.';
+// starfish runs on one genome here (T30, decision 7): it reports candidate captains, never Starship elements. T630 (board decision 73): the "Not computed. starfish
+// delimits Starship elements ..." paragraph that every mobilome view drew is gone; the label below keeps the wording of a captain identical in every view (T78).
 
 /** Label of a `starfish_captains` record wherever it is shown. */
 export const CAPTAIN_LABEL = 'Candidate captain (starfish Gene Finder)';

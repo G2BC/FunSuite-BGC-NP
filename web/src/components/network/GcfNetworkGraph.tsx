@@ -1078,10 +1078,18 @@ export const GcfNetworkGraph: React.FC<{
             <h3 id="gcf-no-families-heading" className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
               No Gene Cluster Families
             </h3>
-            {/* T630 (board decision 73): the heading says there is no family; the sentence is kept only for a BiG-SCAPE run that failed */}
-            {bigscapeState.kind === 'failed' && (
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{noFamiliesText}</p>
-            )}
+            {/* T630 (board decision 73): one short line of the state; the producer's explanation is kept only for a BiG-SCAPE run that failed or that the job asked for and the report lacks */}
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">
+              {bigscapeState.kind === 'failed' || bigscapeState.kind === 'not_found'
+                ? noFamiliesText
+                : singleGenome
+                  ? 'One genome: no GCFs.'
+                  : bigscapeState.kind === 'skipped'
+                    ? 'BiG-SCAPE skipped.'
+                    : bigscapeState.kind === 'ran'
+                      ? 'BiG-SCAPE placed no BGC in a family.'
+                      : 'No BiG-SCAPE record.'}
+            </p>
           </div>
         </div>
         {singleGenome && <ReferenceFamilyTable report={report} />}

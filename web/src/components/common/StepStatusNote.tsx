@@ -79,8 +79,8 @@ const ToolRow: React.FC<{ line: StepToolLine; showCounts: boolean; reasons: bool
 /**
  * The recorded status of a step as a statement. T630 (board decision 73: data first; a tool that failed keeps one short line): a `complete` step draws nothing
  * but the REST label of a service it used (a data qualifier, short; its full note is the tooltip), a `degraded` or `failed` step draws its chip and one row for each
- * tool that lacks a result with the counts and the reasons the step recorded, verbatim. The "Answered every eligible item" and "Not requested" paragraphs and the
- * summary of a complete step are gone. `reasons={false}` leaves the reasons out where the page's own statement of the tools (`ToolStatesPanel`) says them.
+ * tool that lacks a result with the counts and the reasons the step recorded, verbatim. The paragraphs that listed the tools that answered and the tools that were not
+ * requested, and the summary of a complete step, are gone. `reasons={false}` leaves the reasons out where the page's own statement of the tools (`ToolStatesPanel`) says them.
  */
 export const StepStatusBlock: React.FC<{ title: string; status: StepStatus; reasons?: boolean }> = ({ title, status, reasons = true }) => {
   const headingId = useId();

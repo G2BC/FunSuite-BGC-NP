@@ -16,6 +16,7 @@ import {
   STEP_ZERO_SECTION_CLASS,
 } from '../components/genePrediction/StepZeroSections';
 import { stepZeroView } from '../utils/genePrediction';
+import { NOT_RECORDED_REASON_PREFIX } from '../utils/starshipComponents';
 import { useGenePredictionFiles } from '../utils/useGenePredictionFiles';
 import { GENE_PREDICTION, stepLabel, stepTitle } from '../utils/steps';
 
@@ -77,7 +78,8 @@ export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }>
               </section>
             )}
 
-            {view.components.state === 'rows' && (
+            {/* the components section is data; a list the step could not read (its recorded error) is the one line of a failure (T630) */}
+            {(view.components.state === 'rows' || view.components.note.startsWith(NOT_RECORDED_REASON_PREFIX)) && (
               <section aria-labelledby="step-zero-components-heading" className="space-y-2">
                 <h3 id="step-zero-components-heading" className="text-sm font-bold text-slate-900 dark:text-white">Starship components</h3>
                 <StarshipComponentsSection view={view.components} />

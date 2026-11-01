@@ -104,9 +104,9 @@ export const PredictorsTable: React.FC<{ rows: PredictorRow[] }> = ({ rows }) =>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 align-top">
           {rows.map((row) => (
             <tr key={row.tool}>
-              <th scope="row" className="py-2 pr-3 text-left font-semibold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
+              <th scope="row" className="py-2 pr-3 text-left font-semibold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]" title={row.note ?? undefined}>
+                {/* T630 (board decision 73): the run's settings and counts of the tool are its tooltip; the columns are the data */}
                 {row.label}
-                {row.note && <div className="mt-0.5 text-caption font-normal text-slate-600 dark:text-slate-400">{row.note}</div>}
               </th>
               <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{row.role}</td>
               <td className={`py-2 pr-3 font-semibold ${row.stateKey === 'failed' ? 'text-rose-800 dark:text-rose-300' : 'text-slate-900 dark:text-slate-100'}`}>{row.state}</td>

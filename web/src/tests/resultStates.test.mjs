@@ -220,15 +220,14 @@ describe('a BGC antiSMASH did not predict is Skipped for CHAMOIS, never Failed (
     assert.match(fullText(parseHtml(await render('components/classification/ClassificationTab.tsx', 'ClassificationTab', { bgc: answered }, null))), /ClassyFire Taxonomy/, 'what answered is still drawn');
   });
 
-  it('says it once on the page, as Skipped, with every cluster, and not as a failure', async () => {
+  it('says nothing of a skipped CHAMOIS on the page either: a skip is no failure (T630, board decision 73)', async () => {
     const bgcs = skippedScenario();
     const context = { ...contextOf('cfok'), report: { ...contextOf('cfok').report, bgcs } };
     const html = await render('pages/DiscoveryPage.tsx', 'DiscoveryPage', { navigate: () => {}, stageFocus: 'chemical-classification' }, context);
     const text = fullText(parseHtml(html));
-    assert.match(text, /CHAMOIS\s+Skipped/);
-    assert.ok(text.includes(reason));
-    assert.doesNotMatch(text, /CHAMOIS\s+Failed/);
-    assert.doesNotMatch(text, /Not requested \(opt-in\): CHAMOIS/, 'it was asked for: it is not an opt-in the run left out');
+    assert.doesNotMatch(text, /CHAMOIS/);
+    assert.ok(!text.includes(reason), 'the skip\'s reason is not said');
+    assert.doesNotMatch(html, /data-tool="chamois"/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 });
@@ -245,7 +244,7 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
     assert.match(text, /ClassyFire\s+Failed/);
     assert.ok(text.includes(bgcOf('cfdown', GLIOTOXIN_LIKE).chemical_classification.metadata.classyfire_error));
     assert.doesNotMatch(html, /BGC-?MAC/i, 'BGC-MAC is retired from the web (decision 55)');
-    assert.match(text, /Not requested \(opt-in\): CHAMOIS/);
+    assert.doesNotMatch(text, /Not requested|CHAMOIS/, 'the opt-in tool the run left out is not said (T630)');
     assert.strictEqual((text.match(/GUSRNCDVNLCVEM-CENBSLRLSA-N/g) || []).length, 2, 'the long message is said once (it names its InChIKey twice), not in every row');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
@@ -261,17 +260,20 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
     }
   });
 
-  it('says every tool was skipped, once each, when the run skipped them all', async () => {
+  it('says nothing of tools that were skipped, even when the run skipped them all (T630: a skip is no failure)', async () => {
     const text = fullText(parseHtml(await page('skipall', CC)));
-    for (const tool of ['NP-Classifier', 'ClassyFire']) assert.match(text, new RegExp(`${tool}\\s+Skipped`), tool);
+    for (const tool of ['NP-Classifier', 'ClassyFire']) assert.doesNotMatch(text, new RegExp(`${tool}\\s+Skipped`), tool);
+    assert.doesNotMatch(text, /skipped \(/, 'no recorded skip reason is said');
     const bio = fullText(parseHtml(await page('skipall', BIO)));
-    assert.match(bio, /ADMET-AI\s+Skipped/);
+    assert.doesNotMatch(bio, /ADMET-AI\s+Skipped|skipped \(/);
+    assert.deepStrictEqual(emptyComponents(await page('skipall', CC)), []);
   });
 
-  it('says the step has no results when its records are absent, and draws no table of dashes', async () => {
+  it('says in one line that no cluster has a record when the records are absent, and draws no table of dashes', async () => {
     for (const focus of [CC, BIO]) {
       const html = await page('notrun', focus);
-      assert.match(fullText(parseHtml(html)), /has no results for this sample/);
+      assert.match(fullText(parseHtml(html)), /(Chemical Classification|Bioactivity & Properties): no cluster of this sample has a record\./);
+      assert.doesNotMatch(fullText(parseHtml(html)), /has no results for this sample|has not run on this sample, or it did not finish/);
       assert.doesNotMatch(html, /<table/);
       assert.deepStrictEqual(emptyComponents(html), [], focus);
     }
@@ -284,9 +286,9 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
       assert.doesNotMatch(html, /Top Predicted Bioactivity/, `${scenario}: no column nobody can fill`);
       assert.doesNotMatch(html, /Genome Therapeutic Profile/, `${scenario}: no radar of scores that are not computed`);
     }
+    // T630 (board decision 73): the tools that answered, and a predictor that is not computed, are not listed
     const text = fullText(parseHtml(await page('cfok', BIO)));
-    assert.match(text, /PIKAChU \(molecular weight\)\s+Answered\s+answered for 1 of 1 cluster/);
-    assert.match(text, /Bioactivity propensity scores and predicted targets\s+Not computed/);
+    assert.doesNotMatch(text, /PIKAChU \(molecular weight\)\s+Answered|Bioactivity propensity scores and predicted targets\s+Not computed|no bioactivity predictor is wired/);
   });
 
   it('draws every page and tab of every scenario with no empty component', async () => {
@@ -376,18 +378,13 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     }
   });
 
-  it('names a skipped BGC-MAP once, with the producer\'s own text, and its tile in the gallery points at that row', async () => {
+  it('says a skipped BGC-MAP in a word on its gallery tile only: no panel row, no reason, no opt-in line (T630)', async () => {
     const html = await page('skipmap');
-    assert.strictEqual((html.match(/data-testid="tool-states-panel"/g) || []).length, 1);
-    const text = panelText(html);
-    assert.match(text, /BGC-MAP \(structure-to-BGC match\)\s+Skipped/);
-    assert.ok(text.includes('skipped (--skip-bgc-map)'), 'the recorded reason');
-    assert.strictEqual((fullText(parseHtml(html)).match(/skipped \(--skip-bgc-map\)/g) || []).length >= 1, true);
-    // the gallery card of the one structure: BGC-MAP says Skipped in a word, pointing at the panel's row; the row exists
+    assert.doesNotMatch(panelText(html), /BGC-MAP \(structure-to-BGC match\)|Turned off \(on by default\): PARAS/);
+    // the gallery card of the one structure: BGC-MAP says Skipped in a word; the page has no row to point at, so the word points nowhere
     assert.match(html, /data-state-cell="skipped"/);
-    assert.match(html, /aria-describedby="tool-state-chemical-structure-bgc-map"/);
-    assert.match(html, /id="tool-state-chemical-structure-bgc-map"/);
-    assert.match(text, /Turned off \(on by default\): PARAS/);
+    assert.doesNotMatch(html, /aria-describedby="tool-state-chemical-structure-bgc-map"/);
+    assert.doesNotMatch(html, /id="tool-state-chemical-structure-bgc-map"/);
     assert.strictEqual(sBgc('skipmap', ASSEMBLED).structure_prediction.metadata.bgc_map_error, 'skipped (--skip-bgc-map)');
   });
 
@@ -398,17 +395,16 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.match(panelText(html), /BGC-MAP \(structure-to-BGC match\)\s+Failed/);
     assert.strictEqual(text.split(recorded).length - 1, 1, 'the long text is said once on the page');
     assert.deepStrictEqual(emptyComponents(html), []);
-    const older = panelText(await page('older'));
-    assert.match(older, /BGC-MAP \(structure-to-BGC match\)\s+No answer/);
-    assert.ok(older.includes('The record gives no reason.'));
+    // a BGC-MAP of an older report that gave no answer and no reason is no failure: the page says nothing of it (T630)
+    const olderHtml = await page('older');
+    assert.doesNotMatch(panelText(olderHtml), /BGC-MAP \(structure-to-BGC match\)|The record gives no reason\./);
   });
 
-  it('says RAIChU and the precursor hunter were skipped, and the stage of the funnel says Skipped instead of "0 of 9"', async () => {
+  it('says nothing of RAIChU and the precursor hunter being skipped, and the stage of the funnel says Skipped instead of "0 of 9"', async () => {
     const html = await page('skipall');
     const text = fullText(parseHtml(html));
-    assert.match(panelText(html), /RAIChU \(structure assembly\)\s+Skipped/);
-    assert.match(panelText(html), /RiPP precursor hunter\s+Skipped/);
-    assert.ok(text.includes('skipped (--skip-raichu)') && text.includes('skipped (--skip-ripp)'));
+    assert.doesNotMatch(panelText(html), /RAIChU \(structure assembly\)\s+Skipped|RiPP precursor hunter\s+Skipped/);
+    assert.ok(!text.includes('skipped (--skip-ripp)'), 'a skip\'s reason is said by no panel (T630)');
     assert.match(html, /data-testid="stage-tool-state" data-tool="raichu" data-state="skipped"/, 'the Synthesized Structures stage is a statement, not a count');
     assert.doesNotMatch(html, /Filter by Synthesized Structures/, 'no button to filter to nothing');
     assert.doesNotMatch(html, /data-testid="gallery-empty-reason"|Natural Product Chemical Library/, 'no gallery for no structure');
@@ -431,11 +427,10 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.doesNotMatch(html, /Filter by (Homology analog|Skipped):/, 'a route no cluster took is not a button with a 0 in it');
   });
 
-  it('says in one line which opt-in tool was not requested, and shows PARAS as a row when it was', async () => {
-    assert.match(panelText(await page('older')), /Turned off \(on by default\): PARAS \(A-domain predictor\)\. No result is shown for it/);
+  it('says nothing of a tool the run did not ask for, and no row for PARAS when it answered (T630: failures only)', async () => {
+    assert.doesNotMatch(panelText(await page('older')), /Turned off \(on by default\)|Not requested/);
     const html = await page('paras');
-    assert.match(panelText(html), /PARAS \(A-domain predictor\)\s+Answered\s+answered for 3 of 3 clusters it was asked about/);
-    assert.doesNotMatch(panelText(html), /Turned off \(on by default\): PARAS/);
+    assert.doesNotMatch(panelText(html), /PARAS \(A-domain predictor\)\s+Answered|answered for 3 of 3 clusters it was asked about|Turned off \(on by default\): PARAS/);
   });
 
   it('draws the gallery card with BGC-MAP\'s score when it scored, and says nothing of QED or a bioactivity it does not hold', async () => {
@@ -469,7 +464,8 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
   it('says the step has no results when no cluster has a Chemical Structure record, and draws no gallery', async () => {
     const html = await page('notrun');
     const text = fullText(parseHtml(html));
-    assert.match(text, /Chemical Structure has no results for this sample/);
+    assert.match(text, /Chemical Structure: no cluster of this sample has a record\./);
+    assert.doesNotMatch(text, /has no results for this sample/);
     assert.doesNotMatch(html, /Natural Product Chemical Library/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
@@ -499,7 +495,13 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.doesNotMatch(fullText(parseHtml(html)), /Not asked|Turned off|Not requested/);
     assert.doesNotMatch(html, /BGC-MAP Cross-Modal Match|Collinear Assembly-Line Ribbon|Catalytic Specificity|Synthesis Metadata|Monomers/);
     assert.doesNotMatch(html, /data-testid="diagram-missing"/);
-    assert.match(fullText(parseHtml(html)), /No structure: the Class only route runs no structure engine\./);
+    // T630 (board decision 73): the route's word is the badge and the recorded reason is said once; no subtitle, no sentence that repeats the route
+    const text = fullText(parseHtml(html));
+    assert.doesNotMatch(text, /No structure: the Class only route runs no structure engine\./);
+    assert.match(html, /data-testid="structure-route-badge"[^>]*>Class only</);
+    assert.strictEqual((text.split('Core enzymes and the route of each')[0].match(/Class only/g) || []).length, 1, 'the route is said once in the card (the core table says each core\'s own)');
+    assert.match(html, /data-testid="bypassed-notice"/);
+    assert.match(text, /Reason: /);
   });
 
   it('says nothing of a skipped BGC-MAP beside the structure it did not score, and draws the gauge only for a score', async () => {
@@ -555,7 +557,8 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     const html = await tabOf('routefail', ASSEMBLED);
     const text = fullText(parseHtml(html));
     assert.match(html, /data-testid="structure-route-badge"[^>]*>Routing failed</);
-    assert.match(text, /No structure: The structure route could not be computed, so no engine ran for this cluster\./);
+    assert.match(text, /Reason: The structure route could not be computed, so no engine ran for this cluster\./);
+    assert.doesNotMatch(text, /No structure: /, 'no subtitle repeats it (T630)');
     assert.match(text, /The Chemical Structure step recorded 1 problem for this cluster\./);
     assert.match(text, /Structure routing: the structure route of BGC_008_NC_007199\.1 was not computed \(RuntimeError: /, 'the routing warning, once, in the problems notice');
     assert.match(listOf(html), /Structure routing\s+Failed/);
@@ -672,26 +675,24 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     return row ? fullText(row) : null;
   };
 
-  it('says on the Dashboard what every tool produced, with the notes it recorded, for a run of every tool', async () => {
+  it('says nothing of the mining tools that ran when none failed: no statement, no list of what each one did (T630)', async () => {
     const html = await dashboard(dataset('full'));
-    assert.strictEqual((html.match(/data-testid="mining-states-panel"/g) || []).length, 1, 'one statement of the tools');
-    assert.match(rowText(html, 'antismash'), /antiSMASH\s+Ran\s+6 predictions/);
-    assert.match(rowText(html, 'icsbgc'), /ICSBGC\s+Ran, called nothing\s+0 predictions/);
-    assert.ok(rowText(html, 'icsbgc').includes('PF05141 anchor scan found no anchor gene'), 'the producer\'s own note, verbatim');
-    assert.match(rowText(html, 'starfish'), /starfish\s+Ran\s+3 candidate captains/);
-    assert.ok(rowText(html, 'mibig_blast').includes(miningScenarios.full.metadata.mibig_blast.summary), 'the search says what it did in its own sentence');
-    assert.match(rowText(html, 'bigscape'), /BiG-SCAPE\s+Ran\s+2 families, cutoff 0\.3/);
-    assert.match(textOf(html), /Not in this report: CASSIS, CoreFinder\. The report does not record whether the run asked for them\./);
+    // board decision 73: data first; the tools that ran are in the tool-consensus matrix and the tables, and a tool that failed keeps one line
+    assert.strictEqual((html.match(/data-testid="mining-states-panel"/g) || []).length, 0, 'no statement when no tool failed');
+    assert.strictEqual(rowText(html, 'antismash'), null);
+    assert.strictEqual(rowText(html, 'icsbgc'), null);
+    assert.doesNotMatch(textOf(html), /Not in this report|Not requested|BGC Mining tools: what each one did|PF05141 anchor scan found no anchor gene/);
     assert.match(html, /Candidate captains by family/, 'the captain chart is drawn when starfish gave captains');
     assert.strictEqual((html.match(/Candidate captain \(starfish Gene Finder\)/g) || []).length >= 1, true);
     assert.deepStrictEqual(empties(html), []);
     noLegacy(html, 'full dashboard');
   });
 
-  it('says a skipped MIBiG search with its reason, claims no novelty from it, and words the cells without a hit by the search (T503)', async () => {
+  it('words the cells without a hit by a skipped MIBiG search, says no reason of the skip on the Dashboard and claims no novelty from it (T503, T630)', async () => {
     const html = await dashboard(dataset('nomibig'));
     const text = textOf(html);
-    assert.match(rowText(html, 'mibig_blast'), /MIBiG search\s+Skipped\s+the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
+    assert.strictEqual(rowText(html, 'mibig_blast'), null, 'a skip is no failure: no row on the Dashboard');
+    assert.ok(!text.includes('the MIBiG search was skipped on request (--skip-mibig-blast)'));
     assert.doesNotMatch(text, /% Novel|Novel candidate|Novelty/, 'no novelty rate or label is drawn');
     assert.match(text, /Curated Matches & GCFs/);
     // no BGC without a hit is told "no reference match" when the search was not made
@@ -700,45 +701,46 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.match(html, /MIBiG search skipped/);
     assert.doesNotMatch(html, /Search skipped</, 'the old cell word is gone');
     assert.deepStrictEqual(empties(html), []);
-    // the same dataset with the search made: a BGC with no hit is "no reference match", never novel, with the sentence that denies novelty
+    // the same dataset with the search made: a BGC with no hit is "no reference match", never novel; the tile no longer carries the sentence that denies novelty (board decision 73)
     const ran = await dashboard(dataset('full'));
     assert.doesNotMatch(textOf(ran), /% Novel/);
     assert.doesNotMatch(ran, /Novel candidate/);
     assert.match(textOf(ran), /\d+ of 9 curated/);
-    assert.match(textOf(ran), /Absence of a match is not evidence of novelty/);
+    assert.doesNotMatch(textOf(ran), /Absence of a match is not evidence of novelty/);
     assert.match(ran, /data-status="no_reference_match"/);
   });
 
-  it('says a skipped BiG-SCAPE once, with its reason, in the tile and the panel', async () => {
+  it('says a skipped BiG-SCAPE in the tile alone, in two words, with no panel row and no reason (T630)', async () => {
     const html = await dashboard(dataset('nobigscape'));
-    assert.match(rowText(html, 'bigscape'), /BiG-SCAPE\s+Skipped\s+BiG-SCAPE was skipped on request \(--skip-bigscape\)/);
-    assert.match(textOf(html), /BiG-SCAPE was skipped on request \(--skip-bigscape\)/);
-    assert.doesNotMatch(textOf(html), /BiG-SCAPE not run|No BiG-SCAPE run recorded/);
+    assert.strictEqual(rowText(html, 'bigscape'), null, 'a skip is no failure: no row on the Dashboard');
+    assert.match(textOf(html), /BiG-SCAPE skipped/);
+    assert.strictEqual((textOf(html).match(/BiG-SCAPE skipped/g) || []).length >= 1, true);
+    assert.doesNotMatch(textOf(html), /BiG-SCAPE was skipped on request \(--skip-bigscape\)|BiG-SCAPE not run|No BiG-SCAPE run recorded/);
     assert.deepStrictEqual(empties(html), []);
   });
 
-  it('draws no starfish tile, chart or column for a run that holds no starfish, and says so in one line', async () => {
+  it('draws no starfish tile, chart or column for a run that holds no starfish, and says nothing about it (T630)', async () => {
     const html = await dashboard(dataset('minimal'));
     const text = textOf(html);
     assert.doesNotMatch(html, /Candidate captains by family/);
     assert.doesNotMatch(text, /Candidate captain \(starfish Gene Finder\)/, 'no tile');
     assert.doesNotMatch(html, /Nearest candidate captain/, 'no column');
-    assert.match(text, /Not in this report: FunBGCeX, f-BGM, CASSIS, ICSBGC, starfish, CoreFinder\./);
-    assert.match(text, /1 tool gave predictions \(antiSMASH\): three cannot be reached/, 'the agreement tile names the tools it could count');
+    assert.doesNotMatch(text, /Not in this report/, 'no line names the tools the report does not hold');
+    assert.match(text, /1 tool gave predictions \(antiSMASH\)/, 'the agreement tile names the tools it could count');
+    assert.doesNotMatch(text, /three cannot be reached/);
     assert.ok(html.includes('lg:col-span-12'), 'the class chart takes the row the captain chart does not');
-    assert.match(rowText(html, 'bigscape'), /Skipped/);
-    assert.match(rowText(html, 'mibig_blast'), /Skipped/);
+    assert.strictEqual(rowText(html, 'bigscape'), null);
+    assert.strictEqual(rowText(html, 'mibig_blast'), null);
     assert.deepStrictEqual(empties(html), []);
     noLegacy(html, 'minimal dashboard');
   });
 
-  it('tells a tool the job did not ask for from one it asked for and the report lacks, in a web job', async () => {
+  it('says nothing of a tool the job did not ask for, and one line for a tool it asked for and the report lacks, in a web job (T630)', async () => {
     const asked = textOf(await dashboard(dataset('webjob')));
-    assert.match(asked, /Not requested: f-BGM, CASSIS, ICSBGC, starfish, CoreFinder\. This job's parameters do not ask for them\./);
-    assert.doesNotMatch(asked, /Not in this report/);
+    assert.doesNotMatch(asked, /Not requested|Not in this report|This job's parameters do not ask for them/);
     const lost = await dashboard(dataset('webjob_notfound'));
     for (const tool of ['fbgm', 'starfish', 'corefinder']) assert.match(rowText(lost, tool), /No output\s+The job asked for it, but the report holds no output of it\./, tool);
-    assert.match(textOf(lost), /Not requested: CASSIS, ICSBGC\./);
+    assert.doesNotMatch(textOf(lost), /Not requested: CASSIS, ICSBGC\./);
     assert.deepStrictEqual(empties(lost), []);
   });
 
@@ -750,48 +752,43 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.deepStrictEqual(empties(html), []);
   });
 
-  it('says on a dataset with no BGC which tools gave it nothing, and why', async () => {
+  it('says on a dataset with no BGC which tools reported, and no line for the tools that were skipped or are not in the report (T630)', async () => {
     const html = await dashboard(dataset('zerobgc'));
     const text = textOf(html);
     assert.match(text, /No consolidated BGCs in NC_007199\.1/);
-    assert.match(text, /MIBiG search\s+Skipped\s+the MIBiG search was skipped on request/);
-    assert.match(text, /BiG-SCAPE\s+Skipped/);
-    assert.match(text, /Not in this report: antiSMASH, FunBGCeX, f-BGM, CASSIS, ICSBGC, CoreFinder\./);
+    assert.doesNotMatch(text, /MIBiG search\s+Skipped|BiG-SCAPE\s+Skipped|Not in this report/);
     assert.doesNotMatch(html, /mining-state-starfish/, 'starfish ran: it is in the list of the tools that reported, not in this one');
     assert.deepStrictEqual(empties(html), []);
   });
 
-  it('draws the Explorer\'s optional columns only when their tool gave a value, and says which tool and why for the others', async () => {
+  it('draws the Explorer\'s optional columns only when their tool gave a value, and says nothing for the others unless their tool failed (T630)', async () => {
     const full = await explorer(dataset('full', 'cfok'));
     const heads = (html) => [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     assert.ok(heads(full).includes('Nearest candidate captain') && heads(full).includes('GCF ID') && heads(full).includes('QED'));
     assert.ok(!heads(full).includes('Top Bioactivity'), 'no score exists for any cluster: the column is not drawn');
     const text = textOf(full);
-    assert.match(text, /Top Bioactivity \(Bioactivity propensity scores and predicted targets\)\s+Not computed\s+no bioactivity predictor is wired/);
-    assert.match(text, /QED \(ADMET-AI\)\s+Value for 1 of 9 clusters\s+The others: route B_CLASS: no structure is predicted/);
-    assert.match(full, /data-testid="explorer-states-note"/);
+    assert.doesNotMatch(text, /Top Bioactivity \(Bioactivity propensity scores|no bioactivity predictor is wired|QED \(ADMET-AI\)\s+Value for 1 of 9 clusters/);
+    assert.doesNotMatch(full, /data-testid="explorer-states-note"/, 'no tool of a column failed: no note');
     assert.deepStrictEqual(empties(full), []);
 
     const noBigscape = await explorer(dataset('nobigscape', 'cfok'));
     assert.ok(!heads(noBigscape).includes('GCF ID'), 'no GCF column when BiG-SCAPE gave none');
-    assert.match(textOf(noBigscape), /GCF ID \(BiG-SCAPE\)\s+Skipped\s+BiG-SCAPE was skipped on request \(--skip-bigscape\)/);
+    assert.doesNotMatch(textOf(noBigscape), /GCF ID \(BiG-SCAPE\)\s+Skipped|BiG-SCAPE was skipped on request/);
     assert.deepStrictEqual(empties(noBigscape), []);
 
     const minimal = await explorer(dataset('minimal'));
     assert.ok(!heads(minimal).includes('Nearest candidate captain'), 'no captain column without starfish');
-    assert.match(textOf(minimal), /Nearest candidate captain \(starfish\)\s+Not in this report/);
-    assert.match(textOf(minimal), /MIBiG reference match \(MIBiG search\)\s+Skipped/);
+    assert.doesNotMatch(textOf(minimal), /Nearest candidate captain \(starfish\)|MIBiG reference match \(MIBiG search\)\s+Skipped|QED \(ADMET-AI\)\s+Not run/);
     assert.match(minimal, /MIBiG search skipped/);
     assert.match(textOf(minimal), /Not assessed/);
-    // no Bioactivity & Properties record at all: no QED and no score column, and the note says the step wrote none
+    // no Bioactivity & Properties record at all: no QED and no score column
     assert.ok(!heads(minimal).includes('QED') && !heads(minimal).includes('Top Bioactivity'));
-    assert.match(textOf(minimal), /QED \(ADMET-AI\)\s+Not run\s+The step wrote no record for this cluster/);
     assert.deepStrictEqual(empties(minimal), []);
 
-    // ADMET-AI skipped on request: the column is not drawn (no value in it) and the note carries the producer's own words
+    // ADMET-AI skipped on request: the column is not drawn (no value in it) and nothing is said of the skip
     const skipped = await explorer(dataset('full', 'skipall'));
     assert.ok(!heads(skipped).includes('QED'));
-    assert.match(textOf(skipped), /QED \(ADMET-AI\)\s+Skipped\s+skipped \(--skip-admet-ai/);
+    assert.doesNotMatch(textOf(skipped), /QED \(ADMET-AI\)\s+Skipped|skipped \(--skip-admet-ai/);
     assert.deepStrictEqual(empties(skipped), []);
   });
 
@@ -806,23 +803,24 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.deepStrictEqual(empties(html), []);
   });
 
-  it('words the GCF network by what the dataset records: skipped, or no record, with the reason, and no family count it has no run for', async () => {
+  it('words the GCF network of a dataset without BiG-SCAPE families by its heading alone, and keeps the sentence of a BiG-SCAPE the job asked for and the report lacks (T630)', async () => {
     const skipped = await network(dataset('nobigscape'));
     const text = textOf(skipped);
-    assert.match(text, /BiG-SCAPE was skipped for this dataset \(BiG-SCAPE was skipped on request \(--skip-bigscape\)\), so no BGC has a GCF ID/);
     assert.match(text, /No Gene Cluster Families/);
+    assert.doesNotMatch(text, /BiG-SCAPE was skipped for this dataset|so no BGC has a GCF ID/, 'a skip is no failure: no sentence');
+    assert.match(text, /BiG-SCAPE skipped\./, 'one short line of the state');
     assert.doesNotMatch(text, /GCFs: 0|Clustered: 0/);
     assert.match(skipped, /data-testid="gcf-no-families"/);
     assert.doesNotMatch(skipped, /Network Visual Legend|Nodes as a list|aria-label="Search BGC or GCF"/, 'no canvas, search box or legend with nothing in them');
     const noRecord = textOf(await network(dataset('webjob_nomibig_noparams')));
-    assert.match(noRecord, /No BiG-SCAPE record in this dataset: The job asked for BiG-SCAPE, but the report holds no record of its run\./);
+    assert.match(noRecord, /The job asked for BiG-SCAPE, but the report holds no record of its run\./);
     assert.doesNotMatch(noRecord, /it was consolidated with --skip-bigscape, or before/, 'the two guessed causes are gone');
     const ran = await network(dataset('full'));
     assert.match(textOf(ran), /GCFs: 2 Families/);
     for (const html of [skipped, ran]) assert.deepStrictEqual(empties(html), []);
   });
 
-  it('words the GCF network, the Dashboard and the Explorer of a Gene Prediction input by the record the consolidation wrote: BiG-SCAPE skipped, the rule as the reason (T616)', async () => {
+  it('says nothing of the rule that skips BiG-SCAPE for a Gene Prediction input on the network, the Dashboard and the Explorer, apart from two words in the tile (T616, T630)', async () => {
     // the REAL record of a consolidation of a Gene Prediction input (`bigscapeStep0.records.json`, kept equal to the code by tests/test_step0_skips_bigscape.py) in place of the `--skip-bigscape` one
     const step0 = JSON.parse(fs.readFileSync(path.join(here, 'bigscapeStep0.records.json'), 'utf-8')).metadata_bigscape;
     const withRule = () => {
@@ -832,14 +830,17 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     };
     const net = await network(withRule());
     const text = textOf(net);
-    assert.ok(text.includes(`BiG-SCAPE was skipped for this dataset (${step0.reason}), so no BGC has a GCF ID`), 'the network page says the recorded reason');
+    assert.ok(!text.includes(step0.reason), 'board decision 73: the rule is not recited on the page (the report records it)');
     assert.match(text, /No Gene Cluster Families/);
+    assert.match(text, /BiG-SCAPE skipped\./);
     assert.match(net, /data-testid="gcf-no-families"/);
-    assert.doesNotMatch(text, /--skip-bigscape/, 'the reason is the rule\'s, not a request');
+    assert.doesNotMatch(text, /--skip-bigscape/);
     const home = await dashboard(withRule());
-    assert.match(rowText(home, 'bigscape'), /BiG-SCAPE\s+Skipped\s+BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input: BGC Mining always skips it when it reads Step 0's output/);
+    assert.strictEqual(rowText(home, 'bigscape'), null, 'a skip is no failure: no row');
+    assert.match(textOf(home), /BiG-SCAPE skipped/);
+    assert.ok(!textOf(home).includes(step0.reason));
     const grid = await explorer(withRule());
-    assert.match(textOf(grid), /GCF ID \(BiG-SCAPE\)\s+Skipped\s+BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input/, 'the Explorer says why the column is not drawn, in the record\'s words');
+    assert.doesNotMatch(textOf(grid), /GCF ID \(BiG-SCAPE\)\s+Skipped|BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input/);
     for (const html of [net, home, grid]) assert.deepStrictEqual(empties(html), []);
   });
 
@@ -946,7 +947,7 @@ describe('each step page and the Progress page say the recorded status level, a 
   const panel = (statusByStep, step) => render(NOTE, 'StepStatusPanel', { report: { metadata: { step_status: statusByStep } }, step }, null);
   const textOf = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ');
 
-  it('says Degraded for the audit\'s ClassyFire case: the tool, how many BGCs it answered, the recorded reasons, who answered, and what was not requested', async () => {
+  it('says Degraded for the audit\'s ClassyFire case: the tool, how many BGCs it answered and the recorded reasons, and nothing about who answered or what was not requested (T630)', async () => {
     const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'chemical-classification');
     const text = textOf(html);
     assert.match(html, /data-testid="step-status" data-level="degraded"/);
@@ -955,9 +956,12 @@ describe('each step page and the Progress page say the recorded status level, a 
     for (const reason of statusRecords.af293_degraded_chemical_classification.tools.find((t) => t.tool === 'classyfire').reasons) {
       assert.ok(text.includes(reason.reason), 'the reason the step recorded, verbatim');
     }
-    assert.match(text, /Answered every eligible item: NP-Classifier\./);
-    assert.match(text, /Not requested: BGC-MAC, CHAMOIS\./);
+    assert.doesNotMatch(text, /Answered every eligible item|Not requested: BGC-MAC, CHAMOIS|The run did not ask for/);
     assert.deepStrictEqual(emptyComponents(html), []);
+    // a page that says the failures itself (the Discovery page's tool panel) asks for the line without the reasons
+    const brief = await render(NOTE, 'StepStatusPanel', { report: { metadata: { step_status: { chemical_classification: statusRecords.af293_degraded_chemical_classification } } }, step: 'chemical-classification', reasons: false }, null);
+    assert.match(textOf(brief), /ClassyFire\s*Failed\s*answered 0 of 4 BGCs/);
+    assert.ok(!textOf(brief).includes(statusRecords.af293_degraded_chemical_classification.tools.find((t) => t.tool === 'classyfire').reasons[0].reason));
   });
 
   it('says Degraded for the real Chemical Structure and Bioactivity & Properties runs, with their own tools and reasons', async () => {
@@ -965,43 +969,36 @@ describe('each step page and the Progress page say the recorded status level, a 
     assert.match(structure, /Chemical Structure status\s*Degraded/);
     assert.match(structure, /RiPP precursor hunter\s*Failed\s*answered 0 of 2 BGCs/);
     assert.match(structure, /RiPP precursor search not run, no antiSMASH region GenBank to read/);
-    assert.match(structure, /Answered every eligible item: Structure routing, RAIChU\./);
+    assert.doesNotMatch(structure, /Answered every eligible item/);
     const bio = textOf(await panel({ bioactivity_properties: statusRecords.af293_degraded_bioactivity_properties }, 'bioactivity-properties'));
     assert.match(bio, /Bioactivity & Properties status\s*Degraded/);
     assert.match(bio, /Deep-PK\s*Failed\s*answered 0 of 4 BGCs/);
     assert.match(bio, /Connection refused/);
   });
 
-  it('says Complete with the step\'s own sentence for a step whose every asked tool answered, and counts tool runs for BGC Annotate and BGC Mining', async () => {
-    for (const [key, step, title] of [
-      ['af293_complete_chemical_classification', 'chemical-classification', 'Chemical Classification'],
-      ['af293_complete_bgc_annotate', 'bgc-annotate', 'BGC Annotate'],
-      ['af293_complete_bgc_mining', 'bgc-mining', 'BGC Mining'],
+  it('draws nothing for a step whose every asked tool answered: no chip, no sentence, no list of the tools that answered (T630, board decision 73)', async () => {
+    for (const [key, step] of [
+      ['af293_complete_chemical_classification', 'chemical-classification'],
+      ['af293_complete_bgc_annotate', 'bgc-annotate'],
+      ['af293_complete_bgc_mining', 'bgc-mining'],
     ]) {
       const snake = step.replace(/-/g, '_');
       const html = await panel({ [snake]: statusRecords[key] }, step);
-      const text = textOf(html);
-      assert.match(html, /data-testid="step-status" data-level="complete"/, key);
-      assert.match(text, new RegExp(`${title} status\\s*Complete`), key);
-      assert.ok(text.includes(statusRecords[key].summary), `${key}: the step's own sentence`);
-      assert.doesNotMatch(html, /data-testid="step-status-missing"/, key);
-      assert.deepStrictEqual(emptyComponents(html), [], key);
+      assert.strictEqual(html, '', `${key}: a step that completed says nothing`);
     }
   });
 
-  it('says "not recorded" in one sentence for a step the dataset holds no level of, and never makes one up', async () => {
+  it('says nothing for a step the dataset holds no level of, and never makes one up (T630)', async () => {
     const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'bgc-annotate');
-    assert.match(html, /data-testid="step-status-not-recorded"/);
-    assert.match(textOf(html), /BGC Annotate status: not recorded\./);
-    assert.doesNotMatch(html, /data-level=/);
+    assert.strictEqual(html, '');
     const none = await render(NOTE, 'StepStatusPanel', { report: { metadata: {} }, step: 'chemical-structure' }, null);
-    assert.match(none, /data-testid="step-status-not-recorded"/);
-    assert.deepStrictEqual(emptyComponents(none), []);
+    assert.strictEqual(none, '');
   });
 
-  it('labels a REST service\'s result non-reproducible, with its answers, hashes, versions and Server header', async () => {
+  it('labels a REST service\'s result non-reproducible in one short line with its answers, hashes, versions and Server header, the full note being its tooltip', async () => {
     const status = JSON.parse(JSON.stringify(statusRecords.af293_degraded_chemical_classification));
     const classyfire = status.tools.find((t) => t.tool === 'classyfire');
+    const note = "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received.";
     classyfire.rest = {
       reproducible: false,
       service: 'ClassyFire',
@@ -1010,13 +1007,20 @@ describe('each step page and the Progress page say the recorded status level, a 
       service_versions: ['2.1'],
       server_headers: ['waitress'],
       sources: ['https://cfb.fiehnlab.ucdavis.edu'],
-      note: "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received.",
+      note,
     };
     const html = await panel({ chemical_classification: status }, 'chemical-classification');
     const text = textOf(html);
     assert.match(html, /data-testid="rest-label"/);
-    assert.match(text, /ClassyFire is a REST service: not reproducible\. 3 answers, 2 with a response hash; service version 2\.1; Server header waitress\./);
-    assert.match(text, /response_sha256 identifies the response FunSuite received/);
+    assert.match(text, /ClassyFire: REST service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1; Server header waitress\)/);
+    assert.ok(html.includes(`title="${note.replace(/&/g, '&amp;').replace(/'/g, '&#x27;')}"`), 'the whole note is the tooltip');
+    assert.ok(!text.includes('response_sha256 identifies the response FunSuite received'), 'not a sentence of the page (board decision 73)');
+    // a step that completed still labels the REST service it used, in the same line and nothing else
+    const complete = JSON.parse(JSON.stringify(statusRecords.af293_complete_chemical_classification));
+    complete.tools.find((t) => t.tool === 'classyfire').rest = classyfire.rest;
+    const only = await panel({ chemical_classification: complete }, 'chemical-classification');
+    assert.match(textOf(only), /^ClassyFire: REST service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1; Server header waitress\)$/);
+    assert.doesNotMatch(only, /data-testid="step-status"/);
   });
 
   it('draws the Progress stage line: the level chip and the sentence, one plain line for a stage that ended with no recorded level, and nothing before it ends', async () => {
@@ -1193,11 +1197,12 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
     assert.strictEqual(words.title, readBigscapeMetadata(one()).gcf_reason);
   });
 
-  it('draws the network page of one genome as the producer\'s statement plus the reference families, with no canvas and no empty table', async () => {
+  it('draws the network page of one genome as its heading plus the reference families, with no canvas, no explanation and no empty table (T630)', async () => {
     const report = one();
     const html = await page('NetworkPage.tsx', 'NetworkPage', report);
     assert.match(html, /data-testid="gcf-no-families"/);
-    assert.ok(text(html).includes(readBigscapeMetadata(report).gcf_reason), 'the page says why in the producer\'s words');
+    assert.ok(!text(html).includes(readBigscapeMetadata(report).gcf_reason), 'board decision 73: the producer\'s explanation is not recited on the page');
+    assert.doesNotMatch(text(html), /A shared family is BiG-SCAPE's similarity of domain content/);
     assert.match(html, /data-testid="reference-family-table"/);
     assert.match(text(html), /MIBiG 4\.0 reference families at cutoff 0\.3: 2 BGCs/);
     assert.match(text(html), /BGC0000355/);
@@ -1221,7 +1226,8 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
     assert.match(html, /data-testid="reference-family-cell"/);
     assert.match(text(html), /BGC0000355 distance 0\.01 · FAM_/);
     assert.match(text(html), /None/, 'a BGC with no reference family says None');
-    assert.ok(text(html).includes(readBigscapeMetadata(one()).gcf_reason), 'the note above the table says why the GCF ID column is not drawn, in the producer\'s words');
+    assert.ok(!text(html).includes(readBigscapeMetadata(one()).gcf_reason), 'no note above the table explains why the GCF ID column is not drawn (T630)');
+    assert.doesNotMatch(html, /data-testid="explorer-states-note"/);
     assert.deepStrictEqual(emptyComponents(html), []);
     const old = await page('ExplorerPage.tsx', 'ExplorerPage', older());
     const oldHeads = [...old.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
@@ -1230,7 +1236,8 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
 
   it('counts the reference families on the Dashboard instead of GCFs for one genome, and draws an older report as it always did', async () => {
     const html = await page('DashboardPage.tsx', 'DashboardPage', one());
-    assert.match(text(html), /15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\) · no GCFs for one genome/);
+    assert.match(text(html), /15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\)/);
+    assert.doesNotMatch(text(html), /no GCFs for one genome/, 'the tile says what it counted, not why there are no GCFs (T630)');
     assert.doesNotMatch(text(html), /BiG-SCAPE GCFs? \(cutoff/);
     const old = await page('DashboardPage.tsx', 'DashboardPage', older());
     assert.match(text(old), /BiG-SCAPE GCFs? \(cutoff 0\.3\)/);

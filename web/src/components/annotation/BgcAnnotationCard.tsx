@@ -26,28 +26,23 @@ const percent = (fraction: number) => `${Math.round(fraction * 100)} %`;
  * annotator that did not run says its recorded state (T432: Failed, Not requested), the reason being the annotator list's; a dataset that
  * records none says what it said before.
  */
-export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; states: AnnotateStatesView }> = ({ integrity, states }) => (
-  <>
-    {integrity.state === 'not_run' ? (
-      <AnnotatorNotRun
-        states={states}
-        annotator="catalytic_integrity"
-        unit="cluster"
-        fallback={
-          <>
-            Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
-          </>
-        }
-      />
-    ) : integrity.state === 'none_assessed' ? (
-      'None assessed'
-    ) : integrity.parts ? (
-      `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
-    ) : (
-      `${percent(integrity.fraction)} of the assessed genes competent`
-    )}
-  </>
-);
+export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; states: AnnotateStatesView }> = ({ integrity, states }) => {
+  if (integrity.state === 'not_run') {
+    // T630 (board decision 73): an annotator that did not run says nothing in the cell, except one that FAILED, which keeps its state word
+    const run = annotatorNotRun(states, 'catalytic_integrity');
+    if (run.state === 'not_recorded' || run.kind !== 'failed') return null;
+    return <AnnotatorNotRun states={states} annotator="catalytic_integrity" unit="cluster" fallback={null} />;
+  }
+  return (
+    <>
+      {integrity.state === 'none_assessed'
+        ? 'None assessed'
+        : integrity.parts
+          ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
+          : `${percent(integrity.fraction)} of the assessed genes competent`}
+    </>
+  );
+};
 
 /** The share of genes of unknown role in words. Shared with the step page (T351). */
 export const unknownWords = (unknown: BgcSummaryView['unknown']): string =>
