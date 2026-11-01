@@ -15,8 +15,48 @@
  *    state is always carried by its words and by the glyph, never by colour alone.
  */
 import type { CaptainProximity } from '../types/bgc';
+import { readsStepZeroOutput } from './genePrediction.ts';
 import { knownStrand, strandClause } from './geneStrand.ts';
 import type { KnownStrand } from './geneStrand.ts';
+
+/**
+ * The word for a starfish YR call (T634, board decision 74, the user's decision of 2026-11-01): on a **Starship sequence** (Gene Prediction's output: the dataset's record of its
+ * input says so, read by `utils/genePrediction.ts` `readsStepZeroOutput`, the one reader of that record) it is a **captain**; on a **whole genome** it stays a **candidate captain**,
+ * because one genome delimits no element. `captainWords(report)` is the ONE place the web decides which, from that record alone (nothing is inferred from the presence of
+ * components, of a Gene Prediction summary or of a captain's gene origin); every view that names a captain takes its words from it. It mirrors
+ * `src/funsuite_bgc_np/captain_words.py` (`CAPTAIN`, `CANDIDATE_CAPTAIN`), which BGC Annotate's class label and the reconciliation's sentences follow, and `captainWords.test.mjs`
+ * keeps the two equal. A report written before T634 keeps whatever its input recorded: the words are the dataset's, not the file's age.
+ */
+export interface CaptainWords {
+  /** The dataset's input was Gene Prediction's output (a Starship sequence). */
+  starship: boolean;
+  /** `captain` | `candidate captain` */
+  singular: string;
+  /** `captains` | `candidate captains` */
+  plural: string;
+  /** `Captain` | `Candidate captain` */
+  Singular: string;
+  /** `Captains` | `Candidate captains` */
+  Plural: string;
+}
+
+export const CAPTAIN_WORDS: CaptainWords = { starship: true, singular: 'captain', plural: 'captains', Singular: 'Captain', Plural: 'Captains' };
+export const CANDIDATE_CAPTAIN_WORDS: CaptainWords = {
+  starship: false,
+  singular: 'candidate captain',
+  plural: 'candidate captains',
+  Singular: 'Candidate captain',
+  Plural: 'Candidate captains',
+};
+
+/** The words a dataset speaks of a starfish YR call in: `captain` for a Starship sequence, `candidate captain` for anything else (a dataset with no `metadata` included). */
+export const captainWords = (report: { metadata?: unknown } | null | undefined): CaptainWords => (readsStepZeroOutput(report) ? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS);
+
+/** `1 captain` / `3 candidate captains`: a count with its noun. */
+export const captainCount = (count: number, words: CaptainWords): string => `${count} ${count === 1 ? words.singular : words.plural}`;
+
+/** The label of a `starfish_captains` record wherever it is shown, in the dataset's words (`Captain (starfish Gene Finder)`; `utils` mirror of `MobilomeDeepDive.CAPTAIN_LABEL`, the genome form). */
+export const captainLabel = (words: CaptainWords): string => `${words.Singular} (starfish Gene Finder)`;
 
 /** The heuristic badge wherever the report records the orientation. */
 export const HEURISTIC_BADGE_WITH_ORIENTATION = 'FunSuite heuristic: distance and orientation';
@@ -157,8 +197,7 @@ export interface CaptainNone {
   short: string;
 }
 
-const captainsOn = (count: number, scaffold: string) =>
-  `${count} candidate captain${count === 1 ? '' : 's'} on contig ${scaffold}`;
+const captainsOn = (count: number, scaffold: string, words: CaptainWords) => `${captainCount(count, words)} on contig ${scaffold}`;
 
 /**
  * Why a BGC has no nearest captain although starfish ran and found captains in the genome: the contig has none, or the contig has
@@ -166,20 +205,25 @@ const captainsOn = (count: number, scaffold: string) =>
  * distance is computed here (the report records one only for a captain kept), so "farther" is the filter's meaning, said only for
  * a report that records its threshold.
  */
-export function captainNoneWithin(thresholdBp: number | null, contigCaptainCount: number, scaffold: string): CaptainNone {
+export function captainNoneWithin(
+  thresholdBp: number | null,
+  contigCaptainCount: number,
+  scaffold: string,
+  words: CaptainWords = CANDIDATE_CAPTAIN_WORDS
+): CaptainNone {
   if (contigCaptainCount === 0) {
-    return { text: `No candidate captain on contig ${scaffold}.`, short: 'None on this contig' };
+    return { text: `No ${words.singular} on contig ${scaffold}.`, short: 'None on this contig' };
   }
   if (thresholdBp === null) {
     return {
-      text: `No candidate captain within the run's distance threshold of this BGC (${captainsOn(contigCaptainCount, scaffold)}).`,
+      text: `No ${words.singular} within the run's distance threshold of this BGC (${captainsOn(contigCaptainCount, scaffold, words)}).`,
       short: 'None within threshold',
     };
   }
   const within = formatBpCount(thresholdBp);
   const touching = thresholdBp === 0 ? ': at 0 bp only a captain that overlaps or touches the BGC counts' : '';
   return {
-    text: `No candidate captain within ${within} of this BGC${touching} (${captainsOn(contigCaptainCount, scaffold)}, all farther).`,
+    text: `No ${words.singular} within ${within} of this BGC${touching} (${captainsOn(contigCaptainCount, scaffold, words)}, all farther).`,
     short: `None within ${within}`,
   };
 }

@@ -2,8 +2,7 @@ import React from 'react';
 import { Dna, Rocket } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
-import { ORIENTATION_CAVEAT } from '../../utils/captainOrientation';
-import { CAPTAIN_LABEL } from './MobilomeDeepDive';
+import { ORIENTATION_CAVEAT, captainLabel, type CaptainWords } from '../../utils/captainOrientation';
 import { starshipMachineryLine, starshipMachineryView, type CaptainRowView } from '../../utils/starshipMachinery';
 import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { useStarshipElement } from '../../utils/useStarshipElement';
@@ -46,7 +45,7 @@ const Section: React.FC<{ id: string; icon?: React.ReactNode; title: string; cou
 );
 
 /** The BGC's distance, side and orientation to one captain: the producer's record of that captain (T632), nothing computed here. */
-const ProximityCell: React.FC<{ row: CaptainRowView; bgc: ConsolidatedBGC; onSelectGene?: (gene: GeneFeature) => void }> = ({ row, bgc, onSelectGene }) => {
+const ProximityCell: React.FC<{ row: CaptainRowView; words: CaptainWords; bgc: ConsolidatedBGC; onSelectGene?: (gene: GeneFeature) => void }> = ({ row, words, bgc, onSelectGene }) => {
   if (row.proximity === null) return null;
   const { orientation, distance, side, badge } = row.proximity;
   const firstGene = orientation.firstGeneId ? bgc.genes.find((gene) => gene.locus_tag === orientation.firstGeneId) : undefined;
@@ -58,7 +57,7 @@ const ProximityCell: React.FC<{ row: CaptainRowView; bgc: ConsolidatedBGC; onSel
       </div>
       {row.isNearest && (
         <div data-testid="captain-is-nearest" className="text-caption font-semibold text-slate-800 dark:text-slate-200">
-          Nearest captain within the threshold
+          Nearest {words.singular} within the threshold
         </div>
       )}
       {/* the cautious reading of the highlight is this badge's tooltip (T629: no paragraph); a report that records no orientation has none to read */}
@@ -117,9 +116,9 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
 
       {view.captains.length > 0 && (
         <Section id="starship-captains-heading" icon={<Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />} title="Captains" count={view.captains.length}>
-          <div role="region" aria-label={`Candidate captains on ${view.scaffold} (scrolls sideways on a narrow screen)`} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
+          <div role="region" aria-label={`${view.words.Plural} on ${view.scaffold} (scrolls sideways on a narrow screen)`} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
             <table className="w-full min-w-[40rem] text-xs text-left">
-              <caption className="sr-only">{CAPTAIN_LABEL} records on {view.scaffold}</caption>
+              <caption className="sr-only">{captainLabel(view.words)} records on {view.scaffold}</caption>
               <thead>
                 <tr className={HEAD_ROW}>
                   <th scope="col" className="py-2 pr-4">Gene</th>
@@ -147,7 +146,7 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
                     {showState && <td className="py-2 pr-4">{row.state && <ComponentStateChip state={row.state.key} word={row.state.word} />}</td>}
                     {showProximity && (
                       <td className="py-2">
-                        <ProximityCell row={row} bgc={bgc} onSelectGene={onSelectGene} />
+                        <ProximityCell row={row} words={view.words} bgc={bgc} onSelectGene={onSelectGene} />
                       </td>
                     )}
                   </tr>

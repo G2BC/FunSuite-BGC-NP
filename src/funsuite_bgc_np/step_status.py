@@ -349,8 +349,8 @@ def status_line(step_id: str, status: StepStatus | None) -> str:
 
 def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     """Chemical Classification: NP-Classifier and ClassyFire are asked about each BGC with a whole predicted SMILES, BGC-MAC and CHAMOIS (opt-in)
-    about each BGC with an antiSMASH region (CHAMOIS reads it: a BGC antiSMASH did not predict is not eligible, T631). The MIBiG-hit class and the
-    rule class read the report and cannot fail, so they are not tools of the status."""
+    about each BGC with an antiSMASH region (they read it: a BGC antiSMASH did not predict is not eligible, T631 for CHAMOIS, T634 for BGC-MAC). The
+    MIBiG-hit class and the rule class read the report and cannot fail, so they are not tools of the status."""
     npc = Tally("npclassifier", "NP-Classifier")
     cf = Tally("classyfire", "ClassyFire")
     mac = Tally("bgc_mac", "BGC-MAC")
@@ -378,7 +378,14 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
         if _has_text(cc.bgc_mac_prediction):
             mac.add_answered()
         else:
-            _absent_service(mac, meta, "bgc_mac", withheld_key=None)
+            mac_message, _mac_status = _service_error(meta, "bgc_mac")
+            if meta.get("bgc_mac_requested") is True and mac_message is not None and mac_message.startswith(SKIPPED_PREFIX):
+                # BGC-MAC is not run for a BGC antiSMASH did not predict (T634, board decision 74): the BGC is not eligible, so it is neither answered
+                # nor missing. A run that asked for BGC-MAC writes a `skipped (` error for this rule alone (the opt-in and `--skip-bgc-mac` texts are
+                # written only when `bgc_mac_requested` is false).
+                pass
+            else:
+                _absent_service(mac, meta, "bgc_mac", withheld_key=None)
         for compound in cc.curated_compounds or []:
             # a curated compound (T603) is asked of both services on its own: its own tallies, counted in compounds
             for tally, service, labels in (

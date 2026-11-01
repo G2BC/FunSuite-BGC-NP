@@ -128,6 +128,26 @@ describe('the Starship Machinery tab of a Gene Prediction sequence draws the rea
     assert.strictEqual((text.match(/Oriented like first gene/g) || []).length, 2);
   });
 
+  it('says captain, never candidate captain, on a Starship sequence, and candidate captain on a genome (T634, board decision 74)', async () => {
+    const sequence = starshipReport();
+    sequence.bgcs[0].mobilome.nearest_captain = clone(sequence.bgcs[0].mobilome.captains[1]);
+    const html = await tab(sequence, sequence.bgcs[0]);
+    assert.ok(/aria-label="Captains on SSB000756\.1 \(scrolls sideways on a narrow screen\)"/.test(html), 'the scroll region is named for the captains');
+    assert.ok(html.includes('Captain (starfish Gene Finder) records on SSB000756.1'), 'the table caption');
+    assert.ok(textOf(html).includes('Nearest captain within the threshold'));
+    assert.doesNotMatch(html, /candidate captain/i, 'nowhere on a Starship sequence');
+    const genome = scenarios.full;
+    const bgc7 = genome.bgcs.find((b) => b.consolidated_id === 'BGC_007_NC_007199.1');
+    const genomeHtml = await tab(genome, bgc7);
+    assert.ok(/aria-label="Candidate captains on NC_007199\.1 /.test(genomeHtml));
+    assert.ok(genomeHtml.includes('Candidate captain (starfish Gene Finder) records on NC_007199.1'));
+    assert.ok(textOf(genomeHtml).includes('Nearest candidate captain within the threshold'));
+    // the same Starship records as a genome (no record of the input) say candidate captain again: the words follow the input alone
+    const asGenome = starshipReport({ metadata: { gene_prediction: clone(R.gene_prediction) } });
+    asGenome.bgcs[0].mobilome.nearest_captain = clone(asGenome.bgcs[0].mobilome.captains[1]);
+    assert.ok(textOf(await tab(asGenome, asGenome.bgcs[0])).includes('Nearest candidate captain within the threshold'));
+  });
+
   it('draws a report written before T632 with the nearest captain\'s record only', async () => {
     const report = starshipReport();
     report.bgcs[0] = { ...clone(R.bgc_before_t632), mobilome: { nearest_captain: clone(R.bgc.mobilome.captains[1]) } };

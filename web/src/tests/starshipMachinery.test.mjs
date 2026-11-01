@@ -223,6 +223,16 @@ describe('the one line a Starship Machinery tab with nothing to list says (T629)
     const line = sm.starshipMachineryLine(sm.starshipMachineryView(report, bgc));
     assert.strictEqual(line, `No candidate captain on ${bgc.scaffold}.`);
   });
+  it('says captain, not candidate captain, on a Starship sequence (T634, board decision 74): the line follows the input and nothing else', () => {
+    const sequence = starshipReport({ starship_captain_candidates: [], starship_components: [] });
+    for (const captain of sequence.starfish_captains) captain.contig = 'elsewhere';
+    assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(sequence, R.bgc)), `No captain on ${R.bgc.scaffold}.`);
+    const none = starshipReport({ starfish_captains: [], starship_captain_candidates: [], starship_components: [], tools_detected: ['starfish'] });
+    assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(none, R.bgc)), 'starfish found no captain.');
+    // the same records read as a genome (no `input_from_step`) say candidate captain, and a dataset with Step 0 records alone (components, a summary) is still a genome
+    const genome = { ...clone(none), metadata: { gene_prediction: clone(R.gene_prediction) } };
+    assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(genome, R.bgc)), 'starfish found no candidate captain.');
+  });
 });
 
 describe('the Starship element of the final output\'s starship summary (T629)', () => {
@@ -322,7 +332,9 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
     ['a coverage is rounded down', 'Math.round(fraction * 100)', 'Math.floor(fraction * 100)'],
     ['a starfish that left no output has no line', "if (view.starfish === 'not_found') return 'starfish was asked for, and the report holds no output of it.';", ''],
     ['a tab with rows says a line', 'if (view.captains.length > 0 || view.components.length > 0 || view.familyGenes.length > 0) return null;', 'if (false) return null;'],
-    ['the line says the tool was not asked for', "if (view.starfish === 'no_captains') return 'starfish found no candidate captain.';", "if (view.starfish === 'no_captains') return 'starfish was not asked for.';"],
+    ['the line says the tool was not asked for', "if (view.starfish === 'no_captains') return `starfish found no ${view.words.singular}.`;", "if (view.starfish === 'no_captains') return 'starfish was not asked for.';"],
+    ['the line ignores the input and says candidate captain', '`No ${view.words.singular} on ${view.scaffold}.`', '`No candidate captain on ${view.scaffold}.`'],
+    ['the words ignore the input', 'words: captainWords(report),', 'words: { singular: "candidate captain", plural: "candidate captains", Singular: "Candidate captain", Plural: "Candidate captains", starship: false },'],
   ];
   for (const [name, from, to] of MACHINERY) {
     it(`notices: ${name}`, async () => {
@@ -363,6 +375,9 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
           m.starshipMachineryLine(real),
           m.starshipMachineryLine(m.starshipMachineryView(empty, R.bgc)),
           m.starshipMachineryLine(m.starshipMachineryView({ ...genome, starfish_captains: genome.starfish_captains.map((c) => ({ ...c, contig: 'elsewhere' })) }, genome.bgcs[0])),
+          // T634: the same two lines on a Starship sequence say captain
+          m.starshipMachineryLine(m.starshipMachineryView(starshipReport({ starship_captain_candidates: [], starship_components: [], starfish_captains: R.starfish_captains.map((c) => ({ ...clone(c), contig: 'elsewhere' })) }), R.bgc)),
+          m.starshipMachineryLine(m.starshipMachineryView(starshipReport({ starship_captain_candidates: [], starship_components: [], starfish_captains: [], tools_detected: ['starfish'] }), R.bgc)),
           m.starshipMachineryView(myb, R.bgc).captains,
           m.starshipMachineryView(noStep0, R.bgc).length,
           m.starshipMachineryView(rounded, R.bgc).familyGenes,

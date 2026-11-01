@@ -3,7 +3,7 @@
  * Starship machinery of a cluster's sequence into the rows the tab prints. Nothing is computed here and nothing is explained: a value the record does not hold
  * is an empty cell, a section with no row is not drawn, and the tab says one line when the cluster has no captain data at all (a failed starfish keeps its line).
  *
- * - **Captains** (`starfish_captains`, on the cluster's contig): every candidate captain starfish called, none chosen as "the" captain (decision 72), with its
+ * - **Captains** (`starfish_captains`, on the cluster's contig): every captain starfish called (a *candidate* captain on a whole genome: `captainWords`, T634), none chosen as "the" captain (decision 72), with its
  *   family, bit score, E-value, span and strand, and, for a Gene Prediction sequence, the state and the family-profile coverage of the YR component on the same
  *   gene (`starship_components`, joined by locus tag). The distance, side and orientation to this BGC are the producer's record of that captain
  *   (`mobilome.captains`, T632, board decision 74: one `CaptainProximity` for EVERY captain on the contig, whatever its distance; T77, T192,
@@ -18,7 +18,15 @@
  * Pure: types and the readers above, so `starshipMachinery.test.mjs` runs it without a browser.
  */
 import type { CaptainProximity, ConsolidatedBGC, ConsolidatedSampleReport, StarfishCaptain } from '../types/bgc';
-import { captainBadge, captainOrientation, CAPTAIN_SIDE_SHORT, formatBpCount, type CaptainOrientation } from './captainOrientation.ts';
+import {
+  captainBadge,
+  captainOrientation,
+  captainWords,
+  CAPTAIN_SIDE_SHORT,
+  formatBpCount,
+  type CaptainOrientation,
+  type CaptainWords,
+} from './captainOrientation.ts';
 import { genePredictionSummary, readsStepZeroOutput, starshipComponentsOfDataset } from './genePrediction.ts';
 import { strandMark } from './geneStrand.ts';
 import { evalueWords, spanWords, type ComponentRow } from './starshipComponents.ts';
@@ -27,7 +35,7 @@ import { starfishRunState, type StarfishRunState } from './toolStates.ts';
 /** The words of a captain with no profile hit (`StarfishCaptain.captain_family` null). */
 export const NO_FAMILY_HIT = 'no family hit';
 
-/** Candidate captains on one contig, in coordinate order. */
+/** Captains on one contig, in coordinate order. */
 export function captainsOnContig(report: Pick<ConsolidatedSampleReport, 'starfish_captains'>, contig: string): StarfishCaptain[] {
   return (report.starfish_captains ?? [])
     .filter((captain) => captain.contig === contig)
@@ -85,7 +93,9 @@ export interface StarshipMachineryView {
   familyGenes: FamilyGeneRowView[];
   /** The starfish run state of the report, for the one line a tab with no captain says. */
   starfish: StarfishRunState;
-  /** The cluster's contig, and how many candidate captains lie on it and in the whole report. */
+  /** The words the dataset speaks of a starfish YR call in (T634): `captain` on a Starship sequence, `candidate captain` on a genome. */
+  words: CaptainWords;
+  /** The cluster's contig, and how many captains lie on it and in the whole report. */
   scaffold: string;
   contigCount: number;
   reportCount: number;
@@ -162,6 +172,7 @@ export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: Con
     components,
     familyGenes,
     starfish: starfishRunState(report),
+    words: captainWords(report),
     scaffold: bgc.scaffold,
     contigCount: contig.length,
     reportCount: report.starfish_captains?.length ?? 0,
@@ -174,8 +185,8 @@ export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: Con
  */
 export function starshipMachineryLine(view: StarshipMachineryView): string | null {
   if (view.captains.length > 0 || view.components.length > 0 || view.familyGenes.length > 0) return null;
-  if (view.starfish === 'no_captains') return 'starfish found no candidate captain.';
+  if (view.starfish === 'no_captains') return `starfish found no ${view.words.singular}.`;
   if (view.starfish === 'not_found') return 'starfish was asked for, and the report holds no output of it.';
-  if (view.starfish === 'captains') return `No candidate captain on ${view.scaffold}.`;
+  if (view.starfish === 'captains') return `No ${view.words.singular} on ${view.scaffold}.`;
   return 'No Starship machinery recorded for this cluster.';
 }

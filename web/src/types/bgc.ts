@@ -2223,7 +2223,7 @@ export interface ChemicalClassification {
   // and must load unchanged. They are a secondary opinion that never sets a class: `bgc_mac_role` is `secondary_opinion` and
   // `bgc_mac_correctness_note` the measured correctness (6 of 21 characterised Af293 clusters; the probability does not predict correctness;
   // trained on MIBiG 4.0). All are null when BGC-MAC was not run (`metadata.bgc_mac_requested` false; the report's `metadata.bgc_mac` is
-  // `not_requested`); `metadata.bgc_mac_error` (T429) says why this record has no value: for a run that did not ask for it a text that starts `skipped (` (the producer's word for a tool the run did not run), else the report's warning for this BGC. No file of `web/src`
+  // `not_requested`); `metadata.bgc_mac_error` (T429) says why this record has no value: for a run that did not ask for it, or for a BGC antiSMASH did not predict (T634: BGC-MAC follows CHAMOIS's skip rule), a text that starts `skipped (` (the producer's word for a tool the run did not run), else the report's warning for this BGC. No file of `web/src`
   // outside this one reads them (`frontendGuidelines.test.mjs`).
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
@@ -2442,7 +2442,7 @@ export interface ConsolidatedBGC {
 }
 
 /**
- * A `tyr`-family gene of a Gene Prediction sequence with its Pfam / starfish evidence (T621): a captain candidate, never a captain call. The BGC Annotate role
+ * A `tyr`-family gene of a Gene Prediction sequence with its Pfam / starfish evidence (T621): a Pfam-only gene is a captain-family gene, never a captain call; a starfish YR call is a captain on a Starship sequence (T634). The BGC Annotate role
  * `starship_machinery` reads it. Coordinates are 1-based inclusive.
  */
 export interface StarshipCaptainCandidate {

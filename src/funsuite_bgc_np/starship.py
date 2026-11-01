@@ -128,7 +128,7 @@ def captain_candidates(
         coverage = component.get("domain_coverage") if component else family.get("domain_coverage")
         out.append({
             "locus_tag": gene["locus_tag"], "start": gene["start"], "end": gene["end"], "strand": gene["strand"], "source": source,
-            "label": "captain candidate (starfish YR profiles)" if call else f"captain-family domain (Pfam {family.get('profile') or 'DUF3435'}), not a captain call",
+            "label": "captain (starfish YR profiles)" if call else f"captain-family domain (Pfam {family.get('profile') or 'DUF3435'}), not a captain call",
             "pfam_hits": pfam, "domain_coverage": coverage, "profile": (component or {}).get("coverage_profile") or family.get("profile"),
             "captain_family": call.get("captain_family") if call else None, "captain_bitscore": call.get("family_bitscore") if call else None,
             "captain_evalue": call.get("family_evalue") if call else None,

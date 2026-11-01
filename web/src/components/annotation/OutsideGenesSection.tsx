@@ -8,6 +8,7 @@ import {
   type CorefinderSequenceView,
   type OutsideGenesView,
 } from '../../utils/annotationRecord';
+import { captainWords } from '../../utils/captainOrientation';
 import { BGC_ANNOTATE, GENE_PREDICTION, stepTitle } from '../../utils/steps';
 import { GeneRoleTable, OUTSIDE_GENES_SUBJECT } from './GeneRoleTable';
 
@@ -88,6 +89,7 @@ export const OutsideGenesSection: React.FC<{ view: OutsideGenesView }> = ({ view
         bgc={view.scope}
         subject={OUTSIDE_GENES_SUBJECT}
         states={states}
+        captain={captainWords(report)}
         secretion={secretion}
         servedSampleId={servedSampleId}
         selectedGene={selectedGene}

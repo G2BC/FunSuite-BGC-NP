@@ -64,7 +64,7 @@ def antismash(domain: str, gene: str = "G1") -> AnnotationEvidence:
     return ev("antismash_harvest", "antismash_nrps_pks_domain", domain, gene, heuristic=False)
 
 
-def run(rows: list[AnnotationEvidence], *, length: int | None = None, genes: list[str] | None = None, res: rc.Resources | None = None, nomenclature=NOM):
+def run(rows: list[AnnotationEvidence], *, length: int | None = None, genes: list[str] | None = None, res: rc.Resources | None = None, nomenclature=NOM, step_0: bool = False):
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     by_key: dict[str, list[AnnotationEvidence]] = {}
     for row in rows:
@@ -78,6 +78,7 @@ def run(rows: list[AnnotationEvidence], *, length: int | None = None, genes: lis
         bgc_searchers={"antismash_harvest", "context_ingest"},
         res=res,
         nomenclature=nomenclature,
+        step_0=step_0,
     )
 
 
