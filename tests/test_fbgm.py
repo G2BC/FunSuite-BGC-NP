@@ -197,6 +197,18 @@ def test_is_fbgm_complete_reads_only_the_newest_run(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
+def test_run_fbgm_never_opens_a_browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T654: f-BGM's Bokeh charts opened in the user's browser for every contig with a putative BGC; its process runs with BOKEH_BROWSER=none,
+    whatever the caller's environment says."""
+    monkeypatch.setenv("BOKEH_BROWSER", "safari")
+    touch_files(tmp_path, "sample.gbff")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    with patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm()) as run:
+        run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=script, threads=2)
+    assert run.call_args.kwargs["env"]["BOKEH_BROWSER"] == "none"
+
+
 def test_run_fbgm_constructs_genbank_command(tmp_path: Path) -> None:
     touch_files(tmp_path, "sample.gbff")
     script = tmp_path / "f-bgm.py"
