@@ -191,14 +191,17 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
   });
 
   it('chooses the gene table\'s columns from the values the genes hold', () => {
-    const normal = geneColumns(bgcOf('normal', 'BGC_004'));
+    // T629: integrity is a value whenever a residue check assessed it; BGC_002 has competent genes, BGC_004 only not assessed and not applicable ones
+    const normal = geneColumns(bgcOf('normal', 'BGC_002'));
     assert.strictEqual(normal.integrity.shown, true);
+    assert.deepStrictEqual(geneColumns(bgcOf('normal', 'BGC_004')).integrity, { shown: false, why: 'no_value' }, 'not assessed and not applicable are no value to show');
     const failed = geneColumns(bgcOf('failed', 'BGC_004'));
     assert.deepStrictEqual(failed.integrity, { shown: false, why: 'not_run', annotator: 'catalytic_integrity' });
     assert.deepStrictEqual(failed.localization, { shown: false, why: 'not_run', annotator: 'localization' });
     assert.strictEqual(failed.proteinClass.shown, true);
     const none = geneColumns(bgcOf('norecord', 'BGC_004'));
-    assert.deepStrictEqual([none.proteinClass.shown, none.integrity.shown, none.localization.shown, none.flags.shown], [false, false, false, false]);
+    assert.deepStrictEqual([none.proteinClass.shown, none.integrity.shown, none.localization.shown], [false, false, false]);
+    assert.ok(!('flags' in none), 'the table has no Flags column (T629)');
   });
 });
 
@@ -239,7 +242,8 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
     const noann = m.bgcAnnotateStates(meta('noann'));
     if (noann.annotators.length !== 12 || m.annotatorStateGroups(noann).length !== 1) wrong.push('twelve left out, one reason');
     if (m.geneColumns(bgcOf('failed', 'BGC_004')).integrity.shown !== false) wrong.push('a column no gene has a value for is left out');
-    if (m.geneColumns(bgcOf('normal', 'BGC_004')).integrity.shown !== true) wrong.push('a column some gene has a value for is drawn');
+    if (m.geneColumns(bgcOf('normal', 'BGC_002')).integrity.shown !== true) wrong.push('a column some gene has a value for is drawn');
+    if (m.geneColumns(bgcOf('normal', 'BGC_004')).integrity.shown !== false) wrong.push('an integrity that was not assessed is no value');
     if (!/reconciliation, which writes them, failed/.test(m.annotationAbsenceNote(m.bgcAnnotateStates(meta('reconcile_failed')), 'not_in_dataset', 'x'))) wrong.push('the absence says the recorded cause');
     if (m.annotationAbsenceNote(m.bgcAnnotateStates(meta('norecord')), 'not_in_dataset', 'FALLBACK') !== 'FALLBACK') wrong.push('with no record in a file the fixed sentence stays');
     if (m.annotationAbsenceNote(m.bgcAnnotateStates(meta('norecord'), true), 'not_in_dataset', 'FALLBACK') !== ANNOTATION_NO_REPORT_FOUND) wrong.push('with no record in a served sample the server found no report');
@@ -413,43 +417,44 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(t.replaceAll('Not run: kofamscan, ec_predictor_hitec, contp', ''), /Not run:/);
   });
 
-  it('leaves the old words where the dataset records no state for an annotator', async () => {
+  it('says nothing of an annotator the dataset records no state for, nor of one that did not run (T629): the card draws data only', async () => {
     const html = await page('norecord');
     assert.doesNotMatch(html, /<table/);
     const tabHtml = await render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', {
       summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' } },
-      states: states('norecord'),
     }, null);
     const t = text(tabHtml);
-    assert.match(t, /Not run: the catalytic_integrity annotator did not run on this cluster\./);
-    assert.match(t, /Not run on this cluster \(not requested, or failed: the run's report says which\): tcdb, cupp/);
+    assert.doesNotMatch(t, /Not run|did not run|tcdb, cupp|no analogue recorded|no curated match recorded|Decided by reconciliation/);
+    assert.doesNotMatch(tabHtml, /bgc-annotation-integrity|bgc-annotation-tf|bgc-annotation-tc|bgc-annotation-curated-match|bgc-annotation-mibig-analogue/);
+    assert.match(t, /Ran on this cluster: dbcan/);
   });
 
-  it('lists, on the tab of a cluster, the annotators that failed or were not requested in the Annotators section, and the integrity cell says its state', async () => {
+  it('names, on the tab of a cluster, the annotator that failed in one line, and the ones that ran; not requested and not run annotators are not said (T629)', async () => {
     const html = await tab('failed', 'BGC_004');
     const t = text(html);
     assert.match(html, /data-testid="bgc-annotation-annotators"/);
     assert.match(t, /Ran on this cluster: context_ingest, tcdb/);
-    assert.match(t, /Failed merops/);
-    assert.match(t, /Not requested catalytic_integrity|catalytic_integrity, p450|Not requested antismash_harvest/);
-    assert.doesNotMatch(t, /Not run on this cluster \(not requested, or failed/);
-    assert.match(html, /data-testid="bgc-annotation-integrity"[^]*?Not requested<\/span>: <span class="font-mono">catalytic_integrity/);
+    assert.match(html, /data-testid="annotator-failures"[^]*?data-annotators="merops"/);
+    assert.match(t, /Failed: merops /);
+    assert.doesNotMatch(t, /Not requested|Not run|did not run|Not searched/);
+    assert.doesNotMatch(html, /data-testid="annotator-states"|data-testid="annotator-opt-in-line"|bgc-annotation-integrity/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('leaves out the gene table\'s columns no gene has a value for, and says why in the annotator\'s recorded state', async () => {
+  it('leaves out the gene table\'s columns no gene has a value for, and says nothing about them (T629)', async () => {
     const failed = await tab('failed', 'BGC_004');
-    assert.match(failed, /data-testid="gene-role-hidden-columns"/);
+    assert.doesNotMatch(failed, /data-testid="gene-role-hidden-columns"/);
     const t = text(failed);
-    assert.match(t, /Integrity: no gene of this cluster was searched by catalytic_integrity \(Not requested\)\./);
-    assert.match(t, /Localization: no gene of this cluster was searched by localization \(Not requested\)\./);
-    assert.doesNotMatch(failed, /<th scope="col" class="py-2 pr-3">Integrity<\/th>/);
-    assert.doesNotMatch(failed, /<th scope="col" class="py-2 pr-3">Localization<\/th>/);
-    assert.match(failed, /<th scope="col" class="py-2 pr-3">Protein class<\/th>/, 'a column some gene has a value for stays');
+    assert.doesNotMatch(t, /was searched by catalytic_integrity|was searched by localization|no gene of this cluster/i);
+    assert.doesNotMatch(failed, /Localization and secretion<\/th>/);
+    assert.match(failed, /<th scope="col" class="py-2 pr-3">Protein class and integrity<\/th>/, 'a column some gene has a value for stays');
+    assert.match(failed, /<th scope="col" class="py-2 pr-3">Role and level<\/th>/);
+    assert.doesNotMatch(failed, />Flags<\/th>/, 'no Flags column');
     const normal = await tab('normal', 'BGC_004');
-    assert.match(normal, /<th scope="col" class="py-2 pr-3">Integrity<\/th>/);
-    assert.match(normal, /<th scope="col" class="py-2 pr-3">Localization<\/th>/);
-    // a gene with none in a drawn column says so in words, never a bare dash
+    assert.match(normal, /<th scope="col" class="py-2 pr-3">Protein class and integrity<\/th>/);
+    assert.match(normal, /<th scope="col" class="py-2">Localization and secretion<\/th>/);
+    // a gene with none in a drawn column writes nothing: no "None recorded", no "Not run", no bare dash
+    assert.doesNotMatch(text(normal), /None recorded|Not run/);
     assert.doesNotMatch(normal, /<span aria-hidden="true">—<\/span>/);
     assert.deepStrictEqual(emptyComponents(failed), []);
     assert.deepStrictEqual(emptyComponents(normal), []);
@@ -520,35 +525,33 @@ export const BgcDataProvider = ({ children }) => children;`;
     lowered.genes[0].annotation.level = 'E1';
     lowered.genes[0].annotation.level_independent = 'E3';
     const table = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: lowered, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
-    assert.ok(table.includes('Without hits to references of the same strain or species: E3'), 'the gene table says the lower level');
+    // T629: the gene table's cell is the role and the level alone; the lower level is said in the evidence drawer
+    assert.ok(!table.includes('Without hits to references of the same strain or species'), 'the gene table does not repeat it');
     const drawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: lowered, selectedGene: lowered.genes[0], onSelectGene: () => {} }, contextOf('normal')));
     assert.ok(drawer.includes('Without hits to references of the same strain or species: E3'), 'the drawer says it too');
     // a gene whose level does not move says so in the drawer only; a report that records none (the real tree) says nothing
     const same = structuredClone(lowered);
     same.genes[0].annotation.level_independent = 'E1';
-    const sameTable = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: same, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
-    assert.doesNotMatch(sameTable, /without hits to references/i);
+    const sameDrawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: same, selectedGene: same.genes[0], onSelectGene: () => {} }, contextOf('normal')));
+    assert.doesNotMatch(sameDrawer, /Without hits to references of the same strain or species: E1/);
     const none = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: bgcOf('normal', 'BGC_004'), states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
     assert.doesNotMatch(none, /without hits to references/i);
   });
 
-  it('says why a cluster\'s BGC-level rows are none, with the two annotators that write them', async () => {
+  it('says a cluster\'s BGC-level rows are none in the server\'s note, and does not list the annotators that write them (T629)', async () => {
     const mod = 'components/annotation/BgcEvidenceRows.tsx';
     const html = await render(mod, 'BgcEvidenceRows', { rows: { state: 'none', note: 'BGC Annotate recorded no BGC-level evidence row for this cluster.' }, states: states('failed'), onRetry: () => {} }, null);
     const t = text(html);
-    assert.match(t, /antismash_harvest: Not requested\. not in this run's annotator list/);
-    assert.match(t, /context_ingest: Ran/);
-    const none = await render(mod, 'BgcEvidenceRows', { rows: { state: 'none', note: 'x' }, states: states('norecord'), onRetry: () => {} }, null);
-    assert.doesNotMatch(none, /data-testid="bgc-level-annotators"/);
-    const loading = await render(mod, 'BgcEvidenceRows', { rows: { state: 'loading', note: 'Loading' }, states: states('failed'), onRetry: () => {} }, null);
-    assert.doesNotMatch(loading, /data-testid="bgc-level-annotators"/, 'only the state that has no row to show says who writes them');
+    assert.match(t, /BGC Annotate recorded no BGC-level evidence row for this cluster\./);
+    assert.doesNotMatch(html, /data-testid="bgc-level-annotators"/);
+    assert.doesNotMatch(t, /Not requested|not in this run's annotator list|BGC-level rows: what the annotators recorded/);
   });
 
   it('says the cause on the tab of a cluster with no summary, and the annotators beside it, or the fixed sentence', async () => {
     const reconcile = await tab('reconcile_failed', 'BGC_004');
     const t = text(reconcile);
     assert.match(t, /Not computed: The loaded dataset holds no BGC Annotate summary: reconciliation, which writes them, failed\. Reason recorded: /);
-    assert.match(reconcile, /data-testid="annotator-states"/);
+    assert.doesNotMatch(reconcile, /data-testid="annotator-states"|data-annotators="annotation_reconcile"/, 'the cause is the note\'s: the failed reconciliation is not said twice');
     assert.deepStrictEqual(emptyComponents(reconcile), []);
     const served = await tab('norecord', 'BGC_004');
     assert.match(text(served), /The server found no BGC Annotate report for this sample/);
@@ -557,17 +560,19 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(text(file), /BGC Annotate has not run on this sample/);
   });
 
-  it('the gene table of the Genes tab draws no Level column of "Not computed", and says the cause', async () => {
-    const mod = 'components/inspector/GeneFeatureTable.tsx';
+  it('a cluster with no summary still lists its genes, with the BGC Mining tools\' role and its source, and says the cause once (T629: the Genes tab is merged into this tab)', async () => {
     const bgc = bgcOf('reconcile_failed', 'BGC_004');
-    const html = await render(mod, 'GeneFeatureTable', { bgc, selectedGene: null, onSelectGene: () => {}, onShowAnnotation: () => {} }, contextOf('reconcile_failed'));
+    const html = await tab('reconcile_failed', 'BGC_004');
     const t = text(html);
-    assert.doesNotMatch(html, />Level<\/th>/);
-    assert.doesNotMatch(t, /Not computed/);
-    assert.match(t, /BGC Annotate's role and level are not computed\. The loaded dataset holds no BGC Annotate summary: reconciliation, which writes them, failed\./);
-    const ok = await render(mod, 'GeneFeatureTable', { bgc: bgcOf('normal', 'BGC_004'), selectedGene: null, onSelectGene: () => {}, onShowAnnotation: () => {} }, contextOf('normal'));
-    assert.match(ok, />Level<\/th>/);
+    assert.strictEqual((html.match(/data-testid="gene-role-row"/g) ?? []).length, bgc.genes.length, 'every gene of the cluster is a row');
+    assert.strictEqual((html.match(/data-testid="gene-role-source"/g) ?? []).length, bgc.genes.length, 'each role names its source');
+    assert.match(t, /BGC Mining tools/);
+    assert.doesNotMatch(t, /Not in the summary|BGC Annotate's role and level are not computed/);
+    assert.doesNotMatch(html, /aria-label="Evidence of /, 'a gene with no summary has no evidence to open');
+    assert.strictEqual((t.match(/reconciliation, which writes them, failed/g) ?? []).length, 1, 'the cause is said once');
     assert.deepStrictEqual(emptyComponents(html), []);
+    const ok = await tab('normal', 'BGC_004');
+    assert.match(ok, /Role and level<\/th>/);
   });
 
   it('the dashboard card names the failed annotator too', async () => {

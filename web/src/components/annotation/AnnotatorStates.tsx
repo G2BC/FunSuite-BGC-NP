@@ -93,7 +93,7 @@ export const AnnotatorStatesPanel: React.FC<{ states: AnnotateStatesView; headin
 };
 
 /**
- * The Step 2 tab's one statement about the run (T629, board decision 73: "a tool that failed keeps one short line"): the annotators that FAILED, one line
+ * The BGC Annotate tab's one statement about the run (T629, board decision 73: "a tool that failed keeps one short line"): the annotators that FAILED, one line
  * for each reason, and a failed reconciliation. Annotators that were not requested, the opt-in ones left out and tools that were not installed are not
  * said here: the tab shows data. `null` when nothing failed or the dataset records no tool run.
  */

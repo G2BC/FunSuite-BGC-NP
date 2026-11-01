@@ -9,8 +9,8 @@ import type { BypassNote } from '../../utils/bypassReason';
  * structure for this cluster.", `note.heading`, worded by `utils/bypassReason.ts`), and a record of an older report
  * says the Tractability Gate bypassed it, as it was written. For a cluster whose locus holds an iterative PKS core
  * (T204: its consolidated class is `PKS`) the tools and strings the Chemical Structure step recorded are listed as written, instead of
- * saying the class was bypassed. The last paragraph is the Chemical Structure guide's own sentence for the class or the iterative
- * PKS, labelled as such, and exists only for what the guide explains. Drawn by `ChemicalStructureViewer` only, and only
+ * saying the class was bypassed. (Until T629 a last paragraph quoted the Chemical Structure guide's sentence for the class; it is a help text and the page
+ * shows data first, board decision 73.) Drawn by `ChemicalStructureViewer` only, and only
  * while `isBypassed()` (the code keeps the name "bypassed" for "no structure engine ran"; the words say the route).
  */
 export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
@@ -54,14 +54,6 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
         <p className="break-words" data-testid="bypassed-iterative-pks-evidence">
           <span className="font-semibold">Tool classes that name an iterative PKS: </span>
           {note.iterativePks.map((entry) => `${entry.tool_name} ${entry.original_id}: ${entry.raw_class}`).join('; ')}.
-        </p>
-      )}
-      {note.documented && (
-        <p className="break-words">
-          <span className="font-semibold">
-            Chemical Structure guide, section 2.1 ({note.documented.subject}):{' '}
-          </span>
-          {note.documented.quote}
         </p>
       )}
     </div>

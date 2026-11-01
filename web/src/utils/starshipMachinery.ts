@@ -16,7 +16,7 @@
  * Pure: types and the readers above, so `starshipMachinery.test.mjs` runs it without a browser.
  */
 import type { CaptainProximity, ConsolidatedBGC, ConsolidatedSampleReport, StarfishCaptain } from '../types/bgc';
-import { captainOrientation, CAPTAIN_SIDE_SHORT, formatBpCount, type CaptainOrientation } from './captainOrientation.ts';
+import { captainBadge, captainOrientation, CAPTAIN_SIDE_SHORT, formatBpCount, type CaptainOrientation } from './captainOrientation.ts';
 import { genePredictionSummary, readsStepZeroOutput } from './genePrediction.ts';
 import { strandMark } from './geneStrand.ts';
 import { evalueWords, spanWords, starshipComponentsView, type ComponentRow } from './starshipComponents.ts';
@@ -37,6 +37,8 @@ export interface CaptainProximityView {
   orientation: CaptainOrientation;
   distance: string;
   side: string;
+  /** The heuristic badge of the record (`captainBadge`): distance and orientation, or distance only for a report that records no orientation (T193). */
+  badge: string;
   proximity: CaptainProximity;
 }
 
@@ -91,7 +93,13 @@ const percentOf = (fraction: number | null | undefined): string | null =>
 function nearestView(bgc: Pick<ConsolidatedBGC, 'mobilome'>): CaptainProximityView | null {
   const proximity = bgc.mobilome?.nearest_captain ?? null;
   if (!proximity) return null;
-  return { orientation: captainOrientation(proximity), distance: formatBpCount(proximity.distance_bp), side: CAPTAIN_SIDE_SHORT[proximity.bgc_side], proximity };
+  return {
+    orientation: captainOrientation(proximity),
+    distance: formatBpCount(proximity.distance_bp),
+    side: CAPTAIN_SIDE_SHORT[proximity.bgc_side],
+    badge: captainBadge(proximity),
+    proximity,
+  };
 }
 
 export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: ConsolidatedBGC): StarshipMachineryView {

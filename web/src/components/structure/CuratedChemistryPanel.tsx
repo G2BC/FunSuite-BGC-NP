@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
-import { bgcRoute } from '../../utils/bgcRoute';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
-import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, stepLabel } from '../../utils/steps';
 import { NO_EVIDENCE_WORDS } from '../../utils/structureOfRecord';
 import { CuratedMatchBlock } from '../annotation/BgcAnnotationCard';
 import { CuratedDrawing } from './CuratedDrawing';
@@ -125,41 +123,6 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
   );
 };
 
-const tabLinkClass =
-  'underline text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-sm';
-
-/**
- * Where the values the cards do not repeat are (T627): the compounds' classes on the Chemical Classification tab and their predicted properties on the Bioactivity & Properties
- * tab, each a link to that tab of this cluster, drawn only where the tab draws its block (nothing is claimed of a step that recorded no curated compound).
- */
-const CurationElsewhere: React.FC<{ view: CuratedChemistryView }> = ({ view }) => {
-  if (!view.classesOnTab && !view.propertiesOnTab) return null;
-  return (
-    <p data-testid="curated-elsewhere" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-      {view.classesOnTab && (
-        <>
-          The classes of these compounds are on the{' '}
-          <a href={bgcRoute(view.bgcId, 'classification')} className={tabLinkClass}>
-            {stepLabel(CHEMICAL_CLASSIFICATION)}
-          </a>{' '}
-          tab
-        </>
-      )}
-      {view.classesOnTab && view.propertiesOnTab ? ' and their predicted properties on the ' : null}
-      {!view.classesOnTab && view.propertiesOnTab ? 'The predicted properties of these compounds are on the ' : null}
-      {view.propertiesOnTab && (
-        <>
-          <a href={bgcRoute(view.bgcId, 'bioactivity')} className={tabLinkClass}>
-            {stepLabel(BIOACTIVITY_PROPERTIES)}
-          </a>{' '}
-          tab
-        </>
-      )}
-      .
-    </p>
-  );
-};
-
 const MODES: ReadonlyArray<{ id: 'curated' | 'predicted'; label: string }> = [
   { id: 'curated', label: CURATED_TAB_LABEL },
   { id: 'predicted', label: PREDICTED_TAB_LABEL },
@@ -168,7 +131,8 @@ const MODES: ReadonlyArray<{ id: 'curated' | 'predicted'; label: string }> = [
 /** `initialMode` is the first thing shown (the page never passes it: the curated compounds come first; the render tests start on the other pane). */
 export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null; predicted: React.ReactNode; initialMode?: 'curated' | 'predicted' }> = ({ view, predicted, initialMode = 'curated' }) => {
   const [mode, setMode] = useState<'curated' | 'predicted'>(initialMode);
-  if (!view) return <>{predicted}</>;
+  // T629 (decision 73): a cluster with no curated match and no curated compound has no panel ("no qualifying curated match" is not data); the predicted chemistry is the tab
+  if (!view || (!view.hasCurated && view.match?.state !== 'matched')) return <>{predicted}</>;
   const showCurated = view.hasCurated && mode === 'curated';
   return (
     <>
@@ -224,7 +188,6 @@ export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null
                 <CompoundCard key={card.structure.key} card={card} />
               ))}
             </ul>
-            <CurationElsewhere view={view} />
             {view.namedOnly.length > 0 && (
               <p data-testid="curated-named-only" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                 {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}.

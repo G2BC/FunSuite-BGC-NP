@@ -126,7 +126,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   };
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
-  // Step 2's tab, which holds the gene table and the open gene's evidence (T629: "Gene & Domain Features" is merged into it).
+  // BGC Annotate's tab, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
   const selectGeneAndShow = (gene: GeneFeature) => {
     setSelectedGene(gene);
     setActiveTab('annotate');
@@ -136,7 +136,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
-  // T629: the page opens on Step 1, the first tab of the five steps in their order.
+  // T629: the page opens on the BGC Mining tab, the first of the five steps in their order.
   const shownTab: TabId = activeTab ?? 'consensus';
 
   // T629 (board decision 73): the five steps in their order, then Starship Machinery and the MIBiG & FunBGCs synteny. The step labels are the

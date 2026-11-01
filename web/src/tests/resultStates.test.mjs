@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat.ts';
+import { ANNOTATE_STATES_NOT_RECORDED_VIEW, secretionRecord } from '../utils/annotationRecord.ts';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -130,24 +131,25 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('draws only the answer when every tool answered, and one plain line for the opt-in tool', async () => {
+  it('draws only the answer when every tool answered, and says nothing of the opt-in tool (T629)', async () => {
     const html = await renderTab('classification', 'cfok', GLIOTOXIN_LIKE);
     const text = fullText(parseHtml(html));
     assert.match(text, /ClassyFire Taxonomy/);
     assert.match(text, /Carboxylic acids and derivatives/);
     assert.doesNotMatch(html, /data-tool="classyfire"/, 'an answered tool is not listed as missing');
-    assert.match(text, /Not requested \(opt-in\): CHAMOIS/);
+    assert.doesNotMatch(text, /Not requested|opt-in|CHAMOIS/);
+    assert.doesNotMatch(html, /data-testid="tool-states-list"/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says a class-only cluster\'s two compound tools were not asked, with the route reason, in one box instead of five cards', async () => {
+  it('says one line of a class-only cluster whose two compound tools were not asked, and lists no tool that was not asked (T629)', async () => {
     const html = await renderTab('classification', 'cfdown', CLASS_ONLY);
     const text = fullText(parseHtml(html));
-    assert.match(text, /NP-Classifier\s+Not asked/);
-    assert.match(text, /ClassyFire\s+Not asked/);
-    assert.ok(text.includes(bgcOf('cfdown', CLASS_ONLY).chemical_classification.metadata.withheld.classyfire));
-    assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1, 'one box');
-    assert.doesNotMatch(html, /Hierarchical Natural Product Chemotaxonomy/, 'no card for a tool that gave nothing');
+    assert.doesNotMatch(text, /Not asked|NP-Classifier|ClassyFire/);
+    assert.ok(!text.includes(bgcOf('cfdown', CLASS_ONLY).chemical_classification.metadata.withheld.classyfire), 'the route\'s reason is not said');
+    assert.match(html, /data-testid="classification-nothing"/);
+    assert.strictEqual(text.trim(), 'No Chemical Classification result for this cluster.');
+    assert.doesNotMatch(html, /data-testid="tool-states-list"|Hierarchical Natural Product Chemotaxonomy/, 'no box and no card for a tool that gave nothing');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
@@ -165,14 +167,12 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
     }
   });
 
-  it('lists the Bioactivity & Properties tools of a cluster with no structure, skipped ADMET-AI, and the unwired scores', async () => {
+  it('says one line of a cluster with no structure, lists no skipped ADMET-AI, no unwired score and no opt-in tool, and keeps what answered (T629)', async () => {
     const none = fullText(parseHtml(await renderTab('bioactivity', 'cfdown', CLASS_ONLY)));
-    for (const [tool, word] of [['PIKAChU \\(molecular weight\\)', 'Not asked'], ['ADMET-AI', 'Not asked'], ['Bioactivity propensity scores and predicted targets', 'Not computed']]) {
-      assert.match(none, new RegExp(`${tool}\\s+${word}`), tool);
-    }
-    assert.match(none, /Not requested \(opt-in\): Deep-PK/);
+    assert.strictEqual(none.trim(), 'No Bioactivity & Properties result for this cluster.');
+    assert.doesNotMatch(none, /Not asked|Not computed|Not requested|opt-in|Deep-PK/);
     const skipped = await renderTab('bioactivity', 'skipall', GLIOTOXIN_LIKE);
-    assert.match(fullText(parseHtml(skipped)), /ADMET-AI\s+Skipped\s+skipped \(--skip-admet-ai/);
+    assert.doesNotMatch(fullText(parseHtml(skipped)), /Skipped|skipped \(--skip-admet-ai/);
     assert.match(skipped, /Physicochemical &amp; ADMET Properties/, 'PIKAChU\'s mass still has its tile');
     assert.doesNotMatch(skipped, /Drug-Likeness &amp; Lipinski/, 'no card for what ADMET-AI did not compute');
     for (const html of [skipped, await renderTab('bioactivity', 'cfdown', CLASS_ONLY), await renderTab('bioactivity', 'cfdown', GLIOTOXIN_LIKE)]) {
@@ -180,12 +180,12 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
     }
   });
 
-  it('says a cluster with no record of the step was not run, for every tool, and draws no card', async () => {
-    for (const step of ['classification', 'bioactivity']) {
+  it('says one line of a cluster with no record of the step, and draws no card and no tool (T629)', async () => {
+    for (const [step, line] of [['classification', 'No Chemical Classification result for this cluster.'], ['bioactivity', 'No Bioactivity & Properties result for this cluster.']]) {
       const html = await renderTab(step, 'notrun', GLIOTOXIN_LIKE);
       const text = fullText(parseHtml(html));
-      assert.match(text, /Not run/);
-      assert.ok(text.includes('The step wrote no record for this cluster'), step);
+      assert.strictEqual(text.trim(), line, step);
+      assert.doesNotMatch(text, /Not run|The step wrote no record/, step);
       assert.deepStrictEqual(emptyComponents(html), [], step);
     }
   });
@@ -433,7 +433,7 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
   });
 });
 
-describe('the Chemical Structure tab draws a card for a result and lists every tool that gave the cluster nothing (T430)', () => {
+describe('the Chemical Structure tab draws a card for a result and names a tool that failed in one line, and no other (T430, T629)', () => {
   const tabOf = (scenario, id, selected = null) =>
     render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: sBgc(scenario, id), selectedDomainId: selected, onSelectDomain: () => {} }, null);
   const listOf = (html) => {
@@ -451,20 +451,19 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     }
   });
 
-  it('says a Class only cluster\'s three tools were not asked in one row, with the route, and draws no gauge, ribbon or table', async () => {
+  it('lists no tool of a Class only cluster (they were not asked: T629), and draws no gauge, ribbon or table', async () => {
     const html = await tabOf('skipmap', CLASS_ONLY_ID);
-    const list = listOf(html);
-    assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1);
-    assert.match(list, /A-domain substrate predictors, RAIChU \(structure assembly\), BGC-MAP \(structure-to-BGC match\)\s+Not asked\s+The Class only route runs no structure engine\./);
-    assert.match(list, /Turned off \(on by default\): PARAS/);
+    assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 0, 'no box: nothing failed');
+    assert.doesNotMatch(fullText(parseHtml(html)), /Not asked|Turned off|Not requested/);
     assert.doesNotMatch(html, /BGC-MAP Cross-Modal Match|Collinear Assembly-Line Ribbon|Catalytic Specificity|Synthesis Metadata|Monomers/);
     assert.doesNotMatch(html, /data-testid="diagram-missing"/);
     assert.match(fullText(parseHtml(html)), /No structure: the Class only route runs no structure engine\./);
   });
 
-  it('says a skipped BGC-MAP beside the structure it did not score, and draws the gauge only for a score', async () => {
+  it('says nothing of a skipped BGC-MAP beside the structure it did not score, and draws the gauge only for a score', async () => {
     const skipped = await tabOf('skipmap', ASSEMBLED);
-    assert.match(listOf(skipped), /BGC-MAP \(structure-to-BGC match\)\s+Skipped\s+skipped \(--skip-bgc-map\)/);
+    assert.doesNotMatch(listOf(skipped), /BGC-MAP|Skipped/);
+    assert.doesNotMatch(fullText(parseHtml(skipped)), /skipped \(--skip-bgc-map\)/);
     assert.doesNotMatch(skipped, /BGC-MAP Cross-Modal Match/);
     assert.match(skipped, /Collinear Assembly-Line Ribbon/);
     assert.match(skipped, /Catalytic Specificity/);
@@ -479,23 +478,22 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     assert.doesNotMatch(skipped, /bgc-map-caveat/, 'no score, no caveat');
   });
 
-  it('says the whole of a BGC-MAP failure, verbatim, and a report written before T430 without a reason', async () => {
+  it('says the whole of a BGC-MAP failure, verbatim, and nothing of a report written before T430 that gave no answer and no reason', async () => {
     const failed = listOf(await tabOf('mapnotready', ASSEMBLED));
     assert.match(failed, /BGC-MAP \(structure-to-BGC match\)\s+Failed/);
     assert.ok(failed.includes(sBgc('mapnotready', ASSEMBLED).structure_prediction.metadata.bgc_map_error));
     const older = listOf(await tabOf('older', ASSEMBLED));
-    assert.match(older, /BGC-MAP \(structure-to-BGC match\)\s+No answer\s+The record gives no reason\./);
+    assert.strictEqual(older, '', 'a tool that gave no answer and records no failure is not listed');
   });
 
-  it('says RAIChU, BGC-MAP and the hunter of a run that skipped them, and shows the A-domain calls it kept', async () => {
+  it('lists no RAIChU, BGC-MAP or hunter of a run that skipped them, and shows the A-domain calls it kept', async () => {
     const html = await tabOf('skipall', ASSEMBLED);
     const list = listOf(html);
-    assert.match(list, /RAIChU \(structure assembly\)\s+Skipped\s+skipped \(--skip-raichu\)/);
-    assert.match(list, /BGC-MAP \(structure-to-BGC match\)\s+No input/);
+    assert.strictEqual(list, '');
     assert.match(html, /Catalytic Specificity/);
     assert.doesNotMatch(html, /Synthesized SMILES Representation|data-testid="diagram-missing"/, 'no structure, no canvas');
     const ripp = await tabOf('skipall', RIPP_BGC);
-    assert.match(listOf(ripp), /RiPP precursor hunter\s+Skipped\s+skipped \(--skip-ripp\)/);
+    assert.strictEqual(listOf(ripp), '');
     // the card that remains is FunBGCeX's own call (the record carries it where the hunter had no region): no hypothesis, no family, no cleavage
     assert.match(ripp, /FunBGCeX&#x27;s own RiPP precursor call/);
     assert.doesNotMatch(ripp, /Cleavage Hypothesis|Cleavage hypothesis|Family not determined|No structure is assembled from the core peptide/, 'the hunter did not run: no hypothesis of its is drawn');
@@ -522,28 +520,26 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     assert.doesNotMatch(text, /Route not recorded|Tractability Gate|bypassed/);
   });
 
-  it('lists a cluster with no Chemical Structure record as not run, and draws nothing else', async () => {
+  it('says one line of a cluster with no Chemical Structure record, lists no tool and draws nothing else', async () => {
     const html = await tabOf('notrun', ASSEMBLED);
-    const list = listOf(html);
-    for (const tool of ['Structure routing', 'A-domain substrate predictors', 'RAIChU \\(structure assembly\\)', 'BGC-MAP \\(structure-to-BGC match\\)']) assert.match(list, new RegExp(`${tool}`));
-    assert.match(list, /Not run/);
-    assert.ok(list.includes('The step wrote no record for this cluster'));
+    assert.strictEqual(listOf(html), '');
+    assert.strictEqual(fullText(parseHtml(html)).trim(), 'No Chemical Structure result for this cluster.');
     assert.doesNotMatch(html, /Predicted 2D Chemical Structure|No Chemical Structure Prediction Available/);
   });
 
-  it('shows the Partial cluster\'s calls and says RAIChU and BGC-MAP were not asked, with the route\'s words', async () => {
+  it('shows the Partial cluster\'s calls and lists no RAIChU or BGC-MAP that was not asked', async () => {
     const html = await tabOf('skipmap', PARTIAL);
-    assert.match(listOf(html), /RAIChU \(structure assembly\), BGC-MAP \(structure-to-BGC match\)\s+Not asked\s+The Partial route holds no structure \(building blocks only, no SMILES\)\./);
+    assert.strictEqual(listOf(html), '');
     assert.match(html, /Catalytic Specificity/);
     assert.doesNotMatch(html, /0 units|Monomers/);
   });
 
-  it('draws a PARAS call in the domain table and no PARAS row when it answered', async () => {
+  it('draws a PARAS call in the domain table and no PARAS row, whether it answered or the run turned it off (T629)', async () => {
     const html = await tabOf('paras', PARTIAL);
     assert.doesNotMatch(listOf(html), /PARAS/);
     assert.doesNotMatch(listOf(html), /Turned off \(on by default\): PARAS/);
     const without = listOf(await tabOf('older', PARTIAL));
-    assert.match(without, /Turned off \(on by default\): PARAS/);
+    assert.doesNotMatch(without, /Turned off|PARAS/);
   });
 
   it('prints a domain no predictor called as "No call" with the record\'s reason, and a missing confidence as a dash that is read out', async () => {
@@ -805,50 +801,65 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     for (const html of [net, home, grid]) assert.deepStrictEqual(empties(html), []);
   });
 
-  it('says on the starfish tab ONE statement when starfish did not give captains, and keeps the three sections when it did', async () => {
-    const minimal = await tab('MobilomeDeepDive.tsx', 'MobilomeDeepDive', dataset('minimal'), bgcIn('minimal', 1));
-    assert.match(minimal, /data-testid="starfish-state-statement"/);
-    assert.match(textOf(minimal), /starfish: starfish is not in this report, and the report does not record whether the run asked for it\./);
-    assert.doesNotMatch(minimal, /Nearest candidate captain|<table/);
-    assert.doesNotMatch(textOf(minimal), /Starship element context|Not computed\. starfish delimits/, 'the single-genome note belongs to a run that has starfish');
-    const web = textOf(await tab('MobilomeDeepDive.tsx', 'MobilomeDeepDive', dataset('webjob'), bgcIn('webjob', 1)));
-    assert.match(web, /starfish was not asked for: this job's parameters do not list it among the mining tools\./);
-    const full = await tab('MobilomeDeepDive.tsx', 'MobilomeDeepDive', dataset('full'), bgcIn('full', 1));
-    assert.match(full, /Nearest candidate captain/);
+  it('says one line on the Starship Machinery tab when starfish gave no captain, keeps the line of an asked-for starfish that left no output, and draws the captains when it did (T629)', async () => {
+    const starship = (name, n = 1) => tab('StarshipMachineryTab.tsx', 'StarshipMachineryTab', dataset(name), bgcIn(name, n));
+    const minimal = await starship('minimal');
+    assert.match(minimal, /data-testid="starship-machinery-line"/);
+    assert.strictEqual(textOf(minimal).trim(), 'No Starship machinery recorded for this cluster.');
+    assert.doesNotMatch(minimal, /<table|starfish-state-statement|Nearest candidate captain/);
+    assert.doesNotMatch(textOf(minimal), /Starship element context|Not computed\. starfish delimits|starfish: starfish is not in this report/, 'no explanation of what starfish is or is not');
+    // a job that did not ask for starfish says the same one line, never "was not asked for"
+    const web = textOf(await starship('webjob'));
+    assert.strictEqual(web.trim(), 'No Starship machinery recorded for this cluster.');
+    assert.doesNotMatch(web, /was not asked for/);
+    // a job that asked for starfish and holds no output of it keeps one short line (a tool that failed is named)
+    const notFound = textOf(await starship('webjob_notfound'));
+    assert.strictEqual(notFound.trim(), 'starfish was asked for, and the report holds no output of it.');
+    const full = await starship('full');
+    const captains = (dataset('full').starfish_captains ?? []).filter((c) => c.contig === bgcIn('full', 1).scaffold);
+    assert.ok(captains.length > 0, 'the real dataset has captains on this contig');
     assert.match(full, /<table/);
+    assert.strictEqual((full.match(/data-testid="starship-captain-row"/g) || []).length, captains.length, 'every captain of the contig is a row');
+    const fullText = textOf(full);
+    for (const captain of captains) assert.ok(fullText.includes(captain.gene_id), `${captain.gene_id} is listed`);
+    assert.doesNotMatch(fullText, /Nearest candidate captain|FunSuite measures the gap|Captain family: best|Not computed\. starfish delimits/, 'no paragraph of method or explanation');
     for (const html of [minimal, full]) assert.deepStrictEqual(empties(html), []);
   });
 
-  it('lists on the consensus tab the tools that ran and gave the cluster no prediction, and the tools the dataset holds nothing of', async () => {
+  it('lists on the Step 1 tab no tool that gave the cluster no prediction and no tool the dataset holds nothing of, and keeps one line for a tool that left no output (T629)', async () => {
     const html = await tab('ToolConsensusMatrix.tsx', 'ToolConsensusMatrix', dataset('full'), bgcIn('full', 2));
     const text = textOf(html);
-    assert.match(text, /Mining tools that gave this cluster no prediction/);
-    assert.match(text, /antiSMASH\s+No prediction here\s+It ran on this sample \(6 predictions\); none of its predictions overlaps this cluster\./);
-    assert.match(text, /ICSBGC\s+No prediction here\s+It ran on this sample and called nothing/);
-    assert.match(text, /Not in this report: CASSIS, CoreFinder\./);
+    assert.doesNotMatch(text, /Mining tools that gave this cluster no prediction|No prediction here|Not in this report|It ran on this sample/);
+    assert.doesNotMatch(html, /data-testid="mining-calls-note"/);
+    assert.doesNotMatch(text, /A tool score is the number that tool itself recorded/, 'no paragraph under the table');
     assert.deepStrictEqual(empties(html), []);
+    const notFound = await tab('ToolConsensusMatrix.tsx', 'ToolConsensusMatrix', dataset('webjob_notfound'), bgcIn('webjob_notfound', 1));
+    assert.match(notFound, /data-testid="mining-calls-note"/);
+    assert.match(notFound, /data-state="not_found"/);
+    assert.deepStrictEqual(empties(notFound), []);
   });
 
-  it('words the synteny tab\'s no-hit card by the search\'s state: made, skipped, or not recorded', async () => {
+  it('says one line on the synteny tab of a locus with no MIBiG hit, whatever the search\'s state, and carries the state as an attribute (T629)', async () => {
+    const line = 'No MIBiG hit is recorded for this locus.';
     const made = await tab('SyntenyTab.tsx', 'SyntenyTab', dataset('full'), bgcIn('full', 1));
-    assert.match(textOf(made), /No MIBiG Homolog Recorded/);
-    assert.ok(textOf(made).includes('MIBiG search: 8 BGC(s) ranked'), 'the search\'s own sentence is on the card');
-    assert.doesNotMatch(textOf(made), /passed the DIAMOND search for this locus/);
+    assert.strictEqual(textOf(made).trim(), line);
+    assert.match(made, /data-search-state="ran"/);
     const skipped = await tab('SyntenyTab.tsx', 'SyntenyTab', dataset('nomibig'), bgcIn('nomibig', 1));
-    assert.match(textOf(skipped), /MIBiG Search Skipped/);
-    assert.match(textOf(skipped), /was not made, so this locus was not compared with any MIBiG reference cluster: the MIBiG search was skipped on request \(--skip-mibig-blast\)/);
+    assert.strictEqual(textOf(skipped).trim(), line);
     assert.match(skipped, /data-search-state="skipped"/);
+    assert.doesNotMatch(textOf(skipped), /MIBiG Search Skipped|was not made|skipped on request/);
     const old = await tab('SyntenyTab.tsx', 'SyntenyTab', dataset('old'), bgcIn('old', 1));
-    assert.match(textOf(old), /The report records no MIBiG hit for this locus\. The report records neither a MIBiG search nor whether one was asked for/);
+    assert.strictEqual(textOf(old).trim(), line);
     for (const html of [made, skipped, old]) assert.deepStrictEqual(empties(html), []);
   });
 
-  it('draws no gene table for a cluster with no gene record, and no table of a search that matched nothing', async () => {
+  it('says one line for a cluster with no gene record and draws no table, and a search that matched nothing says so (T629: the gene table is BGC Annotate\'s)', async () => {
     const report = dataset('full');
     const bgc = { ...bgcIn('full', 1), genes: [] };
-    const html = await render('components/inspector/GeneFeatureTable.tsx', 'GeneFeatureTable', { bgc, selectedGene: null, onSelectGene: () => {}, onShowAnnotation: () => {} }, contextOf(report));
+    const props = { bgc, states: ANNOTATE_STATES_NOT_RECORDED_VIEW, secretion: secretionRecord({}), servedSampleId: null, selectedGene: null, onSelectGene: () => {} };
+    const html = await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', props, contextOf(report));
     assert.match(html, /data-testid="no-genes"/);
-    assert.match(textOf(html), /No gene records for this BGC/);
+    assert.match(textOf(html), /No gene records for /);
     assert.doesNotMatch(html, /<table/);
     assert.deepStrictEqual(empties(html), []);
   });
@@ -865,7 +876,7 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
         noLegacy(html, `${name} ${label}`);
       }
       for (const b of report.bgcs) {
-        for (const [file, comp] of [['MobilomeDeepDive.tsx', 'MobilomeDeepDive'], ['ToolConsensusMatrix.tsx', 'ToolConsensusMatrix'], ['SyntenyTab.tsx', 'SyntenyTab']]) {
+        for (const [file, comp] of [['StarshipMachineryTab.tsx', 'StarshipMachineryTab'], ['ToolConsensusMatrix.tsx', 'ToolConsensusMatrix'], ['SyntenyTab.tsx', 'SyntenyTab']]) {
           const html = await tab(file, comp, report, b);
           assert.deepStrictEqual(empties(html), [], `${name} ${b.consolidated_id} ${comp}`);
           noLegacy(html, `${name} ${b.consolidated_id} ${comp}`);
@@ -1205,8 +1216,6 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
   const flat = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
   const tab = (bgc, metadata = LOC.metadata, selected = null) =>
     render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc, selectedGene: selected, onSelectGene: () => {} }, contextFor(metadata, [bgc]));
-  const genesTab = (bgc, selected, metadata = LOC.metadata) =>
-    render('components/inspector/GeneFeatureTable.tsx', 'GeneFeatureTable', { bgc, selectedGene: selected, onSelectGene: () => {}, onShowAnnotation: () => {} }, contextFor(metadata, [bgc]));
   /** The text of one gene's row of the BGC Annotate tab's table. */
   const rowOf = (html, tag) => {
     const chunk = html.split('<tr data-testid="gene-role-row">').find((part, at) => at > 0 && part.slice(0, 400).includes(`>${tag}<`));
@@ -1218,7 +1227,9 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
   it('the table says the top label and the set, "From N% of the sequence" for a call from under half, and the class with its reason, over the real genes of BGC_043', async () => {
     const bgc = bgcOf('BGC_043');
     const html = await tab(bgc);
-    assert.match(html, /<th scope="col" class="py-2 pr-3">Secretion<\/th>/);
+    // T629: localization and secretion are one cell; the secretion class is its chip, the reasons are in the evidence drawer
+    assert.match(html, /<th scope="col" class="py-2">Localization and secretion<\/th>/);
+    assert.doesNotMatch(html, />Secretion<\/th>/);
     const partial = rowOf(html, 'AFUA_6G08420');
     assert.match(partial, /Nucleus Called: Cytoplasm; Nucleus From 48% of the sequence 0 TM segments Not secreted/);
     assert.match(rowOf(html, 'AFUA_6G08520'), /Cytoplasm From 47% of the sequence/);
@@ -1226,9 +1237,10 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.strictEqual([...html.matchAll(/data-testid="localization-partial"/g)].length, 2, 'two genes of the cluster are partial');
     const helix = rowOf(html, 'AFUA_6G08630');
     assert.match(helix, /Mitochondrion/);
-    assert.match(helix, /Signal peptide retained a transmembrane helix starts after the signal peptide/);
+    assert.match(helix, /Signal peptide retained/);
+    assert.doesNotMatch(helix, /a transmembrane helix starts after the signal peptide/, 'the reasons are the drawer\'s (T629)');
     const gpi = rowOf(html, 'AFUA_6G08510');
-    assert.match(gpi, /Extracellular .*Signal peptide retained the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor/, 'Extracellular is no secretion call: the class says why');
+    assert.match(gpi, /Extracellular .*Signal peptide retained/, 'Extracellular is no secretion call: the class beside it says what it is');
     assert.deepStrictEqual(emptyComponents(html), []);
     // the cell says the class in words, never colour alone: the chip is its words
     assert.match(html, /data-testid="secretion-class" data-class="sp_retained"[^>]*>Signal peptide retained<\/span>/);
@@ -1238,6 +1250,7 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const html = await tab(bgcOf('BGC_044'));
     assert.match(rowOf(html, 'AFUA_6G09470'), /Nucleus Called: Cytoplasm; Extracellular; Nucleus .*DeepLoc Extracellular only/);
     assert.match(rowOf(html, 'AFUA_6G09540'), /Extracellular .*Classical secretion/);
+    assert.doesNotMatch(rowOf(html, 'AFUA_6G09470'), /reported apart/, 'the explanation is the drawer\'s');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
@@ -1270,26 +1283,12 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.match(manyText, /DeepLoc Extracellular only .*DeepLoc's Extracellular is reported apart from the classical class and never merged with it/);
   });
 
-  it('the gene panel of the Genes tab shows the same values', async () => {
-    const bgc = bgcOf('BGC_043');
-    const html = await genesTab(bgc, geneOf(bgc, 'AFUA_6G08520'));
-    assert.match(html, /data-testid="gene-panel-localization"/);
-    const t = flat(html.slice(html.indexOf('data-testid="gene-panel-localization"')));
-    assert.match(t, /Localization Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence/);
-    assert.match(t, /Classical secretion Not secreted/);
-    const gpi = flat(await genesTab(bgc, geneOf(bgc, 'AFUA_6G08510')));
-    assert.match(gpi, /Signal peptide retained .*GPI proxy: positive/);
-    assert.deepStrictEqual(emptyComponents(html), []);
-    // no gene selected: no panel block
-    assert.doesNotMatch(await genesTab(bgc, null), /gene-panel-localization/);
-  });
-
-  it('a report written before the values keeps its localization cell, draws no Secretion column, and says "Not recorded" with its vocabulary, in the table and the drawer', async () => {
+  it('a report written before the values keeps its localization cell, draws no secretion chip, and says "Not recorded" with its vocabulary in the drawer alone (T629)', async () => {
     const bgc = copy(OLD.bgcs.find((b) => b.consolidated_id.startsWith('BGC_004')));
     const html = await tab(bgc, OLD.metadata);
-    assert.doesNotMatch(html, />Secretion<\/th>/);
+    assert.doesNotMatch(html, />Secretion<\/th>|data-testid="secretion-class"/);
     const note = 'Not recorded: this report was written under vocabulary 1.5.0, before 1.9.0 added the top label, the label set, the share of the sequence read and the secretion class.';
-    assert.ok(flat(html).includes(`Secretion: ${note}`), 'the column left out says why, in the report\'s vocabulary');
+    assert.ok(!flat(html).includes(note), 'the table says nothing of a value it does not have');
     assert.doesNotMatch(html, /Called:|From \d+%|data-testid="localization-partial"/);
     const first = bgc.genes[0];
     assert.match(rowOf(html, first.locus_tag), new RegExp(first.annotation.localization.replace(/[()]/g, '\\$&')), 'the call the page always showed is still there');
@@ -1303,8 +1302,9 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const dumped = copy(bgc);
     for (const g of dumped.genes) Object.assign(g.annotation, { localization_top: null, localization_set: null, localization_fraction_read: null, localization_partial_sequence: null, gpi_proxy: null, secretion_class: null, secretion_reasons: [] });
     const dumpedHtml = await tab(dumped, OLD.metadata);
-    assert.ok(flat(dumpedHtml).includes(`Secretion: ${note}`));
     assert.doesNotMatch(dumpedHtml, /SignalP did not run|did not run on this gene/);
+    const dumpedOpen = await tab(dumped, OLD.metadata, dumped.genes[0]);
+    assert.ok(flat(dumpedOpen.slice(dumpedOpen.indexOf('data-testid="annotation-evidence-drawer"'))).includes(note), 'the drawer says it');
   });
 
   it('names SignalP\'s recorded state where it did not run (derived: the real run with SignalP not requested), in the note, and for a gene in the drawer', async () => {
@@ -1314,9 +1314,8 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const bgc = bgcOf('BGC_043');
     for (const g of bgc.genes) Object.assign(g.annotation, { secretion_class: null, secretion_reasons: [], gpi_proxy: null });
     const html = await tab(bgc, metadata);
-    assert.doesNotMatch(html, />Secretion<\/th>/);
-    assert.match(flat(html), /Secretion: no gene of this cluster has a class, because SignalP did not run \(Not requested\)\./);
-    assert.match(flat(html), /Not requested localization \/ SignalP a reason the report records/, 'the statement above says why, once');
+    assert.doesNotMatch(html, /data-testid="secretion-class"/);
+    assert.doesNotMatch(flat(html), /Secretion: no gene of this cluster has a class|Not requested localization \/ SignalP|a reason the report records/, 'the table and the card say nothing of a tool that was not requested (T629)');
     const open = flat(await tab(bgc, metadata, geneOf(bgc, 'AFUA_6G08510')));
     assert.match(open, /Classical secretion Not requested: SignalP a reason the report records/);
     assert.deepStrictEqual(emptyComponents(html), []);
@@ -1354,8 +1353,9 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     metadata.reconciliation.secretion.gpi_proxy.calibration = null;
     metadata.reconciliation.secretion.gpi_proxy.genes_by_usability = { [`not used: ${sentence}`]: 92 };
     const html = await tab(bgc, metadata, gene);
-    assert.match(rowOf(html, 'AFUA_6G08510'), new RegExp(`GPI anchor not assessed the GPI proxy is not used: ${sentence.replace(/[()]/g, '\\$&')}`));
+    assert.match(rowOf(html, 'AFUA_6G08510'), /GPI anchor not assessed/);
     const t = flat(html);
+    assert.match(t, new RegExp(`the GPI proxy is not used: ${sentence.replace(/[()]/g, '\\$&')}`), 'the reason is said in the drawer');
     assert.match(t, /GPI proxy: positive The report records no calibration of the GPI proxy: it was never measured, so it decides nothing\. The run recorded: not used: the proxy was never measured against a reference set \(no calibration record\) \(92 genes\)\./);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
@@ -1403,10 +1403,12 @@ describe('the Chemical Structure tab says what the structure of record is (T602)
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says only the basis and the reason, no benchmark sentence, when the structure of record is the prediction', async () => {
+  it('says nothing of the structure of record when it is the prediction (T629: no curated match, no sentence about it)', async () => {
     const predicted = { basis: 'predicted', reason: 'The curated match found no reference that pairs two genes of this BGC. The structure of record is Chemical Structure\'s prediction.', method: CURATED.method };
-    const text = fullText(parseHtml(await tab(joined(sBgc('mapok', GLIOTOXIN_LIKE), predicted, { curated_structures: [], superseded_by_curated: false }))));
-    assert.match(text, /Structure of record: Chemical Structure's prediction/);
-    assert.doesNotMatch(text, /not the chemistry of this cluster/);
+    const html = await tab(joined(sBgc('mapok', GLIOTOXIN_LIKE), predicted, { curated_structures: [], superseded_by_curated: false }));
+    const text = fullText(parseHtml(html));
+    assert.doesNotMatch(html, /data-testid="structure-of-record"/);
+    assert.doesNotMatch(text, /Structure of record|not the chemistry of this cluster|found no reference that pairs/);
+    assert.match(text, /Predicted 2D Chemical Structure/, 'the predicted structure is the tab');
   });
 });

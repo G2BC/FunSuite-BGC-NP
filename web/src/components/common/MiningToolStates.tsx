@@ -24,7 +24,6 @@ import {
   summarizeStep,
   summaryWord,
   toolRowId,
-  toolsWithoutCallHere,
   type MiningStateKind,
   type MiningToolId,
   type MiningToolState,
@@ -340,41 +339,22 @@ export const NoQedCell: React.FC<{ bgc: Pick<ConsolidatedBGC, 'bioactivity_prope
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * On the Tool Consensus tab, under the table of the tools that called this cluster: the tools that ran on the sample and have no
- * prediction that overlaps it (a caller that ran and called other loci, or called nothing), with what the sample's run recorded for
- * them, then the plain lines of the tools the dataset holds nothing of. `null` when every tool of the sample called this cluster and
- * the dataset holds nothing else to say.
+ * On the BGC Mining tab, under the table of the tools that called this cluster (T629, board decision 73: data first): the mining tools that FAILED, or that the job asked
+ * for and left no output, one short line each with the reason the report records. The tools that were not requested, that are not in the report and that ran and
+ * gave this cluster no prediction are not listed: the table is what the tools called. `null` when no tool failed.
  */
-export const MiningCallsNote: React.FC<{ report: ConsolidatedSampleReport; bgc: ConsolidatedBGC }> = ({ report, bgc }) => {
-  const headingId = useId();
-  const silent = toolsWithoutCallHere(report, bgc);
-  const states = miningStates(report);
-  const lines = states.filter((s) => s.kind === 'not_requested' || s.kind === 'not_in_report');
-  if (silent.length === 0 && lines.length === 0) return null;
+export const MiningCallsNote: React.FC<{ report: ConsolidatedSampleReport; bgc: ConsolidatedBGC }> = ({ report }) => {
+  const failed = miningStates(report).filter((s) => s.kind === 'failed' || s.kind === 'not_found');
+  if (failed.length === 0) return null;
   return (
-    <section aria-labelledby={headingId} data-testid="mining-calls-note" className={NEUTRAL_BOX}>
-      <h4 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-        Mining tools that gave this cluster no prediction
-      </h4>
-      {silent.length > 0 && (
-        <ul className="mt-1.5 space-y-1.5">
-          {silent.map((state) => (
-            <li key={state.tool} data-tool={state.tool} data-state="no_call_here" className="min-w-0">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">{state.label}</span>
-                <ToolStateChip kind="skipped" word="No prediction here" />
-              </p>
-              <p className="mt-0.5" data-testid="tool-state-reason">
-                {state.kind === 'ran_empty'
-                  ? 'It ran on this sample and called nothing, so it gave no prediction for any cluster.'
-                  : `It ran on this sample (${state.produced ?? 'the report records no count'}); none of its predictions overlaps this cluster.`}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-      <MiningStateLines states={lines} className={silent.length > 0 ? 'mt-2 border-t border-slate-200 pt-2 dark:border-slate-700' : 'mt-1.5'} />
-    </section>
+    <ul data-testid="mining-calls-note" aria-label="Mining tools that failed" className="space-y-1.5 list-none text-xs [overflow-wrap:anywhere]">
+      {failed.map((state) => (
+        <li key={state.tool} data-tool={state.tool} data-state={state.kind} className={FAILED_ROW}>
+          <span className="font-semibold">{state.label}</span> <ToolStateChip kind="failed" word={state.kind === 'failed' ? 'Failed' : 'No output'} />
+          {state.reason ? <span data-testid="tool-state-reason"> {state.reason}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 };
 

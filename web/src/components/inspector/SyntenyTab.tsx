@@ -7,7 +7,7 @@ import { geneRole, roleLegend } from '../../utils/geneColour';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
-import { KNOWN_CLUSTER_NOTE, bgcKnownCluster, knownCluster, knownClusterHit } from '../../utils/knownCluster';
+import { bgcKnownCluster, knownCluster, knownClusterHit } from '../../utils/knownCluster';
 import {
   POSITION_BASIS_WORDS,
   isOrderOnlyBasis,
@@ -36,7 +36,7 @@ import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 import { MibigEntrySyntenyHeader } from './MibigEntryParts';
 import { useBgcData } from '../../context/BgcDataContext';
 import { CollinearityLine, FunbgcsRowsNote, FunbgcsSyntenyHeader, FunbgcsUnmatchedGenes, SyntenySourceSwitch } from './SyntenySourceParts';
-import { NO_REASON_RECORDED, mibigSearchContext, miningToolState } from '../../utils/toolStates';
+import { mibigSearchContext, miningToolState } from '../../utils/toolStates';
 import { KnownClusterChip, KnownClusterNote, MibigAnalogueNote } from '../common/KnownClusterCell';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
@@ -125,32 +125,15 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
   // pair, else the ladder of T159, whatever the reason (an older report, an order-only FunBGCs entry, or a hit with only some positions).
   const view = useMemo(() => referenceView(pairs, ladder.placed), [pairs, ladder]);
 
-  // What the dataset says about the search that has no hit to show (T431): it ran, was skipped, or the report cannot say. The card never
-  // asserts a DIAMOND search the record does not show.
+  // T431: what the dataset says about the search; T629 (decision 73): it is the `data-search-state` of the one line a locus with no hit says, nothing more.
   const search = miningToolState(report, 'mibig_blast');
-  const skipped = search.kind === 'skipped';
-  const noHitSentence = skipped
-    ? `The MIBiG search was not made, so this locus was not compared with any MIBiG reference cluster: ${search.reason ?? NO_REASON_RECORDED}`
-    : search.kind === 'ran'
-    ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} ${KNOWN_CLUSTER_NOTE}`
-    : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`;
 
   if (reference === null) {
     return (
       <div className="space-y-4">
-        <div
-          data-testid="synteny-no-hit"
-          data-search-state={search.kind}
-          className="py-12 text-center text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6"
-        >
-          <Award className="w-8 h-8 text-cyan-700 dark:text-cyan-500 mx-auto mb-2 opacity-80" />
-          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            {skipped ? 'MIBiG Search Skipped' : 'No MIBiG Homolog Recorded'}
-          </h4>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto [overflow-wrap:anywhere]">
-            {noHitSentence}
-          </p>
-        </div>
+        <p data-testid="synteny-no-hit" data-search-state={search.kind} className="text-xs text-slate-700 dark:text-slate-300">
+          No MIBiG hit is recorded for this locus.
+        </p>
         <MibigAnalogueNote known={bgcKnown} />
         <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />
         {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
@@ -586,11 +569,6 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
       )}
     </div>
     {reference === 'mibig' && <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />}
-    {hit === null && (
-      <p data-testid="synteny-no-hit-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        No MIBiG hit is recorded for this locus, so the figure is a curated entry's alone. {noHitSentence}
-      </p>
-    )}
     {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
     </div>
   );

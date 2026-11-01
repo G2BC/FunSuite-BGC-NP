@@ -125,8 +125,9 @@ describe('the track and the gene table go through the helper (T165)', () => {
     assert.match(track, /geneArrowShape\(xLeft, xRight, 0, arrowHeight, gene\.strand\)/);
     assert.match(track, /strandWords\(gene\.strand\)/);
     assert.match(track, /strandPhrase\(hoveredGene\.strand\)/);
-    const table = fs.readFileSync(path.join(root, 'inspector', 'GeneFeatureTable.tsx'), 'utf-8');
+    // T629: the gene table is BGC Annotate's (the old Gene & Domain Features table was merged into it); the gene's coordinates and strand are in its first cell and in its drawer
+    const table = fs.readFileSync(path.join(root, 'annotation', 'GeneRoleTable.tsx'), 'utf-8');
     assert.match(table, /strandMark\(gene\.strand\)/);
-    assert.match(table, /strandClause\(selectedGene\.strand\)/);
+    assert.match(table, /strandMark\(openGene\.strand\)/);
   });
 });

@@ -22,10 +22,14 @@ const HEURISTIC_BADGE = 'FunSuite heuristic: distance and orientation';
 const HEURISTIC_BADGE_DISTANCE_ONLY = 'FunSuite heuristic: distance only';
 const ORIENTATION_HELPER = 'utils/captainOrientation.ts';
 
+// T629: the BGC page's tab is `StarshipMachineryTab.tsx` (read through `utils/starshipMachinery.ts`); `MobilomeDeepDive.tsx` keeps the shared words and the one empty-state component
+// that the dashboard still renders (T630).
 const DEEP_DIVE = 'components/inspector/MobilomeDeepDive.tsx';
+const STARSHIP_TAB = 'components/inspector/StarshipMachineryTab.tsx';
+const STARSHIP_READER = 'utils/starshipMachinery.ts';
 const TRACK_CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
 const DASHBOARD_PANEL = 'components/dashboard/MobilomeRadar.tsx';
-const MOBILOME_VIEWS = [DEEP_DIVE, TRACK_CANVAS, DASHBOARD_PANEL];
+const MOBILOME_VIEWS = [STARSHIP_TAB, TRACK_CANVAS, DASHBOARD_PANEL];
 
 function sourceFiles(dir) {
   const out = [];
@@ -54,8 +58,10 @@ describe('starfish single-genome scope in the web (T78)', () => {
     assert.ok(read(DEEP_DIVE).includes(EMPTY_STATE), `${DEEP_DIVE} must carry the single-genome empty-state sentence`);
     const holders = consumers.filter((f) => fs.readFileSync(f, 'utf-8').includes(EMPTY_STATE)).map(rel);
     assert.deepStrictEqual(holders, [DEEP_DIVE], 'the sentence must live in one file; other views render <ElementNotComputed>');
-    for (const view of MOBILOME_VIEWS) {
-      assert.match(read(view), /<ElementNotComputed\b/, `${view} must render the single-genome empty state`);
+    // T629: the BGC page's tab and the track draw no "not computed" paragraph any more (board decision 73); the dashboard's panel still does
+    assert.match(read(DASHBOARD_PANEL), /<ElementNotComputed\b/, `${DASHBOARD_PANEL} must render the single-genome empty state`);
+    for (const view of [STARSHIP_TAB, TRACK_CANVAS]) {
+      assert.doesNotMatch(withoutComments(read(view)), /<ElementNotComputed\b/, `${view} draws no "not computed" paragraph (T629)`);
     }
   });
 
@@ -80,11 +86,15 @@ describe('starfish single-genome scope in the web (T78)', () => {
     const deepDive = read(DEEP_DIVE);
     assert.ok(deepDive.includes(`export const CAPTAIN_LABEL = '${CAPTAIN_LABEL}';`));
     assert.doesNotMatch(CAPTAIN_LABEL, /starship|element|transposon/i);
-    assert.ok(deepDive.includes("export const NO_FAMILY_HIT = 'no family hit';"));
+    assert.ok(read(STARSHIP_READER).includes("export const NO_FAMILY_HIT = 'no family hit';"), 'the words of a captain with no profile hit are the reader\'s since T629');
+    assert.ok(deepDive.includes("export { NO_FAMILY_HIT, captainsOnContig } from '../../utils/starshipMachinery';"));
     for (const view of MOBILOME_VIEWS) {
       const code = read(view);
       assert.ok(code.includes('CAPTAIN_LABEL'), `${view} must label captains with CAPTAIN_LABEL`);
-      assert.ok(code.includes('starfish_captains') || code.includes('captainsOnContig('), `${view} must show starfish_captains`);
+      assert.ok(
+        code.includes('starfish_captains') || code.includes('captainsOnContig(') || code.includes('starshipMachineryView('),
+        `${view} must show starfish_captains`
+      );
     }
   });
 
@@ -98,7 +108,7 @@ describe('starfish single-genome scope in the web (T78)', () => {
 
   it('puts the heuristic badge next to every nearest_captain read', () => {
     const readers = consumers.filter((f) => fs.readFileSync(f, 'utf-8').includes('nearest_captain'));
-    assert.ok(readers.map(rel).includes(DEEP_DIVE), 'the BGC inspector must show nearest_captain');
+    assert.ok(readers.map(rel).includes(STARSHIP_READER), 'the BGC inspector\'s Starship Machinery tab must show nearest_captain (through its reader)');
     // T193: the badge text is chosen by captainBadge() (utils/captainOrientation.ts), so a view that reads nearest_captain must call it:
     // a view that read the record and printed no badge, or its own, would drop the "FunSuite heuristic" from what it shows.
     for (const file of readers) {

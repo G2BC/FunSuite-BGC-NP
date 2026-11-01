@@ -67,9 +67,6 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({ classifica
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               Hierarchical Natural Product Chemotaxonomy
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              NPClassifier (upstream, run locally) and ClassyFire ChemOnt (REST) ontologies of the predicted SMILES
-            </p>
           </div>
         </div>
 

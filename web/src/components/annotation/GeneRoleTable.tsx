@@ -119,20 +119,17 @@ export const GeneRoleTable: React.FC<{
     if (tag) buttons.current.get(tag)?.focus();
   };
 
-  // A cluster with no gene record has no table: one line (the span is the cluster's, as the report records it).
+  // A cluster with no gene record has no table: one line (a plain sentence, not a card with only a title).
   if (genes.length === 0) {
     return (
-      <section aria-labelledby={`${subject.testId}-heading`} data-testid="no-genes" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6">
-        <h4 id={`${subject.testId}-heading`} className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">
-          <ListTree className="w-4 h-4 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-          <span>No gene records for {bgc.consolidated_id}</span>
-        </h4>
-      </section>
+      <p data-testid="no-genes" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+        No gene records for {bgc.consolidated_id}.
+      </p>
     );
   }
 
   const term = searchTerm.trim().toLowerCase();
-  const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name ?? '').toLowerCase().includes(term) || geneProductMatches(g, term));
+  const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
   const columnCount = 3 + (showClass ? 1 : 0) + (showWhere ? 1 : 0);
 
   return (
@@ -268,7 +265,7 @@ export const GeneRoleTable: React.FC<{
                           {view.gene.classWord !== null && <div>{view.gene.classWord}</div>}
                           {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
                           {integrityShown(view.gene) && view.gene.integrity.state === 'value' && (
-                            <div data-testid="gene-integrity" className={`text-caption ${view.gene.integrity.value.degraded ? 'font-semibold text-amber-900 dark:text-amber-200' : 'text-slate-700 dark:text-slate-300'}`}>
+                            <div data-testid="gene-integrity" className={view.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
                               Integrity: {view.gene.integrity.value.word}
                             </div>
                           )}

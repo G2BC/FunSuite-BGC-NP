@@ -18,7 +18,7 @@
  */
 
 /**
- * The ids of the BGC page's tabs, in the order the page lists them: the five steps in their order (`consensus` is Step 1, BGC Mining's tool
+ * The ids of the BGC page's tabs, in the order the page lists them: the five steps in their order (`consensus` is the BGC Mining tab, its tool
  * consensus), then Starship Machinery (`mobilome`) and the MIBiG & FunBGCs synteny (T629, board decision 73).
  */
 export const BGC_TAB_IDS = ['consensus', 'annotate', 'structure', 'classification', 'bioactivity', 'mobilome', 'synteny'] as const;
