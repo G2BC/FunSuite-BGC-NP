@@ -1,0 +1,131 @@
+"""T636: the final output carries every Step 0 gene, with its BGC Annotate summary and CoreFinder's label, in genes.tsv, the GenBank and the GFF3 (a tiny synthetic sample; no tool runs)."""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+from Bio import SeqIO
+
+from funsuite_bgc_np.final_genes import COREFINDER_QUALIFIER, corefinder_facts
+from funsuite_bgc_np.final_output import GENE_COLUMNS, export_final_output
+from final_genes_testkit import LABELS, TAGS, report, tree
+
+
+def _rows(path: Path) -> list[dict[str, str]]:
+    with open(path, encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def _gbk_cds(path: Path) -> dict[str, dict[str, list[str]]]:
+    return {f.qualifiers["locus_tag"][0]: f.qualifiers for r in SeqIO.parse(str(path), "genbank") for f in r.features if f.type == "CDS"}
+
+
+def _gff3(path: Path) -> tuple[dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+    """``(gene lines, first CDS lines)`` by locus tag, each as its attribute dict."""
+    genes: dict[str, dict[str, str]] = {}
+    cds: dict[str, dict[str, str]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        f = line.split("\t")
+        if line.startswith("#") or len(f) != 9 or f[2] not in ("gene", "CDS"):
+            continue
+        attributes = dict(a.split("=", 1) for a in f[8].split(";"))
+        if f[2] == "gene":
+            genes[attributes["locus_tag"]] = attributes
+        else:
+            cds.setdefault(attributes["ID"].removesuffix(".cds"), attributes)
+    return genes, cds
+
+
+def test_a_step0_sample_exports_every_gene_with_its_annotation_and_corefinder_label(tmp_path):
+    root = tree(tmp_path)
+    export_final_output(root)
+    out = root / "h_final_output"
+    rows = _rows(out / "S.genes.tsv")
+    assert tuple(rows[0]) == GENE_COLUMNS
+    assert [r["locus_tag"] for r in rows] == list(TAGS)  # the BGC's gene first, then the genes no BGC lists
+    assert [(r["bgc_id"], r["in_bgc"]) for r in rows] == [("BGC_001", "yes"), ("", "no"), ("", "no")]
+    assert [(r["corefinder_label"], r["corefinder_status"], r["corefinder_scope"]) for r in rows] == [(LABELS[t], "labelled", "sequence") for t in TAGS]
+    assert {r["role"] for r in rows} == {"unknown"} and {r["level"] for r in rows} == {"E5"} and {r["product"] for r in rows} == {"hypothetical protein"}
+    cds = _gbk_cds(out / "S.gbk")
+    assert sorted(cds) == list(TAGS)
+    for tag in TAGS:
+        q = cds[tag]
+        assert q["fs_role"] == ["unknown"] and q["fs_level"] == ["E5"] and q["fs_integrity"] == ["not_applicable"] and q["product"] == ["hypothetical protein"], tag
+        assert q[COREFINDER_QUALIFIER] == [LABELS[tag]] and "fs_method" in q and any(n.startswith("BGC Annotate: ") for n in q["note"]), tag
+    genes, first_cds = _gff3(out / "S.gff3")
+    assert sorted(genes) == list(TAGS) == sorted(first_cds)
+    for tag in TAGS:
+        a = first_cds[tag]
+        assert a["fs_role"] == "unknown" and a["fs_level"] == "E5" and a["product"] == "hypothetical protein" and a[COREFINDER_QUALIFIER] == LABELS[tag] and "fs_note" in a, tag
+    assert genes["S_g1"]["bgc"] == "BGC_001" and "bgc" not in genes["S_g2"] and "bgc" not in genes["S_g3"]  # bgc=<ids> only on a gene of a BGC
+
+
+def test_a_gene_corefinder_did_not_label_says_why(tmp_path):
+    data = report(drop_label="S_g3")
+    export_final_output(tree(tmp_path, data))
+    rows = {r["locus_tag"]: r for r in _rows(tmp_path / "S" / "h_final_output" / "S.genes.tsv")}
+    assert (rows["S_g3"]["corefinder_label"], rows["S_g3"]["corefinder_scope"]) == ("", "")
+    assert rows["S_g3"]["corefinder_status"] == "not_labelled: CoreFinder named no label for the gene"
+    assert COREFINDER_QUALIFIER not in _gbk_cds(tmp_path / "S" / "h_final_output" / "S.gbk")["S_g3"]  # no label, no qualifier
+    skipped = {"status": "completed", "scope": "sequence", "sequences": [{"sequence_id": "S", "cds_count": 200, "cap": 127, "status": "skipped", "reason": "200 CDS, above the 127-CDS cap"}]}
+    stripped = report(corefinder=skipped)
+    for gene in [*stripped["bgcs"][0]["genes"], *stripped["genes_outside_bgcs"]]:
+        gene["annotations"] = {}
+    facts = corefinder_facts(stripped)
+    assert {f["status"] for f in facts.values()} == {"skipped: 200 CDS, above the 127-CDS cap"} and {f["scope"] for f in facts.values()} == {""}
+    # a Step 0 report with no CoreFinder record at all is not_run (CoreFinder always runs with Step 0); a failed run says its error
+    none = report(corefinder={})
+    for gene in [*none["bgcs"][0]["genes"], *none["genes_outside_bgcs"]]:
+        gene["annotations"] = {}
+    assert {f["status"] for f in corefinder_facts(none).values()} == {"not_run: the report records no CoreFinder run"}
+    failed = report(corefinder={"status": "failed", "error": "BGC-Finder exited 1"})
+    for gene in [*failed["bgcs"][0]["genes"], *failed["genes_outside_bgcs"]]:
+        gene["annotations"] = {}
+    assert {f["status"] for f in corefinder_facts(failed).values()} == {"failed: BGC-Finder exited 1"}
+
+
+def test_a_genome_report_keeps_its_rows_and_gets_the_new_columns_empty(tmp_path):
+    data = report(outside=False, step0=False, corefinder={})
+    for gene in data["bgcs"][0]["genes"]:
+        gene["annotations"] = {}
+    root = tree(tmp_path, data, step0_genes=None)
+    export_final_output(root)
+    out = root / "h_final_output"
+    rows = _rows(out / "S.genes.tsv")
+    assert [r["locus_tag"] for r in rows] == ["S_g1"] and rows[0]["bgc_id"] == "BGC_001"  # the genes of the BGCs alone, as before
+    assert (rows[0]["in_bgc"], rows[0]["corefinder_label"], rows[0]["corefinder_status"], rows[0]["corefinder_scope"]) == ("yes", "", "", "")
+    cds = _gbk_cds(out / "S.gbk")
+    assert "fs_role" in cds["S_g1"] and COREFINDER_QUALIFIER not in cds["S_g1"] and "fs_role" not in cds["S_g2"] and "fs_role" not in cds["S_g3"]  # no summary for a gene no BGC lists
+    readme = (out / "README.txt").read_text(encoding="utf-8")
+    assert "This report records no genes outside the BGCs (the input is a genome" in readme
+
+
+def test_a_genome_run_of_corefinder_per_bgc_has_the_bgc_scope():
+    data = report(outside=False, step0=False, corefinder={"status": "completed", "output_dir": "x", "bgcs_enriched": 1})
+    facts = corefinder_facts(data)
+    assert facts["S_g1"] == {"label": "biosynthetic", "status": "labelled", "scope": "bgc"}
+
+
+def test_an_older_step0_report_exports_the_bgc_genes_and_says_so(tmp_path):
+    data = report(outside=False)  # input_from_step gene_prediction, no genes_outside_bgcs: written before T614
+    root = tree(tmp_path, data)
+    export_final_output(root)
+    out = root / "h_final_output"
+    assert [r["locus_tag"] for r in _rows(out / "S.genes.tsv")] == ["S_g1"]
+    assert "This report records no genes outside the BGCs (a Step 0 report written before T614)" in (out / "README.txt").read_text(encoding="utf-8")
+
+
+def test_a_whole_sequence_bgc_lists_every_gene_once_and_nothing_is_outside(tmp_path):
+    """The whole-sequence BGC of a Step 0 Starship (T589): every gene is a gene of the BGC, ``genes_outside_bgcs`` is ``[]``: the rows are as before, now with the CoreFinder columns."""
+    data = report()
+    data["bgcs"][0]["genes"] = [*data["bgcs"][0]["genes"], *({k: v for k, v in gene.items() if k != "scaffold"} for gene in data["genes_outside_bgcs"])]
+    data["bgcs"][0]["whole_sequence"] = {"rule_version": "1", "reason": "no detector called a BGC", "input_from_step": "gene_prediction", "start": 1, "end": 160, "gene_count": 3}
+    data["genes_outside_bgcs"] = []
+    root = tree(tmp_path, data)
+    export_final_output(root)
+    out = root / "h_final_output"
+    rows = _rows(out / "S.genes.tsv")
+    assert [(r["locus_tag"], r["bgc_id"], r["in_bgc"], r["corefinder_label"]) for r in rows] == [(t, "BGC_001", "yes", LABELS[t]) for t in TAGS]
+    assert "This report records no genes outside the BGCs" not in (out / "README.txt").read_text(encoding="utf-8")  # recorded, and none
+    assert sorted(_gbk_cds(out / "S.gbk")) == list(TAGS) and all("fs_role" in q for q in _gbk_cds(out / "S.gbk").values())

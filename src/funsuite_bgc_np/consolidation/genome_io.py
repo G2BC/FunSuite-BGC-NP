@@ -1143,6 +1143,8 @@ def export_consolidated_genbank(
     # BGC Annotate's summary of each gene, when the report carries it (T280: never the report the consolidation
     # writes, so its GenBank keeps its bytes), on its CDS by /locus_tag
     annotations = {g.locus_tag: g.annotation for b in report.bgcs for g in b.genes if g.annotation is not None}
+    # a Step 0 input's genes no BGC lists (T614, T636) carry the same summary: the consolidation's own report has none, so its GenBank keeps its bytes
+    annotations.update({g.locus_tag: g.annotation for g in report.genes_outside_bgcs or [] if g.annotation is not None})
     if annotations:
         for rec in distinct_records:
             annotate_cds_features(rec.features, annotations)
