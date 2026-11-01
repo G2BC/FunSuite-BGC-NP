@@ -4323,17 +4323,54 @@ class MibigBlastMetadata(BaseModel):
 #: ``web/src/utils/boundaryProvenance.ts`` ``COREFINDER_WHOLE_SEQUENCE_SCOPE`` is the same string, and G6 of the structure routing reads no vote from such an entry.
 COREFINDER_WHOLE_SEQUENCE_SCOPE = "whole_sequence"
 
+#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for the **window(s)** of a long Step 0 sequence its genes lie in (T637): CoreFinder read the
+#: sequence in non-overlapping windows of at most 127 CDS. ``original_id`` is the sequence's id, the span is that of the window(s) (``metadata.windows`` lists their indices) and,
+#: like the whole-sequence answer, it is not a call about the BGC alone (G6 of the structure routing reads no vote from it).
+COREFINDER_WINDOW_SCOPE = "window"
+
+#: The scopes of a ``CoreFinder`` entry whose input is larger than the BGC (a Step 0 sequence, or a window of it).
+COREFINDER_INPUT_SCOPES = (COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE)
+
+
+class CorefinderWindow(BaseModel):
+    """One window of a long Gene Prediction (Step 0) sequence in ``CorefinderSequenceRun.windows`` (T637, ``docs/bgc_mining.md`` §2.3, data dictionary §1.O).
+
+    A sequence of more CDS than the classifier scores in one input (``max_cds_per_input`` 127) is cut into non-overlapping windows of consecutive CDS in coordinate order
+    (rule ``funsuite-heuristic:corefinder-windows``); each window is one CoreFinder input and each gene is labelled once, by its window. ``index`` is 1-based, ``input`` the
+    GenBank CoreFinder read (``<record id>__w<k>.gbk``), ``locus_tags`` the CDS CoreFinder labelled in it, in coordinate order (``first_locus_tag`` / ``last_locus_tag`` their ends),
+    ``start`` / ``end`` the 1-based inclusive span of those CDS on the sequence, ``raw_class`` / ``mapped_class`` CoreFinder's product class of **this window** as it answered
+    (evidence of the window only: no class is derived for the sequence) and ``core_genes`` / ``tailoring_genes`` the locus tags it labelled ``biosynthetic`` /
+    ``biosynthetic-additional``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    index: int = Field(ge=1)
+    input: str
+    first_locus_tag: str
+    last_locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    cds_count: int = Field(ge=0)
+    locus_tags: list[str] = Field(default_factory=list)
+    raw_class: str
+    mapped_class: str
+    core_genes: list[str] = Field(default_factory=list)
+    tailoring_genes: list[str] = Field(default_factory=list)
+
 
 class CorefinderSequenceRun(BaseModel):
     """One Gene Prediction (Step 0) sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
 
-    With Step 0 CoreFinder's input is the whole sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped``;
-    a sequence with more than ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **skipped with ``reason``** and is
-    never split into windows. A ``ran`` sequence records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class
-    it maps to (``mapped_class``): it is a property of the whole sequence. Each BGC a detector called on the sequence takes it, exactly as a BGC of a genome input takes
-    its cluster's answer (the user's decision of 2026-10-31): one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope`` :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE`,
-    the sequence's id and span) that names the BGC's class when its detectors said ``Other``; a BGC no detector called keeps it as evidence only (T611).
-    ``genes_labelled`` counts the genes CoreFinder labelled, ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
+    With Step 0 CoreFinder's input is the sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped`` (a record with no CDS that has a
+    translation, with ``reason``). A sequence of at most ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **one input, the whole sequence**: it
+    records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``). A longer one is **read in
+    windows** (T637, the user's decision of 2026-11-01): ``windows`` lists them, ``window_cds_max`` / ``window_rule`` / ``window_rule_version`` say the rule that cut it, and
+    ``raw_class`` / ``mapped_class`` are ``null``: no class is derived for the sequence, each window's class is evidence of that window (:class:`CorefinderWindow`). ``windows`` is
+    ``null`` for a sequence that fits one input and in every report written before T637. A BGC a detector called takes the answer of the input(s) its genes lie in as one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope``
+    :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE` or :data:`COREFINDER_WINDOW_SCOPE`, the sequence's id and the input's span); the class replaces its `Other` only when CoreFinder labelled one of its
+    genes ``biosynthetic`` (T642) and, with windows, the windows holding those genes agree; a BGC no detector called keeps it as evidence only (T611).
+    ``genes_labelled`` counts the genes CoreFinder labelled (equal to ``cds_count`` for a sequence that ran), ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
     consolidated BGC lists the gene; ``core_genes`` / ``tailoring_genes`` are the locus tags it labelled ``biosynthetic`` / ``biosynthetic-additional``.
     """
 
@@ -4352,6 +4389,11 @@ class CorefinderSequenceRun(BaseModel):
     genes_labelled_in_bgcs: int | None = Field(default=None, ge=0)
     genes_labelled_outside_bgcs: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
+    # T637: only for a sequence cut into windows (``null`` for one that fits an input, and in a report written before T637)
+    windows: list[CorefinderWindow] | None = None
+    window_cds_max: int | None = Field(default=None, ge=1)
+    window_rule: MethodLabel | None = None
+    window_rule_version: str | None = None
 
     @model_validator(mode="after")
     def _check_sequence_run(self) -> CorefinderSequenceRun:

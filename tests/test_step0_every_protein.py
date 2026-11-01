@@ -29,7 +29,7 @@ from funsuite_bgc_np.bgc_annotate.export import ANNOTATED_GENES_TSV, ANNOTATED_G
 from funsuite_bgc_np.bgc_annotate.runner import GENES_OUTSIDE_BGCS_NOT_RECORDED
 from funsuite_bgc_np.consolidation import consolidate_sample
 from funsuite_bgc_np.consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY
-from funsuite_bgc_np.consolidation.etl import ConsolidationEngine
+from funsuite_bgc_np.consolidation.etl import CLASS_KEPT_NO_BIOSYNTHETIC_GENE, ConsolidationEngine
 from funsuite_bgc_np.consolidation.genome_io import SEQUENCES_DIR
 from funsuite_bgc_np.consolidation.models import (
     AnnotationEvidence,
@@ -182,6 +182,16 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         assert "genes_outside_bgcs" not in text and "input_from_step" not in text
 
 
+def skip_every_sequence(monkeypatch) -> None:
+    """The only sequence CoreFinder is still skipped on (T637 reads a long one in windows): a record with no CDS that carries a translation. The export says so."""
+    from funsuite_bgc_np.consolidation.genome_io import SequenceExportResult
+
+    monkeypatch.setattr(
+        "funsuite_bgc_np.consolidation.etl.export_sequence_genbanks",
+        lambda records, out, **_kw: SequenceExportResult(excluded={step_record_id(): "no CDS feature with a derivable translation"}),
+    )
+
+
 def long_sequence(cds: int) -> dict[str, SeqRecord]:
     """A synthetic record of ``cds`` CDS (a translation each), as the assembly the consolidation loaded."""
     features = []
@@ -199,48 +209,227 @@ def long_sequence(cds: int) -> dict[str, SeqRecord]:
     return {"longseq": record}
 
 
-class TestOverTheCapCoreFinderIsSkippedAndEveryProteinIsStillAnnotated:
-    def run(self, tmp_path, cds):
-        records = long_sequence(cds)
-        outside = [
-            OutsideBgcGene(locus_tag=f"L_{n:04d}", start=1 + n * 30, end=30 + n * 30, strand=1, scaffold="longseq") for n in range(cds)
-        ]
-        report = ConsolidatedSampleReport(sample_id="S", created_at="now", genes_outside_bgcs=outside)
-        out = tmp_path / "consolidated"
-        out.mkdir()
-        ConsolidationEngine().run_and_integrate_corefinder(report, records, tmp_path, out, "S", sequence_scope=True)
-        return report
+def sequence_report(cds: int, *, bgcs: list | None = None) -> tuple[dict[str, SeqRecord], ConsolidatedSampleReport]:
+    """The records of a ``cds``-CDS sequence and a report that lists each of its genes as one no BGC lists (plus the ``bgcs``, which list genes of their own)."""
+    records = long_sequence(cds)
+    outside = [OutsideBgcGene(locus_tag=f"L_{n:04d}", start=1 + n * 30, end=30 + n * 30, strand=1, scaffold="longseq") for n in range(cds)]
+    return records, ConsolidatedSampleReport(sample_id="S", created_at="now", genes_outside_bgcs=outside, bgcs=bgcs or [])
 
-    def test_more_than_127_cds_skips_corefinder_with_the_reason_and_runs_no_process(self, tmp_path, corefinder_stand_in):
-        report = self.run(tmp_path, MAX_CDS_PER_INPUT + 1)
+
+def read_in_windows(tmp_path, cds: int, *, bgcs: list | None = None) -> ConsolidatedSampleReport:
+    records, report = sequence_report(cds, bgcs=bgcs)
+    out = tmp_path / "consolidated"
+    out.mkdir(exist_ok=True)
+    ConsolidationEngine().run_and_integrate_corefinder(report, records, tmp_path, out, "S", sequence_scope=True)
+    return report
+
+
+class TestALongSequenceIsReadInWindows:
+    """T637 (the user's decision of 2026-11-01, D1 = B "Non-overlapping windows"): BGC-Finder scores at most 127 CDS per input, so a Step 0 sequence of more is cut into
+    ceil(n / 127) windows of consecutive CDS in coordinate order, as equal as possible, and every gene is labelled once by its window; a sequence of 127 CDS or fewer is
+    one input, the whole sequence, as before."""
+
+    @pytest.mark.parametrize(
+        ("cds", "sizes"),
+        [(1, [1]), (127, [127]), (128, [64, 64]), (129, [65, 64]), (254, [127, 127]), (255, [85, 85, 85]), (300, [100, 100, 100]), (1000, [125] * 8)],
+    )
+    def test_the_plan_of_the_windows(self, cds, sizes):
+        from funsuite_bgc_np.consolidation.corefinder_windows import plan_window_sizes
+
+        assert plan_window_sizes(cds) == sizes
+
+    def test_every_plan_covers_every_cds_once_within_the_cap_and_as_equal_as_possible(self):
+        from funsuite_bgc_np.consolidation.corefinder_windows import plan_window_sizes
+
+        for cds in list(range(1, 400)) + [999, 1000, 1001, 2000]:
+            sizes = plan_window_sizes(cds)
+            assert sum(sizes) == cds and max(sizes) <= MAX_CDS_PER_INPUT and max(sizes) - min(sizes) <= 1 and len(sizes) == -(-cds // MAX_CDS_PER_INPUT), cds
+            assert sizes == sorted(sizes, reverse=True)
+
+    def test_the_cap_is_the_classifiers_and_a_constant_of_the_code(self):
+        from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+
+        assert TOOL_DEFAULTS["corefinder"] == {"window_cds_max": MAX_CDS_PER_INPUT} and "corefinder" in FIXED_SECTIONS
+
+    def test_the_export_writes_each_window_with_only_its_own_cds(self, tmp_path):
+        from funsuite_bgc_np.consolidation.genome_io import export_sequence_genbanks
+
+        export = export_sequence_genbanks(long_sequence(10), tmp_path, window_cds_max=4)
+        (windows,) = export.windows.values()
+        assert [(w.index, w.count, len(w.locus_tags)) for w in windows] == [(1, 3, 4), (2, 3, 3), (3, 3, 3)]
+        assert sorted(path.name for path in export.files) == ["longseq__w1.gbk", "longseq__w2.gbk", "longseq__w3.gbk"] and set(export.files.values()) == {"longseq"}
+        tags = []
+        for window in windows:
+            record = SeqIO.read(str(window.path), "genbank")
+            in_file = [f.qualifiers["locus_tag"][0] for f in record.features if f.type == "CDS"]
+            assert in_file == list(window.locus_tags) and all(f.qualifiers["translation"] for f in record.features if f.type == "CDS")
+            assert (window.start, window.end) == (1 + int(window.locus_tags[0][2:]) * 30, 30 + int(window.locus_tags[-1][2:]) * 30)
+            tags += in_file
+        assert tags == [f"L_{n:04d}" for n in range(10)] and export.cds_counts == {"longseq": 10}
+
+    def test_a_cds_nested_inside_another_windows_span_stays_in_its_own_window(self, tmp_path):
+        from funsuite_bgc_np.consolidation.genome_io import export_sequence_genbanks
+
+        record = long_sequence(3)["longseq"]
+        record.seq = Seq("ATG" * 200)
+        record.features[1] = SeqFeature(FeatureLocation(40, 60, strand=1), type="CDS", qualifiers={"locus_tag": ["L_nested"], "translation": ["MKV"]})
+        record.features[0] = SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["L_big"], "translation": ["MKV"]})
+        export = export_sequence_genbanks({"longseq": record}, tmp_path, window_cds_max=1)
+        in_files = [[f.qualifiers["locus_tag"][0] for f in SeqIO.read(str(w.path), "genbank").features if f.type == "CDS"] for w in export.windows["longseq"]]
+        assert in_files == [["L_big"], ["L_nested"], ["L_0002"]]
+
+    def test_a_sequence_of_127_cds_is_one_input_the_whole_sequence(self, tmp_path, corefinder_stand_in):
+        report = read_in_windows(tmp_path, MAX_CDS_PER_INPUT)
+        (run,) = CorefinderMetadata.model_validate(report.metadata["corefinder"]).sequences or []
+        assert len(corefinder_stand_in.commands) == 1 and corefinder_stand_in.inputs[0][0].name == "longseq.gbk"
+        assert run.windows is None and run.window_rule is None and run.raw_class == "Other" and run.genes_labelled == run.cds_count == MAX_CDS_PER_INPUT
+        assert all(gene.annotations.get("corefinder_function") and "corefinder_window" not in gene.annotations for gene in report.genes_outside_bgcs or [])
+
+    def test_128_cds_make_two_windows_of_64_and_every_gene_is_labelled_once(self, tmp_path, corefinder_stand_in):
+        report = read_in_windows(tmp_path, MAX_CDS_PER_INPUT + 1)
         meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
-        assert meta.status == "skipped" and meta.scope == "sequence"
-        assert f"{MAX_CDS_PER_INPUT + 1} CDS" in (meta.reason or "") and "never splits" in (meta.reason or "") and "every other annotator" in (meta.reason or "")
-        assert meta.sequences is not None and (meta.sequences[0].status, meta.sequences[0].cds_count) == ("skipped", MAX_CDS_PER_INPUT + 1)
-        assert corefinder_stand_in.commands == []
-        assert all(not gene.annotations for gene in report.genes_outside_bgcs or [])  # no label made up for them
+        assert meta.status == "completed" and meta.scope == "sequence" and [len(names) for _, names in corefinder_stand_in.inputs] == [64, 64]
+        (run,) = meta.sequences or []
+        assert run.cds_count == run.genes_labelled == MAX_CDS_PER_INPUT + 1 and [w.cds_count for w in run.windows or []] == [64, 64]
 
-    def test_exactly_127_cds_is_run(self, tmp_path, corefinder_stand_in):
-        report = self.run(tmp_path, MAX_CDS_PER_INPUT)
-        assert report.metadata["corefinder"]["status"] == "completed" and len(corefinder_stand_in.commands) == 1
-        assert all(gene.annotations.get("corefinder_function") for gene in report.genes_outside_bgcs or [])
+    def test_the_windows_are_labelled_by_their_own_input_and_recorded(self, tmp_path, corefinder_stand_in, monkeypatch):
+        from funsuite_bgc_np.consolidation.corefinder_windows import WINDOW_RULE, WINDOW_RULE_VERSION
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-    def test_a_skipped_sequence_still_has_every_protein_in_bgc_annotate_s_scope(self, tmp_path, corefinder_stand_in):
-        """The scope is the report's genes: a CoreFinder skip changes nothing about it."""
-        step = Step0(tmp_path)
-        write_fbgm_call(step)
-        corefinder_stand_in.commands.clear()
-        import funsuite_bgc_np.corefinder as corefinder
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 4)
+        corefinder_stand_in.products = {"longseq__w2.gbk": "Terpene"}
+        report = read_in_windows(tmp_path, 10)
+        assert [path.name for path, _ in corefinder_stand_in.inputs] == ["longseq__w1.gbk", "longseq__w2.gbk", "longseq__w3.gbk"]
+        meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
+        (run,) = meta.sequences or []
+        # a sequence of 10 genes: every gene labelled, exactly once, and the sequence has no class of its own (each window's is evidence of that window)
+        assert (run.status, run.cds_count, run.genes_labelled, run.genes_labelled_outside_bgcs, run.genes_labelled_in_bgcs) == ("ran", 10, 10, 10, 0)
+        assert (run.raw_class, run.mapped_class) == (None, None) and run.cap == MAX_CDS_PER_INPUT
+        assert (run.window_cds_max, run.window_rule, run.window_rule_version) == (4, WINDOW_RULE, WINDOW_RULE_VERSION) and WINDOW_RULE == "funsuite-heuristic:corefinder-windows"
+        assert [(w.index, w.input, w.first_locus_tag, w.last_locus_tag, w.cds_count, w.raw_class, w.mapped_class) for w in run.windows or []] == [
+            (1, "longseq__w1.gbk", "L_0000", "L_0003", 4, "Other", "Other"),
+            (2, "longseq__w2.gbk", "L_0004", "L_0006", 3, "Terpene", "Terpene"),
+            (3, "longseq__w3.gbk", "L_0007", "L_0009", 3, "Other", "Other"),
+        ]
+        assert [(w.start, w.end) for w in run.windows or []] == [(1, 120), (121, 210), (211, 300)]
+        assert [w.core_genes for w in run.windows or []] == [["L_0000"], ["L_0004"], ["L_0007"]] and run.core_genes == ["L_0000", "L_0004", "L_0007"]
+        genes = {gene.locus_tag: gene for gene in report.genes_outside_bgcs or []}
+        assert {tag: gene.annotations["corefinder_window"] for tag, gene in genes.items()} == {f"L_{n:04d}": 1 + (n >= 4) + (n >= 7) for n in range(10)}
+        assert genes["L_0004"].annotations["corefinder_function"] == "biosynthetic" and genes["L_0005"].annotations["corefinder_function"] == "biosynthetic-additional"
+        assert all(w.locus_tags == [f"L_{n:04d}" for n in range(int(w.first_locus_tag[2:]), int(w.last_locus_tag[2:]) + 1)] for w in run.windows or [])
 
-        original = corefinder.MAX_CDS_PER_INPUT
-        corefinder.MAX_CDS_PER_INPUT = 1  # the two genes of the sample are above the cap of this run
-        try:
-            report = consolidated(step, asked_tools=["fbgm"])
-        finally:
-            corefinder.MAX_CDS_PER_INPUT = original
-        assert report.metadata["corefinder"]["status"] == "skipped" and corefinder_stand_in.commands == []
-        scope = load_scope(step.sample_dir / step_reports.BGC_MINING_REPORT)
-        assert set(scope.genes) == {f"{step_record_id()}_g00010", f"{step_record_id()}_g00020"}
+    def test_a_second_consolidation_reuses_the_windowed_run(self, tmp_path, corefinder_stand_in, monkeypatch):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 4)
+        read_in_windows(tmp_path, 10)
+        second = read_in_windows(tmp_path, 10)
+        assert len(corefinder_stand_in.commands) == 3 and second.metadata["corefinder"]["reused"] is True
+        assert len(second.metadata["corefinder"]["sequences"][0]["windows"]) == 3
+
+    def test_another_window_plan_is_another_run(self, tmp_path, corefinder_stand_in, monkeypatch):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 4)
+        read_in_windows(tmp_path, 10)
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 5)
+        second = read_in_windows(tmp_path, 10)
+        assert len(corefinder_stand_in.commands) == 5 and second.metadata["corefinder"]["reused"] is False
+
+    def test_a_cluster_scope_run_still_refuses_a_cluster_of_more_than_127_cds(self, tmp_path):
+        """Windows are for Step 0 sequences only: a genome input's cluster over the classifier's cap is refused as upstream does."""
+        from funsuite_bgc_np.corefinder import inspect_corefinder_input
+
+        path = tmp_path / "cluster.gbk"
+        records = long_sequence(MAX_CDS_PER_INPUT + 1)
+        SeqIO.write(list(records.values()), str(path), "genbank")
+        with pytest.raises(RuntimeError, match="cap"):
+            inspect_corefinder_input(path)
+
+
+class TestACorefinderClassOfAWindowNamesABgcsClassOnlyWithItsBiosyntheticGenes:
+    """T642 with windows (the user's decision of 2026-11-01): the class used is that of the window holding the BGC's ``biosynthetic`` genes; if those genes lie in windows
+    whose classes differ, no class is named (evidence only, reason recorded). Windows of 4, 3 and 3 CDS: the stand-in labels the first CDS of a window ``biosynthetic`` and
+    the second ``biosynthetic-additional`` (L_0000 / L_0001, L_0004 / L_0005, L_0007 / L_0008); window 1 answers Polyketide, windows 2 and 3 Terpene."""
+
+    @staticmethod
+    def bgc(name: str, tags: list[str], *, detected: bool = True):
+        from funsuite_bgc_np.consolidation.models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
+
+        number = {t: int(t[2:]) for t in tags}
+        return ConsolidatedBGC(
+            consolidated_id=name, scaffold="longseq", consensus_class="Other", consensus_tier="Low", max_start=1, max_end=300, mobilome=MobilomeContext(),
+            genes=[GeneFeature(locus_tag=t, start=1 + n * 30, end=30 + n * 30, strand=1) for t, n in number.items()],
+            tool_predictions=[ToolEvidence(tool_name="f-BGM", original_id="f", raw_class="Other", start=1, end=300)] if detected else [],
+        )
+
+    @pytest.fixture
+    def read(self, tmp_path, corefinder_stand_in, monkeypatch):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 4)
+        corefinder_stand_in.products = {"longseq__w1.gbk": "Polyketide", "longseq__w2.gbk": "Terpene", "longseq__w3.gbk": "Terpene"}
+        bgcs = {
+            "no_biosynthetic": self.bgc("B1", ["L_0005", "L_0006"]),
+            "biosynthetic_one_window": self.bgc("B2", ["L_0004", "L_0005"]),
+            "biosynthetic_in_the_next_window": self.bgc("B3", ["L_0003", "L_0004"]),
+            "windows_differ": self.bgc("B4", ["L_0000", "L_0004"]),
+            "windows_agree": self.bgc("B5", ["L_0004", "L_0007"]),
+            "no_detector": self.bgc("B6", ["L_0001", "L_0005"], detected=False),
+        }
+        read_in_windows(tmp_path, 10, bgcs=list(bgcs.values()))
+        return bgcs
+
+    @staticmethod
+    def entry(bgc):
+        (prediction,) = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        return prediction
+
+    def test_a_bgc_with_no_biosynthetic_gene_keeps_its_class_and_the_window_s_answer_is_evidence(self, read):
+        from funsuite_bgc_np.consolidation.etl import CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+
+        bgc = read["no_biosynthetic"]
+        entry = self.entry(bgc)
+        assert bgc.consensus_class == "Other" and (entry.raw_class, entry.start, entry.end) == ("Terpene", 121, 210)
+        assert entry.metadata["scope"] == "window" and entry.metadata["windows"] == [2] and entry.metadata["window_count"] == 3
+        assert entry.metadata["class_replaced"] is False and entry.metadata["class_kept_as_evidence"] == CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+        assert entry.original_id == "longseq" and entry.metadata["sequence_id"] == "longseq"
+
+    def test_the_class_is_the_one_of_the_window_holding_the_biosynthetic_gene(self, read):
+        for name in ("biosynthetic_one_window", "biosynthetic_in_the_next_window"):
+            bgc = read[name]
+            entry = self.entry(bgc)
+            # the BGC of the second has genes in windows 1 and 2, its biosynthetic gene is in window 2: that window's class and span
+            assert bgc.consensus_class == "Terpene" and entry.metadata["class_replaced"] is True and entry.metadata["windows"] == [2], name
+            assert (entry.raw_class, entry.start, entry.end) == ("Terpene", 121, 210) and "class_kept_as_evidence" not in entry.metadata, name
+
+    def test_windows_that_hold_biosynthetic_genes_with_different_classes_name_no_class(self, read):
+        bgc = read["windows_differ"]
+        entry = self.entry(bgc)
+        assert bgc.consensus_class == "Other" and entry.metadata["class_replaced"] is False and entry.metadata["windows"] == [1, 2]
+        assert entry.raw_class == "Polyketide, Terpene" and (entry.start, entry.end) == (1, 210)
+        assert entry.metadata["class_kept_as_evidence"] == (
+            "the windows holding this BGC's biosynthetic genes answered different classes (window 1: Polyketide; window 2: Terpene)"
+        )
+
+    def test_windows_that_agree_name_the_class(self, read):
+        bgc = read["windows_agree"]
+        entry = self.entry(bgc)
+        assert bgc.consensus_class == "Terpene" and entry.raw_class == "Terpene" and entry.metadata["windows"] == [2, 3] and (entry.start, entry.end) == (121, 300)
+
+    def test_a_bgc_no_detector_called_keeps_the_windows_answers_as_evidence_only(self, read):
+        from funsuite_bgc_np.consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY
+
+        bgc = read["no_detector"]
+        record = bgc.metadata[COREFINDER_EVIDENCE_KEY]
+        assert bgc.tool_predictions == [] and bgc.consensus_class == "Other"
+        assert (record["original_id"], record["raw_class"], record["mapped_class"], record["start"], record["end"]) == ("longseq", "Polyketide, Terpene", "PKS, Terpene", 1, 210)
+
+    def test_a_window_entry_casts_no_vote_on_the_locus_and_is_exported_with_its_scope(self, read):
+        from funsuite_bgc_np.structure_routing import corefinder_votes
+
+        assert corefinder_votes(read["windows_agree"].tool_predictions) == []
+        assert TestTheSequencesClassIsNoVoteOnOneLocus.entry("Polyketide", "window") and corefinder_votes([TestTheSequencesClassIsNoVoteOnOneLocus.entry("Polyketide", "window")]) == []
 
 
 class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
@@ -290,6 +479,34 @@ class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
         source = row.qualifiers["sources"][0]
         assert (row.feature_id, source["corefinder_input"], source["scope"], source["evidence_only"]) == ("Alkaloid", step_record_id(), "whole_sequence", True)
 
+    def test_a_windowed_sequence_gives_one_class_row_per_window_and_says_so(self, tmp_path, corefinder_stand_in, monkeypatch):
+        """T637 end to end: the two genes of the sample are two windows (cap 1); the whole-sequence BGC keeps both windows' classes as evidence only, a row each."""
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 1)
+        corefinder_stand_in.products = {f"{step_record_id()}__w1.gbk": "Terpene", f"{step_record_id()}__w2.gbk": "Alkaloid"}
+        step = Step0(tmp_path)
+        (bgc,) = consolidated(step).bgcs
+        assert bgc.whole_sequence is not None and bgc.tool_predictions == [] and bgc.metadata[COREFINDER_EVIDENCE_KEY]["raw_class"] == "Terpene, Alkaloid"
+        assert [path.name for path, _ in corefinder_stand_in.inputs] == [f"{step_record_id()}__w1.gbk", f"{step_record_id()}__w2.gbk"]
+        (annotated,) = annotate(step).bgcs
+        rows = [r for r in annotated.context_rows.values() if r.feature_type == "corefinder_product_class"]
+        assert sorted(r.feature_id for r in rows) == ["Alkaloid", "Terpene"]
+        assert {(r.qualifiers["sources"][0]["scope"], r.qualifiers["sources"][0]["evidence_only"]) for r in rows} == {("window", True)}
+
+    def test_a_windowed_bgc_s_entry_is_exported_with_the_window_scope(self, tmp_path, corefinder_stand_in, monkeypatch):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        monkeypatch.setitem(TOOL_DEFAULTS["corefinder"], "window_cds_max", 1)
+        corefinder_stand_in.products = {f"{step_record_id()}__w1.gbk": "Terpene"}
+        step, in_bgc, _ = two_gene_sample(tmp_path)
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        prediction = bgc.tool_predictions[1]
+        assert prediction.metadata["scope"] == "window" and prediction.metadata["windows"] == [1] and bgc.genes[0].annotations["corefinder_window"] == 1
+        record = SeqIO.read(step.sample_dir / "consolidated" / "fungi_bgc_consolidated.gbk", "genbank")
+        (feature,) = [f for f in record.features if f.type == "cand_cluster" and f.qualifiers["tool_name"] == ["CoreFinder"]]
+        assert feature.qualifiers["scope"] == ["window"] and feature.qualifiers["original_id"] == [step_record_id()]
+
     def test_the_report_counts_the_genes_of_the_bgcs_and_the_others_apart(self, tmp_path):
         step, _, _ = two_gene_sample(tmp_path)
         consolidated(step, asked_tools=["fbgm"])
@@ -303,15 +520,13 @@ class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
         assert summary_of_ingest["scope"] == "sequence" and summary_of_ingest["genes_labelled_outside_bgcs"] == 1 and summary_of_ingest["genes_labelled"] == 2
 
     def test_a_skipped_corefinder_is_said_and_labels_nothing(self, tmp_path, monkeypatch):
-        import funsuite_bgc_np.corefinder as corefinder
-
         step, _, _ = two_gene_sample(tmp_path)
-        monkeypatch.setattr(corefinder, "MAX_CDS_PER_INPUT", 1)
+        skip_every_sequence(monkeypatch)
         consolidated(step, asked_tools=["fbgm"])
         report = annotate(step)
         assert set(gene.locus_tag for gene in report.genes) == {f"{step_record_id()}_g00010", f"{step_record_id()}_g00020"}
         ingest = report.metadata["annotator_summaries"]["context_ingest"]["sources"]["corefinder"]
-        assert ingest["status"] == "skipped" and ingest["consolidation_run"]["scope"] == "sequence" and "never splits" in ingest["consolidation_run"]["reason"]
+        assert ingest["status"] == "skipped" and ingest["consolidation_run"]["scope"] == "sequence" and "CoreFinder is not run on it" in ingest["consolidation_run"]["reason"]
         assert ingest["genes_labelled"] == 0
 
     def test_a_step_0_report_written_before_the_genes_were_recorded_keeps_the_bgc_genes_and_says_so(self, tmp_path):
@@ -505,14 +720,12 @@ class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
         assert _parse_common({**enabled, "tools": {"bgc_mining": ["fbgm", "consolidate"]}})["GENE_PREDICTION_ENABLED"] is True
 
     def test_the_step_status_says_a_skipped_sequence_and_the_step_is_degraded_never_failed(self, tmp_path, monkeypatch):
-        import funsuite_bgc_np.corefinder as corefinder
-
         step, _, _ = two_gene_sample(tmp_path)
-        monkeypatch.setattr(corefinder, "MAX_CDS_PER_INPUT", 1)
+        skip_every_sequence(monkeypatch)
         report = consolidated(step, asked_tools=["fbgm"])
         assert report.step_status is not None and report.step_status.level == "degraded"
         tool = next(item for item in report.step_status.tools if item.tool == "corefinder")
-        assert tool.state == "failed" and "never splits" in tool.reasons[0].reason and "CoreFinder is not run" not in tool.reasons[0].reason
+        assert tool.state == "failed" and "no CDS feature with a derivable translation" in tool.reasons[0].reason
 
 
 class TestTheSequencesClassIsNoVoteOnOneLocus:
@@ -574,3 +787,50 @@ class TestOneRuleNamesTheClassForBothRuns:
         whole = self.bgc()  # a BGC that is no part has no class_basis and gets none
         corefinder_names_the_class(whole, "Terpene")
         assert "class_basis" not in whole.metadata
+
+
+class TestCoreFinderNamesTheClassOnlyWithABiosyntheticGene:
+    """T642 (the user's decision of 2026-11-01, D1 = B "Only with a biosynthetic gene"): CoreFinder's input is the whole sequence, larger than the BGC, so its class
+    names a BGC's class only when it labelled at least one gene of that BGC exactly ``biosynthetic``; otherwise the answer is evidence and the BGC keeps its detectors' class."""
+
+    @staticmethod
+    def one_gene_bgc(tmp_path, corefinder_stand_in, label: str, product: str = "Terpene"):
+        """The BGC f-BGM calls over the first gene of the Step 0 sample, its detectors saying ``Other``; CoreFinder labels that gene ``label``."""
+        corefinder_stand_in.product = product
+        corefinder_stand_in.labels = {f"{step_record_id()}_g00010": label}
+        step = Step0(tmp_path)
+        write_fbgm_call(step, labels=())
+        (bgc,) = consolidated(step, asked_tools=["fbgm"]).bgcs
+        return bgc, step
+
+    @pytest.mark.parametrize("label", ["other", "biosynthetic-additional"])
+    def test_a_gene_not_labelled_biosynthetic_keeps_other_and_the_answer_stays_evidence(self, tmp_path, corefinder_stand_in, label):
+        bgc, step = self.one_gene_bgc(tmp_path, corefinder_stand_in, label)
+        assert bgc.consensus_class == "Other"
+        (prediction,) = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        sequence_length = len(SeqIO.read(step.genbank, "genbank").seq)
+        # the answer is recorded with its scope and span (the sequence's), it names nothing, and says why
+        assert (prediction.raw_class, prediction.start, prediction.end) == ("Terpene", 1, sequence_length)
+        assert prediction.metadata["scope"] == COREFINDER_WHOLE_SEQUENCE_SCOPE and prediction.metadata["class_replaced"] is False
+        assert prediction.metadata["class_kept_as_evidence"] == CLASS_KEPT_NO_BIOSYNTHETIC_GENE
+        assert prediction.metadata["core_genes"] == []
+
+    def test_a_gene_labelled_biosynthetic_names_the_class_and_has_no_reason_to_keep_it(self, tmp_path, corefinder_stand_in):
+        bgc, _ = self.one_gene_bgc(tmp_path, corefinder_stand_in, "biosynthetic")
+        assert bgc.consensus_class == "Terpene"
+        (prediction,) = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        assert prediction.metadata["class_replaced"] is True and "class_kept_as_evidence" not in prediction.metadata
+
+    def test_a_cluster_scope_run_still_names_the_class_whatever_its_genes_are_labelled(self):
+        """A genome input's CoreFinder input is the cluster itself: decision 5 of T614 is unchanged there."""
+        from funsuite_bgc_np.consolidation.models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
+
+        bgc = ConsolidatedBGC(
+            consolidated_id="B1", scaffold="s", consensus_class="Other", consensus_tier="Low", max_start=1, max_end=500, mobilome=MobilomeContext(),
+            genes=[GeneFeature(locus_tag="g1", start=1, end=300, strand=1)],
+            tool_predictions=[ToolEvidence(tool_name="f-BGM", original_id="f1", raw_class="Other", start=1, end=500)],
+        )
+        report = ConsolidatedSampleReport(sample_id="S", created_at="now", bgcs=[bgc])
+        regions = {"regions": {"B1": {"product": "Polyketide", "genes": [{"locus_tag": "g1", "gene_function": "other"}]}}}
+        assert ConsolidationEngine().integrate_corefinder_results(report, regions) == 1
+        assert bgc.consensus_class == "PKS" and "class_kept_as_evidence" not in bgc.tool_predictions[-1].metadata

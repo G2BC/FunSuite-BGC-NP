@@ -84,6 +84,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `False` keeps it a BGC as before. f-BGM itself (`TOOL_DEFAULTS["fbgm"]`, `pred_score_top_ratio` 0.01) and every genome input are unchanged. Its version
     # (`consolidation.fbgm_evidence.FBGM_EVIDENCE_ONLY_RULE_VERSION`) is recorded with it. A calibrated absolute threshold is the follow-up card T647.
     "fbgm_step0_evidence_only": {"enabled": True},
+    # How CoreFinder reads a Gene Prediction (Step 0) sequence of more CDS than the classifier scores (T637, the user's decision of 2026-11-01, D1 = B and D2 = the
+    # classifier's own cap; a constant of the code, see FIXED_SECTIONS: no flag and no config key). `window_cds_max`: the most CDS of one CoreFinder input, 127 =
+    # `corefinder.MAX_CDS_PER_INPUT` (BGC-Finder's 128 positions with the CLS row; a test keeps the two equal). A sequence of at most that many CDS is one input, the
+    # whole sequence; a longer one is cut into ceil(n / window_cds_max) windows of consecutive CDS in coordinate order, as equal in size as possible (they differ by at
+    # most one CDS), each gene labelled once by its window (`funsuite-heuristic:corefinder-windows`, `consolidation.corefinder_windows.WINDOW_RULE_VERSION`).
+    "corefinder": {"window_cds_max": 127},
     # The split rule (T443 part c, board decisions 56 and 57; provisional, the principal investigator may revise a number here
     # without a code change; constants of the code, see FIXED_SECTIONS): `min_anchor_gene_distance`: two anchors fewer genes apart than
     # this (counted from one anchor gene to the next, so 2 means one gene between them) are one BGC;
@@ -901,6 +907,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "core_extent",
         "whole_starship_bgc",
         "fbgm_step0_evidence_only",
+        "corefinder",
         "split_rule",
         "bgc_annotate",
         "interproscan_schedule",

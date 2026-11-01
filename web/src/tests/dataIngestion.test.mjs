@@ -2994,7 +2994,7 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
       assert.ok(start >= 0, `bgc.ts must declare ${name} as an extension of GeneFeature`);
       return [...types.slice(start, types.indexOf('\n}', start)).matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
     };
-    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun']) {
+    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun', 'CorefinderWindow']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual([...(entity === 'OutsideBgcGene' ? extended(entity) : tsInterfaceFields(types, entity))].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);

@@ -1666,7 +1666,7 @@ def job_parameters(
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
     if gene_prediction is not None:
         # CoreFinder always runs with Step 0 (T614, decided 2026-10-31), over each whole sequence: its inputs are the sequences, not the BGCs, and a sequence with
-        # more than the cap of CDS is skipped with the reason recorded (never split into windows)
+        # more than the cap of CDS is read in non-overlapping windows of at most that many (T637, decided 2026-11-01)
         bgc_mining["corefinder"] = {"run": True, "always_with_step_0": True, "scope": "sequence", "max_cds_per_input": MAX_CDS_PER_INPUT}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
