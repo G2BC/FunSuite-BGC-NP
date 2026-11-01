@@ -364,6 +364,11 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **Step 2 gene table:** Product added; Role + Level, Protein class + Integrity (integrity whenever assessed), Localization + Secretion in one cell each; no Flags column; the curated no-match sentences, the annotators-not-run box and the evidence help sentence removed.
     - **Home page:** fits 1440 x 900 with no vertical scroll, equal step cards with short texts, the completed-runs list fills its box (no half-cut row).
     - **CHAMOIS** is skipped for a BGC antiSMASH did not predict ("When no antismash BGC is predicted, CHAMOIS must be skipped").
+74. **Captains and BGC-MAC (T632, T634).** **Decided by the user on 2026-11-01.**
+    - **Every captain** on a BGC's contig keeps its distance, side and orientation to the BGC; the 1,000 bp threshold only decides the nearest captain (T632).
+    - **BGC-MAC** follows CHAMOIS's skip rule: skipped, not failed, for a BGC antiSMASH did not predict (T634).
+    - **"Captain" on a Starship sequence**, "candidate captain" on a whole genome (T634).
+    - **A YR captain with no family hit** is named `Starship captain (tyrosine recombinase)` (T628's wording confirmed).
 
 ## Recommended order
 

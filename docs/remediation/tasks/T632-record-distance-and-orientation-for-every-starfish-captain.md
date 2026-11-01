@@ -6,9 +6,9 @@
 
 T629 (board decision 73) gave the BGC page a Starship Machinery tab that lists every candidate captain on the cluster's contig, as the user decided ("every starfish captain (family, bit score, E-value, profile coverage, state, span, distance and orientation to this BGC)"). The dataset records the distance, side and orientation (T77, T192, T193) only for the NEAREST captain within `captain_max_distance_bp` (`ConsolidatedBGC.mobilome.nearest_captain`, `CaptainProximity`: a filter, so a BGC with no captain within the threshold has `null`, while every captain stays in `starfish_captains`). So the tab shows those three values on one row at most (on the Starship sequence SSB000756.1 the two captains lie 16,811 bp and 14,603 bp from the 982 bp BGC, both beyond the 1,000 bp default, so `nearest_captain` is `null` and neither row has them; on NC_007199.1 BGC_007 only AFUA_6G09300, 92,071 bp away, is the recorded nearest). The browser must not compute them (decision 38 and T193's rule: the producer's record is what is worded), so the other rows have an empty cell.
 
-## Decide (the user)
+## Decided (the user, 2026-11-01; board decision 74)
 
-- Whether a captain farther than the threshold keeps its distance and orientation in the record (the threshold would then only decide `nearest_captain`, the filter of T77), and whether the record is one list per BGC (`mobilome.captains[]`, each a `CaptainProximity` with `gene_id`) or a per-captain field.
+- **Every captain** on the BGC's contig keeps its distance, side and orientation in the record; the threshold (`captain_max_distance_bp`) only decides which one is `nearest_captain`. The record is one list per BGC (`mobilome.captains[]`, each a `CaptainProximity` with its captain's `gene_id`), in coordinate order (the orchestrator's choice of shape: one list beside `nearest_captain`, which stays as it is).
 
 ## Task
 
