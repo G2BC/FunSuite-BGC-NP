@@ -5,7 +5,7 @@ import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
-import { OutsideGenesSection } from '../components/annotation/OutsideGenesSection';
+import { GeneCountLine, StepZeroGenesSection } from '../components/annotation/AllGenesSection';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
@@ -37,21 +37,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
   const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
-  // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
-  if (bgcs.length === 0 && report.sample_id) {
-    return (
-      <div className="space-y-6">
-        <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="annotate or list" />
-        <OutsideGenesSection view={outside} />
-      </div>
-    );
-  }
-
-  if (bgcs.length === 0) {
-    return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}'s summary of each cluster`} />;
-  }
-
   const openBgc = (bgcId: string) => {
     setSelectedBgcId(bgcId);
     navigate(bgcRoute(bgcId, 'annotate'));
@@ -59,6 +44,22 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
     // content (measured: 1,345 to 1,959 px for the ninth row): it opens at its top, with the track and its tabs in view.
     window.scrollTo({ top: 0 });
   };
+
+  // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
+  if (bgcs.length === 0 && report.sample_id) {
+    return (
+      <div className="space-y-6">
+        <OrganismPanel />
+        <NoBgcNotice navigate={navigate} nothingTo="annotate or list" />
+        <GeneCountLine />
+        <StepZeroGenesSection outside={outside} onOpenBgc={openBgc} />
+      </div>
+    );
+  }
+
+  if (bgcs.length === 0) {
+    return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}'s summary of each cluster`} />;
+  }
 
   return (
     <div className="space-y-6" data-testid="bgc-annotate-page">
@@ -79,6 +80,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="bgc-annotate-counts">
             {overviewWords(overview.counts)}
           </p>
+          <GeneCountLine />
         </div>
 
         {/* the annotators' failures and their reasons are said once, by the panel below the status */}
@@ -94,7 +96,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
         )}
       </section>
 
-      <OutsideGenesSection view={outside} />
+      <StepZeroGenesSection outside={outside} onOpenBgc={openBgc} />
 
       <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
     </div>

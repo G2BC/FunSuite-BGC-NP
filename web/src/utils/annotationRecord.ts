@@ -2976,9 +2976,20 @@ export const OUTSIDE_GENES_NOT_RECORDED = `The BGC Mining report of this sample 
 /** Every gene Gene Prediction kept is in a BGC: nothing lies outside. */
 export const OUTSIDE_GENES_NONE = `Every gene the Gene Prediction step kept is in a BGC, so ${STEP} annotated no gene outside one.`;
 
+/** How CoreFinder read the sequence: whole, or in the windows the record lists (`windows` of a run, T637); the scope word is printed as recorded when no list is. */
+function windowsWords(runs: Array<Record<string, unknown>>, scope: string | null): string {
+  const listed = runs.filter((run) => Array.isArray(run.windows));
+  if (listed.length > 0) {
+    const windows = listed.reduce((total, run) => total + (run.windows as unknown[]).length, 0);
+    return `CoreFinder ran in ${windows.toLocaleString('en-US')} window${windows === 1 ? '' : 's'} over the sequence`;
+  }
+  return scope !== null && scope !== 'sequence' ? `CoreFinder read the sequence (${scope} scope)` : 'CoreFinder read the whole sequence';
+}
+
 function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
   const record = isObject(metadata) ? metadata.corefinder : undefined;
-  if (!isObject(record) || record.scope !== 'sequence') return { state: 'not_recorded' };
+  // the scope is the record's word (`sequence`, or `window` for a sequence read in windows, T637): a record with none is a report written before T614
+  if (!isObject(record) || text(record.scope) === null) return { state: 'not_recorded' };
   const status = text(record.status);
   if (status === 'failed') return { state: 'failed', reason: text(record.error) ?? ANNOTATOR_NO_REASON_RECORDED };
   if (status === 'skipped') return { state: 'skipped', reason: text(record.reason) ?? ANNOTATOR_NO_REASON_RECORDED };
@@ -2995,11 +3006,11 @@ function corefinderSequenceView(metadata: unknown): CorefinderSequenceView {
     inBgcs,
     outside,
     words:
-      `CoreFinder read the whole sequence${runs.length === 1 ? '' : 's'} (every CDS)` +
+      `${windowsWords(runs, text(record.scope))}${runs.length === 1 ? '' : 's'} (every CDS)` +
       (labelled !== null ? ` and labelled ${labelled} gene${labelled === 1 ? '' : 's'}` : '') +
       (inBgcs !== null && outside !== null ? ` (${inBgcs} in BGCs, ${outside} outside every BGC)` : '') +
       (classes.length > 0
-        ? `; its product class of the sequence, ${classes.join(', ')}, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called`
+        ? `; its product class of the sequence: ${classes.join(', ')}`
         : ''),
   };
 }
@@ -3032,4 +3043,139 @@ export function outsideBgcGenes(
 /** CoreFinder's label of a gene (`annotations.corefinder_function`), as recorded; null where CoreFinder labelled none (it did not run, or skipped the sequence). */
 export function geneCorefinderLabel(gene: Pick<GeneFeature, 'annotations'>): string | null {
   return isObject(gene.annotations) ? text(gene.annotations.corefinder_function) : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Every gene Gene Prediction kept, in coordinate order, with the CoreFinder label under each (T640)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What the table says of CoreFinder's labels: only a Gene Prediction dataset has them on every gene (CoreFinder reads the whole sequence), and the scope word is the
+ * record's own (`sequence`; `window` for a sequence read in windows, T637): the scope of the sequence's run, else of the record. `null`: not a Gene Prediction dataset, so the table
+ * shows no CoreFinder line (a genome keeps its table as it was).
+ */
+export interface CorefinderLabels {
+  scope: string | null;
+}
+
+function corefinderScopeWord(metadata: unknown): string | null {
+  const record = isObject(metadata) ? metadata.corefinder : undefined;
+  if (!isObject(record)) return null;
+  const runs = (Array.isArray(record.sequences) ? record.sequences : []).filter(isObject).filter((run) => run.status === 'ran');
+  const scopes = [...new Set(runs.map((run) => text(run.scope)).filter((scope): scope is string => scope !== null))];
+  return scopes.length > 0 ? scopes.join(' and ') : text(record.scope);
+}
+
+export function corefinderLabels(metadata: unknown, fromGenePrediction: boolean): CorefinderLabels | null {
+  return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;
+}
+
+/** The line a gene table prints for CoreFinder under a gene's coordinates: `CoreFinder: other (sequence scope)`, `null` where CoreFinder labelled none or the table shows none. */
+export function corefinderLine(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
+  if (!labels) return null;
+  const label = geneCorefinderLabel(gene);
+  return label === null ? null : `CoreFinder: ${label}${labels.scope !== null ? ` (${labels.scope} scope)` : ''}`;
+}
+
+/** Where a gene of a mixed table sits: the consolidated BGCs that list it (none outside every BGC) and the key its evidence rows are asked under. */
+export interface GenePlacement {
+  bgcIds(locusTag: string): readonly string[];
+  /** `{ consolidated_id }` of the BGC (the gene's first) or of `OUTSIDE_BGCS_ID`: one stable object for each key, as the evidence hook compares by identity. */
+  evidenceScope(locusTag: string): { consolidated_id: string };
+}
+
+/** The reserved id of the scope that holds every gene: a table key only, never a request key (the rows are asked under each gene's own BGC or `OUTSIDE_BGCS_ID`). */
+export const ALL_GENES_ID = 'all-genes';
+
+export interface AllGenesScope extends GeneScope {
+  consolidated_id: typeof ALL_GENES_ID;
+  genes: readonly GeneFeature[];
+  placement: GenePlacement;
+}
+
+/** One gene of the Gene Prediction sequence and the consolidated BGCs that list it (`[]`: it lies in none). */
+export interface StepZeroGene {
+  gene: GeneFeature;
+  scaffold: string;
+  bgcIds: string[];
+}
+
+export type StepZeroGenesView =
+  | { state: 'not_applicable' }
+  | { state: 'not_recorded'; note: string }
+  | {
+      state: 'genes';
+      /** Coordinate order. */
+      genes: StepZeroGene[];
+      scope: AllGenesScope;
+      inBgcs: number;
+      outside: number;
+      /** Genes with a BGC Annotate summary of their own, and the locus tags of those with none. */
+      annotated: number;
+      withoutSummary: string[];
+      /** Genes that carry a CoreFinder label, and the locus tags of those with none. */
+      labelled: number;
+      withoutLabel: string[];
+      corefinder: CorefinderSequenceView;
+      labels: CorefinderLabels;
+    };
+
+/**
+ * Every gene the Gene Prediction step kept, in coordinate order: the genes of the consolidated BGCs (a gene two BGCs list is one row with both ids) and the genes no BGC lists
+ * (`outsideBgcGenes`), with each one's BGCs, as the BGC Annotate step page's "All genes" table and the BGC Mining page's sequence view read them. `not_applicable` and
+ * `not_recorded` are `outsideBgcGenes`' own states: a dataset that predates the record of the genes outside the BGCs lists the genes of the BGCs alone and says so, never
+ * inferred. Nothing is computed beyond the join: the annotation scope of the table is the union of the genes' own summaries (`tools_run`) and the genes that have one.
+ */
+export function stepZeroGenes(
+  report: { bgcs?: readonly ConsolidatedBGC[] | null; genes_outside_bgcs?: readonly OutsideBgcGene[] | null; metadata?: unknown },
+  fromGenePrediction: boolean,
+): StepZeroGenesView {
+  const outside = outsideBgcGenes(report, fromGenePrediction);
+  if (outside.state === 'not_applicable' || outside.state === 'not_recorded') return outside;
+  const byTag = new Map<string, StepZeroGene>();
+  for (const bgc of report.bgcs ?? []) {
+    for (const gene of bgc.genes ?? []) {
+      const known = byTag.get(gene.locus_tag);
+      if (known === undefined) byTag.set(gene.locus_tag, { gene, scaffold: bgc.scaffold, bgcIds: [bgc.consolidated_id] });
+      else if (!known.bgcIds.includes(bgc.consolidated_id)) known.bgcIds.push(bgc.consolidated_id);
+    }
+  }
+  for (const gene of outside.state === 'genes' ? outside.scope.genes : []) {
+    if (!byTag.has(gene.locus_tag)) byTag.set(gene.locus_tag, { gene, scaffold: gene.scaffold, bgcIds: [] });
+  }
+  const genes = [...byTag.values()].sort(
+    (a, b) => a.scaffold.localeCompare(b.scaffold) || a.gene.start - b.gene.start || a.gene.end - b.gene.end || a.gene.locus_tag.localeCompare(b.gene.locus_tag),
+  );
+  const summarised = genes.filter((row) => isObject(row.gene.annotation));
+  const toolsRun = [...new Set(summarised.flatMap((row) => strings((row.gene.annotation as unknown as Record<string, unknown>).tools_run)))].sort();
+  const bgcIdsOf = new Map(genes.map((row) => [row.gene.locus_tag, row.bgcIds] as const));
+  const scopes = new Map<string, { consolidated_id: string }>();
+  const evidenceScope = (locusTag: string): { consolidated_id: string } => {
+    const key = bgcIdsOf.get(locusTag)?.[0] ?? OUTSIDE_BGCS_ID;
+    let scope = scopes.get(key);
+    if (scope === undefined) {
+      scope = { consolidated_id: key };
+      scopes.set(key, scope);
+    }
+    return scope;
+  };
+  const withLabel = genes.filter((row) => geneCorefinderLabel(row.gene) !== null);
+  return {
+    state: 'genes',
+    genes,
+    scope: {
+      consolidated_id: ALL_GENES_ID,
+      genes: genes.map((row) => row.gene),
+      annotation: { bgc_id: ALL_GENES_ID, locus_tags: summarised.map((row) => row.gene.locus_tag), tools_run: toolsRun },
+      placement: { bgcIds: (locusTag) => bgcIdsOf.get(locusTag) ?? [], evidenceScope },
+    },
+    inBgcs: genes.filter((row) => row.bgcIds.length > 0).length,
+    outside: genes.filter((row) => row.bgcIds.length === 0).length,
+    annotated: summarised.length,
+    withoutSummary: genes.filter((row) => !isObject(row.gene.annotation)).map((row) => row.gene.locus_tag),
+    labelled: withLabel.length,
+    withoutLabel: genes.filter((row) => geneCorefinderLabel(row.gene) === null).map((row) => row.gene.locus_tag),
+    corefinder: outside.corefinder,
+    labels: { scope: corefinderScopeWord(report.metadata) },
+  };
 }

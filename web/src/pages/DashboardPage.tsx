@@ -6,6 +6,7 @@ import { ToolOverlapMatrix } from '../components/dashboard/ToolOverlapMatrix';
 import { MobilomeRadar } from '../components/dashboard/MobilomeRadar';
 import { TopHitsTable } from '../components/dashboard/TopHitsTable';
 import { BgcAnnotateCard } from '../components/dashboard/BgcAnnotateCard';
+import { SequenceGenesSection } from '../components/dashboard/SequenceGenesSection';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { MiningStatesPanel } from '../components/common/MiningToolStates';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
@@ -19,6 +20,11 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
   const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
   const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
+
+  const handleInspectBgc = (id: string) => {
+    setSelectedBgcId(id);
+    navigate(`#/bgcs/${id}`);
+  };
 
   if (isLoading) {
     return (
@@ -44,6 +50,8 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     return (
       <div className="space-y-6">
         <NoBgcNotice navigate={navigate} nothingTo="classify, score or draw" />
+        {/* a Gene Prediction sequence with no BGC still lists every gene it kept (T639) */}
+        <SequenceGenesSection onInspectBgc={handleInspectBgc} />
         <MobilomeRadar />
       </div>
     );
@@ -109,11 +117,6 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     );
   }
 
-  const handleInspectBgc = (id: string) => {
-    setSelectedBgcId(id);
-    navigate(`#/bgcs/${id}`);
-  };
-
   const openAnnotateStep = () => {
     const route = stepRoute(BGC_ANNOTATE);
     if (route !== null) navigate(route);
@@ -131,6 +134,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     <div className="space-y-6">
       {/* Top Analytical KPI Banner */}
       <KpiBanner />
+
+      {/* With Gene Prediction, every gene of the sequence, not only the genes of the BGCs (T639): drawn for a Gene Prediction dataset alone */}
+      <SequenceGenesSection onInspectBgc={handleInspectBgc} />
 
       {/* Row 1: Donut Class Distribution & Starship Mobilome Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
