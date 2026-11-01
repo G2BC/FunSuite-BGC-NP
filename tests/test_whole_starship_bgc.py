@@ -436,6 +436,8 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert bgc.metadata["tool_count"] == 1 and bgc.metadata["tools"] == ["f-BGM"] and "CoreFinder" in report.tools_detected  # an annotator is never counted as a detector
 
     def test_a_bgc_whose_detectors_said_other_takes_the_class_as_a_genome_input_s_bgc_does(self, tmp_path, monkeypatch):
+        # a lone f-BGM call that names no core enzyme is evidence only on a Step 0 input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
+        monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)
         write_fbgm_call(step, labels=())
@@ -449,6 +451,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert on_genome.consensus_class == bgc.consensus_class and "scope" not in on_genome.tool_predictions[1].metadata
 
     def test_a_class_of_other_names_no_class_but_is_still_the_bgcs_prediction(self, tmp_path, monkeypatch):
+        monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)  # as above (T641)
         _mock_corefinder(monkeypatch, tmp_path, "Other")
         step = Step0(tmp_path)
         write_fbgm_call(step, labels=())

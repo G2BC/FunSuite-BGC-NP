@@ -413,6 +413,7 @@ class ConsensusMerger:
         captains: Sequence[StarfishCaptain] | None = None,
         *,
         detectors_asked: Sequence[str] = (),
+        fbgm_evidence_only: int = 0,
     ) -> tuple[list[ConsolidatedBGC], str | None]:
         """The one consensus BGC of a Step 0 Starship no tool called (T589): ``([bgc], None)``, or ``([], why not)``.
 
@@ -449,7 +450,7 @@ class ConsensusMerger:
         )
         bgc.method = WHOLE_STARSHIP_BGC_METHOD
         bgc.whole_sequence = whole_sequence_record(
-            detectors_asked=list(detectors_asked), start=1, end=length, gene_count=len(genes)
+            detectors_asked=list(detectors_asked), start=1, end=length, gene_count=len(genes), fbgm_evidence_only=fbgm_evidence_only
         )
         if bgc.core is not None and bgc.core.status == "empty":
             bgc.core = bgc.core.model_copy(update={"reason": f"{bgc.core.reason}; {NO_CORE_REASON}" if bgc.core.reason else NO_CORE_REASON})

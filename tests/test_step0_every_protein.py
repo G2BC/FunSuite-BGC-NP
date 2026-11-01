@@ -40,6 +40,7 @@ from funsuite_bgc_np.consolidation.models import (
     OutsideBgcGene,
 )
 from funsuite_bgc_np.corefinder import MAX_CDS_PER_INPUT
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.server import pipeline_runner
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -120,7 +121,9 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         meta = CorefinderMetadata.model_validate(report.metadata["corefinder"])
         assert meta.sequences is not None and (meta.sequences[0].raw_class, meta.sequences[0].mapped_class) == ("Terpene", "Terpene")
 
-    def test_a_bgc_whose_detectors_said_other_takes_the_class(self, tmp_path, corefinder_stand_in):
+    def test_a_bgc_whose_detectors_said_other_takes_the_class(self, tmp_path, corefinder_stand_in, monkeypatch):
+        # a lone f-BGM call that names no core enzyme is evidence only on a Step 0 input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
+        monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
         corefinder_stand_in.product = "Terpene"
         step = Step0(tmp_path)
         write_fbgm_call(step, labels=())

@@ -61,6 +61,13 @@ from .corefinder_evidence import (
 )
 from ..starship import candidate_records as starship_candidate_records
 from ..starship import component_records as starship_component_records
+from .fbgm_evidence import (
+    FBGM_EVIDENCE_KEY,
+    evidence_note,
+    fbgm_evidence_metadata,
+    fbgm_evidence_only_enabled,
+    set_aside_fbgm_calls,
+)
 from .whole_sequence import from_step_0, rule_record, whole_sequence_enabled
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -877,9 +884,24 @@ class ConsolidationEngine:
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
-        candidates = self._span_candidates(raw_bgcs, reporter, log_file)
         # An input that came from Step 0 (T614): BGC Annotate annotates every protein Step 0 kept and CoreFinder always runs, over each whole sequence (decided by the user, 2026-10-31).
         step_0 = from_step_0(input_from_step)
+        # ... and an f-BGM call no other detector supports and that names no putative core enzyme is kept as evidence, not made a BGC (T641, decided 2026-11-01): set aside
+        # before anything searches or merges the predictions, so no BGC id, search or sweep ever sees it (f-BGM's relative top-1 % threshold calls the best gene of a short Starship)
+        fbgm_enabled = fbgm_evidence_only_enabled()
+        fbgm_set_aside: list[Any] = []
+        if step_0 and fbgm_enabled:
+            raw_bgcs, fbgm_set_aside = set_aside_fbgm_calls(
+                raw_bgcs, min_overlap_bp=self.merger.min_overlap_bp, min_overlap_fraction=self.merger.min_overlap_fraction
+            )
+            if fbgm_set_aside:
+                note = evidence_note(fbgm_set_aside)
+                tool_runs.setdefault("f-BGM", {"predictions": len(fbgm_set_aside), "notes": []}).setdefault("notes", []).append(note)
+                if reporter:
+                    reporter.progress(note, log_file=log_file)
+                else:
+                    logger.info(note)
+        candidates = self._span_candidates(raw_bgcs, reporter, log_file)
         # ... and BiG-SCAPE is never run on it (T616, decided 2026-10-31): the rule is applied here, whatever the caller's run_bigscape / skip_bigscape said
         bigscape_runs = run_bigscape and not skip_bigscape and not step_0
         if step_0 and run_bigscape and not skip_bigscape and reporter:
@@ -991,7 +1013,9 @@ class ConsolidationEngine:
             elif consolidated:
                 whole_reason = f"{len(consolidated)} BGC(s) were called by BGC Mining tools, so no whole-sequence BGC is made"
             else:
-                whole_bgcs, why_not = self.merger.whole_sequence_bgcs(assembly_recs, captains, detectors_asked=list(asked_tools or tools_detected))
+                whole_bgcs, why_not = self.merger.whole_sequence_bgcs(
+                    assembly_recs, captains, detectors_asked=list(asked_tools or tools_detected), fbgm_evidence_only=len(fbgm_set_aside)
+                )
                 if whole_bgcs:
                     consolidated = whole_bgcs
                     whole_applied = True
@@ -1099,6 +1123,8 @@ class ConsolidationEngine:
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
         if whole_record is not None:  # the rule of a Step 0 input and what it did (T589); absent for an input that did not come from Step 0
             report.metadata["whole_starship_bgc"] = whole_record
+        if step_0:  # the f-BGM calls of a Step 0 input kept as evidence (T641); absent for an input that did not come from Step 0
+            report.metadata[FBGM_EVIDENCE_KEY] = fbgm_evidence_metadata(fbgm_set_aside, enabled=fbgm_enabled).model_dump(mode="json")
         # The rule that decided which MIBiG hit may name a BGC, with the numbers it ran with (T479)
         report.metadata["mibig_label_rule"] = mibig_label_rule_metadata()
         # The rule every BGC's split followed and what it decided for each BGC that held two or more anchors (T443 c)
