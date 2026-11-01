@@ -14,10 +14,12 @@ import signal
 import sys
 import threading
 from collections import namedtuple
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
+
+from funsuite_bgc_np.server.app import FunSuiteHTTPServer
 
 DRIVER = Path(__file__).resolve().parents[1] / "scripts" / "starbase_batch" / "batch_driver.py"
 # completed / failed (the job fails) / refused (HTTP 400 at start) / missing (no genome in the export)
@@ -107,7 +109,7 @@ def run(tmp_path, monkeypatch):
 
         class StubBatch(module.Batch):
             def start_server(self):
-                self._stub = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self, state))
+                self._stub = FunSuiteHTTPServer(("127.0.0.1", 0), _handler(self, state))
                 self.base = f"http://127.0.0.1:{self._stub.server_address[1]}"
                 threading.Thread(target=self._stub.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
                 self.server = type("Process", (), {"pid": 0, "poll": lambda _self: None})()
