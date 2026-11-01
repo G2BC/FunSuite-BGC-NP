@@ -170,8 +170,9 @@ export const HostSection: React.FC<{ view: HostView }> = ({ view }) => {
         )}
         <span className="text-sm font-bold text-slate-900 dark:text-white">{view.statusWord}</span>
       </div>
-      {view.reason && (
-        <p role={problem ? 'alert' : undefined} className="text-xs text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]" data-testid="step-zero-host-reason">
+      {/* T630: the reason a host-model run failed is the status block's line (the step is degraded then); it is not said twice */}
+      {view.reason && !problem && (
+        <p className="text-xs text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]" data-testid="step-zero-host-reason">
           {view.reason}
         </p>
       )}

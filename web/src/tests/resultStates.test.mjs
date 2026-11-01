@@ -400,13 +400,16 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.doesNotMatch(panelText(olderHtml), /BGC-MAP \(structure-to-BGC match\)|The record gives no reason\./);
   });
 
-  it('says nothing of RAIChU and the precursor hunter being skipped, and the stage of the funnel says Skipped instead of "0 of 9"', async () => {
+  it('says nothing of RAIChU and the precursor hunter being skipped, and the funnel has no stage for a tool that gave nothing and did not fail (T630)', async () => {
     const html = await page('skipall');
     const text = fullText(parseHtml(html));
     assert.doesNotMatch(panelText(html), /RAIChU \(structure assembly\)\s+Skipped|RiPP precursor hunter\s+Skipped/);
     assert.ok(!text.includes('skipped (--skip-ripp)'), 'a skip\'s reason is said by no panel (T630)');
-    assert.match(html, /data-testid="stage-tool-state" data-tool="raichu" data-state="skipped"/, 'the Synthesized Structures stage is a statement, not a count');
+    // board decision 73: no stage with "Skipped" or "0 of 9" in it: the funnel is the stages that have a count; only a tool that FAILED keeps its stage with the recorded reason
+    assert.doesNotMatch(html, /data-testid="stage-tool-state"/);
+    assert.doesNotMatch(html, /Synthesized Structures/);
     assert.doesNotMatch(html, /Filter by Synthesized Structures/, 'no button to filter to nothing');
+    assert.match(html, /Filter by Consolidated BGCs/, 'the stage that has a count stays');
     assert.doesNotMatch(html, /data-testid="gallery-empty-reason"|Natural Product Chemical Library/, 'no gallery for no structure');
   });
 
@@ -502,6 +505,42 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.strictEqual((text.split('Core enzymes and the route of each')[0].match(/Class only/g) || []).length, 1, 'the route is said once in the card (the core table says each core\'s own)');
     assert.match(html, /data-testid="bypassed-notice"/);
     assert.match(text, /Reason: /);
+  });
+
+  it('says the route of a cluster with no structure ONCE and its recorded reason ONCE, in the card, with no core table when no core was named (T630, a Skipped record)', async () => {
+    // DERIVED from the real Class only record of BGC_001: the route is Skipped and the producer's reason is the one a cluster with no core enzyme records
+    const reason = 'no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)';
+    const b = structuredClone(sBgc('skipmap', CLASS_ONLY_ID));
+    const sp = b.structure_prediction;
+    sp.structure_route = 'SKIP';
+    sp.tractability_tier = 'Bypassed';
+    sp.metadata = { ...sp.metadata, reason };
+    sp.cores = [];
+    sp.route_reasons = [{ code: 'no_core_enzyme', message: reason, gate: null, core: null }];
+    const html = await render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: b, selectedDomainId: null, onSelectDomain: () => {} }, null);
+    const text = fullText(parseHtml(html));
+    assert.strictEqual((text.match(/Skipped/g) || []).length, 1, 'the route word is the badge, said once');
+    assert.strictEqual((text.match(/no core enzyme was named by antiSMASH/g) || []).length, 1, 'the recorded reason is said once');
+    assert.match(text, /Reason: no core enzyme was named by antiSMASH, FunBGCeX or f-BGM \(CoreFinder and icsbgc route nothing\)\./);
+    for (const gone of ['No structure: ', 'runs no structure engine', 'Skipped: no scaffold-forming core enzyme', 'did not predict a structure for this cluster', 'Its consolidated class is', 'Decided by:', 'No routing tool', 'Core enzymes and the route of each']) {
+      assert.ok(!text.includes(gone), `the card no longer says: ${gone}`);
+    }
+    assert.doesNotMatch(html, /data-testid="chemical-structure-routing-panel"|data-testid="core-route-table"/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('draws the cores of a cluster that named some with the route of each, and says the recorded reason once beside the badge (T630)', async () => {
+    const html = await tabOf('skipmap', CLASS_ONLY_ID);
+    const text = fullText(parseHtml(html));
+    assert.match(html, /data-testid="core-route-table"/);
+    const reason = sBgc('skipmap', CLASS_ONLY_ID).structure_prediction.metadata.reason;
+    assert.strictEqual((text.match(new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 40), 'g')) || []).length >= 1, true);
+    assert.doesNotMatch(text, /Decided by:/, 'the reason of a cluster with no engine is the card\'s note, not a second line in the core table');
+    // an Assembled cluster keeps its "Decided by" line in the core table and has no "Reason recorded" line under the badge
+    const assembled = fullText(parseHtml(await tabOf('skipmap', ASSEMBLED)));
+    assert.match(assembled, /Decided by:/);
+    assert.doesNotMatch(assembled.split('Core enzymes and the route of each')[0], /Reason recorded by the Chemical Structure step/, 'the card\'s header carries no second copy of the reason');
+    assert.doesNotMatch(assembled, /Structure assembled by /, 'no subtitle that says how the structure was made');
   });
 
   it('says nothing of a skipped BGC-MAP beside the structure it did not score, and draws the gauge only for a score', async () => {
@@ -790,6 +829,33 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.ok(!heads(skipped).includes('QED'));
     assert.doesNotMatch(textOf(skipped), /QED \(ADMET-AI\)\s+Skipped|skipped \(--skip-admet-ai/);
     assert.deepStrictEqual(empties(skipped), []);
+  });
+
+  it('carries no explanation on the Dashboard, the Explorer and the network: the numbers, and a line only for a tool that failed (T630, board decision 73)', async () => {
+    const dash = textOf(await dashboard(dataset('full', 'cfok')));
+    for (const gone of [
+      'Consolidated product classification breakdown',
+      'Ensemble prediction intersections across',
+      'Absence of a match is not evidence of novelty',
+      'the reference sets hold only the clusters curated so far',
+      'Decided by reconciliation',
+      'Annotators that did not run, or ran without all their tools',
+      'The deliverables of the sample are in',
+      'three cannot be reached',
+      'no GCFs for one genome',
+      'Starship elements and the BGCs inside them',
+      'BGC Mining tools: what each one did in this run',
+    ]) assert.ok(!dash.includes(gone), `the Dashboard no longer says: ${gone}`);
+    const grid = textOf(await explorer(dataset('full', 'cfok')));
+    for (const gone of ['Columns of this table whose tool gave no value, and why', 'was not asked for: this job', 'is not an identification']) assert.ok(!grid.includes(gone), `the Explorer no longer says: ${gone}`);
+    const net = textOf(await network(dataset('full')));
+    assert.ok(!net.includes('Keyboard: Tab focuses a node'), 'the keyboard help is for a screen reader only (sr-only), not a paragraph of the page');
+  });
+
+  it('keeps the keyboard help of the GCF network for a screen reader: sr-only, and still the description of the canvas', async () => {
+    const html = await network(dataset('full'));
+    assert.match(html, /<p id="gcf-network-keyboard-help" class="sr-only">Keyboard: Tab focuses a node/);
+    assert.match(html, /aria-describedby="gcf-network-keyboard-help"/);
   });
 
   it('draws the MIBiG score slider only when a BGC carries a hit score', async () => {

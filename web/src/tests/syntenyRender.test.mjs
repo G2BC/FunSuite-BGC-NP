@@ -266,6 +266,41 @@ describe('a match the report does not let the tab draw says why (T599)', () => {
     assert.match(html, /MIBiG Synteny: /);
   });
 
+  it('says nothing of curated references for a locus no reference may name: no "judged N references" and no "recorded no match to an entry of FunBGCs" (T630, the user\'s rule of 2026-11-01)', async () => {
+    // the real record of a gliotoxin cluster, DERIVED: no KnownClusterBlast hit, and BGC Annotate's analogue says it judged references and none may name the cluster
+    const none = (b) => {
+      b.mibig_top_hit = null;
+      b.funbgcs_similar_bgc = null;
+      b.annotation.mibig_analogue = { status: 'none_eligible', judged: { funbgcs_entry: 22, knownclusterblast: 2, reference_homology: 21 }, judged_below_floor: { funbgcs_entry: 82 }, sources: { funbgcs_entry: true, knownclusterblast: true, reference_homology: true }, method: 'funsuite-heuristic:mibig-analogue' };
+    };
+    const html = await renderTab(bgcOf('gliotoxin_both_sources', { withRows: false, mutate: none }), contextOf(null));
+    const text = fullText(parseHtml(html));
+    assert.match(text, /No MIBiG hit is recorded for this locus\./, 'the one line stays');
+    assert.doesNotMatch(text, /BGC Annotate judged|none may name it|Curated entries:|recorded no match to an entry of FunBGCs|reference size, matched core gene/);
+    assert.strictEqual(byTestId(parseHtml(html), 'mibig-analogue-note').length, 0);
+    assert.strictEqual(byTestId(parseHtml(html), 'funbgcs-rows-note').length, 0);
+    // the same for a served dataset whose rows hold no FunBGCs match: the rows were fetched and none qualified
+    const served = await renderTab(bgcOf('gliotoxin_both_sources', { withRows: true, mutate: (b) => { none(b); b.annotation.context_rows = {}; } }));
+    assert.doesNotMatch(fullText(parseHtml(served)), /BGC Annotate judged|Curated entries:|recorded no match to an entry of FunBGCs/);
+    // a REAL match stays as data: the chosen analogue is still said beside the figure
+    const chosen = await renderTab(bgcOf('gliotoxin_both_sources'));
+    assert.strictEqual(byTestId(parseHtml(chosen), 'mibig-analogue-note').length >= 1, true);
+    assert.match(fullText(parseHtml(chosen)), /BGC Annotate names Gliotoxin \(BGC0003307\.1\)/);
+  });
+
+  it('keeps the one line and the retry of a refusal of the server, the one state of the curated-entries note besides loading (T630)', async () => {
+    const mod = await load('components/inspector/SyntenySourceParts.tsx');
+    const note = (view) => renderToStaticMarkup(React.createElement(mod.FunbgcsRowsNote, { view, onRetry: () => {} }));
+    const refused = note(funbgcsRowsFailed('HTTP 404'));
+    assert.match(refused, /data-state="error"/);
+    assert.ok(fullText(parseHtml(refused)).includes(`${FUNBGCS_ROWS_FAILED} HTTP 404`));
+    assert.match(refused, /role="alert"/);
+    assert.match(refused, /Ask the server again/);
+    const loading = note({ state: 'loading', note: FUNBGCS_ROWS_LOADING });
+    assert.match(loading, /data-state="loading"/);
+    for (const silent of [{ state: 'none', note: 'x' }, { state: 'not_served', note: 'x' }, { state: 'not_annotated' }, { state: 'matches', matches: [] }]) assert.strictEqual(note(silent), '', silent.state);
+  });
+
   it('asks the server for the FunBGCs rows of a served dataset, and says so while they are on their way', async () => {
     const bgc = bgcOf('gliotoxin_both_sources', { withRows: false });
     const html = await renderTab(bgc);

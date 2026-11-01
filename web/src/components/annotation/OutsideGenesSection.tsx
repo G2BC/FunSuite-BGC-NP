@@ -8,7 +8,6 @@ import {
   type CorefinderSequenceView,
   type OutsideGenesView,
 } from '../../utils/annotationRecord';
-import { BGC_ANNOTATE, GENE_PREDICTION, stepTitle } from '../../utils/steps';
 import { GeneRoleTable, OUTSIDE_GENES_SUBJECT } from './GeneRoleTable';
 
 /**
@@ -25,13 +24,8 @@ const NOTE_CLASSES =
 
 /** What CoreFinder did on the Gene Prediction sequence, in the dataset's own words. */
 export const CorefinderSequenceNote: React.FC<{ view: CorefinderSequenceView }> = ({ view }) => {
-  if (view.state === 'not_recorded') {
-    return (
-      <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="outside-genes-corefinder">
-        The dataset records no CoreFinder run over the sequence, so no gene below carries a CoreFinder label.
-      </p>
-    );
-  }
+  // T630 (board decision 73): a dataset that records no CoreFinder run over the sequence says nothing of it
+  if (view.state === 'not_recorded') return null;
   if (view.state === 'ran') {
     return (
       <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="outside-genes-corefinder">
@@ -77,11 +71,6 @@ export const OutsideGenesSection: React.FC<{ view: OutsideGenesView }> = ({ view
             Genes outside every BGC ({view.count})
           </h3>
         </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-          When the genes come from {stepTitle(GENE_PREDICTION)}, {stepTitle(BGC_ANNOTATE)} annotates every protein it kept, not only the genes of the BGCs. These genes lie in no BGC, so
-          each is decided on its own evidence: it has no BGC context (no edge of a BGC, no partner gene, no detector vote of a BGC). Open a gene to see the evidence
-          behind its role.
-        </p>
         <CorefinderSequenceNote view={view.corefinder} />
       </div>
       <GeneRoleTable
